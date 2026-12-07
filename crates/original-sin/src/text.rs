@@ -92,6 +92,25 @@ mod tests {
     }
 
     #[test]
+    fn every_layout_depth_and_phase_has_its_own_name() {
+        let layouts = [Layout::YearDay, Layout::YearMonth, Layout::Year].map(layout_name);
+        let depths = [Thoroughness::Quick, Thoroughness::Deep].map(depth_name);
+        let phases = [
+            Phase::Listing,
+            Phase::ReadingLibrary,
+            Phase::ReadingTakeout,
+            Phase::Comparing,
+            Phase::Looking,
+            Phase::Copying,
+        ]
+        .map(phase_name);
+        for names in [&layouts[..], &depths[..], &phases[..]] {
+            let unique: std::collections::BTreeSet<_> = names.iter().collect();
+            assert_eq!(unique.len(), names.len());
+        }
+    }
+
+    #[test]
     fn counts_are_pluralised() {
         assert_eq!((photos(1), photos(2)), ("1 photo".to_owned(), "2 photos".to_owned()));
     }

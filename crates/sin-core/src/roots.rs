@@ -60,3 +60,14 @@ impl Roots {
         &self.takeout
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cloned_root_keeps_its_path() {
+        let root = Root::<Library>::new(PathBuf::from("lib"));
+        assert_eq!(root.clone().path(), root.path());
+    }
+}

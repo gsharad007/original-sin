@@ -4,6 +4,10 @@ pub fn check() -> Result<(), String> {
     check_with(detected)
 }
 
+pub fn guard(verdict: Result<(), String>, report: impl FnOnce(&str)) -> bool {
+    verdict.map_err(|reason| report(&reason)).is_ok()
+}
+
 pub fn check_with(has: impl Fn(&str) -> bool) -> Result<(), String> {
     let missing: Vec<_> = REQUIRED.into_iter().filter(|feature| !has(feature)).collect();
     if missing.is_empty() {
@@ -59,6 +63,19 @@ mod tests {
             check_with(|feature| feature != "avx2" && feature != "bmi2").expect_err("lacking");
         assert!(reason.contains("avx2, bmi2"));
         assert!(!reason.contains("fma"));
+    }
+
+    #[test]
+    fn a_refusal_is_reported_and_blocks_startup() {
+        let seen = std::cell::RefCell::new(Vec::new());
+        let note = |reason: &str| seen.borrow_mut().push(reason.to_owned());
+        assert!(!guard(Err("too old".to_owned()), note));
+        assert_eq!(*seen.borrow(), ["too old"]);
+    }
+
+    #[test]
+    fn a_pass_reports_nothing_and_lets_startup_go_on() {
+        assert!(guard(Ok(()), |_| unreachable!("nothing to report")));
     }
 
     #[test]

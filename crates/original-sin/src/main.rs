@@ -3,14 +3,17 @@
 use eframe::egui::ViewportBuilder;
 use original_sin::shell::Shell;
 
+fn alert(reason: &str) {
+    eprintln!("{reason}");
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Original Sin")
+        .set_description(reason)
+        .show();
+}
+
 fn main() -> eframe::Result {
-    if let Err(reason) = original_sin::cpu::check() {
-        eprintln!("{reason}");
-        rfd::MessageDialog::new()
-            .set_level(rfd::MessageLevel::Error)
-            .set_title("Original Sin")
-            .set_description(reason)
-            .show();
+    if !original_sin::cpu::guard(original_sin::cpu::check(), alert) {
         std::process::exit(1);
     }
     let viewport = ViewportBuilder::default()

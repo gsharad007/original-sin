@@ -43,7 +43,7 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 
 ## Coverage
 
-Line coverage is 94.4% (`coverage-baseline`). CI fails if it falls, and fails
+Line coverage is 95.2% (`coverage-baseline`). CI fails if it falls, and fails
 if it rises until the baseline is raised, so gains are kept. The native file
 dialogs and the folder opener are the main untested code.
 
