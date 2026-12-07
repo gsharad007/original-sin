@@ -1,0 +1,2 @@
+exclude_re = ["impl (Debug|Display) for", "fmt"]
+additional_cargo_test_args = []

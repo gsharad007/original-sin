@@ -1,0 +1,46 @@
+mod describe;
+mod findings;
+mod finished;
+mod progress;
+mod review;
+mod setup;
+mod steps;
+mod widgets;
+
+use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel};
+
+use crate::model::{Model, Msg, Screen};
+use crate::theme;
+
+const MAX_CONTENT_WIDTH: f32 = 1120.0;
+
+pub fn view(model: &Model, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut messages = Vec::new();
+    Panel::top("steps").frame(Frame::new().inner_margin(Margin::symmetric(24, 14))).show(
+        ui,
+        |ui| {
+            steps::show(ui, &model.screen);
+        },
+    );
+    CentralPanel::default()
+        .frame(Frame::new().fill(theme::PANEL).inner_margin(Margin::same(24)))
+        .show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.set_max_width(MAX_CONTENT_WIDTH.min(ui.available_width()));
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    messages.extend(screen(&model.screen, ui));
+                });
+            });
+        });
+    messages
+}
+
+fn screen(screen: &Screen, ui: &mut egui::Ui) -> Vec<Msg> {
+    match screen {
+        Screen::Setup(setup) => setup::show(setup, ui),
+        Screen::Scanning(scanning) => progress::scanning(scanning, ui),
+        Screen::Findings(findings) => findings::show(findings, ui),
+        Screen::Absolving(absolving) => progress::absolving(absolving, ui),
+        Screen::Finished(finished) => finished::show(finished, ui),
+    }
+}

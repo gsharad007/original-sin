@@ -1,0 +1,98 @@
+use sin_core::Layout;
+use sin_engine::{Phase, Thoroughness};
+
+pub(crate) const TITLE: &str = "Original Sin";
+pub(crate) const TAGLINE: &str = "Originals always win. Google's copies only fill the gaps.";
+pub(crate) const LIBRARY_TITLE: &str = "Your library";
+pub(crate) const LIBRARY_HINT: &str =
+    "The originals: where FastStone downloads your phone and camera.";
+pub(crate) const TAKEOUT_TITLE: &str = "Google Takeout";
+pub(crate) const TAKEOUT_HINT: &str =
+    "A Takeout folder or .zip. Zips are read in place, never extracted. Only ever read.";
+pub(crate) const DROP_HERE: &str = "Drop a folder here";
+pub(crate) const BROWSE: &str = "Folder...";
+pub(crate) const BROWSE_ZIP: &str = "Zip file...";
+pub(crate) const SCAN: &str = "Scan";
+pub(crate) const CANCEL: &str = "Cancel";
+pub(crate) const CANCELLING: &str = "Cancelling...";
+pub(crate) const OVERLAP: &str = "The two folders must not contain one another.";
+pub(crate) const REVIEW_NOW: &str = "Review now";
+pub(crate) const KEEP_ORIGINAL: &str = "Keep my original (K)";
+pub(crate) const IMPORT_THIS: &str = "Import this one (I)";
+pub(crate) const SKIP_FOR_NOW: &str = "Skip for now (Right)";
+pub(crate) const KEEP_ALL: &str = "Keep originals for all remaining";
+pub(crate) const IMPORT_ALL: &str = "Import all remaining";
+pub(crate) const IMPORT_RICHER: &str = "Import the higher-quality Takeout copies";
+pub(crate) const TAKEOUT_RICHER: &str = "Higher quality than your original";
+pub(crate) const ORIGINAL_RICHER: &str = "Your original is the higher quality";
+pub(crate) const RESTORED: &str = "had their capture time, place or caption written back";
+pub(crate) const YOUR_ORIGINAL: &str = "Your original";
+pub(crate) const FROM_TAKEOUT: &str = "From Takeout";
+pub(crate) const ALL_SETTLED: &str = "Every doubt is settled. Nothing left to confess.";
+pub(crate) const NO_PREVIEW: &str = "No preview for this format";
+pub(crate) const EXPORT: &str = "Export CSV report";
+pub(crate) const ABSOLVE: &str = "Absolve";
+pub(crate) const NOTHING_DELETED: &str =
+    "Your Takeout was only read. Nothing was moved or deleted.";
+pub(crate) const BACK: &str = "Start over";
+pub(crate) const OPEN_LIBRARY: &str = "Open library folder";
+pub(crate) const SCAN_AGAIN: &str = "Scan again";
+pub(crate) const STEPS: [&str; 4] = ["Choose", "Scan", "Judge", "Absolve"];
+
+pub(crate) fn photos(count: usize) -> String {
+    if count == 1 { "1 photo".to_owned() } else { format!("{count} photos") }
+}
+
+pub(crate) fn human_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let steps = std::iter::successors(Some(u128::from(bytes) * 10), |tenths| Some(tenths / 1024));
+    let (tenths, unit) =
+        steps.zip(UNITS).take_while(|(tenths, _)| *tenths >= 10).last().unwrap_or((0, "B"));
+    if unit == "B" {
+        format!("{bytes} B")
+    } else {
+        format!("{}.{} {unit}", tenths / 10, tenths % 10)
+    }
+}
+
+pub(crate) const fn layout_name(layout: Layout) -> &'static str {
+    match layout {
+        Layout::YearDay => "2024 / 2024-03-15",
+        Layout::YearMonth => "2024 / 2024-03",
+        Layout::Year => "2024",
+    }
+}
+
+pub(crate) const fn depth_name(depth: Thoroughness) -> &'static str {
+    match depth {
+        Thoroughness::Quick => "Quick: identical files and same shots",
+        Thoroughness::Deep => "Deep: also compare how photos look (slower)",
+    }
+}
+
+pub(crate) const fn phase_name(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Listing => "Finding photos",
+        Phase::ReadingLibrary => "Reading your library",
+        Phase::ReadingTakeout => "Reading the Takeout",
+        Phase::Comparing => "Comparing",
+        Phase::Looking => "Comparing how photos look",
+        Phase::Copying => "Copying",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_read_naturally() {
+        let shown: Vec<_> = [0, 552, 1024, 578_000, 3_221_225_472].map(human_bytes).into();
+        assert_eq!(shown, ["0 B", "552 B", "1.0 KB", "564.4 KB", "3.0 GB"]);
+    }
+
+    #[test]
+    fn counts_are_pluralised() {
+        assert_eq!((photos(1), photos(2)), ("1 photo".to_owned(), "2 photos".to_owned()));
+    }
+}

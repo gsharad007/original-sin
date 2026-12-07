@@ -1,0 +1,29 @@
+#![forbid(unsafe_code)]
+
+mod absolve;
+mod cache;
+mod cancel;
+mod deepen;
+mod ledger;
+mod listing;
+mod preview;
+mod probe;
+mod progress;
+mod read;
+mod report;
+mod restore;
+mod roots;
+mod scan;
+mod sidecar;
+mod source;
+mod unreadable;
+mod visual;
+
+pub use absolve::{Copied, CopyError, Outcome, absolve};
+pub use cancel::{Cancel, Cancelled};
+pub use preview::read_takeout_file;
+pub use progress::{Phase, Progress};
+pub use report::write_report;
+pub use roots::{RootsFailure, choose_roots};
+pub use scan::{Scan, ScanOptions, Thoroughness, scan};
+pub use unreadable::Unreadable;

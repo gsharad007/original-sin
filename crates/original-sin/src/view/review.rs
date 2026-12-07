@@ -1,0 +1,236 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use eframe::egui::load::{SizeHint, TexturePoll};
+use eframe::egui::{self, Key, Modifiers, Panel, RichText, ScrollArea, TextureOptions};
+use sin_core::{Choice, Facts, Verdict};
+
+use super::describe::describe;
+use super::widgets::{badge, card, muted, path_label, positive, primary};
+use crate::model::{Findings, Msg, Preview, Stance, is_previewable};
+use crate::text;
+use crate::theme;
+
+const RESERVED_BELOW_IMAGES: f32 = 270.0;
+
+pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut messages = Vec::new();
+    Panel::left("queue").exact_size(300.0).show(ui, |ui| messages.extend(queue(findings, ui)));
+    messages.extend(booth(findings, ui));
+    messages
+}
+
+fn queue(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut messages = Vec::new();
+    ScrollArea::vertical().show_rows(ui, 26.0, findings.visible.len(), |ui, range| {
+        for &index in &findings.visible[range] {
+            let judgement = &findings.scan.judgements[index];
+            let row = describe(judgement, &findings.actions[index]);
+            let name = judgement
+                .takeout
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let picked = findings.selected.as_deref() == Some(judgement.takeout.as_path());
+            ui.horizontal(|ui| {
+                badge(ui, row.label, theme::bucket_color(row.bucket));
+                let click = ui.selectable_label(picked, name).clicked();
+                messages.extend(click.then(|| Msg::Select(judgement.takeout.clone())));
+            });
+        }
+    });
+    messages
+}
+
+fn booth(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
+    let Some(path) = findings.selected.clone() else {
+        ui.label(RichText::new(text::ALL_SETTLED).heading());
+        return bulk(findings, ui);
+    };
+    let mut messages = shortcuts(findings, &path, ui);
+    messages.extend(comparison(findings, &path, ui));
+    messages.extend(choices(findings, &path, ui));
+    messages.extend(bulk(findings, ui));
+    messages
+}
+
+fn shortcuts(findings: &Findings, path: &Path, ui: &egui::Ui) -> Vec<Msg> {
+    let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+    let keep = pressed(Key::K).then_some(Msg::Decide(Choice::KeepOriginal));
+    let import = pressed(Key::I).then_some(Msg::Decide(Choice::ImportTakeout));
+    let skip = pressed(Key::ArrowRight).then(|| next(findings, path)).flatten();
+    [keep, import, skip].into_iter().flatten().collect()
+}
+
+fn next(findings: &Findings, path: &Path) -> Option<Msg> {
+    findings.next_pending(Some(path)).map(Msg::Select)
+}
+
+fn candidate_of(findings: &Findings, path: &Path) -> Option<PathBuf> {
+    findings.scan.judgements.iter().find(|j| j.takeout == path).and_then(|j| match &j.verdict {
+        Verdict::Review { candidates, .. } => candidates.first().cloned(),
+        _ => None,
+    })
+}
+
+fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
+    let original = candidate_of(findings, path)
+        .and_then(|c| findings.library_facts(&c).map(|f| (f, &findings.request.library)));
+    let incoming = findings.takeout_facts(path);
+    let notes = incoming.zip(original.map(|(facts, _)| facts)).map(|(a, b)| quality_notes(a, b));
+    let height = (ui.available_height() - RESERVED_BELOW_IMAGES).max(120.0);
+    ui.columns(2, |columns| {
+        let (mine, theirs) = notes.unzip();
+        let file = original.map(|(facts, root)| (facts, Picture::File(root.join(facts.path()))));
+        let taken = incoming.map(|facts| (facts, Picture::Takeout(&findings.preview, path)));
+        side(&mut columns[0], text::YOUR_ORIGINAL, file, mine.flatten(), height);
+        side(&mut columns[1], text::FROM_TAKEOUT, taken, theirs.flatten(), height);
+    });
+    Vec::new()
+}
+
+fn quality_notes(
+    incoming: &Facts,
+    original: &Facts,
+) -> (Option<&'static str>, Option<&'static str>) {
+    if incoming.richer_than(original) {
+        (None, Some(text::TAKEOUT_RICHER))
+    } else if original.richer_than(incoming) {
+        (Some(text::ORIGINAL_RICHER), None)
+    } else {
+        (None, None)
+    }
+}
+
+enum Picture<'a> {
+    File(PathBuf),
+    Takeout(&'a Preview, &'a Path),
+}
+
+fn side(
+    ui: &mut egui::Ui,
+    title: &str,
+    shown: Option<(&Facts, Picture<'_>)>,
+    note: Option<&str>,
+    height: f32,
+) {
+    card(ui, None, |ui| {
+        ui.label(RichText::new(title).strong());
+        let Some((facts, picture)) = shown else { return };
+        match picture {
+            Picture::File(full) => file_preview(ui, &full, height),
+            Picture::Takeout(preview, path) => takeout_preview(ui, preview, path, height),
+        }
+        path_label(ui, facts.path());
+        ui.label(muted(facts_line(facts)));
+        if let Some(note) = note {
+            badge(ui, note, theme::ACCENT);
+        }
+    });
+}
+
+fn takeout_preview(ui: &mut egui::Ui, preview: &Preview, path: &Path, height: f32) {
+    let bounds = egui::vec2(ui.available_width(), height);
+    match preview {
+        Preview::Ready(of, bytes) if of == path => {
+            let uri = format!("bytes://takeout/{}", path.display());
+            forget_previous(ui, "takeout", &uri);
+            let image = egui::Image::from_bytes(uri, egui::load::Bytes::Shared(Arc::clone(bytes)));
+            ui.add(image.max_size(bounds).corner_radius(8));
+        }
+        Preview::Loading(of) if of == path => {
+            ui.spinner();
+        }
+        _ => {
+            ui.label(muted(text::NO_PREVIEW));
+        }
+    }
+}
+
+fn forget_previous(ui: &egui::Ui, slot: &str, uri: &str) {
+    let key = ui.make_persistent_id(("preview", slot));
+    let previous: Option<String> = ui.data_mut(|data| data.get_temp(key));
+    if let Some(old) = previous.filter(|old| old != uri) {
+        ui.ctx().forget_image(&old);
+    }
+    ui.data_mut(|data| data.insert_temp(key, uri.to_owned()));
+}
+
+fn file_preview(ui: &mut egui::Ui, full: &Path, height: f32) {
+    if !is_previewable(full) {
+        ui.label(muted(text::NO_PREVIEW));
+        return;
+    }
+    let uri = format!("file://{}", full.display().to_string().replace('\\', "/"));
+    forget_previous(ui, "original", &uri);
+    match ui.ctx().try_load_texture(&uri, TextureOptions::default(), SizeHint::default()) {
+        Ok(TexturePoll::Ready { texture }) => {
+            let bounds = egui::vec2(ui.available_width(), height);
+            ui.add(egui::Image::from_texture(texture).max_size(bounds).corner_radius(8));
+        }
+        Ok(TexturePoll::Pending { .. }) => {
+            ui.spinner();
+        }
+        Err(_) => {
+            ui.label(muted(text::NO_PREVIEW));
+        }
+    }
+}
+
+fn facts_line(facts: &Facts) -> String {
+    let size = facts.shape.map(|s| format!("{} x {}", s.width(), s.height()));
+    let taken = facts.local.map(|t| t.to_string());
+    let camera = facts.camera.as_ref().map(|c| c.as_str().to_owned());
+    [size, Some(text::human_bytes(facts.bytes)), taken, camera]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  |  ")
+}
+
+fn choices(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut messages = Vec::new();
+    ui.horizontal(|ui| {
+        messages.extend(
+            primary(ui, text::KEEP_ORIGINAL, true)
+                .clicked()
+                .then_some(Msg::Decide(Choice::KeepOriginal)),
+        );
+        messages.extend(
+            positive(ui, text::IMPORT_THIS).clicked().then_some(Msg::Decide(Choice::ImportTakeout)),
+        );
+        if ui.button(text::SKIP_FOR_NOW).clicked() {
+            messages.extend(next(findings, path));
+        }
+    });
+    if stance_of(findings, path).is_some_and(|stance| stance != Stance::Pending) {
+        ui.label(muted("Decided. Choose again to change your mind."));
+    }
+    messages
+}
+
+fn stance_of(findings: &Findings, path: &Path) -> Option<Stance> {
+    let index = findings.scan.judgements.iter().position(|j| j.takeout == path)?;
+    findings.actions.get(index).map(Stance::of)
+}
+
+fn bulk(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
+    if findings.tally.undecided == 0 {
+        return Vec::new();
+    }
+    ui.separator();
+    let mut messages = Vec::new();
+    ui.horizontal(|ui| {
+        messages.extend(
+            ui.button(text::KEEP_ALL).clicked().then_some(Msg::DecideAll(Choice::KeepOriginal)),
+        );
+        messages.extend(
+            ui.button(text::IMPORT_ALL).clicked().then_some(Msg::DecideAll(Choice::ImportTakeout)),
+        );
+    });
+    if findings.richer_pending() > 0 {
+        let label = format!("{} ({})", text::IMPORT_RICHER, findings.richer_pending());
+        messages.extend(ui.button(label).clicked().then_some(Msg::ImportAllRicher));
+    }
+    messages
+}

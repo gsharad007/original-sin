@@ -1,0 +1,17 @@
+name: mutants
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-mutants --locked
+      - run: cargo mutants -p sin-core --no-shuffle -j 2
+      - run: cargo mutants -p sin-engine --no-shuffle -j 2 --timeout 120

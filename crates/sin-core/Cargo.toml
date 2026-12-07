@@ -1,0 +1,25 @@
+[package]
+name = "sin-core"
+description = "Pure judging and planning core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+time = { version = "0.3", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
+thiserror = "2"
+
+[dev-dependencies]
+cucumber = "0.23"
+futures = "0.3"
+proptest = "1"
+
+[[test]]
+name = "behaviour"
+harness = false
+
+[lints]
+workspace = true
