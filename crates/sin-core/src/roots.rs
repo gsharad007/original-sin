@@ -1,12 +1,13 @@
+use std::convert::Infallible;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
 #[derive(Debug)]
-pub enum Library {}
+pub struct Library(Infallible);
 #[derive(Debug)]
-pub enum Takeout {}
+pub struct Takeout(Infallible);
 
 #[derive(Debug)]
 pub struct Root<Side> {

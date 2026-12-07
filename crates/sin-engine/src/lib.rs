@@ -3,6 +3,7 @@
 mod absolve;
 mod cache;
 mod cancel;
+mod clock;
 mod deepen;
 mod ledger;
 mod listing;

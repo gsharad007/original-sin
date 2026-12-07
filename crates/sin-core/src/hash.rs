@@ -19,8 +19,9 @@ impl ContentHash {
             return None;
         }
         let mut bytes = [0u8; 32];
-        for (slot, pair) in bytes.iter_mut().zip(digits.chunks_exact(2)) {
-            *slot = nibble(pair[0])? * 16 + nibble(pair[1])?;
+        let (pairs, _) = digits.as_chunks::<2>();
+        for (slot, &[high, low]) in bytes.iter_mut().zip(pairs) {
+            *slot = nibble(high)? * 16 + nibble(low)?;
         }
         Some(Self(bytes))
     }

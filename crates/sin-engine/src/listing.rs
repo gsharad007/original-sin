@@ -55,9 +55,8 @@ impl Listing {
         let metadata = entry.metadata().ok();
         let bytes = metadata.as_ref().map_or(0, std::fs::Metadata::len);
         let modified = metadata
-            .as_ref()
-            .map(filetime::FileTime::from_last_modification_time)
-            .map(|stamp| UtcSecond::from_unix(stamp.unix_seconds()));
+            .and_then(|found| found.modified().ok())
+            .map(|stamp| UtcSecond::from_unix(crate::clock::unix_seconds(stamp)));
         self.sort_out(relative, folder_of(relative), extension, (bytes, modified, 0));
     }
 

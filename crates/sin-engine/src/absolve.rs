@@ -2,7 +2,6 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
 
-use filetime::FileTime;
 use sin_core::{ContentHash, CopyJob, Library, Root, Roots, Takeout};
 
 use crate::cancel::Cancel;
@@ -133,9 +132,7 @@ fn verify(target: &Path, expected: &ContentHash) -> Result<(), CopyError> {
 }
 
 fn restore_time(target: &Path, job: &CopyJob) -> io::Result<()> {
-    job.stamp.map_or(Ok(()), |stamp| {
-        filetime::set_file_mtime(target, FileTime::from_unix_time(stamp.unix(), 0))
-    })
+    job.stamp.map_or(Ok(()), |stamp| crate::clock::set_modified(target, stamp.unix()))
 }
 
 fn discard(own_partial_copy: &Path) {

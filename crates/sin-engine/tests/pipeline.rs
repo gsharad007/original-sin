@@ -67,8 +67,8 @@ fn absolution_copies_verified_files_stamped_from_the_sidecar() {
     let outcomes = absolve(&roots, &jobs, &Cancel::default(), &quiet);
     assert!(outcomes.iter().all(|o| o.result.is_ok()));
     let landed = fixture.library.path().join("2024/2024-03-09/C.jpg");
-    let mtime = filetime::FileTime::from_last_modification_time(&landed.metadata().unwrap());
-    assert_eq!(mtime.unix_seconds(), 1_710_000_000);
+    let mtime = landed.metadata().unwrap().modified().unwrap();
+    assert_eq!(mtime.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(), 1_710_000_000);
     assert!(fixture.takeout.path().join("Takeout/Photos from 2024/C.jpg").exists());
 }
 

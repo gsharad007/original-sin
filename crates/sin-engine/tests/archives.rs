@@ -71,8 +71,8 @@ fn files_are_copied_straight_out_of_the_zip_and_stamped_from_its_sidecar() {
     let outcomes = absolve(&roots, &jobs, &Cancel::default(), &quiet);
     assert!(outcomes.iter().all(|o| o.result.is_ok()), "{outcomes:?}");
     let landed = fixture.library.path().join("2024/2024-03-09/C.jpg");
-    let mtime = filetime::FileTime::from_last_modification_time(&landed.metadata().unwrap());
-    assert_eq!(mtime.unix_seconds(), 1_710_000_000);
+    let mtime = landed.metadata().unwrap().modified().unwrap();
+    assert_eq!(mtime.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(), 1_710_000_000);
     assert_eq!(files_in(fixture.takeout.path()), ["takeout-001.zip"]);
 }
 

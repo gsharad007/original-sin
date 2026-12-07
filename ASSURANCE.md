@@ -51,6 +51,8 @@ dialogs and the folder opener are the main untested code.
 
 - The proofs cover the Lean model, not the Rust source. The model leaves out
   the byte-size half of the richer rule, path ranking and ledger aliases.
+- Minimum system is Ubuntu 26.04, Windows 10 and x86-64-v3. Local runs use a
+  different Linux; the 26.04 and Windows runners are only exercised in CI.
 - Windows runtime is untested here; CI lints, builds and tests it.
 - Metadata is restored only into JPEGs that have no EXIF. Files with EXIF, PNG,
   HEIC and videos keep their bytes and only get the modification time back.

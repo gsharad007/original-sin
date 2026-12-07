@@ -4,6 +4,15 @@ use eframe::egui::ViewportBuilder;
 use original_sin::shell::Shell;
 
 fn main() -> eframe::Result {
+    if let Err(reason) = original_sin::cpu::check() {
+        eprintln!("{reason}");
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("Original Sin")
+            .set_description(reason)
+            .show();
+        std::process::exit(1);
+    }
     let viewport = ViewportBuilder::default()
         .with_title("Original Sin")
         .with_inner_size([1120.0, 760.0])
