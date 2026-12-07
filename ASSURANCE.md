@@ -1,6 +1,6 @@
 # Assurance
 
-Level: careful personal tool. Not audited. Fuzzing and mutation runs are short and local; CI runs only a smoke fuzz and a weekly mutation job.
+Level: careful personal tool. Not audited. Pull requests and main run the fast checks; a release tag runs the deep tier. None of the workflows has run on GitHub yet.
 
 ## Guaranteed by construction
 
@@ -26,7 +26,7 @@ Level: careful personal tool. Not audited. Fuzzing and mutation runs are short a
 - Property tests that parsers (sidecar JSON, EXIF text, hashes, sidecar names,
   archive paths) never panic and round-trip their own output.
 - Mutation testing of `sin-core` with cargo-mutants: 210 mutants, every viable
-  one is caught (three loop mutants end in timeouts). Run weekly in CI.
+  one is caught (three loop mutants end in timeouts). Run on every release tag.
 - Mutation testing of `sin-engine`: 252 mutants. The first pass missed 48; after
   adding unit and integration tests and replacing constant arithmetic with
   literals, a full rerun left 2 in `restore.rs`, which a targeted rerun of that
@@ -36,7 +36,7 @@ Level: careful personal tool. Not audited. Fuzzing and mutation runs are short a
 - Two cargo-fuzz targets (a zipped Takeout, and a loose photo plus sidecar, each
   followed by a full import). A 150 second run of each found one real bug, a
   panic in the EXIF writer crate on valid JPEG data, now replaced by an own
-  header-only splice with a regression fixture. CI runs a 45 second smoke of each.
+  header-only splice with a regression fixture. Pull requests run a 30 second smoke of each; a release tag runs 20 minutes each.
 - Zip reading, metadata restoration, the import ledger and the scan cache are
   exercised against real files in `crates/sin-engine/tests`.
 - Headless view tests with egui_kittest, plus a manual run of the real binary.
@@ -45,7 +45,7 @@ Level: careful personal tool. Not audited. Fuzzing and mutation runs are short a
 
 - The proofs cover the Lean model, not the Rust source. The model leaves out
   the byte-size half of the richer rule, path ranking and ledger aliases.
-- Windows runtime is untested here; CI builds and tests it.
+- Windows runtime is untested here; CI lints, builds and tests it.
 - Metadata is restored only into JPEGs that have no EXIF. Files with EXIF, PNG,
   HEIC and videos keep their bytes and only get the modification time back.
   Windows creation time is not set.
