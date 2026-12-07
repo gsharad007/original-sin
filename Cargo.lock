@@ -2901,6 +2901,7 @@ dependencies = [
  "rfd",
  "sin-core",
  "sin-engine",
+ "tempfile",
 ]
 
 [[package]]

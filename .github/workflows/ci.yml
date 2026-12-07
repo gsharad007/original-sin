@@ -105,7 +105,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo llvm-cov --workspace --locked --ignore-filename-regex '/tests/' --lcov --output-path lcov.info
-      - run: cargo llvm-cov report --ignore-filename-regex '/tests/' --fail-under-lines 85
+      - run: .github/scripts/coverage-gate.sh
       - run: cargo llvm-cov report --ignore-filename-regex '/tests/' --summary-only >> "$GITHUB_STEP_SUMMARY"
         if: always()
       - uses: actions/upload-artifact@v4

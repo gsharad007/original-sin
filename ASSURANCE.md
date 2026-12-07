@@ -41,6 +41,12 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   exercised against real files in `crates/sin-engine/tests`.
 - Headless view tests with egui_kittest, plus a manual run of the real binary.
 
+## Coverage
+
+Line coverage is 94.4% (`coverage-baseline`). CI fails if it falls, and fails
+if it rises until the baseline is raised, so gains are kept. The native file
+dialogs and the folder opener are the main untested code.
+
 ## Not covered
 
 - The proofs cover the Lean model, not the Rust source. The model leaves out

@@ -26,6 +26,7 @@ sin-engine = { path = "../sin-engine" }
 cucumber = "0.23"
 egui_kittest = { version = "0.38", features = ["eframe"] }
 futures = "0.3"
+tempfile = "3"
 
 [lints]
 workspace = true

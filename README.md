@@ -55,8 +55,8 @@ Google LLC.
 ## Checks
 
 Needs Rust 1.95 or newer. Pull requests and main run clippy, tests and a
-release build on Linux and Windows, plus format, minimum Rust version, coverage,
-unused dependencies, licences, Lean and a short fuzz on Linux. A `v*` tag adds
+release build on Linux and Windows, plus format, minimum Rust version, coverage
+that may not fall, unused dependencies, licences, Lean and a short fuzz on Linux. A `v*` tag adds
 deep property tests, mutation testing and a long fuzz, then publishes the
 binaries. Run the core checks locally:
 
