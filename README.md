@@ -168,7 +168,10 @@ disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen
   second from small ones, and read back from the cache in 0.3 ms each.
   Once a library opens, those not yet made are made in spare time on half
   the cores, the photos on screen first: 20,000 small ones in about 35 s
-  (see `docs/adr/0018-thumbnails-made-ahead.md`).
+  (see `docs/adr/0018-thumbnails-made-ahead.md`). The cache stays under a
+  limit, 2 GB unless changed in Tools › Thumbnail cache, dropping
+  thumbnails of photos no longer in the library first, then those least
+  recently used.
 - 20,000 photos open in 0.2 s; searching 100,000 takes 3 to 14 ms a key.
 - Nothing is redrawn while nothing changes, so an idle window uses no CPU.
 

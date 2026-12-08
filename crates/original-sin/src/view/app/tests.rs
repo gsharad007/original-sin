@@ -173,6 +173,21 @@ fn thumbnails_made_ahead_show_how_far_they_have_got() {
 }
 
 #[test]
+fn the_thumbnail_cache_shows_what_it_holds_and_takes_a_limit() {
+    let mut app = library_app();
+    app.library.thumb_usage = Some(sin_library::thumbs::Usage { files: 1200, bytes: 20 << 20 });
+    let mut harness = harness(app);
+    harness.get_by_label("Tools").click();
+    harness.run();
+    harness.get_by_label("Thumbnail cache").hover();
+    harness.run();
+    harness.get_by_label("Holds 20.0 MB in 1,200 thumbnails");
+    harness.get_by_label("At most 512 MB").click();
+    harness.run();
+    assert_eq!(harness.state().app.library.thumb_limit, 512 << 20);
+}
+
+#[test]
 fn the_photo_and_tools_menus_send_their_commands() {
     let mut harness = harness(library_app());
     harness.get_by_role_and_label(Role::Button, "b.jpg").click_secondary();

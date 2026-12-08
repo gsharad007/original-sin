@@ -114,6 +114,12 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   list replacing an older one without counting what the older one
   finishes, every thumbnail reaching the cache from the real loader, none
   made without a cache, and the status line's percentage are tested.
+- The thumbnail cache's limit: measuring it, trimming thumbnails of photos
+  gone from the library first and oldest first, trimming the library's own
+  only when over the limit and down to nine tenths, a thumbnail used lately
+  outlasting an older one, making ahead no more than there is room for, a
+  new limit planning again, the limit kept across libraries and launches,
+  and the menu that shows and sets it are tested.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts
@@ -218,6 +224,10 @@ the main untested code.
   a screen of 48 new thumbnails still about 60 ms. One launch straight
   after a long build stalled for about 35 s and did not do so again in
   nine more; see `docs/adr/0018-thumbnails-made-ahead.md`.
+- Trimming was checked in the real app: with a 200 MB limit, the 20,000
+  thumbnails (312 MB) came down to 12,095 (188.7 MB) within two seconds of
+  opening. That check found the limit being reset whenever a library
+  opened, now fixed and tested.
 - Collages were checked in the real app: a 3:2 mosaic of the 13 photos on
   white, and a square pile of 14 on black, were saved as `Collage.jpg` and
   `Collage (2).jpg`, appeared in the grid with the focus on them, and looked

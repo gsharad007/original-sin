@@ -56,8 +56,8 @@ cache:
   was worked out, not timed; nor were videos, HEIC or raw photos.
 - The CPU is busy for that while, on half the workers, at the system's
   usual priority. On two cores, one is used.
-- The cache is never trimmed, so it keeps about 17 KB a photo: 1.7 GB for
-  100,000 photos.
+- The cache keeps about 17 KB a photo: 1.7 GB for 100,000 photos. It was
+  never trimmed; 0019 gives it a limit.
 - Edited thumbnails are drawn from the plain one in the cache, so they
   come quicker too, except cropped ones, which still read the whole photo.
 - One launch, straight after a long release build, waited about 35 s with

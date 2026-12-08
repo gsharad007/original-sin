@@ -25,6 +25,10 @@ pub enum Msg {
     Reload,
     Progress(Progress),
     Done(Box<Result<Found, String>>),
+    /// What the thumbnail cache holds, once trimmed.
+    Cache(sin_library::thumbs::Usage),
+    /// A new limit for the thumbnail cache, in bytes.
+    CacheLimit(u64),
 }
 
 impl Library {
@@ -39,6 +43,14 @@ impl Library {
                 Vec::new()
             }
             Msg::Done(found) => self.finish(*found),
+            Msg::Cache(usage) => {
+                self.thumb_usage = Some(usage);
+                Vec::new()
+            }
+            Msg::CacheLimit(limit) => {
+                self.thumb_limit = limit;
+                self.thumbnails_ahead().into_iter().collect()
+            }
         }
     }
 
@@ -47,7 +59,12 @@ impl Library {
             return Vec::new();
         }
         if self.root.as_ref() != Some(&root) {
-            *self = Self { today: self.today, thumb_size: self.thumb_size, ..Self::default() };
+            *self = Self {
+                today: self.today,
+                thumb_size: self.thumb_size,
+                thumb_limit: self.thumb_limit,
+                ..Self::default()
+            };
         }
         self.root = Some(root.clone());
         self.status = Status::Opening { done: 0, total: 0 };
@@ -87,7 +104,7 @@ impl Library {
             .filter(|&at| listed.get_mut(at).is_some_and(|seen| !std::mem::replace(seen, true)))
             .map(|at| (entries[at].path().to_path_buf(), entries[at].facts.content))
             .collect();
-        Some(Cmd::MakeThumbnails { root, photos })
+        Some(Cmd::MakeThumbnails { root, photos, limit: self.thumb_limit })
     }
 
     /// Takes a freshly opened catalog, keeping what the user was looking at.
@@ -155,13 +172,26 @@ mod tests {
             vec![entry("old.jpg", "2020:01:01 00:00:00"), entry("new.jpg", "2024:01:01 00:00:00")];
         let commands = library.load(Msg::Done(found_in(entries)));
         let asked = commands.iter().find_map(|command| match command {
-            Cmd::MakeThumbnails { root, photos } => Some((root.clone(), photos.clone())),
+            Cmd::MakeThumbnails { root, photos, .. } => Some((root.clone(), photos.clone())),
             _ => None,
         });
         let (root, photos) = asked.expect("thumbnails asked for");
         assert_eq!(root, std::path::Path::new("/lib"));
         let names: Vec<_> = photos.iter().map(|(path, _)| path.to_string_lossy()).collect();
         assert_eq!(names, ["new.jpg", "old.jpg"], "in the order shown, newest first");
+    }
+
+    #[test]
+    fn a_new_cache_limit_trims_and_plans_again() {
+        let mut library = library(&["a.jpg"]);
+        let usage = sin_library::thumbs::Usage { files: 3, bytes: 900 };
+        assert!(library.load(Msg::Cache(usage)).is_empty());
+        assert_eq!(library.thumb_usage, Some(usage));
+        let commands = library.load(Msg::CacheLimit(1 << 30));
+        assert_eq!(library.thumb_limit, 1 << 30);
+        assert!(
+            matches!(commands.as_slice(), [Cmd::MakeThumbnails { limit, .. }] if *limit == 1 << 30)
+        );
     }
 
     #[test]
@@ -178,7 +208,9 @@ mod tests {
     fn another_library_starts_afresh() {
         let mut library = library(&["a.jpg"]);
         library.query = "x".into();
+        library.thumb_limit = 1 << 30;
         drop(library.load(Msg::Open("/other".into())));
         assert!(library.query.is_empty() && library.catalog.is_empty());
+        assert_eq!(library.thumb_limit, 1 << 30, "a setting, kept");
     }
 }

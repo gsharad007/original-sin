@@ -38,6 +38,11 @@ pub use tools::{Purpose, Tool};
 pub use viewer::{Slideshow, Viewer, Zoom};
 
 pub const THUMB_SIZES: (f32, f32) = (64.0, 320.0);
+/// The thumbnail cache's limit unless the user picks another: room for
+/// about 120,000 thumbnails.
+pub const THUMB_LIMIT: u64 = 2 << 30;
+/// The limits offered for the thumbnail cache.
+pub const THUMB_LIMITS: [u64; 5] = [512 << 20, 1 << 30, 2 << 30, 5 << 30, 10 << 30];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -87,6 +92,10 @@ pub struct Library {
     pub anchor: Option<usize>,
     pub viewer: Option<Viewer>,
     pub thumb_size: f32,
+    /// The most the thumbnail cache may hold, in bytes.
+    pub thumb_limit: u64,
+    /// What the thumbnail cache held when last measured.
+    pub thumb_usage: Option<sin_library::thumbs::Usage>,
     pub drafts: Drafts,
     pub format: Format,
     /// Where the export watermark goes.
@@ -126,6 +135,8 @@ impl Default for Library {
             anchor: None,
             viewer: None,
             thumb_size: 144.0,
+            thumb_limit: THUMB_LIMIT,
+            thumb_usage: None,
             drafts: Drafts { template: "{name}".into(), side: "2048".into(), ..Drafts::default() },
             format: Format::Jpeg { quality: 90 },
             corner: Corner::BottomRight,
@@ -221,6 +232,8 @@ pub enum Cmd {
     MakeThumbnails {
         root: PathBuf,
         photos: Vec<(PathBuf, ContentHash)>,
+        /// The most the cache may hold, in bytes; it is trimmed to fit.
+        limit: u64,
     },
     Cancel,
 }

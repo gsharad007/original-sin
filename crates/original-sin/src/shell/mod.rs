@@ -121,7 +121,10 @@ impl Shell {
             Library::Write { root, items } => self.writer.write(root, items),
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
             Library::Organise { root, job } => self.writer.organise(root, job),
-            Library::MakeThumbnails { root, photos } => self.loader.make_ahead(root, photos),
+            Library::MakeThumbnails { root, photos, limit } => {
+                let report = move |usage| post.send(crate::app::library::load::Msg::Cache(usage));
+                self.loader.make_ahead(root, photos, limit, report);
+            }
             Library::Cancel => self.library_cancel.request(),
             other => {
                 self.library_cancel = Cancel::default();
