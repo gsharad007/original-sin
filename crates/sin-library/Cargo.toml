@@ -14,6 +14,7 @@ heic-rs = "0.1.5"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
 imagesize = "0.15"
 kamadak-exif = "0.6"
+pdf-writer = "0.15"
 rayon = "1"
 sin-catalog = { path = "../sin-catalog" }
 sin-core = { path = "../sin-core" }

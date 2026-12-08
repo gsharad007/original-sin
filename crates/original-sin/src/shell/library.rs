@@ -30,8 +30,7 @@ const SHEET_ROWS: usize = 6;
 pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     match command {
         Cmd::Open { root } => detach(move || open(&root, &cancel, &post)),
-        Cmd::PickFolder(purpose) => detach(move || pick(purpose, &post)),
-        Cmd::PickGpx => detach(move || pick_track(&post)),
+        Cmd::PickFolder(_) | Cmd::PickGpx | Cmd::OpenPath(_) => system(command, post),
         Cmd::Export { root, items, options } => {
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
@@ -45,8 +44,18 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::FindFaces(hunt) => detach(move || find_faces(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::FindThings(hunt) => detach(move || find_things(hunt, (web.as_ref(), &cancel), &post)),
-        Cmd::OpenPath(path) => detach(move || open_path(&path)),
+        Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
         Cmd::Write { .. } | Cmd::SaveAlbums { .. } | Cmd::Organise { .. } | Cmd::Cancel => {}
+    }
+}
+
+/// Asking the system for a folder or a track, or to open a file.
+fn system(command: Cmd, post: Post) {
+    match command {
+        Cmd::PickFolder(purpose) => detach(move || pick(purpose, &post)),
+        Cmd::PickGpx => detach(move || pick_track(&post)),
+        Cmd::OpenPath(path) => detach(move || open_path(&path)),
+        _ => {}
     }
 }
 
@@ -304,6 +313,8 @@ fn save(job: Save) -> Result<usize, String> {
         }
     }
 }
+
+mod printing;
 
 #[cfg(test)]
 mod tests;

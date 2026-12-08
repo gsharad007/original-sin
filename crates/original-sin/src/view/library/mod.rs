@@ -9,6 +9,7 @@ mod keys;
 mod menu;
 mod organise;
 mod picture;
+mod print;
 mod retouch;
 mod sidebar;
 mod toolbar;
@@ -55,6 +56,7 @@ pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
                 None => browser(library, gallery, ui),
             };
             picked.extend(organise::show(library, ui));
+            picked.extend(print::show(library, ui));
             picked
         }
     }

@@ -8,6 +8,7 @@ pub mod faces;
 pub mod history;
 pub mod load;
 pub mod organise;
+pub mod print;
 pub mod retouch;
 pub mod things;
 pub mod tools;
@@ -29,6 +30,7 @@ pub use details::Details;
 pub use edit::Field;
 pub use faces::Faces;
 pub use organise::Organising;
+pub use print::Printing;
 pub use retouch::{Aspect, Brush, Retouch};
 pub use tools::{Purpose, Tool};
 pub use viewer::{Slideshow, Viewer, Zoom};
@@ -101,6 +103,7 @@ pub struct Library {
     pub organising: Organising,
     /// What photos show, as named so far.
     pub things: sin_library::things::Things,
+    pub printing: Printing,
 }
 
 impl Default for Library {
@@ -136,6 +139,7 @@ impl Default for Library {
             faces: Faces::default(),
             organising: Organising::default(),
             things: sin_library::things::Things::default(),
+            printing: Printing::default(),
         }
     }
 }
@@ -151,6 +155,7 @@ pub enum Msg {
     Faces(faces::Msg),
     Organise(organise::Msg),
     Things(things::Msg),
+    Print(print::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -197,6 +202,8 @@ pub enum Cmd {
     FindFaces(faces::Hunt),
     GroupFaces(Vec<Candidate>),
     FindThings(things::Hunt),
+    /// Make pages of photos as a PDF, to print or keep.
+    Print(print::Pages),
     /// Move, rename or bin files, in turn with sidecar writes.
     Organise {
         root: PathBuf,
@@ -223,6 +230,7 @@ impl Library {
             Msg::Faces(msg) => self.faces(msg),
             Msg::Organise(msg) => self.organise(msg),
             Msg::Things(msg) => self.things(msg),
+            Msg::Print(msg) => self.print(msg),
         }
     }
 
@@ -268,7 +276,8 @@ into_library!(
     retouch => Retouch,
     faces => Faces,
     organise => Organise,
-    things => Things
+    things => Things,
+    print => Print
 );
 
 #[cfg(test)]
