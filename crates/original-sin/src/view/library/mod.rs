@@ -2,6 +2,7 @@
 
 mod crop;
 mod details;
+mod faces;
 mod grid;
 mod info;
 mod keys;
@@ -24,12 +25,18 @@ pub(crate) fn muted(text: impl Into<String>) -> RichText {
     RichText::new(text.into()).color(theme::MUTED)
 }
 
+/// Whether Enter was pressed, taking it so the grid does not also open the
+/// focused photo with it.
+pub(crate) fn consume_enter(ui: &egui::Ui) -> bool {
+    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+}
+
 /// A one-line text field bound to a draft; Enter commits it.
 pub(crate) fn field(library: &Library, ui: &mut egui::Ui, field: Field, hint: &str) -> Vec<Msg> {
     let mut text = library.draft(field).to_owned();
     let typed =
         ui.add(TextEdit::singleline(&mut text).hint_text(hint).desired_width(f32::INFINITY));
-    let entered = typed.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    let entered = typed.lost_focus() && consume_enter(ui);
     let mut picked: Vec<Msg> =
         typed.changed().then(|| edit::Msg::Draft(field, text).into()).into_iter().collect();
     picked.extend(entered.then(|| edit::Msg::Commit(field).into()));
@@ -110,6 +117,7 @@ fn browser(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> 
         },
     );
     CentralPanel::default().frame(Frame::new().inner_margin(Margin::same(8))).show(ui, |ui| {
+        picked.extend(faces::banner(library, ui));
         picked.extend(grid::show(library, gallery, ui));
     });
     picked

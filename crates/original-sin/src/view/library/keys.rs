@@ -127,12 +127,15 @@ fn movement(ui: &egui::Ui, columns: usize, count: usize) -> Option<isize> {
     moves.into_iter().find(|(key, _)| pressed(ui, *key)).map(|(_, steps)| steps)
 }
 
-/// Viewer keys: stepping, zoom, slideshow, compare and closing.
+/// Viewer keys: stepping, zoom, slideshow, compare, face boxes and closing.
 pub(super) fn viewer(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> {
     if ui.ctx().egui_wants_keyboard_input() {
         return Vec::new();
     }
-    let editing = retouching(library, ui);
+    let mut editing = retouching(library, ui);
+    if pressed(ui, Key::N) {
+        editing.push(crate::app::library::faces::Msg::Boxes(!library.faces.boxes).into());
+    }
     let now = ui.input(|input| input.time);
     let moves = viewing(library, now, fitted)
         .into_iter()

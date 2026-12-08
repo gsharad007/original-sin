@@ -76,7 +76,7 @@ impl Library {
         }
     }
 
-    fn no_command(&mut self, change: impl FnOnce(&mut Self)) -> Vec<Cmd> {
+    pub(super) fn no_command(&mut self, change: impl FnOnce(&mut Self)) -> Vec<Cmd> {
         change(self);
         Vec::new()
     }
@@ -104,7 +104,7 @@ impl Library {
         }
     }
 
-    fn start(&mut self, name: &'static str, total: usize, command: Cmd) -> Vec<Cmd> {
+    pub(crate) fn start(&mut self, name: &'static str, total: usize, command: Cmd) -> Vec<Cmd> {
         self.job = Some(Job { name, done: 0, total });
         vec![command]
     }

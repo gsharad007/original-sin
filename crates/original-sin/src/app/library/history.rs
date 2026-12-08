@@ -112,6 +112,18 @@ impl Library {
     }
 
     fn refresh(&mut self, step: &Step) -> Vec<Cmd> {
+        let renamed = step.metas.iter().any(|(at, before)| {
+            self.catalog.get(*at).is_some_and(|entry| entry.meta.people != before.people)
+        });
+        let mut commands = self.persist(step);
+        if renamed {
+            commands.extend(self.regroup());
+        }
+        commands
+    }
+
+    /// Recounts, reshows and asks for the changed sidecars to be written.
+    fn persist(&mut self, step: &Step) -> Vec<Cmd> {
         if let Some(gazetteer) = &self.gazetteer {
             self.catalog.name_places(gazetteer);
         }

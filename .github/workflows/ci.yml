@@ -87,6 +87,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/cache@v4
+        with:
+          path: face-model
+          key: face-model-sface-2021dec-0ba9fbfa
+      - name: face recognition model
+        shell: bash
+        run: .github/scripts/face-model.sh
       - run: cargo test --workspace --locked
 
   build:
@@ -158,6 +165,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/cache@v4
+        with:
+          path: face-model
+          key: face-model-sface-2021dec-0ba9fbfa
+      - name: face recognition model
+        shell: bash
+        run: .github/scripts/face-model.sh
       - run: cargo llvm-cov --workspace --locked --ignore-filename-regex '/tests/' --lcov --output-path lcov.info
       - run: .github/scripts/coverage-gate.sh
       - run: cargo llvm-cov report --ignore-filename-regex '/tests/' --summary-only >> "$GITHUB_STEP_SUMMARY"

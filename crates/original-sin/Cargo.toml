@@ -23,6 +23,7 @@ sin-catalog = { path = "../sin-catalog" }
 sin-cloud = { path = "../sin-cloud" }
 sin-core = { path = "../sin-core" }
 sin-engine = { path = "../sin-engine" }
+sin-faces = { path = "../sin-faces" }
 sin-library = { path = "../sin-library" }
 time = { version = "0.3", default-features = false, features = ["std"] }
 

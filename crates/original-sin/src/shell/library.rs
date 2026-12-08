@@ -8,13 +8,17 @@ use std::sync::mpsc::{Sender, channel};
 use sin_catalog::gpx::Track;
 use sin_catalog::{Albums, Develop, Meta};
 use sin_cloud::http::Transport;
+use sin_core::ContentHash;
 use sin_engine::Cancel;
+use sin_faces::Recognizer;
 use sin_library::export::{ExportItem, ExportOptions};
+use sin_library::faces::Candidate;
 use sin_library::sheet::{self, Layout, SheetItem};
 use sin_library::{Looks, picture, write_meta};
 
 use super::system::{open_path, pick_folder, pick_gpx};
 use super::{Post, cache_folder, detach};
+use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
 use crate::app::library::{Cmd, Details, edit, tools};
@@ -30,15 +34,14 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
         Cmd::Sheet { root, items, folder } => detach(move || sheets(&root, &items, &folder, &post)),
-        Cmd::ReadPicasa { root } => detach(move || {
-            let found = sin_library::read_picasa(&root, sin_library::default_contacts().as_deref());
-            post.send(tools::Msg::Picasa(Box::new(found)));
-        }),
+        Cmd::ReadPicasa { root } => detach(move || picasa(&root, &post)),
         Cmd::Analyse { root, photos } => detach(move || analyse(&root, &photos, &cancel, &post)),
         Cmd::Details { root, path, content, develop } => {
             detach(move || details(&root, (path, develop), content, &post));
         }
         Cmd::Places => detach(move || places(web.as_ref(), &post)),
+        Cmd::FindFaces(hunt) => detach(move || find_faces(hunt, (web.as_ref(), &cancel), &post)),
+        Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
         Cmd::Write { .. } | Cmd::SaveAlbums { .. } | Cmd::Cancel => {}
     }
@@ -51,9 +54,15 @@ fn open(root: &Path, cancel: &Cancel, post: &Post) {
         .map(|opened| Found {
             opened,
             gazetteer: cache.as_deref().and_then(sin_cloud::places::load),
+            faces: cache.as_deref().map(sin_library::faces::Faces::load).unwrap_or_default(),
         })
         .map_err(|_| "stopped".to_owned());
     post.send(load::Msg::Done(Box::new(found)));
+}
+
+fn picasa(root: &Path, post: &Post) {
+    let found = sin_library::read_picasa(root, sin_library::default_contacts().as_deref());
+    post.send(tools::Msg::Picasa(Box::new(found)));
 }
 
 fn read_track(file: &Path) -> Result<Track, String> {
@@ -99,7 +108,7 @@ fn sheets(root: &Path, items: &[SheetItem], folder: &Path, post: &Post) {
     )));
 }
 
-fn analyse(root: &Path, photos: &[(PathBuf, sin_core::ContentHash)], cancel: &Cancel, post: &Post) {
+fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post: &Post) {
     let cache = cache_folder();
     let report = |done, total| post.send(tools::Msg::Progress(done, total));
     let found = sin_library::analyse(root, photos, cache.as_deref(), cancel, &report);
@@ -112,12 +121,7 @@ fn analyse(root: &Path, photos: &[(PathBuf, sin_core::ContentHash)], cancel: &Ca
 }
 
 /// Camera settings from the file and a histogram of its edited thumbnail.
-fn details(
-    root: &Path,
-    (path, develop): (PathBuf, Develop),
-    content: sin_core::ContentHash,
-    post: &Post,
-) {
+fn details(root: &Path, (path, develop): (PathBuf, Develop), content: ContentHash, post: &Post) {
     let fields = sin_library::details(root, &path);
     let cache = cache_folder();
     let thumbnail = picture::developed_thumbnail(root, &path, content, cache.as_deref(), &develop);
@@ -148,6 +152,45 @@ fn places(web: &dyn Transport, post: &Post) {
         },
     );
     post.send(tools::Msg::Places(found));
+}
+
+/// Searches the photos not searched before, fetching the recognition model
+/// first if it is not here yet. Without it faces are still found, but not
+/// told apart, and the search is redone once it comes.
+fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
+    let Hunt { root, photos, mut known } = hunt;
+    let cache = cache_folder();
+    let recognizer = recognizer(web, cache.as_deref());
+    let note = recognizer.as_ref().err().map(|error| format!("They were not told apart: {error}."));
+    let recognizer = recognizer.ok();
+    let wanted: Vec<_> = photos
+        .into_iter()
+        .filter(|(_, content)| known.needs(*content, recognizer.is_some()))
+        .collect();
+    let report = |done, total| post.send(tools::Msg::Progress(done, total));
+    let found =
+        sin_library::faces::find_faces(&root, &wanted, recognizer.as_ref(), cancel, &report);
+    let found = found.map(|found| {
+        known.extend(found);
+        if let Some(cache) = &cache {
+            drop(known.save(cache));
+        }
+        Search { index: known, note }
+    });
+    post.send(faces::Msg::Found(found));
+}
+
+fn group_faces(candidates: &[Candidate], post: &Post) {
+    post.send(faces::Msg::Grouped(sin_library::faces::group(candidates)));
+}
+
+/// The face recogniser, its model downloaded once into the cache.
+fn recognizer(web: &dyn Transport, cache: Option<&Path>) -> Result<Recognizer, String> {
+    let cache = cache.ok_or("there is no folder to keep the face model in")?;
+    let file = sin_cloud::models::fetch_face_model(web, cache)
+        .map_err(|error| format!("the face model did not download ({error})"))?;
+    let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
+    Recognizer::from_bytes(&bytes).map_err(|error| error.to_string())
 }
 
 enum Write {

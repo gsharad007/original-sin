@@ -136,7 +136,8 @@ fn words(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label(RichText::new("People").strong());
     let names = entry.meta.people.iter().map(|face| face.name.as_str());
     picked.extend(removable(ui, names, |name| Some(apply(Edit::RemovePerson(name.to_owned())))));
-    picked.extend(field(library, ui, Field::Person, "Add a person"));
+    let hint = if library.faces.picked.is_some() { "Name the face picked" } else { "Add a person" };
+    picked.extend(field(library, ui, Field::Person, hint));
     picked
 }
 

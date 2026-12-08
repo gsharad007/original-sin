@@ -18,6 +18,7 @@ rayon = "1"
 sin-catalog = { path = "../sin-catalog" }
 sin-core = { path = "../sin-core" }
 sin-engine = { path = "../sin-engine" }
+sin-faces = { path = "../sin-faces" }
 skrifa = "0.49"
 walkdir = "2"
 zune-heic = "0.5.1"

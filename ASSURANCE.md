@@ -16,6 +16,9 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   exported.
 - Drive downloads use create-new too, are checked against Drive's MD5, and
   land in a staging folder; they reach the library only through the import.
+- Face search sends nothing. Its one request is the download of the
+  recognition model from a fixed URL, kept only if its size and SHA-256
+  match the published file.
 
 ## Proven in Lean (model of the judge)
 
@@ -62,13 +65,22 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - XMP round trips keep other tools' fields; Picasa `.picasa.ini` and
   `contacts.xml` parsing, GPX geotagging, search queries, map clustering,
   export naming and the gazetteer are unit tested.
-- Google sign-in, Drive listing and download, tiles and the gazetteer
-  download run against scripted HTTP responses, including failures and
-  cancellation.
+- Google sign-in, Drive listing and download, tiles, the gazetteer and the
+  face model download run against scripted HTTP responses, including
+  failures, cancellation and a file that is not the published one.
+- Faces: the detector finds the one face in a portrait, both in a photo of
+  two people and none in a blank picture; with the real recognition model,
+  which CI downloads, the same person matches across photos and different
+  people do not. The face index round-trips through its file and skips
+  broken lines. Grouping, guesses, naming a group (and undoing it), picking a
+  face in the viewer, which faces count as already named, and where boxes
+  land under crops, straightening and turns are tested; the Tools entry,
+  sidebar groups, naming bar and viewer boxes are driven headlessly. Enter
+  in a name field no longer also opens the focused photo.
 
 ## Coverage
 
-Line coverage is 96.5% (`coverage-baseline`). CI fails if it falls, and fails
+Line coverage is 96.6% (`coverage-baseline`). CI fails if it falls, and fails
 if it rises until the baseline is raised, so gains are kept. The native file
 dialogs, the folder and browser opener, `main`, and the real HTTP client are
 the main untested code.
@@ -110,8 +122,16 @@ the main untested code.
   system's own player. Video dates come only from Takeout's JSON; the
   video's own metadata is not read, so videos copied from a phone or camera
   have no date.
-- People are named by hand or imported from Picasa and XMP face regions.
-  There is no automatic face detection.
+- Face grouping was checked on four public-domain portraits and photos of
+  the people in them, and in the real app on seven photos of three people,
+  not on a family collection. It suggests only; nothing is named without the
+  user. Children, faces turned away, faces under about 40 pixels across at
+  the 1600-pixel working size, and people rare in the model's training
+  photos are told apart less reliably. Videos are not searched. A wrong face
+  in a group is named with the rest and has to be removed afterwards. The
+  model download was checked with curl from here; the app's own HTTP client
+  could not reach GitHub through this environment's proxy, so that path ran
+  only as a failure, which the app reported and searched without grouping.
 - Edits made by other programs while the app runs are seen after Reload.
 - Fuzzing was short (a few minutes in total). No Kani: its model checker
   downloads from GitHub, which this environment blocks.

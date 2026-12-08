@@ -7,11 +7,11 @@
 use eframe::egui::{self, Button, Color32, CursorIcon, Rect, RichText, Sense, Stroke, Vec2};
 use sin_catalog::{Develop, Entry};
 
-use super::{crop, keys, muted, picture};
+use super::{crop, faces, keys, muted, picture};
 use crate::app::Msg;
 use crate::app::library::retouch::{self, Brush};
 use crate::app::library::tools::{self, Tool};
-use crate::app::library::{Library, Viewer, Zoom, viewer};
+use crate::app::library::{self as library, Library, Viewer, Zoom, viewer};
 use crate::gallery::{Gallery, Key};
 
 /// Where a photo was drawn, for the brushes.
@@ -44,12 +44,26 @@ pub(super) fn show(
         Some(brush) => picked.extend(brushed(library, brush, &response, &main, ui)),
         None => picked.extend(gestures(&response, ui, main.fitted)),
     }
+    picked.extend(outlines(library, view.at, &main, &response, ui));
     if library.catalog.get(view.at).is_some_and(Entry::is_video) {
         picked.extend(play(ui, panes[0]));
     }
     picked.extend(keys::viewer(library, main.fitted, ui));
     picked.extend(view.slideshow.and_then(|show| advance(show.next_at, ui)));
     picked
+}
+
+fn outlines(
+    library: &Library,
+    at: usize,
+    main: &Drawn,
+    response: &egui::Response,
+    ui: &egui::Ui,
+) -> Option<Msg> {
+    let rect = main.rect.filter(|_| library.faces.boxes && library.retouch.brush.is_none())?;
+    let recipe = library.shown_develop(at);
+    let drawn = faces::Drawn { size: main.size, turns: main.turns, recipe: &recipe, rect };
+    faces::outlines(library, at, &drawn, response, ui)
 }
 
 /// The next slide once its time has come.
@@ -119,6 +133,11 @@ fn bar(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Vec<Msg> {
             .filter(|(label, _)| ui.button(*label).clicked())
             .map(|(_, msg)| msg.into())
             .collect();
+        let mut picked = picked;
+        let boxes = ui.selectable_label(library.faces.boxes, "Faces").on_hover_text("N");
+        if boxes.clicked() {
+            picked.push(library::faces::Msg::Boxes(!library.faces.boxes).into());
+        }
         ui.label(muted(format!("{name}   {position} of {}", library.shown.len())));
         picked
     })

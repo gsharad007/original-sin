@@ -39,7 +39,7 @@ Three tabs:
 - **Collections**: all photos, favourites, picked, rejected, untagged, no
   place, no date, on this day, copies and look-alikes; albums and saved
   searches; a year and month timeline; folders, tags (nested, like
-  `Places/France`), people, cameras, and countries and towns.
+  `Places/France`), people, unnamed faces, cameras, and countries and towns.
 - **Judge**: 0-5 stars, pick and reject flags, colour labels, favourites and
   lossless rotation, on one photo or every chosen photo at once.
 - **Edit**: Picasa's basic fixes and tuning without touching the file: crop
@@ -51,6 +51,14 @@ Three tabs:
   them on others, or apply a one-click fix to every chosen photo. Thumbnails,
   the viewer, the histogram, contact sheets and exports all show the edits.
   See `docs/adr/0009-non-destructive-editing.md`.
+- **Faces**: Tools › Find and group faces finds the faces in every photo on
+  this computer and gathers unnamed look-alikes under Unnamed faces. Name a
+  group in one go, or take the offered guess when it looks like someone
+  already named. In the viewer, N or the Faces button outlines faces; click
+  an unnamed one and type their name under People. Names go into the
+  sidecar as standard face regions. The first search downloads a 39 MB
+  recognition model from OpenCV's model collection on GitHub; no photo
+  leaves the computer. See `docs/adr/0011-faces.md`.
 - **Undo**: every change to photos and albums can be undone and redone.
 - **Camera details**: exposure, aperture, ISO, lens and the rest, with a
   histogram.
@@ -80,7 +88,7 @@ Three tabs:
 | --- | --- |
 | Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn; Ctrl+Z undo; Ctrl+Shift+Z or Ctrl+Y redo |
 | Grid | arrows, Home and End move; Shift extends; Ctrl or Cmd click toggles; Ctrl+A all; Esc none; Enter views; E edits |
-| Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; E edit panel; Esc back |
+| Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; N face boxes; E edit panel; Esc back |
 | Cropping | drag inside to move, an edge or corner to resize, outside to draw anew; Enter applies; Esc cancels |
 | Merge review | K keep, I import, Right next |
 
@@ -110,8 +118,8 @@ sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
   `docs/adr/0006-metadata-in-xmp-sidecars.md`. Edits are kept there too, in
   this app's own `sin:` fields, which other programs leave alone.
 - Albums and saved searches: `<library>/.original-sin/albums.json`.
-- Look-alike hashes, map tiles, the place-name list and Drive
-  downloads: the app's cache folder.
+- Look-alike hashes, faces found, the face model, map tiles, the place-name
+  list and Drive downloads: the app's cache folder.
 
 ## Minimum system
 
@@ -126,6 +134,8 @@ hash, and edits only write sidecars, but the tool is young and Windows is
 untested. All rights reserved; see `LICENSE`.
 
 Map data © OpenStreetMap contributors. Place names © GeoNames, CC BY 4.0.
+Faces are found with YuNet (MIT) and told apart with SFace (Apache-2.0), both
+from the OpenCV model zoo.
 This project is not affiliated with Google, Picasa or FastStone. Google
 Photos and Google Drive are trademarks of Google LLC.
 
@@ -138,9 +148,11 @@ Photos and Google Drive are trademarks of Google LLC.
   parsing.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   developing edits, watermarks, export, contact sheets, devices, look-alike
-  hashes.
+  hashes, the face index.
+- `crates/sin-faces`: finding faces and telling them apart, with the YuNet
+  and SFace models run by tract, in Rust.
 - `crates/sin-cloud`: the network: Google sign-in, Drive, map tiles, place
-  names.
+  names, the face model.
 - `crates/original-sin`: the egui app. State is a pure `step`; effects live
   in `shell/`. See `docs/adr/0007-library-app.md`.
 - `proofs`: Lean 4 model, theorems, and generated test vectors.

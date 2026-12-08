@@ -1,0 +1,330 @@
+//! Faces: found in the background, gathered by who they look like, and named
+//! here. Naming writes face regions into the photos' sidecars, like typing a
+//! name with a face picked in the viewer.
+
+use std::path::PathBuf;
+
+use sin_catalog::{Area, Collection, Edit, Face};
+use sin_core::ContentHash;
+use sin_library::faces::{Candidate, Faces as Index, Group, same_face};
+
+use super::history::Step;
+use super::{Cmd, Library};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Faces {
+    /// What searching the photos has found so far.
+    pub index: Index,
+    /// Unnamed faces gathered by look, largest group first.
+    pub groups: Vec<Group>,
+    /// The group whose photos are on show, to be named.
+    pub chosen: Option<usize>,
+    /// Whether the viewer draws boxes round faces.
+    pub boxes: bool,
+    /// A face picked in the viewer: the next name typed is theirs.
+    pub picked: Option<Area>,
+    /// The name being typed for the group on show.
+    pub draft: String,
+}
+
+impl Faces {
+    /// The group on show, if any.
+    pub fn chosen_group(&self) -> Option<&Group> {
+        self.chosen.and_then(|at| self.groups.get(at))
+    }
+}
+
+/// Photos to search for faces, skipping what earlier searches found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hunt {
+    pub root: PathBuf,
+    pub photos: Vec<(PathBuf, ContentHash)>,
+    pub known: Index,
+}
+
+/// What the search found, and anything to tell the user about it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Search {
+    pub index: Index,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Msg {
+    Find,
+    Found(Result<Search, String>),
+    Grouped(Vec<Group>),
+    Choose(usize),
+    Draft(String),
+    /// Names every face in the group on show.
+    Name(String),
+    Boxes(bool),
+    Pick(Option<Area>),
+}
+
+impl Library {
+    pub(super) fn faces(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Find => self.find_faces(),
+            Msg::Found(found) => self.found_faces(found),
+            Msg::Grouped(groups) => self.no_command(|library| {
+                library.faces.groups = groups;
+                library.faces.chosen = None;
+            }),
+            Msg::Choose(at) => self.no_command(|library| library.choose_group(at)),
+            Msg::Draft(text) => self.no_command(|library| library.faces.draft = text),
+            Msg::Name(name) => self.name_group(&name),
+            Msg::Boxes(on) => self.no_command(|library| library.faces.boxes = on),
+            Msg::Pick(area) => self.no_command(|library| library.faces.picked = area),
+        }
+    }
+
+    fn find_faces(&mut self) -> Vec<Cmd> {
+        let Some(root) = self.root.clone().filter(|_| self.job.is_none()) else {
+            return Vec::new();
+        };
+        let entries = self.catalog.entries().iter().filter(|entry| !entry.is_video());
+        let photos: Vec<_> = entries.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
+        if photos.is_empty() {
+            return Vec::new();
+        }
+        let known = self.faces.index.clone();
+        self.start("Looking for faces", photos.len(), Cmd::FindFaces(Hunt { root, photos, known }))
+    }
+
+    fn found_faces(&mut self, found: Result<Search, String>) -> Vec<Cmd> {
+        self.job = None;
+        match found {
+            Ok(Search { index, note }) => {
+                let with = self.catalog.entries().iter().filter(|entry| {
+                    index.get(entry.facts.content).is_some_and(|found| !found.faces.is_empty())
+                });
+                let count = with.count();
+                self.faces.index = index;
+                let found = format!("Faces found in {count} photos.");
+                self.notice =
+                    Some(note.map_or_else(|| found.clone(), |note| format!("{found} {note}")));
+                self.regroup()
+            }
+            Err(error) => {
+                self.notice = Some(error);
+                Vec::new()
+            }
+        }
+    }
+
+    /// Asks for the unnamed faces to be gathered again.
+    pub(crate) fn regroup(&mut self) -> Vec<Cmd> {
+        let candidates = self.candidates();
+        if candidates.is_empty() {
+            self.faces.groups.clear();
+            self.faces.chosen = None;
+            return Vec::new();
+        }
+        vec![Cmd::GroupFaces(candidates)]
+    }
+
+    /// Every face with a signature, named where a sidecar names it.
+    fn candidates(&self) -> Vec<Candidate> {
+        let mut candidates = Vec::new();
+        for entry in self.catalog.entries() {
+            let Some(searched) = self.faces.index.get(entry.facts.content) else { continue };
+            for spotted in &searched.faces {
+                let Some(signature) = spotted.signature.clone() else { continue };
+                let named = entry
+                    .meta
+                    .people
+                    .iter()
+                    .find(|face| face.area.is_some_and(|area| same_face(area, spotted.area)));
+                candidates.push(Candidate {
+                    photo: entry.path().to_path_buf(),
+                    area: spotted.area,
+                    signature,
+                    name: named.map(|face| face.name.clone()),
+                });
+            }
+        }
+        candidates
+    }
+
+    /// The faces to outline on a photo: those found by searching, named
+    /// where a sidecar names them, then named faces the search missed.
+    pub fn faces_on(&self, at: usize) -> Vec<(Area, Option<&str>)> {
+        let Some(entry) = self.catalog.get(at) else { return Vec::new() };
+        let named: Vec<(Area, &str)> = entry
+            .meta
+            .people
+            .iter()
+            .filter_map(|face| Some((face.area?, face.name.as_str())))
+            .collect();
+        let name_of = |area: Area| named.iter().find(|(at, _)| same_face(*at, area));
+        let spotted = self.faces.index.get(entry.facts.content).map(|found| found.faces.as_slice());
+        let mut shown: Vec<(Area, Option<&str>)> = spotted
+            .unwrap_or_default()
+            .iter()
+            .map(|spotted| (spotted.area, name_of(spotted.area).map(|&(_, name)| name)))
+            .collect();
+        for &(area, name) in &named {
+            if !shown.iter().any(|&(at, _)| same_face(at, area)) {
+                shown.push((area, Some(name)));
+            }
+        }
+        shown
+    }
+
+    fn choose_group(&mut self, at: usize) {
+        let Some(group) = self.faces.groups.get(at) else { return };
+        let mut paths: Vec<_> = group.faces.iter().map(|(path, _)| path.clone()).collect();
+        paths.dedup();
+        self.faces.chosen = Some(at);
+        self.collection = Collection::Paths(paths);
+        self.reselect();
+    }
+
+    fn name_group(&mut self, name: &str) -> Vec<Cmd> {
+        let name = name.trim();
+        let Some(group) = self.faces.chosen_group().cloned() else { return Vec::new() };
+        if name.is_empty() {
+            return Vec::new();
+        }
+        let mut before = Vec::new();
+        for (path, area) in &group.faces {
+            let Some(at) = self.catalog.find(path) else { continue };
+            let face = Face { name: name.to_owned(), area: Some(*area) };
+            before.extend(self.catalog.apply(&[at], &Edit::AddPerson(face)));
+        }
+        self.faces.draft.clear();
+        self.collection = Collection::Person(name.to_owned());
+        self.remember(Step::metas(before))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_catalog::Catalog;
+    use sin_faces::Signature;
+    use sin_library::faces::{Searched, Spotted};
+
+    use super::*;
+    use crate::app::library::testing::entry;
+
+    const AREA: Area = Area { x: 5000, y: 4000, w: 2000, h: 2000 };
+
+    fn signature(seed: f32) -> Signature {
+        let values: Vec<f32> = (0..128_u8).map(|i| (f32::from(i) + seed).sin()).collect();
+        Signature::new(&values).expect("signature")
+    }
+
+    /// Two photos with one face each, searched, in an open library.
+    fn library() -> Library {
+        let mut library = Library { root: Some("/lib".into()), ..Library::default() };
+        let entries =
+            vec![entry("a.jpg", "2024:01:01 10:00:00"), entry("b.jpg", "2024:01:02 10:00:00")];
+        let found: Vec<_> = entries
+            .iter()
+            .map(|e| {
+                let spotted = Spotted { area: AREA, signature: Some(signature(1.0)) };
+                (e.facts.content, Searched { recognised: true, faces: vec![spotted] })
+            })
+            .collect();
+        library.adopt(Catalog::new(entries, sin_catalog::Albums::default()), None);
+        library.faces.index.extend(found);
+        library
+    }
+
+    fn group() -> Group {
+        Group { faces: vec![("a.jpg".into(), AREA), ("b.jpg".into(), AREA)], guess: None }
+    }
+
+    #[test]
+    fn finding_sends_every_photo_with_what_is_known() {
+        let mut library = library();
+        let commands = library.faces(Msg::Find);
+        let [Cmd::FindFaces(Hunt { photos, known, .. })] = &commands[..] else {
+            panic!("{commands:?}")
+        };
+        assert_eq!(photos.len(), 2);
+        assert_eq!(known.len(), 2);
+        assert!(library.job.is_some());
+        assert!(library.faces(Msg::Find).is_empty(), "not while a job runs");
+    }
+
+    #[test]
+    fn found_faces_are_kept_counted_and_grouped() {
+        let mut library = library();
+        let index = library.faces.index.clone();
+        let commands =
+            library.faces(Msg::Found(Ok(Search { index, note: Some("No model.".into()) })));
+        let [Cmd::GroupFaces(candidates)] = &commands[..] else { panic!("{commands:?}") };
+        assert_eq!(candidates.len(), 2);
+        assert!(candidates.iter().all(|c| c.name.is_none()));
+        assert_eq!(library.notice.as_deref(), Some("Faces found in 2 photos. No model."));
+        assert!(library.faces(Msg::Found(Err("Stopped.".into()))).is_empty());
+        assert_eq!(library.notice.as_deref(), Some("Stopped."));
+    }
+
+    #[test]
+    fn naming_a_group_names_each_face_and_undoes_in_one_step() {
+        let mut library = library();
+        drop(library.faces(Msg::Grouped(vec![group()])));
+        drop(library.faces(Msg::Choose(0)));
+        assert_eq!(library.shown.len(), 2);
+        assert_eq!(library.faces.chosen, Some(0));
+        let commands = library.faces(Msg::Name(" Ada ".into()));
+        assert!(commands.iter().any(|c| matches!(c, Cmd::Write { items, .. } if items.len() == 2)));
+        let all_named =
+            |found: &[Candidate]| found.iter().all(|f| f.name.as_deref() == Some("Ada"));
+        assert!(commands.iter().any(|c| matches!(c, Cmd::GroupFaces(found) if all_named(found))));
+        assert_eq!(library.collection, Collection::Person("Ada".into()));
+        let named = library.catalog.entries().iter().filter(|e| e.meta.has_person("Ada")).count();
+        assert_eq!(named, 2);
+        drop(library.edit(super::super::edit::Msg::Undo));
+        assert!(library.catalog.entries().iter().all(|e| e.meta.people.is_empty()));
+    }
+
+    #[test]
+    fn boxes_picks_and_bad_choices_change_nothing_else() {
+        let mut library = library();
+        drop(library.faces(Msg::Boxes(true)));
+        drop(library.faces(Msg::Pick(Some(AREA))));
+        assert!(library.faces.boxes && library.faces.picked == Some(AREA));
+        drop(library.faces(Msg::Choose(3)));
+        assert_eq!(library.faces.chosen, None);
+        assert!(library.faces(Msg::Name("Ada".into())).is_empty(), "no group on show");
+        drop(library.faces(Msg::Grouped(vec![group()])));
+        drop(library.faces(Msg::Choose(0)));
+        assert!(library.faces(Msg::Name("  ".into())).is_empty());
+        library.faces.index = Index::default();
+        assert!(library.regroup().is_empty() && library.faces.groups.is_empty());
+    }
+
+    #[test]
+    fn the_typed_name_is_kept_until_used_and_other_views_end_the_choice() {
+        let mut library = library();
+        drop(library.faces(Msg::Grouped(vec![group()])));
+        drop(library.faces(Msg::Choose(0)));
+        drop(library.faces(Msg::Draft("Ad".into())));
+        assert_eq!(library.faces.draft, "Ad");
+        drop(library.faces(Msg::Name("Ada".into())));
+        assert!(library.faces.draft.is_empty());
+        drop(library.faces(Msg::Choose(0)));
+        library.browse(super::super::browse::Msg::Show(Collection::All));
+        assert_eq!(library.faces.chosen, None);
+    }
+
+    #[test]
+    fn photos_outline_found_and_named_faces_once_each() {
+        let mut library = library();
+        assert_eq!(library.faces_on(0), [(AREA, None)]);
+        let elsewhere = Area { x: 2000, y: 2000, w: 1000, h: 1000 };
+        let near = Area { x: 5100, ..AREA };
+        let named = [("Ada", near), ("Bo", elsewhere)];
+        let people = named.map(|(name, area)| Face { name: name.into(), area: Some(area) });
+        let unplaced = Face { name: "Cy".into(), area: None };
+        for face in people.into_iter().chain([unplaced]) {
+            drop(library.catalog.apply(&[0], &Edit::AddPerson(face)));
+        }
+        assert_eq!(library.faces_on(0), [(AREA, Some("Ada")), (elsewhere, Some("Bo"))]);
+        assert!(library.faces_on(9).is_empty());
+    }
+}

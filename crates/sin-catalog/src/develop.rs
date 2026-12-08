@@ -249,6 +249,19 @@ impl Develop {
         (x / width, y / height)
     }
 
+    /// Where a point of the camera picture of `width` by `height`, given as
+    /// fractions, lies on the developed picture: the way back from
+    /// [`Self::source_point`]. Points cropped away fall outside 0 to 1.
+    pub fn place_point(&self, (x, y): (f64, f64), (width, height): (f64, f64)) -> (f64, f64) {
+        self.mapping(width, height).place((x * width, y * height))
+    }
+
+    /// How big the camera picture is, in proportion, for a developed
+    /// picture of `width` by `height`.
+    pub fn camera_shape(&self, width: f64, height: f64) -> (f64, f64) {
+        self.crop.map_or((width, height), |c| (width / c.width(), height / c.height()))
+    }
+
     /// How the developed picture's points are found on a camera picture of
     /// `width` by `height`.
     pub fn mapping(&self, width: f64, height: f64) -> Mapping {
@@ -283,6 +296,23 @@ impl Mapping {
         let x = x.mul_add(right - left, left) * self.size.0;
         let y = y.mul_add(bottom - top, top) * self.size.1;
         self.turn.source(x, y)
+    }
+
+    /// The point of the developed picture, as fractions, over a camera
+    /// position in pixels. Cropping and straightening are both a turn, a
+    /// stretch and a shift, so three points of [`Self::source`] undo them.
+    pub fn place(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let origin = self.source((0.0, 0.0));
+        let across = self.source((1.0, 0.0));
+        let down = self.source((0.0, 1.0));
+        let (ax, ay) = (across.0 - origin.0, across.1 - origin.1);
+        let (dx, dy) = (down.0 - origin.0, down.1 - origin.1);
+        let (px, py) = (x - origin.0, y - origin.1);
+        let det = ax.mul_add(dy, -(ay * dx));
+        if det.abs() < f64::EPSILON {
+            return (px, py);
+        }
+        (px.mul_add(dy, -(py * dx)) / det, ax.mul_add(py, -(ay * px)) / det)
     }
 
     pub fn is_level(&self) -> bool {
@@ -670,6 +700,21 @@ mod tests {
         let edges = mapping.crop();
         assert!(edges.iter().zip([0.25, 0.0, 0.75, 0.5]).all(|(a, b)| (a - b).abs() < 1e-9));
         assert_eq!(mapping.source((0.0, 0.0)), (100.0, 0.0));
+    }
+
+    #[test]
+    fn camera_points_find_their_place_on_the_developed_picture() {
+        let develop =
+            Develop { crop: Crop::new(0.1, 0.2, 0.7, 0.9), straighten: 55, ..Develop::default() };
+        let camera = develop.camera_shape(240.0, 280.0);
+        assert!((camera.0 - 400.0).abs() < 1e-6 && (camera.1 - 400.0).abs() < 1e-6);
+        for point in [(0.0, 0.0), (0.5, 0.5), (0.9, 0.2), (1.2, -0.1)] {
+            let (x, y) = develop.source_point(point, camera);
+            let back = develop.place_point((x, y), camera);
+            assert!((back.0 - point.0).abs() < 1e-9 && (back.1 - point.1).abs() < 1e-9);
+        }
+        let flat = Develop::default();
+        assert_eq!(flat.place_point((0.25, 0.75), (0.0, 0.0)), (0.0, 0.0));
     }
 
     #[test]
