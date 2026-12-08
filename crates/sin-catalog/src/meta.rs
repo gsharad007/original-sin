@@ -1,0 +1,337 @@
+use std::collections::BTreeSet;
+use std::fmt;
+
+use sin_core::Place;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Rating(u8);
+
+impl Rating {
+    pub const MAX: u8 = 5;
+
+    pub const fn new(stars: u8) -> Option<Self> {
+        if stars <= Self::MAX { Some(Self(stars)) } else { None }
+    }
+
+    pub const fn stars(self) -> u8 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Label {
+    Red,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+}
+
+impl Label {
+    pub const ALL: [Self; 5] = [Self::Red, Self::Yellow, Self::Green, Self::Blue, Self::Purple];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Red => "Red",
+            Self::Yellow => "Yellow",
+            Self::Green => "Green",
+            Self::Blue => "Blue",
+            Self::Purple => "Purple",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|label| label.name().eq_ignore_ascii_case(text.trim()))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Flag {
+    #[default]
+    Unflagged,
+    Picked,
+    Rejected,
+}
+
+/// Quarter turns clockwise, applied on top of the camera's own orientation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Rotation(u8);
+
+impl Rotation {
+    pub const fn quarter_turns(turns: u8) -> Self {
+        Self(turns % 4)
+    }
+
+    pub const fn turns(self) -> u8 {
+        self.0
+    }
+
+    pub const fn degrees(self) -> u16 {
+        self.0 as u16 * 90
+    }
+
+    pub fn from_degrees(degrees: i64) -> Option<Self> {
+        let turns = u8::try_from(degrees.rem_euclid(360) / 90).ok()?;
+        (degrees % 90 == 0).then_some(Self(turns))
+    }
+
+    #[must_use]
+    pub const fn then(self, other: Self) -> Self {
+        Self::quarter_turns(self.0 + other.0)
+    }
+}
+
+/// A keyword, possibly nested: `Places/France/Paris`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Tag(String);
+
+impl Tag {
+    pub fn parse(text: &str) -> Option<Self> {
+        let parts: Vec<&str> =
+            text.split(['/', '|']).map(str::trim).filter(|part| !part.is_empty()).collect();
+        (!parts.is_empty()).then(|| Self(parts.join("/")))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn leaf(&self) -> &str {
+        self.0.rsplit('/').next().unwrap_or(&self.0)
+    }
+
+    pub fn segments(&self) -> impl Iterator<Item = &str> {
+        self.0.split('/')
+    }
+
+    pub fn depth(&self) -> usize {
+        self.segments().count()
+    }
+
+    pub fn joined(&self, separator: char) -> String {
+        self.0.replace('/', &separator.to_string())
+    }
+
+    pub fn is_within(&self, other: &Self) -> bool {
+        self == other
+            || self.0.strip_prefix(other.as_str()).is_some_and(|rest| rest.starts_with('/'))
+    }
+
+    pub fn parent(&self) -> Option<Self> {
+        self.0.rsplit_once('/').map(|(parent, _)| Self(parent.to_owned()))
+    }
+}
+
+impl fmt::Display for Tag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A rectangle in ten-thousandths of the picture, measured from its centre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Area {
+    pub x: u16,
+    pub y: u16,
+    pub w: u16,
+    pub h: u16,
+}
+
+impl Area {
+    pub const SCALE: f64 = 10_000.0;
+
+    pub fn from_fractions(x: f64, y: f64, w: f64, h: f64) -> Option<Self> {
+        Some(Self { x: scaled(x)?, y: scaled(y)?, w: scaled(w)?, h: scaled(h)? })
+    }
+
+    pub fn fractions(self) -> [f64; 4] {
+        [self.x, self.y, self.w, self.h].map(|v| f64::from(v) / Self::SCALE)
+    }
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the value is checked to lie in 0..=1 before scaling"
+)]
+fn scaled(value: f64) -> Option<u16> {
+    (value.is_finite() && (0.0..=1.0).contains(&value))
+        .then(|| (value * Area::SCALE).round() as u16)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Face {
+    pub name: String,
+    pub area: Option<Area>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Meta {
+    pub rating: Rating,
+    pub flag: Flag,
+    pub label: Option<Label>,
+    pub favorite: bool,
+    pub tags: BTreeSet<Tag>,
+    pub caption: Option<String>,
+    pub place: Option<Place>,
+    pub rotation: Rotation,
+    pub people: Vec<Face>,
+}
+
+impl Meta {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn names(&self) -> BTreeSet<&str> {
+        self.people.iter().map(|face| face.name.as_str()).collect()
+    }
+
+    pub fn has_person(&self, name: &str) -> bool {
+        self.people.iter().any(|face| face.name.eq_ignore_ascii_case(name))
+    }
+}
+
+/// One change the user makes to one or many photos at once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Edit {
+    Rate(Rating),
+    Flag(Flag),
+    Label(Option<Label>),
+    Favorite(bool),
+    AddTag(Tag),
+    RemoveTag(Tag),
+    Caption(Option<String>),
+    Place(Option<Place>),
+    Rotate(Rotation),
+    AddPerson(Face),
+    RemovePerson(String),
+}
+
+impl Edit {
+    pub fn apply(&self, meta: &mut Meta) {
+        match self {
+            Self::Rate(rating) => meta.rating = *rating,
+            Self::Flag(flag) => meta.flag = *flag,
+            Self::Label(label) => meta.label = *label,
+            Self::Favorite(favorite) => meta.favorite = *favorite,
+            Self::AddTag(tag) => drop(meta.tags.insert(tag.clone())),
+            Self::RemoveTag(tag) => meta.tags.retain(|kept| !kept.is_within(tag)),
+            Self::Caption(caption) => meta.caption = tidy(caption.as_deref()),
+            Self::Place(place) => meta.place = *place,
+            Self::Rotate(turn) => meta.rotation = meta.rotation.then(*turn),
+            Self::AddPerson(face) => add_person(meta, face),
+            Self::RemovePerson(name) => meta.people.retain(|f| !f.name.eq_ignore_ascii_case(name)),
+        }
+    }
+
+    pub fn applied(&self, meta: &Meta) -> Meta {
+        let mut changed = meta.clone();
+        self.apply(&mut changed);
+        changed
+    }
+}
+
+fn add_person(meta: &mut Meta, face: &Face) {
+    let name = face.name.trim();
+    let known = meta.people.iter().any(|f| f.name == name && f.area == face.area);
+    if !name.is_empty() && !known {
+        meta.people.push(Face { name: name.to_owned(), area: face.area });
+    }
+}
+
+pub(crate) fn tidy(text: Option<&str>) -> Option<String> {
+    text.map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ratings_stop_at_five() {
+        assert_eq!(Rating::new(5).map(Rating::stars), Some(5));
+        assert_eq!(Rating::new(6), None);
+    }
+
+    #[test]
+    fn labels_parse_their_own_names_in_any_case() {
+        for label in Label::ALL {
+            assert_eq!(Label::parse(&label.name().to_uppercase()), Some(label));
+        }
+        assert_eq!(Label::parse("Mauve"), None);
+    }
+
+    #[test]
+    fn rotations_wrap_and_refuse_odd_angles() {
+        assert_eq!(Rotation::quarter_turns(5).degrees(), 90);
+        assert_eq!(Rotation::from_degrees(-90), Some(Rotation::quarter_turns(3)));
+        assert_eq!(Rotation::from_degrees(45), None);
+        assert_eq!(Rotation::quarter_turns(3).then(Rotation::quarter_turns(2)).turns(), 1);
+    }
+
+    #[test]
+    fn tags_normalise_both_separators_and_know_their_family() {
+        let tag = Tag::parse(" Places | France/ Paris ").expect("tag");
+        assert_eq!(tag.as_str(), "Places/France/Paris");
+        assert_eq!((tag.leaf(), tag.depth()), ("Paris", 3));
+        assert_eq!(tag.joined('|'), "Places|France|Paris");
+        let parent = tag.parent().expect("parent");
+        assert!(tag.is_within(&parent) && !parent.is_within(&tag));
+        assert!(!Tag::parse("Places/Franc").expect("tag").is_within(&parent));
+        assert_eq!(Tag::parse(" / | "), None);
+        assert_eq!(tag.to_string(), "Places/France/Paris");
+    }
+
+    #[test]
+    fn areas_round_trip_through_fractions_and_refuse_nonsense() {
+        let area = Area::from_fractions(0.5, 0.25, 0.1, 0.2).expect("area");
+        assert_eq!(area, Area { x: 5000, y: 2500, w: 1000, h: 2000 });
+        let back =
+            area.fractions().iter().zip([0.5, 0.25, 0.1, 0.2]).all(|(a, b)| (a - b).abs() < 1e-12);
+        assert!(back);
+        assert_eq!(Area::from_fractions(1.5, 0.0, 0.0, 0.0), None);
+        assert_eq!(Area::from_fractions(f64::NAN, 0.0, 0.0, 0.0), None);
+    }
+
+    #[test]
+    fn edits_change_only_what_they_name() {
+        let tag = Tag::parse("Trips/Rome").expect("tag");
+        let meta = Edit::AddTag(tag).applied(&Meta::default());
+        let meta = Edit::Rate(Rating::new(4).expect("rating")).applied(&meta);
+        let meta = Edit::Caption(Some("  hi ".into())).applied(&meta);
+        assert_eq!(meta.rating.stars(), 4);
+        assert_eq!(meta.caption.as_deref(), Some("hi"));
+        let trimmed = Edit::RemoveTag(Tag::parse("Trips").expect("tag")).applied(&meta);
+        assert!(trimmed.tags.is_empty());
+        assert!(Edit::Caption(Some("  ".into())).applied(&meta).caption.is_none());
+    }
+
+    #[test]
+    fn people_are_added_once_and_removed_by_name() {
+        let face = Face { name: " Ada ".into(), area: None };
+        let meta = Edit::AddPerson(face.clone()).applied(&Meta::default());
+        let meta = Edit::AddPerson(face).applied(&meta);
+        assert_eq!(meta.names().into_iter().collect::<Vec<_>>(), ["Ada"]);
+        assert!(meta.has_person("ada"));
+        assert!(Edit::RemovePerson("ADA".into()).applied(&meta).people.is_empty());
+        let blank = Edit::AddPerson(Face { name: " ".into(), area: None });
+        assert!(blank.applied(&Meta::default()).is_empty());
+    }
+
+    #[test]
+    fn the_remaining_edits_set_their_field() {
+        let place = Place::try_new(1.0, 2.0, None);
+        let edits = [
+            Edit::Flag(Flag::Picked),
+            Edit::Label(Some(Label::Blue)),
+            Edit::Favorite(true),
+            Edit::Place(place),
+            Edit::Rotate(Rotation::quarter_turns(1)),
+        ];
+        let meta = edits.iter().fold(Meta::default(), |meta, edit| edit.applied(&meta));
+        assert_eq!(meta.flag, Flag::Picked);
+        assert_eq!(meta.label, Some(Label::Blue));
+        assert!(meta.favorite && meta.place == place && meta.rotation.degrees() == 90);
+    }
+}

@@ -1,0 +1,160 @@
+use std::path::Path;
+
+use sin_core::{Facts, MediaKind, Place};
+use time::Date;
+
+use crate::meta::Meta;
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlaceName {
+    pub city: String,
+    pub country: String,
+}
+
+impl PlaceName {
+    pub fn label(&self) -> String {
+        if self.country.is_empty() {
+            self.city.clone()
+        } else {
+            format!("{}, {}", self.city, self.country)
+        }
+    }
+}
+
+/// One photo or video in the library: what the file says, plus what the user said.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub facts: Facts,
+    pub meta: Meta,
+    pub place_name: Option<PlaceName>,
+}
+
+impl Entry {
+    pub const fn new(facts: Facts, meta: Meta) -> Self {
+        Self { facts, meta, place_name: None }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.facts.path
+    }
+
+    pub fn name(&self) -> String {
+        self.facts.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
+    pub fn folder(&self) -> &Path {
+        self.facts.path.parent().unwrap_or_else(|| Path::new(""))
+    }
+
+    pub fn date(&self) -> Option<Date> {
+        self.facts.calendar_date()
+    }
+
+    pub fn iso_date(&self) -> Option<String> {
+        self.date().map(|d| format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day()))
+    }
+
+    /// Seconds used to order the timeline; the camera's wall clock when known.
+    pub fn moment(&self) -> Option<i64> {
+        self.facts
+            .local
+            .map(sin_core::LocalSecond::unix)
+            .or_else(|| self.facts.stamp().map(sin_core::UtcSecond::unix))
+    }
+
+    pub fn place(&self) -> Option<Place> {
+        self.meta.place.or(self.facts.place)
+    }
+
+    pub fn caption(&self) -> Option<&str> {
+        self.meta.caption.as_deref().or(self.facts.caption.as_deref())
+    }
+
+    pub fn camera(&self) -> Option<&str> {
+        self.facts.camera.as_ref().map(sin_core::Camera::as_str)
+    }
+
+    pub fn is_video(&self) -> bool {
+        self.facts.kind == MediaKind::Video
+    }
+
+    /// Everything a free-text search looks through, lower-cased.
+    pub fn haystack(&self) -> String {
+        let mut words = vec![self.facts.path.to_string_lossy().into_owned()];
+        words.extend(self.caption().map(str::to_owned));
+        words.extend(self.meta.tags.iter().map(ToString::to_string));
+        words.extend(self.meta.people.iter().map(|f| f.name.clone()));
+        words.extend(self.place_name.as_ref().map(PlaceName::label));
+        words.extend(self.camera().map(str::to_owned));
+        words.join("\n").to_lowercase()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use sin_core::{Camera, ContentHash, LocalSecond, UtcSecond};
+
+    use super::*;
+    use crate::meta::Tag;
+
+    fn entry() -> Entry {
+        let facts = Facts {
+            camera: Camera::parse("Pixel 8"),
+            caption: Some("from google".into()),
+            place: Place::try_new(1.0, 1.0, None),
+            modified: Some(UtcSecond::from_unix(86_400)),
+            ..Facts::bare(
+                PathBuf::from("2024/beach.jpg"),
+                MediaKind::Photo,
+                ContentHash::from_bytes([0; 32]),
+            )
+        };
+        Entry::new(facts, Meta::default())
+    }
+
+    #[test]
+    fn an_entry_falls_back_from_its_own_metadata_to_the_file() {
+        let mut entry = entry();
+        assert_eq!(entry.caption(), Some("from google"));
+        assert_eq!(entry.place(), Place::try_new(1.0, 1.0, None));
+        entry.meta.caption = Some("mine".into());
+        entry.meta.place = Place::try_new(2.0, 2.0, None);
+        assert_eq!(entry.caption(), Some("mine"));
+        assert_eq!(entry.place(), Place::try_new(2.0, 2.0, None));
+    }
+
+    #[test]
+    fn dates_prefer_the_camera_clock() {
+        let mut entry = entry();
+        assert_eq!(entry.iso_date().as_deref(), Some("1970-01-02"));
+        assert_eq!(entry.moment(), Some(86_400));
+        entry.facts.local = LocalSecond::parse_exif("2024:03:15 10:00:00");
+        assert_eq!(entry.iso_date().as_deref(), Some("2024-03-15"));
+    }
+
+    #[test]
+    fn names_folders_and_kinds_come_from_the_path() {
+        let entry = entry();
+        assert_eq!(entry.name(), "beach.jpg");
+        assert_eq!(entry.folder(), Path::new("2024"));
+        assert!(!entry.is_video());
+        assert_eq!(entry.camera(), Some("pixel 8"));
+    }
+
+    #[test]
+    fn the_haystack_holds_every_searchable_word() {
+        let mut entry = entry();
+        entry.meta.tags.extend(Tag::parse("Sea/Waves"));
+        entry.place_name = Some(PlaceName { city: "Nice".into(), country: "France".into() });
+        let hay = entry.haystack();
+        for word in ["beach.jpg", "sea/waves", "nice, france", "pixel 8", "from google"] {
+            assert!(hay.contains(word), "{word}");
+        }
+        assert_eq!(
+            PlaceName { city: "Atlantis".into(), country: String::new() }.label(),
+            "Atlantis"
+        );
+    }
+}

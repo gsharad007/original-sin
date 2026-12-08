@@ -1,0 +1,151 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// Albums and saved searches. Stored in the library as JSON, so they travel
+/// with the photos. Paths are relative to the library and use `/`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Albums {
+    #[serde(default)]
+    albums: BTreeMap<String, BTreeSet<String>>,
+    #[serde(default)]
+    searches: BTreeMap<String, String>,
+}
+
+pub(crate) fn key_of(path: &Path) -> String {
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+impl Albums {
+    pub fn from_json(text: &str) -> Self {
+        serde_json::from_str(text).unwrap_or_default()
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_owned())
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.albums.keys().map(String::as_str)
+    }
+
+    pub fn count(&self, name: &str) -> usize {
+        self.albums.get(name).map_or(0, BTreeSet::len)
+    }
+
+    pub fn contains(&self, name: &str, path: &Path) -> bool {
+        self.albums.get(name).is_some_and(|members| members.contains(&key_of(path)))
+    }
+
+    pub fn albums_of(&self, path: &Path) -> Vec<&str> {
+        let key = key_of(path);
+        self.albums.iter().filter(|(_, m)| m.contains(&key)).map(|(n, _)| n.as_str()).collect()
+    }
+
+    pub fn members(&self, name: &str) -> Vec<PathBuf> {
+        self.albums.get(name).map_or_else(Vec::new, |m| m.iter().map(PathBuf::from).collect())
+    }
+
+    /// Creates the album if needed, then adds the paths. Returns false for a blank name.
+    pub fn add<'a>(&mut self, name: &str, paths: impl IntoIterator<Item = &'a Path>) -> bool {
+        let name = name.trim();
+        if name.is_empty() {
+            return false;
+        }
+        let members = self.albums.entry(name.to_owned()).or_default();
+        members.extend(paths.into_iter().map(key_of));
+        true
+    }
+
+    pub fn remove<'a>(&mut self, name: &str, paths: impl IntoIterator<Item = &'a Path>) {
+        if let Some(members) = self.albums.get_mut(name) {
+            for path in paths {
+                members.remove(&key_of(path));
+            }
+        }
+    }
+
+    pub fn delete(&mut self, name: &str) {
+        self.albums.remove(name);
+    }
+
+    pub fn rename(&mut self, from: &str, to: &str) -> bool {
+        let to = to.trim();
+        if to.is_empty() || self.albums.contains_key(to) {
+            return false;
+        }
+        self.albums
+            .remove(from)
+            .is_some_and(|members| self.albums.insert(to.to_owned(), members).is_none())
+    }
+
+    pub fn searches(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.searches.iter().map(|(name, query)| (name.as_str(), query.as_str()))
+    }
+
+    pub fn search(&self, name: &str) -> Option<&str> {
+        self.searches.get(name).map(String::as_str)
+    }
+
+    pub fn save_search(&mut self, name: &str, query: &str) -> bool {
+        let (name, query) = (name.trim(), query.trim());
+        let valid = !name.is_empty() && !query.is_empty();
+        if valid {
+            self.searches.insert(name.to_owned(), query.to_owned());
+        }
+        valid
+    }
+
+    pub fn forget_search(&mut self, name: &str) {
+        self.searches.remove(name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn albums_remember_members_across_json() {
+        let mut albums = Albums::default();
+        assert!(albums.add(" Trip ", [Path::new("2024/a.jpg"), Path::new("2024/b.jpg")]));
+        assert!(!albums.add("  ", [Path::new("x.jpg")]));
+        assert!(albums.save_search("Best", "rating>=4"));
+        assert!(!albums.save_search("Empty", " "));
+        let back = Albums::from_json(&albums.to_json());
+        assert_eq!(back, albums);
+        assert!(back.contains("Trip", Path::new("2024/a.jpg")));
+        assert_eq!(back.albums_of(Path::new("2024/b.jpg")), ["Trip"]);
+        assert_eq!(back.count("Trip"), 2);
+        assert_eq!(back.search("Best"), Some("rating>=4"));
+        assert_eq!(back.searches().count(), 1);
+    }
+
+    #[test]
+    fn members_can_be_removed_and_albums_renamed_or_deleted() {
+        let mut albums = Albums::default();
+        albums.add("A", [Path::new("x.jpg"), Path::new("y.jpg")]);
+        albums.add("B", [Path::new("z.jpg")]);
+        albums.remove("A", [Path::new("x.jpg")]);
+        assert_eq!(albums.members("A"), [PathBuf::from("y.jpg")]);
+        assert!(!albums.rename("A", "B"));
+        assert!(!albums.rename("A", " "));
+        assert!(!albums.rename("missing", "C"));
+        assert!(albums.rename("A", "C"));
+        albums.delete("B");
+        albums.forget_search("nothing");
+        assert_eq!(albums.names().collect::<Vec<_>>(), ["C"]);
+        assert_eq!(albums.count("missing"), 0);
+        assert!(albums.members("missing").is_empty());
+    }
+
+    #[test]
+    fn broken_json_gives_no_albums() {
+        assert_eq!(Albums::from_json("not json"), Albums::default());
+        assert_eq!(Albums::from_json("{}"), Albums::default());
+    }
+}
