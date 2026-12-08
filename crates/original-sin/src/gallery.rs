@@ -37,7 +37,8 @@ impl Key {
 }
 
 /// How many pictures of each kind stay in memory.
-const KEEP: [usize; 3] = [600, 6, 400];
+/// Full pictures: four compared, the two either side, and two to spare.
+const KEEP: [usize; 3] = [600, 8, 400];
 
 #[derive(Default)]
 pub struct Gallery {
@@ -50,11 +51,15 @@ pub struct Gallery {
 impl Gallery {
     /// The picture for `key`, or `None` after noting that it is wanted.
     pub fn get(&self, key: &Key) -> Option<&TextureHandle> {
-        let found = self.textures.get(key);
-        if found.is_none() && !self.failed.contains(key) {
+        self.want(key);
+        self.textures.get(key)
+    }
+
+    /// Notes that `key` will be wanted soon, unless it is here or failed.
+    pub fn want(&self, key: &Key) {
+        if !self.textures.contains_key(key) && !self.failed.contains(key) {
             self.wanted.borrow_mut().push(key.clone());
         }
-        found
     }
 
     pub fn has_failed(&self, key: &Key) -> bool {

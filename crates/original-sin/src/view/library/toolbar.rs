@@ -26,6 +26,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     // hidden under the info panel in a narrow window.
     ui.horizontal_wrapped(|ui| {
         ui.menu_button("Tools", |ui| picked.extend(menu::tools(library, ui)));
+        picked.extend(history(library, ui));
         picked.extend(search(library, ui));
         picked.extend(order(library, ui));
         picked.extend(size(library, ui));
@@ -34,6 +35,17 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let summary = format!("{} shown · {chosen} chosen", library.shown.len());
     ui.label(muted(summary));
     picked
+}
+
+fn history(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let buttons = [
+        ("Undo", "Ctrl+Z", library.history.can_undo(), edit::Msg::Undo),
+        ("Redo", "Ctrl+Shift+Z", library.history.can_redo(), edit::Msg::Redo),
+    ];
+    let clicked = buttons.into_iter().filter(|(label, hint, enabled, _)| {
+        ui.add_enabled(*enabled, egui::Button::new(*label)).on_hover_text(*hint).clicked()
+    });
+    clicked.map(|(_, _, _, msg)| msg.into()).collect()
 }
 
 fn size(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
@@ -46,7 +58,7 @@ fn size(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
 fn search(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut query = library.query.clone();
     // Leave room for the controls after it: about 440 points.
-    let width = (ui.available_width() - 440.0).clamp(140.0, 520.0);
+    let width = (ui.available_width() - 440.0).clamp(120.0, 520.0);
     let typed =
         ui.add(TextEdit::singleline(&mut query).hint_text(SEARCH_HINT).desired_width(width));
     let mut picked: Vec<Msg> =

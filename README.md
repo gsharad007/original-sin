@@ -29,7 +29,8 @@ Three tabs:
 
 - **Browse**: a grid that stays smooth at a hundred thousand photos, sort by
   date, name, rating, size or folder, thumbnail size slider, and a full-screen
-  viewer with zoom, pan, slideshow and side-by-side compare. Camera raw
+  viewer with zoom, pan, slideshow, and compare of up to four photos zoomed
+  and panned together; the photos either side load ahead. Camera raw
   files show through the preview the camera embedded in them.
 - **Collections**: all photos, favourites, picked, rejected, untagged, no
   place, no date, on this day, copies and look-alikes; albums and saved
@@ -37,6 +38,11 @@ Three tabs:
   `Places/France`), people, cameras, and countries and towns.
 - **Judge**: 0-5 stars, pick and reject flags, colour labels, favourites and
   lossless rotation, on one photo or every chosen photo at once.
+- **Undo**: every change to photos and albums can be undone and redone.
+- **Camera details**: exposure, aperture, ISO, lens and the rest, with a
+  histogram.
+- **Fix dates**: shift the chosen photos' times (a camera set to the wrong
+  time zone) or set them outright; the correction goes in the sidecar.
 - **Describe**: tags, people, captions, places by latitude and longitude,
   albums.
 - **Search**: words plus filters, all of which must match:
@@ -58,7 +64,7 @@ Three tabs:
 
 | Where | Keys |
 | --- | --- |
-| Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn |
+| Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn; Ctrl+Z undo; Ctrl+Shift+Z or Ctrl+Y redo |
 | Grid | arrows, Home and End move; Shift extends; Ctrl or Cmd click toggles; Ctrl+A all; Esc none; Enter views |
 | Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; Esc back |
 | Merge review | K keep, I import, Right next |

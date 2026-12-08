@@ -1,5 +1,6 @@
 //! The Library tab: collections, grid and info panel, or the viewer.
 
+mod details;
 mod grid;
 mod info;
 mod keys;

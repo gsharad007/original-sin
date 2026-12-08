@@ -74,6 +74,8 @@ impl Library {
         self.gazetteer = gazetteer.or_else(|| self.gazetteer.take());
         self.status = Status::Open;
         self.viewer = None;
+        self.history.clear();
+        self.details = None;
         self.recount();
         self.reselect();
     }

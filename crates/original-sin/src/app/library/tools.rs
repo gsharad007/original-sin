@@ -12,6 +12,7 @@ use sin_library::PicasaImport;
 use sin_library::export::{ExportItem, ExportOptions, Format};
 use sin_library::sheet::SheetItem;
 
+use super::history::Step;
 use super::{Cmd, Job, Library};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +49,8 @@ pub enum Msg {
     Finished(String),
     Dismiss,
     Cancel,
+    WantDetails(usize),
+    Details(Box<super::Details>),
 }
 
 impl Library {
@@ -65,6 +68,8 @@ impl Library {
             Msg::Finished(notice) => self.no_command(|library| library.finish_job(notice)),
             Msg::Dismiss => self.no_command(|library| library.notice = None),
             Msg::Cancel => vec![Cmd::Cancel],
+            Msg::WantDetails(at) => self.want_details(at),
+            Msg::Details(found) => self.no_command(|library| library.took_details(*found)),
         }
     }
 
@@ -196,14 +201,14 @@ impl Library {
             let place = self
                 .catalog
                 .get(at)
-                .and_then(|e| e.facts.local)
+                .and_then(sin_catalog::Entry::local)
                 .and_then(|t| track.locate(t, clock));
             if let Some(place) = place {
                 changed.extend(self.catalog.apply(&[at], &Edit::Place(Some(place))));
             }
         }
         self.notice = Some(format!("Placed {} photos from the track.", changed.len()));
-        self.after_change(&changed)
+        self.remember(Step::metas(changed))
     }
 
     fn took_picasa(&mut self, import: &PicasaImport) -> Vec<Cmd> {
@@ -215,18 +220,13 @@ impl Library {
                 changed.extend(self.catalog.apply(&[at], edit));
             }
         }
+        let albums = self.catalog.albums.clone();
         for (name, members) in &import.albums {
             self.catalog.albums.add(name, members.iter().map(PathBuf::as_path));
         }
-        changed.sort_unstable();
-        changed.dedup();
-        self.notice = Some(picasa_notice(import, changed.len()));
-        let mut commands = self.after_change(&changed);
-        if let Some(root) = self.root.clone().filter(|_| !import.albums.is_empty()) {
-            commands.push(Cmd::SaveAlbums { root, albums: self.catalog.albums.clone() });
-        }
-        self.recount();
-        commands
+        let photos: std::collections::BTreeSet<usize> = changed.iter().map(|(at, _)| *at).collect();
+        self.notice = Some(picasa_notice(import, photos.len()));
+        self.remember(Step { metas: changed, albums: Some(albums) })
     }
 
     fn find_look_alikes(&mut self, root: PathBuf) -> Vec<Cmd> {

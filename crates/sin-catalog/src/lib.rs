@@ -11,6 +11,7 @@ pub mod naming;
 pub mod picasa;
 pub mod places;
 mod query;
+pub mod when;
 mod xml;
 pub mod xmp;
 

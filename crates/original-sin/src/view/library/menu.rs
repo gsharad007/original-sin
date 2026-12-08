@@ -67,7 +67,23 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.menu_button("Export settings", |ui| {
         picked.extend(export_settings(library, ui).into_iter().map(Some));
     });
+    ui.menu_button("Fix dates", |ui| picked.extend(dates(library, ui).into_iter().map(Some)));
     picked.into_iter().flatten().collect()
+}
+
+/// Picasa's "Adjust date and time": shift or set the chosen photos' times.
+/// The corrected time goes in the sidecar; the file keeps its own.
+fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label("Move the times by, e.g. +2h or -1d 30m");
+    let mut picked = field(library, ui, Field::Shift, "+1h");
+    picked.extend(item(ui, "Shift chosen photos", edit::Msg::Commit(Field::Shift)));
+    ui.separator();
+    ui.label("Or set them to");
+    picked.extend(field(library, ui, Field::Taken, "2024-03-01 10:00"));
+    picked.extend(item(ui, "Set chosen photos", edit::Msg::Commit(Field::Taken)));
+    ui.separator();
+    picked.extend(apply(ui, "Back to the camera's times", Edit::Taken(None)));
+    picked
 }
 
 fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {

@@ -19,7 +19,7 @@ const ST_AREA: &str = "http://ns.adobe.com/xmp/sType/Area#";
 const SIN: &str = "https://github.com/gsharad007/original-sin/ns/1.0/";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 
-const MANAGED: [(&str, &str); 16] = [
+const MANAGED: [(&str, &str); 17] = [
     (XMP, "Rating"),
     (XMP, "Label"),
     (DC, "subject"),
@@ -31,6 +31,7 @@ const MANAGED: [(&str, &str); 16] = [
     (EXIF, "GPSAltitude"),
     (EXIF, "GPSAltitudeRef"),
     (EXIF, "GPSVersionID"),
+    (EXIF, "DateTimeOriginal"),
     (MWG_RS, "Regions"),
     (SIN, "Favorite"),
     (SIN, "Flag"),
@@ -208,6 +209,7 @@ impl Found {
             "GPSLongitude" => self.longitude = coordinate(text),
             "GPSAltitude" => self.altitude = rational(text),
             "GPSAltitudeRef" => self.below_sea = text.trim() == "1",
+            "DateTimeOriginal" => self.meta.taken = crate::when::parse(text),
             _ => {}
         }
     }
@@ -394,6 +396,7 @@ fn simple_properties(meta: &Meta) -> Vec<(String, String)> {
         ("sin:Favorite", meta.favorite.then(|| "True".to_owned())),
         ("sin:Flag", flag),
         ("sin:Rotation", rotation),
+        ("exif:DateTimeOriginal", meta.taken.map(crate::when::xmp_text)),
     ];
     found.extend(meta.place.map(gps_properties).unwrap_or_default());
     found.into_iter().filter_map(|(name, value)| Some((name.to_owned(), value?))).collect()
@@ -505,6 +508,7 @@ mod tests {
                 Face { name: "Ada".into(), area: Area::from_fractions(0.5, 0.4, 0.1, 0.2) },
                 Face { name: "Bob".into(), area: None },
             ],
+            taken: crate::when::parse("2023-07-14 21:30:05"),
         }
     }
 

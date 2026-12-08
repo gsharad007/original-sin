@@ -6,9 +6,10 @@
 
 use std::path::PathBuf;
 
-use sin_catalog::{Edit, Face, Tag};
+use sin_catalog::{Edit, Face, Tag, when};
 use sin_core::Place;
 
+use super::history::Step;
 use super::{Cmd, Library};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +24,8 @@ pub enum Field {
     Clock,
     Template,
     Side,
+    Shift,
+    Taken,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,14 +37,16 @@ pub enum Msg {
     DeleteAlbum(String),
     ForgetSearch(String),
     Saved(Result<usize, String>),
+    Undo,
+    Redo,
 }
 
 impl Library {
     pub(super) fn edit(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Apply(edit) => {
-                let changed = self.catalog.apply(&self.targets(), &edit);
-                self.after_change(&changed)
+                let before = self.catalog.apply(&self.targets(), &edit);
+                self.remember(Step::metas(before))
             }
             Msg::Draft(field, text) => {
                 *self.draft_mut(field) = text;
@@ -55,6 +60,8 @@ impl Library {
                 self.saved(result);
                 Vec::new()
             }
+            Msg::Undo => self.undo(),
+            Msg::Redo => self.redo(),
         }
     }
 
@@ -71,6 +78,8 @@ impl Library {
             Field::Clock => &drafts.clock,
             Field::Template => &drafts.template,
             Field::Side => &drafts.side,
+            Field::Shift => &drafts.shift,
+            Field::Taken => &drafts.taken,
         }
     }
 
@@ -87,6 +96,8 @@ impl Library {
             Field::Clock => &mut drafts.clock,
             Field::Template => &mut drafts.template,
             Field::Side => &mut drafts.side,
+            Field::Shift => &mut drafts.shift,
+            Field::Taken => &mut drafts.taken,
         }
     }
 
@@ -104,18 +115,32 @@ impl Library {
             }
             Field::SearchName if !text.is_empty() => self.save_search(&text),
             Field::Latitude | Field::Longitude => self.place_from_drafts(),
+            Field::Shift | Field::Taken => self.fix_dates(field, &text),
             _ => Vec::new(),
         }
+    }
+
+    /// Moves the chosen photos' times by a typed shift, or sets them to a
+    /// typed time.
+    fn fix_dates(&mut self, field: Field, text: &str) -> Vec<Cmd> {
+        let targets = self.targets();
+        let before = match field {
+            Field::Shift => when::parse_shift(text).map(|s| self.catalog.shift_dates(&targets, s)),
+            _ => when::parse(text).map(|t| self.catalog.apply(&targets, &Edit::Taken(Some(t)))),
+        };
+        let Some(before) = before else {
+            self.notice = Some(format!("“{text}” is not a time or a shift like +2h or -1d 30m."));
+            return Vec::new();
+        };
+        self.draft_mut(field).clear();
+        self.remember(Step::metas(before))
     }
 
     fn edits_then_clear(&mut self, field: Field, edits: &[Edit]) -> Vec<Cmd> {
         self.draft_mut(field).clear();
         let targets = self.targets();
-        let mut changed: Vec<usize> =
-            edits.iter().flat_map(|edit| self.catalog.apply(&targets, edit)).collect();
-        changed.sort_unstable();
-        changed.dedup();
-        self.after_change(&changed)
+        let before = edits.iter().flat_map(|edit| self.catalog.apply(&targets, edit)).collect();
+        self.remember(Step::metas(before))
     }
 
     fn place_from_drafts(&mut self) -> Vec<Cmd> {
@@ -127,15 +152,15 @@ impl Library {
 
     fn leave_album(&mut self, name: &str) -> Vec<Cmd> {
         let paths = self.target_paths();
-        self.catalog.albums.remove(name, paths.iter().map(PathBuf::as_path));
-        self.albums_changed()
+        self.change_albums(|albums| albums.remove(name, paths.iter().map(PathBuf::as_path)))
     }
 
     fn join_album(&mut self, name: &str) -> Vec<Cmd> {
         self.drafts.album.clear();
         let paths = self.target_paths();
-        self.catalog.albums.add(name, paths.iter().map(PathBuf::as_path));
-        self.albums_changed()
+        self.change_albums(|albums| {
+            albums.add(name, paths.iter().map(PathBuf::as_path));
+        })
     }
 
     fn save_search(&mut self, name: &str) -> Vec<Cmd> {
@@ -147,38 +172,14 @@ impl Library {
     }
 
     fn change_albums(&mut self, change: impl FnOnce(&mut sin_catalog::Albums)) -> Vec<Cmd> {
+        let before = self.catalog.albums.clone();
         change(&mut self.catalog.albums);
-        self.albums_changed()
-    }
-
-    fn albums_changed(&mut self) -> Vec<Cmd> {
-        self.recount();
-        self.reselect();
-        let albums = self.catalog.albums.clone();
-        self.root.clone().map(|root| Cmd::SaveAlbums { root, albums }).into_iter().collect()
+        self.remember(Step::albums(before))
     }
 
     pub(crate) fn target_paths(&self) -> Vec<PathBuf> {
         let entries = self.targets().into_iter().filter_map(|at| self.catalog.get(at));
         entries.map(|entry| entry.path().to_path_buf()).collect()
-    }
-
-    /// Recounts, reshows and writes the sidecars of the photos that changed.
-    pub(crate) fn after_change(&mut self, changed: &[usize]) -> Vec<Cmd> {
-        if changed.is_empty() {
-            return Vec::new();
-        }
-        if let Some(gazetteer) = &self.gazetteer {
-            self.catalog.name_places(gazetteer);
-        }
-        self.recount();
-        self.reselect();
-        self.sync_drafts();
-        let Some(root) = self.root.clone() else { return Vec::new() };
-        let entries = changed.iter().filter_map(|&at| self.catalog.get(at));
-        let items: Vec<_> = entries.map(|e| (e.path().to_path_buf(), e.meta.clone())).collect();
-        self.unsaved += items.len();
-        vec![Cmd::Write { root, items }]
     }
 
     fn saved(&mut self, result: Result<usize, String>) {
@@ -239,6 +240,20 @@ mod tests {
         assert!(meta.has_person("Ada"));
         assert_eq!(meta.caption.as_deref(), Some("At the sea"));
         assert!(typed(&mut library, Field::Person, "  ").is_empty());
+    }
+
+    #[test]
+    fn dates_shift_set_and_go_back_to_the_camera() {
+        let mut library = library(&["a.jpg"]);
+        let camera = library.catalog.entries()[0].moment();
+        assert_eq!(written(&typed(&mut library, Field::Shift, "+1d")), 1);
+        assert_eq!(library.catalog.entries()[0].moment(), camera.map(|m| m + 86_400));
+        drop(typed(&mut library, Field::Taken, "2020-01-02 03:04"));
+        assert_eq!(library.catalog.entries()[0].iso_date().as_deref(), Some("2020-01-02"));
+        assert!(typed(&mut library, Field::Shift, "soon").is_empty());
+        assert!(library.notice.is_some() && library.drafts.shift == "soon");
+        drop(library.edit(Msg::Apply(Edit::Taken(None))));
+        assert_eq!(library.catalog.entries()[0].moment(), camera);
     }
 
     #[test]

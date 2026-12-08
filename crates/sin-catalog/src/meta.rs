@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use sin_core::Place;
+use sin_core::{LocalSecond, Place};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Rating(u8);
@@ -176,6 +176,8 @@ pub struct Meta {
     pub place: Option<Place>,
     pub rotation: Rotation,
     pub people: Vec<Face>,
+    /// When the photo was taken, set by the user to fix a wrong camera clock.
+    pub taken: Option<LocalSecond>,
 }
 
 impl Meta {
@@ -206,6 +208,7 @@ pub enum Edit {
     Rotate(Rotation),
     AddPerson(Face),
     RemovePerson(String),
+    Taken(Option<LocalSecond>),
 }
 
 impl Edit {
@@ -222,6 +225,7 @@ impl Edit {
             Self::Rotate(turn) => meta.rotation = meta.rotation.then(*turn),
             Self::AddPerson(face) => add_person(meta, face),
             Self::RemovePerson(name) => meta.people.retain(|f| !f.name.eq_ignore_ascii_case(name)),
+            Self::Taken(taken) => meta.taken = *taken,
         }
     }
 

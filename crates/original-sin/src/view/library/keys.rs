@@ -1,6 +1,7 @@
 //! Keyboard shortcuts, much like Picasa, Lightroom and `FastStone`:
 //! 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite,
-//! R and L turn, arrows move, Enter views, Esc goes back, Space plays.
+//! R and L turn, arrows move, Enter views, Esc goes back, Space plays,
+//! Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes.
 
 use eframe::egui::{self, Key, Modifiers};
 use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
@@ -28,10 +29,24 @@ pub(super) fn edits(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     }
     let favorite =
         library.current().and_then(|at| library.catalog.get(at)).is_some_and(|e| e.meta.favorite);
-    marks(ui)
+    let mut picked: Vec<Msg> = marks(ui)
         .chain(simple(ui, favorite))
         .map(|edit| crate::app::library::edit::Msg::Apply(edit).into())
-        .collect()
+        .collect();
+    picked.extend(history(ui));
+    picked
+}
+
+/// Ctrl+Z undoes; Ctrl+Shift+Z and Ctrl+Y redo.
+fn history(ui: &egui::Ui) -> Option<Msg> {
+    use crate::app::library::edit::Msg as Edit;
+    let pressed = |modifiers, key| ui.input_mut(|input| input.consume_key(modifiers, key));
+    let redo = pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
+        || pressed(Modifiers::COMMAND, Key::Y);
+    if redo {
+        return Some(Edit::Redo.into());
+    }
+    pressed(Modifiers::COMMAND, Key::Z).then(|| Edit::Undo.into())
 }
 
 /// Stars and colour labels from the number keys.

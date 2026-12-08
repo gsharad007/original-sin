@@ -11,13 +11,13 @@ use sin_cloud::http::Transport;
 use sin_engine::Cancel;
 use sin_library::export::{ExportItem, ExportOptions};
 use sin_library::sheet::{self, Layout, SheetItem};
-use sin_library::{Looks, write_meta};
+use sin_library::{Looks, picture, write_meta};
 
 use super::system::{open_path, pick_folder, pick_gpx};
 use super::{Post, cache_folder, detach};
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, edit, tools};
+use crate::app::library::{Cmd, Details, edit, tools};
 
 const SHEET_ROWS: usize = 6;
 
@@ -35,6 +35,9 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
             post.send(tools::Msg::Picasa(Box::new(found)));
         }),
         Cmd::Analyse { root, photos } => detach(move || analyse(&root, &photos, &cancel, &post)),
+        Cmd::Details { root, path, content } => {
+            detach(move || details(&root, path, content, &post));
+        }
         Cmd::Places => detach(move || places(web.as_ref(), &post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
         Cmd::Write { .. } | Cmd::SaveAlbums { .. } | Cmd::Cancel => {}
@@ -106,6 +109,14 @@ fn analyse(root: &Path, photos: &[(PathBuf, sin_core::ContentHash)], cancel: &Ca
         drop(known.save(cache));
     }
     post.send(tools::Msg::Looks(found.map_err(|_| "Stopped comparing.".to_owned())));
+}
+
+/// Camera settings from the file and a histogram of its thumbnail.
+fn details(root: &Path, path: PathBuf, content: sin_core::ContentHash, post: &Post) {
+    let fields = sin_library::details(root, &path);
+    let thumbnail = picture::thumbnail(root, &path, content, cache_folder().as_deref());
+    let histogram = thumbnail.as_ref().map(picture::histogram);
+    post.send(tools::Msg::Details(Box::new(Details { path, fields, histogram })));
 }
 
 fn pick(purpose: Purpose, post: &Post) {
