@@ -162,7 +162,7 @@ jobs:
       - run: .github/scripts/coverage-gate.sh
       - run: cargo llvm-cov report --ignore-filename-regex '/tests/' --summary-only >> "$GITHUB_STEP_SUMMARY"
         if: always()
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lcov
           path: lcov.info
@@ -251,7 +251,7 @@ jobs:
         working-directory: fuzz
       - run: cargo fuzz run --target x86_64-unknown-linux-gnu loose_files -- -max_total_time=30 -rss_limit_mb=4096
         working-directory: fuzz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: fuzz-crashes
