@@ -1,0 +1,112 @@
+use sin_core::Place;
+
+use super::*;
+use crate::app::library::testing::library;
+use crate::model::Setup;
+
+fn with_library(root: &str) -> App {
+    let setup = Setup { library: Some(root.into()), ..Setup::new() };
+    App::new(merge::Model::new(Screen::Setup(setup)))
+}
+
+#[test]
+fn the_library_tab_opens_the_chosen_library_once() {
+    let mut app = with_library("/photos");
+    let commands = app.step(Msg::Tab(Tab::Library));
+    assert!(
+        matches!(&commands[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("photos"))
+    );
+    assert!(app.step(Msg::Tab(Tab::Map)).is_empty());
+    assert_eq!(app.tab, Tab::Map);
+    assert!(App::default().step(Msg::Tab(Tab::Library)).is_empty());
+}
+
+#[test]
+fn the_import_tab_looks_for_devices() {
+    let mut app = App::default();
+    assert!(matches!(&app.step(Msg::Tab(Tab::Import))[..], [Cmd::DetectDevices]));
+    assert!(matches!(&app.step(Msg::DetectDevices)[..], [Cmd::DetectDevices]));
+    let device = Device { name: "Camera".into(), folder: "/media/cam/DCIM".into() };
+    drop(app.step(Msg::Devices(vec![device.clone()])));
+    assert_eq!(app.devices, [device]);
+}
+
+#[test]
+fn a_chosen_source_becomes_the_import_folder() {
+    let mut app = App::default();
+    drop(app.step(Msg::UseSource("/media/cam/DCIM".into())));
+    assert_eq!(app.tab, Tab::Import);
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/media/cam/DCIM".into()));
+}
+
+#[test]
+fn a_finished_import_reloads_the_open_library() {
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg"]);
+    let request = app.merge.setup_snapshot();
+    let request = crate::model::ScanRequest {
+        library: "/lib".into(),
+        takeout: "/t".into(),
+        layout: request.layout,
+        depth: request.depth,
+    };
+    app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
+    let commands = app.step(Msg::Merge(merge::Msg::Absolved(vec![])));
+    assert!(commands.iter().any(|c| matches!(c, Cmd::Library(library::Cmd::Open { .. }))));
+}
+
+#[test]
+fn the_map_fits_shows_and_places_photos() {
+    let mut app = App { library: library(&["a.jpg", "b.jpg"]), ..App::default() };
+    let place = Place::try_new(48.85, 2.35, None).expect("place");
+    app.library
+        .catalog
+        .replace_meta(0, sin_catalog::Meta { place: Some(place), ..Default::default() });
+    drop(app.step(map::Msg::Fit((800.0, 600.0)).into()));
+    assert!(app.map.fitted && app.map.view.zoom > map::WORLD.zoom);
+    drop(app.step(map::Msg::Show(vec![0]).into()));
+    assert_eq!((app.tab, app.library.shown.clone()), (Tab::Library, vec![0]));
+    app.library.selected = [0].into();
+    let commands = app.step(map::Msg::PlaceChosen(10.0, 20.0).into());
+    assert!(matches!(&commands[..], [Cmd::Library(library::Cmd::Write { .. })]));
+    assert!(app.step(map::Msg::Pan(1.0, 1.0).into()).is_empty());
+}
+
+#[test]
+fn a_finished_drive_download_becomes_the_import_source() {
+    let mut app = App::default();
+    let tokens = sin_cloud::oauth::Tokens {
+        access_token: "a".into(),
+        refresh_token: None,
+        expires_in: None,
+    };
+    let session = sin_cloud::oauth::Session::new(sin_cloud::oauth::Client::default(), tokens);
+    let done = drive::Msg::Downloaded(Ok((session, vec![], "/stage".into())));
+    drop(app.step(done.into()));
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));
+    assert!(matches!(&app.step(drive::Msg::Link("x".into()).into())[..], []));
+}
+
+#[test]
+fn library_messages_reach_the_library() {
+    let mut app = App { library: library(&["a.jpg"]), ..App::default() };
+    drop(app.step(library::browse::Msg::SelectAll.into()));
+    drop(app.step(library::viewer::Msg::Open(0).into()));
+    drop(app.step(library::tools::Msg::Dismiss.into()));
+    drop(app.step(library::load::Msg::Reload.into()));
+    drop(app.step(library::edit::Msg::Draft(library::Field::Tag, "x".into()).into()));
+    assert_eq!(app.library.drafts.tag, "x");
+    assert!(matches!(
+        app.step(merge::Msg::BrowseZip.into())[..],
+        [Cmd::Merge(merge::Cmd::PickZip)]
+    ));
+}
+
+#[test]
+fn choosing_a_library_from_the_library_tab_opens_it() {
+    let mut app = App::default();
+    let commands = app.step(merge::Msg::Picked(Side::Library, "/pics".into()).into());
+    assert!(matches!(&commands[..], [Cmd::Library(library::Cmd::Open { .. })]));
+    app.tab = Tab::Import;
+    assert!(app.step(merge::Msg::Picked(Side::Library, "/other".into()).into()).is_empty());
+}

@@ -1,9 +1,13 @@
+pub mod app;
 mod describe;
 mod findings;
 mod finished;
+mod library;
+mod map;
 mod progress;
 mod review;
 mod setup;
+mod sources;
 mod steps;
 mod widgets;
 
@@ -35,7 +39,7 @@ pub fn view(model: &Model, ui: &mut egui::Ui) -> Vec<Msg> {
     messages
 }
 
-fn screen(screen: &Screen, ui: &mut egui::Ui) -> Vec<Msg> {
+pub(crate) fn screen(screen: &Screen, ui: &mut egui::Ui) -> Vec<Msg> {
     match screen {
         Screen::Setup(setup) => setup::show(setup, ui),
         Screen::Scanning(scanning) => progress::scanning(scanning, ui),

@@ -1,0 +1,130 @@
+//! Where photos come from: phones and cameras plugged in, and Google Drive.
+//! Choosing one makes it the import folder; the wizard below does the rest.
+
+use eframe::egui::{self, CollapsingHeader, RichText, TextEdit};
+use sin_cloud::drive::RemoteFile;
+
+use super::library::muted;
+use super::widgets::card;
+use crate::app::drive::{Drive, Msg as DriveMsg, Stage};
+use crate::app::{App, Msg};
+use crate::text;
+use crate::theme;
+
+pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
+    card(ui, None, |ui| {
+        ui.label(RichText::new("Phones and cameras").strong());
+        ui.horizontal_wrapped(|ui| {
+            for device in &app.devices {
+                let chip = ui
+                    .button(format!("📷  {}", device.name))
+                    .on_hover_text(device.folder.display().to_string());
+                picked.extend(chip.clicked().then(|| Msg::UseSource(device.folder.clone())));
+            }
+            if app.devices.is_empty() {
+                ui.label(muted(
+                    "Plug in a phone (as a USB drive or file transfer), a camera or a card reader.",
+                ));
+            }
+            picked.extend(ui.button("Look again").clicked().then_some(Msg::DetectDevices));
+        });
+        CollapsingHeader::new("Google Drive").show(ui, |ui| picked.extend(drive(&app.drive, ui)));
+    });
+    picked
+}
+
+fn drive(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
+    match &drive.account {
+        None => picked.extend(sign_in(drive, ui)),
+        Some(account) => {
+            ui.horizontal(|ui| {
+                ui.label(format!("Signed in as {account}"));
+                picked.extend(ui.button("Sign out").clicked().then(|| DriveMsg::SignOut.into()));
+            });
+            picked.extend(folder(drive, ui));
+        }
+    }
+    picked.extend(stage(&drive.stage, ui));
+    picked
+}
+
+fn sign_in(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label(muted(
+        "Uses your own Google Cloud OAuth client (type: Desktop app) with read-only Drive access.",
+    ));
+    let mut id = drive.client.id.clone();
+    let mut secret = drive.client.secret.clone();
+    let mut picked = Vec::new();
+    if ui.add(TextEdit::singleline(&mut id).hint_text("Client ID")).changed() {
+        picked.push(DriveMsg::ClientId(id).into());
+    }
+    if ui.add(TextEdit::singleline(&mut secret).hint_text("Client secret").password(true)).changed()
+    {
+        picked.push(DriveMsg::ClientSecret(secret).into());
+    }
+    let ready = drive.client.is_set() && !drive.is_busy();
+    picked.extend(
+        ui.add_enabled(ready, egui::Button::new("Sign in with Google…"))
+            .clicked()
+            .then(|| DriveMsg::SignIn.into()),
+    );
+    picked
+}
+
+fn folder(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut link = drive.link.clone();
+    let mut picked = Vec::new();
+    let typed = ui.add(
+        TextEdit::singleline(&mut link)
+            .hint_text("Folder link, or empty for all of My Drive")
+            .desired_width(f32::INFINITY),
+    );
+    picked.extend(typed.changed().then(|| DriveMsg::Link(link).into()));
+    ui.horizontal(|ui| {
+        let listed = matches!(drive.stage, Stage::Listed(_));
+        picked.extend(button(ui, !drive.is_busy(), "Find photos", DriveMsg::List));
+        picked.extend(button(ui, listed, "Download for import", DriveMsg::Download));
+        picked.extend(button(ui, drive.is_busy(), text::CANCEL, DriveMsg::Cancel));
+    });
+    picked
+}
+
+fn button(ui: &mut egui::Ui, enabled: bool, label: &str, msg: DriveMsg) -> Option<Msg> {
+    ui.add_enabled(enabled, egui::Button::new(label)).clicked().then(|| msg.into())
+}
+
+fn stage(stage: &Stage, ui: &mut egui::Ui) -> Vec<Msg> {
+    match stage {
+        Stage::Idle => {}
+        Stage::Failed(why) => {
+            ui.label(RichText::new(why).color(theme::DANGER));
+        }
+        _ => {
+            ui.label(describe(stage));
+        }
+    }
+    Vec::new()
+}
+
+fn describe(stage: &Stage) -> String {
+    match stage {
+        Stage::Idle | Stage::Failed(_) => String::new(),
+        Stage::SigningIn => "Finish signing in in your browser…".to_owned(),
+        Stage::Listing => "Looking through the folder…".to_owned(),
+        Stage::Listed(files) => listed(files),
+        Stage::Downloading { done, total, failed } => {
+            format!("Downloading {done} of {total} ({failed} failed)")
+        }
+        Stage::Done { saved, already, failed } => format!(
+            "Downloaded {saved}, {already} were already here, {} failed. Ready to scan below.",
+            failed.len()
+        ),
+    }
+}
+
+fn listed(files: &[RemoteFile]) -> String {
+    let bytes: u64 = files.iter().filter_map(|f| f.size).sum();
+    format!("Found {} photos and videos ({}).", files.len(), text::human_bytes(bytes))
+}

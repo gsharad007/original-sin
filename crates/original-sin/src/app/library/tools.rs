@@ -1,0 +1,289 @@
+//! Batch tools: export, contact sheets, GPX geotagging, Picasa import,
+//! look-alike detection and naming places.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use sin_catalog::gpx::{Clock, Track};
+use sin_catalog::places::Gazetteer;
+use sin_catalog::{Collection, Edit, naming};
+use sin_core::{ContentHash, MediaKind, VisualHash};
+use sin_library::PicasaImport;
+use sin_library::export::{ExportItem, ExportOptions, Format};
+use sin_library::sheet::SheetItem;
+
+use super::{Cmd, Job, Library};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    Export,
+    ContactSheet,
+    Geotag,
+    Picasa,
+    LookAlikes,
+    NamePlaces,
+    ShowInFolder,
+    OpenFile,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    Export,
+    ContactSheet,
+}
+
+pub type Looks = Vec<(ContentHash, VisualHash)>;
+
+#[derive(Debug)]
+pub enum Msg {
+    Run(Tool),
+    Picked(Purpose, PathBuf),
+    Format(Format),
+    Track(Result<Track, String>),
+    ApplyTrack,
+    Picasa(Box<PicasaImport>),
+    Looks(Result<Looks, String>),
+    Places(Result<Gazetteer, String>),
+    Progress(usize, usize),
+    Finished(String),
+    Dismiss,
+    Cancel,
+}
+
+impl Library {
+    pub(super) fn tool(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Run(tool) => self.run(tool),
+            Msg::Picked(purpose, folder) => self.picked(purpose, folder),
+            Msg::Format(format) => self.no_command(|library| library.format = format),
+            Msg::Track(track) => self.no_command(|library| library.took_track(track)),
+            Msg::ApplyTrack => self.apply_track(),
+            Msg::Picasa(import) => self.took_picasa(&import),
+            Msg::Looks(found) => self.no_command(|library| library.took_looks(found)),
+            Msg::Places(found) => self.no_command(|library| library.took_places(found)),
+            Msg::Progress(done, total) => self.no_command(|library| library.progress(done, total)),
+            Msg::Finished(notice) => self.no_command(|library| library.finish_job(notice)),
+            Msg::Dismiss => self.no_command(|library| library.notice = None),
+            Msg::Cancel => vec![Cmd::Cancel],
+        }
+    }
+
+    fn no_command(&mut self, change: impl FnOnce(&mut Self)) -> Vec<Cmd> {
+        change(self);
+        Vec::new()
+    }
+
+    fn run(&mut self, tool: Tool) -> Vec<Cmd> {
+        let Some(root) = self.root.clone().filter(|_| self.job.is_none()) else {
+            return Vec::new();
+        };
+        let current =
+            self.current().and_then(|at| self.catalog.get(at)).map(|e| e.path().to_owned());
+        match tool {
+            Tool::Export => vec![Cmd::PickFolder(Purpose::Export)],
+            Tool::ContactSheet => vec![Cmd::PickFolder(Purpose::ContactSheet)],
+            Tool::Geotag => vec![Cmd::PickGpx],
+            Tool::Picasa => self.start("Reading Picasa files", 0, Cmd::ReadPicasa { root }),
+            Tool::LookAlikes => self.find_look_alikes(root),
+            Tool::NamePlaces => self.start("Getting place names", 0, Cmd::Places),
+            Tool::ShowInFolder => current
+                .map(|path| Cmd::OpenPath(root.join(path.parent().unwrap_or(&path))))
+                .into_iter()
+                .collect(),
+            Tool::OpenFile => {
+                current.map(|path| Cmd::OpenPath(root.join(path))).into_iter().collect()
+            }
+        }
+    }
+
+    fn start(&mut self, name: &'static str, total: usize, command: Cmd) -> Vec<Cmd> {
+        self.job = Some(Job { name, done: 0, total });
+        vec![command]
+    }
+
+    const fn progress(&mut self, done: usize, total: usize) {
+        if let Some(job) = &mut self.job {
+            job.done = done;
+            job.total = total;
+        }
+    }
+
+    fn finish_job(&mut self, notice: String) {
+        self.job = None;
+        self.notice = Some(notice);
+    }
+
+    /// The chosen photos in the order shown, or every shown photo.
+    fn batch(&self) -> Vec<usize> {
+        let chosen = self.targets();
+        if chosen.len() > 1 {
+            self.shown.iter().copied().filter(|at| chosen.contains(at)).collect()
+        } else {
+            self.shown.clone()
+        }
+    }
+
+    fn picked(&mut self, purpose: Purpose, folder: PathBuf) -> Vec<Cmd> {
+        let Some(root) = self.root.clone() else { return Vec::new() };
+        let batch = self.batch();
+        match purpose {
+            Purpose::Export => {
+                let items = self.export_items(&batch);
+                let side = self.drafts.side.trim().parse().ok().filter(|&side| side > 0);
+                let options = ExportOptions { folder, longest_side: side, format: self.format };
+                self.start("Exporting", items.len(), Cmd::Export { root, items, options })
+            }
+            Purpose::ContactSheet => {
+                let items = self.sheet_items(&batch);
+                self.start("Making contact sheets", items.len(), Cmd::Sheet { root, items, folder })
+            }
+        }
+    }
+
+    fn export_items(&self, batch: &[usize]) -> Vec<ExportItem> {
+        let template =
+            Some(self.drafts.template.trim()).filter(|t| !t.is_empty()).unwrap_or("{name}");
+        let entries = batch.iter().filter_map(|&at| self.catalog.get(at));
+        let photos = entries.filter(|e| self.format == Format::Original || !e.is_video());
+        photos
+            .enumerate()
+            .map(|(sequence, entry)| ExportItem {
+                relative: entry.path().to_path_buf(),
+                rotation: entry.meta.rotation,
+                file_name: naming::file_name(
+                    template,
+                    entry,
+                    sequence + 1,
+                    self.format.extension(entry.path()),
+                ),
+            })
+            .collect()
+    }
+
+    fn sheet_items(&self, batch: &[usize]) -> Vec<SheetItem> {
+        let entries = batch.iter().filter_map(|&at| self.catalog.get(at)).filter(|e| !e.is_video());
+        entries
+            .map(|e| SheetItem {
+                relative: e.path().to_path_buf(),
+                content: e.facts.content,
+                rotation: e.meta.rotation,
+            })
+            .collect()
+    }
+
+    fn took_track(&mut self, track: Result<Track, String>) {
+        match track {
+            Ok(track) if !track.is_empty() => {
+                self.notice = Some(format!(
+                    "Loaded a track of {} points. Choose photos and press Geotag.",
+                    track.points().len()
+                ));
+                self.track = Some(track);
+            }
+            Ok(_) => self.notice = Some("That file holds no timed track points.".into()),
+            Err(why) => self.notice = Some(format!("Could not read the track: {why}")),
+        }
+    }
+
+    /// Places each chosen photo where the track was when it was taken.
+    fn apply_track(&mut self) -> Vec<Cmd> {
+        let Some(track) = self.track.clone() else { return Vec::new() };
+        let hours: f64 = self.drafts.clock.trim().replace(',', ".").parse().unwrap_or(0.0);
+        let seconds = (hours * 3600.0).round();
+        let clock = Clock { ahead_of_utc: seconds_as_i64(seconds), ..Clock::default() };
+        let mut changed = Vec::new();
+        for at in self.batch() {
+            let place = self
+                .catalog
+                .get(at)
+                .and_then(|e| e.facts.local)
+                .and_then(|t| track.locate(t, clock));
+            if let Some(place) = place {
+                changed.extend(self.catalog.apply(&[at], &Edit::Place(Some(place))));
+            }
+        }
+        self.notice = Some(format!("Placed {} photos from the track.", changed.len()));
+        self.after_change(&changed)
+    }
+
+    fn took_picasa(&mut self, import: &PicasaImport) -> Vec<Cmd> {
+        self.job = None;
+        let mut changed = Vec::new();
+        for (path, edits) in &import.edits {
+            let Some(at) = self.catalog.find(path) else { continue };
+            for edit in edits {
+                changed.extend(self.catalog.apply(&[at], edit));
+            }
+        }
+        for (name, members) in &import.albums {
+            self.catalog.albums.add(name, members.iter().map(PathBuf::as_path));
+        }
+        changed.sort_unstable();
+        changed.dedup();
+        self.notice = Some(picasa_notice(import, changed.len()));
+        let mut commands = self.after_change(&changed);
+        if let Some(root) = self.root.clone().filter(|_| !import.albums.is_empty()) {
+            commands.push(Cmd::SaveAlbums { root, albums: self.catalog.albums.clone() });
+        }
+        self.recount();
+        commands
+    }
+
+    fn find_look_alikes(&mut self, root: PathBuf) -> Vec<Cmd> {
+        let entries = self.catalog.entries().iter();
+        let photos: Vec<_> = entries
+            .filter(|e| e.facts.kind == MediaKind::Photo && e.facts.visual.is_none())
+            .map(|e| (e.path().to_path_buf(), e.facts.content))
+            .collect();
+        if photos.is_empty() {
+            self.collection = Collection::Duplicates;
+            self.reselect();
+            return Vec::new();
+        }
+        self.start("Comparing how photos look", photos.len(), Cmd::Analyse { root, photos })
+    }
+
+    fn took_looks(&mut self, found: Result<Looks, String>) {
+        self.job = None;
+        match found {
+            Ok(found) => {
+                let map: HashMap<_, _> = found.into_iter().collect();
+                self.catalog.learn_looks(&map);
+                self.collection = Collection::Duplicates;
+                self.reselect();
+                self.notice =
+                    Some(format!("{} photos are copies or look-alikes.", self.shown.len()));
+            }
+            Err(why) => self.notice = Some(why),
+        }
+    }
+
+    fn took_places(&mut self, found: Result<Gazetteer, String>) {
+        self.job = None;
+        match found {
+            Ok(gazetteer) => {
+                self.catalog.name_places(&gazetteer);
+                self.gazetteer = Some(gazetteer);
+                self.recount();
+                self.notice = Some(format!("Named {} countries.", self.overview.countries.len()));
+            }
+            Err(why) => self.notice = Some(format!("Could not get place names: {why}")),
+        }
+    }
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "clamped to a day either way first")]
+const fn seconds_as_i64(seconds: f64) -> i64 {
+    seconds.clamp(-86_400.0, 86_400.0) as i64
+}
+
+fn picasa_notice(import: &PicasaImport, changed: usize) -> String {
+    format!(
+        "Read {} Picasa folders: {changed} photos updated, {} albums.",
+        import.folders,
+        import.albums.len()
+    )
+}
+
+#[cfg(test)]
+mod tests;

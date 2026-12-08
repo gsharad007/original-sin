@@ -17,11 +17,16 @@ pub(super) fn show(ui: &mut egui::Ui, screen: &Screen) {
     ui.horizontal(|ui| {
         ui.heading(RichText::new(text::TITLE).color(theme::ACCENT));
         ui.add_space(24.0);
-        for (index, name) in text::STEPS.iter().enumerate() {
-            let label = RichText::new(format!("{}  {name}", index + 1));
-            let label =
-                if index == current(screen) { label.strong() } else { label.color(theme::MUTED) };
-            ui.label(label);
-        }
+        progress(ui, screen);
     });
+}
+
+/// The four steps of an import, the current one stressed.
+pub(super) fn progress(ui: &mut egui::Ui, screen: &Screen) {
+    for (index, name) in text::STEPS.iter().enumerate() {
+        let label = RichText::new(format!("{}  {name}", index + 1));
+        let label =
+            if index == current(screen) { label.strong() } else { label.color(theme::MUTED) };
+        ui.label(label);
+    }
 }

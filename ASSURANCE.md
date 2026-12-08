@@ -9,6 +9,11 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - Copies use create-new, so an existing file can never be overwritten.
   Every copy is re-hashed after writing; a failed copy removes only its own partial file.
 - Nothing in the code path deletes or renames a user file.
+- Tags, ratings, flags, labels, captions, places, people and rotation are
+  written only to XMP sidecars, through a partial file and a rename. Photo
+  files are opened for reading only.
+- Drive downloads use create-new too, are checked against Drive's MD5, and
+  land in a staging folder; they reach the library only through the import.
 
 ## Proven in Lean (model of the judge)
 
@@ -40,12 +45,23 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - Zip reading, metadata restoration, the import ledger and the scan cache are
   exercised against real files in `crates/sin-engine/tests`.
 - Headless view tests with egui_kittest, plus a manual run of the real binary.
+- The library browser's model (selection, search, sorting, viewer, edits,
+  tools, map, Drive) is tested as pure state; the grid, sidebar, info panel,
+  menus, viewer, map and import sources are clicked through headlessly,
+  including a check that the toolbar stays clear of the info panel.
+- XMP round trips keep other tools' fields; Picasa `.picasa.ini` and
+  `contacts.xml` parsing, GPX geotagging, search queries, map clustering,
+  export naming and the gazetteer are unit tested.
+- Google sign-in, Drive listing and download, tiles and the gazetteer
+  download run against scripted HTTP responses, including failures and
+  cancellation.
 
 ## Coverage
 
-Line coverage is 95.2% (`coverage-baseline`). CI fails if it falls, and fails
+Line coverage is 96.3% (`coverage-baseline`). CI fails if it falls, and fails
 if it rises until the baseline is raised, so gains are kept. The native file
-dialogs and the folder opener are the main untested code.
+dialogs, the folder and browser opener, `main`, and the real HTTP client are
+the main untested code.
 
 ## Not covered
 
@@ -61,5 +77,16 @@ dialogs and the folder opener are the main untested code.
   entries). A file edited without changing either is read stale.
 - Look-alike matching is a 64-bit difference hash: it handles resizing,
   recompression and rotation, not crops or heavy edits.
+- Nothing here has talked to the real Google, OpenStreetMap or GeoNames
+  servers; those paths are tested only against recorded-shape responses.
+- Phone detection was checked against folder layouts, not real phones. On
+  Windows, phones on MTP have no drive letter and are not found.
+- Thumbnails and the viewer decode JPEG, PNG, WebP, GIF, BMP and TIFF, and
+  show camera raw files (DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF, PEF) through
+  the largest JPEG preview embedded in them. HEIC shows a placeholder. Videos
+  show a play mark; "Open in default app" plays them.
+- People are named by hand or imported from Picasa and XMP face regions.
+  There is no automatic face detection.
+- Edits made by other programs while the app runs are seen after Reload.
 - Fuzzing was short (a few minutes in total). No Kani: its model checker
   downloads from GitHub, which this environment blocks.

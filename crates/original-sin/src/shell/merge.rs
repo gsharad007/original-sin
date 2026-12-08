@@ -1,0 +1,277 @@
+//! Effects of the import wizard: folder pickers, scanning, copying, reports.
+
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use sin_core::Action;
+use sin_engine::{Cancel, Cancelled, Outcome, Progress, ScanOptions, choose_roots};
+
+use super::system::{open_path, pick_folder, pick_zip, save_file};
+use super::{Post, cache_folder, detach};
+use crate::model::{Cmd, Msg, ScanEnd, ScanRequest, Side};
+
+pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
+    match command {
+        Cmd::PickFolder(side) => detach(move || pick(side, &post)),
+        Cmd::PickZip => detach(move || {
+            if let Some(path) = pick_zip() {
+                post.send(Msg::Picked(Side::Takeout, path));
+            }
+        }),
+        Cmd::LoadPreview { request, path } => detach(move || load_preview(&request, path, &post)),
+        Cmd::Cancel => cancel.request(),
+        Cmd::SaveReport { actions, outcomes } => detach(move || save_report(&actions, &outcomes)),
+        Cmd::OpenFolder(path) => detach(move || open_path(&path)),
+        Cmd::Scan(request) => {
+            let cancel = fresh(cancel);
+            detach(move || scan_in_background(&request, &cancel, &post));
+        }
+        Cmd::Absolve { request, jobs } => {
+            let cancel = fresh(cancel);
+            detach(move || absolve_in_background(&request, &jobs, &cancel, &post));
+        }
+    }
+}
+
+fn fresh(cancel: &mut Cancel) -> Cancel {
+    *cancel = Cancel::default();
+    cancel.clone()
+}
+
+fn pick(side: Side, post: &Post) {
+    if let Some(path) = pick_folder() {
+        post.send(Msg::Picked(side, path));
+    }
+}
+
+fn load_preview(request: &ScanRequest, path: PathBuf, post: &Post) {
+    let bytes = choose_roots(&request.library, &request.takeout)
+        .ok()
+        .and_then(|roots| sin_engine::read_takeout_file(&roots, &path).ok())
+        .map(Arc::<[u8]>::from);
+    post.send(Msg::PreviewReady(path, bytes));
+}
+
+fn scans_folder() -> Option<PathBuf> {
+    cache_folder().map(|folder| folder.join("scans"))
+}
+
+fn progress_to(post: &Post) -> impl Fn(Progress) + Sync {
+    let post = post.clone();
+    move |progress| post.send(Msg::Progress(progress))
+}
+
+fn scan_in_background(request: &ScanRequest, cancel: &Cancel, post: &Post) {
+    let end = match choose_roots(&request.library, &request.takeout) {
+        Err(failure) => ScanEnd::Failed(failure.to_string()),
+        Ok(roots) => {
+            let options = ScanOptions { depth: request.depth, cache_folder: scans_folder() };
+            match sin_engine::scan(&roots, &options, cancel, &progress_to(post)) {
+                Ok(scan) => ScanEnd::Done(Box::new(scan)),
+                Err(Cancelled) => ScanEnd::Cancelled,
+            }
+        }
+    };
+    post.send(Msg::ScanEnded(end));
+}
+
+fn absolve_in_background(
+    request: &ScanRequest,
+    jobs: &[sin_core::CopyJob],
+    cancel: &Cancel,
+    post: &Post,
+) {
+    let outcomes = choose_roots(&request.library, &request.takeout)
+        .map(|roots| sin_engine::absolve(&roots, jobs, cancel, &progress_to(post)))
+        .unwrap_or_default();
+    post.send(Msg::Absolved(outcomes));
+}
+
+fn save_report(actions: &[Action], outcomes: &Arc<Vec<Outcome>>) {
+    let Some(path) = save_file("original-sin-report.csv") else { return };
+    if let Err(error) = write_report_file(&path, actions, outcomes) {
+        eprintln!("could not write {}: {error}", path.display());
+    }
+}
+
+fn write_report_file(
+    path: &Path,
+    actions: &[Action],
+    outcomes: &[Outcome],
+) -> Result<(), csv::Error> {
+    File::create(path)
+        .map_err(csv::Error::from)
+        .and_then(|file| sin_engine::write_report(file, actions, outcomes))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::Duration;
+
+    use image::{ImageFormat, Rgb, RgbImage};
+    use sin_core::{CopyJob, Layout, Plan};
+    use sin_engine::{Phase, Scan, Thoroughness};
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::app;
+
+    struct Rig {
+        post: Post,
+        inbox: Receiver<app::Msg>,
+        library: TempDir,
+        takeout: TempDir,
+    }
+
+    fn rig() -> Rig {
+        let (outbox, inbox) = channel();
+        let post = Post { outbox, ctx: eframe::egui::Context::default() };
+        Rig {
+            post,
+            inbox,
+            library: TempDir::new().expect("temp"),
+            takeout: TempDir::new().expect("temp"),
+        }
+    }
+
+    impl Rig {
+        fn request(&self) -> ScanRequest {
+            ScanRequest {
+                library: self.library.path().to_path_buf(),
+                takeout: self.takeout.path().to_path_buf(),
+                layout: Layout::YearDay,
+                depth: Thoroughness::Quick,
+            }
+        }
+
+        fn photo(&self, name: &str, shade: u8) {
+            let image = RgbImage::from_pixel(8, 8, Rgb([shade, 1, 2]));
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image.write_to(&mut bytes, ImageFormat::Png).expect("encode");
+            std::fs::write(self.takeout.path().join(name), bytes.into_inner()).expect("write");
+        }
+
+        fn messages(&self) -> impl Iterator<Item = Msg> + '_ {
+            std::iter::from_fn(|| self.inbox.recv_timeout(Duration::from_secs(20)).ok())
+                .filter_map(|msg| if let app::Msg::Merge(msg) = msg { Some(msg) } else { None })
+        }
+
+        fn next_end(&self) -> ScanEnd {
+            self.messages()
+                .find_map(|msg| if let Msg::ScanEnded(end) = msg { Some(end) } else { None })
+                .expect("scan end")
+        }
+
+        fn next_absolved(&self) -> Vec<Outcome> {
+            self.messages()
+                .find_map(|msg| if let Msg::Absolved(done) = msg { Some(done) } else { None })
+                .expect("absolved")
+        }
+    }
+
+    fn jobs_of(scan: &Scan) -> Vec<CopyJob> {
+        let plan =
+            Plan::new(&scan.library, &scan.takeout, scan.judgements.clone(), Layout::YearDay);
+        plan.actions(&sin_core::Decisions::new())
+            .into_iter()
+            .filter_map(|a| if let Action::Copy(job) = a { Some(job) } else { None })
+            .collect()
+    }
+
+    #[test]
+    fn a_scan_command_reports_the_scan_back_then_copies() {
+        let rig = rig();
+        rig.photo("a.png", 10);
+        let mut cancel = Cancel::default();
+        run(Cmd::Scan(rig.request()), rig.post.clone(), &mut cancel);
+        let ScanEnd::Done(scan) = rig.next_end() else { panic!("scan should finish") };
+        assert_eq!(scan.takeout.len(), 1);
+        let jobs = jobs_of(&scan);
+        run(
+            Cmd::Absolve { request: rig.request(), jobs: jobs.clone() },
+            rig.post.clone(),
+            &mut cancel,
+        );
+        let outcomes = rig.next_absolved();
+        assert!(outcomes.iter().all(|o| o.result.is_ok()) && outcomes.len() == jobs.len());
+        assert!(rig.library.path().join(&jobs[0].to).exists());
+    }
+
+    #[test]
+    fn a_scan_of_a_missing_folder_fails_with_a_reason() {
+        let rig = rig();
+        let missing = rig.library.path().join("missing");
+        let request = ScanRequest { library: missing, ..rig.request() };
+        scan_in_background(&request, &Cancel::default(), &rig.post);
+        let ScanEnd::Failed(reason) = rig.next_end() else { panic!("scan should fail") };
+        assert!(reason.contains("missing"));
+    }
+
+    #[test]
+    fn a_cancelled_scan_says_so_and_does_not_poison_the_next() {
+        let rig = rig();
+        rig.photo("a.png", 10);
+        let mut cancel = Cancel::default();
+        run(Cmd::Cancel, rig.post.clone(), &mut cancel);
+        assert!(cancel.is_requested());
+        scan_in_background(&rig.request(), &cancel, &rig.post);
+        assert!(matches!(rig.next_end(), ScanEnd::Cancelled));
+        run(Cmd::Scan(rig.request()), rig.post.clone(), &mut cancel);
+        assert!(matches!(rig.next_end(), ScanEnd::Done(_)));
+    }
+
+    #[test]
+    fn absolving_without_reachable_folders_reports_nothing_copied() {
+        let rig = rig();
+        let request = ScanRequest { takeout: rig.takeout.path().join("missing"), ..rig.request() };
+        absolve_in_background(&request, &[], &Cancel::default(), &rig.post);
+        assert!(rig.next_absolved().is_empty());
+    }
+
+    #[test]
+    fn previews_return_the_bytes_or_nothing() {
+        let rig = rig();
+        rig.photo("a.png", 10);
+        run(
+            Cmd::LoadPreview { request: rig.request(), path: "a.png".into() },
+            rig.post.clone(),
+            &mut Cancel::default(),
+        );
+        let found = rig
+            .messages()
+            .find_map(|m| if let Msg::PreviewReady(p, b) = m { Some((p, b)) } else { None });
+        let (path, bytes) = found.expect("preview");
+        assert_eq!(path, PathBuf::from("a.png"));
+        assert!(bytes.is_some_and(|b| !b.is_empty()));
+        load_preview(&rig.request(), "gone.png".into(), &rig.post);
+        let missing = rig
+            .messages()
+            .find_map(|m| if let Msg::PreviewReady(_, b) = m { Some(b) } else { None });
+        assert!(missing.expect("preview").is_none());
+    }
+
+    #[test]
+    fn progress_is_forwarded_to_the_model() {
+        let rig = rig();
+        progress_to(&rig.post)(Progress { phase: Phase::Copying, done: 3, total: 9 });
+        let found =
+            rig.messages().find_map(|m| if let Msg::Progress(p) = m { Some(p) } else { None });
+        assert_eq!(found.map(|p| (p.done, p.total)), Some((3, 9)));
+    }
+
+    #[test]
+    fn the_cache_lives_in_a_scans_folder() {
+        assert!(scans_folder().is_none_or(|folder| folder.ends_with("scans")));
+    }
+
+    #[test]
+    fn a_report_is_written_where_asked_and_a_bad_path_is_an_error() {
+        let folder = TempDir::new().expect("temp");
+        let file = folder.path().join("report.csv");
+        write_report_file(&file, &[], &[]).expect("written");
+        assert!(std::fs::read_to_string(&file).expect("read").starts_with("takeout,action"));
+        assert!(write_report_file(&folder.path().join("no/such/dir.csv"), &[], &[]).is_err());
+    }
+}

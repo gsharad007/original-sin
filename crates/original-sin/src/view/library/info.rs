@@ -1,0 +1,231 @@
+//! The info panel: facts about the photo and everything the user can say
+//! about it. With several photos chosen, changes go to all of them.
+
+use eframe::egui::{self, Button, RichText, ScrollArea, TextEdit};
+use sin_catalog::{Edit, Entry, Flag, Label, Rating, Rotation, Tag};
+
+use super::{field, grid, muted};
+use crate::app::Msg;
+use crate::app::library::{Field, Library, Tool, edit, tools};
+use crate::text;
+
+fn apply(change: Edit) -> Msg {
+    edit::Msg::Apply(change).into()
+}
+
+pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let Some(entry) = library.current().and_then(|at| library.catalog.get(at)) else {
+        ui.label(muted("Choose a photo to see and change its details."));
+        return Vec::new();
+    };
+    let mut picked = Vec::new();
+    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        facts(library, entry, ui);
+        picked.extend(judgement(entry, ui));
+        picked.extend(words(library, entry, ui));
+        picked.extend(place(library, entry, ui));
+        picked.extend(albums(library, entry, ui));
+    });
+    picked
+}
+
+fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) {
+    ui.label(RichText::new(entry.name()).strong());
+    let chosen = library.targets().len();
+    if chosen > 1 {
+        ui.label(
+            RichText::new(format!("{chosen} photos chosen: changes apply to all"))
+                .color(crate::theme::ACCENT),
+        );
+    }
+    let facts = &entry.facts;
+    ui.label(muted(when(entry)));
+    let shape =
+        facts.shape.map(|d| format!("{} × {} · ", d.width(), d.height())).unwrap_or_default();
+    ui.label(muted(format!("{shape}{}", text::human_bytes(facts.bytes))));
+    if let Some(camera) = entry.camera() {
+        ui.label(muted(camera));
+    }
+    ui.label(muted(entry.folder().display().to_string()).small());
+}
+
+fn when(entry: &Entry) -> String {
+    let (Some(date), Some(local)) = (entry.iso_date(), entry.facts.local) else {
+        return "No date".to_owned();
+    };
+    let day = local.unix().rem_euclid(86_400);
+    format!("{date}  {:02}:{:02}", day / 3600, day % 3600 / 60)
+}
+
+/// A button with a tooltip that applies `change` when clicked.
+fn hinted(ui: &mut egui::Ui, label: &str, hint: &str, change: Edit) -> Option<Msg> {
+    ui.button(label).on_hover_text(hint).clicked().then(|| apply(change))
+}
+
+fn judgement(entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
+    let meta = &entry.meta;
+    ui.separator();
+    let mut picked = ui
+        .horizontal(|ui| {
+            let mut picked = stars(meta.rating, ui);
+            let heart = if meta.favorite { "♥" } else { "♡" };
+            picked.extend(hinted(ui, heart, "Favourite (F)", Edit::Favorite(!meta.favorite)));
+            picked
+        })
+        .inner;
+    picked.extend(flags(meta.flag, ui));
+    picked.extend(labels(meta.label, ui));
+    picked
+}
+
+/// One to five stars; clicking the lit top star clears the rating.
+fn stars(rating: Rating, ui: &mut egui::Ui) -> Vec<Msg> {
+    (1..=Rating::MAX)
+        .filter(|&stars| {
+            let lit = rating.stars() >= stars;
+            ui.add(Button::new(if lit { "★" } else { "☆" }).frame(false))
+                .on_hover_text(format!("{stars} stars"))
+                .clicked()
+        })
+        .filter_map(|stars| Rating::new(if rating.stars() == stars { 0 } else { stars }))
+        .map(|r| apply(Edit::Rate(r)))
+        .collect()
+}
+
+fn flags(flag: Flag, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.horizontal(|ui| {
+        let choices =
+            [("⚑ Pick", Flag::Picked), ("✖ Reject", Flag::Rejected), ("Unflag", Flag::Unflagged)];
+        let mut picked: Vec<Msg> = choices
+            .into_iter()
+            .filter(|(label, f)| ui.selectable_label(flag == *f, *label).clicked())
+            .map(|(_, f)| apply(Edit::Flag(f)))
+            .collect();
+        let left = Edit::Rotate(Rotation::quarter_turns(3));
+        picked.extend(hinted(ui, "⟲", "Turn left (L)", left));
+        picked.extend(hinted(ui, "⟳", "Turn right (R)", Edit::Rotate(Rotation::quarter_turns(1))));
+        picked
+    })
+    .inner
+}
+
+fn labels(current: Option<Label>, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.horizontal(|ui| {
+        Label::ALL
+            .into_iter()
+            .filter(|&label| {
+                let mark = if current == Some(label) { "⬛" } else { "■" };
+                let text = RichText::new(mark).color(grid::label_color(label)).size(18.0);
+                ui.add(Button::new(text).frame(false)).on_hover_text(label.name()).clicked()
+            })
+            .map(|label| apply(Edit::Label((current != Some(label)).then_some(label))))
+            .collect()
+    })
+    .inner
+}
+
+fn words(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = caption(library, ui);
+    ui.label(RichText::new("Tags").strong());
+    picked.extend(removable(ui, entry.meta.tags.iter().map(Tag::as_str), |tag| {
+        Tag::parse(tag).map(|t| apply(Edit::RemoveTag(t)))
+    }));
+    picked.extend(field(library, ui, Field::Tag, "Add tags: beach, Places/France"));
+    ui.label(RichText::new("People").strong());
+    let names = entry.meta.people.iter().map(|face| face.name.as_str());
+    picked.extend(removable(ui, names, |name| Some(apply(Edit::RemovePerson(name.to_owned())))));
+    picked.extend(field(library, ui, Field::Person, "Add a person"));
+    picked
+}
+
+fn caption(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.separator();
+    ui.label(RichText::new("Caption").strong());
+    let mut text = library.drafts.caption.clone();
+    let typed = ui.add(
+        TextEdit::multiline(&mut text).desired_rows(2).hint_text("Say something about this photo"),
+    );
+    let mut picked: Vec<Msg> = typed
+        .changed()
+        .then(|| edit::Msg::Draft(Field::Caption, text).into())
+        .into_iter()
+        .collect();
+    picked.extend(typed.lost_focus().then(|| edit::Msg::Commit(Field::Caption).into()));
+    picked
+}
+
+/// A row of chips, each with a cross that removes it.
+fn removable<'a>(
+    ui: &mut egui::Ui,
+    names: impl Iterator<Item = &'a str>,
+    remove: impl Fn(&str) -> Option<Msg>,
+) -> Vec<Msg> {
+    ui.horizontal_wrapped(|ui| {
+        names
+            .filter(|name| ui.button(format!("{name}  ✖")).on_hover_text("Remove").clicked())
+            .filter_map(&remove)
+            .collect()
+    })
+    .inner
+}
+
+fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.separator();
+    ui.label(RichText::new("Place").strong());
+    if let Some(name) = &entry.place_name {
+        ui.label(name.label());
+    }
+    let mut picked = Vec::new();
+    ui.horizontal(|ui| {
+        picked.extend(field(library, ui, Field::Latitude, "Latitude"));
+        picked.extend(field(library, ui, Field::Longitude, "Longitude"));
+    });
+    picked.extend(ui.horizontal(|ui| set_or_clear(entry, ui)).inner);
+    if library.track.is_some() {
+        picked.extend(track(library, ui));
+    }
+    picked
+}
+
+fn set_or_clear(entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
+    let set = ui.button("Set place").clicked();
+    let clear = ui.add_enabled(entry.meta.place.is_some(), Button::new("Clear place")).clicked();
+    let mut picked: Vec<Msg> =
+        set.then(|| edit::Msg::Commit(Field::Latitude).into()).into_iter().collect();
+    picked.extend(clear.then(|| apply(Edit::Place(None))));
+    picked
+}
+
+fn track(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label(muted("Camera clock ahead of UTC, in hours (e.g. 2 for Paris in summer)"));
+    let mut picked = field(library, ui, Field::Clock, "0");
+    picked.extend(ui.button("Geotag from track").clicked().then(|| tools::Msg::ApplyTrack.into()));
+    picked
+}
+
+/// One-click buttons for the first few albums.
+fn quick_albums(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
+    for name in library.catalog.albums.names().take(12) {
+        if ui.small_button(format!("+ {name}")).clicked() {
+            picked.push(edit::Msg::Draft(Field::Album, name.to_owned()).into());
+            picked.push(edit::Msg::Commit(Field::Album).into());
+        }
+    }
+    picked
+}
+
+fn albums(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.separator();
+    ui.label(RichText::new("Albums").strong());
+    let mut picked =
+        removable(ui, library.catalog.albums.albums_of(entry.path()).into_iter(), |name| {
+            Some(edit::Msg::LeaveAlbum(name.to_owned()).into())
+        });
+    picked.extend(field(library, ui, Field::Album, "Add to album"));
+    picked.extend(ui.horizontal_wrapped(|ui| quick_albums(library, ui)).inner);
+    picked.extend(
+        ui.button("Show in folder").clicked().then(|| tools::Msg::Run(Tool::ShowInFolder).into()),
+    );
+    picked
+}

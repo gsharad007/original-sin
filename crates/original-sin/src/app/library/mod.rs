@@ -1,0 +1,248 @@
+//! The library browser: what is shown, what is chosen, and what the user says
+//! about each photo. Pure state; every effect leaves as a [`Cmd`].
+
+pub mod browse;
+pub mod edit;
+pub mod load;
+pub mod tools;
+pub mod viewer;
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use sin_catalog::gpx::Track;
+use sin_catalog::places::Gazetteer;
+use sin_catalog::{Albums, Catalog, Collection, Meta, Overview, Sort};
+use sin_core::ContentHash;
+use sin_library::export::{ExportItem, ExportOptions, Format};
+use sin_library::sheet::SheetItem;
+
+pub use edit::Field;
+pub use tools::{Purpose, Tool};
+pub use viewer::{Slideshow, Viewer, Zoom};
+
+pub const THUMB_SIZES: (f32, f32) = (64.0, 320.0);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Status {
+    Closed,
+    Opening { done: usize, total: usize },
+    Open,
+    Failed(String),
+}
+
+/// Text the user is typing, kept until committed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Drafts {
+    pub tag: String,
+    pub person: String,
+    pub album: String,
+    pub caption: String,
+    pub search_name: String,
+    pub latitude: String,
+    pub longitude: String,
+    pub clock: String,
+    pub template: String,
+    pub side: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Job {
+    pub name: &'static str,
+    pub done: usize,
+    pub total: usize,
+}
+
+#[derive(Debug)]
+pub struct Library {
+    pub root: Option<PathBuf>,
+    pub status: Status,
+    pub catalog: Catalog,
+    pub overview: Overview,
+    pub collection: Collection,
+    pub query: String,
+    pub sort: Sort,
+    pub shown: Vec<usize>,
+    pub selected: BTreeSet<usize>,
+    pub focus: Option<usize>,
+    pub anchor: Option<usize>,
+    pub viewer: Option<Viewer>,
+    pub thumb_size: f32,
+    pub drafts: Drafts,
+    pub format: Format,
+    pub job: Option<Job>,
+    pub notice: Option<String>,
+    pub track: Option<Track>,
+    pub gazetteer: Option<Gazetteer>,
+    pub today: (u8, u8),
+    pub unsaved: usize,
+}
+
+impl Default for Library {
+    #[expect(clippy::too_many_lines, reason = "one line per field")]
+    fn default() -> Self {
+        Self {
+            root: None,
+            status: Status::Closed,
+            catalog: Catalog::default(),
+            overview: Overview::default(),
+            collection: Collection::All,
+            query: String::new(),
+            sort: Sort::default(),
+            shown: Vec::new(),
+            selected: BTreeSet::new(),
+            focus: None,
+            anchor: None,
+            viewer: None,
+            thumb_size: 144.0,
+            drafts: Drafts { template: "{name}".into(), side: "2048".into(), ..Drafts::default() },
+            format: Format::Jpeg { quality: 90 },
+            job: None,
+            notice: None,
+            track: None,
+            gazetteer: None,
+            today: (1, 1),
+            unsaved: 0,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Msg {
+    Load(load::Msg),
+    Browse(browse::Msg),
+    View(viewer::Msg),
+    Edit(edit::Msg),
+    Tool(tools::Msg),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Cmd {
+    Open { root: PathBuf },
+    Write { root: PathBuf, items: Vec<(PathBuf, Meta)> },
+    SaveAlbums { root: PathBuf, albums: Albums },
+    PickFolder(Purpose),
+    PickGpx,
+    Export { root: PathBuf, items: Vec<ExportItem>, options: ExportOptions },
+    Sheet { root: PathBuf, items: Vec<SheetItem>, folder: PathBuf },
+    ReadPicasa { root: PathBuf },
+    Analyse { root: PathBuf, photos: Vec<(PathBuf, ContentHash)> },
+    Places,
+    OpenPath(PathBuf),
+    Cancel,
+}
+
+impl Library {
+    pub fn on(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Load(msg) => self.load(msg),
+            Msg::Browse(msg) => {
+                self.browse(msg);
+                Vec::new()
+            }
+            Msg::View(msg) => {
+                self.view(msg);
+                Vec::new()
+            }
+            Msg::Edit(msg) => self.edit(msg),
+            Msg::Tool(msg) => self.tool(msg),
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.status == Status::Open
+    }
+
+    /// The photos an edit applies to: the one in the viewer, else the
+    /// selection, else the focused photo.
+    pub fn targets(&self) -> Vec<usize> {
+        if let Some(viewer) = &self.viewer {
+            return vec![viewer.at];
+        }
+        if self.selected.is_empty() {
+            self.focus.into_iter().collect()
+        } else {
+            self.selected.iter().copied().collect()
+        }
+    }
+
+    /// The photo whose details the info panel shows.
+    pub fn current(&self) -> Option<usize> {
+        self.viewer.as_ref().map(|v| v.at).or(self.focus)
+    }
+}
+
+macro_rules! into_library {
+    ($($module:ident => $variant:ident),*) => {
+        $(impl From<$module::Msg> for Msg {
+            fn from(msg: $module::Msg) -> Self {
+                Self::$variant(msg)
+            }
+        })*
+    };
+}
+
+into_library!(load => Load, browse => Browse, viewer => View, edit => Edit, tools => Tool);
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use sin_catalog::{Albums, Catalog, Entry, Meta};
+    use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
+
+    use super::*;
+
+    pub(crate) fn entry(name: &str, when: &str) -> Entry {
+        let content = ContentHash::from_bytes(blake_like(name));
+        let facts = Facts {
+            local: LocalSecond::parse_exif(when),
+            bytes: name.len() as u64,
+            ..Facts::bare(PathBuf::from(name), MediaKind::Photo, content)
+        };
+        Entry::new(facts, Meta::default())
+    }
+
+    fn blake_like(name: &str) -> [u8; 32] {
+        let mut bytes = [0u8; 32];
+        for (slot, byte) in bytes.iter_mut().zip(name.bytes().cycle()) {
+            *slot = byte;
+        }
+        bytes[31] = u8::try_from(name.len()).unwrap_or(0);
+        bytes
+    }
+
+    /// An open library of `names`, dated one day apart in 2024.
+    pub(crate) fn library(names: &[&str]) -> Library {
+        let entries = names
+            .iter()
+            .enumerate()
+            .map(|(at, name)| entry(name, &format!("2024:03:{:02} 10:00:00", at + 1)))
+            .collect();
+        let mut library = Library { root: Some("/lib".into()), ..Library::default() };
+        library.adopt(Catalog::new(entries, Albums::default()), None);
+        library
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::library;
+    use super::*;
+
+    #[test]
+    fn edits_go_to_the_viewer_then_the_selection_then_the_focus() {
+        let mut library = library(&["a.jpg", "b.jpg", "c.jpg"]);
+        library.focus = Some(2);
+        assert_eq!(library.targets(), [2]);
+        library.selected = [0, 1].into();
+        assert_eq!(library.targets(), [0, 1]);
+        library.viewer = Some(Viewer::new(1));
+        assert_eq!((library.targets(), library.current()), (vec![1], Some(1)));
+    }
+
+    #[test]
+    fn a_new_library_is_closed() {
+        let library = Library::default();
+        assert!(!library.is_open() && library.targets().is_empty() && library.current().is_none());
+    }
+}

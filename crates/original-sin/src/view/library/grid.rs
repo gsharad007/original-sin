@@ -1,0 +1,234 @@
+//! The thumbnail grid. Only the rows on screen are drawn, so a library of a
+//! hundred thousand photos scrolls as smoothly as one of a hundred.
+
+use eframe::egui::{
+    self, Align2, Color32, FontId, Rect, ScrollArea, Sense, Stroke, StrokeKind, vec2,
+};
+use sin_catalog::{Entry, Flag, Label};
+
+use super::{keys, menu, picture};
+use crate::app::Msg;
+use crate::app::library::browse::{self, Click};
+use crate::app::library::{Library, viewer};
+use crate::gallery::{Gallery, Key};
+use crate::theme;
+
+const GAP: f32 = 8.0;
+const CAPTION: f32 = 20.0;
+
+pub(super) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
+    if library.shown.is_empty() {
+        return empty(ui);
+    }
+    let columns = columns(library.thumb_size, ui.available_width());
+    let row_height = library.thumb_size + CAPTION + GAP;
+    let rows = library.shown.len().div_ceil(columns);
+    let state = ui.scope_id().with("grid-state");
+    let area = follow_focus(library, ui, state, (columns, row_height));
+    let mut messages = Vec::new();
+    let output = area.show_rows(ui, row_height, rows, |ui, range| {
+        for row in range.clone() {
+            messages.extend(show_row(library, gallery, ui, row * columns..((row + 1) * columns)));
+        }
+        range
+    });
+    let seen = (output.inner.start, output.inner.end.saturating_sub(1).max(output.inner.start));
+    ui.data_mut(|d| d.insert_temp(state, (library.focus, seen)));
+    messages.extend(keys::grid(library, columns, ui));
+    messages
+}
+
+fn empty(ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.centered_and_justified(|ui| {
+        ui.label(super::muted("Nothing here. Try another collection or search."));
+    });
+    Vec::new()
+}
+
+/// A scroll area that jumps to the focused photo when the focus has moved
+/// somewhere off screen.
+fn follow_focus(
+    library: &Library,
+    ui: &egui::Ui,
+    state: egui::Id,
+    (columns, row_height): (usize, f32),
+) -> ScrollArea {
+    let (seen_focus, seen_rows): (Option<usize>, (usize, usize)) =
+        ui.data(|d| d.get_temp(state)).unwrap_or_default();
+    let area = ScrollArea::vertical().auto_shrink(false);
+    let focus_row = library
+        .focus
+        .and_then(|at| library.shown.iter().position(|&s| s == at))
+        .map(|p| p / columns);
+    let moved =
+        |row: &usize| seen_focus != library.focus && !(seen_rows.0..seen_rows.1).contains(row);
+    match focus_row.filter(moved) {
+        Some(row) => area.vertical_scroll_offset(row_offset(row, row_height)),
+        None => area,
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a small positive count"
+)]
+fn columns(size: f32, width: f32) -> usize {
+    ((width + GAP) / (size + GAP)).floor().max(1.0) as usize
+}
+
+#[expect(clippy::cast_precision_loss, reason = "screen offsets")]
+fn row_offset(row: usize, height: f32) -> f32 {
+    row as f32 * height
+}
+
+fn show_row(
+    library: &Library,
+    gallery: &Gallery,
+    ui: &mut egui::Ui,
+    range: std::ops::Range<usize>,
+) -> Vec<Msg> {
+    let indices =
+        library.shown.get(range.start..range.end.min(library.shown.len())).unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = vec2(GAP, GAP);
+        indices.iter().flat_map(|&at| tile(library, gallery, ui, at)).collect()
+    })
+    .inner
+}
+
+fn tile(library: &Library, gallery: &Gallery, ui: &mut egui::Ui, at: usize) -> Vec<Msg> {
+    let Some(entry) = library.catalog.get(at) else { return Vec::new() };
+    let size = library.thumb_size;
+    let (rect, response) = ui.allocate_exact_size(vec2(size, size + CAPTION), Sense::click());
+    if ui.is_rect_visible(rect) {
+        paint_tile(library, gallery, ui, (at, entry), rect);
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, entry.name())
+    });
+    let response = response.on_hover_text(entry.path().display().to_string());
+    respond(library, at, &response, ui)
+}
+
+fn paint_tile(
+    library: &Library,
+    gallery: &Gallery,
+    ui: &egui::Ui,
+    (at, entry): (usize, &Entry),
+    rect: Rect,
+) {
+    let painter = ui.painter_at(rect);
+    if library.selected.contains(&at) {
+        painter.rect_filled(rect, 8.0, theme::ACCENT.gamma_multiply(0.35));
+    }
+    if library.focus == Some(at) {
+        painter.rect_stroke(rect, 8.0, Stroke::new(2.0, theme::ACCENT), StrokeKind::Inside);
+    }
+    let image = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width())).shrink(6.0);
+    thumbnail(gallery, ui, entry, image);
+    badges(&painter, entry, image);
+    let name_at = egui::pos2(rect.center().x, rect.bottom() - CAPTION / 2.0);
+    painter.text(
+        name_at,
+        Align2::CENTER_CENTER,
+        short(&entry.name(), rect.width()),
+        FontId::proportional(11.0),
+        theme::MUTED,
+    );
+}
+
+fn thumbnail(gallery: &Gallery, ui: &egui::Ui, entry: &Entry, image: Rect) {
+    match gallery.get(&Key::thumb(entry)) {
+        Some(texture) => picture::fitted(ui, texture, image, entry.meta.rotation),
+        None if entry.is_video() => picture::placeholder(ui, image, "▶"),
+        None if gallery.has_failed(&Key::thumb(entry)) => picture::placeholder(ui, image, "?"),
+        None => picture::placeholder(ui, image, "…"),
+    }
+}
+
+/// A small mark in one corner of a thumbnail.
+fn mark(painter: &egui::Painter, (at, align): (egui::Pos2, Align2), text: &str, color: Color32) {
+    painter.text(at, align, text, FontId::proportional(13.0), color);
+}
+
+const fn flag_mark(flag: Flag) -> Option<(&'static str, Color32)> {
+    match flag {
+        Flag::Picked => Some(("⚑", Color32::from_rgb(52, 211, 153))),
+        Flag::Rejected => Some(("✖", theme::DANGER)),
+        Flag::Unflagged => None,
+    }
+}
+
+fn badges(painter: &egui::Painter, entry: &Entry, image: Rect) {
+    let meta = &entry.meta;
+    if meta.favorite {
+        let corner = (image.right_top() + vec2(-4.0, 2.0), Align2::RIGHT_TOP);
+        mark(painter, corner, "♥", Color32::from_rgb(244, 63, 94));
+    }
+    if let Some((text, color)) = flag_mark(meta.flag) {
+        mark(painter, (image.left_top() + vec2(4.0, 2.0), Align2::LEFT_TOP), text, color);
+    }
+    if meta.rating.stars() > 0 {
+        let stars = "★".repeat(usize::from(meta.rating.stars()));
+        let corner = (image.left_bottom() + vec2(4.0, -2.0), Align2::LEFT_BOTTOM);
+        mark(painter, corner, &stars, Color32::from_rgb(251, 191, 36));
+    }
+    if let Some(label) = meta.label {
+        let stripe = Rect::from_min_max(
+            image.left_bottom() + vec2(0.0, 2.0),
+            image.right_bottom() + vec2(0.0, 5.0),
+        );
+        painter.rect_filled(stripe, 2.0, label_color(label));
+    }
+}
+
+pub(crate) const fn label_color(label: Label) -> Color32 {
+    match label {
+        Label::Red => Color32::from_rgb(239, 68, 68),
+        Label::Yellow => Color32::from_rgb(234, 179, 8),
+        Label::Green => Color32::from_rgb(34, 197, 94),
+        Label::Blue => Color32::from_rgb(59, 130, 246),
+        Label::Purple => Color32::from_rgb(168, 85, 247),
+    }
+}
+
+fn short(name: &str, width: f32) -> String {
+    let fits = (width / 7.0).max(4.0);
+    let limit = format!("{fits:.0}").parse::<usize>().unwrap_or(8);
+    if name.chars().count() <= limit {
+        return name.to_owned();
+    }
+    let kept: String = name.chars().take(limit.saturating_sub(1)).collect();
+    format!("{kept}…")
+}
+
+fn respond(library: &Library, at: usize, response: &egui::Response, ui: &egui::Ui) -> Vec<Msg> {
+    let modifiers = ui.input(|input| input.modifiers);
+    let mut messages = Vec::new();
+    if response.double_clicked() {
+        messages.push(viewer::Msg::Open(at).into());
+    } else if response.clicked() {
+        messages.push(
+            browse::Msg::Click(Click { at, toggle: modifiers.command, range: modifiers.shift })
+                .into(),
+        );
+    } else if response.secondary_clicked() && !library.selected.contains(&at) {
+        messages.push(browse::Msg::Click(Click::plain(at)).into());
+    }
+    response.context_menu(|ui| messages.extend(menu::photo(library, ui)));
+    messages
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_names_are_shortened_to_fit() {
+        assert_eq!(short("a.jpg", 140.0), "a.jpg");
+        assert!(short("a-very-long-file-name-indeed.jpg", 70.0).ends_with('…'));
+        assert_eq!(columns(100.0, 50.0), 1);
+        assert_eq!(columns(100.0, 432.0), 4);
+    }
+}

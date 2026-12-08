@@ -2992,9 +2992,13 @@ dependencies = [
  "futures",
  "image",
  "rfd",
+ "sin-catalog",
+ "sin-cloud",
  "sin-core",
  "sin-engine",
+ "sin-library",
  "tempfile",
+ "time",
 ]
 
 [[package]]

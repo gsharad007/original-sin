@@ -1,0 +1,175 @@
+//! Choosing what to look at: collections, search, order and selection.
+
+use std::collections::HashSet;
+
+use sin_catalog::{Collection, Query, SortKey};
+
+use super::{Library, THUMB_SIZES};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Click {
+    pub at: usize,
+    pub toggle: bool,
+    pub range: bool,
+}
+
+impl Click {
+    pub const fn plain(at: usize) -> Self {
+        Self { at, toggle: false, range: false }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Msg {
+    Show(Collection),
+    Search(String),
+    SortBy(SortKey),
+    Reverse,
+    ThumbSize(f32),
+    Click(Click),
+    SelectAll,
+    SelectNone,
+}
+
+impl Library {
+    pub(super) fn browse(&mut self, msg: Msg) {
+        let reshow = matches!(msg, Msg::Show(_) | Msg::Search(_) | Msg::SortBy(_) | Msg::Reverse);
+        match msg {
+            Msg::Show(collection) => {
+                self.collection = collection;
+                self.viewer = None;
+            }
+            Msg::Search(query) => self.query = query,
+            Msg::SortBy(key) => self.sort.key = key,
+            Msg::Reverse => self.sort.descending = !self.sort.descending,
+            Msg::ThumbSize(size) => self.thumb_size = size.clamp(THUMB_SIZES.0, THUMB_SIZES.1),
+            Msg::Click(click) => self.click(click),
+            Msg::SelectAll => self.selected = self.shown.iter().copied().collect(),
+            Msg::SelectNone => self.selected.clear(),
+        }
+        if reshow {
+            self.reselect();
+        }
+    }
+
+    /// Works out the shown photos again, keeping the selection that is still shown.
+    pub(crate) fn reselect(&mut self) {
+        self.shown = self.catalog.select(&self.collection, &Query::parse(&self.query), self.sort);
+        let visible: HashSet<usize> = self.shown.iter().copied().collect();
+        self.selected.retain(|at| visible.contains(at));
+        if self.focus.is_none_or(|focus| !visible.contains(&focus)) {
+            self.focus = self.shown.first().copied();
+            self.anchor = self.focus;
+            self.sync_drafts();
+        }
+    }
+
+    pub(crate) fn recount(&mut self) {
+        self.overview = self.catalog.overview();
+    }
+
+    fn click(&mut self, click: Click) {
+        if click.range {
+            let range = self.range_to(click.at);
+            if !click.toggle {
+                self.selected.clear();
+            }
+            self.selected.extend(range);
+        } else if click.toggle {
+            if !self.selected.remove(&click.at) {
+                self.selected.insert(click.at);
+            }
+            self.anchor = Some(click.at);
+        } else {
+            self.selected = [click.at].into();
+            self.anchor = Some(click.at);
+        }
+        self.focus = Some(click.at);
+        self.sync_drafts();
+    }
+
+    fn range_to(&self, at: usize) -> Vec<usize> {
+        let position = |index: usize| self.shown.iter().position(|&shown| shown == index);
+        let end = position(at).unwrap_or(0);
+        let start = self.anchor.and_then(position).unwrap_or(end);
+        self.shown[start.min(end)..=start.max(end)].to_vec()
+    }
+
+    /// The photo `steps` places from `at` in the shown order, stopping at the ends.
+    pub fn neighbour(&self, at: usize, steps: isize) -> Option<usize> {
+        let position = self.shown.iter().position(|&shown| shown == at)?;
+        let last = self.shown.len().checked_sub(1)?;
+        let moved = position.saturating_add_signed(steps).min(last);
+        self.shown.get(moved).copied()
+    }
+
+    /// Fills the caption and place fields from the photo now in focus.
+    pub(crate) fn sync_drafts(&mut self) {
+        let entry = self.current().and_then(|at| self.catalog.get(at));
+        let caption = entry.and_then(|e| e.caption()).unwrap_or_default().to_owned();
+        let place = entry.and_then(sin_catalog::Entry::place);
+        self.drafts.caption = caption;
+        self.drafts.latitude = place.map(|p| format!("{:.6}", p.latitude())).unwrap_or_default();
+        self.drafts.longitude = place.map(|p| format!("{:.6}", p.longitude())).unwrap_or_default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_catalog::Sort;
+
+    use super::*;
+    use crate::app::library::testing::library;
+
+    #[test]
+    fn clicks_select_toggle_and_extend() {
+        let mut library = library(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+        library.sort = Sort { key: SortKey::Name, descending: false };
+        library.reselect();
+        library.browse(Msg::Click(Click::plain(1)));
+        library.browse(Msg::Click(Click { at: 3, toggle: false, range: true }));
+        assert_eq!(library.selected, [1, 2, 3].into());
+        library.browse(Msg::Click(Click { at: 2, toggle: true, range: false }));
+        assert_eq!(library.selected, [1, 3].into());
+        library.browse(Msg::Click(Click { at: 0, toggle: true, range: true }));
+        assert_eq!(library.selected, [0, 1, 2, 3].into());
+        library.browse(Msg::SelectNone);
+        assert!(library.selected.is_empty());
+        library.browse(Msg::SelectAll);
+        assert_eq!(library.selected.len(), 4);
+    }
+
+    #[test]
+    fn searching_keeps_only_the_selection_still_shown() {
+        let mut library = library(&["beach.jpg", "city.jpg"]);
+        library.browse(Msg::SelectAll);
+        library.browse(Msg::Search("beach".into()));
+        assert_eq!(library.shown.len(), 1);
+        assert_eq!(library.selected.len(), 1);
+        assert_eq!(library.focus, library.shown.first().copied());
+    }
+
+    #[test]
+    fn order_and_size_follow_the_user() {
+        let mut library = library(&["a.jpg", "b.jpg"]);
+        let newest_first = library.shown.clone();
+        library.browse(Msg::Reverse);
+        assert_eq!(library.shown, newest_first.iter().rev().copied().collect::<Vec<_>>());
+        library.browse(Msg::SortBy(SortKey::Name));
+        assert_eq!(library.sort.key, SortKey::Name);
+        library.browse(Msg::ThumbSize(9999.0));
+        assert!((library.thumb_size - THUMB_SIZES.1).abs() < f32::EPSILON);
+        library.browse(Msg::Show(Collection::Favorites));
+        assert!(library.shown.is_empty() && library.focus.is_none());
+    }
+
+    #[test]
+    fn neighbours_stop_at_the_ends() {
+        let library = library(&["a.jpg", "b.jpg", "c.jpg"]);
+        let first = library.shown[0];
+        let last = library.shown[2];
+        assert_eq!(library.neighbour(first, -1), Some(first));
+        assert_eq!(library.neighbour(first, 5), Some(last));
+        assert_eq!(library.neighbour(99, 1), None);
+    }
+}

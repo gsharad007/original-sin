@@ -1,0 +1,207 @@
+//! One photo at a time: zoom, pan, step, slideshow and side-by-side compare.
+
+use super::Library;
+
+pub const ZOOM_RANGE: (f32, f32) = (0.05, 16.0);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Zoom {
+    Fit,
+    Scale(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slideshow {
+    pub interval: f64,
+    pub next_at: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Viewer {
+    pub at: usize,
+    pub zoom: Zoom,
+    pub pan: (f32, f32),
+    pub slideshow: Option<Slideshow>,
+    pub compare: Option<usize>,
+}
+
+impl Viewer {
+    pub const fn new(at: usize) -> Self {
+        Self { at, zoom: Zoom::Fit, pan: (0.0, 0.0), slideshow: None, compare: None }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Msg {
+    Open(usize),
+    Close,
+    Step(isize),
+    Zoom(Zoom),
+    ZoomBy { factor: f32, fitted: f32 },
+    Pan(f32, f32),
+    Slideshow { now: f64, interval: f64 },
+    Advance(f64),
+    Compare,
+}
+
+impl Library {
+    pub(super) fn view(&mut self, msg: Msg) {
+        match msg {
+            Msg::Open(at) => self.open_viewer(at),
+            Msg::Close => self.close_viewer(),
+            Msg::Step(steps) => self.step_viewer(steps),
+            Msg::Advance(now) => self.advance(now),
+            Msg::Compare => self.compare(),
+            other => {
+                if let Some(viewer) = &mut self.viewer {
+                    adjust(viewer, other);
+                }
+            }
+        }
+    }
+
+    fn open_viewer(&mut self, at: usize) {
+        self.viewer = Some(Viewer::new(at));
+        self.focus = Some(at);
+        self.sync_drafts();
+    }
+
+    fn close_viewer(&mut self) {
+        if let Some(viewer) = self.viewer.take() {
+            self.focus = Some(viewer.at);
+            self.selected = [viewer.at].into();
+            self.anchor = Some(viewer.at);
+        }
+    }
+
+    fn step_viewer(&mut self, steps: isize) {
+        let Some(at) = self.viewer.as_ref().map(|v| v.at) else { return };
+        let next = self.neighbour(at, steps).or_else(|| self.shown.first().copied());
+        self.jump(next);
+    }
+
+    fn jump(&mut self, next: Option<usize>) {
+        if let (Some(viewer), Some(next)) = (&mut self.viewer, next) {
+            *viewer = Viewer { at: next, zoom: Zoom::Fit, pan: (0.0, 0.0), ..viewer.clone() };
+            self.focus = Some(next);
+            self.sync_drafts();
+        }
+    }
+
+    fn advance(&mut self, now: f64) {
+        let Some(viewer) = &mut self.viewer else { return };
+        let Some(show) = viewer.slideshow.filter(|show| now >= show.next_at) else { return };
+        viewer.slideshow = Some(Slideshow { next_at: now + show.interval, ..show });
+        let at = viewer.at;
+        if self.shown.last() == Some(&at) {
+            self.jump(self.shown.first().copied());
+        } else {
+            self.step_viewer(1);
+        }
+    }
+
+    /// Puts another photo beside this one: the other chosen photo when two
+    /// are chosen, else the next one.
+    fn compare(&mut self) {
+        let Some(at) = self.viewer.as_ref().map(|v| v.at) else { return };
+        let other = self.selected.iter().copied().find(|&chosen| chosen != at);
+        let other = other.filter(|_| self.selected.len() == 2).or_else(|| self.neighbour(at, 1));
+        if let Some(viewer) = &mut self.viewer {
+            viewer.compare = match viewer.compare {
+                Some(_) => None,
+                None => other.filter(|&o| o != at),
+            };
+        }
+    }
+}
+
+fn zoomed(zoom: Zoom, factor: f32, fitted: f32) -> Zoom {
+    let now = match zoom {
+        Zoom::Fit => fitted,
+        Zoom::Scale(scale) => scale,
+    };
+    Zoom::Scale((now * factor).clamp(ZOOM_RANGE.0, ZOOM_RANGE.1))
+}
+
+fn adjust(viewer: &mut Viewer, msg: Msg) {
+    match msg {
+        Msg::Zoom(zoom) => {
+            viewer.zoom = zoom;
+            viewer.pan = (0.0, 0.0);
+        }
+        Msg::ZoomBy { factor, fitted } => viewer.zoom = zoomed(viewer.zoom, factor, fitted),
+        Msg::Pan(dx, dy) => viewer.pan = (viewer.pan.0 + dx, viewer.pan.1 + dy),
+        Msg::Slideshow { now, interval } => {
+            viewer.slideshow = match viewer.slideshow {
+                Some(_) => None,
+                None => Some(Slideshow { interval, next_at: now + interval }),
+            };
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::library::testing::library;
+
+    fn viewing(names: &[&str]) -> Library {
+        let mut library = library(names);
+        let first = library.shown[0];
+        library.view(Msg::Open(first));
+        library
+    }
+
+    #[test]
+    fn stepping_moves_through_the_shown_photos_and_closing_selects() {
+        let mut library = viewing(&["a.jpg", "b.jpg", "c.jpg"]);
+        library.view(Msg::Step(1));
+        let second = library.shown[1];
+        assert_eq!(library.viewer.as_ref().map(|v| v.at), Some(second));
+        library.view(Msg::Close);
+        assert!(library.viewer.is_none());
+        assert_eq!(library.selected, [second].into());
+        library.view(Msg::Step(1));
+        assert!(library.viewer.is_none());
+    }
+
+    #[test]
+    fn zoom_and_pan_stay_in_range() {
+        let mut library = viewing(&["a.jpg"]);
+        library.view(Msg::ZoomBy { factor: 1000.0, fitted: 0.5 });
+        assert_eq!(library.viewer.as_ref().map(|v| v.zoom), Some(Zoom::Scale(ZOOM_RANGE.1)));
+        library.view(Msg::ZoomBy { factor: 0.5, fitted: 0.5 });
+        library.view(Msg::Pan(3.0, 4.0));
+        assert_eq!(library.viewer.as_ref().map(|v| v.pan), Some((3.0, 4.0)));
+        library.view(Msg::Zoom(Zoom::Fit));
+        let viewer = library.viewer.clone().expect("viewer");
+        assert_eq!((viewer.zoom, viewer.pan), (Zoom::Fit, (0.0, 0.0)));
+    }
+
+    #[test]
+    fn a_slideshow_advances_and_wraps() {
+        let mut library = viewing(&["a.jpg", "b.jpg"]);
+        library.view(Msg::Slideshow { now: 0.0, interval: 3.0 });
+        library.view(Msg::Advance(1.0));
+        assert_eq!(library.viewer.as_ref().map(|v| v.at), Some(library.shown[0]));
+        library.view(Msg::Advance(3.0));
+        assert_eq!(library.viewer.as_ref().map(|v| v.at), Some(library.shown[1]));
+        library.view(Msg::Advance(6.0));
+        assert_eq!(library.viewer.as_ref().map(|v| v.at), Some(library.shown[0]));
+        library.view(Msg::Slideshow { now: 7.0, interval: 3.0 });
+        assert!(library.viewer.as_ref().is_some_and(|v| v.slideshow.is_none()));
+    }
+
+    #[test]
+    fn compare_puts_the_other_chosen_photo_beside() {
+        let mut library = library(&["a.jpg", "b.jpg", "c.jpg"]);
+        let (first, last) = (library.shown[0], library.shown[2]);
+        library.selected = [first, last].into();
+        library.view(Msg::Open(first));
+        library.view(Msg::Compare);
+        assert_eq!(library.viewer.as_ref().and_then(|v| v.compare), Some(last));
+        library.view(Msg::Compare);
+        assert_eq!(library.viewer.as_ref().and_then(|v| v.compare), None);
+    }
+}

@@ -2,13 +2,13 @@ use sin_core::Layout;
 use sin_engine::{Phase, Thoroughness};
 
 pub(crate) const TITLE: &str = "Original Sin";
-pub(crate) const TAGLINE: &str = "Originals always win. Google's copies only fill the gaps.";
+pub(crate) const TAGLINE: &str = "Originals always win. Imports only fill the gaps.";
 pub(crate) const LIBRARY_TITLE: &str = "Your library";
 pub(crate) const LIBRARY_HINT: &str =
-    "The originals: where FastStone downloads your phone and camera.";
-pub(crate) const TAKEOUT_TITLE: &str = "Google Takeout";
-pub(crate) const TAKEOUT_HINT: &str =
-    "A Takeout folder or .zip. Zips are read in place, never extracted. Only ever read.";
+    "The originals: the folder your photos live in. Nothing in it is ever changed.";
+pub(crate) const TAKEOUT_TITLE: &str = "Import from";
+pub(crate) const TAKEOUT_HINT: &str = "A phone, camera card, folder, Drive download or Google Takeout \
+     (.zip read in place). Only ever read; copies already in your library are skipped.";
 pub(crate) const DROP_HERE: &str = "Drop a folder here";
 pub(crate) const BROWSE: &str = "Folder...";
 pub(crate) const BROWSE_ZIP: &str = "Zip file...";

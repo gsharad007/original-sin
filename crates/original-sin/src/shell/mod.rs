@@ -1,0 +1,157 @@
+//! The only place that does anything: runs commands on threads, loads
+//! pictures, and feeds the results back to the pure app as messages.
+
+mod drive;
+mod library;
+mod loader;
+mod merge;
+mod system;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread;
+
+use eframe::egui;
+use sin_cloud::http::Web;
+use sin_engine::Cancel;
+
+use crate::app::{App, Cmd, Msg};
+use crate::gallery::Gallery;
+use crate::{settings, theme, view};
+
+/// Sends a message back to the app and wakes the window.
+#[derive(Clone)]
+pub(crate) struct Post {
+    outbox: Sender<Msg>,
+    ctx: egui::Context,
+}
+
+impl Post {
+    pub(crate) fn send(&self, msg: impl Into<Msg>) {
+        drop(self.outbox.send(msg.into()));
+        self.ctx.request_repaint();
+    }
+}
+
+pub(crate) fn detach(job: impl FnOnce() + Send + 'static) {
+    drop(thread::spawn(job));
+}
+
+/// Where thumbnails, scans, tiles and place names are kept between runs.
+pub(crate) fn cache_folder() -> Option<PathBuf> {
+    eframe::storage_dir(crate::text::TITLE)
+}
+
+pub struct Shell {
+    app: App,
+    inbox: Receiver<Msg>,
+    outbox: Sender<Msg>,
+    merge_cancel: Cancel,
+    library_cancel: Cancel,
+    drive_stop: Arc<AtomicBool>,
+    web: Arc<dyn sin_cloud::http::Transport>,
+    writer: library::Writer,
+    gallery: Gallery,
+    loader: loader::Loader,
+}
+
+impl Shell {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        theme::apply(&cc.egui_ctx);
+        egui_extras::install_image_loaders(&cc.egui_ctx);
+        let app =
+            settings::restore_app(|key| cc.storage.and_then(|storage| storage.get_string(key)));
+        Self::with_app(app, &cc.egui_ctx)
+    }
+
+    fn with_app(mut app: App, ctx: &egui::Context) -> Self {
+        app.library.today = system::today();
+        let (outbox, inbox) = channel();
+        let web: Arc<dyn sin_cloud::http::Transport> = Arc::new(Web::default());
+        let post = Post { outbox: outbox.clone(), ctx: ctx.clone() };
+        let loader = loader::Loader::start(ctx, cache_folder(), Arc::clone(&web), &app.map.server);
+        Self {
+            app,
+            inbox,
+            outbox,
+            merge_cancel: Cancel::default(),
+            library_cancel: Cancel::default(),
+            drive_stop: Arc::new(AtomicBool::new(false)),
+            web,
+            writer: library::Writer::start(post),
+            gallery: Gallery::default(),
+            loader,
+        }
+    }
+
+    fn post(&self, ctx: &egui::Context) -> Post {
+        Post { outbox: self.outbox.clone(), ctx: ctx.clone() }
+    }
+
+    fn apply(&mut self, msg: Msg, ctx: &egui::Context) {
+        for command in self.app.step(msg) {
+            self.run(command, ctx);
+        }
+    }
+
+    fn run(&mut self, command: Cmd, ctx: &egui::Context) {
+        let post = self.post(ctx);
+        match command {
+            Cmd::Merge(command) => merge::run(command, post, &mut self.merge_cancel),
+            Cmd::Library(command) => self.run_library(command, post),
+            Cmd::Drive(command) => {
+                self.drive_stop.store(false, Ordering::Relaxed);
+                drive::run(command, post, &self.drive_stop, Arc::clone(&self.web));
+            }
+            Cmd::DetectDevices => {
+                detach(move || post.send(Msg::Devices(sin_library::devices::detect())));
+            }
+        }
+    }
+
+    fn run_library(&mut self, command: crate::app::library::Cmd, post: Post) {
+        use crate::app::library::Cmd as Library;
+        match command {
+            Library::Write { root, items } => self.writer.write(root, items),
+            Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
+            Library::Cancel => self.library_cancel.request(),
+            other => {
+                self.library_cancel = Cancel::default();
+                library::run(other, post, self.library_cancel.clone(), Arc::clone(&self.web));
+            }
+        }
+    }
+
+    fn frame(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        while let Ok(msg) = self.inbox.try_recv() {
+            self.apply(msg, &ctx);
+        }
+        self.loader.deliver(&mut self.gallery, &ctx);
+        for msg in view::app::show(&self.app, &self.gallery, ui) {
+            self.apply(msg, &ctx);
+        }
+        let root = self.app.library.root.clone();
+        self.loader.request(self.gallery.take_wanted(), root.as_deref());
+        if self.loader.set_server(&self.app.map.server) {
+            self.gallery.forget_tiles();
+        }
+    }
+}
+
+impl eframe::App for Shell {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame(ui);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        for (key, value) in settings::app_pairs(&self.app) {
+            storage.set_string(key, value);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

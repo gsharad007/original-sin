@@ -1,11 +1,12 @@
 # Original Sin
 
-Merge a Google Photos Takeout into your photo library without ever replacing
-an original.
+A photo library manager for people who never want an original touched:
+import from phones, cameras, Google Drive and Google Takeout, then browse,
+rate, tag, caption, map and export.
 
-The rule is one line: originals always win. A Takeout file is copied only when
-nothing in your library already is that photo. Nothing is deleted, moved or
-overwritten, and the Takeout stays read-only.
+The rule is one line: originals always win. Imports only add what the
+library does not already have. Nothing is deleted, moved or overwritten.
+What you say about a photo goes in an XMP sidecar next to it, never inside it.
 
 ## Use it
 
@@ -13,29 +14,82 @@ overwritten, and the Takeout stays read-only.
 cargo run --release -p original-sin
 ```
 
-1. Pick your library folder and the extracted Takeout folder.
-2. Scan. Quick mode hashes; Deep mode also finds look-alikes.
-3. Look at what it wants to import and at anything it is unsure about.
-4. Press Import. A CSV report can be saved at any point, including before
-   copying anything (that is the dry run).
+Three tabs:
 
-Keys on the review screen: K keep, I import, Right for next.
+- **Library**: pick your photo folder. Collections down the left, the
+  thumbnail grid in the middle, details on the right. Double-click or Enter
+  opens the viewer.
+- **Import**: copy in photos from a phone or camera (anything mounted with a
+  `DCIM` folder), from a Google Drive folder, from a Takeout, or from any
+  folder. All of them go through the same originals-win merge.
+- **Map**: where the shown photos were taken, on OpenStreetMap. Click a
+  cluster to see its photos; right-click to place the chosen photos there.
 
-The Takeout can be a folder, a folder of `.zip` parts, or one zip. Zips are read
-in place; nothing is extracted. Scan results are cached so a second run is fast.
+## What it does
 
-## How it decides
+- **Browse**: a grid that stays smooth at a hundred thousand photos, sort by
+  date, name, rating, size or folder, thumbnail size slider, and a full-screen
+  viewer with zoom, pan, slideshow and side-by-side compare. Camera raw
+  files show through the preview the camera embedded in them.
+- **Collections**: all photos, favourites, picked, rejected, untagged, no
+  place, no date, on this day, copies and look-alikes; albums and saved
+  searches; a year and month timeline; folders, tags (nested, like
+  `Places/France`), people, cameras, and countries and towns.
+- **Judge**: 0-5 stars, pick and reject flags, colour labels, favourites and
+  lossless rotation, on one photo or every chosen photo at once.
+- **Describe**: tags, people, captions, places by latitude and longitude,
+  albums.
+- **Search**: words plus filters, all of which must match:
+  `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`,
+  `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,
+  `place:paris is:geotagged is:video -tag:private "exact phrase"`.
+- **Tools**: export copies (resized JPEG or PNG, or the original file, with names such as
+  `{date}_{name}` or `Trip-{seq}`), contact sheets, geotagging from a GPX track
+  with a camera clock offset, finding copies and look-alikes, naming places
+  offline from GeoNames, and importing Picasa's stars, captions, albums and
+  faces from `.picasa.ini` files.
+- **Merge a Takeout**: the original wizard. Quick mode hashes; Deep mode also
+  finds look-alikes. Review anything unsure, then import. A CSV report can be
+  saved at any point, including before copying anything (the dry run). The
+  Takeout can be a folder, a folder of `.zip` parts, or one zip, read in
+  place.
 
-Per Takeout file, first match wins: duplicate inside the Takeout, identical
+## Keys
+
+| Where | Keys |
+| --- | --- |
+| Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn |
+| Grid | arrows, Home and End move; Shift extends; Ctrl or Cmd click toggles; Ctrl+A all; Esc none; Enter views |
+| Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; Esc back |
+| Merge review | K keep, I import, Right next |
+
+## Google Drive
+
+Google Photos cannot be read by new third-party apps any more, so photos come
+from Google through Drive or Takeout. To use Drive, create an OAuth client of
+type "Desktop app" in a Google Cloud project with the Drive API enabled, then
+paste its client ID and secret into the Import tab. Access is read-only. See
+`docs/adr/0008-network-sources.md`.
+
+## How the merge decides
+
+Per incoming file, first match wins: duplicate inside the source, identical
 bytes in the library, same EXIF second with matching shape and camera (only
-when the pairing is one-to-one), otherwise import. Close look-alikes (Deep
-mode finds resized and recompressed copies, and honours rotation), bursts, and
-Takeout copies that are clearly higher quality than your original go to review
+when the pairing is one-to-one), otherwise import. Close look-alikes, bursts,
+and copies that are clearly higher quality than your original go to review
 and are never decided for you. Keeping a higher-quality copy adds it next to
-your original; the original is never replaced. See `docs/adr/0001-judging-tiers.md`.
+your original. See `docs/adr/0001-judging-tiers.md`. When a copied JPEG has no
+EXIF, its capture time, place and caption are written back from the Takeout
+sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
 
-When a copied JPEG has no EXIF, its capture time, place and caption are written
-back from the Takeout sidecar. See `docs/adr/0005-restore-metadata-and-ledger.md`.
+## Where things are kept
+
+- Per-photo metadata: `photo.jpg.xmp` beside the photo, in the standard XMP
+  fields Lightroom, digiKam and darktable read. See
+  `docs/adr/0006-metadata-in-xmp-sidecars.md`.
+- Albums and saved searches: `<library>/.original-sin/albums.json`.
+- Look-alike hashes, map tiles, the place-name list and Drive
+  downloads: the app's cache folder.
 
 ## Minimum system
 
@@ -45,17 +99,26 @@ back from the Takeout sidecar. See `docs/adr/0005-restore-metadata-and-ledger.md
 
 ## Before you run it
 
-Back up your library first. The tool only adds files and verifies every copy by
-hash, but it is young, and Windows is untested. All rights reserved; see `LICENSE`.
+Back up your library first. Imports only add files and verify every copy by
+hash, and edits only write sidecars, but the tool is young and Windows is
+untested. All rights reserved; see `LICENSE`.
 
-This project is not affiliated with Google. Google Photos is a trademark of
-Google LLC.
+Map data © OpenStreetMap contributors. Place names © GeoNames, CC BY 4.0.
+This project is not affiliated with Google, Picasa or FastStone. Google
+Photos and Google Drive are trademarks of Google LLC.
 
 ## Layout
 
-- `crates/sin-core`: pure judging and planning. No I/O.
+- `crates/sin-core`: pure judging and planning for the merge. No I/O.
 - `crates/sin-engine`: scanning, hashing, verified copying, reports.
-- `crates/original-sin`: the egui app. State is a pure `update`; effects live in `shell.rs`.
+- `crates/sin-catalog`: the pure catalog: metadata, XMP, search,
+  collections, albums, duplicates, GPX, map clustering, Picasa parsing.
+- `crates/sin-library`: library files: opening, sidecars, thumbnails,
+  export, contact sheets, devices, look-alike hashes.
+- `crates/sin-cloud`: the network: Google sign-in, Drive, map tiles, place
+  names.
+- `crates/original-sin`: the egui app. State is a pure `step`; effects live
+  in `shell/`. See `docs/adr/0007-library-app.md`.
 - `proofs`: Lean 4 model, theorems, and generated test vectors.
 
 ## Checks
