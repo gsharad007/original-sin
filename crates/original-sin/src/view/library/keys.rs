@@ -2,7 +2,8 @@
 //! 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite,
 //! R and L turn, arrows move, Enter views, Esc goes back, Space plays,
 //! Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. E opens the photo with
-//! the edit panel. F2 renames and Delete asks to move to the trash.
+//! the edit panel. F2 renames, Delete asks to move to the trash and Ctrl+P
+//! prints.
 
 use eframe::egui::{self, Key, Modifiers};
 use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
@@ -19,13 +20,20 @@ const LABELS: [(Key, Label); 4] = [
     (Key::Num9, Label::Blue),
 ];
 
+/// Whether `key` was pressed without Ctrl (Cmd on a Mac), judged by the
+/// key's own event: Ctrl may be let go again within the same frame.
 fn pressed(ui: &egui::Ui, key: Key) -> bool {
-    ui.input(|input| input.key_pressed(key) && !input.modifiers.command)
+    ui.input(|input| {
+        input.events.iter().any(|event| {
+            matches!(event, egui::Event::Key { key: down, pressed: true, modifiers, .. }
+                if *down == key && !modifiers.command)
+        })
+    })
 }
 
 /// Whether keys belong to something else: a text field or an open dialog.
 fn elsewhere(library: &Library, ui: &egui::Ui) -> bool {
-    ui.ctx().egui_wants_keyboard_input() || library.organising.asking()
+    ui.ctx().egui_wants_keyboard_input() || library.organising.asking() || library.printing.open
 }
 
 /// Shortcuts that change the chosen photos, in the grid and the viewer alike.
@@ -44,9 +52,12 @@ pub(super) fn edits(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked
 }
 
-/// F2 renames; Delete asks to move to the trash.
+/// F2 renames; Delete asks to move to the trash; Ctrl+P prints.
 fn files(ui: &egui::Ui) -> Option<Msg> {
     use crate::app::library::organise::Msg as Organise;
+    if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::P)) {
+        return Some(crate::app::library::print::Msg::Open.into());
+    }
     if pressed(ui, Key::F2) {
         return Some(Organise::Rename.into());
     }

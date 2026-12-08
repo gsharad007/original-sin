@@ -91,6 +91,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   land under crops, straightening and turns are tested; the Tools entry,
   sidebar groups, naming bar and viewer boxes are driven headlessly. Enter
   in a name field no longer also opens the focused photo.
+- Printing: where spaces fall on A4 and Letter for every layout, print
+  sizes turned to fit more and shrunk when too big, photos turned, shown
+  whole or cropped to fill, the PDF's pages, paper size and images, blank
+  spaces for unreadable photos, cancelling, saving beside existing files and
+  clearing only old PDFs from the print folder are unit tested; the dialog,
+  Ctrl+P and Enter are driven headlessly. Single-key shortcuts now read Ctrl
+  from the key's own event, so Ctrl+P no longer also flags photos as picked
+  when Ctrl is let go within a frame.
 - Events: where runs split, the 8-hour gap itself, the five-photo
   minimum, photos with only a file date or only a universal time, the town
   an event is named after and how its days are written are unit tested;
@@ -165,6 +173,12 @@ the main untested code.
   test photos and more often on everyday ones; a wrong word can only be
   ignored, not removed. The model download was checked with curl, as the
   face model's was.
+- Printing was checked in the real app: 13 photos, four to an A4 page,
+  cropped to fill, made four pages that poppler read and drew as expected.
+  No printer was reachable here, and no PDF viewer was installed, so the
+  hand-over to the viewer ran only as a failure, which the app reported.
+  Colour management is left to the viewer and printer: photos go in as
+  plain sRGB JPEGs.
 - Edits made by other programs while the app runs are seen after Reload.
 - Fuzzing was short (a few minutes in total). No Kani: its model checker
   downloads from GitHub, which this environment blocks.

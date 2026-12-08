@@ -13,6 +13,7 @@ use crate::app::{drive, library as lib, map};
 mod events;
 mod faces;
 mod organise;
+mod print;
 mod retouch;
 mod things;
 

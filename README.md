@@ -88,6 +88,11 @@ Three tabs:
   `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,
   `place:paris is:geotagged is:video -tag:private "exact phrase"`,
   `thing:dog`.
+- **Print**: Ctrl+P prints the photo in view, the chosen photos or all those
+  shown, on A4 or Letter: one, two, four, nine or twenty to a page, or 4×6,
+  5×7 and 8×10 inch prints, turned to fit and optionally cropped to fill.
+  The pages open in your PDF viewer to print, or are saved as a PDF. See
+  `docs/adr/0015-printing.md`.
 - **Tools**: export copies (edited and resized JPEG or PNG with an optional
   text watermark in a chosen corner, or the original file untouched, with
   names such as `{date}_{name}` or `Trip-{seq}`), contact sheets, geotagging from a GPX track
@@ -104,7 +109,7 @@ Three tabs:
 
 | Where | Keys |
 | --- | --- |
-| Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn; Ctrl+Z undo; Ctrl+Shift+Z or Ctrl+Y redo; F2 rename; Delete move to trash (asks first) |
+| Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn; Ctrl+Z undo; Ctrl+Shift+Z or Ctrl+Y redo; F2 rename; Delete move to trash (asks first); Ctrl+P print |
 | Grid | arrows, Home and End move; Shift extends; Ctrl or Cmd click toggles; Ctrl+A all; Esc none; Enter views; E edits |
 | Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; N face boxes; E edit panel; Esc back |
 | Cropping | drag inside to move, an edge or corner to resize, outside to draw anew; Enter applies; Esc cancels |
@@ -168,8 +173,8 @@ Photos and Google Drive are trademarks of Google LLC.
   parsing.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   developing edits, watermarks, export, contact sheets, devices, look-alike
-  hashes, the face index, the index of what photos show, and moving,
-  renaming and binning files.
+  hashes, the face index, the index of what photos show, print pages as
+  PDF, and moving, renaming and binning files.
 - `crates/sin-faces`: finding faces and telling them apart, with the YuNet
   and SFace models run by tract, in Rust.
 - `crates/sin-things`: naming what photos show, with the PP-ResNet50 model

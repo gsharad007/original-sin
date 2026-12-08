@@ -191,7 +191,8 @@ into_library!(
     library::retouch::Msg,
     library::faces::Msg,
     library::organise::Msg,
-    library::things::Msg
+    library::things::Msg,
+    library::print::Msg
 );
 
 #[cfg(test)]

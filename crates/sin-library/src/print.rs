@@ -1,0 +1,225 @@
+//! Prints: the chosen photos laid out on pages of paper and written as a
+//! PDF, which the system's PDF viewer prints. Originals are only read.
+
+mod layout;
+mod pdf;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use image::DynamicImage;
+use image::imageops::FilterType;
+use rayon::prelude::*;
+use sin_engine::Cancel;
+
+pub use self::layout::{Area, Fit, cells, dots, fit};
+use self::pdf::Placed;
+use crate::develop::developed;
+use crate::files::{create_new, free_name};
+use crate::picture::{decode, encode_jpeg, rotated};
+use crate::sheet::SheetItem;
+
+/// A sheet of paper, upright, in tenths of a millimetre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Paper {
+    pub name: &'static str,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Paper {
+    pub const A4: Self = Self { name: "A4", width: 2100, height: 2970 };
+    pub const LETTER: Self = Self { name: "Letter", width: 2159, height: 2794 };
+    pub const ALL: [Self; 2] = [Self::A4, Self::LETTER];
+}
+
+/// How photos are spread over each page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// So many photos across and down every page.
+    Grid { across: u32, down: u32 },
+    /// Prints of one size in tenths of a millimetre, as many as fit.
+    Size { width: u32, height: u32 },
+}
+
+impl Layout {
+    pub const ALL: [(&'static str, Self); 8] = [
+        ("Full page", Self::Grid { across: 1, down: 1 }),
+        ("Two a page", Self::Grid { across: 1, down: 2 }),
+        ("Four a page", Self::Grid { across: 2, down: 2 }),
+        ("Nine a page", Self::Grid { across: 3, down: 3 }),
+        ("Twenty a page", Self::Grid { across: 4, down: 5 }),
+        ("4×6 in (10×15 cm)", Self::Size { width: 1016, height: 1524 }),
+        ("5×7 in (13×18 cm)", Self::Size { width: 1270, height: 1778 }),
+        ("8×10 in (20×25 cm)", Self::Size { width: 2032, height: 2540 }),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(_, layout)| *layout == self).map_or("Custom", |(name, _)| name)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PrintOptions {
+    pub paper: Paper,
+    pub layout: Layout,
+    /// Crop photos to fill their spaces rather than show them whole.
+    pub fill: bool,
+}
+
+impl Default for PrintOptions {
+    fn default() -> Self {
+        Self { paper: Paper::A4, layout: Layout::ALL[0].1, fill: false }
+    }
+}
+
+impl PrintOptions {
+    pub fn per_page(&self) -> usize {
+        cells(self.paper, self.layout).len().max(1)
+    }
+
+    /// How many pages `photos` photos take.
+    pub fn pages(&self, photos: usize) -> usize {
+        photos.div_ceil(self.per_page())
+    }
+}
+
+/// The pages, ready to save or print.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Printed {
+    pub pdf: Vec<u8>,
+    pub pages: usize,
+    /// Photos that could not be read, whose spaces stay blank.
+    pub missing: usize,
+}
+
+/// Lays out and draws every photo at 300 dots an inch, with its edits and
+/// turn, and writes the pages.
+pub fn render(
+    root: &Path,
+    items: &[SheetItem],
+    options: PrintOptions,
+    cancel: &Cancel,
+    report: &(dyn Fn(usize) + Sync),
+) -> Result<Printed, String> {
+    let spaces = cells(options.paper, options.layout);
+    let done = AtomicUsize::new(0);
+    let drawn: Vec<Option<Placed>> = items
+        .par_iter()
+        .enumerate()
+        .map(|(n, item)| {
+            if cancel.is_requested() {
+                return Err("Stopped making the pages.".to_owned());
+            }
+            let placed = draw(root, item, spaces[n % spaces.len()], options.fill);
+            report(done.fetch_add(1, Ordering::Relaxed) + 1);
+            Ok(placed)
+        })
+        .collect::<Result<_, _>>()?;
+    let missing = drawn.iter().filter(|placed| placed.is_none()).count();
+    let pages: Vec<Vec<Placed>> =
+        drawn.chunks(spaces.len()).map(|page| page.iter().flatten().cloned().collect()).collect();
+    Ok(Printed { pdf: pdf::document(options.paper, &pages), pages: pages.len(), missing })
+}
+
+fn draw(root: &Path, item: &SheetItem, space: Area, fill: bool) -> Option<Placed> {
+    let source = root.join(&item.relative);
+    let picture = decode(&fs::read(&source).ok()?, &source)?;
+    // Twice the space's longest side leaves room to crop a panorama.
+    let side = 2 * dots(space.width.max(space.height));
+    let developed = developed(&picture, &item.develop, Some(side));
+    let turned = rotated(DynamicImage::ImageRgba8(developed), item.rotation);
+    let fit = fit((turned.width(), turned.height()), space, fill);
+    let mut picture = if fit.turn { turned.rotate90() } else { turned };
+    if let Some((x, y, width, height)) = fit.crop {
+        picture = picture.crop_imm(x, y, width, height);
+    }
+    let (width, height) = (dots(fit.area.width), dots(fit.area.height));
+    if picture.width() > width {
+        picture = picture.resize_exact(width, height, FilterType::CatmullRom);
+    }
+    let pixels = (picture.width(), picture.height());
+    Some(Placed { jpeg: encode_jpeg(&picture, 92), pixels, area: fit.area })
+}
+
+/// Saves the pages in `folder` without replacing anything there.
+pub fn save(pdf: &[u8], folder: &Path, file_name: &str) -> std::io::Result<PathBuf> {
+    fs::create_dir_all(folder)?;
+    let target = free_name(folder, file_name);
+    create_new(&target, pdf)?;
+    Ok(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use image::{Rgb, RgbImage};
+    use sin_catalog::{Develop, Rotation};
+    use sin_core::ContentHash;
+
+    use super::*;
+
+    fn item(name: &str, turns: u8) -> SheetItem {
+        SheetItem {
+            relative: name.into(),
+            content: ContentHash::from_bytes([0; 32]),
+            rotation: Rotation::quarter_turns(turns),
+            develop: Develop::default(),
+        }
+    }
+
+    fn library() -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("temp");
+        let wide = DynamicImage::ImageRgb8(RgbImage::from_pixel(600, 400, Rgb([200, 30, 30])));
+        fs::write(root.path().join("a.jpg"), encode_jpeg(&wide, 90)).expect("write");
+        root
+    }
+
+    #[test]
+    fn photos_fill_pages_in_order_and_broken_ones_leave_a_gap() {
+        let root = library();
+        let options = PrintOptions { layout: Layout::ALL[1].1, ..PrintOptions::default() };
+        let items = [item("a.jpg", 0), item("gone.jpg", 0), item("a.jpg", 1)];
+        let count = AtomicUsize::new(0);
+        let report = |_| {
+            count.fetch_add(1, Ordering::Relaxed);
+        };
+        let printed =
+            render(root.path(), &items, options, &Cancel::default(), &report).expect("printed");
+        assert_eq!((printed.pages, printed.missing), (2, 1));
+        assert_eq!(count.into_inner(), 3);
+        let text = String::from_utf8_lossy(&printed.pdf);
+        assert_eq!(text.matches("/DCTDecode").count(), 2);
+        assert_eq!(options.pages(3), 2);
+        assert_eq!(PrintOptions::default().per_page(), 1);
+    }
+
+    #[test]
+    fn small_photos_are_not_blown_up_and_big_ones_are_cut_down() {
+        let root = library();
+        let space = Area { x: 0, y: 0, width: 254, height: 254 };
+        let small = draw(root.path(), &item("a.jpg", 0), space, true).expect("drawn");
+        assert_eq!(small.pixels, (300, 300));
+        let big = Area { width: 2540, height: 2540, ..space };
+        let whole = draw(root.path(), &item("a.jpg", 0), big, false).expect("drawn");
+        assert_eq!(whole.pixels, (600, 400));
+        assert_eq!(draw(root.path(), &item("gone.jpg", 0), space, false), None);
+    }
+
+    #[test]
+    fn a_cancelled_print_stops_and_pages_are_saved_beside_others() {
+        let root = library();
+        let cancel = Cancel::default();
+        cancel.request();
+        let stopped =
+            render(root.path(), &[item("a.jpg", 0)], PrintOptions::default(), &cancel, &|_| {});
+        assert_eq!(stopped, Err("Stopped making the pages.".to_owned()));
+        let folder = root.path().join("prints");
+        let first = save(b"%PDF-1.7", &folder, "photos.pdf").expect("saved");
+        let second = save(b"%PDF-1.7", &folder, "photos.pdf").expect("saved");
+        assert_ne!(first, second);
+        assert_eq!(fs::read(first).expect("read"), b"%PDF-1.7");
+        assert_eq!(Layout::ALL[5].1.name(), "4×6 in (10×15 cm)");
+        assert_eq!(Layout::Grid { across: 7, down: 7 }.name(), "Custom");
+    }
+}

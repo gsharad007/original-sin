@@ -31,9 +31,14 @@ pub(super) const fn opener() -> &'static str {
 
 /// Opens a folder in the file manager, or a file in its default app.
 pub(super) fn open_path(path: &Path) {
-    if let Err(error) = Command::new(opener()).arg(path).spawn() {
+    if let Err(error) = try_open(path) {
         eprintln!("could not open {}: {error}", path.display());
     }
+}
+
+/// Hands `path` to the system's opener, which shows it in its usual app.
+pub(super) fn try_open(path: &Path) -> std::io::Result<()> {
+    Command::new(opener()).arg(path).spawn().map(drop)
 }
 
 /// Today's month and day, for "On this day".

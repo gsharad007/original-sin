@@ -34,6 +34,8 @@ pub enum Purpose {
     ContactSheet,
     /// The folder the chosen photos move to.
     MoveTo,
+    /// The folder printed pages are saved in, as a PDF.
+    Pdf,
 }
 
 pub type Looks = Vec<(ContentHash, VisualHash)>;
@@ -142,20 +144,25 @@ impl Library {
         match purpose {
             Purpose::Export => {
                 let items = self.export_items(&batch);
-                let side = self.drafts.side.trim().parse().ok().filter(|&side| side > 0);
-                let options = ExportOptions {
-                    folder,
-                    longest_side: side,
-                    format: self.format,
-                    watermark: self.watermark(),
-                };
+                let options = self.export_options(folder);
                 self.start("Exporting", items.len(), Cmd::Export { root, items, options })
             }
             Purpose::ContactSheet => {
                 let items = self.sheet_items(&batch);
                 self.start("Making contact sheets", items.len(), Cmd::Sheet { root, items, folder })
             }
+            Purpose::Pdf => self.make_pages(super::print::Destination::Folder(folder)),
             Purpose::MoveTo => Vec::new(),
+        }
+    }
+
+    fn export_options(&self, folder: PathBuf) -> ExportOptions {
+        let side = self.drafts.side.trim().parse().ok().filter(|&side| side > 0);
+        ExportOptions {
+            folder,
+            longest_side: side,
+            format: self.format,
+            watermark: self.watermark(),
         }
     }
 
@@ -186,7 +193,7 @@ impl Library {
             .collect()
     }
 
-    fn sheet_items(&self, batch: &[usize]) -> Vec<SheetItem> {
+    pub(super) fn sheet_items(&self, batch: &[usize]) -> Vec<SheetItem> {
         let entries = batch.iter().filter_map(|&at| self.catalog.get(at)).filter(|e| !e.is_video());
         entries
             .map(|e| SheetItem {
