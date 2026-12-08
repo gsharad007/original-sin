@@ -1,15 +1,18 @@
-//! Making pages to print: drawn on a worker thread, saved as a PDF, and
-//! opened in the system's PDF viewer or left in the folder the user chose.
+//! Making pages to print, drawn on a worker thread, saved as a PDF, and
+//! opened in the system's PDF viewer or left in the folder the user chose;
+//! and making collages, saved in the library.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sin_engine::Cancel;
+use sin_library::collage;
 use sin_library::print::{self, Printed};
 
 use super::super::system::try_open;
 use super::super::{Post, cache_folder};
+use crate::app::library::collage::{Making, Msg as collage_msg};
 use crate::app::library::print::{Destination, Msg, Pages};
 use crate::app::library::tools;
 
@@ -35,6 +38,18 @@ pub(super) fn print(pages: &Pages, cancel: &Cancel, post: &Post) {
         Ok(told(&printed, &path, &pages.to))
     });
     post.send(Msg::Printed(told));
+}
+
+/// Draws the collage and saves it in the library as a new photo.
+pub(super) fn collage(making: &Making, cancel: &Cancel, post: &Post) {
+    let total = making.items.len();
+    let report = |done| post.send(tools::Msg::Progress(done, total));
+    let made = collage::render(&making.root, &making.items, making.options, cancel, &report);
+    let saved = made.and_then(|picture| {
+        collage::save(&making.root, &picture)
+            .map_err(|error| format!("{}: {error}", collage::FOLDER))
+    });
+    post.send(collage_msg::Made(Box::new(saved)));
 }
 
 /// Draws the pages and saves them in `folder`, after clearing out old
@@ -143,6 +158,37 @@ mod tests {
         let pages = pages(root.path(), Destination::Printer);
         assert!(make(&pages, out.path(), &cancel, &post).is_err());
         assert_eq!(fs::read_dir(out.path()).expect("folder").count(), 0);
+    }
+
+    fn made(inbox: &std::sync::mpsc::Receiver<crate::app::Msg>) -> Result<sin_core::Facts, String> {
+        wait_for(inbox, |msg| match msg {
+            crate::app::Msg::Library(crate::app::library::Msg::Collage(collage_msg::Made(
+                made,
+            ))) => Some(*made),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_collage_is_saved_in_the_library_as_a_new_photo() {
+        let root = tempfile::tempdir().expect("temp");
+        let Pages { items, .. } = pages(root.path(), Destination::Printer);
+        let mut photos = items.clone();
+        photos.push(items[0].clone());
+        let making = Making {
+            root: root.path().into(),
+            items: photos,
+            options: sin_library::collage::CollageOptions::default(),
+        };
+        let (sender, inbox) = post();
+        collage(&making, &Cancel::default(), &sender);
+        let facts = made(&inbox).expect("made");
+        assert_eq!(facts.path, Path::new("Collages/Collage.jpg"));
+        assert!(root.path().join(&facts.path).exists());
+        let lost = Making { items: vec![items[1].clone()], ..making };
+        let (sender, inbox) = post();
+        collage(&lost, &Cancel::default(), &sender);
+        assert_eq!(made(&inbox).err().as_deref(), Some("None of the photos could be read."));
     }
 
     #[test]

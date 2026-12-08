@@ -192,7 +192,8 @@ into_library!(
     library::faces::Msg,
     library::organise::Msg,
     library::things::Msg,
-    library::print::Msg
+    library::print::Msg,
+    library::collage::Msg
 );
 
 #[cfg(test)]

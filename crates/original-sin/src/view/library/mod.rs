@@ -1,5 +1,6 @@
 //! The Library tab: collections, grid and info panel, or the viewer.
 
+mod collage;
 mod crop;
 mod details;
 mod faces;
@@ -57,6 +58,7 @@ pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
             };
             picked.extend(organise::show(library, ui));
             picked.extend(print::show(library, ui));
+            picked.extend(collage::show(library, ui));
             picked
         }
     }

@@ -1,0 +1,133 @@
+use image::{Rgb, RgbImage};
+use sin_catalog::{Develop, Rotation};
+
+use super::*;
+
+const RED: [u8; 3] = [220, 20, 20];
+const BLUE: [u8; 3] = [20, 20, 220];
+
+fn library() -> tempfile::TempDir {
+    let root = tempfile::tempdir().expect("temp");
+    let write = |name: &str, (w, h): (u32, u32), colour: [u8; 3]| {
+        let photo = DynamicImage::ImageRgb8(RgbImage::from_pixel(w, h, Rgb(colour)));
+        fs::write(root.path().join(name), encode_jpeg(&photo, 95)).expect("photo");
+    };
+    write("red.jpg", (600, 400), RED);
+    write("blue.jpg", (300, 450), BLUE);
+    root
+}
+
+fn item(name: &str) -> SheetItem {
+    SheetItem {
+        relative: name.into(),
+        content: ContentHash::from_bytes([0; 32]),
+        rotation: Rotation::default(),
+        develop: Develop::default(),
+    }
+}
+
+fn near(pixel: Rgba<u8>, colour: [u8; 3]) -> bool {
+    pixel.0[..3].iter().zip(colour).all(|(&a, b)| a.abs_diff(b) < 40)
+}
+
+fn draw(style: Style) -> RgbaImage {
+    let root = library();
+    let items = [item("red.jpg"), item("gone.jpg"), item("blue.jpg")];
+    let options = CollageOptions { style, ..CollageOptions::default() };
+    render(root.path(), &items, options, &Cancel::default(), &|_| {}).expect("collage")
+}
+
+#[test]
+fn grids_and_mosaics_fill_their_spaces_in_order() {
+    for style in [Style::Grid, Style::Mosaic] {
+        let collage = draw(style);
+        assert_eq!(collage.dimensions(), (3000, 2000));
+        let cells = match style {
+            Style::Grid => grid(2, (3000, 2000), LONG / 150),
+            _ => mosaic(&[1.5, 300.0 / 450.0], (3000, 2000), LONG / 150),
+        };
+        let centre =
+            |cell: Cell| *collage.get_pixel(cell.x + cell.width / 2, cell.y + cell.height / 2);
+        assert!(near(centre(cells[0]), RED), "{style:?}");
+        assert!(near(centre(cells[1]), BLUE), "{style:?}");
+        assert!(near(*collage.get_pixel(2, 2), [255, 255, 255]));
+    }
+}
+
+#[test]
+fn a_pile_tilts_framed_photos_over_the_background() {
+    let collage = draw(Style::Pile);
+    let colours: Vec<[u8; 3]> =
+        collage.pixels().step_by(997).map(|p| [p.0[0], p.0[1], p.0[2]]).collect();
+    assert!(colours.iter().any(|&c| near(Rgba([c[0], c[1], c[2], 255]), RED)));
+    assert!(colours.iter().any(|&c| near(Rgba([c[0], c[1], c[2], 255]), BLUE)));
+    let placed = spots(7, (3000, 2000));
+    assert_eq!(placed, spots(7, (3000, 2000)));
+    assert!(placed.iter().all(|spot| spot.tilt.abs() <= 12.0));
+    assert!(placed.iter().any(|spot| spot.tilt != 0.0));
+}
+
+#[test]
+fn frames_are_white_and_turned_photos_have_clear_corners() {
+    let blue = RgbaImage::from_pixel(100, 50, Rgba([20, 20, 220, 255]));
+    let framed = pile::framed(&blue, 200);
+    assert_eq!(framed.dimensions(), (200, 108));
+    assert_eq!(framed.get_pixel(1, 1).0, [255; 4]);
+    assert!(near(*framed.get_pixel(100, 54), BLUE));
+    let square = RgbaImage::from_pixel(100, 100, Rgba([255; 4]));
+    let tilted = pile::turned(&square, 45.0);
+    assert_eq!(tilted.dimensions(), (142, 142));
+    assert_eq!(tilted.get_pixel(0, 0).0[3], 0);
+    assert_eq!(tilted.get_pixel(71, 71).0[3], 255);
+    assert_eq!(pile::turned(&square, 0.0).dimensions(), (100, 100));
+}
+
+#[test]
+fn black_backgrounds_and_no_gaps_reach_the_edges() {
+    let photos = [RgbaImage::from_pixel(40, 30, Rgba([220, 20, 20, 255]))];
+    let black = CollageOptions { white: false, ..CollageOptions::default() };
+    assert!(near(*compose(&photos, black).get_pixel(1, 1), [0, 0, 0]));
+    let tight = CollageOptions { spaced: false, style: Style::Grid, ..CollageOptions::default() };
+    assert!(near(*compose(&photos, tight).get_pixel(0, 0), RED));
+}
+
+#[test]
+fn nothing_readable_or_a_cancel_makes_no_collage() {
+    let root = library();
+    let none = render(
+        root.path(),
+        &[item("gone.jpg")],
+        CollageOptions::default(),
+        &Cancel::default(),
+        &|_| {},
+    );
+    assert_eq!(none, Err("None of the photos could be read.".to_owned()));
+    let cancel = Cancel::default();
+    cancel.request();
+    let stopped =
+        render(root.path(), &[item("red.jpg")], CollageOptions::default(), &cancel, &|_| {});
+    assert_eq!(stopped, Err("Stopped making the collage.".to_owned()));
+}
+
+#[test]
+fn collages_are_saved_beside_others_with_their_facts() {
+    let root = library();
+    let collage = RgbaImage::from_pixel(30, 20, Rgba([255; 4]));
+    let first = save(root.path(), &collage).expect("saved");
+    let second = save(root.path(), &collage).expect("saved");
+    assert_eq!(first.path, PathBuf::from("Collages/Collage.jpg"));
+    assert_eq!(second.path, PathBuf::from("Collages/Collage (2).jpg"));
+    let bytes = fs::read(root.path().join(&first.path)).expect("read");
+    assert_eq!(first.content, ContentHash::from_bytes(*blake3::hash(&bytes).as_bytes()));
+    assert_eq!(first.shape, Dimensions::try_new(30, 20));
+    assert_eq!(first.bytes, u64::try_from(bytes.len()).expect("size"));
+    assert!(first.modified.is_some() && first.local.is_none());
+}
+
+#[test]
+fn shapes_have_their_long_side_and_photos_load_smaller_in_crowds() {
+    let sizes: Vec<(u32, u32)> = Shape::ALL.iter().map(|shape| shape.pixels()).collect();
+    assert_eq!(sizes, [(3000, 2000), (2000, 3000), (3000, 2250), (3000, 3000), (3000, 1687)]);
+    assert_eq!((load_side(1), load_side(9), load_side(10_000)), (3000, 2000, 400));
+    assert_eq!(Style::ALL.map(|(name, _)| name), ["Grid", "Mosaic", "Pile"]);
+}

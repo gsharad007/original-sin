@@ -10,7 +10,7 @@ use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{
-    Field, Library, Tool, edit, faces, load, organise, print, things, tools,
+    Field, Library, Tool, collage, edit, faces, load, organise, print, things, tools,
 };
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
@@ -108,6 +108,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = vec![
         item(ui, "Export copies…", tools::Msg::Run(Tool::Export)),
         item(ui, "Print… (Ctrl+P)", print::Msg::Open),
+        item(ui, "Make a collage…", collage::Msg::Open),
         item(ui, "Contact sheet…", tools::Msg::Run(Tool::ContactSheet)),
         item(ui, "Geotag from a GPX track…", tools::Msg::Run(Tool::Geotag)),
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),

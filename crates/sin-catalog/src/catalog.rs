@@ -173,6 +173,19 @@ impl Catalog {
         Some(at)
     }
 
+    /// Adds a new photo, such as a collage just made, at the end so that
+    /// positions held elsewhere stay right. Returns its position, or nothing
+    /// when its path is already in the catalog.
+    pub fn add(&mut self, entry: Entry) -> Option<usize> {
+        if self.by_path.contains_key(entry.path()) {
+            return None;
+        }
+        let at = self.entries.len();
+        self.by_path.insert(entry.facts.path.clone(), at);
+        self.entries.push(entry);
+        Some(at)
+    }
+
     /// Takes photos out of the catalog and their albums, as when they go to
     /// the trash, and gives back each with the albums it was in. Positions
     /// of the photos after them change.
@@ -782,6 +795,18 @@ mod tests {
         assert_eq!(events.len(), 1);
         let party = Collection::Event(events[0].first, events[0].last);
         assert_eq!(pick_in(&catalog, &party), ["4.jpg", "3.jpg", "2.jpg", "1.jpg", "0.jpg"]);
+    }
+
+    #[test]
+    fn a_new_photo_joins_at_the_end_once() {
+        let mut catalog = catalog();
+        let before = catalog.len();
+        let made = entry("Collages/Collage.jpg", Some("2001:01:01 00:00:00"), Meta::default());
+        assert_eq!(catalog.add(made.clone()), Some(before));
+        assert_eq!(catalog.add(made), None);
+        assert_eq!(catalog.find(Path::new("Collages/Collage.jpg")), Some(before));
+        let found = catalog.select(&Collection::All, &Query::parse("collage"), Sort::default());
+        assert_eq!(found, [before]);
     }
 
     fn pick_in(catalog: &Catalog, collection: &Collection) -> Vec<String> {

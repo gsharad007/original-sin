@@ -10,6 +10,7 @@ use crate::app::library::testing::entry;
 use crate::app::library::{Status, Viewer};
 use crate::app::{drive, library as lib, map};
 
+mod collage;
 mod events;
 mod faces;
 mod organise;

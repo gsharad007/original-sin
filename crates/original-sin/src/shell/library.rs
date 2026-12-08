@@ -44,8 +44,17 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::FindFaces(hunt) => detach(move || find_faces(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::FindThings(hunt) => detach(move || find_things(hunt, (web.as_ref(), &cancel), &post)),
-        Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
+        Cmd::Print(_) | Cmd::Collage(_) => make(command, cancel, post),
         Cmd::Write { .. } | Cmd::SaveAlbums { .. } | Cmd::Organise { .. } | Cmd::Cancel => {}
+    }
+}
+
+/// Pages to print and collages, drawn on a worker thread.
+fn make(command: Cmd, cancel: Cancel, post: Post) {
+    match command {
+        Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
+        Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
+        _ => {}
     }
 }
 
