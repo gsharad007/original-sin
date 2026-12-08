@@ -6,6 +6,7 @@ use sin_core::ContentHash;
 use crate::albums::Albums;
 use crate::duplicates;
 use crate::entry::Entry;
+use crate::events::{self, Event};
 use crate::meta::{Edit, Flag, Meta, Tag};
 use crate::places::Gazetteer;
 use crate::query::Query;
@@ -54,6 +55,8 @@ pub enum Collection {
     Unplaced,
     Area(Bounds),
     OnThisDay(u8, u8),
+    /// Photos taken from the first second to the last, as an event found.
+    Event(i64, i64),
     Duplicates,
     Paths(Vec<PathBuf>),
 }
@@ -114,6 +117,8 @@ pub struct Overview {
     pub people: Vec<(String, usize)>,
     pub cameras: Vec<(String, usize)>,
     pub things: Vec<(String, usize)>,
+    /// Runs of photos taken close together, oldest first.
+    pub events: Vec<Event>,
     pub countries: Vec<Country>,
     pub albums: Vec<(String, usize)>,
     pub searches: Vec<(String, String)>,
@@ -319,6 +324,9 @@ impl Catalog {
             Collection::OnThisDay(month, day) => {
                 date.is_some_and(|d| u8::from(d.month()) == *month && d.day() == *day)
             }
+            Collection::Event(first, last) => {
+                entry.taken().is_some_and(|at| (*first..=*last).contains(&at))
+            }
             _ => return None,
         })
     }
@@ -397,7 +405,9 @@ impl Catalog {
     pub fn overview(&self) -> Overview {
         let mut counts = Counts::default();
         self.entries.iter().for_each(|entry| counts.take(entry));
-        counts.finish(&self.albums)
+        let mut overview = counts.finish(&self.albums);
+        overview.events = events::find(&self.entries);
+        overview
     }
 }
 
@@ -753,6 +763,25 @@ mod tests {
         assert_eq!(overview.things, [("Bell cote".to_owned(), 1), ("church".to_owned(), 1)]);
         let found = catalog.select(&Collection::All, &Query::parse("church"), Sort::default());
         assert_eq!(names(&catalog, &found), ["rome.jpg"]);
+    }
+
+    #[test]
+    fn a_run_of_photos_makes_an_event_to_browse() {
+        let times = ["10:00", "10:05", "11:00", "12:30", "13:00"];
+        let mut entries: Vec<Entry> = times
+            .iter()
+            .enumerate()
+            .map(|(n, at)| {
+                let when = format!("2024:06:01 {at}:00");
+                entry(&format!("party/{n}.jpg"), Some(&when), Meta::default())
+            })
+            .collect();
+        entries.push(entry("later.jpg", Some("2024:06:02 10:00:00"), Meta::default()));
+        let catalog = Catalog::new(entries, Albums::default());
+        let events = catalog.overview().events;
+        assert_eq!(events.len(), 1);
+        let party = Collection::Event(events[0].first, events[0].last);
+        assert_eq!(pick_in(&catalog, &party), ["4.jpg", "3.jpg", "2.jpg", "1.jpg", "0.jpg"]);
     }
 
     fn pick_in(catalog: &Catalog, collection: &Collection) -> Vec<String> {

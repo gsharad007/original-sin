@@ -55,6 +55,14 @@ impl Entry {
         self.meta.taken.or(self.facts.local)
     }
 
+    /// Seconds when the photo was taken: by its own clock where known, else
+    /// by the universal time its metadata gave; never the file's date.
+    pub fn taken(&self) -> Option<i64> {
+        self.local()
+            .map(sin_core::LocalSecond::unix)
+            .or_else(|| self.facts.utc.map(sin_core::UtcSecond::unix))
+    }
+
     pub fn date(&self) -> Option<Date> {
         self.meta.taken.and_then(sin_core::LocalSecond::date).or_else(|| self.facts.calendar_date())
     }
