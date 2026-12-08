@@ -1,0 +1,601 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+
+use crate::albums::Albums;
+use crate::duplicates;
+use crate::entry::Entry;
+use crate::meta::{Edit, Flag, Tag};
+use crate::places::Gazetteer;
+use crate::query::Query;
+
+/// Map bounds in degrees: south, west, north, east.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub south: f64,
+    pub west: f64,
+    pub north: f64,
+    pub east: f64,
+}
+
+impl Bounds {
+    pub fn contains(&self, latitude: f64, longitude: f64) -> bool {
+        let across = if self.west <= self.east {
+            (self.west..=self.east).contains(&longitude)
+        } else {
+            longitude >= self.west || longitude <= self.east
+        };
+        (self.south..=self.north).contains(&latitude) && across
+    }
+}
+
+/// What the sidebar can show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Collection {
+    All,
+    Favorites,
+    Picked,
+    Rejected,
+    Year(i32),
+    Month(i32, u8),
+    Undated,
+    Folder(PathBuf),
+    Album(String),
+    Search(String),
+    Tag(Tag),
+    Untagged,
+    Person(String),
+    Camera(String),
+    Country(String),
+    Town(String, String),
+    Unplaced,
+    Area(Bounds),
+    OnThisDay(u8, u8),
+    Duplicates,
+    Paths(Vec<PathBuf>),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SortKey {
+    #[default]
+    Date,
+    Name,
+    Rating,
+    Size,
+    Folder,
+}
+
+impl SortKey {
+    pub const ALL: [Self; 5] = [Self::Date, Self::Name, Self::Rating, Self::Size, Self::Folder];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sort {
+    pub key: SortKey,
+    pub descending: bool,
+}
+
+impl Default for Sort {
+    fn default() -> Self {
+        Self { key: SortKey::Date, descending: true }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Year {
+    pub year: i32,
+    pub count: usize,
+    pub months: Vec<(u8, usize)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Country {
+    pub name: String,
+    pub count: usize,
+    pub towns: Vec<(String, usize)>,
+}
+
+/// Counts for every sidebar section.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Overview {
+    pub total: usize,
+    pub favorites: usize,
+    pub picked: usize,
+    pub rejected: usize,
+    pub undated: usize,
+    pub untagged: usize,
+    pub unplaced: usize,
+    pub years: Vec<Year>,
+    pub folders: Vec<(PathBuf, usize)>,
+    pub tags: Vec<(Tag, usize)>,
+    pub people: Vec<(String, usize)>,
+    pub cameras: Vec<(String, usize)>,
+    pub countries: Vec<Country>,
+    pub albums: Vec<(String, usize)>,
+    pub searches: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Catalog {
+    entries: Vec<Entry>,
+    by_path: HashMap<PathBuf, usize>,
+    pub albums: Albums,
+}
+
+impl Catalog {
+    pub fn new(mut entries: Vec<Entry>, albums: Albums) -> Self {
+        entries.sort_by(|a, b| a.moment().cmp(&b.moment()).then_with(|| a.path().cmp(b.path())));
+        let by_path =
+            entries.iter().enumerate().map(|(at, e)| (e.facts.path.clone(), at)).collect();
+        Self { entries, by_path, albums }
+    }
+
+    pub const fn entries(&self) -> &[Entry] {
+        self.entries.as_slice()
+    }
+
+    pub const fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn get(&self, at: usize) -> Option<&Entry> {
+        self.entries.get(at)
+    }
+
+    pub fn find(&self, path: &Path) -> Option<usize> {
+        self.by_path.get(path).copied()
+    }
+
+    /// Applies an edit and returns the entries whose metadata really changed.
+    pub fn apply(&mut self, chosen: &[usize], edit: &Edit) -> Vec<usize> {
+        chosen
+            .iter()
+            .copied()
+            .filter(|&at| {
+                let Some(entry) = self.entries.get_mut(at) else { return false };
+                let changed = edit.applied(&entry.meta);
+                let differs = changed != entry.meta;
+                entry.meta = changed;
+                differs
+            })
+            .collect()
+    }
+
+    pub fn replace_meta(&mut self, at: usize, meta: crate::meta::Meta) {
+        if let Some(entry) = self.entries.get_mut(at) {
+            entry.meta = meta;
+        }
+    }
+
+    pub fn name_places(&mut self, gazetteer: &Gazetteer) {
+        for entry in &mut self.entries {
+            entry.place_name = entry.place().and_then(|p| gazetteer.name_of(p));
+        }
+    }
+
+    /// The entries in a collection that match the search, in the chosen order.
+    pub fn select(&self, collection: &Collection, query: &Query, sort: Sort) -> Vec<usize> {
+        let saved = match collection {
+            Collection::Search(name) => self.albums.search(name).map(Query::parse),
+            _ => None,
+        };
+        let doubles = (*collection == Collection::Duplicates).then(|| self.duplicates());
+        let mut chosen: Vec<usize> = (0..self.entries.len())
+            .filter(|&at| self.belongs(at, collection, doubles.as_ref()))
+            .filter(|&at| saved.as_ref().is_none_or(|q| q.matches(&self.entries[at], &self.albums)))
+            .filter(|&at| query.matches(&self.entries[at], &self.albums))
+            .collect();
+        self.order(&mut chosen, collection, sort);
+        chosen
+    }
+
+    fn belongs(
+        &self,
+        at: usize,
+        collection: &Collection,
+        doubles: Option<&BTreeSet<usize>>,
+    ) -> bool {
+        let entry = &self.entries[at];
+        match collection {
+            Collection::All | Collection::Search(_) => true,
+            Collection::Folder(folder) => entry.folder().starts_with(folder),
+            Collection::Album(name) => self.albums.contains(name, entry.path()),
+            Collection::Paths(paths) => paths.iter().any(|p| p == entry.path()),
+            Collection::Duplicates => doubles.is_some_and(|d| d.contains(&at)),
+            other => Self::belongs_by_date(entry, other)
+                .unwrap_or_else(|| Self::belongs_by_meta(entry, other)),
+        }
+    }
+
+    fn belongs_by_date(entry: &Entry, collection: &Collection) -> Option<bool> {
+        let date = entry.date();
+        Some(match collection {
+            Collection::Favorites => entry.meta.favorite,
+            Collection::Picked => entry.meta.flag == Flag::Picked,
+            Collection::Rejected => entry.meta.flag == Flag::Rejected,
+            Collection::Year(year) => date.is_some_and(|d| d.year() == *year),
+            Collection::Month(year, month) => {
+                date.is_some_and(|d| d.year() == *year && u8::from(d.month()) == *month)
+            }
+            Collection::Undated => date.is_none(),
+            Collection::OnThisDay(month, day) => {
+                date.is_some_and(|d| u8::from(d.month()) == *month && d.day() == *day)
+            }
+            _ => return None,
+        })
+    }
+
+    fn belongs_by_meta(entry: &Entry, collection: &Collection) -> bool {
+        let place = entry.place();
+        let named = entry.place_name.as_ref();
+        match collection {
+            Collection::Tag(tag) => entry.meta.tags.iter().any(|t| t.is_within(tag)),
+            Collection::Untagged => entry.meta.tags.is_empty(),
+            Collection::Person(name) => entry.meta.has_person(name),
+            Collection::Camera(camera) => entry.camera() == Some(camera.as_str()),
+            Collection::Country(country) => named.is_some_and(|n| &n.country == country),
+            Collection::Town(town, country) => {
+                named.is_some_and(|n| &n.city == town && &n.country == country)
+            }
+            Collection::Unplaced => place.is_none(),
+            Collection::Area(bounds) => {
+                place.is_some_and(|p| bounds.contains(p.latitude(), p.longitude()))
+            }
+            _ => false,
+        }
+    }
+
+    fn order(&self, chosen: &mut [usize], collection: &Collection, sort: Sort) {
+        let entries = &self.entries;
+        match sort.key {
+            SortKey::Date => chosen.sort_by_key(|&at| (entries[at].moment(), at)),
+            SortKey::Name => {
+                chosen.sort_by_cached_key(|&at| (entries[at].name().to_lowercase(), at));
+            }
+            SortKey::Rating => {
+                chosen.sort_by_key(|&at| (entries[at].meta.rating, entries[at].moment(), at));
+            }
+            SortKey::Size => chosen.sort_by_key(|&at| (entries[at].facts.bytes, at)),
+            SortKey::Folder => chosen.sort_by(|&a, &b| entries[a].path().cmp(entries[b].path())),
+        }
+        if sort.descending {
+            chosen.reverse();
+        }
+        if *collection == Collection::Duplicates {
+            self.keep_groups_together(chosen);
+        }
+    }
+
+    fn keep_groups_together(&self, chosen: &mut [usize]) {
+        let group_of: HashMap<usize, usize> = self
+            .duplicate_groups()
+            .iter()
+            .enumerate()
+            .flat_map(|(group, members)| members.iter().map(move |&m| (m, group)))
+            .collect();
+        chosen.sort_by_key(|at| group_of.get(at).copied());
+    }
+
+    /// Groups of identical files, then groups of look-alikes.
+    pub fn duplicate_groups(&self) -> Vec<Vec<usize>> {
+        let hashes: Vec<_> =
+            self.entries.iter().enumerate().map(|(at, e)| (at, e.facts.content)).collect();
+        let looks: Vec<_> = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter_map(|(at, e)| Some((at, e.facts.visual?)))
+            .collect();
+        let mut groups = duplicates::identical(&hashes);
+        groups.extend(duplicates::alike(&looks));
+        groups
+    }
+
+    pub fn duplicates(&self) -> BTreeSet<usize> {
+        self.duplicate_groups().into_iter().flatten().collect()
+    }
+
+    pub fn overview(&self) -> Overview {
+        let mut counts = Counts::default();
+        self.entries.iter().for_each(|entry| counts.take(entry));
+        counts.finish(&self.albums)
+    }
+}
+
+#[derive(Default)]
+struct Counts {
+    overview: Overview,
+    months: BTreeMap<(i32, u8), usize>,
+    folders: BTreeMap<PathBuf, usize>,
+    tags: BTreeMap<Tag, usize>,
+    people: BTreeMap<String, usize>,
+    cameras: BTreeMap<String, usize>,
+    towns: BTreeMap<(String, String), usize>,
+}
+
+impl Counts {
+    fn take(&mut self, entry: &Entry) {
+        let tally = |found: bool| usize::from(found);
+        let o = &mut self.overview;
+        o.total += 1;
+        o.favorites += tally(entry.meta.favorite);
+        o.picked += tally(entry.meta.flag == Flag::Picked);
+        o.rejected += tally(entry.meta.flag == Flag::Rejected);
+        o.untagged += tally(entry.meta.tags.is_empty());
+        o.unplaced += tally(entry.place().is_none());
+        match entry.date() {
+            Some(date) => {
+                *self.months.entry((date.year(), u8::from(date.month()))).or_default() += 1;
+            }
+            None => o.undated += 1,
+        }
+        self.take_groups(entry);
+    }
+
+    fn take_groups(&mut self, entry: &Entry) {
+        for folder in entry.folder().ancestors().filter(|f| !f.as_os_str().is_empty()) {
+            *self.folders.entry(folder.to_path_buf()).or_default() += 1;
+        }
+        let tags: BTreeSet<Tag> = entry
+            .meta
+            .tags
+            .iter()
+            .flat_map(|t| std::iter::successors(Some(t.clone()), Tag::parent))
+            .collect();
+        for tag in tags {
+            *self.tags.entry(tag).or_default() += 1;
+        }
+        self.take_labels(entry);
+    }
+
+    fn take_labels(&mut self, entry: &Entry) {
+        for name in entry.meta.names() {
+            *self.people.entry(name.to_owned()).or_default() += 1;
+        }
+        if let Some(camera) = entry.camera() {
+            *self.cameras.entry(camera.to_owned()).or_default() += 1;
+        }
+        if let Some(name) = &entry.place_name {
+            *self.towns.entry((name.country.clone(), name.city.clone())).or_default() += 1;
+        }
+    }
+
+    fn finish(self, albums: &Albums) -> Overview {
+        let mut overview = self.overview;
+        overview.years = years(&self.months);
+        overview.folders = self.folders.into_iter().collect();
+        overview.tags = self.tags.into_iter().collect();
+        overview.people = self.people.into_iter().collect();
+        overview.cameras = self.cameras.into_iter().collect();
+        overview.countries = countries(self.towns);
+        overview.albums = albums.names().map(|n| (n.to_owned(), albums.count(n))).collect();
+        overview.searches = albums.searches().map(|(n, q)| (n.to_owned(), q.to_owned())).collect();
+        overview
+    }
+}
+
+fn years(months: &BTreeMap<(i32, u8), usize>) -> Vec<Year> {
+    let mut years: BTreeMap<i32, Year> = BTreeMap::new();
+    for (&(year, month), &count) in months {
+        let found = years.entry(year).or_insert_with(|| Year { year, ..Year::default() });
+        found.count += count;
+        found.months.push((month, count));
+    }
+    years.into_values().rev().collect()
+}
+
+fn countries(towns: BTreeMap<(String, String), usize>) -> Vec<Country> {
+    let mut countries: BTreeMap<String, Country> = BTreeMap::new();
+    for ((country, town), count) in towns {
+        let found = countries
+            .entry(country.clone())
+            .or_insert_with(|| Country { name: country, ..Country::default() });
+        found.count += count;
+        found.towns.push((town, count));
+    }
+    countries.into_values().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_core::{Camera, ContentHash, Facts, LocalSecond, MediaKind, Place, VisualHash};
+
+    use super::*;
+    use crate::entry::PlaceName;
+    use crate::meta::{Face, Meta, Rating};
+
+    fn entry(path: &str, when: Option<&str>, meta: Meta) -> Entry {
+        let size = u8::try_from(path.len()).unwrap_or(0);
+        let content = ContentHash::from_bytes([size; 32]);
+        let facts = Facts {
+            local: when.and_then(LocalSecond::parse_exif),
+            bytes: u64::from(size),
+            ..Facts::bare(PathBuf::from(path), MediaKind::Photo, content)
+        };
+        Entry::new(facts, meta)
+    }
+
+    fn paris() -> Entry {
+        let meta = Meta {
+            favorite: true,
+            rating: Rating::new(5).expect("rating"),
+            tags: Tag::parse("Places/France").into_iter().collect(),
+            people: vec![Face { name: "Ada".into(), area: None }],
+            place: Place::try_new(48.85, 2.35, None),
+            ..Meta::default()
+        };
+        let mut paris = entry("2023/paris.jpg", Some("2023:05:14 10:00:00"), meta);
+        paris.place_name = Some(PlaceName { city: "Paris".into(), country: "France".into() });
+        paris.facts.camera = Camera::parse("Pixel");
+        paris
+    }
+
+    fn catalog() -> Catalog {
+        let flagged = |flag| Meta { flag, ..Meta::default() };
+        let rome = entry("2023/sub/rome.jpg", Some("2023:06:01 10:00:00"), flagged(Flag::Picked));
+        let old = entry("2019/old.jpg", Some("2019:05:14 08:00:00"), flagged(Flag::Rejected));
+        let undated = entry("misc/none.png", None, Meta::default());
+        let mut albums = Albums::default();
+        albums.add("Trip", [Path::new("2023/paris.jpg")]);
+        albums.save_search("Five", "rating>=5");
+        Catalog::new(vec![rome, undated, paris(), old], albums)
+    }
+
+    fn names(catalog: &Catalog, chosen: &[usize]) -> Vec<String> {
+        chosen.iter().map(|&at| catalog.entries()[at].name()).collect()
+    }
+
+    fn pick(collection: &Collection) -> Vec<String> {
+        let catalog = catalog();
+        names(&catalog, &catalog.select(collection, &Query::default(), Sort::default()))
+    }
+
+    #[test]
+    fn the_timeline_is_ordered_by_capture_time() {
+        let catalog = catalog();
+        assert_eq!(
+            names(&catalog, &[0, 1, 2, 3]),
+            ["none.png", "old.jpg", "paris.jpg", "rome.jpg"]
+        );
+        assert_eq!(pick(&Collection::All), ["rome.jpg", "paris.jpg", "old.jpg", "none.png"]);
+        assert_eq!(catalog.find(Path::new("2019/old.jpg")), Some(1));
+        assert_eq!(catalog.len(), 4);
+    }
+
+    #[allow(clippy::too_many_lines, reason = "one row per collection reads best as a table")]
+    fn cases() -> Vec<(Collection, &'static str)> {
+        let tag = Tag::parse("Places").expect("tag");
+        let area = Bounds { south: 40.0, west: 0.0, north: 50.0, east: 5.0 };
+        vec![
+            (Collection::Favorites, "paris"),
+            (Collection::Picked, "rome"),
+            (Collection::Rejected, "old"),
+            (Collection::Year(2023), "rome paris"),
+            (Collection::Month(2023, 5), "paris"),
+            (Collection::Undated, "none"),
+            (Collection::Folder("2023".into()), "rome paris"),
+            (Collection::Album("Trip".into()), "paris"),
+            (Collection::Search("Five".into()), "paris"),
+            (Collection::Tag(tag), "paris"),
+            (Collection::Untagged, "rome old none"),
+            (Collection::Person("ada".into()), "paris"),
+            (Collection::Camera("pixel".into()), "paris"),
+            (Collection::Country("France".into()), "paris"),
+            (Collection::Town("Paris".into(), "France".into()), "paris"),
+            (Collection::Unplaced, "rome old none"),
+            (Collection::Area(area), "paris"),
+            (Collection::OnThisDay(5, 14), "paris old"),
+            (Collection::Paths(vec!["2019/old.jpg".into()]), "old"),
+        ]
+    }
+
+    #[test]
+    fn every_collection_picks_its_own_photos() {
+        for (collection, wanted) in cases() {
+            let stems: Vec<String> = pick(&collection)
+                .iter()
+                .map(|n| n.split('.').next().unwrap_or_default().to_owned())
+                .collect();
+            assert_eq!(stems.join(" "), wanted, "{collection:?}");
+        }
+    }
+
+    #[test]
+    fn bounds_can_cross_the_date_line() {
+        let pacific = Bounds { south: -10.0, west: 170.0, north: 10.0, east: -170.0 };
+        assert!(pacific.contains(0.0, 179.0) && pacific.contains(0.0, -175.0));
+        assert!(!pacific.contains(0.0, 0.0) && !pacific.contains(20.0, 179.0));
+    }
+
+    #[test]
+    fn sorting_follows_the_chosen_key() {
+        let catalog = catalog();
+        let by = |key, descending| {
+            names(
+                &catalog,
+                &catalog.select(&Collection::All, &Query::default(), Sort { key, descending }),
+            )
+        };
+        assert_eq!(by(SortKey::Name, false), ["none.png", "old.jpg", "paris.jpg", "rome.jpg"]);
+        assert_eq!(by(SortKey::Rating, true)[0], "paris.jpg");
+        assert_eq!(by(SortKey::Size, false)[0], "old.jpg");
+        assert_eq!(by(SortKey::Folder, false), ["old.jpg", "paris.jpg", "rome.jpg", "none.png"]);
+        let searched = catalog.select(&Collection::All, &Query::parse("is:pick"), Sort::default());
+        assert_eq!(names(&catalog, &searched), ["rome.jpg"]);
+    }
+
+    #[test]
+    fn edits_report_only_real_changes() {
+        let mut catalog = catalog();
+        let changed = catalog.apply(&[0, 2, 99], &Edit::Favorite(true));
+        assert_eq!(changed, [0]);
+        catalog.replace_meta(0, Meta::default());
+        assert!(!catalog.entries()[0].meta.favorite);
+    }
+
+    #[test]
+    fn duplicates_group_identical_and_alike_photos() {
+        let twin = |(path, bits): (&str, Option<u64>)| {
+            let mut e = entry(path, None, Meta::default());
+            e.facts.visual = bits.map(VisualHash::from_bits);
+            e
+        };
+        let twins = [
+            ("a/1.jpg", Some(0)),
+            ("b/1.jpg", None),
+            ("c/22.jpg", Some(1)),
+            ("d/333.jpg", Some(u64::MAX)),
+        ];
+        let catalog = Catalog::new(twins.map(twin).into(), Albums::default());
+        assert_eq!(catalog.duplicate_groups().len(), 2);
+        let found = names(
+            &catalog,
+            &catalog.select(&Collection::Duplicates, &Query::default(), Sort::default()),
+        );
+        assert_eq!(found.len(), 3);
+        assert!(!found.contains(&"333.jpg".to_owned()));
+    }
+
+    #[test]
+    fn the_overview_counts_every_section() {
+        let overview = catalog().overview();
+        assert_eq!(
+            (overview.total, overview.favorites, overview.picked, overview.rejected),
+            (4, 1, 1, 1)
+        );
+        assert_eq!((overview.undated, overview.untagged, overview.unplaced), (1, 3, 3));
+        assert_eq!(overview.years[0], Year { year: 2023, count: 2, months: vec![(5, 1), (6, 1)] });
+        assert_eq!(overview.years[1].year, 2019);
+    }
+
+    #[test]
+    fn the_overview_groups_folders_tags_and_labels() {
+        let overview = catalog().overview();
+        assert!(overview.folders.contains(&(PathBuf::from("2023"), 2)));
+        assert!(overview.folders.contains(&(PathBuf::from("2023/sub"), 1)));
+        let tags: Vec<_> = overview.tags.iter().map(|(t, c)| (t.as_str(), *c)).collect();
+        assert_eq!(tags, [("Places", 1), ("Places/France", 1)]);
+        assert_eq!(overview.people, [("Ada".to_owned(), 1)]);
+        assert_eq!(overview.cameras, [("pixel".to_owned(), 1)]);
+        assert_eq!(overview.countries[0].towns, [("Paris".to_owned(), 1)]);
+        assert_eq!(overview.albums, [("Trip".to_owned(), 1)]);
+        assert_eq!(overview.searches[0].0, "Five");
+    }
+
+    #[test]
+    fn places_are_named_from_a_gazetteer() {
+        let mut catalog = catalog();
+        let towns = vec![crate::places::Town {
+            name: "Lutetia".into(),
+            country: "Gaul".into(),
+            latitude: 48.85,
+            longitude: 2.35,
+        }];
+        catalog.name_places(&Gazetteer::new(towns));
+        let named: Vec<_> = catalog.entries().iter().filter_map(|e| e.place_name.clone()).collect();
+        assert_eq!(named, [PlaceName { city: "Lutetia".into(), country: "Gaul".into() }]);
+    }
+}
