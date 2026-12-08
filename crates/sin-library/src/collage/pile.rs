@@ -75,12 +75,7 @@ pub(super) fn framed(photo: &RgbaImage, side: u32) -> RgbaImage {
     let inner = side.saturating_sub(2 * border).max(1);
     let scale = f64::from(inner) / f64::from(photo.width().max(photo.height()).max(1));
     let scaled = |length: u32| whole(f64::from(length) * scale).max(1);
-    let small = imageops::resize(
-        photo,
-        scaled(photo.width()),
-        scaled(photo.height()),
-        imageops::FilterType::CatmullRom,
-    );
+    let small = crate::scale::resized_rgba(photo, scaled(photo.width()), scaled(photo.height()));
     let mut frame = RgbaImage::from_pixel(
         small.width() + 2 * border,
         small.height() + 2 * border,

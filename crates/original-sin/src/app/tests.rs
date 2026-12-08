@@ -22,6 +22,13 @@ fn the_library_tab_opens_the_chosen_library_once() {
 }
 
 #[test]
+fn the_library_chosen_last_time_opens_as_the_window_does() {
+    let mut app = with_library("/photos");
+    assert!(matches!(&app.start()[..], [Cmd::Library(library::Cmd::Open { .. })]));
+    assert!(App::default().start().is_empty(), "nothing chosen yet");
+}
+
+#[test]
 fn the_import_tab_looks_for_devices() {
     let mut app = App::default();
     assert!(matches!(&app.step(Msg::Tab(Tab::Import))[..], [Cmd::DetectDevices]));

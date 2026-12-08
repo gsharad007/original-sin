@@ -25,12 +25,12 @@ pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     Panel::top("tabs").frame(Frame::new().inner_margin(Margin::symmetric(16, 10))).show(ui, |ui| {
         picked.extend(tabs(app, ui));
     });
-    Panel::bottom("status").frame(Frame::new().inner_margin(Margin::symmetric(16, 6))).show(
-        ui,
-        |ui| {
-            picked.extend(status(&app.library, ui));
-        },
-    );
+    let library = &app.library;
+    if library.job.is_some() || library.unsaved > 0 || library.notice.is_some() {
+        Panel::bottom("status")
+            .frame(Frame::new().inner_margin(Margin::symmetric(16, 6)))
+            .show(ui, |ui| picked.extend(status(library, ui)));
+    }
     CentralPanel::default().frame(Frame::new().fill(theme::PANEL)).show(ui, |ui| {
         picked.extend(match app.tab {
             Tab::Library => super::library::show(&app.library, gallery, ui),
@@ -73,12 +73,8 @@ fn trailing(app: &App, ui: &mut egui::Ui) {
 
 fn status(library: &library::Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
-        let mut picked = Vec::new();
-        if let Some(job) = &library.job {
-            ui.label(job.name);
-            ui.add(ProgressBar::new(fraction(job.done, job.total)).desired_width(200.0).animate(job.total == 0));
-            picked.extend(ui.button(text::CANCEL).clicked().then(|| tools::Msg::Cancel.into()));
-        }
+        let mut picked: Vec<Msg> =
+            library.job.as_ref().and_then(|job| self::job(job, ui)).into_iter().collect();
         if library.unsaved > 0 {
             ui.label(muted(format!("Saving {}…", library.unsaved)));
         }
@@ -86,12 +82,17 @@ fn status(library: &library::Library, ui: &mut egui::Ui) -> Vec<Msg> {
             ui.label(notice);
             picked.extend(ui.small_button("✖").clicked().then(|| tools::Msg::Dismiss.into()));
         }
-        if picked.is_empty() && library.job.is_none() && library.notice.is_none() {
-            ui.label(muted("Originals are never changed. What you say about a photo goes in an .xmp file beside it."));
-        }
         picked
     })
     .inner
+}
+
+/// The running job's name, progress and a button to cancel it.
+fn job(job: &library::Job, ui: &mut egui::Ui) -> Option<Msg> {
+    ui.label(job.name);
+    let bar = ProgressBar::new(fraction(job.done, job.total)).desired_width(200.0);
+    ui.add(bar.animate(job.total == 0));
+    ui.button(text::CANCEL).clicked().then(|| tools::Msg::Cancel.into())
 }
 
 #[expect(clippy::cast_precision_loss, reason = "a progress fraction")]

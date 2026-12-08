@@ -7,14 +7,13 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use exif::{In, Tag};
-use image::imageops::FilterType;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 use sin_catalog::{Develop, Rotation};
 use sin_core::{ContentHash, VisualHash};
 
 use crate::files::replace;
-use crate::{heif, video};
+use crate::{heif, scale, video};
 
 pub const THUMB_SIDE: u32 = 256;
 const THUMB_QUALITY: u8 = 82;
@@ -95,11 +94,7 @@ pub fn rotated(image: DynamicImage, rotation: Rotation) -> DynamicImage {
 /// Scaled down to fit in a square of `side`, never up.
 #[must_use]
 pub fn fitted(image: DynamicImage, side: u32) -> DynamicImage {
-    if image.width() <= side && image.height() <= side {
-        image
-    } else {
-        image.resize(side, side, FilterType::Triangle)
-    }
+    scale::fitted(&image, side).unwrap_or(image)
 }
 
 pub fn thumbnail_file(cache: &Path, content: ContentHash) -> PathBuf {
@@ -121,7 +116,7 @@ pub fn thumbnail(
     {
         return Some(image.to_rgba8());
     }
-    let small = picture(&root.join(relative), THUMB_SIDE)?.thumbnail(THUMB_SIDE, THUMB_SIDE);
+    let small = fitted(picture(&root.join(relative), THUMB_SIDE)?, THUMB_SIDE);
     if let Some(file) = file {
         drop(replace(&file, &encode_jpeg(&small, THUMB_QUALITY)));
     }
@@ -139,8 +134,15 @@ fn picture(path: &Path, side: u32) -> Option<DynamicImage> {
     if video::is_video(path) {
         video::frame(path, side)
     } else {
-        decode(&fs::read(path).ok()?, path)
+        decode_at(&fs::read(path).ok()?, path, side)
     }
+}
+
+/// Decodes a photo at no less than `side` across where it is much bigger,
+/// which for a JPEG skips most of the work, else whole.
+pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
+    let plain = !heif::is_heif(bytes) && !is_raw(path);
+    plain.then(|| scale::jpeg_at(bytes, side)).flatten().or_else(|| decode(bytes, path))
 }
 
 /// A small picture of the photo with its edits. A cropped photo is made from

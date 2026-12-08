@@ -5,7 +5,7 @@
 //! their edits too, and while an edited picture loads the last one of the
 //! same photo stands in, so editing never flashes an empty frame.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
@@ -56,8 +56,10 @@ impl Key {
     }
 }
 
-/// How many pictures of each kind stay in memory.
-/// Full pictures: four compared, the two either side, and two to spare.
+/// How many pictures of each kind stay in memory at least: twice as many
+/// are kept as the last frame drew, so small thumbnails on a big screen
+/// never push each other out. Full pictures: four compared, the two either
+/// side, and two to spare.
 const KEEP: [usize; 3] = [600, 8, 400];
 
 #[derive(Default)]
@@ -68,12 +70,17 @@ pub struct Gallery {
     wanted: RefCell<Vec<Key>>,
     /// The newest picture of each photo, whatever its edits.
     latest: HashMap<(usize, PathBuf), Key>,
+    /// Pictures of each kind asked for this frame, and in the last one.
+    asked: [Cell<usize>; 3],
+    drawn: [Cell<usize>; 3],
 }
 
 impl Gallery {
     /// The picture for `key`, noting that it is wanted when missing. Until
     /// it arrives, the newest picture of the same photo stands in.
     pub fn get(&self, key: &Key) -> Option<&TextureHandle> {
+        let asked = &self.asked[key.kind()];
+        asked.set(asked.get() + 1);
         self.want(key);
         self.textures.get(key).or_else(|| {
             let (kind, path) = key.photo()?;
@@ -97,14 +104,24 @@ impl Gallery {
         self.failed.contains(key)
     }
 
+    /// What was wanted this frame; called once a frame, which also starts
+    /// counting the next one.
     pub fn take_wanted(&self) -> Vec<Key> {
+        for (asked, drawn) in self.asked.iter().zip(&self.drawn) {
+            drawn.set(asked.replace(0));
+        }
         std::mem::take(&mut *self.wanted.borrow_mut())
     }
 
+    fn keep(&self, kind: usize) -> usize {
+        KEEP[kind].max(2 * self.drawn[kind].get())
+    }
+
     pub fn insert(&mut self, key: Key, texture: TextureHandle) {
+        let keep = self.keep(key.kind());
         let order = &mut self.order[key.kind()];
         order.push_back(key.clone());
-        if order.len() > KEEP[key.kind()]
+        if order.len() > keep
             && let Some(oldest) = order.pop_front()
         {
             self.textures.remove(&oldest);
@@ -208,6 +225,28 @@ mod tests {
         assert!(gallery.get(&other).is_none(), "thumbnails do not stand in for full pictures");
         crowd_out(&mut gallery, &ctx);
         assert!(gallery.get(&edited).is_none(), "gone once evicted");
+    }
+
+    #[test]
+    fn as_many_are_kept_as_a_big_screen_draws() {
+        let ctx = egui::Context::default();
+        let mut gallery = Gallery::default();
+        let thumb = |at: usize| Key::Thumb {
+            path: format!("{at}.jpg").into(),
+            content: ContentHash::from_bytes([2; 32]),
+            develop: Develop::default(),
+        };
+        for at in 0..KEEP[0] {
+            assert!(gallery.get(&thumb(at)).is_none());
+        }
+        assert_eq!(gallery.take_wanted().len(), KEEP[0]);
+        for at in 0..3 * KEEP[0] {
+            gallery.insert(thumb(at), texture(&ctx));
+        }
+        assert_eq!(gallery.len(), 2 * KEEP[0], "twice what one frame drew");
+        drop(gallery.take_wanted());
+        gallery.insert(thumb(0), texture(&ctx));
+        assert_eq!(gallery.len(), 2 * KEEP[0], "it shrinks back one picture at a time");
     }
 
     fn crowd_out(gallery: &mut Gallery, ctx: &egui::Context) {

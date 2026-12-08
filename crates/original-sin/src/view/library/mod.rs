@@ -22,7 +22,7 @@ use crate::app::Msg;
 use crate::app::library::{Field, Library, Status, edit, load};
 use crate::gallery::Gallery;
 use crate::model::{self as merge, Side};
-use crate::theme;
+use crate::{text, theme};
 
 pub(crate) fn muted(text: impl Into<String>) -> RichText {
     RichText::new(text.into()).color(theme::MUTED)
@@ -91,7 +91,7 @@ fn opening(done: usize, total: usize, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.add(
             ProgressBar::new(fraction).show_percentage().animate(total == 0).desired_width(360.0),
         );
-        ui.label(muted(format!("{done} of {total} files")));
+        ui.label(muted(format!("{} of {} files", text::count(done), text::count(total))));
     });
     Vec::new()
 }

@@ -1,6 +1,6 @@
 //! Search, order, thumbnail size and the Tools menu above the grid.
 
-use eframe::egui::{self, ComboBox, Slider, TextEdit};
+use eframe::egui::{self, Align, ComboBox, Layout, Slider, TextEdit};
 use sin_catalog::SortKey;
 
 use super::{field, menu, muted};
@@ -22,19 +22,26 @@ const fn sort_name(key: SortKey) -> &'static str {
 
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
-    // Tools first and wrapping rather than clipping, so nothing ends up
-    // hidden under the info panel in a narrow window.
-    ui.horizontal_wrapped(|ui| {
+    // One row: Tools and history on the left, order and size on the right,
+    // laid out from the right edge so the search box takes what is left.
+    ui.horizontal(|ui| {
         ui.menu_button("Tools", |ui| picked.extend(menu::tools(library, ui)));
         picked.extend(history(library, ui));
-        picked.extend(search(library, ui));
-        picked.extend(order(library, ui));
-        picked.extend(size(library, ui));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            picked.extend(size(library, ui));
+            picked.extend(order(library, ui));
+            picked.extend(save_search(library, ui));
+            picked.extend(search(library, ui));
+        });
     });
-    let chosen = library.selected.len();
-    let summary = format!("{} shown · {chosen} chosen", library.shown.len());
-    ui.label(muted(summary));
+    ui.label(muted(summary(library.shown.len(), library.selected.len())));
     picked
+}
+
+/// How many photos are shown, and how many of them are chosen, if any.
+fn summary(shown: usize, chosen: usize) -> String {
+    let photos = crate::text::photos(shown);
+    if chosen == 0 { photos } else { format!("{photos} · {} chosen", crate::text::count(chosen)) }
 }
 
 fn history(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -51,18 +58,21 @@ fn history(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn size(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let mut size = library.thumb_size;
     let slider = Slider::new(&mut size, THUMB_SIZES.0..=THUMB_SIZES.1).show_value(false);
-    let changed = ui.add(slider.text("Size")).changed();
+    ui.spacing_mut().slider_width = 90.0;
+    let changed = ui.add(slider).on_hover_text("Thumbnail size").changed();
     changed.then(|| browse::Msg::ThumbSize(size).into())
 }
 
-fn search(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+fn search(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let mut query = library.query.clone();
-    // Leave room for the controls after it: about 440 points.
-    let width = (ui.available_width() - 440.0).clamp(120.0, 520.0);
+    let width = ui.available_width().clamp(120.0, 640.0);
     let typed =
         ui.add(TextEdit::singleline(&mut query).hint_text(SEARCH_HINT).desired_width(width));
-    let mut picked: Vec<Msg> =
-        typed.changed().then(|| browse::Msg::Search(query).into()).into_iter().collect();
+    typed.changed().then(|| browse::Msg::Search(query).into())
+}
+
+fn save_search(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
     ui.menu_button("Save search", |ui| {
         ui.label("Name for this search");
         picked.extend(field(library, ui, Field::SearchName, "Best of 2024"));
@@ -73,27 +83,31 @@ fn search(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
+/// The order and the button that reverses it, added right to left.
 fn order(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = Vec::new();
-    ComboBox::new("sort", "Order").selected_text(sort_name(library.sort.key)).show_ui(ui, |ui| {
+    let arrow = if library.sort.descending { "⬇" } else { "⬆" };
+    let reverse = ui.button(arrow).on_hover_text("Reverse the order").clicked();
+    let mut picked: Vec<Msg> = reverse.then(|| browse::Msg::Reverse.into()).into_iter().collect();
+    let sort = ComboBox::from_id_salt("sort").selected_text(sort_name(library.sort.key));
+    let shown = sort.show_ui(ui, |ui| {
         for key in SortKey::ALL {
             let chosen = ui.selectable_label(library.sort.key == key, sort_name(key)).clicked();
             picked.extend(chosen.then(|| browse::Msg::SortBy(key).into()));
         }
     });
-    let arrow = if library.sort.descending { "⬇" } else { "⬆" };
-    picked.extend(
-        ui.button(arrow)
-            .on_hover_text("Reverse the order")
-            .clicked()
-            .then(|| browse::Msg::Reverse.into()),
-    );
+    shown.response.on_hover_text("Order");
     picked
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_summary_mentions_chosen_photos_only_when_there_are_some() {
+        assert_eq!(summary(20_000, 0), "20,000 photos");
+        assert_eq!(summary(1, 1), "1 photo · 1 chosen");
+    }
 
     #[test]
     fn every_order_has_its_own_name() {

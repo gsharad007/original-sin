@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::DynamicImage;
-use image::imageops::FilterType;
 use rayon::prelude::*;
 use sin_engine::Cancel;
 
@@ -17,7 +16,7 @@ pub use self::layout::{Area, Fit, cells, dots, fit};
 use self::pdf::Placed;
 use crate::develop::developed;
 use crate::files::{create_new, free_name};
-use crate::picture::{decode, encode_jpeg, rotated};
+use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
 
 /// A sheet of paper, upright, in tenths of a millimetre.
@@ -125,9 +124,9 @@ pub fn render(
 
 fn draw(root: &Path, item: &SheetItem, space: Area, fill: bool) -> Option<Placed> {
     let source = root.join(&item.relative);
-    let picture = decode(&fs::read(&source).ok()?, &source)?;
     // Twice the space's longest side leaves room to crop a panorama.
     let side = 2 * dots(space.width.max(space.height));
+    let picture = decode_at(&fs::read(&source).ok()?, &source, side)?;
     let developed = developed(&picture, &item.develop, Some(side));
     let turned = rotated(DynamicImage::ImageRgba8(developed), item.rotation);
     let fit = fit((turned.width(), turned.height()), space, fill);
@@ -137,7 +136,7 @@ fn draw(root: &Path, item: &SheetItem, space: Area, fill: bool) -> Option<Placed
     }
     let (width, height) = (dots(fit.area.width), dots(fit.area.height));
     if picture.width() > width {
-        picture = picture.resize_exact(width, height, FilterType::CatmullRom);
+        picture = crate::scale::resized(&picture, width, height);
     }
     let pixels = (picture.width(), picture.height());
     Some(Placed { jpeg: encode_jpeg(&picture, 92), pixels, area: fit.area })

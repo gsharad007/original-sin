@@ -111,7 +111,10 @@ fn clicking_and_keys_choose_and_judge_photos() {
 #[test]
 fn every_sidebar_section_opens_and_shows_its_collection() {
     let mut harness = harness(library_app());
-    for header in ["Saved searches (", "Folders (", "Tags (", "People (", "Cameras (", "Places ("] {
+    for empty in ["Places (", "Cameras (", "Events ("] {
+        assert!(harness.query_by_label_contains(empty).is_none(), "{empty} is left out");
+    }
+    for header in ["Saved searches (", "Folders (", "Tags (", "People ("] {
         harness.get_by_label_contains(header).click();
         harness.run();
     }
@@ -125,6 +128,39 @@ fn every_sidebar_section_opens_and_shows_its_collection() {
         harness.run();
     }
     assert_eq!(harness.state().app.library.collection, Collection::Duplicates);
+}
+
+#[test]
+fn places_list_countries_and_their_towns() {
+    let mut app = library_app();
+    let town = sin_catalog::places::Town {
+        name: "Paris".into(),
+        country: "France".into(),
+        latitude: 48.85,
+        longitude: 2.35,
+    };
+    let catalog = app.library.catalog.clone();
+    app.library.adopt(catalog, Some(sin_catalog::places::Gazetteer::new(vec![town])));
+    let mut harness = harness(app);
+    for row in ["Places (1)", "France   1", "Paris   1"] {
+        harness.get_by_label(row).click();
+        harness.run();
+    }
+    let town = Collection::Town("France".into(), "Paris".into());
+    assert_eq!(harness.state().app.library.collection, town);
+    harness.get_by_label("Whole country   1").click();
+    harness.run();
+    assert_eq!(harness.state().app.library.collection, Collection::Country("France".into()));
+}
+
+#[test]
+fn the_order_box_sorts_by_what_is_picked() {
+    let mut harness = harness(library_app());
+    harness.get_by_role(Role::ComboBox).click();
+    harness.run();
+    harness.get_by_label("Name").click();
+    harness.run();
+    assert_eq!(harness.state().app.library.sort.key, sin_catalog::SortKey::Name);
 }
 
 #[test]
@@ -199,7 +235,8 @@ fn the_info_panel_judges_the_photo() {
 #[test]
 fn the_info_panel_files_and_places_the_photo() {
     let mut harness = focused_on_a();
-    for control in ["Places/France  ✖", "Trip  ✖", "+ Trip", "Set place", "Geotag from track"] {
+    let controls = ["Places/France  ✖", "Trip  ✖", "+ Trip", "Type coordinates", "Set place"];
+    for control in controls.into_iter().chain(["Geotag from track"]) {
         harness.get_by_label(control).click();
         harness.run();
     }
@@ -290,9 +327,14 @@ fn the_toolbar_fits_beside_the_info_panel() {
     }
     let edge = harness.get_all_by_label("Resize panel").map(|n| n.rect().min.x).fold(0.0, f32::max);
     assert!(edge > 800.0, "the info panel grew to start at {edge}");
-    for control in ["Tools", "Save search", "Order", "Size"] {
+    for control in ["Tools", "Save search", "⬇"] {
         assert!(harness.get_by_label(control).rect().max.x <= edge, "{control} is hidden");
     }
+    for role in [Role::ComboBox, Role::Slider] {
+        assert!(harness.get_by_role(role).rect().max.x <= edge, "{role:?} is hidden");
+    }
+    let rows = ["Tools", "⬇"].map(|control| harness.get_by_label(control).rect().center().y);
+    assert!((rows[0] - rows[1]).abs() < 4.0, "the toolbar is one row: {rows:?}");
 }
 
 #[test]

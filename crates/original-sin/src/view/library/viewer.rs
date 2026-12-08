@@ -138,7 +138,8 @@ fn bar(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Vec<Msg> {
         if boxes.clicked() {
             picked.push(library::faces::Msg::Boxes(!library.faces.boxes).into());
         }
-        ui.label(muted(format!("{name}   {position} of {}", library.shown.len())));
+        let total = crate::text::count(library.shown.len());
+        ui.label(muted(format!("{name}   {} of {total}", crate::text::count(position))));
         picked
     })
     .inner

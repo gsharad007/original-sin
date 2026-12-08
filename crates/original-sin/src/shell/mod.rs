@@ -63,7 +63,11 @@ impl Shell {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let app =
             settings::restore_app(|key| cc.storage.and_then(|storage| storage.get_string(key)));
-        Self::with_app(app, &cc.egui_ctx)
+        let mut shell = Self::with_app(app, &cc.egui_ctx);
+        for command in shell.app.start() {
+            shell.run(command, &cc.egui_ctx);
+        }
+        shell
     }
 
     fn with_app(mut app: App, ctx: &egui::Context) -> Self {

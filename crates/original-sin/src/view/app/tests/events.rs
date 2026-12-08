@@ -36,11 +36,10 @@ fn events_are_listed_under_their_year_and_browsed() {
 }
 
 #[test]
-fn an_empty_list_says_what_makes_an_event() {
+fn with_no_events_there_is_no_events_section() {
     let mut app = party();
     app.library.adopt(Catalog::new(Vec::new(), Albums::default()), None);
-    let mut harness = harness(app);
-    harness.get_by_label("Events (0)").click();
-    harness.run();
-    harness.get_by_label("Five or more photos taken within hours of each other make an event.");
+    let harness = harness(app);
+    assert!(harness.query_by_label_contains("Events").is_none());
+    assert!(harness.query_by_label_contains("Timeline").is_none(), "nor an empty timeline");
 }
