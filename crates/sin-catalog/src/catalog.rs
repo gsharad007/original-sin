@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::albums::Albums;
@@ -122,11 +122,10 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    pub fn new(mut entries: Vec<Entry>, albums: Albums) -> Self {
-        entries.sort_by(|a, b| a.moment().cmp(&b.moment()).then_with(|| a.path().cmp(b.path())));
-        let by_path =
-            entries.iter().enumerate().map(|(at, e)| (e.facts.path.clone(), at)).collect();
-        Self { entries, by_path, albums }
+    pub fn new(entries: Vec<Entry>, albums: Albums) -> Self {
+        let mut catalog = Self { entries, by_path: HashMap::new(), albums };
+        catalog.sort();
+        catalog
     }
 
     pub const fn entries(&self) -> &[Entry] {
@@ -147,6 +146,63 @@ impl Catalog {
 
     pub fn find(&self, path: &Path) -> Option<usize> {
         self.by_path.get(path).copied()
+    }
+
+    /// Gives a photo its new path after a move or rename, in its albums
+    /// too. It keeps its place, so positions held elsewhere stay right.
+    /// Returns its position, or nothing when the old path is unknown or the
+    /// new one taken.
+    pub fn relocate(&mut self, from: &Path, to: PathBuf) -> Option<usize> {
+        if self.by_path.contains_key(&to) {
+            return None;
+        }
+        let at = self.by_path.remove(from)?;
+        self.albums.relocate(from, &to);
+        self.entries[at].facts.path.clone_from(&to);
+        self.by_path.insert(to, at);
+        Some(at)
+    }
+
+    /// Takes photos out of the catalog and their albums, as when they go to
+    /// the trash, and gives back each with the albums it was in. Positions
+    /// of the photos after them change.
+    pub fn remove(&mut self, paths: &[PathBuf]) -> Vec<(Entry, Vec<String>)> {
+        let gone: HashSet<&PathBuf> = paths.iter().collect();
+        let (removed, kept): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut self.entries)
+            .into_iter()
+            .partition(|e| gone.contains(&e.facts.path));
+        self.entries = kept;
+        self.reindex();
+        removed
+            .into_iter()
+            .map(|entry| {
+                let albums = self.albums.forget(entry.path());
+                (entry, albums)
+            })
+            .collect()
+    }
+
+    /// Puts back photos [`Self::remove`] took out, in their albums again.
+    pub fn restore(&mut self, removed: Vec<(Entry, Vec<String>)>) {
+        for (entry, albums) in removed {
+            for album in &albums {
+                self.albums.add(album, [entry.path()]);
+            }
+            self.entries.push(entry);
+        }
+        self.sort();
+    }
+
+    /// Oldest first, then by path, as the catalog keeps them.
+    fn sort(&mut self) {
+        self.entries
+            .sort_by(|a, b| a.moment().cmp(&b.moment()).then_with(|| a.path().cmp(b.path())));
+        self.reindex();
+    }
+
+    fn reindex(&mut self) {
+        self.by_path =
+            self.entries.iter().enumerate().map(|(at, e)| (e.facts.path.clone(), at)).collect();
     }
 
     /// Applies an edit and returns the entries whose metadata really changed,
@@ -478,6 +534,37 @@ mod tests {
     fn pick(collection: &Collection) -> Vec<String> {
         let catalog = catalog();
         names(&catalog, &catalog.select(collection, &Query::default(), Sort::default()))
+    }
+
+    #[test]
+    fn moved_photos_keep_their_place_and_albums() {
+        let mut catalog = catalog();
+        let at = catalog.find(Path::new("2023/paris.jpg")).expect("paris");
+        let moved = catalog.relocate(Path::new("2023/paris.jpg"), "trips/paris.jpg".into());
+        assert_eq!(moved, Some(at));
+        assert_eq!(catalog.find(Path::new("trips/paris.jpg")), Some(at));
+        assert_eq!(catalog.find(Path::new("2023/paris.jpg")), None);
+        assert!(catalog.albums.contains("Trip", Path::new("trips/paris.jpg")));
+        assert_eq!(catalog.relocate(Path::new("gone.jpg"), "x.jpg".into()), None);
+        let taken = catalog.relocate(Path::new("2019/old.jpg"), "trips/paris.jpg".into());
+        assert_eq!(taken, None, "a path already in the catalog");
+        assert!(catalog.find(Path::new("2019/old.jpg")).is_some());
+    }
+
+    #[test]
+    fn binned_photos_leave_and_can_come_back() {
+        let mut catalog = catalog();
+        let removed = catalog.remove(&["2023/paris.jpg".into(), "misc/none.png".into()]);
+        assert_eq!(removed.len(), 2);
+        assert_eq!(catalog.len(), 2);
+        assert_eq!(catalog.albums.count("Trip"), 0);
+        let rome = catalog.find(Path::new("2023/sub/rome.jpg")).expect("rome");
+        assert_eq!(catalog.entries()[rome].name(), "rome.jpg");
+        catalog.restore(removed);
+        assert_eq!(catalog.len(), 4);
+        assert!(catalog.albums.contains("Trip", Path::new("2023/paris.jpg")));
+        let back = catalog.find(Path::new("2023/paris.jpg")).expect("paris");
+        assert!(catalog.entries()[back].meta.favorite);
     }
 
     #[test]

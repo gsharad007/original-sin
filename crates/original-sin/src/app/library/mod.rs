@@ -7,6 +7,7 @@ pub mod edit;
 pub mod faces;
 pub mod history;
 pub mod load;
+pub mod organise;
 pub mod retouch;
 pub mod tools;
 pub mod viewer;
@@ -26,6 +27,7 @@ use sin_library::watermark::Corner;
 pub use details::Details;
 pub use edit::Field;
 pub use faces::Faces;
+pub use organise::Organising;
 pub use retouch::{Aspect, Brush, Retouch};
 pub use tools::{Purpose, Tool};
 pub use viewer::{Slideshow, Viewer, Zoom};
@@ -95,6 +97,7 @@ pub struct Library {
     pub asked_details: Option<(PathBuf, Develop)>,
     pub retouch: Retouch,
     pub faces: Faces,
+    pub organising: Organising,
 }
 
 impl Default for Library {
@@ -128,6 +131,7 @@ impl Default for Library {
             asked_details: None,
             retouch: Retouch::default(),
             faces: Faces::default(),
+            organising: Organising::default(),
         }
     }
 }
@@ -141,25 +145,57 @@ pub enum Msg {
     Tool(tools::Msg),
     Retouch(retouch::Msg),
     Faces(faces::Msg),
+    Organise(organise::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
 #[must_use]
 pub enum Cmd {
-    Open { root: PathBuf },
-    Write { root: PathBuf, items: Vec<(PathBuf, Meta)> },
-    SaveAlbums { root: PathBuf, albums: Albums },
+    Open {
+        root: PathBuf,
+    },
+    Write {
+        root: PathBuf,
+        items: Vec<(PathBuf, Meta)>,
+    },
+    SaveAlbums {
+        root: PathBuf,
+        albums: Albums,
+    },
     PickFolder(Purpose),
     PickGpx,
-    Export { root: PathBuf, items: Vec<ExportItem>, options: ExportOptions },
-    Sheet { root: PathBuf, items: Vec<SheetItem>, folder: PathBuf },
-    ReadPicasa { root: PathBuf },
-    Analyse { root: PathBuf, photos: Vec<(PathBuf, ContentHash)> },
-    Details { root: PathBuf, path: PathBuf, content: ContentHash, develop: Develop },
+    Export {
+        root: PathBuf,
+        items: Vec<ExportItem>,
+        options: ExportOptions,
+    },
+    Sheet {
+        root: PathBuf,
+        items: Vec<SheetItem>,
+        folder: PathBuf,
+    },
+    ReadPicasa {
+        root: PathBuf,
+    },
+    Analyse {
+        root: PathBuf,
+        photos: Vec<(PathBuf, ContentHash)>,
+    },
+    Details {
+        root: PathBuf,
+        path: PathBuf,
+        content: ContentHash,
+        develop: Develop,
+    },
     Places,
     OpenPath(PathBuf),
     FindFaces(faces::Hunt),
     GroupFaces(Vec<Candidate>),
+    /// Move, rename or bin files, in turn with sidecar writes.
+    Organise {
+        root: PathBuf,
+        job: sin_library::organise::Job,
+    },
     Cancel,
 }
 
@@ -179,6 +215,7 @@ impl Library {
             Msg::Tool(msg) => self.tool(msg),
             Msg::Retouch(msg) => self.retouch(msg),
             Msg::Faces(msg) => self.faces(msg),
+            Msg::Organise(msg) => self.organise(msg),
         }
     }
 
@@ -222,7 +259,8 @@ into_library!(
     edit => Edit,
     tools => Tool,
     retouch => Retouch,
-    faces => Faces
+    faces => Faces,
+    organise => Organise
 );
 
 #[cfg(test)]

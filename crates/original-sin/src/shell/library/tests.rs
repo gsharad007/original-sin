@@ -133,10 +133,10 @@ fn tracks_are_read_from_gpx_files() {
 fn a_failed_sidecar_write_names_the_photo() {
     let folder = tempfile::tempdir().expect("temp");
     std::fs::create_dir(folder.path().join("a.jpg.xmp")).expect("blocker");
-    let result = save(Write::Meta(folder.path().into(), vec![("a.jpg".into(), Meta::default())]));
+    let result = save(Save::Meta(folder.path().into(), vec![("a.jpg".into(), Meta::default())]));
     assert!(result.is_err_and(|why| why.contains("a.jpg")));
     std::fs::write(folder.path().join("file"), b"x").expect("file");
-    let albums = save(Write::Albums(folder.path().join("file"), Albums::default()));
+    let albums = save(Save::Albums(folder.path().join("file"), Albums::default()));
     assert!(albums.is_err());
 }
 
@@ -208,4 +208,41 @@ fn faces_are_grouped_in_the_background() {
     let faces::Msg::Grouped(groups) = faces_message(&inbox) else { panic!("not grouped") };
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].faces.len(), 2);
+}
+
+fn organised(inbox: &std::sync::mpsc::Receiver<Msg>) -> Vec<organise::Outcome> {
+    wait_for(inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Organise(organising::Msg::Done(outcomes))) => {
+            Some(outcomes)
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn the_writer_moves_photos_with_their_sidecars_in_turn() {
+    let root = tempfile::tempdir().expect("temp");
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    let writer = Writer::start(post);
+    let meta = Meta { favorite: true, ..Meta::default() };
+    writer.write(root.path().into(), vec![("a.png".into(), meta)]);
+    writer.organise(root.path().into(), Job::Relocate(vec![("a.png".into(), "trip/a.png".into())]));
+    assert_eq!(organised(&inbox), [("a.png".into(), Ok(()))]);
+    assert!(root.path().join("trip/a.png").is_file());
+    assert!(root.path().join("trip/a.png.xmp").is_file(), "the sidecar went too");
+    assert!(!root.path().join("a.png").exists());
+}
+
+#[test]
+fn the_writer_bins_photos_through_the_trash_it_is_given() {
+    fn refuse(files: &[PathBuf]) -> Result<(), String> {
+        Err(format!("kept {}", files.len()))
+    }
+    let root = tempfile::tempdir().expect("temp");
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    Writer::binning(post, refuse).organise(root.path().into(), Job::Trash(vec!["a.png".into()]));
+    assert_eq!(organised(&inbox), [("a.png".into(), Err("kept 1".to_owned()))]);
+    assert!(root.path().join("a.png").is_file());
 }

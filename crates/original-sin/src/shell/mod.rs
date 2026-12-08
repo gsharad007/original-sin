@@ -116,6 +116,7 @@ impl Shell {
         match command {
             Library::Write { root, items } => self.writer.write(root, items),
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
+            Library::Organise { root, job } => self.writer.organise(root, job),
             Library::Cancel => self.library_cancel.request(),
             other => {
                 self.library_cancel = Cancel::default();

@@ -5,7 +5,9 @@ import from phones, cameras, Google Drive and Google Takeout, then browse,
 rate, tag, caption, map, edit and export.
 
 The rule is one line: originals always win. Imports only add what the
-library does not already have. Nothing is deleted, moved or overwritten.
+library does not already have, and never delete, move or overwrite
+anything. Files move, are renamed or go to the system trash only when you
+ask, and each time the app asks you first.
 What you say about a photo, and every edit you make to it, goes in an XMP
 sidecar next to it, never inside it.
 
@@ -59,6 +61,12 @@ Three tabs:
   sidecar as standard face regions. The first search downloads a 39 MB
   recognition model from OpenCV's model collection on GitHub; no photo
   leaves the computer. See `docs/adr/0011-faces.md`.
+- **Files**: move the chosen photos to another folder in the library, rename
+  one, or rename many with a pattern such as `{date}-{seq}` with the new
+  names shown before anything happens, and move photos to the system's
+  trash. Sidecars go along, albums follow, nothing already there is
+  replaced, and every one of these asks first. See
+  `docs/adr/0012-file-management.md`.
 - **Undo**: every change to photos and albums can be undone and redone.
 - **Camera details**: exposure, aperture, ISO, lens and the rest, with a
   histogram.
@@ -86,7 +94,7 @@ Three tabs:
 
 | Where | Keys |
 | --- | --- |
-| Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn; Ctrl+Z undo; Ctrl+Shift+Z or Ctrl+Y redo |
+| Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn; Ctrl+Z undo; Ctrl+Shift+Z or Ctrl+Y redo; F2 rename; Delete move to trash (asks first) |
 | Grid | arrows, Home and End move; Shift extends; Ctrl or Cmd click toggles; Ctrl+A all; Esc none; Enter views; E edits |
 | Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; N face boxes; E edit panel; Esc back |
 | Cropping | drag inside to move, an edge or corner to resize, outside to draw anew; Enter applies; Esc cancels |
@@ -148,7 +156,7 @@ Photos and Google Drive are trademarks of Google LLC.
   parsing.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   developing edits, watermarks, export, contact sheets, devices, look-alike
-  hashes, the face index.
+  hashes, the face index, and moving, renaming and binning files.
 - `crates/sin-faces`: finding faces and telling them apart, with the YuNet
   and SFace models run by tract, in Rust.
 - `crates/sin-cloud`: the network: Google sign-in, Drive, map tiles, place

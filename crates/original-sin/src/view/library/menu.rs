@@ -9,7 +9,7 @@ use sin_library::watermark::Corner;
 use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
-use crate::app::library::{Field, Library, Tool, edit, faces, load, tools};
+use crate::app::library::{Field, Library, Tool, edit, faces, load, organise, tools};
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
     ui.button(label).clicked().then(|| msg.into())
@@ -38,9 +38,22 @@ pub(super) fn photo(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.menu_button("Rating", |ui| picked.extend(ratings(ui)));
     ui.menu_button("Edits", |ui| picked.extend(edits(library, ui)));
     ui.separator();
-    picked.push(item(ui, "Open in default app", tools::Msg::Run(Tool::OpenFile)));
-    picked.push(item(ui, "Show in folder", tools::Msg::Run(Tool::ShowInFolder)));
+    picked.extend(files(ui));
     picked.into_iter().flatten().collect()
+}
+
+/// Opening, showing, moving, renaming and binning the file.
+fn files(ui: &mut egui::Ui) -> [Option<Msg>; 5] {
+    let open = item(ui, "Open in default app", tools::Msg::Run(Tool::OpenFile));
+    let show = item(ui, "Show in folder", tools::Msg::Run(Tool::ShowInFolder));
+    ui.separator();
+    [
+        open,
+        show,
+        item(ui, "Move to folder…", organise::Msg::Move),
+        item(ui, "Rename… (F2)", organise::Msg::Rename),
+        item(ui, "Move to trash… (Del)", organise::Msg::Trash),
+    ]
 }
 
 /// Picasa's one-click fixes for every chosen photo, and moving edits from

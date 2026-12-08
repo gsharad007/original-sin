@@ -32,6 +32,8 @@ pub enum Tool {
 pub enum Purpose {
     Export,
     ContactSheet,
+    /// The folder the chosen photos move to.
+    MoveTo,
 }
 
 pub type Looks = Vec<(ContentHash, VisualHash)>;
@@ -59,6 +61,9 @@ impl Library {
     pub(super) fn tool(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Run(tool) => self.run(tool),
+            Msg::Picked(Purpose::MoveTo, folder) => {
+                self.no_command(|library| library.ask_move(&folder))
+            }
             Msg::Picked(purpose, folder) => self.picked(purpose, folder),
             Msg::Format(format) => self.no_command(|library| library.format = format),
             Msg::Corner(corner) => self.no_command(|library| library.corner = corner),
@@ -150,6 +155,7 @@ impl Library {
                 let items = self.sheet_items(&batch);
                 self.start("Making contact sheets", items.len(), Cmd::Sheet { root, items, folder })
             }
+            Purpose::MoveTo => Vec::new(),
         }
     }
 

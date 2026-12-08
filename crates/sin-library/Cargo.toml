@@ -20,6 +20,7 @@ sin-core = { path = "../sin-core" }
 sin-engine = { path = "../sin-engine" }
 sin-faces = { path = "../sin-faces" }
 skrifa = "0.49"
+trash = "5.4"
 walkdir = "2"
 zune-heic = "0.5.1"
 

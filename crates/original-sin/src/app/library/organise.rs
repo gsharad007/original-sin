@@ -1,0 +1,388 @@
+//! Moving, renaming and binning photos, each asked first.
+//!
+//! The catalog follows at once, so edits made while the files move go to
+//! the new places, and anything that fails on disk is put back.
+
+use std::collections::HashSet;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use sin_catalog::{Entry, naming};
+use sin_library::organise::{Job, Outcome};
+
+use super::tools::Purpose;
+use super::{Cmd, Library};
+
+/// A job waiting for a yes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    pub job: Job,
+    pub question: String,
+    pub detail: &'static str,
+    /// The button that says yes.
+    pub action: &'static str,
+}
+
+/// The rename dialog: its photos in order, and the name pattern typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Renaming {
+    pub photos: Vec<usize>,
+    pub template: String,
+}
+
+/// A job on its way, with what puts things back if part of it fails.
+#[derive(Debug)]
+enum Running {
+    Relocate {
+        moves: Vec<(PathBuf, PathBuf)>,
+        verb: &'static str,
+        /// Moves the catalog turned down: something is already there.
+        refused: Vec<(PathBuf, String)>,
+    },
+    Trash(Vec<(Entry, Vec<String>)>),
+}
+
+#[derive(Debug, Default)]
+pub struct Organising {
+    pub ask: Option<Ask>,
+    pub renaming: Option<Renaming>,
+    running: Option<Running>,
+}
+
+impl Organising {
+    /// Whether a dialog is open, so keys go to it alone.
+    pub const fn asking(&self) -> bool {
+        self.ask.is_some() || self.renaming.is_some()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Msg {
+    /// Choose a folder to move the chosen photos into.
+    Move,
+    Rename,
+    Template(String),
+    Trash,
+    Confirm,
+    Cancel,
+    Done(Vec<Outcome>),
+}
+
+const SIDECARS: &str = "Their sidecars go with them. Nothing already there is replaced.";
+const TRASH: &str = "Their sidecars go too. You can put them back from the system's trash.";
+
+impl Library {
+    pub(super) fn organise(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Move => {
+                self.ready().then_some(Cmd::PickFolder(Purpose::MoveTo)).into_iter().collect()
+            }
+            Msg::Rename => self.no_command(Self::open_rename),
+            Msg::Template(text) => self.no_command(|library| {
+                if let Some(renaming) = &mut library.organising.renaming {
+                    renaming.template = text;
+                }
+            }),
+            Msg::Trash => self.no_command(Self::ask_trash),
+            Msg::Confirm => self.confirm(),
+            Msg::Cancel => self.no_command(|library| {
+                library.organising.ask = None;
+                library.organising.renaming = None;
+            }),
+            Msg::Done(outcomes) => self.organised(&outcomes),
+        }
+    }
+
+    /// Whether there are photos to work on and nothing else moving.
+    fn ready(&self) -> bool {
+        self.root.is_some() && self.organising.running.is_none() && !self.targets().is_empty()
+    }
+
+    /// The chosen photos in the order they are shown.
+    fn in_order(&self) -> Vec<usize> {
+        let chosen: HashSet<usize> = self.targets().into_iter().collect();
+        let mut ordered: Vec<usize> =
+            self.shown.iter().copied().filter(|at| chosen.contains(at)).collect();
+        let shown: HashSet<usize> = ordered.iter().copied().collect();
+        let mut rest: Vec<usize> = chosen.difference(&shown).copied().collect();
+        rest.sort_unstable();
+        ordered.extend(rest);
+        ordered
+    }
+
+    fn paths(&self, photos: &[usize]) -> Vec<PathBuf> {
+        let entries = photos.iter().filter_map(|&at| self.catalog.get(at));
+        entries.map(|entry| entry.path().to_path_buf()).collect()
+    }
+
+    /// "beach.jpg" for one photo, "3 photos" for more.
+    fn counted(&self, photos: &[usize]) -> String {
+        match photos {
+            [one] => self.catalog.get(*one).map(Entry::name).unwrap_or_default(),
+            many => format!("{} photos", many.len()),
+        }
+    }
+
+    /// Asks to move the chosen photos into `folder`, which must be in the
+    /// library.
+    pub(crate) fn ask_move(&mut self, folder: &Path) {
+        let Some(root) = self.root.clone().filter(|_| self.ready()) else { return };
+        let Some(inside) = folder.strip_prefix(&root).ok().filter(|f| !hidden(f)) else {
+            self.notice = Some("Choose a folder inside the library.".to_owned());
+            return;
+        };
+        let photos = self.in_order();
+        let moves = self.moves_into(&photos, inside);
+        if moves.is_empty() {
+            self.notice = Some("They are in that folder already.".to_owned());
+            return;
+        }
+        let question = format!("Move {} to {}?", self.counted(&photos), place(inside));
+        let job = Job::Relocate(moves);
+        self.organising.ask = Some(Ask { job, question, detail: SIDECARS, action: "Move" });
+    }
+
+    /// Where each photo would go in `folder`, leaving out those already there.
+    fn moves_into(&self, photos: &[usize], folder: &Path) -> Vec<(PathBuf, PathBuf)> {
+        let paths = self.paths(photos).into_iter();
+        let moves = paths.filter_map(|from| Some((folder.join(from.file_name()?), from)));
+        moves.filter(|(to, from)| to != from).map(|(to, from)| (from, to)).collect()
+    }
+
+    fn ask_trash(&mut self) {
+        if !self.ready() {
+            return;
+        }
+        let photos = self.in_order();
+        let question = format!("Move {} to the trash?", self.counted(&photos));
+        let job = Job::Trash(self.paths(&photos));
+        self.organising.ask = Some(Ask { job, question, detail: TRASH, action: "Move to trash" });
+    }
+
+    fn open_rename(&mut self) {
+        if !self.ready() {
+            return;
+        }
+        let photos = self.in_order();
+        let template = match photos[..] {
+            [one] => self.catalog.get(one).and_then(|e| e.path().file_stem()),
+            _ => None,
+        };
+        let template =
+            template.map_or_else(|| "{date}-{seq}".to_owned(), |s| s.to_string_lossy().into());
+        self.organising.renaming = Some(Renaming { photos, template });
+    }
+
+    /// Each photo's path and the one the typed pattern gives it, keeping
+    /// its extension.
+    pub fn new_names(&self) -> Vec<(PathBuf, PathBuf)> {
+        let Some(renaming) = &self.organising.renaming else { return Vec::new() };
+        let entries = renaming.photos.iter().filter_map(|&at| self.catalog.get(at));
+        entries
+            .enumerate()
+            .map(|(at, entry)| {
+                let extension = entry.path().extension().unwrap_or_default().to_string_lossy();
+                let name = naming::file_name(&renaming.template, entry, at + 1, &extension);
+                (entry.path().to_path_buf(), entry.path().with_file_name(name))
+            })
+            .collect()
+    }
+
+    /// Why the typed pattern cannot be used, if it cannot.
+    pub fn rename_problem(&self) -> Option<String> {
+        let names = self.new_names();
+        let mut seen = HashSet::new();
+        if let Some((_, twice)) = names.iter().find(|(_, to)| !seen.insert(to)) {
+            let name = twice.file_name().unwrap_or_default().to_string_lossy();
+            return Some(format!("Two photos would both be {name}. Add {{seq}} to number them."));
+        }
+        let taken = names.iter().find(|(from, to)| from != to && self.catalog.find(to).is_some());
+        if let Some((_, to)) = taken {
+            return Some(format!("{} is already in the library.", to.display()));
+        }
+        names.iter().all(|(from, to)| from == to).then(|| "Nothing would change.".to_owned())
+    }
+
+    fn confirm(&mut self) -> Vec<Cmd> {
+        let job = if self.organising.renaming.is_some() {
+            if self.rename_problem().is_some() {
+                return Vec::new();
+            }
+            let moves = self.new_names().into_iter().filter(|(from, to)| from != to);
+            self.organising.renaming = None;
+            Job::Relocate(moves.collect())
+        } else {
+            let Some(ask) = self.organising.ask.take() else { return Vec::new() };
+            ask.job
+        };
+        let renaming = matches!(&job, Job::Relocate(moves) if moves.iter().all(same_folder));
+        self.start_job(job, if renaming { "Renamed" } else { "Moved" })
+    }
+
+    /// Changes the catalog as the job will change the files, then asks for
+    /// the job and the albums it touched.
+    fn start_job(&mut self, job: Job, verb: &'static str) -> Vec<Cmd> {
+        let Some(root) = self.root.clone() else { return Vec::new() };
+        let albums = self.catalog.albums.clone();
+        let job = match job {
+            Job::Relocate(moves) => {
+                let (moves, refused): (Vec<_>, Vec<_>) = moves
+                    .into_iter()
+                    .partition(|(from, to)| self.catalog.relocate(from, to.clone()).is_some());
+                let refused = refused.into_iter().map(|(from, to)| (from, taken(&to))).collect();
+                let running = Running::Relocate { moves: moves.clone(), verb, refused };
+                self.organising.running = Some(running);
+                Job::Relocate(moves)
+            }
+            Job::Trash(photos) => {
+                let removed = self.forget_photos(&photos);
+                self.organising.running = Some(Running::Trash(removed));
+                Job::Trash(photos)
+            }
+        };
+        self.after_files(&albums, vec![Cmd::Organise { root, job }])
+    }
+
+    /// Takes binned photos out, keeping the focus and viewer on a photo
+    /// that stays. Positions change, so undo starts afresh.
+    fn forget_photos(&mut self, photos: &[PathBuf]) -> Vec<(Entry, Vec<String>)> {
+        let next = self.next_staying(photos);
+        let removed = self.catalog.remove(photos);
+        let next = next.and_then(|path| self.catalog.find(&path));
+        self.history.clear();
+        self.selected.clear();
+        self.focus = next;
+        self.anchor = next;
+        self.details = None;
+        self.retouch.leave_photo();
+        self.faces.picked = None;
+        self.view_at(next);
+        removed
+    }
+
+    /// The shown photo after the current one that is not going, or else the
+    /// nearest one before it.
+    fn next_staying(&self, going: &[PathBuf]) -> Option<PathBuf> {
+        let gone: HashSet<&PathBuf> = going.iter().collect();
+        let staying =
+            |at: &&usize| self.catalog.get(**at).is_some_and(|e| !gone.contains(&e.facts.path));
+        let from = self.current().and_then(|at| self.shown.iter().position(|&s| s == at));
+        let (before, after) = self.shown.split_at(from.unwrap_or(0));
+        let next = after.iter().find(staying).or_else(|| before.iter().rev().find(staying));
+        next.and_then(|&at| self.catalog.get(at)).map(|e| e.path().to_path_buf())
+    }
+
+    fn after_files(&mut self, albums: &sin_catalog::Albums, mut commands: Vec<Cmd>) -> Vec<Cmd> {
+        if self.catalog.albums != *albums
+            && let Some(root) = self.root.clone()
+        {
+            commands.push(Cmd::SaveAlbums { root, albums: self.catalog.albums.clone() });
+        }
+        self.recount();
+        self.reselect();
+        self.sync_drafts();
+        commands.extend(self.regroup());
+        commands
+    }
+
+    /// Puts back what failed on disk and says how it went.
+    fn organised(&mut self, outcomes: &[Outcome]) -> Vec<Cmd> {
+        let mut failed: Vec<(PathBuf, String)> =
+            outcomes.iter().filter_map(|(p, r)| r.clone().err().map(|e| (p.clone(), e))).collect();
+        let done = outcomes.len() - failed.len();
+        let albums = self.catalog.albums.clone();
+        let said = self.undo_failed(&mut failed);
+        self.notice = Some(report(said, done, &failed));
+        self.after_files(&albums, Vec::new())
+    }
+
+    /// Undoes in the catalog what did not happen on disk, adding the moves
+    /// the catalog refused, and gives the words around the count.
+    fn undo_failed(&mut self, failed: &mut Vec<(PathBuf, String)>) -> Said {
+        let failed_on =
+            |path: &Path, failed: &[(PathBuf, String)]| failed.iter().any(|(f, _)| f == path);
+        match self.organising.running.take() {
+            Some(Running::Relocate { moves, verb, refused }) => {
+                for (from, to) in moves.iter().filter(|(from, _)| failed_on(from, failed)) {
+                    self.catalog.relocate(to, from.clone());
+                }
+                failed.extend(refused);
+                (verb, "")
+            }
+            Some(Running::Trash(removed)) => {
+                let back = removed.into_iter().filter(|(entry, _)| failed_on(entry.path(), failed));
+                self.put_back(back.collect());
+                ("Moved", " to the trash")
+            }
+            None => ("Finished with", ""),
+        }
+    }
+
+    /// Brings back photos the trash refused, keeping the focus where it is.
+    fn put_back(&mut self, back: Vec<(Entry, Vec<String>)>) {
+        if back.is_empty() {
+            return;
+        }
+        let focus = self.focus.and_then(|at| self.catalog.get(at)).map(|e| e.path().to_path_buf());
+        let viewing = self.viewer.as_ref().and_then(|v| self.catalog.get(v.at));
+        let viewing = viewing.map(|e| e.path().to_path_buf());
+        self.catalog.restore(back);
+        self.selected.clear();
+        self.focus = focus.and_then(|path| self.catalog.find(&path));
+        self.anchor = self.focus;
+        if self.viewer.is_some() {
+            self.view_at(viewing.and_then(|path| self.catalog.find(&path)));
+        }
+    }
+
+    /// Shows another photo in the viewer, or closes it when there is none.
+    fn view_at(&mut self, at: Option<usize>) {
+        match at {
+            Some(at) => {
+                if let Some(viewer) = &mut self.viewer {
+                    viewer.at = at;
+                    viewer.compare.clear();
+                }
+            }
+            None => self.viewer = None,
+        }
+    }
+}
+
+/// The words before and after the count: "Moved" 3 photos " to the trash".
+type Said = (&'static str, &'static str);
+
+/// "Moved 3 photos." with the first failure, if any.
+fn report((verb, tail): Said, done: usize, failed: &[(PathBuf, String)]) -> String {
+    let photos = if done == 1 { "photo" } else { "photos" };
+    let mut notice = format!("{verb} {done} {photos}{tail}.");
+    if let Some((path, why)) = failed.first() {
+        _ = write!(notice, " {} could not be: {} ({why}).", failed.len(), path.display());
+    }
+    notice
+}
+
+fn taken(path: &Path) -> String {
+    format!("{} is already in the library", path.display())
+}
+
+/// How the dialog names a folder in the library.
+fn place(folder: &Path) -> String {
+    if folder.as_os_str().is_empty() {
+        "the top of the library".to_owned()
+    } else {
+        folder.display().to_string()
+    }
+}
+
+fn same_folder((from, to): &(PathBuf, PathBuf)) -> bool {
+    from.parent() == to.parent()
+}
+
+/// The app's own folder in the library, which photos stay out of.
+fn hidden(folder: &Path) -> bool {
+    folder.components().next().is_some_and(|first| first.as_os_str() == ".original-sin")
+}
+
+#[cfg(test)]
+mod tests;

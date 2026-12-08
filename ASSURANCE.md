@@ -8,7 +8,18 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   root can be a copy target.
 - Copies use create-new, so an existing file can never be overwritten.
   Every copy is re-hashed after writing; a failed copy removes only its own partial file.
-- Nothing in the code path deletes or renames a user file.
+- The merge and imports never delete, move or rename a user file.
+- In the library, a photo is moved or renamed only after the user says yes
+  to a dialog naming it. A move is built not to replace a file: every new
+  place is checked first, then the file is hard-linked there, which fails
+  rather than replace, and the old name removed. Only on file systems
+  without links is it renamed, straight after a fresh check. If a sidecar
+  cannot follow, the photo is put back. Paths outside the library, and
+  the app's own folder, are refused.
+- Nothing is ever deleted outright. Moving to the trash goes through the
+  operating system's own trash (the Recycle Bin on Windows, the XDG trash on
+  Linux), so every file can be put back, and it too asks first. A sidecar
+  shared with another photo of the same name stays.
 - Tags, ratings, flags, labels, captions, places, people, rotation and edits
   (crop, straighten, red-eye, tone, colour, sharpening) are written only to
   XMP sidecars, through a partial file and a rename. Photo files are opened

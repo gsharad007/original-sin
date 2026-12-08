@@ -11,6 +11,7 @@ use crate::app::library::{Status, Viewer};
 use crate::app::{drive, library as lib, map};
 
 mod faces;
+mod organise;
 mod retouch;
 
 struct State {
