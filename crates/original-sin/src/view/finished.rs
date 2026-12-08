@@ -1,0 +1,61 @@
+use eframe::egui::{self, RichText, ScrollArea};
+
+use super::widgets::{card, muted, primary};
+use crate::model::{Finished, Msg, Summary};
+use crate::text;
+use crate::theme;
+
+pub(super) fn show(finished: &Finished, ui: &mut egui::Ui) -> Vec<Msg> {
+    card(ui, None, |ui| headline(ui, finished.summary()));
+    failures(finished, ui);
+    actions(ui)
+}
+
+fn headline(ui: &mut egui::Ui, summary: Summary) {
+    let title = if summary.failed == 0 { "Absolved." } else { "Done, with problems." };
+    ui.label(RichText::new(title).size(32.0).strong());
+    ui.label(muted(text::NOTHING_DELETED));
+    ui.label(format!(
+        "{} copied ({})",
+        text::photos(summary.copied),
+        text::human_bytes(summary.bytes)
+    ));
+    side_notes(ui, summary);
+    if summary.failed > 0 {
+        ui.label(
+            RichText::new(format!("{} failed", text::photos(summary.failed))).color(theme::DANGER),
+        );
+    }
+}
+
+fn side_notes(ui: &mut egui::Ui, summary: Summary) {
+    if summary.restored > 0 {
+        ui.label(muted(format!("{} {}", text::photos(summary.restored), text::RESTORED)));
+    }
+    if summary.left_out > 0 {
+        ui.label(muted(format!(
+            "{} not copied because the run was cancelled",
+            text::photos(summary.left_out)
+        )));
+    }
+}
+
+fn failures(finished: &Finished, ui: &mut egui::Ui) {
+    ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+        for outcome in finished.outcomes.iter().filter(|o| o.result.is_err()) {
+            let reason = outcome.result.as_ref().err().map(ToString::to_string).unwrap_or_default();
+            ui.label(format!("{}: {reason}", outcome.job.from.display()));
+        }
+    });
+}
+
+fn actions(ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut messages = Vec::new();
+    ui.horizontal(|ui| {
+        messages
+            .extend(primary(ui, text::OPEN_LIBRARY, true).clicked().then_some(Msg::OpenLibrary));
+        messages.extend(ui.button(text::EXPORT).clicked().then_some(Msg::ExportReport));
+        messages.extend(ui.button(text::SCAN_AGAIN).clicked().then_some(Msg::Restart));
+    });
+    messages
+}

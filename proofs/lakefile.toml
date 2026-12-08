@@ -1,0 +1,9 @@
+name = "original_sin"
+defaultTargets = ["OriginalSin", "vectors"]
+
+[[lean_lib]]
+name = "OriginalSin"
+
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"

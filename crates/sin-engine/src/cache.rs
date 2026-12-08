@@ -1,0 +1,204 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, VisualHash};
+
+use crate::listing::Item;
+
+const VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+struct Key {
+    path: String,
+    bytes: u64,
+    modified: Option<i64>,
+    crc: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Record {
+    content: [u8; 32],
+    local: Option<i64>,
+    shape: Option<(u32, u32)>,
+    camera: Option<String>,
+    visual: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    version: u32,
+    entries: Vec<(Key, Record)>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Cache {
+    entries: HashMap<Key, Record>,
+}
+
+fn key_of(item: &Item) -> Key {
+    Key {
+        path: item.relative.to_string_lossy().replace('\\', "/"),
+        bytes: item.bytes,
+        modified: item.modified.map(sin_core::UtcSecond::unix),
+        crc: item.crc,
+    }
+}
+
+pub(crate) fn file_for(folder: &Path, root: &Path) -> PathBuf {
+    let digest = blake3::hash(root.to_string_lossy().as_bytes());
+    folder.join(format!("{}.scan", &digest.to_hex()[..16]))
+}
+
+impl Cache {
+    pub(crate) fn load(file: Option<&Path>) -> Self {
+        let stored = file
+            .and_then(|path| fs::read(path).ok())
+            .and_then(|bytes| postcard::from_bytes::<Stored>(&bytes).ok())
+            .filter(|stored| stored.version == VERSION);
+        Self { entries: stored.map(|s| s.entries.into_iter().collect()).unwrap_or_default() }
+    }
+
+    pub(crate) fn lookup(&self, item: &Item) -> Option<Facts> {
+        let record = self.entries.get(&key_of(item))?;
+        Some(Facts {
+            bytes: item.bytes,
+            local: record.local.map(LocalSecond::from_unix),
+            shape: record.shape.and_then(|(w, h)| Dimensions::try_new(w, h)),
+            camera: record.camera.as_deref().and_then(Camera::parse),
+            visual: record.visual.map(VisualHash::from_bits),
+            ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(record.content))
+        })
+    }
+
+    pub(crate) fn remembering(items: &[Item], facts: &[Facts]) -> Self {
+        let by_path: HashMap<&Path, &Item> =
+            items.iter().map(|item| (item.relative.as_path(), item)).collect();
+        let entries = facts
+            .iter()
+            .filter_map(|f| Some((key_of(by_path.get(f.path())?), record_of(f))))
+            .collect();
+        Self { entries }
+    }
+
+    pub(crate) fn save(&self, file: &Path) -> std::io::Result<()> {
+        let stored =
+            Stored { version: VERSION, entries: self.entries.clone().into_iter().collect() };
+        let bytes = postcard::to_stdvec(&stored).map_err(std::io::Error::other)?;
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let partial = file.with_extension("partial");
+        fs::write(&partial, bytes)?;
+        fs::rename(partial, file)
+    }
+}
+
+fn record_of(facts: &Facts) -> Record {
+    Record {
+        content: *facts.content.as_bytes(),
+        local: facts.local.map(LocalSecond::unix),
+        shape: facts.shape.map(|s| (s.width(), s.height())),
+        camera: facts.camera.as_ref().map(|c| c.as_str().to_owned()),
+        visual: facts.visual.map(VisualHash::bits),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_core::MediaKind;
+
+    use super::*;
+
+    fn item(name: &str, bytes: u64) -> Item {
+        Item {
+            relative: PathBuf::from(name),
+            kind: MediaKind::Photo,
+            folder: PathBuf::new(),
+            bytes,
+            modified: Some(sin_core::UtcSecond::from_unix(1_700_000_000)),
+            crc: 9,
+        }
+    }
+
+    fn known(name: &str) -> Facts {
+        Facts {
+            bytes: 4321,
+            local: LocalSecond::parse_exif("2024:03:15 10:20:30"),
+            shape: Dimensions::try_new(640, 480),
+            camera: Camera::parse("TestCam"),
+            visual: Some(VisualHash::from_bits(0xABCD)),
+            ..Facts::bare(PathBuf::from(name), MediaKind::Photo, ContentHash::from_bytes([5; 32]))
+        }
+    }
+
+    fn saved(folder: &Path) -> PathBuf {
+        let file = folder.join("scan");
+        Cache::remembering(&[item("a.jpg", 4321)], &[known("a.jpg")]).save(&file).expect("save");
+        file
+    }
+
+    #[test]
+    fn a_saved_scan_comes_back_with_every_remembered_fact() {
+        let folder = tempfile::tempdir().expect("temp");
+        let cache = Cache::load(Some(&saved(folder.path())));
+        let found = cache.lookup(&item("a.jpg", 4321)).expect("hit");
+        let wanted = known("a.jpg");
+        assert_eq!(found.content, wanted.content);
+        assert_eq!(found.bytes, wanted.bytes);
+        assert_eq!(found.local, wanted.local);
+        assert_eq!(found.shape, wanted.shape);
+        assert_eq!(found.camera, wanted.camera);
+        assert_eq!(found.visual, wanted.visual);
+        assert_eq!(found.path, wanted.path);
+    }
+
+    #[test]
+    fn a_changed_file_is_not_a_hit() {
+        let folder = tempfile::tempdir().expect("temp");
+        let cache = Cache::load(Some(&saved(folder.path())));
+        assert!(cache.lookup(&item("a.jpg", 4322)).is_none());
+        assert!(cache.lookup(&item("b.jpg", 4321)).is_none());
+        let touched = Item { modified: None, ..item("a.jpg", 4321) };
+        assert!(cache.lookup(&touched).is_none());
+        let recompressed = Item { crc: 10, ..item("a.jpg", 4321) };
+        assert!(cache.lookup(&recompressed).is_none());
+    }
+
+    #[test]
+    fn a_missing_or_foreign_file_gives_an_empty_cache() {
+        let folder = tempfile::tempdir().expect("temp");
+        assert!(Cache::load(None).lookup(&item("a.jpg", 1)).is_none());
+        assert!(Cache::load(Some(&folder.path().join("nope"))).lookup(&item("a.jpg", 1)).is_none());
+        let junk = folder.path().join("junk");
+        fs::write(&junk, b"definitely not postcard").expect("write");
+        assert!(Cache::load(Some(&junk)).lookup(&item("a.jpg", 1)).is_none());
+    }
+
+    #[test]
+    fn a_scan_stored_by_another_version_is_ignored() {
+        let folder = tempfile::tempdir().expect("temp");
+        let file = folder.path().join("old");
+        let stale = Stored {
+            version: VERSION + 1,
+            entries: vec![(key_of(&item("a.jpg", 4321)), record_of(&known("a.jpg")))],
+        };
+        fs::write(&file, postcard::to_stdvec(&stale).expect("encode")).expect("write");
+        assert!(Cache::load(Some(&file)).lookup(&item("a.jpg", 4321)).is_none());
+    }
+
+    #[test]
+    fn remembering_only_keeps_files_that_were_listed() {
+        let cache = Cache::remembering(&[item("a.jpg", 1)], &[known("a.jpg"), known("ghost.jpg")]);
+        assert!(cache.lookup(&item("a.jpg", 1)).is_some());
+        assert!(cache.lookup(&item("ghost.jpg", 1)).is_none());
+    }
+
+    #[test]
+    fn each_root_gets_its_own_cache_file() {
+        let folder = Path::new("/cache");
+        assert_ne!(file_for(folder, Path::new("/a")), file_for(folder, Path::new("/b")));
+        assert_eq!(file_for(folder, Path::new("/a")), file_for(folder, Path::new("/a")));
+    }
+}
