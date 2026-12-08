@@ -1,0 +1,290 @@
+//! What the user says about photos.
+//!
+//! Ratings, flags, labels, tags, people, captions, places, rotation and
+//! albums. Each change is written to the
+//! photo's XMP sidecar in the background; the original file is never touched.
+
+use std::path::PathBuf;
+
+use sin_catalog::{Edit, Face, Tag};
+use sin_core::Place;
+
+use super::{Cmd, Library};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Tag,
+    Person,
+    Album,
+    Caption,
+    SearchName,
+    Latitude,
+    Longitude,
+    Clock,
+    Template,
+    Side,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Msg {
+    Apply(Edit),
+    Draft(Field, String),
+    Commit(Field),
+    LeaveAlbum(String),
+    DeleteAlbum(String),
+    ForgetSearch(String),
+    Saved(Result<usize, String>),
+}
+
+impl Library {
+    pub(super) fn edit(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Apply(edit) => {
+                let changed = self.catalog.apply(&self.targets(), &edit);
+                self.after_change(&changed)
+            }
+            Msg::Draft(field, text) => {
+                *self.draft_mut(field) = text;
+                Vec::new()
+            }
+            Msg::Commit(field) => self.commit(field),
+            Msg::LeaveAlbum(name) => self.leave_album(&name),
+            Msg::DeleteAlbum(name) => self.change_albums(|albums| albums.delete(&name)),
+            Msg::ForgetSearch(name) => self.change_albums(|albums| albums.forget_search(&name)),
+            Msg::Saved(result) => {
+                self.saved(result);
+                Vec::new()
+            }
+        }
+    }
+
+    pub fn draft(&self, field: Field) -> &str {
+        let drafts = &self.drafts;
+        match field {
+            Field::Tag => &drafts.tag,
+            Field::Person => &drafts.person,
+            Field::Album => &drafts.album,
+            Field::Caption => &drafts.caption,
+            Field::SearchName => &drafts.search_name,
+            Field::Latitude => &drafts.latitude,
+            Field::Longitude => &drafts.longitude,
+            Field::Clock => &drafts.clock,
+            Field::Template => &drafts.template,
+            Field::Side => &drafts.side,
+        }
+    }
+
+    pub(crate) const fn draft_mut(&mut self, field: Field) -> &mut String {
+        let drafts = &mut self.drafts;
+        match field {
+            Field::Tag => &mut drafts.tag,
+            Field::Person => &mut drafts.person,
+            Field::Album => &mut drafts.album,
+            Field::Caption => &mut drafts.caption,
+            Field::SearchName => &mut drafts.search_name,
+            Field::Latitude => &mut drafts.latitude,
+            Field::Longitude => &mut drafts.longitude,
+            Field::Clock => &mut drafts.clock,
+            Field::Template => &mut drafts.template,
+            Field::Side => &mut drafts.side,
+        }
+    }
+
+    fn commit(&mut self, field: Field) -> Vec<Cmd> {
+        let text = self.draft_mut(field).trim().to_owned();
+        match field {
+            Field::Tag => self.edits_then_clear(field, &tag_edits(&text)),
+            Field::Person if !text.is_empty() => {
+                self.edits_then_clear(field, &[Edit::AddPerson(Face { name: text, area: None })])
+            }
+            Field::Album if !text.is_empty() => self.join_album(&text),
+            Field::Caption => {
+                let caption = Some(text).filter(|t| !t.is_empty());
+                self.edit(Msg::Apply(Edit::Caption(caption)))
+            }
+            Field::SearchName if !text.is_empty() => self.save_search(&text),
+            Field::Latitude | Field::Longitude => self.place_from_drafts(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn edits_then_clear(&mut self, field: Field, edits: &[Edit]) -> Vec<Cmd> {
+        self.draft_mut(field).clear();
+        let targets = self.targets();
+        let mut changed: Vec<usize> =
+            edits.iter().flat_map(|edit| self.catalog.apply(&targets, edit)).collect();
+        changed.sort_unstable();
+        changed.dedup();
+        self.after_change(&changed)
+    }
+
+    fn place_from_drafts(&mut self) -> Vec<Cmd> {
+        let parse = |text: &str| text.trim().replace(',', ".").parse::<f64>().ok();
+        let (latitude, longitude) = (parse(&self.drafts.latitude), parse(&self.drafts.longitude));
+        let place = latitude.zip(longitude).and_then(|(lat, lon)| Place::try_new(lat, lon, None));
+        place.map_or_else(Vec::new, |place| self.edit(Msg::Apply(Edit::Place(Some(place)))))
+    }
+
+    fn leave_album(&mut self, name: &str) -> Vec<Cmd> {
+        let paths = self.target_paths();
+        self.catalog.albums.remove(name, paths.iter().map(PathBuf::as_path));
+        self.albums_changed()
+    }
+
+    fn join_album(&mut self, name: &str) -> Vec<Cmd> {
+        self.drafts.album.clear();
+        let paths = self.target_paths();
+        self.catalog.albums.add(name, paths.iter().map(PathBuf::as_path));
+        self.albums_changed()
+    }
+
+    fn save_search(&mut self, name: &str) -> Vec<Cmd> {
+        self.drafts.search_name.clear();
+        let query = self.query.clone();
+        self.change_albums(|albums| {
+            albums.save_search(name, &query);
+        })
+    }
+
+    fn change_albums(&mut self, change: impl FnOnce(&mut sin_catalog::Albums)) -> Vec<Cmd> {
+        change(&mut self.catalog.albums);
+        self.albums_changed()
+    }
+
+    fn albums_changed(&mut self) -> Vec<Cmd> {
+        self.recount();
+        self.reselect();
+        let albums = self.catalog.albums.clone();
+        self.root.clone().map(|root| Cmd::SaveAlbums { root, albums }).into_iter().collect()
+    }
+
+    pub(crate) fn target_paths(&self) -> Vec<PathBuf> {
+        let entries = self.targets().into_iter().filter_map(|at| self.catalog.get(at));
+        entries.map(|entry| entry.path().to_path_buf()).collect()
+    }
+
+    /// Recounts, reshows and writes the sidecars of the photos that changed.
+    pub(crate) fn after_change(&mut self, changed: &[usize]) -> Vec<Cmd> {
+        if changed.is_empty() {
+            return Vec::new();
+        }
+        if let Some(gazetteer) = &self.gazetteer {
+            self.catalog.name_places(gazetteer);
+        }
+        self.recount();
+        self.reselect();
+        self.sync_drafts();
+        let Some(root) = self.root.clone() else { return Vec::new() };
+        let entries = changed.iter().filter_map(|&at| self.catalog.get(at));
+        let items: Vec<_> = entries.map(|e| (e.path().to_path_buf(), e.meta.clone())).collect();
+        self.unsaved += items.len();
+        vec![Cmd::Write { root, items }]
+    }
+
+    fn saved(&mut self, result: Result<usize, String>) {
+        match result {
+            Ok(count) => self.unsaved = self.unsaved.saturating_sub(count),
+            Err(why) => {
+                self.unsaved = 0;
+                self.notice = Some(format!("Could not save: {why}"));
+            }
+        }
+    }
+}
+
+/// Tags typed as `beach, Places/France`.
+fn tag_edits(text: &str) -> Vec<Edit> {
+    text.split([',', ';']).filter_map(Tag::parse).map(Edit::AddTag).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_catalog::{Collection, Flag, Rating};
+
+    use super::*;
+    use crate::app::library::testing::library;
+
+    fn typed(library: &mut Library, field: Field, text: &str) -> Vec<Cmd> {
+        drop(library.edit(Msg::Draft(field, text.into())));
+        library.edit(Msg::Commit(field))
+    }
+
+    fn written(commands: &[Cmd]) -> usize {
+        commands
+            .iter()
+            .map(|c| if let Cmd::Write { items, .. } = c { items.len() } else { 0 })
+            .sum()
+    }
+
+    #[test]
+    fn rating_the_selection_writes_each_sidecar_once() {
+        let mut library = library(&["a.jpg", "b.jpg"]);
+        library.selected = [0, 1].into();
+        let commands = library.edit(Msg::Apply(Edit::Rate(Rating::new(4).expect("4"))));
+        assert_eq!((written(&commands), library.unsaved), (2, 2));
+        assert!(library.edit(Msg::Apply(Edit::Rate(Rating::new(4).expect("4")))).is_empty());
+        drop(library.edit(Msg::Saved(Ok(2))));
+        assert_eq!(library.unsaved, 0);
+    }
+
+    #[test]
+    fn typed_tags_people_and_captions_land_on_the_focus() {
+        let mut library = library(&["a.jpg"]);
+        assert_eq!(written(&typed(&mut library, Field::Tag, "beach, Places/France")), 1);
+        assert!(library.drafts.tag.is_empty());
+        drop(typed(&mut library, Field::Person, "Ada"));
+        drop(typed(&mut library, Field::Caption, "At the sea"));
+        let meta = &library.catalog.entries()[0].meta;
+        assert_eq!(meta.tags.len(), 2);
+        assert!(meta.has_person("Ada"));
+        assert_eq!(meta.caption.as_deref(), Some("At the sea"));
+        assert!(typed(&mut library, Field::Person, "  ").is_empty());
+    }
+
+    #[test]
+    fn places_typed_as_numbers_are_kept() {
+        let mut library = library(&["a.jpg"]);
+        drop(library.edit(Msg::Draft(Field::Latitude, "48,85".into())));
+        assert_eq!(written(&typed(&mut library, Field::Longitude, "2.35")), 1);
+        assert!(library.catalog.entries()[0].meta.place.is_some());
+        assert!(typed(&mut library, Field::Latitude, "north").is_empty());
+    }
+
+    #[test]
+    fn albums_and_searches_are_saved_with_the_library() {
+        let mut library = library(&["a.jpg", "b.jpg"]);
+        library.selected = [0].into();
+        let commands = typed(&mut library, Field::Album, "Trip");
+        assert!(
+            matches!(&commands[..], [Cmd::SaveAlbums { albums, .. }] if albums.count("Trip") == 1)
+        );
+        drop(library.edit(Msg::LeaveAlbum("Trip".into())));
+        assert_eq!(library.catalog.albums.count("Trip"), 0);
+        library.query = "is:fav".into();
+        drop(typed(&mut library, Field::SearchName, "Best"));
+        assert_eq!(library.catalog.albums.search("Best"), Some("is:fav"));
+        drop(library.edit(Msg::ForgetSearch("Best".into())));
+        drop(library.edit(Msg::DeleteAlbum("Trip".into())));
+        assert_eq!(library.overview.searches.len(), 0);
+    }
+
+    #[test]
+    fn edits_that_hide_a_photo_move_the_focus_and_save_failures_are_told() {
+        let mut library = library(&["a.jpg", "b.jpg"]);
+        library.collection = Collection::All;
+        library.query = "-is:reject".into();
+        library.reselect();
+        let first = library.focus;
+        drop(library.edit(Msg::Apply(Edit::Flag(Flag::Rejected))));
+        assert_ne!(library.focus, first);
+        drop(library.edit(Msg::Saved(Err("disk full".into()))));
+        assert!(library.notice.as_deref().is_some_and(|n| n.contains("disk full")));
+        assert!(typed(&mut library, Field::Clock, "2").is_empty());
+        let fields = [Field::Tag, Field::Person, Field::Album, Field::Caption, Field::SearchName];
+        let more = [Field::Latitude, Field::Longitude, Field::Clock, Field::Template, Field::Side];
+        for field in fields.into_iter().chain(more) {
+            drop(library.edit(Msg::Draft(field, format!("{field:?}"))));
+            assert_eq!(library.draft(field), format!("{field:?}"));
+        }
+    }
+}

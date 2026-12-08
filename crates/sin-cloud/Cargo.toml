@@ -24,5 +24,9 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2
 sin-core = { path = "../sin-core" }
 tempfile = "3"
 
+# md-5's library is called `md5`, which machete does not connect to it.
+[package.metadata.cargo-machete]
+ignored = ["md-5"]
+
 [lints]
 workspace = true

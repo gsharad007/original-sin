@@ -1,0 +1,298 @@
+use eframe::egui::{Key, Modifiers};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use sin_catalog::{Albums, Catalog, Collection, Flag, Label, Meta, Rating, Tag};
+use sin_core::Place;
+
+use super::*;
+use crate::app::library::testing::entry;
+use crate::app::library::{Status, Viewer};
+use crate::app::{drive, library as lib, map};
+
+struct State {
+    app: App,
+    gallery: Gallery,
+}
+
+fn harness(app: App) -> Harness<'static, State> {
+    Harness::builder().with_size(egui::vec2(1280.0, 860.0)).build_ui_state(
+        |ui, state: &mut State| {
+            for msg in show(&state.app, &state.gallery, ui) {
+                drop(state.app.step(msg));
+            }
+        },
+        State { app, gallery: Gallery::default() },
+    )
+}
+
+fn rich_meta() -> Meta {
+    Meta {
+        rating: Rating::new(4).expect("rating"),
+        flag: Flag::Picked,
+        label: Some(Label::Green),
+        favorite: true,
+        tags: Tag::parse("Places/France").into_iter().collect(),
+        caption: Some("Sea".into()),
+        place: Place::try_new(48.85, 2.35, None),
+        people: vec![sin_catalog::Face { name: "Ada".into(), area: None }],
+        ..Meta::default()
+    }
+}
+
+/// A library of three photos, the first richly described, in an album.
+fn library_app() -> App {
+    let mut entries =
+        vec![entry("a.jpg", "2024:03:01 10:00:00"), entry("b.jpg", "2024:03:02 10:00:00")];
+    entries.push(entry("trip/c.mp4", "2023:07:01 10:00:00"));
+    entries[0].meta = rich_meta();
+    let mut albums = Albums::default();
+    albums.add("Trip", [std::path::Path::new("a.jpg")]);
+    albums.save_search("Best", "rating>=4");
+    let mut app = App::default();
+    app.library.root = Some("/lib".into());
+    app.library.adopt(Catalog::new(entries, albums), None);
+    app.library.track = Some(sin_catalog::gpx::Track::default());
+    app.library.job = Some(lib::Job { name: "Exporting", done: 1, total: 3 });
+    app.library.notice = Some("Hello".into());
+    app.library.unsaved = 2;
+    app
+}
+
+#[test]
+fn the_library_shows_collections_grid_and_details() {
+    let mut harness = harness(library_app());
+    harness.get_by_label("All photos   3");
+    harness.get_by_label("Exporting");
+    harness.get_by_label("Hello");
+    harness.get_by_label("Caption");
+    harness.get_by_label("Trip   1");
+    harness.get_by_label("Timeline").click();
+    harness.run();
+    harness.get_by_label("♥ Favourites   1").click();
+    harness.run();
+    assert_eq!(harness.state().app.library.collection, Collection::Favorites);
+}
+
+#[test]
+fn clicking_and_keys_choose_and_judge_photos() {
+    let mut harness = harness(library_app());
+    harness.key_press(Key::ArrowRight);
+    harness.run();
+    harness.key_press(Key::Num3);
+    harness.run();
+    let focus = harness.state().app.library.focus.expect("focus");
+    assert_eq!(harness.state().app.library.catalog.entries()[focus].meta.rating.stars(), 3);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.run();
+    assert_eq!(harness.state().app.library.selected.len(), 3);
+    harness.key_press(Key::Escape);
+    harness.key_press(Key::P);
+    harness.key_press(Key::Num6);
+    harness.key_press(Key::F);
+    harness.key_press(Key::R);
+    harness.key_press(Key::End);
+    harness.key_press(Key::Enter);
+    harness.run();
+    assert!(harness.state().app.library.viewer.is_some());
+}
+
+#[test]
+fn every_sidebar_section_opens_and_shows_its_collection() {
+    let mut harness = harness(library_app());
+    for header in ["Saved searches (", "Folders (", "Tags (", "People (", "Cameras (", "Places ("] {
+        harness.get_by_label_contains(header).click();
+        harness.run();
+    }
+    harness.get_by_label("2024   2").click();
+    harness.run();
+    harness.get_by_label("March   2").click();
+    harness.run();
+    assert_eq!(harness.state().app.library.collection, Collection::Month(2024, 3));
+    for row in ["Best", "trip   1", "Ada   1", "Whole year   2", "Copies and look-alikes"] {
+        harness.get_by_label(row).click();
+        harness.run();
+    }
+    assert_eq!(harness.state().app.library.collection, Collection::Duplicates);
+}
+
+#[test]
+fn the_photo_and_tools_menus_send_their_commands() {
+    let mut harness = harness(library_app());
+    harness.get_by_role_and_label(Role::Button, "b.jpg").click_secondary();
+    harness.run();
+    harness.get_by_label("Pick (P)").click();
+    harness.run();
+    let b = harness.state().app.library.catalog.entries().iter().position(|e| e.name() == "b.jpg");
+    let flag = b.map(|at| harness.state().app.library.catalog.entries()[at].meta.flag);
+    assert_eq!(flag, Some(Flag::Picked));
+    let mut harness = self::harness(library_app());
+    harness.get_by_label("Tools").click();
+    harness.run();
+    harness.get_by_label_contains("Export settings").hover();
+    harness.run();
+    harness.get_by_label("Find copies and look-alikes").click();
+    harness.run();
+    assert!(harness.state().app.library.job.is_some());
+}
+
+/// The library with its richly described first photo in focus.
+fn focused_on_a() -> Harness<'static, State> {
+    let mut harness = harness(library_app());
+    harness.get_by_role_and_label(Role::Button, "a.jpg").click();
+    harness.run();
+    harness
+}
+
+fn a_meta(harness: &Harness<'static, State>) -> Meta {
+    let library = &harness.state().app.library;
+    let a = library.catalog.entries().iter().find(|e| e.name() == "a.jpg");
+    a.map(|e| e.meta.clone()).unwrap_or_default()
+}
+
+#[test]
+fn the_info_panel_judges_the_photo() {
+    let mut harness = focused_on_a();
+    // Each button shows a tooltip once hovered; in this order no tooltip
+    // covers the next button.
+    for control in ["Ada  ✖", "Clear place", "✖ Reject", "⟳", "♥", "★"] {
+        harness.get_all_by_label(control).next().expect(control).click();
+        harness.run();
+    }
+    let meta = a_meta(&harness);
+    assert!(!meta.favorite && meta.flag == Flag::Rejected && meta.place.is_none(), "{meta:?}");
+    assert!(meta.people.is_empty());
+    assert_ne!(meta.rating.stars(), 4);
+    harness.get_all_by_label("■").next().expect("label").click();
+    harness.run();
+    assert_ne!(a_meta(&harness).label, Some(Label::Green));
+}
+
+#[test]
+fn the_info_panel_files_and_places_the_photo() {
+    let mut harness = focused_on_a();
+    for control in ["Places/France  ✖", "Trip  ✖", "+ Trip", "Set place", "Geotag from track"] {
+        harness.get_by_label(control).click();
+        harness.run();
+    }
+    assert!(a_meta(&harness).tags.is_empty());
+    harness.get_by_label("⬇").click();
+    harness.run();
+    assert!(!harness.state().app.library.sort.descending);
+    harness.get_by_label("Save search").click();
+    harness.run();
+    harness.get_by_label("Save").click();
+    harness.run();
+}
+
+#[test]
+fn the_toolbar_fits_beside_the_info_panel() {
+    let harness = harness(library_app());
+    let edge = harness.get_all_by_label("Resize panel").map(|n| n.rect().min.x).fold(0.0, f32::max);
+    for control in ["Tools", "Save search", "Order", "Size"] {
+        assert!(harness.get_by_label(control).rect().max.x <= edge, "{control} is hidden");
+    }
+}
+
+#[test]
+fn the_viewer_steps_zooms_and_compares() {
+    let mut app = library_app();
+    let first = app.library.shown[0];
+    app.library.viewer = Some(Viewer::new(first));
+    let mut harness = harness(app);
+    harness.get_by_label("Compare").click();
+    harness.run();
+    harness.get_by_label("100%").click();
+    harness.run();
+    harness.key_press(Key::Plus);
+    harness.key_press(Key::ArrowRight);
+    harness.key_press(Key::Space);
+    harness.run();
+    assert!(harness.state().app.library.viewer.as_ref().is_some_and(|v| v.slideshow.is_some()));
+    harness.get_by_label("⬅ Back").click();
+    harness.run();
+    assert!(harness.state().app.library.viewer.is_none());
+}
+
+#[test]
+fn opening_failed_and_closed_libraries_explain_themselves() {
+    let mut app = App::default();
+    app.library.status = Status::Opening { done: 2, total: 4 };
+    let mut harness = harness(app);
+    harness.get_by_label("Opening your library");
+    harness.state_mut().app.library.status = Status::Failed("gone".into());
+    harness.run();
+    harness.get_by_label("Try again").click();
+    harness.run();
+    harness.state_mut().app.library.status = Status::Closed;
+    harness.run();
+    harness.get_by_label("Choose library folder…");
+}
+
+#[test]
+fn the_map_draws_clusters_and_fits_on_first_sight() {
+    let mut app = library_app();
+    app.tab = Tab::Map;
+    let mut harness = harness(app);
+    harness.run();
+    assert!(harness.state().app.map.fitted);
+    harness.get_by_label("Fit photos").click();
+    harness.run();
+    drop(harness.state_mut().app.step(map::Msg::Server("https://t/{z}/{x}/{y}".into()).into()));
+    harness.run();
+}
+
+#[test]
+fn import_offers_devices_and_google_drive() {
+    let mut app = App { tab: Tab::Import, ..App::default() };
+    app.devices = vec![sin_library::devices::Device {
+        name: "Camera".into(),
+        folder: "/media/cam/DCIM".into(),
+    }];
+    let mut harness = harness(app);
+    harness.get_by_label("📷  Camera").click();
+    harness.run();
+    assert_eq!(harness.state().app.merge.setup_snapshot().takeout, Some("/media/cam/DCIM".into()));
+    harness.get_by_label("Google Drive").click();
+    harness.run();
+    harness.get_by_label("Sign in with Google…");
+}
+
+fn session() -> sin_cloud::oauth::Session {
+    let tokens = sin_cloud::oauth::Tokens {
+        access_token: "a".into(),
+        refresh_token: None,
+        expires_in: None,
+    };
+    sin_cloud::oauth::Session::new(sin_cloud::oauth::Client::default(), tokens)
+}
+
+#[test]
+fn every_drive_stage_is_described() {
+    let session = session();
+    let (id, relative) = ("1".into(), "a.jpg".into());
+    let remote =
+        sin_cloud::drive::RemoteFile { id, relative, size: Some(10), md5: None, modified: None };
+    let stages = [
+        drive::Stage::SigningIn,
+        drive::Stage::Listing,
+        drive::Stage::Listed(vec![remote]),
+        drive::Stage::Downloading { done: 1, total: 2, failed: 0 },
+        drive::Stage::Done { saved: 1, already: 0, failed: vec![] },
+        drive::Stage::Failed("quota".into()),
+    ];
+    for stage in stages {
+        let mut harness = harness(signed_in_at(&session, stage));
+        harness.get_by_label("Google Drive").click();
+        harness.run();
+        harness.get_by_label("Signed in as Ann");
+    }
+}
+
+fn signed_in_at(session: &sin_cloud::oauth::Session, stage: drive::Stage) -> App {
+    let mut app = App { tab: Tab::Import, ..App::default() };
+    app.drive.account = Some("Ann".into());
+    app.drive.session = Some(session.clone());
+    app.drive.stage = stage;
+    app
+}

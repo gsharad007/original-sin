@@ -1,0 +1,231 @@
+//! Collections down the left: smart views, albums, saved searches, dates,
+//! folders, tags, people, cameras and places.
+
+use eframe::egui::{self, CollapsingHeader, RichText, ScrollArea};
+use sin_catalog::{Collection, Country, Overview, Year};
+
+use crate::app::Msg;
+use crate::app::library::{Library, browse, edit};
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// A row that shows `collection` when clicked.
+fn choice(library: &Library, ui: &mut egui::Ui, text: &str, collection: Collection) -> Option<Msg> {
+    let chosen = library.collection == collection;
+    ui.selectable_label(chosen, text).clicked().then(|| browse::Msg::Show(collection).into())
+}
+
+fn entry(
+    library: &Library,
+    ui: &mut egui::Ui,
+    label: &str,
+    count: usize,
+    collection: Collection,
+) -> Option<Msg> {
+    choice(library, ui, &format!("{label}   {count}"), collection)
+}
+
+/// A row with one right-click action, such as deleting the album it shows.
+fn with_action(
+    library: &Library,
+    ui: &mut egui::Ui,
+    (text, hover): (&str, Option<&str>),
+    collection: Collection,
+    (action, msg): (&str, Msg),
+) -> Vec<Msg> {
+    let mut row = ui.selectable_label(library.collection == collection, text);
+    if let Some(hover) = hover {
+        row = row.on_hover_text(hover);
+    }
+    let mut picked: Vec<Msg> =
+        row.clicked().then(|| browse::Msg::Show(collection).into()).into_iter().collect();
+    row.context_menu(|ui| picked.extend(ui.button(action).clicked().then_some(msg)));
+    picked
+}
+
+/// A collapsible section; whatever its body picks.
+fn section(
+    ui: &mut egui::Ui,
+    header: CollapsingHeader<'_>,
+    body: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
+) -> Vec<Msg> {
+    header.show(ui, body).body_returned.unwrap_or_default()
+}
+
+pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
+    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        picked.extend(smart(library, ui));
+        picked.extend(albums(library, ui));
+        picked.extend(searches(library, ui));
+        picked.extend(dates(library, ui));
+        picked.extend(grouped(library, ui));
+        picked.extend(places(library, ui));
+    });
+    picked
+}
+
+fn smart(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let o = &library.overview;
+    let (month, day) = library.today;
+    let rows = [
+        ("All photos", o.total, Collection::All),
+        ("♥ Favourites", o.favorites, Collection::Favorites),
+        ("⚑ Picked", o.picked, Collection::Picked),
+        ("✖ Rejected", o.rejected, Collection::Rejected),
+        ("Untagged", o.untagged, Collection::Untagged),
+        ("No place", o.unplaced, Collection::Unplaced),
+        ("No date", o.undated, Collection::Undated),
+    ];
+    let mut picked: Vec<Msg> = rows
+        .into_iter()
+        .filter_map(|(label, count, c)| entry(library, ui, label, count, c))
+        .collect();
+    picked.extend(choice(library, ui, "On this day", Collection::OnThisDay(month, day)));
+    picked.extend(choice(library, ui, "Copies and look-alikes", Collection::Duplicates));
+    picked
+}
+
+fn albums(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let albums = &library.overview.albums;
+    let header = CollapsingHeader::new(format!("Albums ({})", albums.len())).default_open(true);
+    section(ui, header, |ui| {
+        let mut picked = Vec::new();
+        for (name, count) in albums {
+            let text = format!("{name}   {count}");
+            let delete = ("Delete album", edit::Msg::DeleteAlbum(name.clone()).into());
+            let album = Collection::Album(name.clone());
+            picked.extend(with_action(library, ui, (&text, None), album, delete));
+        }
+        picked
+    })
+}
+
+fn searches(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let searches = &library.overview.searches;
+    let header = CollapsingHeader::new(format!("Saved searches ({})", searches.len()));
+    section(ui, header, |ui| {
+        let mut picked = Vec::new();
+        for (name, query) in searches {
+            let forget = ("Forget search", edit::Msg::ForgetSearch(name.clone()).into());
+            let search = Collection::Search(name.clone());
+            picked.extend(with_action(library, ui, (name, Some(query)), search, forget));
+        }
+        picked
+    })
+}
+
+fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    section(ui, CollapsingHeader::new("Timeline").default_open(true), |ui| {
+        let years = library.overview.years.iter().rev();
+        years.flat_map(|year| self::year(library, ui, year)).collect()
+    })
+}
+
+fn year(library: &Library, ui: &mut egui::Ui, year: &Year) -> Vec<Msg> {
+    let header =
+        CollapsingHeader::new(format!("{}   {}", year.year, year.count)).id_salt(year.year);
+    section(ui, header, |ui| {
+        let whole = Collection::Year(year.year);
+        let mut picked: Vec<Msg> =
+            entry(library, ui, "Whole year", year.count, whole).into_iter().collect();
+        for &(month, count) in &year.months {
+            let at = Collection::Month(year.year, month);
+            picked.extend(entry(library, ui, month_name(month), count, at));
+        }
+        picked
+    })
+}
+
+fn grouped(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let o: &Overview = &library.overview;
+    let mut picked = folders(library, ui);
+    picked.extend(tags(library, ui));
+    picked.extend(named(library, ui, ("People", &o.people), Collection::Person));
+    picked.extend(named(library, ui, ("Cameras", &o.cameras), Collection::Camera));
+    picked
+}
+
+fn folders(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let folders = &library.overview.folders;
+    section(ui, CollapsingHeader::new(format!("Folders ({})", folders.len())), |ui| {
+        let mut picked = Vec::new();
+        for (folder, count) in folders {
+            let label = if folder.as_os_str().is_empty() {
+                "(top)".to_owned()
+            } else {
+                folder.display().to_string()
+            };
+            picked.extend(entry(library, ui, &label, *count, Collection::Folder(folder.clone())));
+        }
+        picked
+    })
+}
+
+fn tags(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let tags = &library.overview.tags;
+    section(ui, CollapsingHeader::new(format!("Tags ({})", tags.len())), |ui| {
+        let mut picked = Vec::new();
+        for (tag, count) in tags {
+            let label = format!("{}{}", "  ".repeat(tag.depth().saturating_sub(1)), tag.leaf());
+            picked.extend(entry(library, ui, &label, *count, Collection::Tag(tag.clone())));
+        }
+        picked
+    })
+}
+
+fn named(
+    library: &Library,
+    ui: &mut egui::Ui,
+    (title, rows): (&str, &[(String, usize)]),
+    make: fn(String) -> Collection,
+) -> Vec<Msg> {
+    section(ui, CollapsingHeader::new(format!("{title} ({})", rows.len())), |ui| {
+        let mut picked = Vec::new();
+        for (name, count) in rows {
+            picked.extend(entry(library, ui, name, *count, make(name.clone())));
+        }
+        picked
+    })
+}
+
+fn places(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let countries = &library.overview.countries;
+    section(ui, CollapsingHeader::new(format!("Places ({})", countries.len())), |ui| {
+        if countries.is_empty() {
+            ui.label(RichText::new("Tools › Name places to group photos by town.").small());
+        }
+        countries.iter().flat_map(|country| self::country(library, ui, country)).collect()
+    })
+}
+
+fn country(library: &Library, ui: &mut egui::Ui, country: &Country) -> Vec<Msg> {
+    let header = CollapsingHeader::new(format!("{}   {}", country.name, country.count));
+    section(ui, header, |ui| {
+        let whole = Collection::Country(country.name.clone());
+        let mut picked: Vec<Msg> =
+            entry(library, ui, "Whole country", country.count, whole).into_iter().collect();
+        for (town, count) in &country.towns {
+            let at = Collection::Town(country.name.clone(), town.clone());
+            picked.extend(entry(library, ui, town, *count, at));
+        }
+        picked
+    })
+}
+
+fn month_name(month: u8) -> &'static str {
+    MONTHS.get(usize::from(month).wrapping_sub(1)).copied().unwrap_or("Unknown month")
+}

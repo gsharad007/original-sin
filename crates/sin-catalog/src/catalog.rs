@@ -170,6 +170,21 @@ impl Catalog {
         }
     }
 
+    /// Remembers look-alike hashes worked out after opening; returns how many
+    /// entries learned one.
+    pub fn learn_looks(
+        &mut self,
+        found: &HashMap<sin_core::ContentHash, sin_core::VisualHash>,
+    ) -> usize {
+        let mut learned = 0;
+        for entry in &mut self.entries {
+            if let Some(visual) = found.get(&entry.facts.content) {
+                learned += usize::from(entry.facts.visual.replace(*visual).is_none());
+            }
+        }
+        learned
+    }
+
     pub fn name_places(&mut self, gazetteer: &Gazetteer) {
         for entry in &mut self.entries {
             entry.place_name = entry.place().and_then(|p| gazetteer.name_of(p));
@@ -597,5 +612,21 @@ mod tests {
         catalog.name_places(&Gazetteer::new(towns));
         let named: Vec<_> = catalog.entries().iter().filter_map(|e| e.place_name.clone()).collect();
         assert_eq!(named, [PlaceName { city: "Lutetia".into(), country: "Gaul".into() }]);
+    }
+
+    #[test]
+    fn looks_learned_later_find_look_alikes() {
+        let entries =
+            vec![entry("a.jpg", None, Meta::default()), entry("bb.jpg", None, Meta::default())];
+        let mut catalog = Catalog::new(entries, Albums::default());
+        assert!(catalog.duplicates().is_empty());
+        let found: HashMap<_, _> = catalog
+            .entries()
+            .iter()
+            .map(|e| (e.facts.content, VisualHash::from_bits(0x00FF_00FF_00FF_00FF)))
+            .collect();
+        assert_eq!(catalog.learn_looks(&found), 2);
+        assert_eq!(catalog.learn_looks(&found), 0);
+        assert_eq!(catalog.duplicates().len(), 2);
     }
 }

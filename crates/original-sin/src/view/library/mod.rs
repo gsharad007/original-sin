@@ -1,0 +1,132 @@
+//! The Library tab: collections, grid and info panel, or the viewer.
+
+mod grid;
+mod info;
+mod keys;
+mod menu;
+mod picture;
+mod sidebar;
+mod toolbar;
+mod viewer;
+
+use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, ProgressBar, RichText, TextEdit};
+
+use crate::app::Msg;
+use crate::app::library::{Field, Library, Status, edit, load};
+use crate::gallery::Gallery;
+use crate::model::{self as merge, Side};
+use crate::theme;
+
+pub(crate) fn muted(text: impl Into<String>) -> RichText {
+    RichText::new(text.into()).color(theme::MUTED)
+}
+
+/// A one-line text field bound to a draft; Enter commits it.
+pub(crate) fn field(library: &Library, ui: &mut egui::Ui, field: Field, hint: &str) -> Vec<Msg> {
+    let mut text = library.draft(field).to_owned();
+    let typed =
+        ui.add(TextEdit::singleline(&mut text).hint_text(hint).desired_width(f32::INFINITY));
+    let entered = typed.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    let mut picked: Vec<Msg> =
+        typed.changed().then(|| edit::Msg::Draft(field, text).into()).into_iter().collect();
+    picked.extend(entered.then(|| edit::Msg::Commit(field).into()));
+    picked
+}
+
+pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
+    match &library.status {
+        Status::Closed => closed(ui),
+        Status::Opening { done, total } => opening(*done, *total, ui),
+        Status::Failed(why) => failed(why, ui),
+        Status::Open => match &library.viewer {
+            Some(view) => in_viewer(library, view, gallery, ui),
+            None => browser(library, gallery, ui),
+        },
+    }
+}
+
+fn closed(ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.vertical_centered(|ui| {
+        ui.add_space(80.0);
+        ui.heading("Your photo library");
+        ui.label(muted(
+            "Choose the folder that holds your photos. Nothing in it is moved or changed;",
+        ));
+        ui.label(muted("tags, ratings and captions go into small .xmp files beside each photo."));
+        ui.add_space(12.0);
+        ui.button("Choose library folder…")
+            .clicked()
+            .then(|| merge::Msg::Browse(Side::Library).into())
+    })
+    .inner
+    .into_iter()
+    .collect()
+}
+
+#[expect(clippy::cast_precision_loss, reason = "a progress fraction")]
+fn opening(done: usize, total: usize, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.vertical_centered(|ui| {
+        ui.add_space(80.0);
+        ui.heading("Opening your library");
+        let fraction = if total == 0 { 0.0 } else { done as f32 / total as f32 };
+        ui.add(
+            ProgressBar::new(fraction).show_percentage().animate(total == 0).desired_width(360.0),
+        );
+        ui.label(muted(format!("{done} of {total} files")));
+    });
+    Vec::new()
+}
+
+fn failed(why: &str, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.vertical_centered(|ui| {
+        ui.add_space(80.0);
+        ui.label(RichText::new(format!("Could not open the library: {why}")).color(theme::DANGER));
+        let again = ui.button("Try again").clicked().then(|| load::Msg::Reload.into());
+        let other = ui
+            .button("Choose another folder…")
+            .clicked()
+            .then(|| merge::Msg::Browse(Side::Library).into());
+        again.into_iter().chain(other).collect()
+    })
+    .inner
+}
+
+fn browser(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
+    let side = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10));
+    Panel::left("collections").resizable(true).default_size(230.0).frame(side).show(ui, |ui| {
+        picked.extend(sidebar::show(library, ui));
+    });
+    Panel::right("info").resizable(true).default_size(280.0).frame(side).show(ui, |ui| {
+        picked.extend(info::show(library, ui));
+    });
+    Panel::top("toolbar").frame(Frame::new().inner_margin(Margin::symmetric(10, 8))).show(
+        ui,
+        |ui| {
+            picked.extend(toolbar::show(library, ui));
+        },
+    );
+    CentralPanel::default().frame(Frame::new().inner_margin(Margin::same(8))).show(ui, |ui| {
+        picked.extend(grid::show(library, gallery, ui));
+    });
+    picked
+}
+
+fn in_viewer(
+    library: &Library,
+    view: &crate::app::library::Viewer,
+    gallery: &Gallery,
+    ui: &mut egui::Ui,
+) -> Vec<Msg> {
+    let mut picked = Vec::new();
+    let side = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10));
+    Panel::right("viewer-info").resizable(true).default_size(260.0).frame(side).show(ui, |ui| {
+        picked.extend(info::show(library, ui));
+    });
+    CentralPanel::default()
+        .frame(Frame::new().fill(egui::Color32::BLACK).inner_margin(Margin::same(6)))
+        .show(ui, |ui| {
+            picked.extend(viewer::show(library, view, gallery, ui));
+        });
+    picked
+}

@@ -51,7 +51,7 @@ fn judged(import: u8, covered: u8, doubtful: u8) -> Model {
 fn setup_offers_both_folders_and_a_disabled_scan() {
     let harness = harness(Model::default());
     harness.get_by_label("Your library");
-    harness.get_by_label("Google Takeout");
+    harness.get_by_label("Import from");
     assert!(harness.get_by_label("Scan").accesskit_node().is_disabled());
 }
 

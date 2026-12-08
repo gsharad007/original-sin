@@ -1,0 +1,129 @@
+//! Keyboard shortcuts, much like Picasa, Lightroom and `FastStone`:
+//! 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite,
+//! R and L turn, arrows move, Enter views, Esc goes back, Space plays.
+
+use eframe::egui::{self, Key, Modifiers};
+use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
+
+use crate::app::Msg;
+use crate::app::library::browse::{self, Click};
+use crate::app::library::{Library, Zoom, viewer};
+
+const STARS: [Key; 6] = [Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
+const LABELS: [(Key, Label); 4] = [
+    (Key::Num6, Label::Red),
+    (Key::Num7, Label::Yellow),
+    (Key::Num8, Label::Green),
+    (Key::Num9, Label::Blue),
+];
+
+fn pressed(ui: &egui::Ui, key: Key) -> bool {
+    ui.input(|input| input.key_pressed(key) && !input.modifiers.command)
+}
+
+/// Shortcuts that change the chosen photos, in the grid and the viewer alike.
+pub(super) fn edits(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
+    if ui.ctx().egui_wants_keyboard_input() {
+        return Vec::new();
+    }
+    let favorite =
+        library.current().and_then(|at| library.catalog.get(at)).is_some_and(|e| e.meta.favorite);
+    marks(ui)
+        .chain(simple(ui, favorite))
+        .map(|edit| crate::app::library::edit::Msg::Apply(edit).into())
+        .collect()
+}
+
+/// Stars and colour labels from the number keys.
+fn marks(ui: &egui::Ui) -> impl Iterator<Item = Edit> {
+    let stars = (0u8..)
+        .zip(STARS)
+        .filter(|(_, key)| pressed(ui, *key))
+        .filter_map(|(n, _)| Rating::new(n))
+        .map(Edit::Rate);
+    let labels = LABELS
+        .into_iter()
+        .filter(|(key, _)| pressed(ui, *key))
+        .map(|(_, label)| Edit::Label(Some(label)));
+    stars.chain(labels).collect::<Vec<_>>().into_iter()
+}
+
+/// Flags, favourite and turning, one letter each.
+fn simple(ui: &egui::Ui, favorite: bool) -> impl Iterator<Item = Edit> {
+    let simple = [
+        (Key::P, Edit::Flag(Flag::Picked)),
+        (Key::X, Edit::Flag(Flag::Rejected)),
+        (Key::U, Edit::Flag(Flag::Unflagged)),
+        (Key::F, Edit::Favorite(!favorite)),
+        (Key::R, Edit::Rotate(Rotation::quarter_turns(1))),
+        (Key::L, Edit::Rotate(Rotation::quarter_turns(3))),
+    ];
+    simple
+        .into_iter()
+        .filter(|(key, _)| pressed(ui, *key))
+        .map(|(_, edit)| edit)
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
+/// Moving around the grid; `columns` is how many thumbnails fit across.
+pub(super) fn grid(library: &Library, columns: usize, ui: &egui::Ui) -> Vec<Msg> {
+    if ui.ctx().egui_wants_keyboard_input() {
+        return Vec::new();
+    }
+    let mut messages = edits(library, ui);
+    let shift = ui.input(|input| input.modifiers.shift);
+    let step = movement(ui, columns, library.shown.len());
+    let target = step.and_then(|steps| library.focus.and_then(|at| library.neighbour(at, steps)));
+    messages.extend(
+        target.map(|at| browse::Msg::Click(Click { at, toggle: false, range: shift }).into()),
+    );
+    if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::A)) {
+        messages.push(browse::Msg::SelectAll.into());
+    }
+    if pressed(ui, Key::Escape) {
+        messages.push(browse::Msg::SelectNone.into());
+    }
+    messages.extend(
+        library.focus.filter(|_| pressed(ui, Key::Enter)).map(|at| viewer::Msg::Open(at).into()),
+    );
+    messages
+}
+
+fn movement(ui: &egui::Ui, columns: usize, count: usize) -> Option<isize> {
+    let columns = isize::try_from(columns).unwrap_or(1);
+    let count = isize::try_from(count).unwrap_or(isize::MAX);
+    let moves = [
+        (Key::ArrowLeft, -1),
+        (Key::ArrowRight, 1),
+        (Key::ArrowUp, -columns),
+        (Key::ArrowDown, columns),
+        (Key::Home, -count),
+        (Key::End, count),
+    ];
+    moves.into_iter().find(|(key, _)| pressed(ui, *key)).map(|(_, steps)| steps)
+}
+
+/// Viewer keys: stepping, zoom, slideshow, compare and closing.
+pub(super) fn viewer(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> {
+    if ui.ctx().egui_wants_keyboard_input() {
+        return Vec::new();
+    }
+    let now = ui.input(|input| input.time);
+    let zoomed = library.viewer.as_ref().is_some_and(|v| v.zoom != Zoom::Fit);
+    let actions = [
+        (Key::ArrowRight, viewer::Msg::Step(1)),
+        (Key::PageDown, viewer::Msg::Step(1)),
+        (Key::ArrowLeft, viewer::Msg::Step(-1)),
+        (Key::PageUp, viewer::Msg::Step(-1)),
+        (Key::Escape, viewer::Msg::Close),
+        (Key::Space, viewer::Msg::Slideshow { now, interval: 4.0 }),
+        (Key::Z, viewer::Msg::Zoom(if zoomed { Zoom::Fit } else { Zoom::Scale(1.0) })),
+        (Key::Plus, viewer::Msg::ZoomBy { factor: 1.25, fitted }),
+        (Key::Equals, viewer::Msg::ZoomBy { factor: 1.25, fitted }),
+        (Key::Minus, viewer::Msg::ZoomBy { factor: 0.8, fitted }),
+        (Key::C, viewer::Msg::Compare),
+    ];
+    let moves = actions.into_iter().filter(|(key, _)| pressed(ui, *key)).map(|(_, msg)| msg.into());
+    edits(library, ui).into_iter().chain(moves).collect()
+}

@@ -1,0 +1,137 @@
+use image::{ImageFormat, Rgb, RgbImage};
+use sin_catalog::Rotation;
+use sin_cloud::http::Failure;
+use sin_core::ContentHash;
+use sin_library::export::Format;
+
+use super::*;
+use crate::app::Msg;
+use crate::shell::tests::{Canned, post, wait_for};
+
+fn photo(folder: &Path, name: &str) {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    RgbImage::from_fn(32, 24, |x, y| {
+        Rgb([u8::try_from(x * 7).unwrap_or(0), u8::try_from(y * 9).unwrap_or(0), 40])
+    })
+    .write_to(&mut bytes, ImageFormat::Png)
+    .expect("png");
+    std::fs::write(folder.join(name), bytes.into_inner()).expect("photo");
+}
+
+fn finished(inbox: &std::sync::mpsc::Receiver<Msg>) -> String {
+    wait_for(inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Finished(notice))) => Some(notice),
+        _ => None,
+    })
+}
+
+#[test]
+fn export_writes_copies_and_says_how_many() {
+    let (root, out) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    let items = vec![ExportItem {
+        relative: "a.png".into(),
+        rotation: Rotation::quarter_turns(1),
+        file_name: "a.jpg".into(),
+    }];
+    let options = ExportOptions {
+        folder: out.path().into(),
+        longest_side: Some(16),
+        format: Format::Jpeg { quality: 80 },
+    };
+    let export = Cmd::Export { root: root.path().into(), items, options };
+    run(export, post, Cancel::default(), Canned::new(Ok(vec![])));
+    assert!(finished(&inbox).starts_with("Exported 1 of 1"));
+    assert!(out.path().join("a.jpg").exists());
+}
+
+#[test]
+fn contact_sheets_are_saved_page_by_page() {
+    let (root, out) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    let items = vec![SheetItem {
+        relative: "a.png".into(),
+        content: ContentHash::from_bytes([1; 32]),
+        rotation: Rotation::default(),
+    }];
+    run(
+        Cmd::Sheet { root: root.path().into(), items, folder: out.path().into() },
+        post,
+        Cancel::default(),
+        Canned::new(Ok(vec![])),
+    );
+    assert!(finished(&inbox).starts_with("Saved 1 contact sheets"));
+    assert!(out.path().join("contact-sheet-01.jpg").exists());
+}
+
+#[test]
+fn looks_are_worked_out_for_photos() {
+    let root = tempfile::tempdir().expect("temp");
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    let photos = vec![(PathBuf::from("a.png"), ContentHash::from_bytes([2; 32]))];
+    run(
+        Cmd::Analyse { root: root.path().into(), photos },
+        post,
+        Cancel::default(),
+        Canned::new(Ok(vec![])),
+    );
+    let found = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Looks(found))) => Some(found),
+        _ => None,
+    });
+    assert_eq!(found.map(|f| f.len()), Ok(1));
+}
+
+#[test]
+fn picasa_files_are_read_in_the_background() {
+    let root = tempfile::tempdir().expect("temp");
+    std::fs::write(root.path().join(".picasa.ini"), "[a.jpg]\nstar=yes\n").expect("ini");
+    let (post, inbox) = post();
+    run(
+        Cmd::ReadPicasa { root: root.path().into() },
+        post,
+        Cancel::default(),
+        Canned::new(Ok(vec![])),
+    );
+    let found = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Picasa(found))) => Some(found),
+        _ => None,
+    });
+    assert_eq!(found.folders, 1);
+}
+
+#[test]
+fn place_names_report_a_failed_download() {
+    let (post, inbox) = post();
+    places(Canned::new(Err(Failure::Network("offline".into()))).as_ref(), &post);
+    let found = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Places(found))) => Some(found),
+        _ => None,
+    });
+    let cached = cache_folder().is_some_and(|cache| sin_cloud::places::load(&cache).is_some());
+    assert!(cached || found.is_err());
+}
+
+#[test]
+fn tracks_are_read_from_gpx_files() {
+    let folder = tempfile::tempdir().expect("temp");
+    let file = folder.path().join("walk.gpx");
+    std::fs::write(&file, r#"<gpx><trk><trkseg><trkpt lat="1" lon="2"><time>2024-01-01T00:00:00Z</time></trkpt></trkseg></trk></gpx>"#)
+        .expect("gpx");
+    assert_eq!(read_track(&file).map(|t| t.points().len()), Ok(1));
+    assert!(read_track(&folder.path().join("gone.gpx")).is_err());
+}
+
+#[test]
+fn a_failed_sidecar_write_names_the_photo() {
+    let folder = tempfile::tempdir().expect("temp");
+    std::fs::create_dir(folder.path().join("a.jpg.xmp")).expect("blocker");
+    let result = save(Write::Meta(folder.path().into(), vec![("a.jpg".into(), Meta::default())]));
+    assert!(result.is_err_and(|why| why.contains("a.jpg")));
+    std::fs::write(folder.path().join("file"), b"x").expect("file");
+    let albums = save(Write::Albums(folder.path().join("file"), Albums::default()));
+    assert!(albums.is_err());
+}
