@@ -156,6 +156,19 @@ sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
 - x86-64-v3 processor (AVX2, BMI2, FMA), for example AMD Ryzen 5000 or Intel Haswell and newer.
   Builds target it, and the app says so and exits on anything older.
 
+## Speed
+
+Measured on four cores with 12-megapixel JPEGs, a 20,000-photo library on
+disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen.md`):
+
+- A 12-megapixel photo is ready for the viewer about 0.1 s after it is
+  opened, and the two either side are made ready meanwhile. An edit
+  redraws in 0.05 to 0.11 s.
+- Thumbnails are made at about 200 a second from camera photos, 1,200 a
+  second from small ones, and read back from the cache in 0.3 ms each.
+- 20,000 photos open in 0.2 s; searching 100,000 takes 3 to 14 ms a key.
+- Nothing is redrawn while nothing changes, so an idle window uses no CPU.
+
 ## Before you run it
 
 Back up your library first. Imports only add files and verify every copy by
@@ -177,7 +190,7 @@ Photos and Google Drive are trademarks of Google LLC.
   search, collections, events, albums, duplicates, GPX, map clustering, Picasa
   parsing.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
-  developing edits, watermarks, export, contact sheets, devices, look-alike
+  fast scaled decoding and resizing, developing edits, watermarks, export, contact sheets, devices, look-alike
   hashes, the face index, the index of what photos show, print pages as
   PDF, collages, and moving, renaming and binning files.
 - `crates/sin-faces`: finding faces and telling them apart, with the YuNet

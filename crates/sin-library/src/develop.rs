@@ -4,7 +4,7 @@
 //! then sharpening. The recipe itself is pure and lives in the catalog; the
 //! photo's file is only ever read.
 
-use image::imageops::{self, FilterType};
+use image::imageops;
 use image::{DynamicImage, RgbaImage};
 use rayon::prelude::*;
 use sin_catalog::develop::{Develop, Levels, Spot};
@@ -42,7 +42,7 @@ fn prescaled(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> RgbaI
         return image.to_rgba8();
     }
     let target = whole(width.max(height) * factor);
-    image.resize(target, target, FilterType::Triangle).into_rgba8()
+    crate::scale::fitted(image, target).map_or_else(|| image.to_rgba8(), DynamicImage::into_rgba8)
 }
 
 fn fit(pixels: RgbaImage, side: Option<u32>) -> RgbaImage {
@@ -159,7 +159,7 @@ fn sharpened(mut pixels: RgbaImage, amount: u8) -> RgbaImage {
     if amount == 0 {
         return pixels;
     }
-    let blurred = imageops::fast_blur(&pixels, 1.2);
+    let blurred = soft(&pixels);
     let strength = f64::from(amount) / 50.0;
     pixels.par_chunks_mut(BATCH).zip(blurred.par_chunks(BATCH)).for_each(|(batch, soft)| {
         for (pixel, around) in batch.chunks_exact_mut(4).zip(soft.chunks_exact(4)) {
@@ -170,6 +170,44 @@ fn sharpened(mut pixels: RgbaImage, amount: u8) -> RgbaImage {
         }
     });
     pixels
+}
+
+/// A Gaussian of about 1.2 pixels, in 256ths, which sums to 256.
+const SOFT: [u32; 7] = [4, 21, 60, 86, 60, 21, 4];
+
+/// The pixels blurred a little: across each row, then down each column,
+/// many rows at a time. Alpha is kept.
+fn soft(pixels: &RgbaImage) -> RgbaImage {
+    let (width, height) = (pixels.width(), pixels.height());
+    if width == 0 || height == 0 {
+        return pixels.clone();
+    }
+    let across = pass(pixels, |x, y, k| (x.saturating_add(k).saturating_sub(3).min(width - 1), y));
+    pass(&across, |x, y, k| (x, y.saturating_add(k).saturating_sub(3).min(height - 1)))
+}
+
+/// One pass of [`SOFT`], with `from` saying where tap `k` of pixel `(x, y)`
+/// reads.
+fn pass(pixels: &RgbaImage, from: impl Fn(u32, u32, u32) -> (u32, u32) + Sync) -> RgbaImage {
+    let mut out = pixels.clone();
+    let row = 4 * usize::try_from(pixels.width()).unwrap_or(1);
+    out.par_chunks_mut(row.max(1)).enumerate().for_each(|(y, line)| {
+        let y = u32::try_from(y).unwrap_or(u32::MAX);
+        for (pixel, x) in line.chunks_exact_mut(4).zip(0_u32..) {
+            let mut sums = [0_u32; 3];
+            for (k, weight) in (0_u32..).zip(SOFT) {
+                let (sx, sy) = from(x, y, k);
+                let tap = pixels.get_pixel(sx, sy).0;
+                for (sum, level) in sums.iter_mut().zip(tap) {
+                    *sum += weight * u32::from(level);
+                }
+            }
+            for (value, sum) in pixel.iter_mut().zip(sums) {
+                *value = u8::try_from((sum + 128) / 256).unwrap_or(u8::MAX);
+            }
+        }
+    });
+    out
 }
 
 #[expect(
@@ -278,5 +316,19 @@ mod tests {
         let sharp = developed(&image, &recipe(&[Adjust::Sharpen(100)]), None);
         assert!(sharp.get_pixel(18, 5).0[0] < 60 && sharp.get_pixel(21, 5).0[0] > 180);
         assert_eq!(sharp.get_pixel(0, 5).0[0], 60, "flat areas stay");
+    }
+
+    #[test]
+    fn the_blur_spreads_a_dot_evenly_and_keeps_flat_areas() {
+        let mut pixels = RgbaImage::from_pixel(9, 9, Rgba([100, 100, 100, 200]));
+        pixels.put_pixel(4, 4, Rgba([255, 255, 255, 200]));
+        let blurred = soft(&pixels);
+        let at = |x, y| blurred.get_pixel(x, y).0[0];
+        assert!(at(4, 4) < 255 && at(4, 4) > at(5, 4) && at(5, 4) > at(6, 4));
+        assert_eq!((at(3, 4), at(4, 3), at(4, 5)), (at(5, 4), at(5, 4), at(5, 4)), "even");
+        assert_eq!((at(0, 0), blurred.get_pixel(4, 4).0[3]), (100, 200), "flat, alpha kept");
+        assert_eq!(soft(&RgbaImage::new(0, 3)).dimensions(), (0, 3));
+        let line = RgbaImage::from_pixel(1, 1, Rgba([7, 8, 9, 10]));
+        assert_eq!(soft(&line).get_pixel(0, 0).0, [7, 8, 9, 10], "one pixel blurs to itself");
     }
 }

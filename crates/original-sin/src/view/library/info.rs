@@ -184,9 +184,24 @@ fn removable<'a>(
 fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
     ui.label(RichText::new("Place").strong());
-    if let Some(name) = &entry.place_name {
-        ui.label(name.label());
+    let mut picked = Vec::new();
+    if let Some(place) = entry.place() {
+        let named = entry.place_name.as_ref().map(|name| format!("{} · ", name.label()));
+        let at = format!("{:.4}, {:.4}", place.latitude(), place.longitude());
+        ui.label(muted(format!("{}{at}", named.unwrap_or_default())));
     }
+    if entry.meta.place.is_some() {
+        picked.extend(ui.button("Clear place").clicked().then(|| apply(Edit::Place(None))));
+    }
+    let typing = egui::CollapsingHeader::new("Type coordinates").id_salt("type-coordinates");
+    picked.extend(typing.show(ui, |ui| coordinates(library, ui)).body_returned.unwrap_or_default());
+    if library.track.is_some() {
+        picked.extend(track(library, ui));
+    }
+    picked
+}
+
+fn coordinates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
     // Two equal columns: two full-width fields in one row would push the
     // panel wider every frame.
@@ -194,19 +209,8 @@ fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(field(library, &mut columns[0], Field::Latitude, "Latitude"));
         picked.extend(field(library, &mut columns[1], Field::Longitude, "Longitude"));
     });
-    picked.extend(ui.horizontal(|ui| set_or_clear(entry, ui)).inner);
-    if library.track.is_some() {
-        picked.extend(track(library, ui));
-    }
-    picked
-}
-
-fn set_or_clear(entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     let set = ui.button("Set place").clicked();
-    let clear = ui.add_enabled(entry.meta.place.is_some(), Button::new("Clear place")).clicked();
-    let mut picked: Vec<Msg> =
-        set.then(|| edit::Msg::Commit(Field::Latitude).into()).into_iter().collect();
-    picked.extend(clear.then(|| apply(Edit::Place(None))));
+    picked.extend(set.then(|| edit::Msg::Commit(Field::Latitude).into()));
     picked
 }
 

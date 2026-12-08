@@ -64,6 +64,12 @@ impl App {
         self.merge.setup_snapshot().library
     }
 
+    /// What to do as the window opens: show the tab it starts on, which
+    /// opens the library chosen last time straight away.
+    pub fn start(&mut self) -> Vec<Cmd> {
+        self.switch(self.tab)
+    }
+
     pub fn step(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Tab(tab) => self.switch(tab),

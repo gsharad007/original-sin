@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
 
-use image::imageops::{self, FilterType};
+use image::imageops;
 use image::{DynamicImage, Rgba, RgbaImage};
 use rayon::prelude::*;
 use sin_core::{ContentHash, Dimensions, Facts, MediaKind, UtcSecond};
@@ -20,7 +20,7 @@ pub use self::arrange::{Cell, grid, mosaic};
 pub use self::pile::{Spot, spots};
 use crate::develop::developed;
 use crate::files::{create_new, free_name};
-use crate::picture::{decode, encode_jpeg, rotated};
+use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
 
 /// A collage's longest side, in pixels: enough to print at 10 inches.
@@ -122,7 +122,7 @@ fn load_side(count: usize) -> u32 {
 
 fn load(root: &Path, item: &SheetItem, side: u32) -> Option<RgbaImage> {
     let source = root.join(&item.relative);
-    let picture = decode(&fs::read(&source).ok()?, &source)?;
+    let picture = decode_at(&fs::read(&source).ok()?, &source, side)?;
     let developed = developed(&picture, &item.develop, Some(side));
     Some(rotated(DynamicImage::ImageRgba8(developed), item.rotation).into_rgba8())
 }
@@ -160,7 +160,7 @@ fn filled(photo: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     let (crop_w, crop_h) = (narrow(crop_w).max(1), narrow(crop_h).max(1));
     let (x, y) = ((photo.width() - crop_w) / 2, (photo.height() - crop_h) / 2);
     let middle = imageops::crop_imm(photo, x, y, crop_w, crop_h).to_image();
-    imageops::resize(&middle, width.max(1), height.max(1), FilterType::CatmullRom)
+    crate::scale::resized_rgba(&middle, width, height)
 }
 
 /// Saves the collage in the library's Collages folder under a new name,

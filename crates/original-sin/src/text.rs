@@ -40,7 +40,20 @@ pub(crate) const SCAN_AGAIN: &str = "Scan again";
 pub(crate) const STEPS: [&str; 4] = ["Choose", "Scan", "Judge", "Absolve"];
 
 pub(crate) fn photos(count: usize) -> String {
-    if count == 1 { "1 photo".to_owned() } else { format!("{count} photos") }
+    if count == 1 { "1 photo".to_owned() } else { format!("{} photos", self::count(count)) }
+}
+
+/// A count with its thousands set apart: 20,000.
+pub(crate) fn count(count: usize) -> String {
+    let digits = count.to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
 }
 
 pub(crate) fn human_bytes(bytes: u64) -> String {
@@ -113,5 +126,8 @@ mod tests {
     #[test]
     fn counts_are_pluralised() {
         assert_eq!((photos(1), photos(2)), ("1 photo".to_owned(), "2 photos".to_owned()));
+        assert_eq!(photos(20_000), "20,000 photos");
+        let counts = [0, 999, 1000, 12_345, 1_234_567].map(count);
+        assert_eq!(counts, ["0", "999", "1,000", "12,345", "1,234,567"]);
     }
 }

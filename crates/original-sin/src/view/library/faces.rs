@@ -3,8 +3,8 @@
 //! and on the group's thumbnails.
 
 use eframe::egui::{
-    self, Align2, Button, CollapsingHeader, Color32, FontId, Frame, Margin, Painter, Pos2, Rect,
-    RichText, Stroke, StrokeKind, TextEdit, Vec2,
+    self, Align2, Button, Color32, FontId, Frame, Margin, Painter, Pos2, Rect, Stroke, StrokeKind,
+    TextEdit, Vec2,
 };
 use sin_catalog::{Area, Develop};
 
@@ -20,17 +20,10 @@ const NAMED: Color32 = Color32::from_rgb(240, 240, 240);
 /// The groups of unnamed faces that look alike, each a row to show.
 pub(super) fn sidebar(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let groups = &library.faces.groups;
-    let header =
-        CollapsingHeader::new(format!("Unnamed faces ({})", groups.len())).id_salt("unnamed-faces");
+    let Some(header) = super::sidebar::titled("Unnamed faces", groups.len()) else {
+        return Vec::new();
+    };
     let body = |ui: &mut egui::Ui| {
-        if groups.is_empty() {
-            let hint = if library.faces.index.is_empty() {
-                "Tools › Find and group faces gathers look-alike faces here."
-            } else {
-                "No unnamed faces look alike."
-            };
-            ui.label(RichText::new(hint).small());
-        }
         let rows = groups.iter().enumerate();
         rows.filter_map(|(at, group)| group_row(library, ui, at, group)).collect::<Vec<Msg>>()
     };

@@ -14,6 +14,7 @@ pub mod organise;
 mod picasa;
 pub mod picture;
 pub mod print;
+pub mod scale;
 pub mod sheet;
 mod sidecar;
 pub mod things;

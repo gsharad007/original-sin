@@ -99,6 +99,15 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   Ctrl+P and Enter are driven headlessly. Single-key shortcuts now read Ctrl
   from the key's own event, so Ctrl+P no longer also flags photos as picked
   when Ctrl is let go within a frame.
+- Speed and the screen: fitting sizes, resizing with and without
+  transparency (and falling back when the fast path refuses), decoding big
+  JPEGs at a half, a quarter or an eighth, grey and camera-turned JPEGs,
+  and handing small or broken ones to the usual decoder are unit tested,
+  as are the editor's blur spreading a dot evenly and keeping flat areas,
+  thumbnails kept twice as many as a frame drew, and thousands set apart.
+  The library chosen last time opening as the window does, the toolbar
+  staying one row beside the info panel, and empty sections and timelines
+  being left out are tested, the last two headlessly.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts
@@ -189,6 +198,15 @@ the main untested code.
   hand-over to the viewer ran only as a failure, which the app reported.
   Colour management is left to the viewer and printer: photos go in as
   plain sRGB JPEGs.
+- Speed was measured, not only tested: release builds on four cores, a
+  20,000-photo library on disk, 200 12-megapixel JPEGs and 100,000 photos
+  in memory driven through the app's state and view without a window. The
+  figures are in `docs/adr/0017-speed-and-a-quieter-screen.md`. The real
+  app ran under a virtual display with software rendering, so its frame
+  rate and its 180 MB (58 MB of it the software renderer's LLVM) say
+  little about a machine with a graphics card; the app's own threads used
+  a tenth of the CPU the renderer did while scrolling. No real camera
+  card, phone or network drive was timed, nor any HEIC or raw photo.
 - Collages were checked in the real app: a 3:2 mosaic of the 13 photos on
   white, and a square pile of 14 on black, were saved as `Collage.jpg` and
   `Collage (2).jpg`, appeared in the grid with the focus on them, and looked

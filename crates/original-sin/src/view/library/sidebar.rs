@@ -1,11 +1,13 @@
 //! Collections down the left: smart views, albums, saved searches, dates,
 //! events, folders, tags, people, unnamed faces, things, cameras and places.
+//! Only what has something in it is listed.
 
-use eframe::egui::{self, CollapsingHeader, RichText, ScrollArea};
+use eframe::egui::{self, CollapsingHeader, ScrollArea};
 use sin_catalog::{Collection, Country, Event, Overview, Year};
 
 use crate::app::Msg;
 use crate::app::library::{Library, browse, edit};
+use crate::text;
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -35,7 +37,7 @@ fn entry(
     count: usize,
     collection: Collection,
 ) -> Option<Msg> {
-    choice(library, ui, &format!("{label}   {count}"), collection)
+    choice(library, ui, &format!("{label}   {}", text::count(count)), collection)
 }
 
 /// A row with one right-click action, such as deleting the album it shows.
@@ -54,6 +56,13 @@ fn with_action(
         row.clicked().then(|| browse::Msg::Show(collection).into()).into_iter().collect();
     row.context_menu(|ui| picked.extend(ui.button(action).clicked().then_some(msg)));
     picked
+}
+
+/// The header of a section listing `count` things, which stays open or
+/// shut as the count changes; `None` when there is nothing to list.
+pub(super) fn titled(title: &str, count: usize) -> Option<CollapsingHeader<'static>> {
+    let text = format!("{title} ({})", text::count(count));
+    (count > 0).then(|| CollapsingHeader::new(text).id_salt(("section", title)))
 }
 
 /// A collapsible section; whatever its body picks.
@@ -93,6 +102,7 @@ fn smart(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ];
     let mut picked: Vec<Msg> = rows
         .into_iter()
+        .filter(|&(_, count, ref c)| count > 0 || *c == Collection::All || library.collection == *c)
         .filter_map(|(label, count, c)| entry(library, ui, label, count, c))
         .collect();
     picked.extend(choice(library, ui, "On this day", Collection::OnThisDay(month, day)));
@@ -102,8 +112,8 @@ fn smart(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn albums(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let albums = &library.overview.albums;
-    let header = CollapsingHeader::new(format!("Albums ({})", albums.len())).default_open(true);
-    section(ui, header, |ui| {
+    let Some(header) = titled("Albums", albums.len()) else { return Vec::new() };
+    section(ui, header.default_open(true), |ui| {
         let mut picked = Vec::new();
         for (name, count) in albums {
             let text = format!("{name}   {count}");
@@ -117,7 +127,7 @@ fn albums(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn searches(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let searches = &library.overview.searches;
-    let header = CollapsingHeader::new(format!("Saved searches ({})", searches.len()));
+    let Some(header) = titled("Saved searches", searches.len()) else { return Vec::new() };
     section(ui, header, |ui| {
         let mut picked = Vec::new();
         for (name, query) in searches {
@@ -130,6 +140,9 @@ fn searches(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    if library.overview.years.is_empty() {
+        return Vec::new();
+    }
     section(ui, CollapsingHeader::new("Timeline").default_open(true), |ui| {
         let years = library.overview.years.iter().rev();
         years.flat_map(|year| self::year(library, ui, year)).collect()
@@ -137,8 +150,8 @@ fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn year(library: &Library, ui: &mut egui::Ui, year: &Year) -> Vec<Msg> {
-    let header =
-        CollapsingHeader::new(format!("{}   {}", year.year, year.count)).id_salt(year.year);
+    let header = CollapsingHeader::new(format!("{}   {}", year.year, text::count(year.count)))
+        .id_salt(year.year);
     section(ui, header, |ui| {
         let whole = Collection::Year(year.year);
         let mut picked: Vec<Msg> =
@@ -154,11 +167,8 @@ fn year(library: &Library, ui: &mut egui::Ui, year: &Year) -> Vec<Msg> {
 /// Runs of photos taken close together, newest first, under their years.
 fn events(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let events: Vec<&Event> = library.overview.events.iter().rev().collect();
-    section(ui, CollapsingHeader::new(format!("Events ({})", events.len())), |ui| {
-        if events.is_empty() {
-            let hint = "Five or more photos taken within hours of each other make an event.";
-            ui.label(RichText::new(hint).small());
-        }
+    let Some(header) = titled("Events", events.len()) else { return Vec::new() };
+    section(ui, header, |ui| {
         let years = events.chunk_by(|a, b| a.year() == b.year());
         years.flat_map(|year| events_in(library, ui, year)).collect()
     })
@@ -193,7 +203,8 @@ fn grouped(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn folders(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let folders = &library.overview.folders;
-    section(ui, CollapsingHeader::new(format!("Folders ({})", folders.len())), |ui| {
+    let Some(header) = titled("Folders", folders.len()) else { return Vec::new() };
+    section(ui, header, |ui| {
         let mut picked = Vec::new();
         for (folder, count) in folders {
             let label = if folder.as_os_str().is_empty() {
@@ -209,7 +220,8 @@ fn folders(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn tags(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let tags = &library.overview.tags;
-    section(ui, CollapsingHeader::new(format!("Tags ({})", tags.len())), |ui| {
+    let Some(header) = titled("Tags", tags.len()) else { return Vec::new() };
+    section(ui, header, |ui| {
         let mut picked = Vec::new();
         for (tag, count) in tags {
             let label = format!("{}{}", "  ".repeat(tag.depth().saturating_sub(1)), tag.leaf());
@@ -225,7 +237,8 @@ fn named(
     (title, rows): (&str, &[(String, usize)]),
     make: fn(String) -> Collection,
 ) -> Vec<Msg> {
-    section(ui, CollapsingHeader::new(format!("{title} ({})", rows.len())), |ui| {
+    let Some(header) = titled(title, rows.len()) else { return Vec::new() };
+    section(ui, header, |ui| {
         let mut picked = Vec::new();
         for (name, count) in rows {
             picked.extend(entry(library, ui, name, *count, make(name.clone())));
@@ -236,16 +249,16 @@ fn named(
 
 fn places(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let countries = &library.overview.countries;
-    section(ui, CollapsingHeader::new(format!("Places ({})", countries.len())), |ui| {
-        if countries.is_empty() {
-            ui.label(RichText::new("Tools › Name places to group photos by town.").small());
-        }
+    let Some(header) = titled("Places", countries.len()) else { return Vec::new() };
+    section(ui, header, |ui| {
         countries.iter().flat_map(|country| self::country(library, ui, country)).collect()
     })
 }
 
 fn country(library: &Library, ui: &mut egui::Ui, country: &Country) -> Vec<Msg> {
-    let header = CollapsingHeader::new(format!("{}   {}", country.name, country.count));
+    let header =
+        CollapsingHeader::new(format!("{}   {}", country.name, text::count(country.count)))
+            .id_salt(("country", &country.name));
     section(ui, header, |ui| {
         let whole = Collection::Country(country.name.clone());
         let mut picked: Vec<Msg> =
