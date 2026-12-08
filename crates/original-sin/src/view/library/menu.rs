@@ -9,7 +9,7 @@ use sin_library::watermark::Corner;
 use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
-use crate::app::library::{Field, Library, Tool, edit, faces, load, organise, tools};
+use crate::app::library::{Field, Library, Tool, edit, faces, load, organise, things, tools};
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
     ui.button(label).clicked().then(|| msg.into())
@@ -110,6 +110,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
         find_faces(ui),
+        find_things(ui),
         item(ui, "Import Picasa stars, tags and albums", tools::Msg::Run(Tool::Picasa)),
         item(ui, "Reload library", load::Msg::Reload),
     ];
@@ -119,6 +120,18 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     });
     ui.menu_button("Fix dates", |ui| picked.extend(dates(library, ui).into_iter().map(Some)));
     picked.into_iter().flatten().collect()
+}
+
+/// Naming what photos show, with what it fetches the first time.
+fn find_things(ui: &mut egui::Ui) -> Option<Msg> {
+    let hover = format!(
+        "Looks at every photo and names what it shows (dog, beach, church, pizza…), \
+         so you can search for it and browse it under Things. The first time, it \
+         downloads a {} MB model from GitHub. Your photos never leave this computer.",
+        sin_cloud::models::THINGS_MODEL_MEGABYTES
+    );
+    let button = ui.button("Find what photos show").on_hover_text(hover);
+    button.clicked().then(|| things::Msg::Find.into())
 }
 
 /// Finding faces, with what it fetches the first time.

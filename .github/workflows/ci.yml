@@ -89,11 +89,11 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/cache@v4
         with:
-          path: face-model
-          key: face-model-sface-2021dec-0ba9fbfa
-      - name: face recognition model
+          path: test-models
+          key: test-models-sface-0ba9fbfa-ppresnet50-ad5486b0
+      - name: face and photo naming models
         shell: bash
-        run: .github/scripts/face-model.sh
+        run: .github/scripts/models.sh
       - run: cargo test --workspace --locked
 
   build:
@@ -167,11 +167,11 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/cache@v4
         with:
-          path: face-model
-          key: face-model-sface-2021dec-0ba9fbfa
-      - name: face recognition model
+          path: test-models
+          key: test-models-sface-0ba9fbfa-ppresnet50-ad5486b0
+      - name: face and photo naming models
         shell: bash
-        run: .github/scripts/face-model.sh
+        run: .github/scripts/models.sh
       - run: cargo llvm-cov --workspace --locked --ignore-filename-regex '/tests/' --lcov --output-path lcov.info
       - run: .github/scripts/coverage-gate.sh
       - run: cargo llvm-cov report --ignore-filename-regex '/tests/' --summary-only >> "$GITHUB_STEP_SUMMARY"

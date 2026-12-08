@@ -13,6 +13,7 @@ use crate::app::{drive, library as lib, map};
 mod faces;
 mod organise;
 mod retouch;
+mod things;
 
 struct State {
     app: App,

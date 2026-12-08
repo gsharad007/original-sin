@@ -6,4 +6,4 @@ target
 **/mutants.out*/
 rustc-ice-*.txt
 proofs/.lake/
-face-model/
+test-models/

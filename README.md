@@ -41,7 +41,8 @@ Three tabs:
 - **Collections**: all photos, favourites, picked, rejected, untagged, no
   place, no date, on this day, copies and look-alikes; albums and saved
   searches; a year and month timeline; folders, tags (nested, like
-  `Places/France`), people, unnamed faces, cameras, and countries and towns.
+  `Places/France`), people, unnamed faces, things photos show, cameras, and
+  countries and towns.
 - **Judge**: 0-5 stars, pick and reject flags, colour labels, favourites and
   lossless rotation, on one photo or every chosen photo at once.
 - **Edit**: Picasa's basic fixes and tuning without touching the file: crop
@@ -61,6 +62,13 @@ Three tabs:
   sidecar as standard face regions. The first search downloads a 39 MB
   recognition model from OpenCV's model collection on GitHub; no photo
   leaves the computer. See `docs/adr/0011-faces.md`.
+- **What photos show**: Tools › Find what photos show names what is in each
+  photo (dog, beach, car, church, mountain and about a thousand more) with a
+  model on this computer. Search finds them by those words and the sidebar
+  lists them under Things. The words stay in the app's cache, not in the
+  sidecars. The first run downloads a 103 MB model from OpenCV's model
+  collection on GitHub; no photo leaves the computer. See
+  `docs/adr/0013-content-search.md`.
 - **Files**: move the chosen photos to another folder in the library, rename
   one, or rename many with a pattern such as `{date}-{seq}` with the new
   names shown before anything happens, and move photos to the system's
@@ -77,7 +85,8 @@ Three tabs:
 - **Search**: words plus filters, all of which must match:
   `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`,
   `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,
-  `place:paris is:geotagged is:video -tag:private "exact phrase"`.
+  `place:paris is:geotagged is:video -tag:private "exact phrase"`,
+  `thing:dog`.
 - **Tools**: export copies (edited and resized JPEG or PNG with an optional
   text watermark in a chosen corner, or the original file untouched, with
   names such as `{date}_{name}` or `Trip-{seq}`), contact sheets, geotagging from a GPX track
@@ -126,8 +135,9 @@ sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
   `docs/adr/0006-metadata-in-xmp-sidecars.md`. Edits are kept there too, in
   this app's own `sin:` fields, which other programs leave alone.
 - Albums and saved searches: `<library>/.original-sin/albums.json`.
-- Look-alike hashes, faces found, the face model, map tiles, the place-name
-  list and Drive downloads: the app's cache folder.
+- Look-alike hashes, faces found, what photos show, the face and naming
+  models, map tiles, the place-name list and Drive downloads: the app's
+  cache folder.
 
 ## Minimum system
 
@@ -143,7 +153,8 @@ untested. All rights reserved; see `LICENSE`.
 
 Map data © OpenStreetMap contributors. Place names © GeoNames, CC BY 4.0.
 Faces are found with YuNet (MIT) and told apart with SFace (Apache-2.0), both
-from the OpenCV model zoo.
+from the OpenCV model zoo. What photos show is named with PP-ResNet50
+(Apache-2.0) from the OpenCV model zoo, using the ImageNet class names.
 This project is not affiliated with Google, Picasa or FastStone. Google
 Photos and Google Drive are trademarks of Google LLC.
 
@@ -156,11 +167,14 @@ Photos and Google Drive are trademarks of Google LLC.
   parsing.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   developing edits, watermarks, export, contact sheets, devices, look-alike
-  hashes, the face index, and moving, renaming and binning files.
+  hashes, the face index, the index of what photos show, and moving,
+  renaming and binning files.
 - `crates/sin-faces`: finding faces and telling them apart, with the YuNet
   and SFace models run by tract, in Rust.
+- `crates/sin-things`: naming what photos show, with the PP-ResNet50 model
+  run by tract, and turning its classes into everyday words.
 - `crates/sin-cloud`: the network: Google sign-in, Drive, map tiles, place
-  names, the face model.
+  names, the face and naming models.
 - `crates/original-sin`: the egui app. State is a pure `step`; effects live
   in `shell/`. See `docs/adr/0007-library-app.md`.
 - `proofs`: Lean 4 model, theorems, and generated test vectors.

@@ -27,11 +27,14 @@ pub struct Entry {
     pub facts: Facts,
     pub meta: Meta,
     pub place_name: Option<PlaceName>,
+    /// Words for what the photo shows, as a model on this computer named
+    /// them; never written anywhere but the cache.
+    pub things: Vec<String>,
 }
 
 impl Entry {
     pub const fn new(facts: Facts, meta: Meta) -> Self {
-        Self { facts, meta, place_name: None }
+        Self { facts, meta, place_name: None, things: Vec::new() }
     }
 
     pub fn path(&self) -> &Path {
@@ -91,6 +94,7 @@ impl Entry {
         words.extend(self.meta.people.iter().map(|f| f.name.clone()));
         words.extend(self.place_name.as_ref().map(PlaceName::label));
         words.extend(self.camera().map(str::to_owned));
+        words.extend(self.things.iter().cloned());
         words.join("\n").to_lowercase()
     }
 }

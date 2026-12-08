@@ -30,6 +30,9 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - Face search sends nothing. Its one request is the download of the
   recognition model from a fixed URL, kept only if its size and SHA-256
   match the published file.
+- Naming what photos show sends nothing either. Its one request is the
+  download of its model, checked the same way. The words it finds stay in
+  the app's cache and are never written to a sidecar or a photo.
 
 ## Proven in Lean (model of the judge)
 
@@ -88,6 +91,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   land under crops, straightening and turns are tested; the Tools entry,
   sidebar groups, naming bar and viewer boxes are driven headlessly. Enter
   in a name field no longer also opens the focused photo.
+- What photos show: ImageNet class names, the plainer names given to
+  misleading ones, the everyday words and their class ranges, both
+  thresholds and the order of words are unit tested. With the real model,
+  which CI downloads, a photo of an astronaut shows a space shuttle and a
+  photo of two people in suits shows a suit and clothes. The index
+  round-trips through its file and skips broken lines; `thing:` searches,
+  the Things collection and counts, the Tools entry, the sidebar list and
+  the info panel line are tested, the last three driven headlessly.
 
 ## Coverage
 
@@ -143,6 +154,13 @@ the main untested code.
   model download was checked with curl from here; the app's own HTTP client
   could not reach GitHub through this environment's proxy, so that path ran
   only as a failure, which the app reported and searched without grouping.
+- Naming what photos show was checked in the real app on 13 photos (a
+  baboon showed as "animal, baboon, monkey"), not on a family collection.
+  ImageNet has no person, baby, birthday or sunset, so those are not found
+  this way. The model is wrong about one photo in five on ImageNet's own
+  test photos and more often on everyday ones; a wrong word can only be
+  ignored, not removed. The model download was checked with curl, as the
+  face model's was.
 - Edits made by other programs while the app runs are seen after Reload.
 - Fuzzing was short (a few minutes in total). No Kani: its model checker
   downloads from GitHub, which this environment blocks.

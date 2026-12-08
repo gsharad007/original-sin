@@ -246,3 +246,49 @@ fn the_writer_bins_photos_through_the_trash_it_is_given() {
     assert_eq!(organised(&inbox), [("a.png".into(), Err("kept 1".to_owned()))]);
     assert!(root.path().join("a.png").is_file());
 }
+
+#[test]
+fn things_are_named_once_the_model_is_here() {
+    let root = tempfile::tempdir().expect("temp");
+    let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
+    std::fs::write(root.path().join("a.jpg"), astronaut).expect("photo");
+    let (post, inbox) = post();
+    let content = ContentHash::from_bytes([11; 32]);
+    let photos = vec![(PathBuf::from("a.jpg"), content)];
+    let known = sin_library::things::Things::default();
+    let hunt = things::Hunt { root: root.path().into(), photos, known };
+    let offline = Canned::new(Err(Failure::Network("offline".into())));
+    run(Cmd::FindThings(hunt), post, Cancel::default(), offline);
+    let found = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Things(things::Msg::Found(found))) => Some(found),
+        _ => None,
+    });
+    match found {
+        Ok(index) => {
+            assert_eq!(index.words(content).first().map(String::as_str), Some("space shuttle"));
+        }
+        Err(why) => assert!(why.contains("did not download"), "{why}"),
+    }
+}
+
+#[test]
+fn what_was_named_is_kept_in_the_cache() {
+    let Some(model) = std::env::var_os("SIN_THINGS_MODEL") else { return };
+    let namer = Namer::from_bytes(&std::fs::read(model).expect("model")).expect("loads");
+    let (root, cache) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
+    let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
+    std::fs::write(root.path().join("a.jpg"), astronaut).expect("photo");
+    let content = ContentHash::from_bytes([12; 32]);
+    let photos = vec![(PathBuf::from("a.jpg"), content)];
+    let known = sin_library::things::Things::default();
+    let hunt = things::Hunt { root: root.path().into(), photos, known };
+    let (post, inbox) = post();
+    name_things(hunt, Ok(namer), (Some(cache.path()), &Cancel::default()), &post);
+    let saved = sin_library::things::Things::load(cache.path());
+    assert_eq!(saved.words(content).first().map(String::as_str), Some("space shuttle"));
+    assert!(
+        inbox
+            .try_iter()
+            .any(|msg| matches!(msg, Msg::Library(crate::app::library::Msg::Things(_))))
+    );
+}

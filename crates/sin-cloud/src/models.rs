@@ -1,6 +1,6 @@
-//! The face recognition model, downloaded once on request into the cache
-//! and checked against the hash it was published with. Only the model
-//! comes down; no photo goes up.
+//! The face recognition and photo naming models, each downloaded once on
+//! request into the cache and checked against the hash it was published
+//! with. Only the models come down; no photo goes up.
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
@@ -20,6 +20,17 @@ const FACE_MODEL_BYTES: u64 = 38_696_353;
 /// How big the download is, for telling the user before it starts.
 pub const FACE_MODEL_MEGABYTES: u64 = FACE_MODEL_BYTES.div_ceil(1_000_000);
 
+/// PP-ResNet50 (Apache-2.0) from the OpenCV model zoo, pinned to the same
+/// commit, which names what photos show.
+pub const THINGS_MODEL: &str = "https://media.githubusercontent.com/media/opencv/opencv_zoo/\
+     48b10fa505aeb51fbd127fc60a5c660040e823b7/models/image_classification_ppresnet/\
+     image_classification_ppresnet50_2022jan.onnx";
+const THINGS_MODEL_SHA256: &str =
+    "ad5486b0de6c2171ea4d28c734c2fb7c5f64fcdbd97180a0ef515cf4b766a405";
+const THINGS_MODEL_BYTES: u64 = 102_567_035;
+/// How big the download is, for telling the user before it starts.
+pub const THINGS_MODEL_MEGABYTES: u64 = THINGS_MODEL_BYTES.div_ceil(1_000_000);
+
 /// The published file and how to know it.
 struct Published<'a> {
     url: &'a str,
@@ -34,6 +45,18 @@ const SFACE: Published<'static> = Published {
     bytes: FACE_MODEL_BYTES,
     name: "face_recognition_sface_2021dec.onnx",
 };
+
+const PPRESNET: Published<'static> = Published {
+    url: THINGS_MODEL,
+    sha256: THINGS_MODEL_SHA256,
+    bytes: THINGS_MODEL_BYTES,
+    name: "image_classification_ppresnet50_2022jan.onnx",
+};
+
+/// The photo naming model's file, downloading it first if it is not here.
+pub fn fetch_things_model(transport: &dyn Transport, cache: &Path) -> Result<PathBuf, Failure> {
+    PPRESNET.fetch(transport, cache)
+}
 
 /// Where the model is kept, whether or not it is there yet.
 pub fn face_model_file(cache: &Path) -> PathBuf {
@@ -172,5 +195,8 @@ mod tests {
         assert!(!FACE_MODEL.contains(' '), "the URL is one piece");
         let empty = tempfile::tempdir().expect("temp");
         assert!(fetch_face_model(&Script::new(&[]), empty.path()).is_err(), "offline here");
+        assert!(THINGS_MODEL.contains("48b10fa5") && THINGS_MODEL_MEGABYTES == 103);
+        assert!(!THINGS_MODEL.contains(' '));
+        assert!(fetch_things_model(&Script::new(&[]), empty.path()).is_err());
     }
 }

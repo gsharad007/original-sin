@@ -16,13 +16,14 @@ use sin_library::faces::Candidate;
 use sin_library::organise::{self, Job};
 use sin_library::sheet::{self, Layout, SheetItem};
 use sin_library::{Looks, picture, write_meta};
+use sin_things::Namer;
 
 use super::system::{open_path, pick_folder, pick_gpx};
 use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, Details, edit, organise as organising, tools};
+use crate::app::library::{Cmd, Details, edit, organise as organising, things, tools};
 
 const SHEET_ROWS: usize = 6;
 
@@ -43,6 +44,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::Places => detach(move || places(web.as_ref(), &post)),
         Cmd::FindFaces(hunt) => detach(move || find_faces(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
+        Cmd::FindThings(hunt) => detach(move || find_things(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
         Cmd::Write { .. } | Cmd::SaveAlbums { .. } | Cmd::Organise { .. } | Cmd::Cancel => {}
     }
@@ -56,6 +58,7 @@ fn open(root: &Path, cancel: &Cancel, post: &Post) {
             opened,
             gazetteer: cache.as_deref().and_then(sin_cloud::places::load),
             faces: cache.as_deref().map(sin_library::faces::Faces::load).unwrap_or_default(),
+            things: cache.as_deref().map(sin_library::things::Things::load).unwrap_or_default(),
         })
         .map_err(|_| "stopped".to_owned());
     post.send(load::Msg::Done(Box::new(found)));
@@ -192,6 +195,45 @@ fn recognizer(web: &dyn Transport, cache: Option<&Path>) -> Result<Recognizer, S
         .map_err(|error| format!("the face model did not download ({error})"))?;
     let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
     Recognizer::from_bytes(&bytes).map_err(|error| error.to_string())
+}
+
+/// Names what the photos show, downloading the model the first time.
+fn find_things(hunt: things::Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
+    let cache = cache_folder();
+    let namer = namer(web, cache.as_deref());
+    name_things(hunt, namer, (cache.as_deref(), cancel), post);
+}
+
+/// Names what the photos show and keeps what it found in the cache.
+fn name_things(
+    hunt: things::Hunt,
+    namer: Result<Namer, String>,
+    (cache, cancel): (Option<&Path>, &Cancel),
+    post: &Post,
+) {
+    let things::Hunt { root, photos, mut known } = hunt;
+    let report = |done, total| post.send(tools::Msg::Progress(done, total));
+    let found = namer.and_then(|namer| {
+        sin_library::things::find_things(&root, &photos, (&namer, cache), cancel, &report)
+    });
+    let found = found.map(|found| {
+        known.extend(found);
+        if let Some(cache) = cache {
+            drop(known.save(cache));
+        }
+        known
+    });
+    post.send(things::Msg::Found(found));
+}
+
+/// The photo namer, its model downloaded once into the cache.
+fn namer(web: &dyn Transport, cache: Option<&Path>) -> Result<Namer, String> {
+    let cache = cache.ok_or("there is no folder to keep the model in")?;
+    let file = sin_cloud::models::fetch_things_model(web, cache).map_err(|error| {
+        format!("The model that names what photos show did not download ({error}).")
+    })?;
+    let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
+    Namer::from_bytes(&bytes).map_err(|error| error.to_string())
 }
 
 enum Write {

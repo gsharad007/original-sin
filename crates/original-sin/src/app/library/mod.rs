@@ -9,6 +9,7 @@ pub mod history;
 pub mod load;
 pub mod organise;
 pub mod retouch;
+pub mod things;
 pub mod tools;
 pub mod viewer;
 
@@ -98,6 +99,8 @@ pub struct Library {
     pub retouch: Retouch,
     pub faces: Faces,
     pub organising: Organising,
+    /// What photos show, as named so far.
+    pub things: sin_library::things::Things,
 }
 
 impl Default for Library {
@@ -132,6 +135,7 @@ impl Default for Library {
             retouch: Retouch::default(),
             faces: Faces::default(),
             organising: Organising::default(),
+            things: sin_library::things::Things::default(),
         }
     }
 }
@@ -146,6 +150,7 @@ pub enum Msg {
     Retouch(retouch::Msg),
     Faces(faces::Msg),
     Organise(organise::Msg),
+    Things(things::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -191,6 +196,7 @@ pub enum Cmd {
     OpenPath(PathBuf),
     FindFaces(faces::Hunt),
     GroupFaces(Vec<Candidate>),
+    FindThings(things::Hunt),
     /// Move, rename or bin files, in turn with sidecar writes.
     Organise {
         root: PathBuf,
@@ -216,6 +222,7 @@ impl Library {
             Msg::Retouch(msg) => self.retouch(msg),
             Msg::Faces(msg) => self.faces(msg),
             Msg::Organise(msg) => self.organise(msg),
+            Msg::Things(msg) => self.things(msg),
         }
     }
 
@@ -260,7 +267,8 @@ into_library!(
     tools => Tool,
     retouch => Retouch,
     faces => Faces,
-    organise => Organise
+    organise => Organise,
+    things => Things
 );
 
 #[cfg(test)]
