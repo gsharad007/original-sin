@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod details;
+pub mod develop;
 pub mod devices;
 pub mod export;
 mod files;
@@ -10,6 +11,7 @@ mod picasa;
 pub mod picture;
 pub mod sheet;
 mod sidecar;
+pub mod watermark;
 
 pub use details::details;
 pub use library::{Opened, open};

@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use image::{ImageFormat, Rgb, RgbImage};
+use sin_catalog::Develop;
 use sin_catalog::map::TileKey;
 use sin_cloud::http::Failure;
 use sin_core::ContentHash;
@@ -34,10 +35,10 @@ fn thumbnails_full_pictures_and_tiles_arrive_in_the_gallery() {
     let mut gallery = Gallery::default();
     let content = ContentHash::from_bytes([3; 32]);
     let keys = vec![
-        Key::Thumb { path: "a.png".into(), content },
-        Key::Full { path: "a.png".into(), content },
+        Key::Thumb { path: "a.png".into(), content, develop: Develop::default() },
+        Key::Full { path: "a.png".into(), content, develop: Develop::default() },
         Key::Tile(TileKey { z: 1, x: 0, y: 0 }),
-        Key::Full { path: "gone.png".into(), content },
+        Key::Full { path: "gone.png".into(), content, develop: Develop::default() },
     ];
     loader.request(keys.clone(), Some(root.path()));
     loader.request(keys.clone(), Some(root.path()));
@@ -65,10 +66,51 @@ fn a_long_queue_drops_its_oldest_requests() {
     let mut loader = Loader::start(&ctx, None, Canned::new(Ok(png())), "");
     let content = ContentHash::from_bytes([4; 32]);
     let many = (0..QUEUE_LIMIT * 3)
-        .map(|at| Key::Thumb { path: format!("{at}.png").into(), content })
+        .map(|at| Key::Thumb {
+            path: format!("{at}.png").into(),
+            content,
+            develop: Develop::default(),
+        })
         .collect();
     loader.request(many, None);
     assert!(loader.pending.len() <= QUEUE_LIMIT * 3);
     let mut gallery = Gallery::default();
     settle(&mut loader, &mut gallery, &ctx, 0);
+}
+
+#[test]
+fn edited_pictures_reuse_the_decoded_photo_and_drop_stale_requests() {
+    let root = tempfile::tempdir().expect("temp");
+    std::fs::write(root.path().join("a.png"), png()).expect("photo");
+    let ctx = egui::Context::default();
+    let (mut loader, mut gallery) =
+        (Loader::start(&ctx, None, Canned::new(Ok(png())), ""), Gallery::default());
+    let content = ContentHash::from_bytes([5; 32]);
+    let full = |exposure| Key::Full {
+        path: "a.png".into(),
+        content,
+        develop: Develop { exposure, ..Develop::default() },
+    };
+    loader.request(vec![full(0)], Some(root.path()));
+    settle(&mut loader, &mut gallery, &ctx, 1);
+    std::fs::remove_file(root.path().join("a.png")).expect("remove");
+    loader.request((1..40).map(full).collect(), Some(root.path()));
+    assert!(loader.pending.len() < 39, "older slider positions give way to newer ones");
+    loader.request(vec![full(50)], Some(root.path()));
+    let wanted = full(50);
+    until(&mut loader, &mut gallery, &ctx, |g| g.holds(&wanted) || g.has_failed(&wanted));
+    assert!(gallery.holds(&wanted), "drawn from the decoded photo, not the file");
+}
+
+fn until(
+    loader: &mut Loader,
+    gallery: &mut Gallery,
+    ctx: &egui::Context,
+    done: impl Fn(&Gallery) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !done(gallery) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+        loader.deliver(gallery, ctx);
+    }
 }

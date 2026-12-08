@@ -1,11 +1,14 @@
 //! The photo context menu and the Tools menu.
 
-use eframe::egui;
+use eframe::egui::{self, Button};
+use sin_catalog::develop::{Adjust, Develop, Finish};
 use sin_catalog::{Edit, Flag, Rating, Rotation};
 use sin_library::export::Format;
+use sin_library::watermark::Corner;
 
-use super::field;
+use super::{field, retouch};
 use crate::app::Msg;
+use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{Field, Library, Tool, edit, load, tools};
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
@@ -33,10 +36,43 @@ pub(super) fn photo(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         apply(ui, "Turn left (L)", Edit::Rotate(Rotation::quarter_turns(3))),
     ];
     ui.menu_button("Rating", |ui| picked.extend(ratings(ui)));
+    ui.menu_button("Edits", |ui| picked.extend(edits(library, ui)));
     ui.separator();
     picked.push(item(ui, "Open in default app", tools::Msg::Run(Tool::OpenFile)));
     picked.push(item(ui, "Show in folder", tools::Msg::Run(Tool::ShowInFolder)));
     picked.into_iter().flatten().collect()
+}
+
+/// Picasa's one-click fixes for every chosen photo, and moving edits from
+/// one photo to others.
+fn edits(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
+    let mut picked = Vec::new();
+    if let Some(at) = library.current().filter(|_| ui.button("Edit in viewer (E)").clicked()) {
+        picked.extend(retouch::open_editor(at).map(Some));
+    }
+    picked.extend([
+        fix(ui, "✨ I'm feeling lucky", Adjust::Lucky),
+        fix(ui, "Auto contrast", Adjust::AutoContrast(true)),
+        fix(ui, "Auto colour", Adjust::AutoColour(true)),
+        fix(ui, "Black & white", Adjust::Finish(Finish::BlackWhite)),
+        fix(ui, "Sepia", Adjust::Finish(Finish::Sepia)),
+        fix(ui, "Sharpen", Adjust::Sharpen(40)),
+    ]);
+    ui.separator();
+    picked.extend(moving(library, ui));
+    picked
+}
+
+fn fix(ui: &mut egui::Ui, label: &str, change: Adjust) -> Option<Msg> {
+    item(ui, label, Retouch::Adjust(change))
+}
+
+/// Copying edits from one photo, pasting them on others, or dropping them.
+fn moving(library: &Library, ui: &mut egui::Ui) -> [Option<Msg>; 3] {
+    let copy = item(ui, "Copy edits", Retouch::Copy);
+    let paste = ui.add_enabled(library.retouch.copied.is_some(), Button::new("Paste edits"));
+    let paste = paste.clicked().then(|| Retouch::Paste.into());
+    [copy, paste, fix(ui, "Reset edits", Adjust::All(Develop::default()))]
 }
 
 fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
@@ -90,7 +126,7 @@ fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let formats = [
         ("JPEG", Format::Jpeg { quality: 90 }),
         ("PNG", Format::Png),
-        ("Original file", Format::Original),
+        ("Original file (no edits)", Format::Original),
     ];
     let mut picked: Vec<Msg> = formats
         .into_iter()
@@ -101,5 +137,20 @@ fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked.extend(field(library, ui, Field::Side, "2048"));
     ui.label("File names: {name} {date} {time} {seq} {camera} {rating}");
     picked.extend(field(library, ui, Field::Template, "{date}-{seq}"));
+    picked.extend(watermark(library, ui));
+    picked
+}
+
+/// A line of text stamped on every copy, in the corner chosen.
+fn watermark(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label("Watermark (empty for none)");
+    let mut picked = field(library, ui, Field::Watermark, "© Your Name");
+    ui.horizontal_wrapped(|ui| {
+        for corner in Corner::ALL {
+            if ui.radio(library.corner == corner, corner.name()).clicked() {
+                picked.push(tools::Msg::Corner(corner).into());
+            }
+        }
+    });
     picked
 }

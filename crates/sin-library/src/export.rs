@@ -1,20 +1,27 @@
-//! Copies for sharing: resized, converted, turned the right way. Originals are
-//! only read, and an existing file is never overwritten.
+//! Copies for sharing: edited, resized, converted, turned the right way and
+//! optionally watermarked. Originals are only read, and an existing file is
+//! never overwritten.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use image::DynamicImage;
 use rayon::prelude::*;
-use sin_catalog::Rotation;
+use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
+use crate::develop::developed;
 use crate::files::{create_new, free_name};
-use crate::picture::{decode, encode_jpeg, encode_png, fitted, rotated};
+use crate::picture::{decode, encode_jpeg, encode_png, rotated};
+use crate::watermark::{Watermark, stamp};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
-    Jpeg { quality: u8 },
+    Jpeg {
+        quality: u8,
+    },
     Png,
+    /// The file exactly as it is: no edits, resizing or watermark.
     Original,
 }
 
@@ -32,6 +39,7 @@ impl Format {
 pub struct ExportItem {
     pub relative: PathBuf,
     pub rotation: Rotation,
+    pub develop: Develop,
     pub file_name: String,
 }
 
@@ -40,6 +48,7 @@ pub struct ExportOptions {
     pub folder: PathBuf,
     pub longest_side: Option<u32>,
     pub format: Format,
+    pub watermark: Option<Watermark>,
 }
 
 pub type Exported = Result<PathBuf, String>;
@@ -88,14 +97,15 @@ fn prepared(
     source: &Path,
     item: &ExportItem,
     options: &ExportOptions,
-) -> Result<image::DynamicImage, String> {
+) -> Result<DynamicImage, String> {
     let image =
         decode(bytes, source).ok_or_else(|| format!("{}: not a picture", source.display()))?;
-    let image = match options.longest_side {
-        Some(side) => fitted(image, side),
-        None => image,
-    };
-    Ok(rotated(image, item.rotation))
+    let image = DynamicImage::ImageRgba8(developed(&image, &item.develop, options.longest_side));
+    let mut image = rotated(image, item.rotation).into_rgba8();
+    if let Some(watermark) = &options.watermark {
+        stamp(&mut image, watermark);
+    }
+    Ok(DynamicImage::ImageRgba8(image))
 }
 
 #[cfg(test)]
@@ -103,6 +113,7 @@ mod tests {
     use image::{DynamicImage, RgbImage};
 
     use super::*;
+    use crate::watermark::Corner;
 
     fn setup() -> (tempfile::TempDir, tempfile::TempDir) {
         let root = tempfile::tempdir().expect("temp");
@@ -115,6 +126,7 @@ mod tests {
         ExportItem {
             relative: "a.jpg".into(),
             rotation: Rotation::quarter_turns(turns),
+            develop: Develop::default(),
             file_name: name.into(),
         }
     }
@@ -130,6 +142,7 @@ mod tests {
             folder: out.path().join("share"),
             longest_side: Some(100),
             format: Format::Jpeg { quality: 80 },
+            watermark: None,
         };
         let done = run(root.path(), &[item("x.jpg", 1), item("x.jpg", 0)], &options);
         let paths: Vec<PathBuf> = done.into_iter().map(|r| r.expect("exported")).collect();
@@ -142,8 +155,12 @@ mod tests {
     #[test]
     fn png_and_original_formats_work() {
         let (root, out) = setup();
-        let png =
-            ExportOptions { folder: out.path().into(), longest_side: None, format: Format::Png };
+        let png = ExportOptions {
+            folder: out.path().into(),
+            longest_side: None,
+            format: Format::Png,
+            watermark: None,
+        };
         let made = run(root.path(), &[item("p.png", 2)], &png).remove(0).expect("png");
         assert_eq!(image::image_dimensions(made).expect("dims"), (400, 200));
         let same = ExportOptions { format: Format::Original, ..png };
@@ -164,6 +181,7 @@ mod tests {
             folder: out.path().into(),
             longest_side: None,
             format: Format::Jpeg { quality: 80 },
+            watermark: None,
         };
         let bad = ExportItem { relative: "bad.jpg".into(), ..item("b.jpg", 0) };
         let gone = ExportItem { relative: "gone.jpg".into(), ..item("g.jpg", 0) };
@@ -173,5 +191,24 @@ mod tests {
         assert!(export(root.path(), &[item("c.jpg", 0)], &options, &cancel, &|_| {})[0].is_err());
         let blocked = ExportOptions { folder: root.path().join("a.jpg").join("x"), ..options };
         assert!(run(root.path(), &[item("d.jpg", 0)], &blocked)[0].is_err());
+    }
+
+    #[test]
+    fn copies_carry_the_edits_and_the_watermark() {
+        let (root, out) = setup();
+        let options = ExportOptions {
+            folder: out.path().into(),
+            longest_side: None,
+            format: Format::Png,
+            watermark: Some(Watermark { text: "© Ada".into(), corner: Corner::BottomRight }),
+        };
+        let crop = sin_catalog::develop::Crop::new(0.0, 0.0, 0.5, 1.0);
+        let edited =
+            ExportItem { develop: Develop { crop, ..Develop::default() }, ..item("e.png", 1) };
+        let made = run(root.path(), &[edited], &options).remove(0).expect("png");
+        let image = image::open(made).expect("open").to_rgba8();
+        assert_eq!(image.dimensions(), (200, 200), "cropped to half, then turned");
+        let mut corner = (150..200).flat_map(|y| (100..200).map(move |x| (x, y)));
+        assert!(corner.any(|(x, y)| image.get_pixel(x, y).0[0] > 100), "light letters");
     }
 }

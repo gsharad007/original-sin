@@ -1,0 +1,163 @@
+//! The edit panel, the crop box and the red-eye brush in the viewer.
+
+use eframe::egui::{self, Key};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use sin_catalog::develop::{Crop, Develop, Finish};
+
+use super::{State, a_meta, harness, library_app};
+use crate::app::library::{self as lib, Brush};
+use crate::gallery::Key as Picture;
+
+/// The first photo open in the viewer, with a 400 × 300 picture loaded.
+fn editing_a() -> Harness<'static, State> {
+    let mut app = library_app();
+    let a = app.library.catalog.entries().iter().position(|e| e.name() == "a.jpg");
+    drop(app.step(lib::viewer::Msg::Open(a.expect("a")).into()));
+    let mut harness = harness(app);
+    let entry = harness.state().app.library.catalog.get(a.expect("a")).expect("entry").clone();
+    let image = egui::ColorImage::filled([400, 300], egui::Color32::GRAY);
+    let texture = harness.ctx.load_texture("a", image, egui::TextureOptions::LINEAR);
+    harness.state_mut().gallery.insert(Picture::thumb(&entry), texture);
+    harness.key_press(Key::E);
+    harness.run();
+    harness
+}
+
+/// Click the widget with this label and let the frame settle.
+fn press(harness: &mut Harness<'static, State>, label: &str) {
+    harness.get_by_label(label).click();
+    harness.run();
+}
+
+/// Drag the pointer from `from` by `by` in a few steps, as a hand would.
+fn slide(harness: &mut Harness<'static, State>, from: egui::Pos2, by: egui::Vec2) {
+    harness.hover_at(from);
+    harness.drag_at(from);
+    harness.run();
+    for step in [0.25, 0.5, 0.75, 1.0] {
+        harness.hover_at(from + by * step);
+        harness.run();
+    }
+    harness.drop_at(from + by);
+    harness.run();
+}
+
+fn recipe(harness: &Harness<'static, State>) -> Develop {
+    a_meta(harness).develop
+}
+
+/// The middle of the viewer, where the picture is drawn.
+fn middle(harness: &Harness<'static, State>) -> egui::Pos2 {
+    let panel = harness.get_by_label("Info").rect().min.x;
+    egui::pos2(panel / 2.0, 445.0)
+}
+
+#[test]
+fn one_click_fixes_finishes_and_moving_edits() {
+    let mut harness = editing_a();
+    assert!(harness.state().app.library.retouch.open);
+    press(&mut harness, "✨ I'm feeling lucky");
+    assert!(recipe(&harness).auto_contrast && recipe(&harness).auto_colour);
+    for label in ["Sepia", "Copy edits", "Reset all"] {
+        press(&mut harness, label);
+    }
+    assert!(recipe(&harness).is_untouched());
+    press(&mut harness, "Paste edits");
+    assert_eq!(recipe(&harness).finish, Finish::Sepia);
+    press(&mut harness, "Auto colour");
+    assert!(!recipe(&harness).auto_colour);
+    press(&mut harness, "Info");
+    assert!(!harness.state().app.library.retouch.open);
+}
+
+#[test]
+fn sliders_save_what_the_keys_set() {
+    let mut harness = editing_a();
+    harness.get_by_role_and_label(Role::Slider, "Exposure").focus();
+    harness.run();
+    harness.key_press(Key::ArrowRight);
+    harness.run();
+    assert_eq!(recipe(&harness).exposure, 1);
+    harness.get_by_role_and_label(Role::Slider, "Straighten °").focus();
+    harness.run();
+    harness.key_press(Key::ArrowLeft);
+    harness.run();
+    assert_eq!(recipe(&harness).straighten, -1);
+}
+
+#[test]
+fn holding_the_button_shows_the_original() {
+    let mut harness = editing_a();
+    harness.get_by_label("Black & white").click();
+    harness.run();
+    let button = harness.get_by_label("Hold to see the original").rect().center();
+    harness.hover_at(button);
+    harness.drag_at(button);
+    harness.run();
+    assert!(harness.state().app.library.retouch.original);
+    harness.drop_at(button);
+    harness.run();
+    harness.run();
+    assert!(!harness.state().app.library.retouch.original);
+}
+
+#[test]
+fn the_crop_box_moves_with_the_pointer_and_enter_applies_it() {
+    let mut harness = editing_a();
+    press(&mut harness, "✂ Crop…");
+    assert_eq!(harness.state().app.library.retouch.brush, Some(Brush::Crop));
+    let start = Crop::new(0.25, 0.25, 0.75, 0.75).expect("crop");
+    drop(harness.state_mut().app.step(lib::retouch::Msg::DrawCrop(start).into()));
+    harness.run();
+    let from = middle(&harness);
+    slide(&mut harness, from, egui::vec2(40.0, 0.0));
+    let moved = harness.state().app.library.retouch.crop.expect("crop").edges();
+    assert!((moved[0] - 0.35).abs() < 0.02, "moved a tenth across: {moved:?}");
+    harness.key_press(Key::Enter);
+    harness.run();
+    let saved = recipe(&harness).crop.expect("saved").edges();
+    assert!((saved[0] - 0.35).abs() < 0.02 && harness.state().app.library.retouch.brush.is_none());
+}
+
+#[test]
+fn red_eye_clicks_add_fixes_until_done() {
+    let mut harness = editing_a();
+    harness.get_by_label("👁 Red-eye…").click();
+    harness.run();
+    let at = middle(&harness);
+    harness.hover_at(at);
+    harness.run();
+    harness.drag_at(at);
+    harness.drop_at(at);
+    harness.run();
+    assert_eq!(recipe(&harness).red_eye.len(), 1);
+    harness.get_by_label("Undo all (1)").click();
+    harness.run();
+    assert!(recipe(&harness).red_eye.is_empty());
+    harness.key_press(Key::Escape);
+    harness.run();
+    let library = &harness.state().app.library;
+    assert!(library.retouch.brush.is_none() && library.viewer.is_some(), "Esc drops the brush");
+}
+
+#[test]
+fn the_grid_menu_fixes_the_chosen_photos_and_sets_the_watermark() {
+    let mut harness = super::focused_on_a();
+    harness.get_by_role_and_label(Role::Button, "a.jpg").click_secondary();
+    harness.run();
+    harness.get_by_label("Edits").hover();
+    harness.run();
+    harness.get_by_label("Black & white").click();
+    harness.run();
+    assert_eq!(recipe(&harness).finish, Finish::BlackWhite);
+    harness.get_by_label("Tools").click();
+    harness.run();
+    harness.get_by_label_contains("Export settings").hover();
+    harness.run();
+    harness.get_by_label("Top left").click();
+    harness.run();
+    let corner = harness.state().app.library.corner;
+    assert_eq!(corner, sin_library::watermark::Corner::TopLeft);
+}

@@ -1,30 +1,50 @@
 //! Pictures on the GPU: thumbnails, the photo in the viewer and map tiles.
+//!
 //! Views ask for what they draw; what is missing is noted, loaded in the
-//! background by the shell and drawn on a later frame.
+//! background by the shell and drawn on a later frame. Photos are keyed by
+//! their edits too, and while an edited picture loads the last one of the
+//! same photo stands in, so editing never flashes an empty frame.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use eframe::egui::TextureHandle;
-use sin_catalog::Entry;
 use sin_catalog::map::TileKey;
+use sin_catalog::{Develop, Entry};
 use sin_core::ContentHash;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
-    Thumb { path: PathBuf, content: ContentHash },
-    Full { path: PathBuf, content: ContentHash },
+    Thumb { path: PathBuf, content: ContentHash, develop: Develop },
+    Full { path: PathBuf, content: ContentHash, develop: Develop },
     Tile(TileKey),
 }
 
 impl Key {
     pub fn thumb(entry: &Entry) -> Self {
-        Self::Thumb { path: entry.path().to_path_buf(), content: entry.facts.content }
+        Self::Thumb {
+            path: entry.path().to_path_buf(),
+            content: entry.facts.content,
+            develop: entry.meta.develop.clone(),
+        }
     }
 
     pub fn full(entry: &Entry) -> Self {
-        Self::Full { path: entry.path().to_path_buf(), content: entry.facts.content }
+        Self::full_with(entry, entry.meta.develop.clone())
+    }
+
+    /// The photo drawn with `develop` instead of its saved edits.
+    pub fn full_with(entry: &Entry, develop: Develop) -> Self {
+        Self::Full { path: entry.path().to_path_buf(), content: entry.facts.content, develop }
+    }
+
+    /// The kind and photo, the same whatever the edits.
+    pub fn photo(&self) -> Option<(usize, &Path)> {
+        match self {
+            Self::Thumb { path, .. } | Self::Full { path, .. } => Some((self.kind(), path)),
+            Self::Tile(_) => None,
+        }
     }
 
     const fn kind(&self) -> usize {
@@ -46,13 +66,19 @@ pub struct Gallery {
     order: [VecDeque<Key>; 3],
     failed: HashSet<Key>,
     wanted: RefCell<Vec<Key>>,
+    /// The newest picture of each photo, whatever its edits.
+    latest: HashMap<(usize, PathBuf), Key>,
 }
 
 impl Gallery {
-    /// The picture for `key`, or `None` after noting that it is wanted.
+    /// The picture for `key`, noting that it is wanted when missing. Until
+    /// it arrives, the newest picture of the same photo stands in.
     pub fn get(&self, key: &Key) -> Option<&TextureHandle> {
         self.want(key);
-        self.textures.get(key)
+        self.textures.get(key).or_else(|| {
+            let (kind, path) = key.photo()?;
+            self.textures.get(self.latest.get(&(kind, path.to_path_buf()))?)
+        })
     }
 
     /// Notes that `key` will be wanted soon, unless it is here or failed.
@@ -60,6 +86,11 @@ impl Gallery {
         if !self.textures.contains_key(key) && !self.failed.contains(key) {
             self.wanted.borrow_mut().push(key.clone());
         }
+    }
+
+    /// Whether the picture for exactly `key` is here.
+    pub fn holds(&self, key: &Key) -> bool {
+        self.textures.contains_key(key)
     }
 
     pub fn has_failed(&self, key: &Key) -> bool {
@@ -77,6 +108,15 @@ impl Gallery {
             && let Some(oldest) = order.pop_front()
         {
             self.textures.remove(&oldest);
+            if let Some((kind, path)) = oldest.photo() {
+                let place = (kind, path.to_path_buf());
+                if self.latest.get(&place) == Some(&oldest) {
+                    self.latest.remove(&place);
+                }
+            }
+        }
+        if let Some((kind, path)) = key.photo() {
+            self.latest.insert((kind, path.to_path_buf()), key.clone());
         }
         self.textures.insert(key, texture);
     }
@@ -138,6 +178,7 @@ mod tests {
             let key = Key::Full {
                 path: format!("{at}.jpg").into(),
                 content: ContentHash::from_bytes([0; 32]),
+                develop: Develop::default(),
             };
             gallery.insert(key, texture(&ctx));
         }
@@ -146,5 +187,34 @@ mod tests {
         gallery.forget_tiles();
         assert_eq!(gallery.len(), KEEP[1]);
         assert!(!gallery.is_empty());
+    }
+
+    #[test]
+    fn an_edited_photo_shows_its_last_picture_until_the_new_one_arrives() {
+        let ctx = egui::Context::default();
+        let mut gallery = Gallery::default();
+        let content = ContentHash::from_bytes([1; 32]);
+        let plain = Key::Thumb { path: "a.jpg".into(), content, develop: Develop::default() };
+        let grey = Develop { saturation: -100, ..Develop::default() };
+        let edited = Key::Thumb { path: "a.jpg".into(), content, develop: grey };
+        assert!(gallery.get(&edited).is_none());
+        gallery.insert(plain, texture(&ctx));
+        assert!(
+            gallery.get(&edited).is_some() && !gallery.holds(&edited),
+            "the plain one stands in"
+        );
+        assert_eq!(gallery.take_wanted().last(), Some(&edited), "while the edit is wanted");
+        let other = Key::Full { path: "a.jpg".into(), content, develop: Develop::default() };
+        assert!(gallery.get(&other).is_none(), "thumbnails do not stand in for full pictures");
+        crowd_out(&mut gallery, &ctx);
+        assert!(gallery.get(&edited).is_none(), "gone once evicted");
+    }
+
+    fn crowd_out(gallery: &mut Gallery, ctx: &egui::Context) {
+        let content = ContentHash::from_bytes([1; 32]);
+        for at in 0..KEEP[0] {
+            let path = format!("{at}.jpg").into();
+            gallery.insert(Key::Thumb { path, content, develop: Develop::default() }, texture(ctx));
+        }
     }
 }

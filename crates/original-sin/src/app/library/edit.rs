@@ -26,6 +26,7 @@ pub enum Field {
     Side,
     Shift,
     Taken,
+    Watermark,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,6 +81,7 @@ impl Library {
             Field::Side => &drafts.side,
             Field::Shift => &drafts.shift,
             Field::Taken => &drafts.taken,
+            Field::Watermark => &drafts.watermark,
         }
     }
 
@@ -98,6 +100,7 @@ impl Library {
             Field::Side => &mut drafts.side,
             Field::Shift => &mut drafts.shift,
             Field::Taken => &mut drafts.taken,
+            Field::Watermark => &mut drafts.watermark,
         }
     }
 

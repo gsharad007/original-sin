@@ -10,6 +10,8 @@ use crate::app::library::testing::entry;
 use crate::app::library::{Status, Viewer};
 use crate::app::{drive, library as lib, map};
 
+mod retouch;
+
 struct State {
     app: App,
     gallery: Gallery,
@@ -220,7 +222,8 @@ fn camera_details_show_once_read() {
     histogram.luma[128] = 9;
     let path = "a.jpg".into();
     let fields = vec![("ISO".to_owned(), "200".to_owned())];
-    let details = lib::Details { path, fields, histogram: Some(histogram) };
+    let develop = sin_catalog::Develop::default();
+    let details = lib::Details { path, develop, fields, histogram: Some(histogram) };
     drop(harness.state_mut().app.step(lib::tools::Msg::Details(Box::new(details)).into()));
     harness.run();
     harness.get_by_label("200");

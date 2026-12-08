@@ -1,7 +1,8 @@
 //! Keyboard shortcuts, much like Picasa, Lightroom and `FastStone`:
 //! 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite,
 //! R and L turn, arrows move, Enter views, Esc goes back, Space plays,
-//! Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes.
+//! Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. E opens the photo with
+//! the edit panel.
 
 use eframe::egui::{self, Key, Modifiers};
 use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
@@ -99,10 +100,17 @@ pub(super) fn grid(library: &Library, columns: usize, ui: &egui::Ui) -> Vec<Msg>
     if pressed(ui, Key::Escape) {
         messages.push(browse::Msg::SelectNone.into());
     }
-    messages.extend(
-        library.focus.filter(|_| pressed(ui, Key::Enter)).map(|at| viewer::Msg::Open(at).into()),
-    );
+    messages.extend(opening(library, ui));
     messages
+}
+
+/// Enter views the focused photo; E opens it for editing.
+fn opening(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
+    let Some(at) = library.focus else { return Vec::new() };
+    if pressed(ui, Key::E) {
+        return super::retouch::open_editor(at).into();
+    }
+    pressed(ui, Key::Enter).then(|| viewer::Msg::Open(at).into()).into_iter().collect()
 }
 
 fn movement(ui: &egui::Ui, columns: usize, count: usize) -> Option<isize> {
@@ -124,9 +132,18 @@ pub(super) fn viewer(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> 
     if ui.ctx().egui_wants_keyboard_input() {
         return Vec::new();
     }
+    let editing = retouching(library, ui);
     let now = ui.input(|input| input.time);
+    let moves = viewing(library, now, fitted)
+        .into_iter()
+        .filter(|(key, _)| pressed(ui, *key))
+        .map(|(_, msg)| msg.into());
+    editing.into_iter().chain(edits(library, ui)).chain(moves).collect()
+}
+
+fn viewing(library: &Library, now: f64, fitted: f32) -> [(Key, viewer::Msg); 11] {
     let zoomed = library.viewer.as_ref().is_some_and(|v| v.zoom != Zoom::Fit);
-    let actions = [
+    [
         (Key::ArrowRight, viewer::Msg::Step(1)),
         (Key::PageDown, viewer::Msg::Step(1)),
         (Key::ArrowLeft, viewer::Msg::Step(-1)),
@@ -138,7 +155,24 @@ pub(super) fn viewer(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> 
         (Key::Equals, viewer::Msg::ZoomBy { factor: 1.25, fitted }),
         (Key::Minus, viewer::Msg::ZoomBy { factor: 0.8, fitted }),
         (Key::C, viewer::Msg::Compare),
-    ];
-    let moves = actions.into_iter().filter(|(key, _)| pressed(ui, *key)).map(|(_, msg)| msg.into());
-    edits(library, ui).into_iter().chain(moves).collect()
+    ]
+}
+
+/// E opens and closes the edit panel. With a brush in hand, Enter applies
+/// the crop and Esc puts the brush down instead of leaving the viewer.
+fn retouching(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
+    use crate::app::library::retouch::{Brush, Msg as Retouch};
+    let mut picked = Vec::new();
+    if pressed(ui, Key::E) {
+        picked.push(Retouch::Panel(!library.retouch.open).into());
+    }
+    let Some(brush) = library.retouch.brush else { return picked };
+    let consume = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+    if consume(Key::Escape) {
+        picked.push(Retouch::Brush(None).into());
+    }
+    if brush == Brush::Crop && consume(Key::Enter) {
+        picked.push(Retouch::ApplyCrop.into());
+    }
+    picked
 }

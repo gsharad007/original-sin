@@ -1,11 +1,13 @@
 //! The Library tab: collections, grid and info panel, or the viewer.
 
+mod crop;
 mod details;
 mod grid;
 mod info;
 mod keys;
 mod menu;
 mod picture;
+mod retouch;
 mod sidebar;
 mod toolbar;
 mod viewer;
@@ -121,8 +123,13 @@ fn in_viewer(
 ) -> Vec<Msg> {
     let mut picked = Vec::new();
     let side = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10));
-    Panel::right("viewer-info").resizable(true).default_size(260.0).frame(side).show(ui, |ui| {
-        picked.extend(info::show(library, ui));
+    Panel::right("viewer-info").resizable(true).default_size(280.0).frame(side).show(ui, |ui| {
+        picked.extend(retouch::tabs(library, ui));
+        if library.retouch.open {
+            picked.extend(retouch::show(library, ui));
+        } else {
+            picked.extend(info::show(library, ui));
+        }
     });
     CentralPanel::default()
         .frame(Frame::new().fill(egui::Color32::BLACK).inner_margin(Margin::same(6)))
