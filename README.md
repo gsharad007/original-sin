@@ -93,6 +93,11 @@ Three tabs:
   5×7 and 8×10 inch prints, turned to fit and optionally cropped to fill.
   The pages open in your PDF viewer to print, or are saved as a PDF. See
   `docs/adr/0015-printing.md`.
+- **Collages**: Tools › Make a collage… arranges the chosen photos (or all
+  those shown) as a grid, a mosaic of their own shapes or a pile of tilted
+  prints, at 3:2, 2:3, 4:3, square or 16:9, on white or black. The collage is
+  saved as a new photo in the library's Collages folder. See
+  `docs/adr/0016-collages.md`.
 - **Tools**: export copies (edited and resized JPEG or PNG with an optional
   text watermark in a chosen corner, or the original file untouched, with
   names such as `{date}_{name}` or `Trip-{seq}`), contact sheets, geotagging from a GPX track
@@ -174,7 +179,7 @@ Photos and Google Drive are trademarks of Google LLC.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   developing edits, watermarks, export, contact sheets, devices, look-alike
   hashes, the face index, the index of what photos show, print pages as
-  PDF, and moving, renaming and binning files.
+  PDF, collages, and moving, renaming and binning files.
 - `crates/sin-faces`: finding faces and telling them apart, with the YuNet
   and SFace models run by tract, in Rust.
 - `crates/sin-things`: naming what photos show, with the PP-ResNet50 model

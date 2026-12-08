@@ -82,7 +82,7 @@ fn centre(index: usize, count: u32) -> f64 {
     (f64::from(u32::try_from(index).unwrap_or(u32::MAX)) + 0.5) / f64::from(count)
 }
 
-fn bilinear(pixels: &RgbaImage, x: f64, y: f64) -> [u8; 4] {
+pub(crate) fn bilinear(pixels: &RgbaImage, x: f64, y: f64) -> [u8; 4] {
     let (last_x, last_y) = (pixels.width() - 1, pixels.height() - 1);
     let (x, y) = (x.clamp(0.0, f64::from(last_x)), y.clamp(0.0, f64::from(last_y)));
     let (fx, fy) = (x.fract(), y.fract());

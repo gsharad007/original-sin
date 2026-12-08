@@ -16,7 +16,7 @@ pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     if !library.printing.open {
         return Vec::new();
     }
-    let count = library.to_print().len();
+    let count = library.print_photos().len();
     let options = library.printing.options;
     let shown = Modal::new(Id::unique("print")).show(ui.ctx(), |ui| dialog(count, options, ui));
     let close = shown.should_close();

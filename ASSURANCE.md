@@ -99,6 +99,16 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   Ctrl+P and Enter are driven headlessly. Single-key shortcuts now read Ctrl
   from the key's own event, so Ctrl+P no longer also flags photos as picked
   when Ctrl is let go within a frame.
+- Collages: grids and mosaics filling their spaces in order, with and
+  without gaps, the grid's rows shared out evenly and shaped like photos,
+  one very wide photo still making a row, the pile's white frames, tilts
+  with clear corners and shadows, black and white backgrounds, sizes for
+  every shape, skipped unreadable photos, cancelling, and saving beside
+  earlier collages with the new photo's facts are unit tested, as is a new
+  photo joining the catalog once. Which photos are used (chosen, else all
+  shown, never videos), the collage joining the library with the focus on
+  it, and the dialog's choices, Cancel and Enter are tested too, the dialog
+  headlessly.
 - Events: where runs split, the 8-hour gap itself, the five-photo
   minimum, photos with only a file date or only a universal time, the town
   an event is named after and how its days are written are unit tested;
@@ -114,7 +124,7 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 
 ## Coverage
 
-Line coverage is 96.6% (`coverage-baseline`). CI fails if it falls, and fails
+Line coverage is 96.8% (`coverage-baseline`). CI fails if it falls, and fails
 if it rises until the baseline is raised, so gains are kept. The native file
 dialogs, the folder and browser opener, `main`, and the real HTTP client are
 the main untested code.
@@ -179,6 +189,10 @@ the main untested code.
   hand-over to the viewer ran only as a failure, which the app reported.
   Colour management is left to the viewer and printer: photos go in as
   plain sRGB JPEGs.
+- Collages were checked in the real app: a 3:2 mosaic of the 13 photos on
+  white, and a square pile of 14 on black, were saved as `Collage.jpg` and
+  `Collage (2).jpg`, appeared in the grid with the focus on them, and looked
+  as intended when opened.
 - Edits made by other programs while the app runs are seen after Reload.
 - Fuzzing was short (a few minutes in total). No Kani: its model checker
   downloads from GitHub, which this environment blocks.

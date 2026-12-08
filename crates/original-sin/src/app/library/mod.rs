@@ -2,6 +2,7 @@
 //! about each photo. Pure state; every effect leaves as a [`Cmd`].
 
 pub mod browse;
+pub mod collage;
 pub mod details;
 pub mod edit;
 pub mod faces;
@@ -26,6 +27,7 @@ use sin_library::faces::Candidate;
 use sin_library::sheet::SheetItem;
 use sin_library::watermark::Corner;
 
+pub use collage::Collaging;
 pub use details::Details;
 pub use edit::Field;
 pub use faces::Faces;
@@ -104,6 +106,7 @@ pub struct Library {
     /// What photos show, as named so far.
     pub things: sin_library::things::Things,
     pub printing: Printing,
+    pub collaging: Collaging,
 }
 
 impl Default for Library {
@@ -140,6 +143,7 @@ impl Default for Library {
             organising: Organising::default(),
             things: sin_library::things::Things::default(),
             printing: Printing::default(),
+            collaging: Collaging::default(),
         }
     }
 }
@@ -156,6 +160,7 @@ pub enum Msg {
     Organise(organise::Msg),
     Things(things::Msg),
     Print(print::Msg),
+    Collage(collage::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -204,6 +209,8 @@ pub enum Cmd {
     FindThings(things::Hunt),
     /// Make pages of photos as a PDF, to print or keep.
     Print(print::Pages),
+    /// Make a collage and save it in the library.
+    Collage(collage::Making),
     /// Move, rename or bin files, in turn with sidecar writes.
     Organise {
         root: PathBuf,
@@ -231,6 +238,7 @@ impl Library {
             Msg::Organise(msg) => self.organise(msg),
             Msg::Things(msg) => self.things(msg),
             Msg::Print(msg) => self.print(msg),
+            Msg::Collage(msg) => self.collage(msg),
         }
     }
 
@@ -277,7 +285,8 @@ into_library!(
     faces => Faces,
     organise => Organise,
     things => Things,
-    print => Print
+    print => Print,
+    collage => Collage
 );
 
 #[cfg(test)]

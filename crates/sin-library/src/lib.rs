@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod collage;
 mod details;
 pub mod develop;
 pub mod devices;

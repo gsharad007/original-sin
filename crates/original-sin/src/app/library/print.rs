@@ -73,22 +73,26 @@ impl Library {
         if self.root.is_none() || self.job.is_some() {
             return;
         }
-        if self.to_print().is_empty() {
+        if self.print_photos().is_empty() {
             self.notice = Some("There are no photos here to print.".to_owned());
         } else {
             self.printing.open = true;
         }
     }
 
-    /// The photo in the viewer, else the chosen photos in the order shown,
-    /// else every photo shown; never videos.
-    pub fn to_print(&self) -> Vec<SheetItem> {
+    /// Where the photos to print are: the one in the viewer, else the chosen
+    /// ones in the order shown, else every one shown; never videos.
+    pub fn print_photos(&self) -> Vec<usize> {
         let at: Vec<usize> = match &self.viewer {
             Some(viewer) => vec![viewer.at],
             None if self.selected.is_empty() => self.shown.clone(),
             None => self.shown.iter().copied().filter(|at| self.selected.contains(at)).collect(),
         };
-        self.sheet_items(&at)
+        at.into_iter().filter(|&at| self.catalog.get(at).is_some_and(|e| !e.is_video())).collect()
+    }
+
+    pub fn to_print(&self) -> Vec<SheetItem> {
+        self.sheet_items(&self.print_photos())
     }
 
     pub(super) fn make_pages(&mut self, to: Destination) -> Vec<Cmd> {
