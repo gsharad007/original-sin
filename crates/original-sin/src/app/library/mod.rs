@@ -227,9 +227,15 @@ pub(crate) mod testing {
         let facts = Facts {
             local: LocalSecond::parse_exif(when),
             bytes: name.len() as u64,
-            ..Facts::bare(PathBuf::from(name), MediaKind::Photo, content)
+            ..Facts::bare(PathBuf::from(name), kind_of(name), content)
         };
         Entry::new(facts, Meta::default())
+    }
+
+    /// A video by its extension, like the real scan; a photo otherwise.
+    fn kind_of(name: &str) -> MediaKind {
+        let extension = std::path::Path::new(name).extension().and_then(|e| e.to_str());
+        extension.and_then(MediaKind::from_extension).unwrap_or(MediaKind::Photo)
     }
 
     fn blake_like(name: &str) -> [u8; 32] {

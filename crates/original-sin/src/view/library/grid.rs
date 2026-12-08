@@ -174,7 +174,16 @@ fn badges(painter: &egui::Painter, entry: &Entry, image: Rect) {
         let corner = (image.left_bottom() + vec2(4.0, -2.0), Align2::LEFT_BOTTOM);
         mark(painter, corner, &stars, Color32::from_rgb(251, 191, 36));
     }
-    if let Some(label) = meta.label {
+    bottom_marks(painter, entry, image);
+}
+
+/// The video mark and the colour label along the bottom.
+fn bottom_marks(painter: &egui::Painter, entry: &Entry, image: Rect) {
+    if entry.is_video() {
+        let corner = (image.right_bottom() + vec2(-4.0, -2.0), Align2::RIGHT_BOTTOM);
+        mark(painter, corner, "▶", Color32::WHITE);
+    }
+    if let Some(label) = entry.meta.label {
         let stripe = Rect::from_min_max(
             image.left_bottom() + vec2(0.0, 2.0),
             image.right_bottom() + vec2(0.0, 5.0),

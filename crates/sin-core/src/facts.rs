@@ -14,8 +14,8 @@ pub enum MediaKind {
 
 impl MediaKind {
     const PHOTOS: &'static [&'static str] = &[
-        "jpg", "jpeg", "png", "heic", "heif", "webp", "gif", "tif", "tiff", "bmp", "dng", "cr2",
-        "cr3", "nef", "arw", "orf", "rw2", "raf",
+        "jpg", "jpeg", "png", "heic", "heif", "hif", "webp", "gif", "tif", "tiff", "bmp", "dng",
+        "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf",
     ];
     const VIDEOS: &'static [&'static str] =
         &["mp4", "mov", "m4v", "avi", "mkv", "3gp", "mts", "wmv", "webm"];

@@ -81,7 +81,9 @@ fn the_window_draws_every_tab_and_takes_background_messages() {
     harness.run();
     let outbox = harness.state().outbox.clone();
     outbox.send(merge::Msg::Picked(Side::Library, "/photos".into()).into()).expect("sent");
-    harness.run();
+    // One frame takes the message in; running to rest would wait on the
+    // background work it starts, which depends on how busy the machine is.
+    harness.step();
     assert_eq!(harness.state().app.library_root(), Some("/photos".into()));
 }
 

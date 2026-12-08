@@ -1,5 +1,6 @@
 //! Decoding for the screen: turned the right way up, raw files through their
-//! embedded preview, thumbnails cached by content hash.
+//! embedded preview, HEIC in Rust, videos through one frame, thumbnails
+//! cached by content hash.
 
 use std::fs;
 use std::io::Cursor;
@@ -13,6 +14,7 @@ use sin_catalog::{Develop, Rotation};
 use sin_core::{ContentHash, VisualHash};
 
 use crate::files::replace;
+use crate::{heif, video};
 
 pub const THUMB_SIDE: u32 = 256;
 const THUMB_QUALITY: u8 = 82;
@@ -29,7 +31,9 @@ pub fn is_raw(path: &Path) -> bool {
 /// Decodes a photo and applies its own orientation. Raw files show the
 /// largest JPEG preview the camera embedded in them.
 pub fn decode(bytes: &[u8], path: &Path) -> Option<DynamicImage> {
-    if is_raw(path) {
+    if heif::is_heif(bytes) {
+        heif::decode(bytes).or_else(|| decode_preview(bytes))
+    } else if is_raw(path) {
         decode_preview(bytes).or_else(|| decode_plain(bytes))
     } else {
         decode_plain(bytes).or_else(|| decode_preview(bytes))
@@ -117,8 +121,7 @@ pub fn thumbnail(
     {
         return Some(image.to_rgba8());
     }
-    let path = root.join(relative);
-    let small = decode(&fs::read(&path).ok()?, &path)?.thumbnail(THUMB_SIDE, THUMB_SIDE);
+    let small = picture(&root.join(relative), THUMB_SIDE)?.thumbnail(THUMB_SIDE, THUMB_SIDE);
     if let Some(file) = file {
         drop(replace(&file, &encode_jpeg(&small, THUMB_QUALITY)));
     }
@@ -127,8 +130,17 @@ pub fn thumbnail(
 
 /// The photo decoded and scaled down to fit `side`, ready to be developed.
 pub fn base(root: &Path, relative: &Path, side: u32) -> Option<DynamicImage> {
-    let path = root.join(relative);
-    Some(fitted(decode(&fs::read(&path).ok()?, &path)?, side))
+    Some(fitted(picture(&root.join(relative), side)?, side))
+}
+
+/// A photo decoded whole, or a frame of a video at about `side`. Videos are
+/// never read into memory: ffmpeg reads the part it needs.
+fn picture(path: &Path, side: u32) -> Option<DynamicImage> {
+    if video::is_video(path) {
+        video::frame(path, side)
+    } else {
+        decode(&fs::read(path).ok()?, path)
+    }
 }
 
 /// A small picture of the photo with its edits. A cropped photo is made from
@@ -219,6 +231,17 @@ mod tests {
         assert!(decode(&raw, Path::new("a.jpg")).is_some());
         assert!(is_raw(Path::new("x.nef")) && !is_raw(Path::new("x.jpg")));
         assert!(embedded_preview(b"nothing here").is_none());
+    }
+
+    #[test]
+    fn phone_heic_photos_show_upright_and_videos_never_load_whole() {
+        let root = tempfile::tempdir().expect("temp");
+        let heic = include_bytes!("../tests/fixtures/turned.heic");
+        fs::write(root.path().join("a.HEIC"), heic).expect("write");
+        let shown = base(root.path(), Path::new("a.HEIC"), 48).expect("decoded");
+        assert_eq!((shown.width(), shown.height()), (32, 48), "upright, then fitted");
+        fs::write(root.path().join("clip.mp4"), b"not a video").expect("write");
+        assert!(base(root.path(), Path::new("clip.mp4"), 48).is_none());
     }
 
     #[test]
