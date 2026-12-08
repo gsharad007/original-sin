@@ -38,6 +38,7 @@ impl Library {
             Msg::Show(collection) => {
                 self.collection = collection;
                 self.viewer = None;
+                self.faces.chosen = None;
             }
             Msg::Search(query) => self.query = query,
             Msg::SortBy(key) => self.sort.key = key,

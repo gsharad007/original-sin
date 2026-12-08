@@ -4,6 +4,7 @@
 pub mod browse;
 pub mod details;
 pub mod edit;
+pub mod faces;
 pub mod history;
 pub mod load;
 pub mod retouch;
@@ -18,11 +19,13 @@ use sin_catalog::places::Gazetteer;
 use sin_catalog::{Albums, Catalog, Collection, Develop, Meta, Overview, Sort};
 use sin_core::ContentHash;
 use sin_library::export::{ExportItem, ExportOptions, Format};
+use sin_library::faces::Candidate;
 use sin_library::sheet::SheetItem;
 use sin_library::watermark::Corner;
 
 pub use details::Details;
 pub use edit::Field;
+pub use faces::Faces;
 pub use retouch::{Aspect, Brush, Retouch};
 pub use tools::{Purpose, Tool};
 pub use viewer::{Slideshow, Viewer, Zoom};
@@ -91,6 +94,7 @@ pub struct Library {
     pub details: Option<Details>,
     pub asked_details: Option<(PathBuf, Develop)>,
     pub retouch: Retouch,
+    pub faces: Faces,
 }
 
 impl Default for Library {
@@ -123,6 +127,7 @@ impl Default for Library {
             details: None,
             asked_details: None,
             retouch: Retouch::default(),
+            faces: Faces::default(),
         }
     }
 }
@@ -135,6 +140,7 @@ pub enum Msg {
     Edit(edit::Msg),
     Tool(tools::Msg),
     Retouch(retouch::Msg),
+    Faces(faces::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -152,6 +158,8 @@ pub enum Cmd {
     Details { root: PathBuf, path: PathBuf, content: ContentHash, develop: Develop },
     Places,
     OpenPath(PathBuf),
+    FindFaces(faces::Hunt),
+    GroupFaces(Vec<Candidate>),
     Cancel,
 }
 
@@ -170,6 +178,7 @@ impl Library {
             Msg::Edit(msg) => self.edit(msg),
             Msg::Tool(msg) => self.tool(msg),
             Msg::Retouch(msg) => self.retouch(msg),
+            Msg::Faces(msg) => self.faces(msg),
         }
     }
 
@@ -212,7 +221,8 @@ into_library!(
     viewer => View,
     edit => Edit,
     tools => Tool,
-    retouch => Retouch
+    retouch => Retouch,
+    faces => Faces
 );
 
 #[cfg(test)]

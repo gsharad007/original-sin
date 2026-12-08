@@ -160,3 +160,52 @@ fn details_read_the_file_and_a_histogram_of_its_thumbnail() {
     assert!(pixels > 0 && pixels == histogram.red.iter().sum::<u32>());
     assert_eq!(histogram.red, histogram.blue, "drawn from the edited, grey thumbnail");
 }
+
+fn faces_message(inbox: &std::sync::mpsc::Receiver<Msg>) -> faces::Msg {
+    wait_for(inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Faces(found)) => Some(found),
+        _ => None,
+    })
+}
+
+#[test]
+fn faces_are_found_even_without_the_recognition_model() {
+    let root = tempfile::tempdir().expect("temp");
+    let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
+    std::fs::write(root.path().join("a.jpg"), astronaut).expect("photo");
+    let (post, inbox) = post();
+    let content = ContentHash::from_bytes([9; 32]);
+    let photos = vec![(PathBuf::from("a.jpg"), content)];
+    let hunt =
+        Hunt { root: root.path().into(), photos, known: sin_library::faces::Faces::default() };
+    let offline = Canned::new(Err(Failure::Network("offline".into())));
+    run(Cmd::FindFaces(hunt), post, Cancel::default(), offline);
+    let faces::Msg::Found(Ok(Search { index, note })) = faces_message(&inbox) else {
+        panic!("no faces")
+    };
+    let found = index.get(content).expect("searched");
+    assert_eq!(found.faces.len(), 1);
+    let model = cache_folder().and_then(|cache| sin_cloud::models::face_model(&cache));
+    assert_eq!(found.recognised, model.is_some());
+    assert_eq!(note.is_some(), model.is_none(), "{note:?}");
+}
+
+#[test]
+fn faces_are_grouped_in_the_background() {
+    let (post, inbox) = post();
+    let values: Vec<f32> = (0..128_u8).map(|i| f32::from(i).sin()).collect();
+    let signature = sin_faces::Signature::new(&values).expect("signature");
+    let candidates: Vec<_> = ["a.jpg", "b.jpg"]
+        .into_iter()
+        .map(|photo| Candidate {
+            photo: photo.into(),
+            area: sin_catalog::Area { x: 5000, y: 5000, w: 1000, h: 1000 },
+            signature: signature.clone(),
+            name: None,
+        })
+        .collect();
+    run(Cmd::GroupFaces(candidates), post, Cancel::default(), Canned::new(Ok(vec![])));
+    let faces::Msg::Grouped(groups) = faces_message(&inbox) else { panic!("not grouped") };
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].faces.len(), 2);
+}

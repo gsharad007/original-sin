@@ -9,7 +9,7 @@ use sin_library::watermark::Corner;
 use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
-use crate::app::library::{Field, Library, Tool, edit, load, tools};
+use crate::app::library::{Field, Library, Tool, edit, faces, load, tools};
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
     ui.button(label).clicked().then(|| msg.into())
@@ -96,6 +96,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Geotag from a GPX track…", tools::Msg::Run(Tool::Geotag)),
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
+        find_faces(ui),
         item(ui, "Import Picasa stars, tags and albums", tools::Msg::Run(Tool::Picasa)),
         item(ui, "Reload library", load::Msg::Reload),
     ];
@@ -105,6 +106,18 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     });
     ui.menu_button("Fix dates", |ui| picked.extend(dates(library, ui).into_iter().map(Some)));
     picked.into_iter().flatten().collect()
+}
+
+/// Finding faces, with what it fetches the first time.
+fn find_faces(ui: &mut egui::Ui) -> Option<Msg> {
+    let hover = format!(
+        "Finds faces in every photo and gathers look-alikes under Unnamed faces. \
+         The first time, it downloads a {} MB face model from GitHub. \
+         Your photos never leave this computer.",
+        sin_cloud::models::FACE_MODEL_MEGABYTES
+    );
+    let button = ui.button("Find and group faces").on_hover_text(hover);
+    button.clicked().then(|| faces::Msg::Find.into())
 }
 
 /// Picasa's "Adjust date and time": shift or set the chosen photos' times.

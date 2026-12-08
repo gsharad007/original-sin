@@ -188,7 +188,8 @@ into_library!(
     library::viewer::Msg,
     library::edit::Msg,
     library::tools::Msg,
-    library::retouch::Msg
+    library::retouch::Msg,
+    library::faces::Msg
 );
 
 #[cfg(test)]

@@ -30,10 +30,18 @@ pub(crate) fn paint(
     egui::Image::new(texture).rotate(angle, Vec2::splat(0.5)).paint_at(ui, rect);
 }
 
-/// Paints `texture` as large as fits in `area`, up to its own size.
-pub(crate) fn fitted(ui: &egui::Ui, texture: &TextureHandle, area: Rect, rotation: Rotation) {
-    let scale = fit_scale(turned(texture, rotation), area.size(), 1.0);
+/// Paints `texture` as large as fits in `area`, up to its own size, and
+/// says where it went.
+pub(crate) fn fitted(
+    ui: &egui::Ui,
+    texture: &TextureHandle,
+    area: Rect,
+    rotation: Rotation,
+) -> Rect {
+    let size = turned(texture, rotation);
+    let scale = fit_scale(size, area.size(), 1.0);
     paint(ui, texture, area.center(), scale, rotation);
+    Rect::from_center_size(area.center(), size * scale)
 }
 
 /// A dim box where a picture will appear once loaded.

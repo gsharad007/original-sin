@@ -4,6 +4,7 @@ mod details;
 pub mod develop;
 pub mod devices;
 pub mod export;
+pub mod faces;
 mod files;
 pub mod heif;
 mod library;

@@ -13,6 +13,8 @@ use super::{Cmd, Library, Status};
 pub struct Found {
     pub opened: Opened,
     pub gazetteer: Option<Gazetteer>,
+    /// The faces found in earlier searches, from the cache.
+    pub faces: sin_library::faces::Faces,
 }
 
 #[derive(Debug)]
@@ -34,10 +36,7 @@ impl Library {
                 }
                 Vec::new()
             }
-            Msg::Done(found) => {
-                self.finish(*found);
-                Vec::new()
-            }
+            Msg::Done(found) => self.finish(*found),
         }
     }
 
@@ -53,15 +52,20 @@ impl Library {
         vec![Cmd::Open { root }]
     }
 
-    fn finish(&mut self, found: Result<Found, String>) {
+    fn finish(&mut self, found: Result<Found, String>) -> Vec<Cmd> {
         match found {
-            Ok(Found { opened, gazetteer }) => {
+            Ok(Found { opened, gazetteer, faces }) => {
                 let unreadable = opened.unreadable.len();
                 self.adopt(opened.catalog, gazetteer);
                 self.notice = (unreadable > 0)
                     .then(|| format!("{unreadable} files could not be read and are not shown."));
+                self.faces.index = faces;
+                self.regroup()
             }
-            Err(why) => self.status = Status::Failed(why),
+            Err(why) => {
+                self.status = Status::Failed(why);
+                Vec::new()
+            }
         }
     }
 
@@ -77,6 +81,7 @@ impl Library {
         self.history.clear();
         self.details = None;
         self.retouch.leave_photo();
+        self.faces.picked = None;
         self.recount();
         self.reselect();
     }
@@ -94,7 +99,7 @@ mod tests {
         let entries = names.iter().map(|n| entry(n, "2024:01:01 00:00:00")).collect();
         let opened =
             Opened { catalog: Catalog::new(entries, Albums::default()), unreadable: vec![] };
-        Box::new(Ok(Found { opened, gazetteer: None }))
+        Box::new(Ok(Found { opened, gazetteer: None, faces: sin_library::faces::Faces::default() }))
     }
 
     #[test]

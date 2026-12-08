@@ -6,7 +6,7 @@ use eframe::egui::{
 };
 use sin_catalog::{Entry, Flag, Label};
 
-use super::{keys, menu, picture};
+use super::{faces, keys, menu, picture};
 use crate::app::Msg;
 use crate::app::library::browse::{self, Click};
 use crate::app::library::{Library, viewer};
@@ -126,7 +126,7 @@ fn paint_tile(
         painter.rect_stroke(rect, 8.0, Stroke::new(2.0, theme::ACCENT), StrokeKind::Inside);
     }
     let image = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width())).shrink(6.0);
-    thumbnail(gallery, ui, entry, image);
+    thumbnail(library, gallery, ui, entry, image);
     badges(&painter, entry, image);
     let name_at = egui::pos2(rect.center().x, rect.bottom() - CAPTION / 2.0);
     painter.text(
@@ -138,9 +138,14 @@ fn paint_tile(
     );
 }
 
-fn thumbnail(gallery: &Gallery, ui: &egui::Ui, entry: &Entry, image: Rect) {
+fn thumbnail(library: &Library, gallery: &Gallery, ui: &egui::Ui, entry: &Entry, image: Rect) {
     match gallery.get(&Key::thumb(entry)) {
-        Some(texture) => picture::fitted(ui, texture, image, entry.meta.rotation),
+        Some(texture) => {
+            let rect = picture::fitted(ui, texture, image, entry.meta.rotation);
+            let (size, turns) = (texture.resolution_vec2(), entry.meta.rotation.turns());
+            let drawn = faces::Drawn { size, turns, recipe: &entry.meta.develop, rect };
+            faces::mark_grouped(library, entry.path(), &drawn, &ui.painter_at(image));
+        }
         None if entry.is_video() => picture::placeholder(ui, image, "▶"),
         None if gallery.has_failed(&Key::thumb(entry)) => picture::placeholder(ui, image, "?"),
         None => picture::placeholder(ui, image, "…"),

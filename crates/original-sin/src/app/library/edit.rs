@@ -109,7 +109,8 @@ impl Library {
         match field {
             Field::Tag => self.edits_then_clear(field, &tag_edits(&text)),
             Field::Person if !text.is_empty() => {
-                self.edits_then_clear(field, &[Edit::AddPerson(Face { name: text, area: None })])
+                let area = self.faces.picked.take().filter(|_| self.viewer.is_some());
+                self.edits_then_clear(field, &[Edit::AddPerson(Face { name: text, area })])
             }
             Field::Album if !text.is_empty() => self.join_album(&text),
             Field::Caption => {

@@ -55,7 +55,8 @@ pub(super) fn unturn((u, v): (f32, f32), turns: u8) -> (f32, f32) {
     }
 }
 
-fn turn((x, y): (f32, f32), turns: u8) -> (f32, f32) {
+/// A point on the photo before the user's quarter turns, as drawn after.
+pub(super) fn turn((x, y): (f32, f32), turns: u8) -> (f32, f32) {
     match turns % 4 {
         1 => (1.0 - y, x),
         2 => (1.0 - x, 1.0 - y),

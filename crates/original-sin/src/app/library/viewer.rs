@@ -66,6 +66,7 @@ impl Library {
 
     fn open_viewer(&mut self, at: usize) {
         self.retouch.leave_photo();
+        self.faces.picked = None;
         self.viewer = Some(Viewer::new(at));
         self.focus = Some(at);
         self.sync_drafts();
@@ -73,6 +74,7 @@ impl Library {
 
     fn close_viewer(&mut self) {
         self.retouch.leave_photo();
+        self.faces.picked = None;
         if let Some(viewer) = self.viewer.take() {
             self.focus = Some(viewer.at);
             self.selected = [viewer.at].into();
@@ -89,6 +91,7 @@ impl Library {
     fn jump(&mut self, next: Option<usize>) {
         if let (Some(viewer), Some(next)) = (&mut self.viewer, next) {
             self.retouch.leave_photo();
+            self.faces.picked = None;
             *viewer = Viewer { at: next, zoom: Zoom::Fit, pan: (0.0, 0.0), ..viewer.clone() };
             self.focus = Some(next);
             self.sync_drafts();
