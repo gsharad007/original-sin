@@ -73,6 +73,9 @@ pub struct Gallery {
     /// Pictures of each kind asked for this frame, and in the last one.
     asked: [Cell<usize>; 3],
     drawn: [Cell<usize>; 3],
+    /// Thumbnails made ahead in spare time: how many of how many, while
+    /// some are left.
+    pub ahead: Option<(usize, usize)>,
 }
 
 impl Gallery {

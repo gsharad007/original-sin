@@ -121,6 +121,7 @@ impl Shell {
             Library::Write { root, items } => self.writer.write(root, items),
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
             Library::Organise { root, job } => self.writer.organise(root, job),
+            Library::MakeThumbnails { root, photos } => self.loader.make_ahead(root, photos),
             Library::Cancel => self.library_cancel.request(),
             other => {
                 self.library_cancel = Cancel::default();
@@ -135,6 +136,7 @@ impl Shell {
             self.apply(msg, &ctx);
         }
         self.loader.deliver(&mut self.gallery, &ctx);
+        self.gallery.ahead = self.loader.ahead();
         for msg in view::app::show(&self.app, &self.gallery, ui) {
             self.apply(msg, &ctx);
         }

@@ -108,6 +108,12 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   The library chosen last time opening as the window does, the toolbar
   staying one row beside the info panel, and empty sections and timelines
   being left out are tested, the last two headlessly.
+- Thumbnails made ahead: a thumbnail kept only when the cache lacks it,
+  every photo asked for once a library opens with those shown first, the
+  list handed out in order to no more than the workers allowed, a newer
+  list replacing an older one without counting what the older one
+  finishes, every thumbnail reaching the cache from the real loader, none
+  made without a cache, and the status line's percentage are tested.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts
@@ -207,6 +213,11 @@ the main untested code.
   little about a machine with a graphics card; the app's own threads used
   a tenth of the CPU the renderer did while scrolling. No real camera
   card, phone or network drive was timed, nor any HEIC or raw photo.
+- Thumbnails made ahead were timed in the real app on an empty cache:
+  20,000 in 33 to 40 s on two workers, memory steady at 164 to 178 MB, and
+  a screen of 48 new thumbnails still about 60 ms. One launch straight
+  after a long build stalled for about 35 s and did not do so again in
+  nine more; see `docs/adr/0018-thumbnails-made-ahead.md`.
 - Collages were checked in the real app: a 3:2 mosaic of the 13 photos on
   white, and a square pile of 14 on black, were saved as `Collage.jpg` and
   `Collage (2).jpg`, appeared in the grid with the focus on them, and looked

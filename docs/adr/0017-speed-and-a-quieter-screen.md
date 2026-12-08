@@ -88,4 +88,4 @@ card.
   fill it; the Tools menu names each tool instead.
 - Not changed: camera names are kept in lower case, which merging and
   search rely on, so the info panel shows "pixel 7". Thumbnails are made
-  as they come on screen, not ahead of time.
+  as they come on screen, not ahead of time; 0018 makes them ahead.

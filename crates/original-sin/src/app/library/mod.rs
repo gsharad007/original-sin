@@ -216,6 +216,12 @@ pub enum Cmd {
         root: PathBuf,
         job: sin_library::organise::Job,
     },
+    /// Make, in spare time and in this order, the thumbnails of these
+    /// photos that the cache lacks.
+    MakeThumbnails {
+        root: PathBuf,
+        photos: Vec<(PathBuf, ContentHash)>,
+    },
     Cancel,
 }
 
