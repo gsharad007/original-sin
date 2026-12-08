@@ -4,6 +4,7 @@
 pub mod drive;
 pub mod library;
 pub mod map;
+pub mod tasks;
 
 use std::path::PathBuf;
 
@@ -11,6 +12,7 @@ use sin_catalog::{Collection, Edit};
 use sin_library::devices::Device;
 
 use crate::model::{self as merge, Screen, Side};
+use crate::text;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -41,6 +43,7 @@ pub enum Msg {
     Library(library::Msg),
     Drive(drive::Msg),
     Map(map::Msg),
+    Tasks(tasks::Msg),
     DetectDevices,
     Devices(Vec<Device>),
     UseSource(PathBuf),
@@ -77,6 +80,7 @@ impl App {
             Msg::Library(msg) => self.library.on(msg).into_iter().map(Cmd::Library).collect(),
             Msg::Drive(msg) => self.drive_step(msg),
             Msg::Map(msg) => self.map_step(msg),
+            Msg::Tasks(msg) => self.task_step(msg),
             Msg::DetectDevices => vec![Cmd::DetectDevices],
             Msg::Devices(found) => {
                 self.devices = found;
@@ -111,6 +115,94 @@ impl App {
             .collect()
     }
 
+    /// Progress, stopping and the last word from background work, whichever
+    /// part of the app started it.
+    fn task_step(&mut self, msg: tasks::Msg) -> Vec<Cmd> {
+        match msg {
+            tasks::Msg::Progress(kind, done, total) => {
+                self.library.tasks.progress(kind, done, total);
+                Vec::new()
+            }
+            tasks::Msg::Stop(kind) if kind.stoppable() => self.stop(kind),
+            tasks::Msg::Stop(_) => Vec::new(),
+            tasks::Msg::Dismiss => {
+                self.library.notice = None;
+                Vec::new()
+            }
+        }
+    }
+
+    /// Asks whichever part of the app runs the work to stop it.
+    fn stop(&mut self, kind: tasks::Kind) -> Vec<Cmd> {
+        self.library.tasks.stopping(kind);
+        match kind {
+            tasks::Kind::Compare | tasks::Kind::Import => {
+                self.merge_step(merge::Msg::CancelRequested)
+            }
+            tasks::Kind::Drive => self.drive_step(drive::Msg::Cancel),
+            _ => vec![Cmd::Library(library::Cmd::Stop(kind))],
+        }
+    }
+
+    /// Keeps the import and Drive downloads in the task list, and says how
+    /// they went when they end.
+    fn track_imports(&mut self) {
+        for (kind, done, total) in self.import_counts() {
+            let tasks = &mut self.library.tasks;
+            match (tasks.is_running(kind), total) {
+                (true, None) => {
+                    tasks.finish(kind);
+                    self.library.notice = self.told(kind).or_else(|| self.library.notice.take());
+                }
+                (false, None) => {}
+                (running, Some(total)) => {
+                    if !running {
+                        tasks.start(kind, total);
+                    }
+                    tasks.progress(kind, done, total);
+                }
+            }
+        }
+    }
+
+    /// How far comparing, importing and downloading have got; no total when
+    /// one is not under way.
+    fn import_counts(&self) -> [(tasks::Kind, usize, Option<usize>); 3] {
+        let counted = |progress: Option<&sin_engine::Progress>| {
+            progress.map_or((0, Some(0)), |p| (p.done, Some(p.total)))
+        };
+        let (compare, import) = match &self.merge.screen {
+            Screen::Scanning(s) => (counted(s.progress.as_ref()), (0, None)),
+            Screen::Absolving(a) => ((0, None), counted(a.progress.as_ref())),
+            _ => ((0, None), (0, None)),
+        };
+        let drive = match self.drive.stage {
+            drive::Stage::Downloading { done, total, .. } => (done, Some(total)),
+            _ => (0, None),
+        };
+        [
+            (tasks::Kind::Compare, compare.0, compare.1),
+            (tasks::Kind::Import, import.0, import.1),
+            (tasks::Kind::Drive, drive.0, drive.1),
+        ]
+    }
+
+    /// What to tell the user when an import or a download ends.
+    fn told(&self, kind: tasks::Kind) -> Option<String> {
+        match (kind, &self.merge.screen, &self.drive.stage) {
+            (tasks::Kind::Import, Screen::Finished(finished), _) => {
+                let summary = finished.summary();
+                let failed = unless_none(summary.failed, "could not be copied; see Import.");
+                Some(format!("Imported {} files.{failed}", text::count(summary.copied)))
+            }
+            (tasks::Kind::Drive, _, drive::Stage::Done { saved, failed, .. }) => {
+                let failed = unless_none(failed.len(), "failed.");
+                Some(format!("Downloaded {} files from Google Drive.{failed}", text::count(*saved)))
+            }
+            _ => None,
+        }
+    }
+
     fn merge_step(&mut self, msg: merge::Msg) -> Vec<Cmd> {
         let finished = matches!(msg, merge::Msg::Absolved(_));
         let chose_library = matches!(msg, merge::Msg::Picked(Side::Library, _));
@@ -118,6 +210,7 @@ impl App {
         if chose_library && self.tab != Tab::Import {
             commands.extend(self.open_library());
         }
+        self.track_imports();
         let reopen = finished && matches!(self.merge.screen, Screen::Finished(_));
         if reopen && self.library.root.is_some() && self.library.root == self.library_root() {
             commands.extend(
@@ -129,6 +222,7 @@ impl App {
 
     fn drive_step(&mut self, msg: drive::Msg) -> Vec<Cmd> {
         let (commands, effect) = self.drive.on(msg);
+        self.track_imports();
         let mut commands: Vec<Cmd> = commands.into_iter().map(Cmd::Drive).collect();
         if let drive::Effect::UseSource(folder) = effect {
             commands.extend(self.step(Msg::UseSource(folder)));
@@ -186,7 +280,13 @@ macro_rules! into_library {
     };
 }
 
-into_app!(merge::Msg => Merge, library::Msg => Library, drive::Msg => Drive, map::Msg => Map);
+into_app!(
+    merge::Msg => Merge,
+    library::Msg => Library,
+    drive::Msg => Drive,
+    map::Msg => Map,
+    tasks::Msg => Tasks
+);
 
 into_library!(
     library::load::Msg,
@@ -201,6 +301,11 @@ into_library!(
     library::print::Msg,
     library::collage::Msg
 );
+
+/// " {count} {words}", or nothing when the count is nought.
+fn unless_none(count: usize, words: &str) -> String {
+    if count == 0 { String::new() } else { format!(" {} {words}", text::count(count)) }
+}
 
 #[cfg(test)]
 mod tests;

@@ -2,6 +2,7 @@ use sin_core::Place;
 
 use super::*;
 use crate::app::library::testing::library;
+use crate::app::tasks::Kind;
 use crate::model::Setup;
 
 fn with_library(root: &str) -> App {
@@ -58,8 +59,13 @@ fn a_finished_import_reloads_the_open_library() {
         depth: request.depth,
     };
     app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
+    app.track_imports();
+    assert!(app.library.tasks.is_running(Kind::Import), "shown in the status line");
+    assert!(matches!(&app.step(tasks::Msg::Stop(Kind::Import).into())[..], [Cmd::Merge(_)]));
     let commands = app.step(Msg::Merge(merge::Msg::Absolved(vec![])));
     assert!(commands.iter().any(|c| matches!(c, Cmd::Library(library::Cmd::Open { .. }))));
+    assert!(!app.library.tasks.is_running(Kind::Import));
+    assert_eq!(app.library.notice.as_deref(), Some("Imported 0 files."));
 }
 
 #[test]
@@ -88,10 +94,34 @@ fn a_finished_drive_download_becomes_the_import_source() {
         expires_in: None,
     };
     let session = sin_cloud::oauth::Session::new(sin_cloud::oauth::Client::default(), tokens);
+    app.drive.stage = drive::Stage::Downloading { done: 1, total: 3, failed: 0 };
+    app.track_imports();
+    assert!(matches!(&app.step(tasks::Msg::Stop(Kind::Drive).into())[..], [Cmd::Drive(_)]));
+    let shown = app.library.tasks.get(Kind::Drive).map(|t| (t.done, t.total, t.stopping));
+    assert_eq!(shown, Some((1, 3, true)));
     let done = drive::Msg::Downloaded(Ok((session, vec![], "/stage".into())));
     drop(app.step(done.into()));
+    let told = "Downloaded 0 files from Google Drive.";
+    assert_eq!((app.library.tasks.is_empty(), app.library.notice.as_deref()), (true, Some(told)));
     assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));
     assert!(matches!(&app.step(drive::Msg::Link("x".into()).into())[..], []));
+}
+
+#[test]
+fn the_status_line_stops_counts_and_dismisses() {
+    let mut app = App { library: library(&["a.jpg"]), ..App::default() };
+    app.library.tasks.start(Kind::Export, 2);
+    let stop = |app: &mut App, kind| app.step(tasks::Msg::Stop(kind).into());
+    let export = stop(&mut app, Kind::Export);
+    assert!(matches!(&export[..], [Cmd::Library(library::Cmd::Stop(Kind::Export))]));
+    assert!(app.library.tasks.get(Kind::Export).is_some_and(|task| task.stopping));
+    app.library.tasks.start(Kind::Save, 2);
+    assert!(stop(&mut app, Kind::Save).is_empty(), "saving always finishes");
+    drop(app.step(tasks::Msg::Progress(Kind::Thumbnails, 1, 4).into()));
+    assert!(app.library.tasks.is_running(Kind::Thumbnails));
+    app.library.notice = Some("x".into());
+    drop(app.step(tasks::Msg::Dismiss.into()));
+    assert!(app.library.notice.is_none());
 }
 
 #[test]
@@ -99,7 +129,7 @@ fn library_messages_reach_the_library() {
     let mut app = App { library: library(&["a.jpg"]), ..App::default() };
     drop(app.step(library::browse::Msg::SelectAll.into()));
     drop(app.step(library::viewer::Msg::Open(0).into()));
-    drop(app.step(library::tools::Msg::Dismiss.into()));
+    drop(app.step(library::tools::Msg::Run(library::tools::Tool::OpenFile).into()));
     drop(app.step(library::load::Msg::Reload.into()));
     drop(app.step(library::edit::Msg::Draft(library::Field::Tag, "x".into()).into()));
     assert_eq!(app.library.drafts.tag, "x");

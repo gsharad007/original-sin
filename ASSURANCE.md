@@ -113,13 +113,25 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   list handed out in order to no more than the workers allowed, a newer
   list replacing an older one without counting what the older one
   finishes, every thumbnail reaching the cache from the real loader, none
-  made without a cache, and the status line's percentage are tested.
+  made without a cache, and every count reaching the status line in order
+  are tested.
 - The thumbnail cache's limit: measuring it, trimming thumbnails of photos
   gone from the library first and oldest first, trimming the library's own
   only when over the limit and down to nine tenths, a thumbnail used lately
   outlasting an older one, making ahead no more than there is room for, a
   new limit planning again, the limit kept across libraries and launches,
   and the menu that shows and sets it are tested.
+- Background work: each kind once at a time, moving files waiting for
+  readers and refusing to start with the reason, counted work starting and
+  ending by its count, and the work only one library could use being
+  dropped when another opens are unit tested. Stopping is tested at every
+  step: each kind's own stop token, imports and Drive through their own
+  cancel, and saving and moving files never stopped. Also tested: reloads
+  that keep the grid and what was said, late answers from dropped work
+  being ignored, imports and downloads appearing in the status line and
+  saying how they went, and the names shown for moving, renaming and
+  trashing. The status line's first task, its "N more" menu, Stop,
+  "Stopping…" and ✖ are driven headlessly.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts
@@ -228,6 +240,12 @@ the main untested code.
   thumbnails (312 MB) came down to 12,095 (188.7 MB) within two seconds of
   opening. That check found the limit being reset whenever a library
   opened, now fixed and tested.
+- Background work was checked in the real app on the 20,000-photo
+  library. Thumbnails and the look-alike comparison ran side by side, the
+  comparison under "1 more". Stop ended thumbnail making at once (the cache
+  stayed at 7,736 files) and the content search within a frame. The content
+  model could not download here; the status line showed the reason. See
+  `docs/adr/0020-background-work-in-one-place.md`.
 - Collages were checked in the real app: a 3:2 mosaic of the 13 photos on
   white, and a square pile of 14 on black, were saved as `Collage.jpg` and
   `Collage (2).jpg`, appeared in the grid with the focus on them, and looked

@@ -12,6 +12,7 @@ use sin_library::organise::{Job, Outcome};
 
 use super::tools::Purpose;
 use super::{Cmd, Library};
+use crate::app::tasks::Kind;
 
 /// A job waiting for a yes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,6 +205,10 @@ impl Library {
     }
 
     fn confirm(&mut self) -> Vec<Cmd> {
+        if let Some(why) = self.tasks.why_not(Kind::Organise) {
+            self.notice = Some(why);
+            return Vec::new();
+        }
         let job = if self.organising.renaming.is_some() {
             if self.rename_problem().is_some() {
                 return Vec::new();
@@ -223,6 +228,7 @@ impl Library {
     /// the job and the albums it touched.
     fn start_job(&mut self, job: Job, verb: &'static str) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
+        self.tasks.start_named(Kind::Organise, job_name(&job, verb), 0);
         let albums = self.catalog.albums.clone();
         let job = match job {
             Job::Relocate(moves) => {
@@ -287,6 +293,7 @@ impl Library {
 
     /// Puts back what failed on disk and says how it went.
     fn organised(&mut self, outcomes: &[Outcome]) -> Vec<Cmd> {
+        self.tasks.finish(Kind::Organise);
         let mut failed: Vec<(PathBuf, String)> =
             outcomes.iter().filter_map(|(p, r)| r.clone().err().map(|e| (p.clone(), e))).collect();
         let done = outcomes.len() - failed.len();
@@ -382,6 +389,15 @@ fn same_folder((from, to): &(PathBuf, PathBuf)) -> bool {
 /// The app's own folder in the library, which photos stay out of.
 fn hidden(folder: &Path) -> bool {
     folder.components().next().is_some_and(|first| first.as_os_str() == ".original-sin")
+}
+
+/// What the status line calls a job while it runs.
+fn job_name(job: &Job, verb: &str) -> &'static str {
+    match job {
+        Job::Trash(_) => "Moving to the trash",
+        Job::Relocate(_) if verb == "Renamed" => "Renaming files",
+        Job::Relocate(_) => Kind::Organise.name(),
+    }
 }
 
 #[cfg(test)]

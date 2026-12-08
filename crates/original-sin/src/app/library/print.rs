@@ -7,6 +7,7 @@ use sin_library::print::{Layout, Paper, PrintOptions};
 use sin_library::sheet::SheetItem;
 
 use super::{Cmd, Library, Purpose};
+use crate::app::tasks::Kind;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
@@ -63,17 +64,19 @@ impl Library {
                 vec![Cmd::PickFolder(Purpose::Pdf)]
             }
             Msg::Printed(told) => self.no_command(|library| {
-                library.job = None;
+                library.tasks.finish(Kind::Print);
                 library.notice = Some(told.unwrap_or_else(|why| why));
             }),
         }
     }
 
     fn open_print(&mut self) {
-        if self.root.is_none() || self.job.is_some() {
+        if self.root.is_none() {
             return;
         }
-        if self.print_photos().is_empty() {
+        if let Some(why) = self.tasks.why_not(Kind::Print) {
+            self.notice = Some(why);
+        } else if self.print_photos().is_empty() {
             self.notice = Some("There are no photos here to print.".to_owned());
         } else {
             self.printing.open = true;
@@ -97,16 +100,14 @@ impl Library {
 
     pub(super) fn make_pages(&mut self, to: Destination) -> Vec<Cmd> {
         self.printing.open = false;
-        let Some(root) = self.root.clone().filter(|_| self.job.is_none()) else {
-            return Vec::new();
-        };
+        let Some(root) = self.root.clone() else { return Vec::new() };
         let items = self.to_print();
         if items.is_empty() {
             return Vec::new();
         }
         let options = self.printing.options;
         let total = items.len();
-        self.start("Making pages", total, Cmd::Print(Pages { root, items, options, to }))
+        self.start(Kind::Print, total, Cmd::Print(Pages { root, items, options, to }))
     }
 }
 
@@ -114,7 +115,7 @@ impl Library {
 mod tests {
     use super::*;
     use crate::app::library::testing::library;
-    use crate::app::library::{Job, Viewer, tools};
+    use crate::app::library::{Viewer, tools};
 
     fn printed(commands: &[Cmd]) -> (usize, PrintOptions, Destination) {
         match commands {
@@ -136,9 +137,10 @@ mod tests {
         assert_eq!((count, to), (library.shown.len() - 1, Destination::Printer));
         assert_eq!(options, PrintOptions { paper: Paper::LETTER, layout: wallet, fill: true });
         assert!(!library.printing.open);
-        assert_eq!(library.job.as_ref().map(|job| job.name), Some("Making pages"));
+        assert_eq!(library.tasks.get(Kind::Print).map(|task| task.name), Some("Making pages"));
         library.print(Msg::Printed(Ok("Opened 1 page".into())));
-        assert_eq!((library.job.clone(), library.notice.as_deref()), (None, Some("Opened 1 page")));
+        let told = (library.tasks.is_empty(), library.notice.as_deref());
+        assert_eq!(told, (true, Some("Opened 1 page")));
         library.print(Msg::Printed(Err("Disk full".into())));
         assert_eq!(library.notice.as_deref(), Some("Disk full"));
     }
@@ -171,11 +173,12 @@ mod tests {
     #[test]
     fn nothing_prints_while_busy_or_with_nothing_to_print() {
         let mut library = library(&["a.jpg", "b.jpg", "c.mp4"]);
-        library.job = Some(Job { name: "Busy", done: 0, total: 1 });
+        library.tasks.start(Kind::Print, 1);
         library.print(Msg::Open);
         assert!(!library.printing.open);
+        assert_eq!(library.notice.as_deref(), Some("Making pages is already under way."));
         assert!(library.print(Msg::Print).is_empty());
-        library.job = None;
+        library.tasks.finish(Kind::Print);
         library.shown.clear();
         library.print(Msg::Open);
         assert_eq!(library.notice.as_deref(), Some("There are no photos here to print."));

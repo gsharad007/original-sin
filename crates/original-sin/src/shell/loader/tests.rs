@@ -17,6 +17,15 @@ fn png() -> Vec<u8> {
     bytes.into_inner()
 }
 
+/// Where what making thumbnails ahead tells goes, and where to hear it.
+fn listener() -> (Tell, std::sync::mpsc::Receiver<Told>) {
+    let (told, heard) = std::sync::mpsc::channel();
+    let tell: Tell = Arc::new(move |news| {
+        told.send(news).ok();
+    });
+    (tell, heard)
+}
+
 fn settle(loader: &mut Loader, gallery: &mut Gallery, ctx: &egui::Context, want: usize) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !loader.pending.is_empty() && Instant::now() < deadline {
@@ -57,27 +66,36 @@ fn photos_in(root: &Path) -> Vec<(PathBuf, ContentHash)> {
         .collect()
 }
 
+/// All that making thumbnails ahead tells, up to what the cache holds once
+/// they are made.
+fn heard_until_made(heard: &std::sync::mpsc::Receiver<Told>) -> Vec<Told> {
+    let mut all = Vec::new();
+    while let Ok(news) = heard.recv_timeout(Duration::from_secs(20)) {
+        all.push(news);
+        if all.len() > 1 && matches!(news, Told::Usage(_)) {
+            break;
+        }
+    }
+    all
+}
+
 #[test]
 fn thumbnails_are_made_ahead_into_the_cache_in_spare_time() {
     let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
     let photos = photos_in(root.path());
     let ctx = egui::Context::default();
     let loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
-    let (told, heard) = std::sync::mpsc::channel();
-    loader.make_ahead(root.path().into(), photos.clone(), u64::MAX, move |usage| {
-        told.send(usage).expect("listening");
-    });
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let made = || photos.iter().all(|(_, c)| picture::thumbnail_file(cache.path(), *c).exists());
-    while !(made() && loader.ahead().is_none()) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(made(), "every thumbnail is in the cache");
+    let (tell, heard) = listener();
+    loader.make_ahead(root.path().into(), photos.clone(), u64::MAX, tell);
+    let (heard, made) = (heard_until_made(&heard), photos.len());
+    assert_eq!(heard.first(), Some(&Told::Usage(thumbs::Usage::default())), "measured first");
+    let counts: Vec<_> = (0..=made).map(|done| Told::Progress(done, made)).collect();
+    assert_eq!(heard[1..=made + 1], counts, "then each counted, in order");
+    assert!(matches!(heard.last(), Some(Told::Usage(usage)) if usage.files == made));
+    assert!(photos.iter().all(|(_, c)| picture::thumbnail_file(cache.path(), *c).exists()));
     assert_eq!(loader.ahead(), None, "and none is left to make");
-    let heard = heard.recv_timeout(Duration::from_secs(20)).expect("usage");
-    assert_eq!(heard.files, 0, "the cache was measured before they were made");
     let without = Loader::start(&ctx, None, Canned::new(Ok(png())), "");
-    without.make_ahead(root.path().into(), photos, u64::MAX, drop);
+    without.make_ahead(root.path().into(), photos, u64::MAX, listener().0);
     assert_eq!(without.ahead(), None, "nowhere to keep them, so none are made");
 }
 
@@ -87,12 +105,11 @@ fn no_more_are_made_ahead_than_the_cache_has_room_for() {
     let photos = photos_in(root.path());
     let ctx = egui::Context::default();
     let loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
-    let (told, heard) = std::sync::mpsc::channel();
-    loader.make_ahead(root.path().into(), photos, 0, move |usage| {
-        told.send(usage).expect("listening");
-    });
-    assert_eq!(heard.recv_timeout(Duration::from_secs(20)).expect("usage").files, 0);
-    std::thread::sleep(Duration::from_millis(200));
+    let (tell, heard) = listener();
+    loader.make_ahead(root.path().into(), photos, 0, tell);
+    let first = heard.recv_timeout(Duration::from_secs(20)).expect("usage");
+    assert_eq!(first, Told::Usage(thumbs::Usage::default()));
+    assert_eq!(heard.recv_timeout(Duration::from_secs(20)), Ok(Told::Progress(0, 0)));
     assert_eq!(loader.ahead(), None, "no room, so nothing to make");
     assert_eq!(thumbs::usage(cache.path()).files, 0);
 }

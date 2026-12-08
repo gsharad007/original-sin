@@ -25,12 +25,11 @@ fn export_asks_for_a_folder_then_names_each_file() {
             && std::path::Path::new(&items[0].file_name).extension().is_some_and(|e| e == "png")
     );
     assert_eq!(options.longest_side, Some(2048));
-    assert!(library.job.is_some());
+    assert!(library.tasks.is_running(Kind::Export));
     assert!(run(&mut library, Msg::Run(Tool::Export)).is_empty());
-    drop(run(&mut library, Msg::Progress(1, 2)));
-    assert_eq!(library.job.as_ref().map(|j| j.done), Some(1));
-    drop(run(&mut library, Msg::Finished("done".into())));
-    assert_eq!((library.job.is_none(), library.notice.as_deref()), (true, Some("done")));
+    assert_eq!(library.notice.as_deref(), Some("Exporting is already under way."));
+    drop(run(&mut library, Msg::Finished(Kind::Export, "done".into())));
+    assert_eq!((library.tasks.is_empty(), library.notice.as_deref()), (true, Some("done")));
 }
 
 #[test]
@@ -81,7 +80,7 @@ fn picasa_stars_and_albums_are_taken_in() {
     assert_eq!(commands.len(), 2);
     assert_eq!(library.overview.favorites, 1);
     assert_eq!(library.catalog.albums.count("Trip"), 1);
-    assert!(library.job.is_none());
+    assert!(!library.tasks.is_running(Kind::Picasa));
 }
 
 #[test]
@@ -94,6 +93,9 @@ fn look_alikes_are_worked_out_then_shown() {
     drop(run(&mut library, Msg::Looks(Ok(found))));
     assert_eq!((library.collection.clone(), library.shown.len()), (Collection::Duplicates, 2));
     assert!(run(&mut library, Msg::Run(Tool::LookAlikes)).is_empty());
+    drop(run(&mut library, Msg::Looks(Err("late".into()))));
+    assert_ne!(library.notice.as_deref(), Some("late"), "from a search since dropped");
+    library.tasks.start(Kind::LookAlikes, 0);
     drop(run(&mut library, Msg::Looks(Err("stopped".into()))));
     assert_eq!(library.notice.as_deref(), Some("stopped"));
 }
@@ -115,16 +117,12 @@ fn place_names_come_from_the_gazetteer() {
 }
 
 #[test]
-fn opening_and_showing_files_and_dismissing() {
+fn opening_and_showing_files() {
     let mut library = library(&["day/a.jpg"]);
     assert_eq!(run(&mut library, Msg::Run(Tool::ShowInFolder)), [Cmd::OpenPath("/lib/day".into())]);
     assert_eq!(
         run(&mut library, Msg::Run(Tool::OpenFile)),
         [Cmd::OpenPath("/lib/day/a.jpg".into())]
     );
-    assert_eq!(run(&mut library, Msg::Cancel), [Cmd::Cancel]);
-    library.notice = Some("x".into());
-    drop(run(&mut library, Msg::Dismiss));
-    assert!(library.notice.is_none());
     assert_eq!(seconds_as_i64(1e12), 86_400);
 }

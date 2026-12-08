@@ -173,6 +173,11 @@ disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen
   thumbnails of photos no longer in the library first, then those least
   recently used.
 - 20,000 photos open in 0.2 s; searching 100,000 takes 3 to 14 ms a key.
+- Long work runs in the background while you carry on: reading the
+  library again, saving, thumbnails, exports, searches, imports and Drive
+  downloads. The status line at the bottom shows each one with how far it
+  has got and a Stop button. Kinds that do not get in each other's way run
+  side by side (see `docs/adr/0020-background-work-in-one-place.md`).
 - Nothing is redrawn while nothing changes, so an idle window uses no CPU.
 
 ## Before you run it

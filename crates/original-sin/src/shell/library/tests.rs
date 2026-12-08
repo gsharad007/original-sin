@@ -21,7 +21,9 @@ fn photo(folder: &Path, name: &str) {
 
 fn finished(inbox: &std::sync::mpsc::Receiver<Msg>) -> String {
     wait_for(inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Finished(notice))) => Some(notice),
+        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Finished(_, notice))) => {
+            Some(notice)
+        }
         _ => None,
     })
 }

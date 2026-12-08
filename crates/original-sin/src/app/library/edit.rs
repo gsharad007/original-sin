@@ -11,6 +11,7 @@ use sin_core::Place;
 
 use super::history::Step;
 use super::{Cmd, Library};
+use crate::app::tasks::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
@@ -188,9 +189,9 @@ impl Library {
 
     fn saved(&mut self, result: Result<usize, String>) {
         match result {
-            Ok(count) => self.unsaved = self.unsaved.saturating_sub(count),
+            Ok(count) => self.tasks.advance(Kind::Save, count),
             Err(why) => {
-                self.unsaved = 0;
+                self.tasks.finish(Kind::Save);
                 self.notice = Some(format!("Could not save: {why}"));
             }
         }
@@ -226,10 +227,11 @@ mod tests {
         let mut library = library(&["a.jpg", "b.jpg"]);
         library.selected = [0, 1].into();
         let commands = library.edit(Msg::Apply(Edit::Rate(Rating::new(4).expect("4"))));
-        assert_eq!((written(&commands), library.unsaved), (2, 2));
+        let saving = library.tasks.get(Kind::Save).map(|task| task.total);
+        assert_eq!((written(&commands), saving), (2, Some(2)));
         assert!(library.edit(Msg::Apply(Edit::Rate(Rating::new(4).expect("4")))).is_empty());
         drop(library.edit(Msg::Saved(Ok(2))));
-        assert_eq!(library.unsaved, 0);
+        assert!(!library.tasks.is_running(Kind::Save));
     }
 
     #[test]

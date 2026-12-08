@@ -7,6 +7,7 @@ mod loader;
 mod merge;
 mod system;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +18,7 @@ use eframe::egui;
 use sin_cloud::http::Web;
 use sin_engine::Cancel;
 
+use crate::app::tasks::{self, Kind};
 use crate::app::{App, Cmd, Msg};
 use crate::gallery::Gallery;
 use crate::{settings, theme, view};
@@ -35,6 +37,17 @@ impl Post {
     }
 }
 
+/// Hands what making thumbnails ahead tells on to the app: what the cache
+/// holds, and progress for the status line.
+fn thumbnails_told(post: Post) -> loader::Tell {
+    Arc::new(move |told| match told {
+        loader::Told::Usage(usage) => post.send(crate::app::library::load::Msg::Cache(usage)),
+        loader::Told::Progress(done, total) => {
+            post.send(tasks::Msg::Progress(Kind::Thumbnails, done, total));
+        }
+    })
+}
+
 pub(crate) fn detach(job: impl FnOnce() + Send + 'static) {
     drop(thread::spawn(job));
 }
@@ -49,7 +62,8 @@ pub struct Shell {
     inbox: Receiver<Msg>,
     outbox: Sender<Msg>,
     merge_cancel: Cancel,
-    library_cancel: Cancel,
+    /// The way to stop each kind of library work last started.
+    stops: HashMap<Kind, Cancel>,
     drive_stop: Arc<AtomicBool>,
     web: Arc<dyn sin_cloud::http::Transport>,
     writer: library::Writer,
@@ -81,7 +95,7 @@ impl Shell {
             inbox,
             outbox,
             merge_cancel: Cancel::default(),
-            library_cancel: Cancel::default(),
+            stops: HashMap::new(),
             drive_stop: Arc::new(AtomicBool::new(false)),
             web,
             writer: library::Writer::start(post),
@@ -122,14 +136,27 @@ impl Shell {
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
             Library::Organise { root, job } => self.writer.organise(root, job),
             Library::MakeThumbnails { root, photos, limit } => {
-                let report = move |usage| post.send(crate::app::library::load::Msg::Cache(usage));
-                self.loader.make_ahead(root, photos, limit, report);
+                self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
             }
-            Library::Cancel => self.library_cancel.request(),
+            Library::Stop(kind) => self.stop(kind, &post),
             other => {
-                self.library_cancel = Cancel::default();
-                library::run(other, post, self.library_cancel.clone(), Arc::clone(&self.web));
+                let stop = Cancel::default();
+                if let Some(kind) = other.kind() {
+                    self.stops.insert(kind, stop.clone());
+                }
+                library::run(other, post, stop, Arc::clone(&self.web));
             }
+        }
+    }
+
+    /// Stops library work: thumbnails at once, the rest when they next
+    /// look at their stop token.
+    fn stop(&self, kind: Kind, post: &Post) {
+        if kind == Kind::Thumbnails {
+            self.loader.stop_ahead();
+            post.send(tasks::Msg::Progress(Kind::Thumbnails, 0, 0));
+        } else if let Some(stop) = self.stops.get(&kind) {
+            stop.request();
         }
     }
 
@@ -139,7 +166,6 @@ impl Shell {
             self.apply(msg, &ctx);
         }
         self.loader.deliver(&mut self.gallery, &ctx);
-        self.gallery.ahead = self.loader.ahead();
         for msg in view::app::show(&self.app, &self.gallery, ui) {
             self.apply(msg, &ctx);
         }

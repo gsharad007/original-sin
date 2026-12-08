@@ -25,6 +25,11 @@ fn pick(library: &mut Library, folder: &str) -> Vec<Cmd> {
     library.on(LibraryMsg::Tool(tools::Msg::Picked(Purpose::MoveTo, folder.into())))
 }
 
+/// What the status line calls the moving under way.
+fn under_way(library: &Library) -> Option<&'static str> {
+    library.tasks.get(Kind::Organise).map(|task| task.name)
+}
+
 #[test]
 fn moving_asks_for_a_folder_then_asks_to_be_sure() {
     let mut library = library(&["a.jpg", "b.jpg"]);
@@ -47,9 +52,10 @@ fn the_catalog_follows_a_move_at_once_and_reports_when_done() {
     assert_eq!(commands.first(), Some(&files("/lib", job)));
     assert!(library.catalog.find(Path::new("trips/b.jpg")).is_some());
     assert!(library.organising.ask.is_none() && !library.ready());
+    assert_eq!(under_way(&library), Some("Moving files"));
     drop(run(&mut library, Msg::Done(vec![ok("a.jpg"), ok("b.jpg")])));
     assert_eq!(library.notice.as_deref(), Some("Moved 2 photos."));
-    assert!(library.ready());
+    assert!(library.ready() && under_way(&library).is_none());
 }
 
 #[test]
@@ -134,6 +140,7 @@ fn one_photo_is_renamed_from_its_own_name() {
     drop(run(&mut library, Msg::Template("beach".into())));
     let commands = run(&mut library, Msg::Confirm);
     assert_eq!(commands.first(), Some(&files("/lib", moves(&[("a.jpg", "beach.jpg")]))));
+    assert_eq!(under_way(&library), Some("Renaming files"));
     drop(run(&mut library, Msg::Done(vec![ok("a.jpg")])));
     assert_eq!(library.notice.as_deref(), Some("Renamed 1 photo."));
 }
@@ -174,7 +181,7 @@ fn binning_asks_then_takes_the_photo_out_and_views_the_next() {
     assert_eq!((ask.question.as_str(), ask.action), ("Move b.jpg to the trash?", "Move to trash"));
     let commands = run(&mut library, Msg::Confirm);
     assert_eq!(commands.first(), Some(&files("/lib", Job::Trash(vec!["b.jpg".into()]))));
-    assert_eq!(library.catalog.len(), 2);
+    assert_eq!((library.catalog.len(), under_way(&library)), (2, Some("Moving to the trash")));
     let viewing = library.viewer.as_ref().and_then(|v| library.catalog.get(v.at));
     assert_eq!(viewing.map(Entry::name).as_deref(), Some("a.jpg"), "the next one shown");
     drop(run(&mut library, Msg::Done(vec![ok("b.jpg")])));

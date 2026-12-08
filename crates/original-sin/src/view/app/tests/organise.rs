@@ -62,9 +62,21 @@ fn delete_asks_before_anything_goes_to_the_trash() {
 }
 
 #[test]
+fn files_stay_put_while_an_export_reads_them() {
+    let mut harness = harness(library_app());
+    harness.get_by_role_and_label(Role::Button, "a.jpg").click();
+    harness.run();
+    key(&mut harness, Key::Delete);
+    key(&mut harness, Key::Enter);
+    assert!(job(&harness).is_none());
+    harness.get_by_label("Exporting has to finish first.");
+    harness.get_by_label("Move a.jpg to the trash?");
+}
+
+#[test]
 fn enter_says_yes_and_cancel_says_no() {
     let mut app = library_app();
-    app.library.job = None;
+    app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let mut harness = harness(app);
     harness.get_by_role_and_label(Role::Button, "a.jpg").click();
     harness.run();

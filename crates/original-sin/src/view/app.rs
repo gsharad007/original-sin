@@ -1,12 +1,9 @@
 //! The window: tabs along the top, a status line along the bottom, and the
 //! chosen tab in between.
 
-use eframe::egui::{
-    self, Align, CentralPanel, Frame, Layout, Margin, Panel, ProgressBar, RichText,
-};
+use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel, RichText};
 
 use super::library::muted;
-use crate::app::library::{self, tools};
 use crate::app::{App, Msg, Tab};
 use crate::gallery::Gallery;
 use crate::model::Screen;
@@ -25,12 +22,10 @@ pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     Panel::top("tabs").frame(Frame::new().inner_margin(Margin::symmetric(16, 10))).show(ui, |ui| {
         picked.extend(tabs(app, ui));
     });
-    let library = &app.library;
-    let busy = library.job.is_some() || library.unsaved > 0 || gallery.ahead.is_some();
-    if busy || library.notice.is_some() {
+    if super::tasks::wanted(&app.library) {
         Panel::bottom("status")
             .frame(Frame::new().inner_margin(Margin::symmetric(16, 6)))
-            .show(ui, |ui| picked.extend(status(library, gallery.ahead, ui)));
+            .show(ui, |ui| picked.extend(super::tasks::show(&app.library, ui)));
     }
     CentralPanel::default().frame(Frame::new().fill(theme::PANEL)).show(ui, |ui| {
         picked.extend(match app.tab {
@@ -70,42 +65,6 @@ fn trailing(app: &App, ui: &mut egui::Ui) {
             ui.label(muted(root.display().to_string()));
         });
     }
-}
-
-fn status(
-    library: &library::Library,
-    ahead: Option<(usize, usize)>,
-    ui: &mut egui::Ui,
-) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        let mut picked: Vec<Msg> =
-            library.job.as_ref().and_then(|job| self::job(job, ui)).into_iter().collect();
-        if library.unsaved > 0 {
-            ui.label(muted(format!("Saving {}…", library.unsaved)));
-        }
-        if let Some((done, total)) = ahead {
-            ui.label(muted(format!("Making thumbnails {}%", done * 100 / total.max(1))));
-        }
-        if let Some(notice) = &library.notice {
-            ui.label(notice);
-            picked.extend(ui.small_button("✖").clicked().then(|| tools::Msg::Dismiss.into()));
-        }
-        picked
-    })
-    .inner
-}
-
-/// The running job's name, progress and a button to cancel it.
-fn job(job: &library::Job, ui: &mut egui::Ui) -> Option<Msg> {
-    ui.label(job.name);
-    let bar = ProgressBar::new(fraction(job.done, job.total)).desired_width(200.0);
-    ui.add(bar.animate(job.total == 0));
-    ui.button(text::CANCEL).clicked().then(|| tools::Msg::Cancel.into())
-}
-
-#[expect(clippy::cast_precision_loss, reason = "a progress fraction")]
-fn fraction(done: usize, total: usize) -> f32 {
-    if total == 0 { 0.0 } else { done as f32 / total as f32 }
 }
 
 fn import(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {

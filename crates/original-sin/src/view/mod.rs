@@ -9,6 +9,7 @@ mod review;
 mod setup;
 mod sources;
 mod steps;
+mod tasks;
 mod widgets;
 
 use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel};

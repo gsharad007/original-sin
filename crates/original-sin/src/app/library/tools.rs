@@ -14,7 +14,8 @@ use sin_library::sheet::SheetItem;
 use sin_library::watermark::{Corner, Watermark};
 
 use super::history::Step;
-use super::{Cmd, Job, Library};
+use super::{Cmd, Library};
+use crate::app::tasks::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
@@ -26,6 +27,20 @@ pub enum Tool {
     NamePlaces,
     ShowInFolder,
     OpenFile,
+}
+
+impl Tool {
+    /// The background work the tool starts, if any.
+    const fn kind(self) -> Option<Kind> {
+        match self {
+            Self::Export => Some(Kind::Export),
+            Self::ContactSheet => Some(Kind::Sheet),
+            Self::Picasa => Some(Kind::Picasa),
+            Self::LookAlikes => Some(Kind::LookAlikes),
+            Self::NamePlaces => Some(Kind::Places),
+            Self::Geotag | Self::ShowInFolder | Self::OpenFile => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,10 +66,8 @@ pub enum Msg {
     Picasa(Box<PicasaImport>),
     Looks(Result<Looks, String>),
     Places(Result<Gazetteer, String>),
-    Progress(usize, usize),
-    Finished(String),
-    Dismiss,
-    Cancel,
+    /// Work of this kind finished, with what to tell the user.
+    Finished(Kind, String),
     WantDetails(usize),
     Details(Box<super::Details>),
 }
@@ -71,15 +84,25 @@ impl Library {
             Msg::Corner(corner) => self.no_command(|library| library.corner = corner),
             Msg::Track(track) => self.no_command(|library| library.took_track(track)),
             Msg::ApplyTrack => self.apply_track(),
-            Msg::Picasa(import) => self.took_picasa(&import),
-            Msg::Looks(found) => self.no_command(|library| library.took_looks(found)),
-            Msg::Places(found) => self.no_command(|library| library.took_places(found)),
-            Msg::Progress(done, total) => self.no_command(|library| library.progress(done, total)),
-            Msg::Finished(notice) => self.no_command(|library| library.finish_job(notice)),
-            Msg::Dismiss => self.no_command(|library| library.notice = None),
-            Msg::Cancel => vec![Cmd::Cancel],
             Msg::WantDetails(at) => self.want_details(at),
+            answer => self.answered(answer),
+        }
+    }
+
+    /// Takes in what background work found. The answer of work since
+    /// abandoned for another library is dropped.
+    fn answered(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Picasa(import) if self.tasks.is_running(Kind::Picasa) => self.took_picasa(&import),
+            Msg::Looks(found) if self.tasks.is_running(Kind::LookAlikes) => {
+                self.no_command(|library| library.took_looks(found))
+            }
+            Msg::Places(found) => self.no_command(|library| library.took_places(found)),
+            Msg::Finished(kind, notice) => {
+                self.no_command(|library| library.finish_job(kind, notice))
+            }
             Msg::Details(found) => self.no_command(|library| library.took_details(*found)),
+            _ => Vec::new(),
         }
     }
 
@@ -89,42 +112,45 @@ impl Library {
     }
 
     fn run(&mut self, tool: Tool) -> Vec<Cmd> {
-        let Some(root) = self.root.clone().filter(|_| self.job.is_none()) else {
+        let Some(root) = self.root.clone() else { return Vec::new() };
+        if let Some(why) = tool.kind().and_then(|kind| self.tasks.why_not(kind)) {
+            self.notice = Some(why);
             return Vec::new();
-        };
-        let current =
-            self.current().and_then(|at| self.catalog.get(at)).map(|e| e.path().to_owned());
+        }
         match tool {
             Tool::Export => vec![Cmd::PickFolder(Purpose::Export)],
             Tool::ContactSheet => vec![Cmd::PickFolder(Purpose::ContactSheet)],
             Tool::Geotag => vec![Cmd::PickGpx],
-            Tool::Picasa => self.start("Reading Picasa files", 0, Cmd::ReadPicasa { root }),
+            Tool::Picasa => self.start(Kind::Picasa, 0, Cmd::ReadPicasa { root }),
             Tool::LookAlikes => self.find_look_alikes(root),
-            Tool::NamePlaces => self.start("Getting place names", 0, Cmd::Places),
-            Tool::ShowInFolder => current
-                .map(|path| Cmd::OpenPath(root.join(path.parent().unwrap_or(&path))))
-                .into_iter()
-                .collect(),
-            Tool::OpenFile => {
-                current.map(|path| Cmd::OpenPath(root.join(path))).into_iter().collect()
-            }
+            Tool::NamePlaces => self.start(Kind::Places, 0, Cmd::Places),
+            Tool::ShowInFolder => self.reveal(&root, true),
+            Tool::OpenFile => self.reveal(&root, false),
         }
     }
 
-    pub(crate) fn start(&mut self, name: &'static str, total: usize, command: Cmd) -> Vec<Cmd> {
-        self.job = Some(Job { name, done: 0, total });
+    /// Opens the photo in view, or the folder it is in, in the system's
+    /// own app.
+    fn reveal(&self, root: &std::path::Path, folder: bool) -> Vec<Cmd> {
+        let current = self.current().and_then(|at| self.catalog.get(at));
+        let Some(path) = current.map(|entry| entry.path().to_owned()) else { return Vec::new() };
+        let path = if folder { path.parent().map(PathBuf::from).unwrap_or(path) } else { path };
+        vec![Cmd::OpenPath(root.join(path))]
+    }
+
+    /// Starts background work and asks for it, unless work of its kind,
+    /// or work in its way, is under way; then says why not.
+    pub(crate) fn start(&mut self, kind: Kind, total: usize, command: Cmd) -> Vec<Cmd> {
+        if let Some(why) = self.tasks.why_not(kind) {
+            self.notice = Some(why);
+            return Vec::new();
+        }
+        self.tasks.start(kind, total);
         vec![command]
     }
 
-    const fn progress(&mut self, done: usize, total: usize) {
-        if let Some(job) = &mut self.job {
-            job.done = done;
-            job.total = total;
-        }
-    }
-
-    fn finish_job(&mut self, notice: String) {
-        self.job = None;
+    fn finish_job(&mut self, kind: Kind, notice: String) {
+        self.tasks.finish(kind);
         self.notice = Some(notice);
     }
 
@@ -145,11 +171,11 @@ impl Library {
             Purpose::Export => {
                 let items = self.export_items(&batch);
                 let options = self.export_options(folder);
-                self.start("Exporting", items.len(), Cmd::Export { root, items, options })
+                self.start(Kind::Export, items.len(), Cmd::Export { root, items, options })
             }
             Purpose::ContactSheet => {
                 let items = self.sheet_items(&batch);
-                self.start("Making contact sheets", items.len(), Cmd::Sheet { root, items, folder })
+                self.start(Kind::Sheet, items.len(), Cmd::Sheet { root, items, folder })
             }
             Purpose::Pdf => self.make_pages(super::print::Destination::Folder(folder)),
             Purpose::MoveTo => Vec::new(),
@@ -241,7 +267,7 @@ impl Library {
     }
 
     fn took_picasa(&mut self, import: &PicasaImport) -> Vec<Cmd> {
-        self.job = None;
+        self.tasks.finish(Kind::Picasa);
         let mut changed = Vec::new();
         for (path, edits) in &import.edits {
             let Some(at) = self.catalog.find(path) else { continue };
@@ -269,11 +295,11 @@ impl Library {
             self.reselect();
             return Vec::new();
         }
-        self.start("Comparing how photos look", photos.len(), Cmd::Analyse { root, photos })
+        self.start(Kind::LookAlikes, photos.len(), Cmd::Analyse { root, photos })
     }
 
     fn took_looks(&mut self, found: Result<Looks, String>) {
-        self.job = None;
+        self.tasks.finish(Kind::LookAlikes);
         match found {
             Ok(found) => {
                 let map: HashMap<_, _> = found.into_iter().collect();
@@ -288,7 +314,7 @@ impl Library {
     }
 
     fn took_places(&mut self, found: Result<Gazetteer, String>) {
-        self.job = None;
+        self.tasks.finish(Kind::Places);
         match found {
             Ok(gazetteer) => {
                 self.catalog.name_places(&gazetteer);

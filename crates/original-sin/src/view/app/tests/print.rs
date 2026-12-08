@@ -17,7 +17,7 @@ fn press(harness: &mut Harness<'static, State>, label: &str) {
 
 fn opened() -> Harness<'static, State> {
     let mut app = library_app();
-    app.library.job = None;
+    app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let mut harness = harness(app);
     press(&mut harness, "Tools");
     press(&mut harness, "Print… (Ctrl+P)");
@@ -65,7 +65,7 @@ fn pages_can_be_saved_and_the_dialog_closed() {
 #[test]
 fn ctrl_p_opens_the_dialog_and_enter_prints() {
     let mut app = library_app();
-    app.library.job = None;
+    app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let mut harness = harness(app);
     harness.key_press_modifiers(Modifiers::COMMAND, Key::P);
     harness.run();
@@ -78,7 +78,7 @@ fn ctrl_p_opens_the_dialog_and_enter_prints() {
 #[test]
 fn ctrl_p_flags_nothing_even_when_ctrl_is_let_go_within_the_frame() {
     let mut app = library_app();
-    app.library.job = None;
+    app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let picked = app.library.overview.picked;
     let mut harness = harness(app);
     let modifiers = Modifiers::COMMAND;

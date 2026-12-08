@@ -7,6 +7,7 @@ use sin_core::ContentHash;
 use sin_library::things::Things;
 
 use super::{Cmd, Library};
+use crate::app::tasks::Kind;
 
 /// Photos to name, skipping those named before.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,14 +27,16 @@ impl Library {
     pub(super) fn things(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Find => self.find_things(),
-            Msg::Found(found) => self.no_command(|library| library.found_things(found)),
+            Msg::Found(found) if self.tasks.is_running(Kind::Things) => {
+                self.no_command(|library| library.found_things(found))
+            }
+            // From a search since abandoned for another library.
+            Msg::Found(_) => Vec::new(),
         }
     }
 
     fn find_things(&mut self) -> Vec<Cmd> {
-        let Some(root) = self.root.clone().filter(|_| self.job.is_none()) else {
-            return Vec::new();
-        };
+        let Some(root) = self.root.clone() else { return Vec::new() };
         let entries = self.catalog.entries().iter();
         let wanted = entries.filter(|entry| self.things.needs(entry.facts.content));
         let photos: Vec<_> = wanted.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
@@ -43,11 +46,11 @@ impl Library {
         }
         let known = self.things.clone();
         let hunt = Hunt { root, photos, known };
-        self.start("Looking at what photos show", hunt.photos.len(), Cmd::FindThings(hunt))
+        self.start(Kind::Things, hunt.photos.len(), Cmd::FindThings(hunt))
     }
 
     fn found_things(&mut self, found: Result<Things, String>) {
-        self.job = None;
+        self.tasks.finish(Kind::Things);
         match found {
             Ok(things) => {
                 self.things = things;
@@ -90,8 +93,8 @@ mod tests {
         let commands = library.things(Msg::Find);
         let Some(Cmd::FindThings(hunt)) = commands.first() else { panic!("{commands:?}") };
         assert_eq!((hunt.root.to_str(), hunt.photos.len()), (Some("/lib"), 2));
-        assert!(library.job.is_some());
-        assert!(library.things(Msg::Find).is_empty(), "one job at a time");
+        assert!(library.tasks.is_running(Kind::Things));
+        assert!(library.things(Msg::Find).is_empty(), "one search at a time");
     }
 
     #[test]
@@ -100,7 +103,7 @@ mod tests {
         drop(library.things(Msg::Find));
         let things = named(&library, "dog");
         drop(library.things(Msg::Found(Ok(things))));
-        assert!(library.job.is_none());
+        assert!(!library.tasks.is_running(Kind::Things));
         assert_eq!(library.notice.as_deref(), Some("Found what is in 1 photo. See Things."));
         assert_eq!(library.overview.things, [("dog".to_owned(), 1)]);
         library.collection = Collection::Thing("dog".into());
@@ -114,6 +117,9 @@ mod tests {
         library.things = named(&library, "cat");
         assert!(library.things(Msg::Find).is_empty());
         assert_eq!(library.notice.as_deref(), Some("Every photo has been looked at."));
+        drop(library.things(Msg::Found(Err("late".into()))));
+        assert_eq!(library.notice.as_deref(), Some("Every photo has been looked at."));
+        library.tasks.start(Kind::Things, 0);
         drop(library.things(Msg::Found(Err("no model".into()))));
         assert_eq!(library.notice.as_deref(), Some("no model"));
     }
