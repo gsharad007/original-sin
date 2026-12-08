@@ -46,6 +46,36 @@ fn thumbnails_full_pictures_and_tiles_arrive_in_the_gallery() {
     assert!(gallery.has_failed(&keys[3]));
 }
 
+/// A few photos written into `root`, with made-up contents.
+fn photos_in(root: &Path) -> Vec<(PathBuf, ContentHash)> {
+    (0..4_u8)
+        .map(|at| {
+            let name = format!("{at}.png");
+            std::fs::write(root.join(&name), png()).expect("photo");
+            (PathBuf::from(name), ContentHash::from_bytes([at + 10; 32]))
+        })
+        .collect()
+}
+
+#[test]
+fn thumbnails_are_made_ahead_into_the_cache_in_spare_time() {
+    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    let photos = photos_in(root.path());
+    let ctx = egui::Context::default();
+    let loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
+    loader.make_ahead(root.path().into(), photos.clone());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let made = || photos.iter().all(|(_, c)| picture::thumbnail_file(cache.path(), *c).exists());
+    while !(made() && loader.ahead().is_none()) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(made(), "every thumbnail is in the cache");
+    assert_eq!(loader.ahead(), None, "and none is left to make");
+    let without = Loader::start(&ctx, None, Canned::new(Ok(png())), "");
+    without.make_ahead(root.path().into(), photos);
+    assert_eq!(without.ahead(), None, "nowhere to keep them, so none are made");
+}
+
 #[test]
 fn a_new_tile_server_starts_afresh_and_failed_tiles_are_marked() {
     let ctx = egui::Context::default();

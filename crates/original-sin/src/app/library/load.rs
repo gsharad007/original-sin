@@ -63,13 +63,31 @@ impl Library {
                 self.notice = (unreadable > 0)
                     .then(|| format!("{unreadable} files could not be read and are not shown."));
                 self.faces.index = faces;
-                self.regroup()
+                let mut commands = self.regroup();
+                commands.extend(self.thumbnails_ahead());
+                commands
             }
             Err(why) => {
                 self.status = Status::Failed(why);
                 Vec::new()
             }
         }
+    }
+
+    /// Every photo, those shown first, so their thumbnails are made ahead.
+    fn thumbnails_ahead(&self) -> Option<Cmd> {
+        let root = self.root.clone()?;
+        let entries = self.catalog.entries();
+        let mut listed = vec![false; entries.len()];
+        let photos = self
+            .shown
+            .iter()
+            .copied()
+            .chain(0..entries.len())
+            .filter(|&at| listed.get_mut(at).is_some_and(|seen| !std::mem::replace(seen, true)))
+            .map(|at| (entries[at].path().to_path_buf(), entries[at].facts.content))
+            .collect();
+        Some(Cmd::MakeThumbnails { root, photos })
     }
 
     /// Takes a freshly opened catalog, keeping what the user was looking at.
@@ -100,7 +118,10 @@ mod tests {
     use crate::app::library::testing::{entry, library};
 
     fn found(names: &[&str]) -> Box<Result<Found, String>> {
-        let entries = names.iter().map(|n| entry(n, "2024:01:01 00:00:00")).collect();
+        found_in(names.iter().map(|n| entry(n, "2024:01:01 00:00:00")).collect())
+    }
+
+    fn found_in(entries: Vec<sin_catalog::Entry>) -> Box<Result<Found, String>> {
         let opened =
             Opened { catalog: Catalog::new(entries, Albums::default()), unreadable: vec![] };
         Box::new(Ok(Found {
@@ -124,6 +145,23 @@ mod tests {
         assert_eq!(library.shown.len(), 2);
         drop(library.load(Msg::Progress(progress)));
         assert!(library.is_open());
+    }
+
+    #[test]
+    fn thumbnails_are_made_ahead_for_every_photo_those_shown_first() {
+        let mut library = Library::default();
+        drop(library.load(Msg::Open("/lib".into())));
+        let entries =
+            vec![entry("old.jpg", "2020:01:01 00:00:00"), entry("new.jpg", "2024:01:01 00:00:00")];
+        let commands = library.load(Msg::Done(found_in(entries)));
+        let asked = commands.iter().find_map(|command| match command {
+            Cmd::MakeThumbnails { root, photos } => Some((root.clone(), photos.clone())),
+            _ => None,
+        });
+        let (root, photos) = asked.expect("thumbnails asked for");
+        assert_eq!(root, std::path::Path::new("/lib"));
+        let names: Vec<_> = photos.iter().map(|(path, _)| path.to_string_lossy()).collect();
+        assert_eq!(names, ["new.jpg", "old.jpg"], "in the order shown, newest first");
     }
 
     #[test]

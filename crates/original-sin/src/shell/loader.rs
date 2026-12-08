@@ -1,6 +1,8 @@
 //! Loads pictures on a few worker threads, newest request first, so the
 //! thumbnails on screen arrive before the ones scrolled past. The last few
 //! photos opened stay decoded, so moving an edit slider redraws at once.
+//! In spare time, some of the workers make the thumbnails the cache lacks,
+//! so scrolling later finds them ready.
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -13,6 +15,10 @@ use sin_cloud::http::Transport;
 use sin_cloud::tiles::Tiles;
 use sin_core::ContentHash;
 use sin_library::{develop, picture};
+
+mod ahead;
+
+use ahead::Ahead;
 
 use super::detach;
 use crate::gallery::{Gallery, Key};
@@ -32,15 +38,30 @@ struct Job {
     root: Option<PathBuf>,
 }
 
+/// What a worker does next.
+enum Task {
+    Asked(Job),
+    Ahead(ahead::Photo),
+}
+
 type Base = ((PathBuf, ContentHash), Arc<DynamicImage>);
 
+/// The pictures asked for, newest last, and the thumbnails to make ahead.
+#[derive(Default)]
+struct Queue {
+    asked: Vec<Job>,
+    ahead: Ahead,
+}
+
 struct Shared {
-    queue: Mutex<Vec<Job>>,
+    queue: Mutex<Queue>,
     ready: Condvar,
     bases: Mutex<VecDeque<Base>>,
     tiles: Mutex<Tiles>,
     cache: Option<PathBuf>,
     web: Arc<dyn Transport>,
+    /// How many workers may make thumbnails ahead at once.
+    spare: usize,
 }
 
 pub(super) struct Loader {
@@ -58,16 +79,17 @@ impl Loader {
         server: &str,
     ) -> Self {
         let tiles = Tiles::new(server, cache.as_deref().unwrap_or_else(|| Path::new(".")));
+        let workers = std::thread::available_parallelism().map_or(4, usize::from).clamp(2, 6);
         let shared = Arc::new(Shared {
-            queue: Mutex::new(Vec::new()),
+            queue: Mutex::new(Queue::default()),
             ready: Condvar::new(),
             bases: Mutex::new(VecDeque::new()),
             tiles: Mutex::new(tiles),
             cache,
             web,
+            spare: workers / 2,
         });
         let (sender, done) = channel();
-        let workers = std::thread::available_parallelism().map_or(4, usize::from).clamp(2, 6);
         for _ in 0..workers {
             let (shared, sender, ctx) = (Arc::clone(&shared), sender.clone(), ctx.clone());
             detach(move || work(&shared, &sender, &ctx));
@@ -83,16 +105,17 @@ impl Loader {
             return;
         }
         let mut queue = self.shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let asked = &mut queue.asked;
         let superseded = |job: &Job| {
             let photo = job.key.photo();
             photo.is_some() && fresh.iter().any(|key| key.photo() == photo && *key != job.key)
         };
-        for dropped in queue.extract_if(.., |job| superseded(job)) {
+        for dropped in asked.extract_if(.., |job| superseded(job)) {
             self.pending.remove(&dropped.key);
         }
-        queue.extend(fresh.into_iter().map(|key| Job { key, root: root.map(Path::to_path_buf) }));
-        let excess = queue.len().saturating_sub(QUEUE_LIMIT);
-        for dropped in queue.drain(..excess) {
+        asked.extend(fresh.into_iter().map(|key| Job { key, root: root.map(Path::to_path_buf) }));
+        let excess = asked.len().saturating_sub(QUEUE_LIMIT);
+        for dropped in asked.drain(..excess) {
             self.pending.remove(&dropped.key);
         }
         drop(queue);
@@ -112,6 +135,40 @@ impl Loader {
             .collect();
         fresh.reverse();
         fresh
+    }
+
+    /// Makes, in spare time and in this order, the thumbnails of these
+    /// photos that the cache lacks, in place of any asked for before.
+    pub(super) fn make_ahead(&self, root: PathBuf, photos: Vec<(PathBuf, ContentHash)>) {
+        let Some(cache) = self.shared.cache.clone() else { return };
+        let round = {
+            let mut queue = self.lock();
+            queue.ahead.restart();
+            queue.ahead.round()
+        };
+        let shared = Arc::clone(&self.shared);
+        detach(move || {
+            let missing = photos
+                .into_iter()
+                .filter(|(_, content)| !picture::thumbnail_file(&cache, *content).exists())
+                .collect();
+            shared.queue.lock().unwrap_or_else(PoisonError::into_inner).ahead.fill(
+                round,
+                root.into(),
+                missing,
+            );
+            shared.ready.notify_all();
+        });
+    }
+
+    /// How many thumbnails have been made ahead, of how many, while some
+    /// are left to make.
+    pub(super) fn ahead(&self) -> Option<(usize, usize)> {
+        self.lock().ahead.progress()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
+        self.shared.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Hands finished pictures to the gallery.
@@ -141,19 +198,55 @@ impl Loader {
     }
 }
 
+impl Drop for Loader {
+    /// Stops the work ahead, which no one is left to see.
+    fn drop(&mut self) {
+        self.lock().ahead.restart();
+    }
+}
+
 fn work(shared: &Shared, sender: &Sender<(Key, Option<ColorImage>)>, ctx: &egui::Context) {
     loop {
-        let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
-        while queue.is_empty() {
-            queue = shared.ready.wait(queue).unwrap_or_else(PoisonError::into_inner);
+        match next(shared) {
+            Task::Asked(job) => {
+                let image = load(shared, &job).map(|rgba| to_color(&rgba));
+                if sender.send((job.key, image)).is_err() {
+                    return;
+                }
+                ctx.request_repaint();
+            }
+            Task::Ahead(photo) => make_ahead(shared, &photo, ctx),
         }
-        let Some(job) = queue.pop() else { continue };
-        drop(queue);
-        let image = load(shared, &job).map(|rgba| to_color(&rgba));
-        if sender.send((job.key, image)).is_err() {
-            return;
-        }
+    }
+}
+
+/// Makes a thumbnail ahead, then lets another worker take the next one.
+/// The window is woken only when the progress it shows has moved.
+fn make_ahead(shared: &Shared, photo: &ahead::Photo, ctx: &egui::Context) {
+    if let Some(cache) = &shared.cache {
+        picture::keep_thumbnail(&photo.root, &photo.path, photo.content, cache);
+    }
+    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let moved = queue.ahead.finish(photo.round);
+    drop(queue);
+    shared.ready.notify_one();
+    if moved {
         ctx.request_repaint();
+    }
+}
+
+/// The newest picture asked for, else a thumbnail to make ahead when few
+/// workers are making them; waits until there is one.
+fn next(shared: &Shared) -> Task {
+    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    loop {
+        if let Some(job) = queue.asked.pop() {
+            return Task::Asked(job);
+        }
+        if let Some(photo) = queue.ahead.take(shared.spare) {
+            return Task::Ahead(photo);
+        }
+        queue = shared.ready.wait(queue).unwrap_or_else(PoisonError::into_inner);
     }
 }
 

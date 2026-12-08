@@ -45,7 +45,8 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::FindThings(hunt) => detach(move || find_things(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::Print(_) | Cmd::Collage(_) => make(command, cancel, post),
-        Cmd::Write { .. } | Cmd::SaveAlbums { .. } | Cmd::Organise { .. } | Cmd::Cancel => {}
+        // Writes, organising and thumbnails go to the shell's own workers.
+        _ => {}
     }
 }
 

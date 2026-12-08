@@ -26,10 +26,11 @@ pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(tabs(app, ui));
     });
     let library = &app.library;
-    if library.job.is_some() || library.unsaved > 0 || library.notice.is_some() {
+    let busy = library.job.is_some() || library.unsaved > 0 || gallery.ahead.is_some();
+    if busy || library.notice.is_some() {
         Panel::bottom("status")
             .frame(Frame::new().inner_margin(Margin::symmetric(16, 6)))
-            .show(ui, |ui| picked.extend(status(library, ui)));
+            .show(ui, |ui| picked.extend(status(library, gallery.ahead, ui)));
     }
     CentralPanel::default().frame(Frame::new().fill(theme::PANEL)).show(ui, |ui| {
         picked.extend(match app.tab {
@@ -71,12 +72,19 @@ fn trailing(app: &App, ui: &mut egui::Ui) {
     }
 }
 
-fn status(library: &library::Library, ui: &mut egui::Ui) -> Vec<Msg> {
+fn status(
+    library: &library::Library,
+    ahead: Option<(usize, usize)>,
+    ui: &mut egui::Ui,
+) -> Vec<Msg> {
     ui.horizontal(|ui| {
         let mut picked: Vec<Msg> =
             library.job.as_ref().and_then(|job| self::job(job, ui)).into_iter().collect();
         if library.unsaved > 0 {
             ui.label(muted(format!("Saving {}…", library.unsaved)));
+        }
+        if let Some((done, total)) = ahead {
+            ui.label(muted(format!("Making thumbnails {}%", done * 100 / total.max(1))));
         }
         if let Some(notice) = &library.notice {
             ui.label(notice);

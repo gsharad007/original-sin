@@ -164,6 +164,15 @@ fn the_order_box_sorts_by_what_is_picked() {
 }
 
 #[test]
+fn thumbnails_made_ahead_show_how_far_they_have_got() {
+    let mut harness = harness(App::default());
+    assert!(harness.query_by_label_contains("Making thumbnails").is_none());
+    harness.state_mut().gallery.ahead = Some((1, 4));
+    harness.run();
+    harness.get_by_label("Making thumbnails 25%");
+}
+
+#[test]
 fn the_photo_and_tools_menus_send_their_commands() {
     let mut harness = harness(library_app());
     harness.get_by_role_and_label(Role::Button, "b.jpg").click_secondary();

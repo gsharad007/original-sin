@@ -116,11 +116,27 @@ pub fn thumbnail(
     {
         return Some(image.to_rgba8());
     }
-    let small = fitted(picture(&root.join(relative), THUMB_SIDE)?, THUMB_SIDE);
+    let small = small(&root.join(relative))?;
     if let Some(file) = file {
         drop(replace(&file, &encode_jpeg(&small, THUMB_QUALITY)));
     }
     Some(small.to_rgba8())
+}
+
+/// Makes the photo's thumbnail and keeps it in the cache, unless it is kept
+/// there already. False when the photo cannot be read or the cache written.
+pub fn keep_thumbnail(root: &Path, relative: &Path, content: ContentHash, cache: &Path) -> bool {
+    let file = thumbnail_file(cache, content);
+    if file.exists() {
+        return true;
+    }
+    small(&root.join(relative))
+        .is_some_and(|small| replace(&file, &encode_jpeg(&small, THUMB_QUALITY)).is_ok())
+}
+
+/// The photo at thumbnail size.
+fn small(path: &Path) -> Option<DynamicImage> {
+    Some(fitted(picture(path, THUMB_SIDE)?, THUMB_SIDE))
 }
 
 /// The photo decoded and scaled down to fit `side`, ready to be developed.
@@ -277,6 +293,20 @@ mod tests {
             .expect("cached");
         assert_eq!(again.dimensions(), thumb.dimensions());
         assert!(thumbnail(root.path(), Path::new("a.jpg"), content, None).is_none());
+    }
+
+    #[test]
+    fn thumbnails_are_kept_ahead_only_when_missing() {
+        let (root, cache) =
+            (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+        fs::write(root.path().join("a.jpg"), jpeg(600, 300)).expect("write");
+        let content = ContentHash::from_bytes([8; 32]);
+        assert!(keep_thumbnail(root.path(), Path::new("a.jpg"), content, cache.path()));
+        assert!(thumbnail_file(cache.path(), content).exists());
+        fs::remove_file(root.path().join("a.jpg")).expect("remove");
+        assert!(keep_thumbnail(root.path(), Path::new("a.jpg"), content, cache.path()));
+        let other = ContentHash::from_bytes([9; 32]);
+        assert!(!keep_thumbnail(root.path(), Path::new("a.jpg"), other, cache.path()));
     }
 
     #[test]
