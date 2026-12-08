@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 
 use sin_catalog::gpx::Track;
-use sin_catalog::{Albums, Meta};
+use sin_catalog::{Albums, Develop, Meta};
 use sin_cloud::http::Transport;
 use sin_engine::Cancel;
 use sin_library::export::{ExportItem, ExportOptions};
@@ -35,8 +35,8 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
             post.send(tools::Msg::Picasa(Box::new(found)));
         }),
         Cmd::Analyse { root, photos } => detach(move || analyse(&root, &photos, &cancel, &post)),
-        Cmd::Details { root, path, content } => {
-            detach(move || details(&root, path, content, &post));
+        Cmd::Details { root, path, content, develop } => {
+            detach(move || details(&root, (path, develop), content, &post));
         }
         Cmd::Places => detach(move || places(web.as_ref(), &post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
@@ -111,12 +111,18 @@ fn analyse(root: &Path, photos: &[(PathBuf, sin_core::ContentHash)], cancel: &Ca
     post.send(tools::Msg::Looks(found.map_err(|_| "Stopped comparing.".to_owned())));
 }
 
-/// Camera settings from the file and a histogram of its thumbnail.
-fn details(root: &Path, path: PathBuf, content: sin_core::ContentHash, post: &Post) {
+/// Camera settings from the file and a histogram of its edited thumbnail.
+fn details(
+    root: &Path,
+    (path, develop): (PathBuf, Develop),
+    content: sin_core::ContentHash,
+    post: &Post,
+) {
     let fields = sin_library::details(root, &path);
-    let thumbnail = picture::thumbnail(root, &path, content, cache_folder().as_deref());
+    let cache = cache_folder();
+    let thumbnail = picture::developed_thumbnail(root, &path, content, cache.as_deref(), &develop);
     let histogram = thumbnail.as_ref().map(picture::histogram);
-    post.send(tools::Msg::Details(Box::new(Details { path, fields, histogram })));
+    post.send(tools::Msg::Details(Box::new(Details { path, develop, fields, histogram })));
 }
 
 fn pick(purpose: Purpose, post: &Post) {

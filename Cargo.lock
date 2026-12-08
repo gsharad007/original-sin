@@ -3969,6 +3969,7 @@ dependencies = [
 name = "sin-library"
 version = "0.1.0"
 dependencies = [
+ "epaint_default_fonts",
  "image",
  "imagesize",
  "kamadak-exif",
@@ -3976,6 +3977,7 @@ dependencies = [
  "sin-catalog",
  "sin-core",
  "sin-engine",
+ "skrifa",
  "tempfile",
  "walkdir",
 ]

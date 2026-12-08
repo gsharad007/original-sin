@@ -9,6 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+epaint_default_fonts = "0.38"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
 imagesize = "0.15"
 kamadak-exif = "0.6"
@@ -16,6 +17,7 @@ rayon = "1"
 sin-catalog = { path = "../sin-catalog" }
 sin-core = { path = "../sin-core" }
 sin-engine = { path = "../sin-engine" }
+skrifa = "0.49"
 walkdir = "2"
 
 [dev-dependencies]

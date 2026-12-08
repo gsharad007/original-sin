@@ -9,7 +9,7 @@ use exif::{In, Tag};
 use image::imageops::FilterType;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
-use sin_catalog::Rotation;
+use sin_catalog::{Develop, Rotation};
 use sin_core::{ContentHash, VisualHash};
 
 use crate::files::replace;
@@ -125,11 +125,30 @@ pub fn thumbnail(
     Some(small.to_rgba8())
 }
 
-/// The photo at a size that fits the screen, turned as the user asked.
-pub fn display(root: &Path, relative: &Path, side: u32, rotation: Rotation) -> Option<RgbaImage> {
+/// The photo decoded and scaled down to fit `side`, ready to be developed.
+pub fn base(root: &Path, relative: &Path, side: u32) -> Option<DynamicImage> {
     let path = root.join(relative);
-    let image = decode(&fs::read(&path).ok()?, &path)?;
-    Some(rotated(fitted(image, side), rotation).to_rgba8())
+    Some(fitted(decode(&fs::read(&path).ok()?, &path)?, side))
+}
+
+/// A small picture of the photo with its edits. A cropped photo is made from
+/// the whole file so the crop keeps its detail; others from the thumbnail.
+pub fn developed_thumbnail(
+    root: &Path,
+    relative: &Path,
+    content: ContentHash,
+    cache: Option<&Path>,
+    recipe: &Develop,
+) -> Option<RgbaImage> {
+    if recipe.is_untouched() {
+        return thumbnail(root, relative, content, cache);
+    }
+    if recipe.crop.is_some() {
+        let whole = base(root, relative, THUMB_SIDE * 8)?;
+        return Some(crate::develop::developed(&whole, recipe, Some(THUMB_SIDE)));
+    }
+    let small = DynamicImage::ImageRgba8(thumbnail(root, relative, content, cache)?);
+    Some(crate::develop::developed(&small, recipe, None))
 }
 
 pub fn encode_jpeg(image: &DynamicImage, quality: u8) -> Vec<u8> {
@@ -236,15 +255,33 @@ mod tests {
     }
 
     #[test]
-    fn display_fits_and_turns() {
+    fn the_base_is_fitted_and_bad_files_give_none() {
         let root = tempfile::tempdir().expect("temp");
         fs::write(root.path().join("a.jpg"), jpeg(300, 100)).expect("write");
-        let shown = display(root.path(), Path::new("a.jpg"), 150, Rotation::quarter_turns(1))
-            .expect("shown");
-        assert_eq!(shown.dimensions(), (50, 150));
-        assert!(display(root.path(), Path::new("gone.jpg"), 150, Rotation::default()).is_none());
+        let shown = base(root.path(), Path::new("a.jpg"), 150).expect("shown");
+        assert_eq!((shown.width(), shown.height()), (150, 50));
+        assert!(base(root.path(), Path::new("gone.jpg"), 150).is_none());
         fs::write(root.path().join("bad.jpg"), b"not a picture").expect("write");
-        assert!(display(root.path(), Path::new("bad.jpg"), 150, Rotation::default()).is_none());
+        assert!(base(root.path(), Path::new("bad.jpg"), 150).is_none());
+    }
+
+    #[test]
+    fn thumbnails_show_the_edits() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("a.jpg"), jpeg(1200, 600)).expect("write");
+        let content = ContentHash::from_bytes([8; 32]);
+        let make = |recipe: &Develop| {
+            developed_thumbnail(root.path(), Path::new("a.jpg"), content, None, recipe)
+        };
+        let plain = make(&Develop::default()).expect("plain");
+        let crop = sin_catalog::develop::Crop::new(0.0, 0.0, 0.25, 0.5);
+        let cropped = make(&Develop { crop, ..Develop::default() }).expect("cropped");
+        assert_eq!(cropped.dimensions(), (THUMB_SIDE, THUMB_SIDE), "made from the whole file");
+        let grey =
+            Develop { finish: sin_catalog::develop::Finish::BlackWhite, ..Develop::default() };
+        let mono = make(&grey).expect("mono");
+        assert_eq!(mono.dimensions(), plain.dimensions());
+        assert!(mono.pixels().all(|p| p.0[0] == p.0[1] && p.0[1] == p.0[2]));
     }
 
     #[test]

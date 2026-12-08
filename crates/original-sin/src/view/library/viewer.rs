@@ -1,14 +1,27 @@
 //! The full-size viewer: fit or zoom, drag to pan, wheel to zoom, arrows to
 //! step, Space for a slideshow and C to compare up to four photos, zoomed
-//! and panned together.
+//! and panned together. While editing, the photo shows its edits as they
+//! are made, and the crop and red-eye brushes work on it.
 
-use eframe::egui::{self, Rect, Sense, Vec2};
-use sin_catalog::Entry;
+use eframe::egui::{self, Color32, CursorIcon, Rect, Sense, Stroke, Vec2};
+use sin_catalog::{Develop, Entry};
 
-use super::{keys, muted, picture};
+use super::{crop, keys, muted, picture};
 use crate::app::Msg;
+use crate::app::library::retouch::{self, Brush};
 use crate::app::library::{Library, Viewer, Zoom, viewer};
 use crate::gallery::{Gallery, Key};
+
+/// Where a photo was drawn, for the brushes.
+struct Drawn {
+    /// The scale at which the photo would fit.
+    fitted: f32,
+    /// The picture on screen, after the user's quarter turns.
+    rect: Option<Rect>,
+    /// The picture's own size, before turning.
+    size: Vec2,
+    turns: u8,
+}
 
 pub(super) fn show(
     library: &Library,
@@ -21,12 +34,15 @@ pub(super) fn show(
     let response = ui.allocate_rect(area, Sense::click_and_drag());
     preload(library, view, gallery);
     let panes = panes(area, 1 + view.compare.len());
-    let fitted = draw(library, gallery, ui, (view.at, view), panes[0]);
+    let main = draw(library, gallery, ui, (view.at, view), panes[0]);
     for (&other, &pane) in view.compare.iter().zip(&panes[1..]) {
         draw(library, gallery, ui, (other, view), pane);
     }
-    picked.extend(gestures(&response, ui, fitted));
-    picked.extend(keys::viewer(library, fitted, ui));
+    match library.retouch.brush {
+        Some(brush) => picked.extend(brushed(library, brush, &response, &main, ui)),
+        None => picked.extend(gestures(&response, ui, main.fitted)),
+    }
+    picked.extend(keys::viewer(library, main.fitted, ui));
     if let Some(show) = view.slideshow {
         let now = ui.input(|input| input.time);
         picked.extend((now >= show.next_at).then(|| viewer::Msg::Advance(now).into()));
@@ -93,39 +109,115 @@ fn bar(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Vec<Msg> {
     .inner
 }
 
-/// Draws one photo; returns the scale at which it would fit.
+/// Draws one photo with the edits the viewer shows for it.
 fn draw(
     library: &Library,
     gallery: &Gallery,
     ui: &mut egui::Ui,
     (at, view): (usize, &Viewer),
     area: Rect,
-) -> f32 {
-    let Some(entry) = library.catalog.get(at) else { return 1.0 };
-    let rotation = entry.meta.rotation;
-    let texture = gallery.get(&Key::full(entry)).or_else(|| gallery.get(&Key::thumb(entry)));
-    let Some(texture) = texture else {
+) -> Drawn {
+    let nothing = Drawn { fitted: 1.0, rect: None, size: Vec2::ZERO, turns: 0 };
+    let Some(entry) = library.catalog.get(at) else { return nothing };
+    let (rotation, recipe) = (entry.meta.rotation, library.shown_develop(at));
+    let full = Key::full_with(entry, recipe.clone());
+    let Some(texture) = gallery.get(&full).or_else(|| gallery.get(&Key::thumb(entry))) else {
         picture::placeholder(ui, area.shrink(40.0), if entry.is_video() { "▶ video" } else { "…" });
-        return 1.0;
+        return nothing;
     };
+    let size = texture.resolution_vec2();
+    let ratio = full_size_ratio(entry, &recipe, size);
     let fitted = picture::fit_scale(picture::turned(texture, rotation), area.size(), 1.0);
     let scale = match view.zoom {
         Zoom::Fit => fitted,
-        Zoom::Scale(scale) => scale * full_size_ratio(entry, texture.resolution_vec2()),
+        Zoom::Scale(scale) => scale * ratio,
     };
     let centre = area.center() + Vec2::new(view.pan.0, view.pan.1);
     let painter_ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
     picture::paint(&painter_ui, texture, centre, scale, rotation);
-    fitted / full_size_ratio(entry, texture.resolution_vec2())
+    let rect = Rect::from_center_size(centre, picture::turned(texture, rotation) * scale);
+    Drawn { fitted: fitted / ratio, rect: Some(rect), size, turns: rotation.turns() }
 }
 
 /// How many photo pixels one texture pixel stands for, so 100% means the
-/// photo's own size even while only a thumbnail is loaded.
-fn full_size_ratio(entry: &Entry, texture: Vec2) -> f32 {
+/// photo's own size even while only a thumbnail is loaded, or a crop.
+fn full_size_ratio(entry: &Entry, recipe: &Develop, texture: Vec2) -> f32 {
     let Some(shape) = entry.facts.shape else { return 1.0 };
-    let longest = pixels(shape.width().max(shape.height()));
+    let (width, height) = (pixels(shape.width()), pixels(shape.height()));
+    let [left, top, right, bottom] = recipe.mapping(1.0, 1.0).crop().map(fraction);
+    let (across, down) = (right - left, bottom - top);
+    let landscape = texture.x / across >= texture.y / down;
+    let (width, height) =
+        if landscape == (width >= height) { (width, height) } else { (height, width) };
+    let longest = (width * across).max(height * down);
     let shown = texture.x.max(texture.y);
     if shown > 0.0 { longest / shown } else { 1.0 }
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "a fraction of a picture")]
+const fn fraction(value: f64) -> f32 {
+    value as f32
+}
+
+/// The crop box or the red-eye brush over the photo being edited.
+fn brushed(
+    library: &Library,
+    brush: Brush,
+    response: &egui::Response,
+    drawn: &Drawn,
+    ui: &egui::Ui,
+) -> Vec<Msg> {
+    let Some(rect) = drawn.rect.filter(|r| r.width() > 1.0 && r.height() > 1.0) else {
+        return Vec::new();
+    };
+    match brush {
+        Brush::Crop => cropping(library, response, (rect, drawn.turns), ui),
+        Brush::RedEye => red_eye(library, response, drawn, rect, ui).into_iter().collect(),
+    }
+}
+
+fn cropping(
+    library: &Library,
+    response: &egui::Response,
+    (rect, turns): (Rect, u8),
+    ui: &egui::Ui,
+) -> Vec<Msg> {
+    let Some(crop) = library.retouch.crop else { return Vec::new() };
+    let frame = crop::from_crop(crop, turns);
+    let shape = (f64::from(rect.width()), f64::from(rect.height()));
+    let ratio =
+        library.retouch.aspect.ratio(shape).map(|r| fraction(r) * rect.height() / rect.width());
+    let mut picked = Vec::new();
+    let off = ratio.filter(|&r| (frame.width() / frame.height() - r).abs() > 0.01 * r);
+    if let Some(ratio) = off.filter(|_| !response.dragged()) {
+        picked.extend(crop::to_crop(crop::conformed(frame, ratio), turns));
+    }
+    if let Some(moved) = crop::overlay(ui, response, rect, frame, ratio) {
+        picked.extend(crop::to_crop(moved, turns));
+    }
+    picked.into_iter().map(|crop| retouch::Msg::DrawCrop(crop).into()).collect()
+}
+
+/// A circle the size of the fix follows the pointer; a click fixes there.
+fn red_eye(
+    library: &Library,
+    response: &egui::Response,
+    drawn: &Drawn,
+    rect: Rect,
+    ui: &egui::Ui,
+) -> Option<Msg> {
+    let radius = f32::from(library.retouch.spot) / 100.0 * rect.width().min(rect.height());
+    if let Some(hover) = response.hover_pos().filter(|p| rect.contains(*p)) {
+        ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+        ui.painter().circle_stroke(hover, radius, Stroke::new(1.5, Color32::WHITE));
+    }
+    let press =
+        response.interact_pointer_pos().filter(|p| response.clicked() && rect.contains(*p))?;
+    let on = ((press.x - rect.min.x) / rect.width(), (press.y - rect.min.y) / rect.height());
+    let (x, y) = crop::unturn(on, drawn.turns);
+    let point = (f64::from(x), f64::from(y));
+    let shown = (f64::from(drawn.size.x), f64::from(drawn.size.y));
+    Some(retouch::Msg::RedEye { point, shown }.into())
 }
 
 #[expect(clippy::cast_precision_loss, reason = "pixel counts far below 2^24")]

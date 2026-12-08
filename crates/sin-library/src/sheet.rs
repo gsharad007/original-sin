@@ -5,17 +5,18 @@ use std::path::{Path, PathBuf};
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, Rgba, RgbaImage};
 use rayon::prelude::*;
-use sin_catalog::Rotation;
+use sin_catalog::{Develop, Rotation};
 use sin_core::ContentHash;
 
 use crate::files::{create_new, free_name};
-use crate::picture::{encode_jpeg, rotated, thumbnail};
+use crate::picture::{developed_thumbnail, encode_jpeg, rotated};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetItem {
     pub relative: PathBuf,
     pub content: ContentHash,
     pub rotation: Rotation,
+    pub develop: Develop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +60,7 @@ pub fn compose(
 }
 
 fn tile(root: &Path, item: &SheetItem, cell: u32, cache: Option<&Path>) -> Option<RgbaImage> {
-    let small = thumbnail(root, &item.relative, item.content, cache)?;
+    let small = developed_thumbnail(root, &item.relative, item.content, cache, &item.develop)?;
     let turned = rotated(DynamicImage::ImageRgba8(small), item.rotation);
     Some(turned.resize(cell, cell, FilterType::Triangle).to_rgba8())
 }
@@ -88,6 +89,7 @@ mod tests {
             relative: name.into(),
             content: ContentHash::from_bytes([n; 32]),
             rotation: Rotation::default(),
+            develop: Develop::default(),
         };
         let items = [item("a.jpg", 1), item("gone.jpg", 2), item("a.jpg", 3)];
         let layout = Layout { columns: 2, cell: 40, gap: 4 };

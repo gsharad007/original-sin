@@ -3,6 +3,8 @@ use std::fmt;
 
 use sin_core::{LocalSecond, Place};
 
+use crate::develop::{Adjust, Develop};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Rating(u8);
 
@@ -178,6 +180,8 @@ pub struct Meta {
     pub people: Vec<Face>,
     /// When the photo was taken, set by the user to fix a wrong camera clock.
     pub taken: Option<LocalSecond>,
+    /// Edits shown and exported but never written into the file.
+    pub develop: Develop,
 }
 
 impl Meta {
@@ -209,6 +213,7 @@ pub enum Edit {
     AddPerson(Face),
     RemovePerson(String),
     Taken(Option<LocalSecond>),
+    Develop(Adjust),
 }
 
 impl Edit {
@@ -226,6 +231,7 @@ impl Edit {
             Self::AddPerson(face) => add_person(meta, face),
             Self::RemovePerson(name) => meta.people.retain(|f| !f.name.eq_ignore_ascii_case(name)),
             Self::Taken(taken) => meta.taken = *taken,
+            Self::Develop(adjust) => adjust.apply(&mut meta.develop),
         }
     }
 

@@ -76,6 +76,7 @@ impl Library {
         self.viewer = None;
         self.history.clear();
         self.details = None;
+        self.retouch.leave_photo();
         self.recount();
         self.reselect();
     }

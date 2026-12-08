@@ -9,9 +9,11 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - Copies use create-new, so an existing file can never be overwritten.
   Every copy is re-hashed after writing; a failed copy removes only its own partial file.
 - Nothing in the code path deletes or renames a user file.
-- Tags, ratings, flags, labels, captions, places, people and rotation are
-  written only to XMP sidecars, through a partial file and a rename. Photo
-  files are opened for reading only.
+- Tags, ratings, flags, labels, captions, places, people, rotation and edits
+  (crop, straighten, red-eye, tone, colour, sharpening) are written only to
+  XMP sidecars, through a partial file and a rename. Photo files are opened
+  for reading only; edits are drawn from them each time they are shown or
+  exported.
 - Drive downloads use create-new too, are checked against Drive's MD5, and
   land in a staging folder; they reach the library only through the import.
 
@@ -49,6 +51,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   tools, map, Drive) is tested as pure state; the grid, sidebar, info panel,
   menus, viewer, map and import sources are clicked through headlessly,
   including a check that the toolbar stays clear of the info panel.
+- Edit recipes: tone tables never fold over, automatic fixes stretch to the
+  full range, straightening fills every corner, crops keep their detail when
+  scaled, red-eye only touches red pixels inside its spot, and every recipe
+  round-trips through XMP. The crop box's dragging, aspect holding and quarter
+  turns, slider previews, copy and paste, and the stand-in picture while an
+  edit loads are tested, and the edit panel, crop box and red-eye brush are
+  driven headlessly. Watermark letters are checked for solid strokes, soft
+  edges and corner placement.
 - XMP round trips keep other tools' fields; Picasa `.picasa.ini` and
   `contacts.xml` parsing, GPX geotagging, search queries, map clustering,
   export naming and the gazetteer are unit tested.
@@ -58,7 +68,7 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 
 ## Coverage
 
-Line coverage is 96.3% (`coverage-baseline`). CI fails if it falls, and fails
+Line coverage is 96.5% (`coverage-baseline`). CI fails if it falls, and fails
 if it rises until the baseline is raised, so gains are kept. The native file
 dialogs, the folder and browser opener, `main`, and the real HTTP client are
 the main untested code.
@@ -76,7 +86,13 @@ the main untested code.
 - The scan cache trusts size and modification time (and the CRC for zip
   entries). A file edited without changing either is read stale.
 - Look-alike matching is a 64-bit difference hash: it handles resizing,
-  recompression and rotation, not crops or heavy edits.
+  recompression and rotation, not crops or heavy edits. It hashes the file
+  as it is, not as edited.
+- Edits are this app's own: Lightroom, darktable and digiKam keep the `sin:`
+  fields but do not draw them, and this app does not draw theirs. Red-eye is
+  fixed where clicked, not found automatically. Tone and colour work on
+  8-bit pixels, so heavy pushes can band; raw files are edited through their
+  embedded preview.
 - Nothing here has talked to the real Google, OpenStreetMap or GeoNames
   servers; those paths are tested only against recorded-shape responses.
 - Phone detection was checked against folder layouts, not real phones. On

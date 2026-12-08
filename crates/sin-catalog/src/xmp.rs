@@ -174,7 +174,7 @@ impl Found {
                 self.meta.rotation = degrees.unwrap_or_default();
             }
             "People" => value.items().iter().for_each(|name| self.person(name, None)),
-            _ => {}
+            _ => drop(crate::develop::take(&mut self.meta.develop, local, &text)),
         }
     }
 
@@ -342,6 +342,7 @@ fn replace_ours(rdf: &mut Element, meta: &Meta) {
 
 fn is_managed(name: &crate::xml::Name) -> bool {
     MANAGED.iter().any(|(ns, local)| name.is(ns, local))
+        || crate::develop::NAMES.iter().any(|local| name.is(SIN, local))
 }
 
 fn strip_managed(element: &mut Element) {
@@ -399,6 +400,8 @@ fn simple_properties(meta: &Meta) -> Vec<(String, String)> {
         ("exif:DateTimeOriginal", meta.taken.map(crate::when::xmp_text)),
     ];
     found.extend(meta.place.map(gps_properties).unwrap_or_default());
+    let develop = crate::develop::properties(&meta.develop);
+    found.extend(develop.into_iter().map(|(name, value)| (name, Some(value))));
     found.into_iter().filter_map(|(name, value)| Some((name.to_owned(), value?))).collect()
 }
 
@@ -509,6 +512,16 @@ mod tests {
                 Face { name: "Bob".into(), area: None },
             ],
             taken: crate::when::parse("2023-07-14 21:30:05"),
+            develop: developed(),
+        }
+    }
+
+    fn developed() -> crate::develop::Develop {
+        crate::develop::Develop {
+            crop: crate::develop::Crop::new(0.1, 0.1, 0.9, 0.9),
+            straighten: 15,
+            sharpen: 30,
+            ..crate::develop::Develop::default()
         }
     }
 

@@ -6,6 +6,7 @@ pub mod details;
 pub mod edit;
 pub mod history;
 pub mod load;
+pub mod retouch;
 pub mod tools;
 pub mod viewer;
 
@@ -14,13 +15,15 @@ use std::path::PathBuf;
 
 use sin_catalog::gpx::Track;
 use sin_catalog::places::Gazetteer;
-use sin_catalog::{Albums, Catalog, Collection, Meta, Overview, Sort};
+use sin_catalog::{Albums, Catalog, Collection, Develop, Meta, Overview, Sort};
 use sin_core::ContentHash;
 use sin_library::export::{ExportItem, ExportOptions, Format};
 use sin_library::sheet::SheetItem;
+use sin_library::watermark::Corner;
 
 pub use details::Details;
 pub use edit::Field;
+pub use retouch::{Aspect, Brush, Retouch};
 pub use tools::{Purpose, Tool};
 pub use viewer::{Slideshow, Viewer, Zoom};
 
@@ -49,6 +52,7 @@ pub struct Drafts {
     pub side: String,
     pub shift: String,
     pub taken: String,
+    pub watermark: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,6 +79,8 @@ pub struct Library {
     pub thumb_size: f32,
     pub drafts: Drafts,
     pub format: Format,
+    /// Where the export watermark goes.
+    pub corner: Corner,
     pub job: Option<Job>,
     pub notice: Option<String>,
     pub track: Option<Track>,
@@ -83,7 +89,8 @@ pub struct Library {
     pub unsaved: usize,
     pub history: history::History,
     pub details: Option<Details>,
-    pub asked_details: Option<PathBuf>,
+    pub asked_details: Option<(PathBuf, Develop)>,
+    pub retouch: Retouch,
 }
 
 impl Default for Library {
@@ -105,6 +112,7 @@ impl Default for Library {
             thumb_size: 144.0,
             drafts: Drafts { template: "{name}".into(), side: "2048".into(), ..Drafts::default() },
             format: Format::Jpeg { quality: 90 },
+            corner: Corner::BottomRight,
             job: None,
             notice: None,
             track: None,
@@ -114,6 +122,7 @@ impl Default for Library {
             history: history::History::default(),
             details: None,
             asked_details: None,
+            retouch: Retouch::default(),
         }
     }
 }
@@ -125,6 +134,7 @@ pub enum Msg {
     View(viewer::Msg),
     Edit(edit::Msg),
     Tool(tools::Msg),
+    Retouch(retouch::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -139,7 +149,7 @@ pub enum Cmd {
     Sheet { root: PathBuf, items: Vec<SheetItem>, folder: PathBuf },
     ReadPicasa { root: PathBuf },
     Analyse { root: PathBuf, photos: Vec<(PathBuf, ContentHash)> },
-    Details { root: PathBuf, path: PathBuf, content: ContentHash },
+    Details { root: PathBuf, path: PathBuf, content: ContentHash, develop: Develop },
     Places,
     OpenPath(PathBuf),
     Cancel,
@@ -159,6 +169,7 @@ impl Library {
             }
             Msg::Edit(msg) => self.edit(msg),
             Msg::Tool(msg) => self.tool(msg),
+            Msg::Retouch(msg) => self.retouch(msg),
         }
     }
 
@@ -195,7 +206,14 @@ macro_rules! into_library {
     };
 }
 
-into_library!(load => Load, browse => Browse, viewer => View, edit => Edit, tools => Tool);
+into_library!(
+    load => Load,
+    browse => Browse,
+    viewer => View,
+    edit => Edit,
+    tools => Tool,
+    retouch => Retouch
+);
 
 #[cfg(test)]
 pub(crate) mod testing {

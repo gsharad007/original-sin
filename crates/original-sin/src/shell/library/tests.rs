@@ -1,8 +1,9 @@
 use image::{ImageFormat, Rgb, RgbImage};
-use sin_catalog::Rotation;
+use sin_catalog::{Develop, Rotation};
 use sin_cloud::http::Failure;
 use sin_core::ContentHash;
 use sin_library::export::Format;
+use sin_library::watermark::{Corner, Watermark};
 
 use super::*;
 use crate::app::Msg;
@@ -33,12 +34,14 @@ fn export_writes_copies_and_says_how_many() {
     let items = vec![ExportItem {
         relative: "a.png".into(),
         rotation: Rotation::quarter_turns(1),
+        develop: Develop::default(),
         file_name: "a.jpg".into(),
     }];
     let options = ExportOptions {
         folder: out.path().into(),
         longest_side: Some(16),
         format: Format::Jpeg { quality: 80 },
+        watermark: Some(Watermark { text: "© Ada".into(), corner: Corner::TopLeft }),
     };
     let export = Cmd::Export { root: root.path().into(), items, options };
     run(export, post, Cancel::default(), Canned::new(Ok(vec![])));
@@ -55,6 +58,7 @@ fn contact_sheets_are_saved_page_by_page() {
         relative: "a.png".into(),
         content: ContentHash::from_bytes([1; 32]),
         rotation: Rotation::default(),
+        develop: Develop::default(),
     }];
     run(
         Cmd::Sheet { root: root.path().into(), items, folder: out.path().into() },
@@ -142,7 +146,9 @@ fn details_read_the_file_and_a_histogram_of_its_thumbnail() {
     photo(root.path(), "a.png");
     let (post, inbox) = post();
     let content = ContentHash::from_bytes([7; 32]);
-    let ask = Cmd::Details { root: root.path().into(), path: "a.png".into(), content };
+    let develop =
+        Develop { finish: sin_catalog::develop::Finish::BlackWhite, ..Develop::default() };
+    let ask = Cmd::Details { root: root.path().into(), path: "a.png".into(), content, develop };
     run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
     let details = wait_for(&inbox, |msg| match msg {
         Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Details(found))) => Some(found),
@@ -152,4 +158,5 @@ fn details_read_the_file_and_a_histogram_of_its_thumbnail() {
     let histogram = details.histogram.expect("histogram");
     let pixels = histogram.luma.iter().sum::<u32>();
     assert!(pixels > 0 && pixels == histogram.red.iter().sum::<u32>());
+    assert_eq!(histogram.red, histogram.blue, "drawn from the edited, grey thumbnail");
 }

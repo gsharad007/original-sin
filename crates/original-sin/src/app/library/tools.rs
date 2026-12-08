@@ -11,6 +11,7 @@ use sin_core::{ContentHash, MediaKind, VisualHash};
 use sin_library::PicasaImport;
 use sin_library::export::{ExportItem, ExportOptions, Format};
 use sin_library::sheet::SheetItem;
+use sin_library::watermark::{Corner, Watermark};
 
 use super::history::Step;
 use super::{Cmd, Job, Library};
@@ -40,6 +41,7 @@ pub enum Msg {
     Run(Tool),
     Picked(Purpose, PathBuf),
     Format(Format),
+    Corner(Corner),
     Track(Result<Track, String>),
     ApplyTrack,
     Picasa(Box<PicasaImport>),
@@ -59,6 +61,7 @@ impl Library {
             Msg::Run(tool) => self.run(tool),
             Msg::Picked(purpose, folder) => self.picked(purpose, folder),
             Msg::Format(format) => self.no_command(|library| library.format = format),
+            Msg::Corner(corner) => self.no_command(|library| library.corner = corner),
             Msg::Track(track) => self.no_command(|library| library.took_track(track)),
             Msg::ApplyTrack => self.apply_track(),
             Msg::Picasa(import) => self.took_picasa(&import),
@@ -135,7 +138,12 @@ impl Library {
             Purpose::Export => {
                 let items = self.export_items(&batch);
                 let side = self.drafts.side.trim().parse().ok().filter(|&side| side > 0);
-                let options = ExportOptions { folder, longest_side: side, format: self.format };
+                let options = ExportOptions {
+                    folder,
+                    longest_side: side,
+                    format: self.format,
+                    watermark: self.watermark(),
+                };
                 self.start("Exporting", items.len(), Cmd::Export { root, items, options })
             }
             Purpose::ContactSheet => {
@@ -143,6 +151,12 @@ impl Library {
                 self.start("Making contact sheets", items.len(), Cmd::Sheet { root, items, folder })
             }
         }
+    }
+
+    /// The watermark typed in the export settings, if any.
+    fn watermark(&self) -> Option<Watermark> {
+        let text = self.drafts.watermark.trim();
+        (!text.is_empty()).then(|| Watermark { text: text.to_owned(), corner: self.corner })
     }
 
     fn export_items(&self, batch: &[usize]) -> Vec<ExportItem> {
@@ -155,6 +169,7 @@ impl Library {
             .map(|(sequence, entry)| ExportItem {
                 relative: entry.path().to_path_buf(),
                 rotation: entry.meta.rotation,
+                develop: entry.meta.develop.clone(),
                 file_name: naming::file_name(
                     template,
                     entry,
@@ -172,6 +187,7 @@ impl Library {
                 relative: e.path().to_path_buf(),
                 content: e.facts.content,
                 rotation: e.meta.rotation,
+                develop: e.meta.develop.clone(),
             })
             .collect()
     }

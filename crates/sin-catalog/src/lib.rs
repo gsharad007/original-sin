@@ -2,6 +2,7 @@
 
 mod albums;
 mod catalog;
+pub mod develop;
 mod duplicates;
 mod entry;
 pub mod gpx;
@@ -17,6 +18,7 @@ pub mod xmp;
 
 pub use albums::Albums;
 pub use catalog::{Bounds, Catalog, Collection, Country, Overview, Sort, SortKey, Year};
+pub use develop::{Adjust, Develop};
 pub use entry::{Entry, PlaceName};
 pub use meta::{Area, Edit, Face, Flag, Label, Meta, Rating, Rotation, Tag};
 pub use query::Query;

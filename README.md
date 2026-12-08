@@ -2,11 +2,12 @@
 
 A photo library manager for people who never want an original touched:
 import from phones, cameras, Google Drive and Google Takeout, then browse,
-rate, tag, caption, map and export.
+rate, tag, caption, map, edit and export.
 
 The rule is one line: originals always win. Imports only add what the
 library does not already have. Nothing is deleted, moved or overwritten.
-What you say about a photo goes in an XMP sidecar next to it, never inside it.
+What you say about a photo, and every edit you make to it, goes in an XMP
+sidecar next to it, never inside it.
 
 ## Use it
 
@@ -38,6 +39,15 @@ Three tabs:
   `Places/France`), people, cameras, and countries and towns.
 - **Judge**: 0-5 stars, pick and reject flags, colour labels, favourites and
   lossless rotation, on one photo or every chosen photo at once.
+- **Edit**: Picasa's basic fixes and tuning without touching the file: crop
+  (any shape or 1:1, 4:3, 3:2, 16:9, 5:4), straighten, red-eye, I'm feeling
+  lucky, auto contrast and auto colour, exposure, contrast, shadows,
+  midtones, highlights, black and white points, saturation, warmth,
+  sharpening, black and white, and sepia. Sliders show their effect as they
+  move; hold a button to see the original; copy one photo's edits and paste
+  them on others, or apply a one-click fix to every chosen photo. Thumbnails,
+  the viewer, the histogram, contact sheets and exports all show the edits.
+  See `docs/adr/0009-non-destructive-editing.md`.
 - **Undo**: every change to photos and albums can be undone and redone.
 - **Camera details**: exposure, aperture, ISO, lens and the rest, with a
   histogram.
@@ -49,8 +59,9 @@ Three tabs:
   `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`,
   `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,
   `place:paris is:geotagged is:video -tag:private "exact phrase"`.
-- **Tools**: export copies (resized JPEG or PNG, or the original file, with names such as
-  `{date}_{name}` or `Trip-{seq}`), contact sheets, geotagging from a GPX track
+- **Tools**: export copies (edited and resized JPEG or PNG with an optional
+  text watermark in a chosen corner, or the original file untouched, with
+  names such as `{date}_{name}` or `Trip-{seq}`), contact sheets, geotagging from a GPX track
   with a camera clock offset, finding copies and look-alikes, naming places
   offline from GeoNames, and importing Picasa's stars, captions, albums and
   faces from `.picasa.ini` files.
@@ -65,8 +76,9 @@ Three tabs:
 | Where | Keys |
 | --- | --- |
 | Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn; Ctrl+Z undo; Ctrl+Shift+Z or Ctrl+Y redo |
-| Grid | arrows, Home and End move; Shift extends; Ctrl or Cmd click toggles; Ctrl+A all; Esc none; Enter views |
-| Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; Esc back |
+| Grid | arrows, Home and End move; Shift extends; Ctrl or Cmd click toggles; Ctrl+A all; Esc none; Enter views; E edits |
+| Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; E edit panel; Esc back |
+| Cropping | drag inside to move, an edge or corner to resize, outside to draw anew; Enter applies; Esc cancels |
 | Merge review | K keep, I import, Right next |
 
 ## Google Drive
@@ -92,7 +104,8 @@ sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
 
 - Per-photo metadata: `photo.jpg.xmp` beside the photo, in the standard XMP
   fields Lightroom, digiKam and darktable read. See
-  `docs/adr/0006-metadata-in-xmp-sidecars.md`.
+  `docs/adr/0006-metadata-in-xmp-sidecars.md`. Edits are kept there too, in
+  this app's own `sin:` fields, which other programs leave alone.
 - Albums and saved searches: `<library>/.original-sin/albums.json`.
 - Look-alike hashes, map tiles, the place-name list and Drive
   downloads: the app's cache folder.
@@ -117,10 +130,12 @@ Photos and Google Drive are trademarks of Google LLC.
 
 - `crates/sin-core`: pure judging and planning for the merge. No I/O.
 - `crates/sin-engine`: scanning, hashing, verified copying, reports.
-- `crates/sin-catalog`: the pure catalog: metadata, XMP, search,
-  collections, albums, duplicates, GPX, map clustering, Picasa parsing.
+- `crates/sin-catalog`: the pure catalog: metadata, edit recipes, XMP,
+  search, collections, albums, duplicates, GPX, map clustering, Picasa
+  parsing.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
-  export, contact sheets, devices, look-alike hashes.
+  developing edits, watermarks, export, contact sheets, devices, look-alike
+  hashes.
 - `crates/sin-cloud`: the network: Google sign-in, Drive, map tiles, place
   names.
 - `crates/original-sin`: the egui app. State is a pure `step`; effects live
