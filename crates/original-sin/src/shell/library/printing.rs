@@ -14,7 +14,7 @@ use super::super::system::try_open;
 use super::super::{Post, cache_folder};
 use crate::app::library::collage::{Making, Msg as collage_msg};
 use crate::app::library::print::{Destination, Msg, Pages};
-use crate::app::library::tools;
+use crate::app::tasks::{self, Kind};
 
 /// Pages made for printing are kept this long, for the PDF viewer to read.
 const KEPT: Duration = Duration::from_hours(24);
@@ -43,7 +43,7 @@ pub(super) fn print(pages: &Pages, cancel: &Cancel, post: &Post) {
 /// Draws the collage and saves it in the library as a new photo.
 pub(super) fn collage(making: &Making, cancel: &Cancel, post: &Post) {
     let total = making.items.len();
-    let report = |done| post.send(tools::Msg::Progress(done, total));
+    let report = |done| post.send(tasks::Msg::Progress(Kind::Collage, done, total));
     let made = collage::render(&making.root, &making.items, making.options, cancel, &report);
     let saved = made.and_then(|picture| {
         collage::save(&making.root, &picture)
@@ -61,7 +61,7 @@ pub(super) fn make(
     post: &Post,
 ) -> Result<(PathBuf, Printed), String> {
     let total = pages.items.len();
-    let report = |done| post.send(tools::Msg::Progress(done, total));
+    let report = |done| post.send(tasks::Msg::Progress(Kind::Print, done, total));
     let printed = print::render(&pages.root, &pages.items, pages.options, cancel, &report)?;
     if pages.to == Destination::Printer {
         tidy(folder, KEPT);

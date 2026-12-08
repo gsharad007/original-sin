@@ -8,6 +8,7 @@ use sin_core::Place;
 use super::*;
 use crate::app::library::testing::entry;
 use crate::app::library::{Status, Viewer};
+use crate::app::tasks::Kind;
 use crate::app::{drive, library as lib, map};
 
 mod collage;
@@ -64,9 +65,10 @@ fn library_app() -> App {
     app.library.root = Some("/lib".into());
     app.library.adopt(Catalog::new(entries, albums), None);
     app.library.track = Some(sin_catalog::gpx::Track::default());
-    app.library.job = Some(lib::Job { name: "Exporting", done: 1, total: 3 });
+    app.library.tasks.start(Kind::Export, 3);
+    app.library.tasks.progress(Kind::Export, 1, 3);
     app.library.notice = Some("Hello".into());
-    app.library.unsaved = 2;
+    app.library.tasks.add(Kind::Save, 2);
     app
 }
 
@@ -167,9 +169,33 @@ fn the_order_box_sorts_by_what_is_picked() {
 fn thumbnails_made_ahead_show_how_far_they_have_got() {
     let mut harness = harness(App::default());
     assert!(harness.query_by_label_contains("Making thumbnails").is_none());
-    harness.state_mut().gallery.ahead = Some((1, 4));
+    harness.state_mut().app.library.tasks.progress(Kind::Thumbnails, 1, 4);
     harness.run();
-    harness.get_by_label("Making thumbnails 25%");
+    harness.get_by_label("Making thumbnails");
+    harness.get_by_label("1 of 4");
+    harness.get_by_label("Stop").click();
+    harness.run();
+    let stop = |c: &crate::app::Cmd| {
+        matches!(c, crate::app::Cmd::Library(lib::Cmd::Stop(Kind::Thumbnails)))
+    };
+    assert!(harness.state().sent.iter().any(stop));
+    harness.get_by_label("Stopping…");
+}
+
+#[test]
+fn the_status_line_shows_the_first_task_and_the_rest_on_asking() {
+    let mut harness = harness(library_app());
+    harness.get_by_label("Exporting");
+    harness.get_by_label("1 of 3");
+    assert!(harness.query_by_label("Saving changes").is_none());
+    harness.get_by_label("Hello");
+    harness.get_by_label("✖").click();
+    harness.run();
+    assert!(harness.state().app.library.notice.is_none());
+    harness.get_by_label("1 more").click();
+    harness.run();
+    harness.get_by_label("Saving changes");
+    harness.get_by_label("0 of 2");
 }
 
 #[test]
@@ -204,13 +230,13 @@ fn the_photo_and_tools_menus_send_their_commands() {
     harness.run();
     harness.get_by_label("Find copies and look-alikes").click();
     harness.run();
-    assert!(harness.state().app.library.job.is_some());
+    assert!(harness.state().app.library.tasks.is_running(Kind::LookAlikes));
 }
 
 #[test]
 fn videos_open_in_the_system_player_from_the_viewer() {
     let mut app = library_app();
-    app.library.job = None;
+    app.library.tasks.finish(Kind::Export);
     let clip = app.library.catalog.entries().iter().position(|e| e.name() == "c.mp4");
     drop(app.step(lib::viewer::Msg::Open(clip.expect("the clip")).into()));
     let mut harness = harness(app);
@@ -226,7 +252,9 @@ fn videos_open_in_the_system_player_from_the_viewer() {
 
 /// The library with its richly described first photo in focus.
 fn focused_on_a() -> Harness<'static, State> {
-    let mut harness = harness(library_app());
+    let mut app = library_app();
+    app.library.tasks.finish(Kind::Export);
+    let mut harness = harness(app);
     harness.get_by_role_and_label(Role::Button, "a.jpg").click();
     harness.run();
     harness
@@ -384,9 +412,13 @@ fn the_viewer_steps_zooms_and_compares() {
 #[test]
 fn opening_failed_and_closed_libraries_explain_themselves() {
     let mut app = App::default();
-    app.library.status = Status::Opening { done: 2, total: 4 };
+    app.library.status = Status::Opening;
+    app.library.tasks.start(Kind::Open, 4);
+    app.library.tasks.progress(Kind::Open, 2, 4);
     let mut harness = harness(app);
     harness.get_by_label("Opening your library");
+    harness.get_by_label("2 of 4 files");
+    assert!(harness.query_by_label("Reading the library").is_none(), "shown once, not twice");
     harness.state_mut().app.library.status = Status::Failed("gone".into());
     harness.run();
     harness.get_by_label("Try again").click();

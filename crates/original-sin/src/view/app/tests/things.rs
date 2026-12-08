@@ -17,7 +17,7 @@ fn press(harness: &mut Harness<'static, State>, label: &str) {
 /// The library with its first photo named as showing a dog.
 fn with_a_dog() -> Harness<'static, State> {
     let mut app = library_app();
-    app.library.job = None;
+    app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let a = app.library.catalog.find(std::path::Path::new("a.jpg")).expect("a");
     let first = app.library.catalog.entries()[a].facts.content;
     let dog = vec![Seen { word: "dog".into(), sure: 90 }, Seen { word: "beagle".into(), sure: 70 }];

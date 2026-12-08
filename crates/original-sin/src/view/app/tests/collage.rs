@@ -17,7 +17,7 @@ fn press(harness: &mut Harness<'static, State>, label: &str) {
 
 fn opened() -> Harness<'static, State> {
     let mut app = library_app();
-    app.library.job = None;
+    app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let mut harness = harness(app);
     press(&mut harness, "Tools");
     press(&mut harness, "Make a collage…");

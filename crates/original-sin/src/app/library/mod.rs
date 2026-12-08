@@ -27,6 +27,8 @@ use sin_library::faces::Candidate;
 use sin_library::sheet::SheetItem;
 use sin_library::watermark::Corner;
 
+use crate::app::tasks::{Kind, Tasks};
+
 pub use collage::Collaging;
 pub use details::Details;
 pub use edit::Field;
@@ -47,7 +49,8 @@ pub const THUMB_LIMITS: [u64; 5] = [512 << 20, 1 << 30, 2 << 30, 5 << 30, 10 << 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Closed,
-    Opening { done: usize, total: usize },
+    /// Being read for the first time; the Open task says how far.
+    Opening,
     Open,
     Failed(String),
 }
@@ -68,13 +71,6 @@ pub struct Drafts {
     pub shift: String,
     pub taken: String,
     pub watermark: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Job {
-    pub name: &'static str,
-    pub done: usize,
-    pub total: usize,
 }
 
 #[derive(Debug)]
@@ -100,12 +96,12 @@ pub struct Library {
     pub format: Format,
     /// Where the export watermark goes.
     pub corner: Corner,
-    pub job: Option<Job>,
+    /// Work under way in the background.
+    pub tasks: Tasks,
     pub notice: Option<String>,
     pub track: Option<Track>,
     pub gazetteer: Option<Gazetteer>,
     pub today: (u8, u8),
-    pub unsaved: usize,
     pub history: history::History,
     pub details: Option<Details>,
     pub asked_details: Option<(PathBuf, Develop)>,
@@ -140,12 +136,11 @@ impl Default for Library {
             drafts: Drafts { template: "{name}".into(), side: "2048".into(), ..Drafts::default() },
             format: Format::Jpeg { quality: 90 },
             corner: Corner::BottomRight,
-            job: None,
+            tasks: Tasks::default(),
             notice: None,
             track: None,
             gazetteer: None,
             today: (1, 1),
-            unsaved: 0,
             history: history::History::default(),
             details: None,
             asked_details: None,
@@ -235,7 +230,29 @@ pub enum Cmd {
         /// The most the cache may hold, in bytes; it is trimmed to fit.
         limit: u64,
     },
-    Cancel,
+    /// Stop the work of this kind.
+    Stop(Kind),
+}
+
+impl Cmd {
+    /// The kind of background work the command starts, if any.
+    pub const fn kind(&self) -> Option<Kind> {
+        match self {
+            Self::Open { .. } => Some(Kind::Open),
+            Self::Export { .. } => Some(Kind::Export),
+            Self::Sheet { .. } => Some(Kind::Sheet),
+            Self::ReadPicasa { .. } => Some(Kind::Picasa),
+            Self::Analyse { .. } => Some(Kind::LookAlikes),
+            Self::Places => Some(Kind::Places),
+            Self::FindFaces(_) => Some(Kind::Faces),
+            Self::FindThings(_) => Some(Kind::Things),
+            Self::Print(_) => Some(Kind::Print),
+            Self::Collage(_) => Some(Kind::Collage),
+            Self::Organise { .. } => Some(Kind::Organise),
+            Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
+            _ => None,
+        }
+    }
 }
 
 impl Library {

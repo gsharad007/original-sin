@@ -9,6 +9,7 @@ use sin_library::collage::{CollageOptions, Shape, Style};
 use sin_library::sheet::SheetItem;
 
 use super::{Cmd, Library};
+use crate::app::tasks::Kind;
 
 /// A collage holds no more photos than this; past it, the first are used.
 pub const MOST: usize = 100;
@@ -58,10 +59,12 @@ impl Library {
     }
 
     fn open_collage(&mut self) {
-        if self.root.is_none() || self.job.is_some() {
+        if self.root.is_none() {
             return;
         }
-        if self.collage_photos().len() < 2 {
+        if let Some(why) = self.tasks.why_not(Kind::Collage) {
+            self.notice = Some(why);
+        } else if self.collage_photos().len() < 2 {
             self.notice = Some("Choose two or more photos for a collage.".to_owned());
         } else {
             self.collaging.open = true;
@@ -85,20 +88,18 @@ impl Library {
 
     fn make_collage(&mut self) -> Vec<Cmd> {
         self.collaging.open = false;
-        let Some(root) = self.root.clone().filter(|_| self.job.is_none()) else {
-            return Vec::new();
-        };
+        let Some(root) = self.root.clone() else { return Vec::new() };
         let items = self.to_collage();
         if items.len() < 2 {
             return Vec::new();
         }
         let (total, options) = (items.len(), self.collaging.options);
-        self.start("Making a collage", total, Cmd::Collage(Making { root, items, options }))
+        self.start(Kind::Collage, total, Cmd::Collage(Making { root, items, options }))
     }
 
     /// Adds the new collage to the library and puts the focus on it.
     fn made_collage(&mut self, made: Result<Facts, String>) {
-        self.job = None;
+        self.tasks.finish(Kind::Collage);
         let facts = match made {
             Ok(facts) => facts,
             Err(why) => {
@@ -123,7 +124,6 @@ mod tests {
     use sin_library::collage::Shape;
 
     use super::*;
-    use crate::app::library::Job;
     use crate::app::library::testing::library;
 
     fn made(library: &Library) -> Option<(usize, CollageOptions)> {
@@ -150,13 +150,16 @@ mod tests {
         let commands = library.collage(Msg::Make);
         assert!(matches!(&commands[..], [Cmd::Collage(making)] if making.items.len() == 2));
         assert!(!library.collaging.open);
-        assert_eq!(library.job.as_ref().map(|job| job.name), Some("Making a collage"));
+        assert_eq!(
+            library.tasks.get(Kind::Collage).map(|task| task.name),
+            Some("Making a collage")
+        );
     }
 
     #[test]
     fn a_made_collage_joins_the_library_with_the_focus_on_it() {
         let mut library = library(&["a.jpg", "b.jpg"]);
-        library.job = Some(Job { name: "Making a collage", done: 2, total: 2 });
+        library.tasks.start(Kind::Collage, 2);
         library.selected = [0, 1].into();
         let path = PathBuf::from("Collages/Collage.jpg");
         let facts = Facts::bare(path.clone(), MediaKind::Photo, ContentHash::from_bytes([9; 32]));
@@ -165,7 +168,7 @@ mod tests {
         assert_eq!((library.focus, library.selected.len()), (Some(at), 0));
         assert_eq!(library.overview.total, 3);
         let told = "Saved the collage as Collages/Collage.jpg.";
-        assert_eq!((library.job.clone(), library.notice.as_deref()), (None, Some(told)));
+        assert_eq!((library.tasks.is_empty(), library.notice.as_deref()), (true, Some(told)));
         library.collage(Msg::Made(Box::new(Ok(facts))));
         assert_eq!(library.overview.total, 3);
         library.collage(Msg::Made(Box::new(Err("Disk full".into()))));
@@ -191,12 +194,13 @@ mod tests {
     #[test]
     fn nothing_is_made_while_busy_or_with_no_library() {
         let mut library = library(&["a.jpg", "b.jpg"]);
-        library.job = Some(Job { name: "Busy", done: 0, total: 1 });
+        library.tasks.start(Kind::Organise, 0);
         library.collage(Msg::Open);
         assert!(!library.collaging.open);
+        assert_eq!(library.notice.as_deref(), Some("Moving files has to finish first."));
         assert!(library.collage(Msg::Make).is_empty());
         library.root = None;
-        library.job = None;
+        library.tasks.finish(Kind::Organise);
         library.collage(Msg::Open);
         assert!(!library.collaging.open);
         assert_eq!(MOST, 100);

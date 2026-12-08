@@ -20,6 +20,7 @@ use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, ProgressBar, RichTe
 
 use crate::app::Msg;
 use crate::app::library::{Field, Library, Status, edit, load};
+use crate::app::tasks::Kind;
 use crate::gallery::Gallery;
 use crate::model::{self as merge, Side};
 use crate::{text, theme};
@@ -49,7 +50,10 @@ pub(crate) fn field(library: &Library, ui: &mut egui::Ui, field: Field, hint: &s
 pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     match &library.status {
         Status::Closed => closed(ui),
-        Status::Opening { done, total } => opening(*done, *total, ui),
+        Status::Opening => {
+            let open = library.tasks.get(Kind::Open);
+            opening(open.map_or(0, |t| t.done), open.map_or(0, |t| t.total), ui)
+        }
         Status::Failed(why) => failed(why, ui),
         Status::Open => {
             let mut picked = match &library.viewer {

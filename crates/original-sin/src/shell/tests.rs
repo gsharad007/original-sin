@@ -130,8 +130,17 @@ fn saved_result(shell: &Shell) -> Result<usize, String> {
 fn cancelling_reaches_the_running_work() {
     let mut shell = shell();
     let ctx = egui::Context::default();
-    shell.run(Cmd::Library(library::Cmd::Cancel), &ctx);
-    assert!(shell.library_cancel.is_requested());
+    let export = Cancel::default();
+    shell.stops.insert(Kind::Export, export.clone());
+    shell.run(Cmd::Library(library::Cmd::Stop(Kind::Export)), &ctx);
+    assert!(export.is_requested());
+    shell.run(Cmd::Library(library::Cmd::Stop(Kind::Faces)), &ctx);
+    shell.run(Cmd::Library(library::Cmd::Stop(Kind::Thumbnails)), &ctx);
+    let stopped = wait_for(&shell.inbox, |msg| match msg {
+        Msg::Tasks(tasks::Msg::Progress(kind, done, total)) => Some((kind, done, total)),
+        _ => None,
+    });
+    assert_eq!(stopped, (Kind::Thumbnails, 0, 0), "the status line hears it stopped");
     shell.run(Cmd::Merge(merge::Cmd::Cancel), &ctx);
     assert!(shell.merge_cancel.is_requested());
     shell.run(Cmd::Drive(crate::app::drive::Cmd::Cancel), &ctx);
@@ -170,7 +179,7 @@ fn opening_a_library_lists_its_photos() {
     }
     assert!(shell.app.step(Msg::Tab(Tab::Library)).is_empty());
     let done = wait_for(&shell.inbox, |msg| match msg {
-        Msg::Library(library::Msg::Load(library::load::Msg::Done(found))) => Some(found),
+        Msg::Library(library::Msg::Load(library::load::Msg::Done(_, found))) => Some(found),
         _ => None,
     });
     let found = (*done).expect("opened");

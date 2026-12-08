@@ -23,7 +23,7 @@ fn press(harness: &mut Harness<'static, State>, label: &str) {
 /// gathered into a group guessed to be Ada.
 fn with_faces() -> Harness<'static, State> {
     let mut app = library_app();
-    app.library.job = None;
+    app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let values: Vec<f32> = (0..128_u8).map(|i| f32::from(i).sin()).collect();
     let signature = Signature::new(&values).expect("signature");
     let found: Vec<_> = app

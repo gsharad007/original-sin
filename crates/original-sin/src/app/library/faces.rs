@@ -10,6 +10,7 @@ use sin_library::faces::{Candidate, Faces as Index, Group, same_face};
 
 use super::history::Step;
 use super::{Cmd, Library};
+use crate::app::tasks::Kind;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Faces {
@@ -66,7 +67,9 @@ impl Library {
     pub(super) fn faces(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Find => self.find_faces(),
-            Msg::Found(found) => self.found_faces(found),
+            Msg::Found(found) if self.tasks.is_running(Kind::Faces) => self.found_faces(found),
+            // From a search since abandoned for another library.
+            Msg::Found(_) => Vec::new(),
             Msg::Grouped(groups) => self.no_command(|library| {
                 library.faces.groups = groups;
                 library.faces.chosen = None;
@@ -80,20 +83,18 @@ impl Library {
     }
 
     fn find_faces(&mut self) -> Vec<Cmd> {
-        let Some(root) = self.root.clone().filter(|_| self.job.is_none()) else {
-            return Vec::new();
-        };
+        let Some(root) = self.root.clone() else { return Vec::new() };
         let entries = self.catalog.entries().iter().filter(|entry| !entry.is_video());
         let photos: Vec<_> = entries.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
         if photos.is_empty() {
             return Vec::new();
         }
         let known = self.faces.index.clone();
-        self.start("Looking for faces", photos.len(), Cmd::FindFaces(Hunt { root, photos, known }))
+        self.start(Kind::Faces, photos.len(), Cmd::FindFaces(Hunt { root, photos, known }))
     }
 
     fn found_faces(&mut self, found: Result<Search, String>) -> Vec<Cmd> {
-        self.job = None;
+        self.tasks.finish(Kind::Faces);
         match found {
             Ok(Search { index, note }) => {
                 let with = self.catalog.entries().iter().filter(|entry| {
@@ -245,20 +246,23 @@ mod tests {
         };
         assert_eq!(photos.len(), 2);
         assert_eq!(known.len(), 2);
-        assert!(library.job.is_some());
-        assert!(library.faces(Msg::Find).is_empty(), "not while a job runs");
+        assert!(library.tasks.is_running(Kind::Faces));
+        assert!(library.faces(Msg::Find).is_empty(), "not while a search runs");
     }
 
     #[test]
     fn found_faces_are_kept_counted_and_grouped() {
         let mut library = library();
         let index = library.faces.index.clone();
-        let commands =
-            library.faces(Msg::Found(Ok(Search { index, note: Some("No model.".into()) })));
+        let search = || Search { index: index.clone(), note: Some("No model.".into()) };
+        assert!(library.faces(Msg::Found(Ok(search()))).is_empty(), "no search was under way");
+        library.tasks.start(Kind::Faces, 0);
+        let commands = library.faces(Msg::Found(Ok(search())));
         let [Cmd::GroupFaces(candidates)] = &commands[..] else { panic!("{commands:?}") };
         assert_eq!(candidates.len(), 2);
         assert!(candidates.iter().all(|c| c.name.is_none()));
         assert_eq!(library.notice.as_deref(), Some("Faces found in 2 photos. No model."));
+        library.tasks.start(Kind::Faces, 0);
         assert!(library.faces(Msg::Found(Err("Stopped.".into()))).is_empty());
         assert_eq!(library.notice.as_deref(), Some("Stopped."));
     }

@@ -8,6 +8,7 @@ use sin_engine::Progress;
 use sin_library::Opened;
 
 use super::{Cmd, Library, Status};
+use crate::app::tasks::Kind;
 
 #[derive(Debug)]
 pub struct Found {
@@ -24,7 +25,8 @@ pub enum Msg {
     Open(PathBuf),
     Reload,
     Progress(Progress),
-    Done(Box<Result<Found, String>>),
+    /// What reading the library in this folder found.
+    Done(PathBuf, Box<Result<Found, String>>),
     /// What the thumbnail cache holds, once trimmed.
     Cache(sin_library::thumbs::Usage),
     /// A new limit for the thumbnail cache, in bytes.
@@ -37,12 +39,11 @@ impl Library {
             Msg::Open(root) => self.open(root),
             Msg::Reload => self.root.clone().map(|root| self.open(root)).unwrap_or_default(),
             Msg::Progress(progress) => {
-                if matches!(self.status, Status::Opening { .. }) {
-                    self.status = Status::Opening { done: progress.done, total: progress.total };
-                }
+                self.tasks.progress(Kind::Open, progress.done, progress.total);
                 Vec::new()
             }
-            Msg::Done(found) => self.finish(*found),
+            Msg::Done(root, found) if self.root.as_ref() == Some(&root) => self.finish(*found),
+            Msg::Done(..) => Vec::new(),
             Msg::Cache(usage) => {
                 self.thumb_usage = Some(usage);
                 Vec::new()
@@ -54,41 +55,69 @@ impl Library {
         }
     }
 
+    /// Opens a library, or reads the open one again while it stays on
+    /// screen.
     fn open(&mut self, root: PathBuf) -> Vec<Cmd> {
-        if matches!(self.status, Status::Opening { .. }) && self.root.as_ref() == Some(&root) {
+        let same = self.root.as_ref() == Some(&root);
+        if same && self.tasks.is_running(Kind::Open) {
             return Vec::new();
         }
-        if self.root.as_ref() != Some(&root) {
-            *self = Self {
-                today: self.today,
-                thumb_size: self.thumb_size,
-                thumb_limit: self.thumb_limit,
-                ..Self::default()
-            };
+        if let Some(why) = self.tasks.clash(Kind::Open) {
+            self.notice = Some(why);
+            return Vec::new();
         }
+        let mut commands = if same { Vec::new() } else { self.leave() };
         self.root = Some(root.clone());
-        self.status = Status::Opening { done: 0, total: 0 };
-        vec![Cmd::Open { root }]
+        if !self.is_open() {
+            self.status = Status::Opening;
+        }
+        self.tasks.start(Kind::Open, 0);
+        commands.push(Cmd::Open { root });
+        commands
+    }
+
+    /// Leaves this library for another, stopping the work only it could
+    /// use, and keeping the settings and the work that goes on regardless.
+    fn leave(&mut self) -> Vec<Cmd> {
+        let stops = self.tasks.abandon_library_work().into_iter().map(Cmd::Stop).collect();
+        *self = Self {
+            today: self.today,
+            thumb_size: self.thumb_size,
+            thumb_limit: self.thumb_limit,
+            tasks: std::mem::take(&mut self.tasks),
+            ..Self::default()
+        };
+        stops
     }
 
     fn finish(&mut self, found: Result<Found, String>) -> Vec<Cmd> {
+        self.tasks.finish(Kind::Open);
         match found {
-            Ok(Found { opened, gazetteer, faces, things }) => {
-                let unreadable = opened.unreadable.len();
-                self.things = things;
-                self.adopt(opened.catalog, gazetteer);
-                self.notice = (unreadable > 0)
-                    .then(|| format!("{unreadable} files could not be read and are not shown."));
-                self.faces.index = faces;
-                let mut commands = self.regroup();
-                commands.extend(self.thumbnails_ahead());
-                commands
+            Ok(found) => self.take_in(found),
+            Err(why) if self.is_open() => {
+                self.notice = Some(format!("Could not read the library again: {why}"));
+                Vec::new()
             }
             Err(why) => {
                 self.status = Status::Failed(why);
                 Vec::new()
             }
         }
+    }
+
+    /// Shows what was read; what was said before stays unless something
+    /// could not be read.
+    fn take_in(&mut self, Found { opened, gazetteer, faces, things }: Found) -> Vec<Cmd> {
+        let unreadable = opened.unreadable.len();
+        self.things = things;
+        self.adopt(opened.catalog, gazetteer);
+        if unreadable > 0 {
+            self.notice = Some(format!("{unreadable} files could not be read and are not shown."));
+        }
+        self.faces.index = faces;
+        let mut commands = self.regroup();
+        commands.extend(self.thumbnails_ahead());
+        commands
     }
 
     /// Every photo, those shown first, so their thumbnails are made ahead.
@@ -156,8 +185,10 @@ mod tests {
         assert!(library.load(Msg::Open("/lib".into())).is_empty());
         let progress = Progress { phase: Phase::Listing, done: 2, total: 5 };
         drop(library.load(Msg::Progress(progress)));
-        assert_eq!(library.status, Status::Opening { done: 2, total: 5 });
-        drop(library.load(Msg::Done(found(&["a.jpg", "b.jpg"]))));
+        assert_eq!(library.status, Status::Opening);
+        let open = library.tasks.get(Kind::Open).map(|task| (task.done, task.total));
+        assert_eq!(open, Some((2, 5)));
+        drop(library.load(Msg::Done("/lib".into(), found(&["a.jpg", "b.jpg"]))));
         assert!(library.is_open());
         assert_eq!(library.shown.len(), 2);
         drop(library.load(Msg::Progress(progress)));
@@ -170,7 +201,7 @@ mod tests {
         drop(library.load(Msg::Open("/lib".into())));
         let entries =
             vec![entry("old.jpg", "2020:01:01 00:00:00"), entry("new.jpg", "2024:01:01 00:00:00")];
-        let commands = library.load(Msg::Done(found_in(entries)));
+        let commands = library.load(Msg::Done("/lib".into(), found_in(entries)));
         let asked = commands.iter().find_map(|command| match command {
             Cmd::MakeThumbnails { root, photos, .. } => Some((root.clone(), photos.clone())),
             _ => None,
@@ -199,9 +230,46 @@ mod tests {
         let mut library = Library::default();
         assert!(library.load(Msg::Reload).is_empty());
         drop(library.load(Msg::Open("/lib".into())));
-        drop(library.load(Msg::Done(Box::new(Err("gone".into())))));
+        drop(library.load(Msg::Done("/lib".into(), Box::new(Err("gone".into())))));
         assert_eq!(library.status, Status::Failed("gone".into()));
         assert_eq!(library.load(Msg::Reload), [Cmd::Open { root: "/lib".into() }]);
+    }
+
+    #[test]
+    fn reading_again_keeps_the_photos_on_show_and_what_was_said() {
+        let mut library = library(&["a.jpg"]);
+        library.notice = Some("Imported 1 file.".into());
+        assert_eq!(library.load(Msg::Reload), [Cmd::Open { root: "/lib".into() }]);
+        assert!(library.is_open() && library.tasks.is_running(Kind::Open));
+        drop(library.load(Msg::Done("/lib".into(), found(&["a.jpg", "b.jpg"]))));
+        assert_eq!((library.shown.len(), library.notice.as_deref()), (2, Some("Imported 1 file.")));
+        drop(library.load(Msg::Reload));
+        drop(library.load(Msg::Done("/lib".into(), Box::new(Err("gone".into())))));
+        assert_eq!(library.notice.as_deref(), Some("Could not read the library again: gone"));
+        assert!(library.is_open() && library.tasks.is_empty());
+    }
+
+    #[test]
+    fn another_library_stops_the_work_of_the_last() {
+        let mut library = library(&["a.jpg"]);
+        drop(library.load(Msg::Reload));
+        library.tasks.start(Kind::Faces, 1);
+        library.tasks.start(Kind::Export, 1);
+        let commands = library.load(Msg::Open("/other".into()));
+        let open = Cmd::Open { root: "/other".into() };
+        assert_eq!(commands, [Cmd::Stop(Kind::Open), Cmd::Stop(Kind::Faces), open]);
+        drop(library.load(Msg::Done("/lib".into(), found(&["old.jpg"]))));
+        assert!(!library.is_open(), "the last library's photos are not taken");
+        assert!(library.tasks.is_running(Kind::Export), "an export is let finish");
+    }
+
+    #[test]
+    fn no_other_library_opens_while_files_move() {
+        let mut library = library(&["a.jpg"]);
+        library.tasks.start(Kind::Organise, 0);
+        assert!(library.load(Msg::Open("/other".into())).is_empty());
+        let moving = Some("Moving files has to finish first.");
+        assert_eq!((library.catalog.len(), library.notice.as_deref()), (1, moving));
     }
 
     #[test]

@@ -7,6 +7,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sin_core::ContentHash;
+use sin_library::thumbs::Usage;
+
+/// What making thumbnails ahead tells the rest of the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Told {
+    /// What the cache holds, once trimmed and once all are made.
+    Usage(Usage),
+    /// How many are made, of how many.
+    Progress(usize, usize),
+}
+
+/// Where what is told goes.
+pub(crate) type Tell = Arc<dyn Fn(Told) + Send + Sync>;
 
 /// A photo whose thumbnail to make ahead.
 pub(super) struct Photo {
@@ -18,6 +31,7 @@ pub(super) struct Photo {
 
 #[derive(Default)]
 pub(super) struct Ahead {
+    tell: Option<Tell>,
     /// Counts the lists, so a photo of a list since replaced is not counted.
     round: u64,
     root: Option<Arc<Path>>,
@@ -33,6 +47,7 @@ impl Ahead {
     pub(super) fn restart(&mut self) {
         self.round += 1;
         self.root = None;
+        self.tell = None;
         self.photos.clear();
         (self.done, self.total) = (0, 0);
     }
@@ -42,18 +57,22 @@ impl Ahead {
         self.round
     }
 
-    /// The photos of `round` to make, unless a newer list replaced it.
+    /// The photos of `round` to make; false when a newer list replaced it.
     pub(super) fn fill(
         &mut self,
         round: u64,
         root: Arc<Path>,
         photos: VecDeque<(PathBuf, ContentHash)>,
-    ) {
-        if round == self.round {
+        tell: Tell,
+    ) -> bool {
+        let wanted = round == self.round;
+        if wanted {
             self.total = photos.len();
             self.root = Some(root);
             self.photos = photos;
+            self.tell = Some(tell);
         }
+        wanted
     }
 
     /// The next photo, unless `limit` workers are busy with others.
@@ -67,18 +86,22 @@ impl Ahead {
         Some(Photo { round: self.round, root, path, content })
     }
 
-    /// Counts a photo made; true when the progress shown has moved.
-    pub(super) const fn finish(&mut self, round: u64) -> bool {
+    /// Counts a photo made. When the progress shown has moved, gives it
+    /// and where to tell it.
+    pub(super) fn finish(&mut self, round: u64) -> Option<(usize, usize, Tell)> {
         self.busy = self.busy.saturating_sub(1);
         if round != self.round {
-            return false;
+            return None;
         }
         let before = self.percent();
         self.done += 1;
-        self.percent() != before || self.done == self.total
+        let moved = self.percent() != before || self.done == self.total;
+        let tell = self.tell.clone().filter(|_| moved)?;
+        Some((self.done, self.total, tell))
     }
 
     /// How many are made, of how many, while some are left.
+    #[cfg(test)]
     pub(super) const fn progress(&self) -> Option<(usize, usize)> {
         if self.done < self.total { Some((self.done, self.total)) } else { None }
     }
@@ -92,6 +115,10 @@ impl Ahead {
 mod tests {
     use super::*;
 
+    fn quiet() -> Tell {
+        Arc::new(|_| {})
+    }
+
     fn photos(count: u8) -> VecDeque<(PathBuf, ContentHash)> {
         (0..count)
             .map(|at| (format!("{at}.jpg").into(), ContentHash::from_bytes([at; 32])))
@@ -104,15 +131,15 @@ mod tests {
         assert!(ahead.take(2).is_none(), "nothing to make yet");
         ahead.restart();
         let round = ahead.round();
-        ahead.fill(round, Path::new("/lib").into(), photos(3));
+        assert!(ahead.fill(round, Path::new("/lib").into(), photos(3), quiet()));
         let first = ahead.take(2).expect("first");
         assert_eq!(first.path, Path::new("0.jpg"));
         assert!(ahead.take(2).is_some());
         assert!(ahead.take(2).is_none(), "two are busy");
-        assert!(ahead.finish(first.round));
+        assert!(ahead.finish(first.round).is_some());
         assert_eq!(ahead.progress(), Some((1, 3)));
         assert_eq!(ahead.take(2).expect("third").path, Path::new("2.jpg"));
-        assert!(ahead.finish(round) && ahead.finish(round));
+        assert!(ahead.finish(round).is_some() && ahead.finish(round).is_some());
         assert_eq!(ahead.progress(), None, "all made");
     }
 
@@ -121,17 +148,17 @@ mod tests {
         let mut ahead = Ahead::default();
         ahead.restart();
         let old = ahead.round();
-        ahead.fill(old, Path::new("/lib").into(), photos(200));
+        assert!(ahead.fill(old, Path::new("/lib").into(), photos(200), quiet()));
         let busy = ahead.take(1).expect("busy");
         ahead.restart();
         let new = ahead.round();
-        ahead.fill(old, Path::new("/lib").into(), photos(5));
+        assert!(!ahead.fill(old, Path::new("/lib").into(), photos(5), quiet()), "too late");
         assert_eq!(ahead.progress(), None, "the older list came too late");
-        ahead.fill(new, Path::new("/other").into(), photos(200));
+        assert!(ahead.fill(new, Path::new("/other").into(), photos(200), quiet()));
         assert!(ahead.take(1).is_none(), "the older photo still takes a worker");
-        assert!(!ahead.finish(busy.round), "and is not counted");
+        assert!(ahead.finish(busy.round).is_none(), "and is not counted");
         let photo = ahead.take(1).expect("new");
         assert_eq!(&*photo.root, Path::new("/other"));
-        assert!(!ahead.finish(photo.round), "under one percent is not worth a redraw");
+        assert!(ahead.finish(photo.round).is_none(), "under one percent is not worth a redraw");
     }
 }

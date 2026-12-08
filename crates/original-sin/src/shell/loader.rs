@@ -19,6 +19,7 @@ use sin_library::{develop, picture, thumbs};
 mod ahead;
 
 use ahead::Ahead;
+pub(crate) use ahead::{Tell, Told};
 
 use super::detach;
 use crate::gallery::{Gallery, Key};
@@ -140,13 +141,14 @@ impl Loader {
     /// Makes, in spare time and in this order, the thumbnails of these
     /// photos that the cache lacks, in place of any asked for before. The
     /// cache is first trimmed to make room under `limit` bytes, and only
-    /// as many are made as then fit; `report` hears what it holds.
+    /// as many are made as then fit; `tell` hears what it holds and how
+    /// far the making has got.
     pub(super) fn make_ahead(
         &self,
         root: PathBuf,
         photos: Vec<(PathBuf, ContentHash)>,
         limit: u64,
-        report: impl FnOnce(thumbs::Usage) + Send + 'static,
+        tell: Tell,
     ) {
         let Some(cache) = self.shared.cache.clone() else { return };
         let round = {
@@ -157,18 +159,26 @@ impl Loader {
         let shared = Arc::clone(&self.shared);
         detach(move || {
             let (missing, usage) = plan(&cache, photos, limit);
-            report(usage);
-            shared.queue.lock().unwrap_or_else(PoisonError::into_inner).ahead.fill(
-                round,
-                root.into(),
-                missing,
-            );
+            tell(Told::Usage(usage));
+            let total = missing.len();
+            let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+            // Told while the list is held, so no count can overtake it.
+            if queue.ahead.fill(round, root.into(), missing, Arc::clone(&tell)) {
+                tell(Told::Progress(0, total));
+            }
+            drop(queue);
             shared.ready.notify_all();
         });
     }
 
+    /// Stops making thumbnails ahead.
+    pub(super) fn stop_ahead(&self) {
+        self.lock().ahead.restart();
+    }
+
     /// How many thumbnails have been made ahead, of how many, while some
     /// are left to make.
+    #[cfg(test)]
     pub(super) fn ahead(&self) -> Option<(usize, usize)> {
         self.lock().ahead.progress()
     }
@@ -238,23 +248,29 @@ fn work(shared: &Shared, sender: &Sender<(Key, Option<ColorImage>)>, ctx: &egui:
                 }
                 ctx.request_repaint();
             }
-            Task::Ahead(photo) => make_ahead(shared, &photo, ctx),
+            Task::Ahead(photo) => make_ahead(shared, &photo),
         }
     }
 }
 
 /// Makes a thumbnail ahead, then lets another worker take the next one.
-/// The window is woken only when the progress it shows has moved.
-fn make_ahead(shared: &Shared, photo: &ahead::Photo, ctx: &egui::Context) {
-    if let Some(cache) = &shared.cache {
+/// Progress is told only when the whole percent moves, and while the list
+/// is held, so counts arrive in order; what the cache holds is told once
+/// all are made.
+fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
+    let cache = shared.cache.as_deref();
+    if let Some(cache) = cache {
         picture::keep_thumbnail(&photo.root, &photo.path, photo.content, cache);
     }
     let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
-    let moved = queue.ahead.finish(photo.round);
+    let last = queue.ahead.finish(photo.round).and_then(|(done, total, tell)| {
+        tell(Told::Progress(done, total));
+        (done == total).then_some(tell)
+    });
     drop(queue);
     shared.ready.notify_one();
-    if moved {
-        ctx.request_repaint();
+    if let (Some(tell), Some(cache)) = (last, cache) {
+        tell(Told::Usage(thumbs::usage(cache)));
     }
 }
 

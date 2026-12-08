@@ -24,6 +24,7 @@ use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
 use crate::app::library::{Cmd, Details, edit, organise as organising, things, tools};
+use crate::app::tasks::{self, Kind};
 
 const SHEET_ROWS: usize = 6;
 
@@ -80,7 +81,7 @@ fn open(root: &Path, cancel: &Cancel, post: &Post) {
             things: cache.as_deref().map(sin_library::things::Things::load).unwrap_or_default(),
         })
         .map_err(|_| "stopped".to_owned());
-    post.send(load::Msg::Done(Box::new(found)));
+    post.send(load::Msg::Done(root.to_path_buf(), Box::new(found)));
 }
 
 fn picasa(root: &Path, post: &Post) {
@@ -100,7 +101,7 @@ fn export(
     post: &Post,
 ) {
     let total = items.len();
-    let report = |done| post.send(tools::Msg::Progress(done, total));
+    let report = |done| post.send(tasks::Msg::Progress(Kind::Export, done, total));
     let results = sin_library::export::export(root, items, options, cancel, &report);
     let saved = results.iter().filter(|r| r.is_ok()).count();
     let first_error = results
@@ -108,10 +109,10 @@ fn export(
         .find_map(|r| r.as_ref().err())
         .map(|e| format!(" First problem: {e}"))
         .unwrap_or_default();
-    post.send(tools::Msg::Finished(format!(
-        "Exported {saved} of {total} to {}.{first_error}",
-        options.folder.display()
-    )));
+    post.send(tools::Msg::Finished(
+        Kind::Export,
+        format!("Exported {saved} of {total} to {}.{first_error}", options.folder.display()),
+    ));
 }
 
 fn sheets(root: &Path, items: &[SheetItem], folder: &Path, post: &Post) {
@@ -122,18 +123,18 @@ fn sheets(root: &Path, items: &[SheetItem], folder: &Path, post: &Post) {
     for (page, chunk) in items.chunks(per_page.max(1)).enumerate() {
         let image = sheet::compose(root, chunk, layout, cache.as_deref());
         made.push(sheet::save(&image, folder, &format!("contact-sheet-{:02}.jpg", page + 1)));
-        post.send(tools::Msg::Progress((page + 1) * per_page, items.len()));
+        post.send(tasks::Msg::Progress(Kind::Sheet, (page + 1) * per_page, items.len()));
     }
     let saved = made.iter().filter(|r| r.is_ok()).count();
-    post.send(tools::Msg::Finished(format!(
-        "Saved {saved} contact sheets in {}.",
-        folder.display()
-    )));
+    post.send(tools::Msg::Finished(
+        Kind::Sheet,
+        format!("Saved {saved} contact sheets in {}.", folder.display()),
+    ));
 }
 
 fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post: &Post) {
     let cache = cache_folder();
-    let report = |done, total| post.send(tools::Msg::Progress(done, total));
+    let report = |done, total| post.send(tasks::Msg::Progress(Kind::LookAlikes, done, total));
     let found = sin_library::analyse(root, photos, cache.as_deref(), cancel, &report);
     if let (Ok(found), Some(cache)) = (&found, &cache) {
         let mut known = Looks::load(cache);
@@ -190,7 +191,7 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
         .into_iter()
         .filter(|(_, content)| known.needs(*content, recognizer.is_some()))
         .collect();
-    let report = |done, total| post.send(tools::Msg::Progress(done, total));
+    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Faces, done, total));
     let found =
         sin_library::faces::find_faces(&root, &wanted, recognizer.as_ref(), cancel, &report);
     let found = found.map(|found| {
@@ -231,7 +232,7 @@ fn name_things(
     post: &Post,
 ) {
     let things::Hunt { root, photos, mut known } = hunt;
-    let report = |done, total| post.send(tools::Msg::Progress(done, total));
+    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Things, done, total));
     let found = namer.and_then(|namer| {
         sin_library::things::find_things(&root, &photos, (&namer, cache), cancel, &report)
     });
