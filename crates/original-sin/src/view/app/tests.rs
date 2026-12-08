@@ -15,16 +15,19 @@ mod retouch;
 struct State {
     app: App,
     gallery: Gallery,
+    /// Every command the app asked the shell for.
+    sent: Vec<crate::app::Cmd>,
 }
 
 fn harness(app: App) -> Harness<'static, State> {
     Harness::builder().with_size(egui::vec2(1280.0, 860.0)).build_ui_state(
         |ui, state: &mut State| {
             for msg in show(&state.app, &state.gallery, ui) {
-                drop(state.app.step(msg));
+                let commands = state.app.step(msg);
+                state.sent.extend(commands);
             }
         },
-        State { app, gallery: Gallery::default() },
+        State { app, gallery: Gallery::default(), sent: Vec::new() },
     )
 }
 
@@ -136,6 +139,23 @@ fn the_photo_and_tools_menus_send_their_commands() {
     harness.get_by_label("Find copies and look-alikes").click();
     harness.run();
     assert!(harness.state().app.library.job.is_some());
+}
+
+#[test]
+fn videos_open_in_the_system_player_from_the_viewer() {
+    let mut app = library_app();
+    app.library.job = None;
+    let clip = app.library.catalog.entries().iter().position(|e| e.name() == "c.mp4");
+    drop(app.step(lib::viewer::Msg::Open(clip.expect("the clip")).into()));
+    let mut harness = harness(app);
+    harness.run();
+    harness.get_by_label("▶ Play").click();
+    harness.run();
+    let opened = harness.state().sent.iter().any(|command| {
+        let wanted = |path: &std::path::Path| path.ends_with("trip/c.mp4");
+        matches!(command, crate::app::Cmd::Library(lib::Cmd::OpenPath(path)) if wanted(path))
+    });
+    assert!(opened, "sent {:?}", harness.state().sent);
 }
 
 /// The library with its richly described first photo in focus.

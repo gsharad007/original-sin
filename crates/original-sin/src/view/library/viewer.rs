@@ -1,14 +1,16 @@
 //! The full-size viewer: fit or zoom, drag to pan, wheel to zoom, arrows to
 //! step, Space for a slideshow and C to compare up to four photos, zoomed
 //! and panned together. While editing, the photo shows its edits as they
-//! are made, and the crop and red-eye brushes work on it.
+//! are made, and the crop and red-eye brushes work on it. Videos show a
+//! frame and play in the system's own player.
 
-use eframe::egui::{self, Color32, CursorIcon, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Button, Color32, CursorIcon, Rect, RichText, Sense, Stroke, Vec2};
 use sin_catalog::{Develop, Entry};
 
 use super::{crop, keys, muted, picture};
 use crate::app::Msg;
 use crate::app::library::retouch::{self, Brush};
+use crate::app::library::tools::{self, Tool};
 use crate::app::library::{Library, Viewer, Zoom, viewer};
 use crate::gallery::{Gallery, Key};
 
@@ -42,13 +44,27 @@ pub(super) fn show(
         Some(brush) => picked.extend(brushed(library, brush, &response, &main, ui)),
         None => picked.extend(gestures(&response, ui, main.fitted)),
     }
-    picked.extend(keys::viewer(library, main.fitted, ui));
-    if let Some(show) = view.slideshow {
-        let now = ui.input(|input| input.time);
-        picked.extend((now >= show.next_at).then(|| viewer::Msg::Advance(now).into()));
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+    if library.catalog.get(view.at).is_some_and(Entry::is_video) {
+        picked.extend(play(ui, panes[0]));
     }
+    picked.extend(keys::viewer(library, main.fitted, ui));
+    picked.extend(view.slideshow.and_then(|show| advance(show.next_at, ui)));
     picked
+}
+
+/// The next slide once its time has come.
+fn advance(next_at: f64, ui: &egui::Ui) -> Option<Msg> {
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+    let now = ui.input(|input| input.time);
+    (now >= next_at).then(|| viewer::Msg::Advance(now).into())
+}
+
+/// The play button over a video, which opens it in the system's player.
+fn play(ui: &mut egui::Ui, pane: Rect) -> Option<Msg> {
+    let button = Button::new(RichText::new("▶ Play").size(22.0)).corner_radius(26.0);
+    let at = Rect::from_center_size(pane.center(), Vec2::new(150.0, 52.0));
+    let response = ui.put(at, button).on_hover_text("Opens in your video player");
+    response.clicked().then(|| tools::Msg::Run(Tool::OpenFile).into())
 }
 
 /// One pane per photo: whole, side by side, or two by two.
@@ -122,7 +138,7 @@ fn draw(
     let (rotation, recipe) = (entry.meta.rotation, library.shown_develop(at));
     let full = Key::full_with(entry, recipe.clone());
     let Some(texture) = gallery.get(&full).or_else(|| gallery.get(&Key::thumb(entry))) else {
-        picture::placeholder(ui, area.shrink(40.0), if entry.is_video() { "▶ video" } else { "…" });
+        picture::placeholder(ui, area.shrink(40.0), if entry.is_video() { "" } else { "…" });
         return nothing;
     };
     let size = texture.resolution_vec2();

@@ -31,8 +31,11 @@ Three tabs:
 - **Browse**: a grid that stays smooth at a hundred thousand photos, sort by
   date, name, rating, size or folder, thumbnail size slider, and a full-screen
   viewer with zoom, pan, slideshow, and compare of up to four photos zoomed
-  and panned together; the photos either side load ahead. Camera raw
-  files show through the preview the camera embedded in them.
+  and panned together; the photos either side load ahead. Phone HEIC and
+  camera HEIF (`.HIF`) photos are decoded in Rust, with no C library. Camera
+  raw files show through the preview the camera embedded in them. Videos
+  show a frame when [ffmpeg](https://ffmpeg.org) is installed, and play in
+  your own video player.
 - **Collections**: all photos, favourites, picked, rejected, untagged, no
   place, no date, on this day, copies and look-alikes; albums and saved
   searches; a year and month timeline; folders, tags (nested, like

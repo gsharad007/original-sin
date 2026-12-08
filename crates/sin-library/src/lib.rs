@@ -5,12 +5,14 @@ pub mod develop;
 pub mod devices;
 pub mod export;
 mod files;
+pub mod heif;
 mod library;
 mod looks;
 mod picasa;
 pub mod picture;
 pub mod sheet;
 mod sidecar;
+pub mod video;
 pub mod watermark;
 
 pub use details::details;

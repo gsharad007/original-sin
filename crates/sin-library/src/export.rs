@@ -174,6 +174,22 @@ mod tests {
     }
 
     #[test]
+    fn heic_photos_export_as_upright_jpegs() {
+        let (root, out) = setup();
+        let heic = include_bytes!("../tests/fixtures/turned.heic");
+        fs::write(root.path().join("phone.heic"), heic).expect("write");
+        let options = ExportOptions {
+            folder: out.path().into(),
+            longest_side: None,
+            format: Format::Jpeg { quality: 90 },
+            watermark: None,
+        };
+        let phone = ExportItem { relative: "phone.heic".into(), ..item("phone.jpg", 0) };
+        let made = run(root.path(), &[phone], &options).remove(0).expect("converted");
+        assert_eq!(image::image_dimensions(made).expect("a jpeg"), (64, 96));
+    }
+
+    #[test]
     fn failures_are_reported_per_photo() {
         let (root, out) = setup();
         fs::write(root.path().join("bad.jpg"), b"nope").expect("write");

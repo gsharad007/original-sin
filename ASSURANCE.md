@@ -97,10 +97,19 @@ the main untested code.
   servers; those paths are tested only against recorded-shape responses.
 - Phone detection was checked against folder layouts, not real phones. On
   Windows, phones on MTP have no drive letter and are not found.
-- Thumbnails and the viewer decode JPEG, PNG, WebP, GIF, BMP and TIFF, and
-  show camera raw files (DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF, PEF) through
-  the largest JPEG preview embedded in them. HEIC shows a placeholder. Videos
-  show a play mark; "Open in default app" plays them.
+- Thumbnails and the viewer decode JPEG, PNG, WebP, GIF, BMP, TIFF and
+  HEIC/HEIF, and show camera raw files (DNG, CR2, CR3, NEF, ARW, ORF, RW2,
+  RAF, PEF) through the largest JPEG preview embedded in them. HEIC was
+  checked against libheif 1.17 on the Nokia conformance files, libheif's
+  example and generated photos, not on a corpus of real phone photos; 10-bit
+  HEIF goes through a fallback decoder that differs slightly from libheif.
+  AVIF shows a placeholder. See ADR 0010.
+- Video frames need an `ffmpeg` program on the PATH or beside the app; it is
+  run with a 20-second limit, a 64 MiB output cap and the path passed as a
+  `file:` URL. Without it videos show a play mark. Videos play in the
+  system's own player. Video dates come only from Takeout's JSON; the
+  video's own metadata is not read, so videos copied from a phone or camera
+  have no date.
 - People are named by hand or imported from Picasa and XMP face regions.
   There is no automatic face detection.
 - Edits made by other programs while the app runs are seen after Reload.
