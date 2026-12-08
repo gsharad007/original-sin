@@ -38,19 +38,19 @@ pub struct Scan {
     pub unreadable: Vec<Unreadable>,
 }
 
-struct Listed {
-    listing: Listing,
-    cache: Cache,
+pub(crate) struct Listed {
+    pub(crate) listing: Listing,
+    pub(crate) cache: Cache,
     cache_file: Option<PathBuf>,
 }
 
 impl Listed {
-    fn open(root: &Path, cache_folder: Option<&Path>) -> Self {
+    pub(crate) fn open(root: &Path, cache_folder: Option<&Path>) -> Self {
         let cache_file = cache_folder.map(|folder| file_for(folder, root));
         Self { listing: list(root), cache: Cache::load(cache_file.as_deref()), cache_file }
     }
 
-    fn remember(&self, facts: &[Facts]) {
+    pub(crate) fn remember(&self, facts: &[Facts]) {
         if let Some(file) = &self.cache_file {
             drop(Cache::remembering(&self.listing.media, facts).save(file));
         }

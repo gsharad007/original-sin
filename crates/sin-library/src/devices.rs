@@ -1,0 +1,133 @@
+//! Finds cameras, memory cards and phones: any mounted volume with a `DCIM`
+//! folder. Phones over MTP show up through GVFS on Linux.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const SEARCH_DEPTH: usize = 3;
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Device {
+    pub name: String,
+    pub folder: PathBuf,
+}
+
+/// Folders whose children are mounted volumes, on this platform.
+pub fn mount_parents() -> Vec<PathBuf> {
+    let user = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
+    let mut parents =
+        vec![PathBuf::from("/Volumes"), PathBuf::from("/mnt"), PathBuf::from("/media")];
+    if !user.is_empty() {
+        parents.push(Path::new("/media").join(&user));
+        parents.push(Path::new("/run/media").join(&user));
+    }
+    if let Ok(runtime) = std::env::var("XDG_RUNTIME_DIR") {
+        parents.push(Path::new(&runtime).join("gvfs"));
+    }
+    parents
+}
+
+/// Drive roots such as `E:\`, which are volumes themselves.
+pub fn drive_roots() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        (b'D'..=b'Z').map(|letter| PathBuf::from(format!("{}:\\", char::from(letter)))).collect()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Every device with photos on it right now.
+pub fn detect() -> Vec<Device> {
+    let parents = mount_parents();
+    find(parents.iter().flat_map(|parent| children(parent)).chain(drive_roots()))
+}
+
+pub fn find(volumes: impl IntoIterator<Item = PathBuf>) -> Vec<Device> {
+    let mut found: Vec<Device> = volumes
+        .into_iter()
+        .filter_map(|volume| {
+            Some(Device { name: pretty_name(&volume), folder: dcim_in(&volume, SEARCH_DEPTH)? })
+        })
+        .collect();
+    found.sort();
+    found.dedup_by(|a, b| a.folder == b.folder);
+    found
+}
+
+fn children(folder: &Path) -> Vec<PathBuf> {
+    fs::read_dir(folder)
+        .map(|entries| entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+        .unwrap_or_default()
+}
+
+fn dcim_in(folder: &Path, depth: usize) -> Option<PathBuf> {
+    let found = children(folder);
+    let direct =
+        found.iter().find(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("DCIM")));
+    if let Some(dcim) = direct {
+        return Some(dcim.clone());
+    }
+    let hidden = |p: &PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+    (depth > 1)
+        .then(|| found.iter().filter(|p| !hidden(p)).find_map(|p| dcim_in(p, depth - 1)))
+        .flatten()
+}
+
+/// `mtp:host=Google_Pixel_8_1A2B` reads as `Google Pixel 8 1A2B`.
+pub fn pretty_name(volume: &Path) -> String {
+    let raw = volume
+        .file_name()
+        .map_or_else(|| volume.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let raw = raw.split_once("host=").map_or(raw.as_str(), |(_, host)| host).to_owned();
+    let tidy = raw.replace('_', " ").trim_end_matches(['\\', '/', ':']).trim().to_owned();
+    if tidy.is_empty() { volume.display().to_string() } else { tidy }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(root: &Path, relative: &str) -> PathBuf {
+        let path = root.join(relative);
+        fs::create_dir_all(&path).expect("mkdir");
+        path
+    }
+
+    #[test]
+    fn cards_and_phones_with_a_dcim_folder_are_found() {
+        let mounts = tempfile::tempdir().expect("temp");
+        let card = folder(mounts.path(), "EOS_DIGITAL/DCIM");
+        let phone = folder(mounts.path(), "mtp:host=Google_Pixel_8/Internal shared storage/DCIM");
+        folder(mounts.path(), "USB_STICK/music");
+        folder(mounts.path(), "deep/a/b/c/DCIM");
+        let found = find(children(mounts.path()));
+        let names: Vec<_> = found.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["EOS DIGITAL", "Google Pixel 8"]);
+        assert_eq!(found[0].folder, card);
+        assert_eq!(found[1].folder, phone);
+    }
+
+    #[test]
+    fn hidden_folders_are_not_searched() {
+        let mounts = tempfile::tempdir().expect("temp");
+        folder(mounts.path(), "CARD/.Trashes/DCIM");
+        assert!(find(children(mounts.path())).is_empty());
+    }
+
+    #[test]
+    fn names_are_made_readable() {
+        assert_eq!(
+            pretty_name(Path::new("/run/user/1000/gvfs/mtp:host=SAMSUNG_SM-G991B")),
+            "SAMSUNG SM-G991B"
+        );
+        assert_eq!(pretty_name(Path::new("/media/me/NIKON_D750")), "NIKON D750");
+        assert!(!pretty_name(Path::new("/")).is_empty());
+    }
+
+    #[test]
+    fn the_platform_lists_are_sensible() {
+        assert!(mount_parents().iter().all(|p| p.is_absolute()));
+        assert_eq!(drive_roots().is_empty(), !cfg!(windows));
+        drop(detect());
+    }
+}

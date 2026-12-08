@@ -1,0 +1,70 @@
+//! The only ways this crate writes: replace a file it owns through a
+//! temporary sibling, or create a new file that did not exist.
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+pub(crate) fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let partial = target.with_file_name(format!(".{name}.partial"));
+    if let Some(folder) = target.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(&partial, bytes)?;
+    fs::rename(&partial, target)
+}
+
+pub(crate) fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    if written.is_err() {
+        drop(fs::remove_file(path));
+    }
+    written
+}
+
+/// `name.ext`, or `name (2).ext` and so on if that is taken.
+pub(crate) fn free_name(folder: &Path, file_name: &str) -> PathBuf {
+    let (stem, extension) = file_name.rsplit_once('.').unwrap_or((file_name, ""));
+    let dot = if extension.is_empty() { "" } else { "." };
+    std::iter::once(folder.join(file_name))
+        .chain((2..=u32::MAX).map(|n| folder.join(format!("{stem} ({n}){dot}{extension}"))))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or_else(|| folder.join(file_name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replacing_leaves_no_partial_file_behind() {
+        let folder = tempfile::tempdir().expect("temp");
+        let target = folder.path().join("deep/a.xmp");
+        replace(&target, b"one").expect("first");
+        replace(&target, b"two").expect("second");
+        assert_eq!(fs::read(&target).expect("read"), b"two");
+        assert_eq!(fs::read_dir(target.parent().expect("parent")).expect("list").count(), 1);
+    }
+
+    #[test]
+    fn creating_never_overwrites() {
+        let folder = tempfile::tempdir().expect("temp");
+        let path = folder.path().join("a.jpg");
+        create_new(&path, b"first").expect("create");
+        assert!(create_new(&path, b"second").is_err());
+        assert_eq!(fs::read(&path).expect("read"), b"first");
+    }
+
+    #[test]
+    fn free_names_count_up_past_taken_ones() {
+        let folder = tempfile::tempdir().expect("temp");
+        assert_eq!(free_name(folder.path(), "a.jpg"), folder.path().join("a.jpg"));
+        fs::write(folder.path().join("a.jpg"), b"x").expect("write");
+        fs::write(folder.path().join("a (2).jpg"), b"x").expect("write");
+        assert_eq!(free_name(folder.path(), "a.jpg"), folder.path().join("a (3).jpg"));
+        fs::write(folder.path().join("README"), b"x").expect("write");
+        assert_eq!(free_name(folder.path(), "README"), folder.path().join("README (2)"));
+    }
+}

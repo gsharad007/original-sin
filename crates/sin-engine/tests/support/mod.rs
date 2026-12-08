@@ -114,3 +114,29 @@ pub fn with_orientation(jpeg: &[u8], orientation: u16) -> Vec<u8> {
     let length = u16::try_from(payload.len() + 2).expect("small");
     [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
 }
+
+fn rationals(parts: &[(u32, u32)]) -> Value {
+    Value::Rational(parts.iter().map(|&(num, denom)| exif::Rational { num, denom }).collect())
+}
+
+/// 51°30'N 0°7'30"W, 35 m below sea level (to test the altitude reference).
+pub fn with_gps(jpeg: &[u8]) -> Vec<u8> {
+    let gps = |tag: Tag, value: Value| Field { tag, ifd_num: In::PRIMARY, value };
+    let fields = [
+        gps(Tag::GPSLatitudeRef, Value::Ascii(vec![b"N".to_vec()])),
+        gps(Tag::GPSLatitude, rationals(&[(51, 1), (30, 1), (0, 1)])),
+        gps(Tag::GPSLongitudeRef, Value::Ascii(vec![b"W".to_vec()])),
+        gps(Tag::GPSLongitude, rationals(&[(0, 1), (7, 1), (30, 1)])),
+        gps(Tag::GPSAltitudeRef, Value::Byte(vec![1])),
+        gps(Tag::GPSAltitude, rationals(&[(35, 1)])),
+    ];
+    let mut writer = exif::experimental::Writer::new();
+    for field in &fields {
+        writer.push_field(field);
+    }
+    let mut tiff = Cursor::new(Vec::new());
+    writer.write(&mut tiff, false).expect("exif");
+    let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
+    let length = u16::try_from(payload.len() + 2).expect("small");
+    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
+}

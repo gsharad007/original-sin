@@ -14,10 +14,11 @@ pub(crate) fn visual_hash(bytes: &[u8]) -> Option<VisualHash> {
     if let Some(orientation) = orientation {
         decoded.apply_orientation(orientation);
     }
-    Some(hash_of(&decoded))
+    Some(visual_hash_of(&decoded))
 }
 
-fn hash_of(decoded: &DynamicImage) -> VisualHash {
+/// The 64-bit difference hash of an already decoded and oriented picture.
+pub fn visual_hash_of(decoded: &DynamicImage) -> VisualHash {
     let grey = decoded.resize_exact(COLUMNS, ROWS, FilterType::Triangle).to_luma8();
     let bits =
         (0..ROWS).flat_map(|y| (0..COLUMNS - 1).map(move |x| (x, y))).fold(0u64, |acc, (x, y)| {

@@ -1,0 +1,28 @@
+[package]
+name = "sin-library"
+description = "Photo library on disk: index, sidecars, pictures, devices, export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+imagesize = "0.15"
+kamadak-exif = "0.6"
+rayon = "1"
+sin-catalog = { path = "../sin-catalog" }
+sin-core = { path = "../sin-core" }
+sin-engine = { path = "../sin-engine" }
+walkdir = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[package.metadata.cargo-machete]
+ignored = ["kamadak-exif"]
+
+[lints]
+workspace = true
