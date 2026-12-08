@@ -102,7 +102,7 @@ jobs:
           cargo mutants -p ${{ matrix.package }} --shard ${{ matrix.shard }} --no-shuffle -j 2 --timeout 120 --cargo-arg=--locked
           code=$?
           [ "$code" -eq 0 ] || [ "$code" -eq "${{ matrix.tolerate }}" ]
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mutants-${{ matrix.package }}-${{ strategy.job-index }}
@@ -138,7 +138,7 @@ jobs:
           save-if: false
       - run: cargo fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- -max_total_time=1200 -rss_limit_mb=4096
         working-directory: fuzz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: fuzz-crashes-${{ matrix.target }}
@@ -184,7 +184,7 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/${{ matrix.binary }}, LICENSE, README.md dist/
           Compress-Archive -Path dist/* -DestinationPath original-sin-${{ github.ref_name }}-${{ matrix.name }}.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-${{ matrix.name }}
           path: |
