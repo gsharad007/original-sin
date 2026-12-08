@@ -40,7 +40,8 @@ Three tabs:
   your own video player.
 - **Collections**: all photos, favourites, picked, rejected, untagged, no
   place, no date, on this day, copies and look-alikes; albums and saved
-  searches; a year and month timeline; folders, tags (nested, like
+  searches; a year and month timeline; events, found from runs of photos
+  taken within hours of each other; folders, tags (nested, like
   `Places/France`), people, unnamed faces, things photos show, cameras, and
   countries and towns.
 - **Judge**: 0-5 stars, pick and reject flags, colour labels, favourites and
@@ -163,7 +164,7 @@ Photos and Google Drive are trademarks of Google LLC.
 - `crates/sin-core`: pure judging and planning for the merge. No I/O.
 - `crates/sin-engine`: scanning, hashing, verified copying, reports.
 - `crates/sin-catalog`: the pure catalog: metadata, edit recipes, XMP,
-  search, collections, albums, duplicates, GPX, map clustering, Picasa
+  search, collections, events, albums, duplicates, GPX, map clustering, Picasa
   parsing.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   developing edits, watermarks, export, contact sheets, devices, look-alike

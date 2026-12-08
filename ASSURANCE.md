@@ -91,6 +91,10 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   land under crops, straightening and turns are tested; the Tools entry,
   sidebar groups, naming bar and viewer boxes are driven headlessly. Enter
   in a name field no longer also opens the focused photo.
+- Events: where runs split, the 8-hour gap itself, the five-photo
+  minimum, photos with only a file date or only a universal time, the town
+  an event is named after and how its days are written are unit tested;
+  the Events list and choosing one are driven headlessly.
 - What photos show: ImageNet class names, the plainer names given to
   misleading ones, the everyday words and their class ranges, both
   thresholds and the order of words are unit tested. With the real model,

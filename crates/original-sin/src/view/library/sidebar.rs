@@ -1,8 +1,8 @@
 //! Collections down the left: smart views, albums, saved searches, dates,
-//! folders, tags, people, unnamed faces, things, cameras and places.
+//! events, folders, tags, people, unnamed faces, things, cameras and places.
 
 use eframe::egui::{self, CollapsingHeader, RichText, ScrollArea};
-use sin_catalog::{Collection, Country, Overview, Year};
+use sin_catalog::{Collection, Country, Event, Overview, Year};
 
 use crate::app::Msg;
 use crate::app::library::{Library, browse, edit};
@@ -72,6 +72,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(albums(library, ui));
         picked.extend(searches(library, ui));
         picked.extend(dates(library, ui));
+        picked.extend(events(library, ui));
         picked.extend(grouped(library, ui));
         picked.extend(places(library, ui));
     });
@@ -147,6 +148,35 @@ fn year(library: &Library, ui: &mut egui::Ui, year: &Year) -> Vec<Msg> {
             picked.extend(entry(library, ui, month_name(month), count, at));
         }
         picked
+    })
+}
+
+/// Runs of photos taken close together, newest first, under their years.
+fn events(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let events: Vec<&Event> = library.overview.events.iter().rev().collect();
+    section(ui, CollapsingHeader::new(format!("Events ({})", events.len())), |ui| {
+        if events.is_empty() {
+            let hint = "Five or more photos taken within hours of each other make an event.";
+            ui.label(RichText::new(hint).small());
+        }
+        let years = events.chunk_by(|a, b| a.year() == b.year());
+        years.flat_map(|year| events_in(library, ui, year)).collect()
+    })
+}
+
+fn events_in(library: &Library, ui: &mut egui::Ui, events: &[&Event]) -> Vec<Msg> {
+    let year = events.first().map_or(0, |event| event.year());
+    let header =
+        CollapsingHeader::new(format!("{year} ({})", events.len())).id_salt(("events", year));
+    section(ui, header, |ui| {
+        let rows = events.iter().map(|event| {
+            let town = event.town.as_ref().map(|town| format!(" · {town}")).unwrap_or_default();
+            let text = format!("{}{town}   {}", event.days(), event.count);
+            let collection = Collection::Event(event.first, event.last);
+            let row = ui.selectable_label(library.collection == collection, text);
+            row.on_hover_text(event.title()).clicked().then(|| browse::Msg::Show(collection).into())
+        });
+        rows.flatten().collect()
     })
 }
 
