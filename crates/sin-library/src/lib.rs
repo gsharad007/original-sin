@@ -9,6 +9,7 @@ mod files;
 pub mod heif;
 mod library;
 mod looks;
+pub mod organise;
 mod picasa;
 pub mod picture;
 pub mod sheet;

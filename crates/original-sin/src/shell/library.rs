@@ -13,6 +13,7 @@ use sin_engine::Cancel;
 use sin_faces::Recognizer;
 use sin_library::export::{ExportItem, ExportOptions};
 use sin_library::faces::Candidate;
+use sin_library::organise::{self, Job};
 use sin_library::sheet::{self, Layout, SheetItem};
 use sin_library::{Looks, picture, write_meta};
 
@@ -21,7 +22,7 @@ use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, Details, edit, tools};
+use crate::app::library::{Cmd, Details, edit, organise as organising, tools};
 
 const SHEET_ROWS: usize = 6;
 
@@ -43,7 +44,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::FindFaces(hunt) => detach(move || find_faces(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
-        Cmd::Write { .. } | Cmd::SaveAlbums { .. } | Cmd::Cancel => {}
+        Cmd::Write { .. } | Cmd::SaveAlbums { .. } | Cmd::Organise { .. } | Cmd::Cancel => {}
     }
 }
 
@@ -194,46 +195,69 @@ fn recognizer(web: &dyn Transport, cache: Option<&Path>) -> Result<Recognizer, S
 }
 
 enum Write {
+    Save(Save),
+    Files(PathBuf, Job),
+}
+
+enum Save {
     Meta(PathBuf, Vec<(PathBuf, Meta)>),
     Albums(PathBuf, Albums),
 }
 
-/// Writes sidecars and albums one after another on a thread of its own,
-/// so quick successive edits of one photo land in order.
+/// Where binned files go: the system trash, or a stand-in under test.
+pub(super) type Binner = fn(&[PathBuf]) -> Result<(), String>;
+
+/// Writes sidecars and albums, and moves files, one after another on a
+/// thread of its own, so quick successive edits of one photo land in order
+/// and a sidecar write never races the move of its photo.
 pub(super) struct Writer {
     jobs: Sender<Write>,
 }
 
 impl Writer {
     pub(super) fn start(post: Post) -> Self {
+        Self::binning(post, organise::system_trash)
+    }
+
+    pub(super) fn binning(post: Post, bin: Binner) -> Self {
         let (jobs, inbox) = channel::<Write>();
         detach(move || {
             for job in inbox {
-                post.send(edit::Msg::Saved(save(job)));
+                match job {
+                    Write::Files(root, job) => {
+                        let outcomes = organise::carry_out(&root, &job, &bin);
+                        post.send(organising::Msg::Done(outcomes));
+                    }
+                    Write::Save(job) => post.send(edit::Msg::Saved(save(job))),
+                }
             }
         });
         Self { jobs }
     }
 
+    pub(super) fn organise(&self, root: PathBuf, job: Job) {
+        drop(self.jobs.send(Write::Files(root, job)));
+    }
+
     pub(super) fn write(&self, root: PathBuf, items: Vec<(PathBuf, Meta)>) {
-        drop(self.jobs.send(Write::Meta(root, items)));
+        drop(self.jobs.send(Write::Save(Save::Meta(root, items))));
     }
 
     pub(super) fn albums(&self, root: PathBuf, albums: Albums) {
-        drop(self.jobs.send(Write::Albums(root, albums)));
+        drop(self.jobs.send(Write::Save(Save::Albums(root, albums))));
     }
 }
 
-fn save(job: Write) -> Result<usize, String> {
+fn save(job: Save) -> Result<usize, String> {
     match job {
-        Write::Meta(root, items) => {
+        Save::Meta(root, items) => {
             for (relative, meta) in &items {
                 write_meta(&root, relative, meta)
                     .map_err(|e| format!("{}: {e}", relative.display()))?;
             }
             Ok(items.len())
         }
-        Write::Albums(root, albums) => {
+        Save::Albums(root, albums) => {
             sin_library::save_albums(&root, &albums).map(|()| 0).map_err(|e| format!("albums: {e}"))
         }
     }

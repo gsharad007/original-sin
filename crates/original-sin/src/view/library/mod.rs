@@ -7,6 +7,7 @@ mod grid;
 mod info;
 mod keys;
 mod menu;
+mod organise;
 mod picture;
 mod retouch;
 mod sidebar;
@@ -48,10 +49,14 @@ pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
         Status::Closed => closed(ui),
         Status::Opening { done, total } => opening(*done, *total, ui),
         Status::Failed(why) => failed(why, ui),
-        Status::Open => match &library.viewer {
-            Some(view) => in_viewer(library, view, gallery, ui),
-            None => browser(library, gallery, ui),
-        },
+        Status::Open => {
+            let mut picked = match &library.viewer {
+                Some(view) => in_viewer(library, view, gallery, ui),
+                None => browser(library, gallery, ui),
+            };
+            picked.extend(organise::show(library, ui));
+            picked
+        }
     }
 }
 
@@ -60,7 +65,7 @@ fn closed(ui: &mut egui::Ui) -> Vec<Msg> {
         ui.add_space(80.0);
         ui.heading("Your photo library");
         ui.label(muted(
-            "Choose the folder that holds your photos. Nothing in it is moved or changed;",
+            "Choose the folder that holds your photos. Nothing in it moves unless you ask;",
         ));
         ui.label(muted("tags, ratings and captions go into small .xmp files beside each photo."));
         ui.add_space(12.0);

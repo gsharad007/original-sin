@@ -2,7 +2,7 @@
 //! 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite,
 //! R and L turn, arrows move, Enter views, Esc goes back, Space plays,
 //! Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. E opens the photo with
-//! the edit panel.
+//! the edit panel. F2 renames and Delete asks to move to the trash.
 
 use eframe::egui::{self, Key, Modifiers};
 use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
@@ -23,9 +23,14 @@ fn pressed(ui: &egui::Ui, key: Key) -> bool {
     ui.input(|input| input.key_pressed(key) && !input.modifiers.command)
 }
 
+/// Whether keys belong to something else: a text field or an open dialog.
+fn elsewhere(library: &Library, ui: &egui::Ui) -> bool {
+    ui.ctx().egui_wants_keyboard_input() || library.organising.asking()
+}
+
 /// Shortcuts that change the chosen photos, in the grid and the viewer alike.
 pub(super) fn edits(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
-    if ui.ctx().egui_wants_keyboard_input() {
+    if elsewhere(library, ui) {
         return Vec::new();
     }
     let favorite =
@@ -35,7 +40,17 @@ pub(super) fn edits(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
         .map(|edit| crate::app::library::edit::Msg::Apply(edit).into())
         .collect();
     picked.extend(history(ui));
+    picked.extend(files(ui));
     picked
+}
+
+/// F2 renames; Delete asks to move to the trash.
+fn files(ui: &egui::Ui) -> Option<Msg> {
+    use crate::app::library::organise::Msg as Organise;
+    if pressed(ui, Key::F2) {
+        return Some(Organise::Rename.into());
+    }
+    pressed(ui, Key::Delete).then(|| Organise::Trash.into())
 }
 
 /// Ctrl+Z undoes; Ctrl+Shift+Z and Ctrl+Y redo.
@@ -84,7 +99,7 @@ fn simple(ui: &egui::Ui, favorite: bool) -> impl Iterator<Item = Edit> {
 
 /// Moving around the grid; `columns` is how many thumbnails fit across.
 pub(super) fn grid(library: &Library, columns: usize, ui: &egui::Ui) -> Vec<Msg> {
-    if ui.ctx().egui_wants_keyboard_input() {
+    if elsewhere(library, ui) {
         return Vec::new();
     }
     let mut messages = edits(library, ui);
@@ -129,7 +144,7 @@ fn movement(ui: &egui::Ui, columns: usize, count: usize) -> Option<isize> {
 
 /// Viewer keys: stepping, zoom, slideshow, compare, face boxes and closing.
 pub(super) fn viewer(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> {
-    if ui.ctx().egui_wants_keyboard_input() {
+    if elsewhere(library, ui) {
         return Vec::new();
     }
     let mut editing = retouching(library, ui);

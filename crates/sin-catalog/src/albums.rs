@@ -83,6 +83,30 @@ impl Albums {
             .is_some_and(|members| self.albums.insert(to.to_owned(), members).is_none())
     }
 
+    /// Follows a photo to its new path in every album it is in. Returns
+    /// whether any album held it.
+    pub fn relocate(&mut self, from: &Path, to: &Path) -> bool {
+        let (from, to) = (key_of(from), key_of(to));
+        let mut held = false;
+        for members in self.albums.values_mut() {
+            if members.remove(&from) {
+                members.insert(to.clone());
+                held = true;
+            }
+        }
+        held
+    }
+
+    /// Takes a photo out of every album, returning the albums it was in.
+    pub fn forget(&mut self, path: &Path) -> Vec<String> {
+        let key = key_of(path);
+        let held = self
+            .albums
+            .iter_mut()
+            .filter_map(|(name, members)| members.remove(&key).then(|| name.clone()));
+        held.collect()
+    }
+
     pub fn searches(&self) -> impl Iterator<Item = (&str, &str)> {
         self.searches.iter().map(|(name, query)| (name.as_str(), query.as_str()))
     }
@@ -108,6 +132,20 @@ impl Albums {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moved_and_binned_photos_follow_or_leave_their_albums() {
+        let mut albums = Albums::default();
+        albums.add("Trip", [Path::new("a.jpg"), Path::new("b.jpg")]);
+        albums.add("Best", [Path::new("a.jpg")]);
+        assert!(albums.relocate(Path::new("a.jpg"), Path::new("2024/a.jpg")));
+        assert!(!albums.relocate(Path::new("c.jpg"), Path::new("d.jpg")));
+        assert_eq!(albums.albums_of(Path::new("2024/a.jpg")), ["Best", "Trip"]);
+        assert!(albums.albums_of(Path::new("a.jpg")).is_empty());
+        assert_eq!(albums.forget(Path::new("2024/a.jpg")), ["Best", "Trip"]);
+        assert_eq!(albums.count("Best"), 0);
+        assert_eq!(albums.members("Trip"), [PathBuf::from("b.jpg")]);
+    }
 
     #[test]
     fn albums_remember_members_across_json() {
