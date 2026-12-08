@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/sin-core", "crates/sin-catalog", "crates/sin-engine", "crates/original-sin"]
+members = ["crates/sin-core", "crates/sin-catalog", "crates/sin-engine", "crates/sin-library", "crates/original-sin"]
 resolver = "3"
 
 [workspace.package]

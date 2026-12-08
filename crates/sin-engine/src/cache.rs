@@ -3,11 +3,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, VisualHash};
+use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place, VisualHash};
 
 use crate::listing::Item;
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -24,6 +24,7 @@ struct Record {
     shape: Option<(u32, u32)>,
     camera: Option<String>,
     visual: Option<u64>,
+    place: Option<(f64, f64, Option<f64>)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -68,6 +69,7 @@ impl Cache {
             shape: record.shape.and_then(|(w, h)| Dimensions::try_new(w, h)),
             camera: record.camera.as_deref().and_then(Camera::parse),
             visual: record.visual.map(VisualHash::from_bits),
+            place: record.place.and_then(|(lat, lon, alt)| Place::try_new(lat, lon, alt)),
             ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(record.content))
         })
     }
@@ -102,6 +104,7 @@ fn record_of(facts: &Facts) -> Record {
         shape: facts.shape.map(|s| (s.width(), s.height())),
         camera: facts.camera.as_ref().map(|c| c.as_str().to_owned()),
         visual: facts.visual.map(VisualHash::bits),
+        place: facts.place.map(|p| (p.latitude(), p.longitude(), p.altitude())),
     }
 }
 
@@ -129,6 +132,7 @@ mod tests {
             shape: Dimensions::try_new(640, 480),
             camera: Camera::parse("TestCam"),
             visual: Some(VisualHash::from_bits(0xABCD)),
+            place: Place::try_new(51.5, -0.12, Some(35.0)),
             ..Facts::bare(PathBuf::from(name), MediaKind::Photo, ContentHash::from_bytes([5; 32]))
         }
     }
@@ -151,6 +155,7 @@ mod tests {
         assert_eq!(found.shape, wanted.shape);
         assert_eq!(found.camera, wanted.camera);
         assert_eq!(found.visual, wanted.visual);
+        assert_eq!(found.place, wanted.place);
         assert_eq!(found.path, wanted.path);
     }
 

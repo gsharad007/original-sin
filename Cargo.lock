@@ -3775,6 +3775,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sin-library"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "imagesize",
+ "kamadak-exif",
+ "rayon",
+ "sin-catalog",
+ "sin-core",
+ "sin-engine",
+ "tempfile",
+ "walkdir",
+]
+
+[[package]]
 name = "siphasher"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

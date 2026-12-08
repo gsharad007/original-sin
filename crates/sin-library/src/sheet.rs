@@ -1,0 +1,108 @@
+//! A contact sheet: many photos on one page, for printing or sharing.
+
+use std::path::{Path, PathBuf};
+
+use image::imageops::{self, FilterType};
+use image::{DynamicImage, Rgba, RgbaImage};
+use rayon::prelude::*;
+use sin_catalog::Rotation;
+use sin_core::ContentHash;
+
+use crate::files::{create_new, free_name};
+use crate::picture::{encode_jpeg, rotated, thumbnail};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SheetItem {
+    pub relative: PathBuf,
+    pub content: ContentHash,
+    pub rotation: Rotation,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    pub columns: u32,
+    pub cell: u32,
+    pub gap: u32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self { columns: 5, cell: 240, gap: 12 }
+    }
+}
+
+/// Lays the photos out in rows on a white page.
+pub fn compose(
+    root: &Path,
+    items: &[SheetItem],
+    layout: Layout,
+    cache: Option<&Path>,
+) -> RgbaImage {
+    let columns = layout.columns.max(1);
+    let count = u32::try_from(items.len()).unwrap_or(u32::MAX);
+    let rows = count.div_ceil(columns).max(1);
+    let step = layout.cell + layout.gap;
+    let mut page = RgbaImage::from_pixel(
+        columns * step + layout.gap,
+        rows * step + layout.gap,
+        Rgba([255; 4]),
+    );
+    let tiles: Vec<Option<RgbaImage>> =
+        items.par_iter().map(|item| tile(root, item, layout.cell, cache)).collect();
+    for (index, tile) in (0..count).zip(tiles) {
+        let Some(tile) = tile else { continue };
+        let x = layout.gap + (index % columns) * step + (layout.cell - tile.width()) / 2;
+        let y = layout.gap + (index / columns) * step + (layout.cell - tile.height()) / 2;
+        imageops::overlay(&mut page, &tile, i64::from(x), i64::from(y));
+    }
+    page
+}
+
+fn tile(root: &Path, item: &SheetItem, cell: u32, cache: Option<&Path>) -> Option<RgbaImage> {
+    let small = thumbnail(root, &item.relative, item.content, cache)?;
+    let turned = rotated(DynamicImage::ImageRgba8(small), item.rotation);
+    Some(turned.resize(cell, cell, FilterType::Triangle).to_rgba8())
+}
+
+/// Saves the sheet as a JPEG next to nothing it could overwrite.
+pub fn save(page: &RgbaImage, folder: &Path, file_name: &str) -> std::io::Result<PathBuf> {
+    let target = free_name(folder, file_name);
+    create_new(&target, &encode_jpeg(&DynamicImage::ImageRgba8(page.clone()), 90))?;
+    Ok(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use image::{Rgb, RgbImage};
+
+    use super::*;
+
+    #[test]
+    fn a_sheet_has_a_cell_per_photo_and_skips_broken_ones() {
+        let root = tempfile::tempdir().expect("temp");
+        let red = DynamicImage::ImageRgb8(RgbImage::from_pixel(100, 50, Rgb([250, 0, 0])));
+        fs::write(root.path().join("a.jpg"), encode_jpeg(&red, 95)).expect("write");
+        let item = |name: &str, n: u8| SheetItem {
+            relative: name.into(),
+            content: ContentHash::from_bytes([n; 32]),
+            rotation: Rotation::default(),
+        };
+        let items = [item("a.jpg", 1), item("gone.jpg", 2), item("a.jpg", 3)];
+        let layout = Layout { columns: 2, cell: 40, gap: 4 };
+        let page = compose(root.path(), &items, layout, None);
+        assert_eq!(page.dimensions(), (2 * 44 + 4, 2 * 44 + 4));
+        assert!(page.get_pixel(24, 24).0[0] > 200 && page.get_pixel(24, 24).0[1] < 60);
+        assert_eq!(page.get_pixel(68, 24).0, [255; 4]);
+        let saved = save(&page, root.path(), "sheet.jpg").expect("save");
+        assert_eq!(image::image_dimensions(saved).expect("dims"), page.dimensions());
+    }
+
+    #[test]
+    fn an_empty_sheet_is_one_blank_row() {
+        let root = tempfile::tempdir().expect("temp");
+        let page = compose(root.path(), &[], Layout { columns: 0, ..Layout::default() }, None);
+        assert_eq!(page.height(), 240 + 2 * 12);
+    }
+}

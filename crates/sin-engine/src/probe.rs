@@ -1,7 +1,7 @@
 use std::io::{self, Cursor, Read};
 
 use exif::{In, Tag, Value};
-use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond};
+use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place};
 
 use crate::listing::Item;
 
@@ -43,6 +43,7 @@ pub(crate) fn describe(item: &Item, content: ContentHash, bytes: Option<&[u8]>) 
             .and_then(|t| LocalSecond::parse_exif(&t)),
         shape: bytes.and_then(dimensions),
         camera: exif.as_ref().and_then(|e| ascii(e, Tag::Model)).and_then(|m| Camera::parse(&m)),
+        place: exif.as_ref().and_then(place),
         ..Facts::bare(item.relative.clone(), item.kind, content)
     }
 }
@@ -62,6 +63,35 @@ fn dimensions(bytes: &[u8]) -> Option<Dimensions> {
 
 fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
     exif::Reader::new().read_from_container(&mut Cursor::new(bytes)).ok()
+}
+
+fn place(exif: &exif::Exif) -> Option<Place> {
+    let latitude = degrees(exif, Tag::GPSLatitude, Tag::GPSLatitudeRef, b'S')?;
+    let longitude = degrees(exif, Tag::GPSLongitude, Tag::GPSLongitudeRef, b'W')?;
+    let below = exif
+        .get_field(Tag::GPSAltitudeRef, In::PRIMARY)
+        .and_then(|field| field.value.get_uint(0))
+        .is_some_and(|reference| reference == 1);
+    let altitude = rationals(exif, Tag::GPSAltitude)
+        .and_then(|parts| parts.first().map(exif::Rational::to_f64))
+        .map(|metres| if below { -metres } else { metres });
+    Place::try_new(latitude, longitude, altitude)
+}
+
+fn rationals(exif: &exif::Exif, tag: Tag) -> Option<&[exif::Rational]> {
+    match &exif.get_field(tag, In::PRIMARY)?.value {
+        Value::Rational(parts) => Some(parts),
+        _ => None,
+    }
+}
+
+fn degrees(exif: &exif::Exif, tag: Tag, reference: Tag, negative: u8) -> Option<f64> {
+    let parts = rationals(exif, tag)?;
+    let scales = [1.0, 60.0, 3600.0];
+    let value: f64 = parts.iter().zip(scales).map(|(part, scale)| part.to_f64() / scale).sum();
+    let flipped = ascii(exif, reference)
+        .is_some_and(|text| text.trim().as_bytes().first() == Some(&negative));
+    (!parts.is_empty()).then_some(if flipped { -value } else { value })
 }
 
 fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
