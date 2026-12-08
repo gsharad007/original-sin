@@ -10,8 +10,9 @@ use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{
-    Field, Library, Tool, collage, edit, faces, load, organise, print, things, tools,
+    Field, Library, THUMB_LIMITS, Tool, collage, edit, faces, load, organise, print, things, tools,
 };
+use crate::text;
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
     ui.button(label).clicked().then(|| msg.into())
@@ -123,7 +124,28 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(export_settings(library, ui).into_iter().map(Some));
     });
     ui.menu_button("Fix dates", |ui| picked.extend(dates(library, ui).into_iter().map(Some)));
+    ui.menu_button("Thumbnail cache", |ui| picked.extend(cache(library, ui).into_iter().map(Some)));
     picked.into_iter().flatten().collect()
+}
+
+/// How much the thumbnail cache holds, and the most it may.
+fn cache(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    if let Some(usage) = library.thumb_usage {
+        let held = text::human_bytes(usage.bytes);
+        ui.label(format!("Holds {held} in {} thumbnails", text::count(usage.files)));
+    }
+    THUMB_LIMITS
+        .into_iter()
+        .filter_map(|limit| {
+            let chosen = ui.radio(library.thumb_limit == limit, format!("At most {}", size(limit)));
+            chosen.clicked().then(|| load::Msg::CacheLimit(limit).into())
+        })
+        .collect()
+}
+
+/// A limit in whole megabytes or gigabytes.
+fn size(bytes: u64) -> String {
+    if bytes >= 1 << 30 { format!("{} GB", bytes >> 30) } else { format!("{} MB", bytes >> 20) }
 }
 
 /// Naming what photos show, with what it fetches the first time.

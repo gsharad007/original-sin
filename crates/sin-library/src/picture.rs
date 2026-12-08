@@ -103,6 +103,7 @@ pub fn thumbnail_file(cache: &Path, content: ContentHash) -> PathBuf {
 }
 
 /// A small picture of the photo, from the cache when it was made before.
+/// A cached one is marked as used, so trimming keeps it longer.
 pub fn thumbnail(
     root: &Path,
     relative: &Path,
@@ -114,6 +115,7 @@ pub fn thumbnail(
     if let Some(image) =
         cached.and_then(|found| image::load_from_memory_with_format(&found, ImageFormat::Jpeg).ok())
     {
+        file.as_deref().map(crate::thumbs::used);
         return Some(image.to_rgba8());
     }
     let small = small(&root.join(relative))?;

@@ -36,6 +36,7 @@ const CLIENT_ID: &str = "drive-client-id";
 const CLIENT_SECRET: &str = "drive-client-secret";
 const TILE_SERVER: &str = "tile-server";
 const THUMB_SIZE: &str = "thumb-size";
+const THUMB_LIMIT: &str = "thumb-limit";
 
 /// The whole app as it was left: the import setup, the Drive client, the
 /// map server and the thumbnail size.
@@ -47,6 +48,9 @@ pub(crate) fn restore_app(get: impl Fn(&str) -> Option<String>) -> App {
     if let Some(size) = get(THUMB_SIZE).and_then(|size| size.parse().ok()) {
         app.library.thumb_size = size;
     }
+    if let Some(limit) = get(THUMB_LIMIT).and_then(|limit| limit.parse().ok()) {
+        app.library.thumb_limit = limit;
+    }
     app
 }
 
@@ -57,6 +61,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (CLIENT_SECRET, app.drive.client.secret.clone()),
         (TILE_SERVER, app.map.server.clone()),
         (THUMB_SIZE, app.library.thumb_size.to_string()),
+        (THUMB_LIMIT, app.library.thumb_limit.to_string()),
     ]);
     pairs
 }
@@ -94,11 +99,13 @@ mod tests {
         app.drive.client.id = "id".into();
         app.map.server = "https://t/{z}/{x}/{y}.png".into();
         app.library.thumb_size = 200.0;
+        app.library.thumb_limit = 5 << 30;
         let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
         let back = restore_app(|key| stored.get(key).cloned());
         assert_eq!(back.drive.client.id, "id");
         assert_eq!(back.map.server, app.map.server);
         assert!((back.library.thumb_size - 200.0).abs() < f32::EPSILON);
+        assert_eq!(back.library.thumb_limit, 5 << 30);
     }
 
     #[test]

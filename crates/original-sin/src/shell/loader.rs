@@ -14,7 +14,7 @@ use image::{DynamicImage, RgbaImage};
 use sin_cloud::http::Transport;
 use sin_cloud::tiles::Tiles;
 use sin_core::ContentHash;
-use sin_library::{develop, picture};
+use sin_library::{develop, picture, thumbs};
 
 mod ahead;
 
@@ -138,8 +138,16 @@ impl Loader {
     }
 
     /// Makes, in spare time and in this order, the thumbnails of these
-    /// photos that the cache lacks, in place of any asked for before.
-    pub(super) fn make_ahead(&self, root: PathBuf, photos: Vec<(PathBuf, ContentHash)>) {
+    /// photos that the cache lacks, in place of any asked for before. The
+    /// cache is first trimmed to make room under `limit` bytes, and only
+    /// as many are made as then fit; `report` hears what it holds.
+    pub(super) fn make_ahead(
+        &self,
+        root: PathBuf,
+        photos: Vec<(PathBuf, ContentHash)>,
+        limit: u64,
+        report: impl FnOnce(thumbs::Usage) + Send + 'static,
+    ) {
         let Some(cache) = self.shared.cache.clone() else { return };
         let round = {
             let mut queue = self.lock();
@@ -148,10 +156,8 @@ impl Loader {
         };
         let shared = Arc::clone(&self.shared);
         detach(move || {
-            let missing = photos
-                .into_iter()
-                .filter(|(_, content)| !picture::thumbnail_file(&cache, *content).exists())
-                .collect();
+            let (missing, usage) = plan(&cache, photos, limit);
+            report(usage);
             shared.queue.lock().unwrap_or_else(PoisonError::into_inner).ahead.fill(
                 round,
                 root.into(),
@@ -196,6 +202,23 @@ impl Loader {
         self.pending.retain(|key| !matches!(key, Key::Tile(_)));
         true
     }
+}
+
+/// The photos whose thumbnails the cache lacks, as many as fit under
+/// `limit` once it is trimmed to make room, and what it then holds.
+fn plan(
+    cache: &Path,
+    photos: Vec<(PathBuf, ContentHash)>,
+    limit: u64,
+) -> (VecDeque<(PathBuf, ContentHash)>, thumbs::Usage) {
+    let keep: HashSet<_> = photos.iter().map(|(_, content)| *content).collect();
+    let mut missing: VecDeque<_> = photos
+        .into_iter()
+        .filter(|(_, content)| !picture::thumbnail_file(cache, *content).exists())
+        .collect();
+    let usage = thumbs::trim(cache, limit, missing.len(), &keep);
+    missing.truncate(usage.room(limit));
+    (missing, usage)
 }
 
 impl Drop for Loader {

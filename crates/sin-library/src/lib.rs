@@ -18,6 +18,7 @@ pub mod scale;
 pub mod sheet;
 mod sidecar;
 pub mod things;
+pub mod thumbs;
 pub mod video;
 pub mod watermark;
 
