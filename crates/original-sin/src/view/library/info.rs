@@ -48,7 +48,16 @@ fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) {
     if let Some(camera) = entry.camera() {
         ui.label(muted(camera));
     }
+    shows(entry, ui);
     ui.label(muted(entry.folder().display().to_string()).small());
+}
+
+/// What a model on this computer says the photo shows.
+fn shows(entry: &Entry, ui: &mut egui::Ui) {
+    if !entry.things.is_empty() {
+        ui.label(muted(format!("Shows {}", entry.things.join(", "))))
+            .on_hover_text("Named by a model on this computer. Search for any of these words.");
+    }
 }
 
 fn when(entry: &Entry) -> String {

@@ -3,6 +3,7 @@
 //! `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`
 //! `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`
 //! `place:paris is:geotagged is:video -tag:private "exact phrase"`
+//! `thing:dog` (what a model on this computer says the photo shows)
 
 use crate::albums::Albums;
 use crate::entry::Entry;
@@ -48,6 +49,7 @@ enum Test {
     Text(String),
     Tag(String),
     Person(String),
+    Thing(String),
     Camera(String),
     Folder(String),
     Album(String),
@@ -150,6 +152,7 @@ fn keyed(body: &str) -> Option<Test> {
         "tag" | "keyword" => Some(Test::Tag(value)),
         "person" | "people" | "face" => Some(Test::Person(value)),
         "camera" => Some(Test::Camera(value)),
+        "thing" | "shows" => Some(Test::Thing(value)),
         "in" | "folder" => Some(Test::Folder(value)),
         "album" => Some(Test::Album(value)),
         "place" | "near" => Some(Test::Place(value)),
@@ -201,8 +204,16 @@ fn contains(test: &Test, entry: &Entry, albums: &Albums, hay: Option<&str>) -> b
             entry.meta.people.iter().any(|f| f.name.to_lowercase().contains(word.as_str()))
         }
         Test::Camera(word) => entry.camera().is_some_and(|c| c.contains(word.as_str())),
+        Test::Thing(word) => entry.things.iter().any(|thing| names(thing, word)),
         other => located(other, entry, albums),
     }
+}
+
+/// Whether a thing's name is the word, or has it as one of its words:
+/// `retriever` finds a golden retriever, `dog` does not find a hotdog.
+fn names(thing: &str, word: &str) -> bool {
+    let thing = thing.to_lowercase();
+    thing == word || thing.split(' ').any(|part| part == word)
 }
 
 fn located(test: &Test, entry: &Entry, albums: &Albums) -> bool {
@@ -271,6 +282,7 @@ mod tests {
         };
         let mut entry = Entry::new(facts(), meta);
         entry.place_name = Some(PlaceName { city: "Rome".into(), country: "Italy".into() });
+        entry.things = vec!["dog".into(), "Golden retriever".into()];
         entry
     }
 
@@ -283,11 +295,12 @@ mod tests {
     const MATCHING: &str = "|rome|img_1|#sun|tag:kids|@ada|person:king|rating>=4|rating>3|stars:4|\
         rating<=4|rating<5|rating=4|label:red|is:fav|is:geotagged|is:photo|is:tagged|is:people|\
         is:dated|camera:pixel|year:2023|date:2023-05-14|after:2023-05-01|before:2023-06-01|\
-        in:holidays|album:best|place:italy|\"ada king\" is:fav|-is:video|-#private";
+        in:holidays|album:best|place:italy|\"ada king\" is:fav|-is:video|-#private|thing:dog|\
+        thing:retriever|shows:\"golden retriever\"|retriever";
 
     const MISSING: &str = "paris|#beach|@bob|rating>4|rating<4|label:blue|is:pick|is:reject|\
         is:video|is:captioned|camera:canon|year:2022|after:2023-06-01|before:2023-05-01|in:work|\
-        album:worst|place:spain|-rome|-is:fav|foo:bar";
+        album:worst|place:spain|-rome|-is:fav|foo:bar|thing:cat|thing:do|-thing:dog";
 
     #[test]
     fn every_filter_finds_the_photo_it_describes() {

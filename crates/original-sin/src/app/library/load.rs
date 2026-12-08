@@ -15,6 +15,8 @@ pub struct Found {
     pub gazetteer: Option<Gazetteer>,
     /// The faces found in earlier searches, from the cache.
     pub faces: sin_library::faces::Faces,
+    /// What earlier runs found photos show, from the cache.
+    pub things: sin_library::things::Things,
 }
 
 #[derive(Debug)]
@@ -54,8 +56,9 @@ impl Library {
 
     fn finish(&mut self, found: Result<Found, String>) -> Vec<Cmd> {
         match found {
-            Ok(Found { opened, gazetteer, faces }) => {
+            Ok(Found { opened, gazetteer, faces, things }) => {
                 let unreadable = opened.unreadable.len();
+                self.things = things;
                 self.adopt(opened.catalog, gazetteer);
                 self.notice = (unreadable > 0)
                     .then(|| format!("{unreadable} files could not be read and are not shown."));
@@ -74,6 +77,7 @@ impl Library {
         if let Some(gazetteer) = &gazetteer {
             catalog.name_places(gazetteer);
         }
+        catalog.see(|content| self.things.words(content));
         self.catalog = catalog;
         self.gazetteer = gazetteer.or_else(|| self.gazetteer.take());
         self.status = Status::Open;
@@ -99,7 +103,12 @@ mod tests {
         let entries = names.iter().map(|n| entry(n, "2024:01:01 00:00:00")).collect();
         let opened =
             Opened { catalog: Catalog::new(entries, Albums::default()), unreadable: vec![] };
-        Box::new(Ok(Found { opened, gazetteer: None, faces: sin_library::faces::Faces::default() }))
+        Box::new(Ok(Found {
+            opened,
+            gazetteer: None,
+            faces: sin_library::faces::Faces::default(),
+            things: sin_library::things::Things::default(),
+        }))
     }
 
     #[test]

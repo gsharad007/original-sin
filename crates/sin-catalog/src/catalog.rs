@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use sin_core::ContentHash;
+
 use crate::albums::Albums;
 use crate::duplicates;
 use crate::entry::Entry;
@@ -44,6 +46,8 @@ pub enum Collection {
     Tag(Tag),
     Untagged,
     Person(String),
+    /// Photos a model named as showing this.
+    Thing(String),
     Camera(String),
     Country(String),
     Town(String, String),
@@ -109,6 +113,7 @@ pub struct Overview {
     pub tags: Vec<(Tag, usize)>,
     pub people: Vec<(String, usize)>,
     pub cameras: Vec<(String, usize)>,
+    pub things: Vec<(String, usize)>,
     pub countries: Vec<Country>,
     pub albums: Vec<(String, usize)>,
     pub searches: Vec<(String, String)>,
@@ -253,6 +258,13 @@ impl Catalog {
         learned
     }
 
+    /// Gives each entry the words for what it shows, by its content.
+    pub fn see(&mut self, things: impl Fn(ContentHash) -> Vec<String>) {
+        for entry in &mut self.entries {
+            entry.things = things(entry.facts.content);
+        }
+    }
+
     pub fn name_places(&mut self, gazetteer: &Gazetteer) {
         for entry in &mut self.entries {
             entry.place_name = entry.place().and_then(|p| gazetteer.name_of(p));
@@ -318,6 +330,7 @@ impl Catalog {
             Collection::Tag(tag) => entry.meta.tags.iter().any(|t| t.is_within(tag)),
             Collection::Untagged => entry.meta.tags.is_empty(),
             Collection::Person(name) => entry.meta.has_person(name),
+            Collection::Thing(word) => entry.things.contains(word),
             Collection::Camera(camera) => entry.camera() == Some(camera.as_str()),
             Collection::Country(country) => named.is_some_and(|n| &n.country == country),
             Collection::Town(town, country) => {
@@ -396,6 +409,7 @@ struct Counts {
     tags: BTreeMap<Tag, usize>,
     people: BTreeMap<String, usize>,
     cameras: BTreeMap<String, usize>,
+    things: BTreeMap<String, usize>,
     towns: BTreeMap<(String, String), usize>,
 }
 
@@ -441,6 +455,9 @@ impl Counts {
         if let Some(camera) = entry.camera() {
             *self.cameras.entry(camera.to_owned()).or_default() += 1;
         }
+        for thing in &entry.things {
+            *self.things.entry(thing.clone()).or_default() += 1;
+        }
         if let Some(name) = &entry.place_name {
             *self.towns.entry((name.country.clone(), name.city.clone())).or_default() += 1;
         }
@@ -453,6 +470,8 @@ impl Counts {
         overview.tags = self.tags.into_iter().collect();
         overview.people = self.people.into_iter().collect();
         overview.cameras = self.cameras.into_iter().collect();
+        overview.things = self.things.into_iter().collect();
+        overview.things.sort_by_cached_key(|(thing, _)| thing.to_lowercase());
         overview.countries = countries(self.towns);
         overview.albums = albums.names().map(|n| (n.to_owned(), albums.count(n))).collect();
         overview.searches = albums.searches().map(|(n, q)| (n.to_owned(), q.to_owned())).collect();
@@ -719,6 +738,25 @@ mod tests {
         assert_eq!(overview.countries[0].towns, [("Paris".to_owned(), 1)]);
         assert_eq!(overview.albums, [("Trip".to_owned(), 1)]);
         assert_eq!(overview.searches[0].0, "Five");
+    }
+
+    #[test]
+    fn things_seen_make_a_collection_and_a_count() {
+        let mut catalog = catalog();
+        let rome = catalog.find(Path::new("2023/sub/rome.jpg")).expect("rome");
+        let rome_content = catalog.entries()[rome].facts.content;
+        catalog.see(|content| {
+            if content == rome_content { vec!["church".into(), "Bell cote".into()] } else { vec![] }
+        });
+        assert_eq!(pick_in(&catalog, &Collection::Thing("church".into())), ["rome.jpg"]);
+        let overview = catalog.overview();
+        assert_eq!(overview.things, [("Bell cote".to_owned(), 1), ("church".to_owned(), 1)]);
+        let found = catalog.select(&Collection::All, &Query::parse("church"), Sort::default());
+        assert_eq!(names(&catalog, &found), ["rome.jpg"]);
+    }
+
+    fn pick_in(catalog: &Catalog, collection: &Collection) -> Vec<String> {
+        names(catalog, &catalog.select(collection, &Query::default(), Sort::default()))
     }
 
     #[test]

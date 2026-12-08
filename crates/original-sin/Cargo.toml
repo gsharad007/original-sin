@@ -25,6 +25,7 @@ sin-core = { path = "../sin-core" }
 sin-engine = { path = "../sin-engine" }
 sin-faces = { path = "../sin-faces" }
 sin-library = { path = "../sin-library" }
+sin-things = { path = "../sin-things" }
 time = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]

@@ -3218,6 +3218,7 @@ dependencies = [
  "sin-engine",
  "sin-faces",
  "sin-library",
+ "sin-things",
  "tempfile",
  "time",
 ]
@@ -4286,11 +4287,20 @@ dependencies = [
  "sin-core",
  "sin-engine",
  "sin-faces",
+ "sin-things",
  "skrifa",
  "tempfile",
  "trash",
  "walkdir",
  "zune-heic",
+]
+
+[[package]]
+name = "sin-things"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "tract-onnx",
 ]
 
 [[package]]

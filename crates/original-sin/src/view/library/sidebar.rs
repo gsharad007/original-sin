@@ -1,5 +1,5 @@
 //! Collections down the left: smart views, albums, saved searches, dates,
-//! folders, tags, people, unnamed faces, cameras and places.
+//! folders, tags, people, unnamed faces, things, cameras and places.
 
 use eframe::egui::{self, CollapsingHeader, RichText, ScrollArea};
 use sin_catalog::{Collection, Country, Overview, Year};
@@ -156,6 +156,7 @@ fn grouped(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked.extend(tags(library, ui));
     picked.extend(named(library, ui, ("People", &o.people), Collection::Person));
     picked.extend(super::faces::sidebar(library, ui));
+    picked.extend(named(library, ui, ("Things", &o.things), Collection::Thing));
     picked.extend(named(library, ui, ("Cameras", &o.cameras), Collection::Camera));
     picked
 }

@@ -14,6 +14,7 @@ mod picasa;
 pub mod picture;
 pub mod sheet;
 mod sidecar;
+pub mod things;
 pub mod video;
 pub mod watermark;
 
