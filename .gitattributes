@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.rs text eol=lf
+*.lean text eol=lf
+*.feature text eol=lf
+proofs/vectors.txt text eol=lf
+*.sh text eol=lf
+coverage-baseline text eol=lf

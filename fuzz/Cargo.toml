@@ -1,0 +1,30 @@
+[package]
+name = "original-sin-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sin-core = { path = "../crates/sin-core" }
+sin-engine = { path = "../crates/sin-engine" }
+tempfile = "3"
+
+[[bin]]
+name = "zipped_takeout"
+path = "fuzz_targets/zipped_takeout.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "loose_files"
+path = "fuzz_targets/loose_files.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
