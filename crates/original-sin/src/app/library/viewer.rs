@@ -22,12 +22,16 @@ pub struct Viewer {
     pub zoom: Zoom,
     pub pan: (f32, f32),
     pub slideshow: Option<Slideshow>,
-    pub compare: Option<usize>,
+    /// The photos shown beside this one, at most three.
+    pub compare: Vec<usize>,
 }
+
+/// How many photos the viewer shows at once when comparing.
+pub const MOST_COMPARED: usize = 4;
 
 impl Viewer {
     pub const fn new(at: usize) -> Self {
-        Self { at, zoom: Zoom::Fit, pan: (0.0, 0.0), slideshow: None, compare: None }
+        Self { at, zoom: Zoom::Fit, pan: (0.0, 0.0), slideshow: None, compare: Vec::new() }
     }
 }
 
@@ -100,17 +104,19 @@ impl Library {
         }
     }
 
-    /// Puts another photo beside this one: the other chosen photo when two
-    /// are chosen, else the next one.
+    /// Puts other photos beside this one: the other chosen photos when two
+    /// to four are chosen, else the next one. Pressing again shows one.
     fn compare(&mut self) {
         let Some(at) = self.viewer.as_ref().map(|v| v.at) else { return };
-        let other = self.selected.iter().copied().find(|&chosen| chosen != at);
-        let other = other.filter(|_| self.selected.len() == 2).or_else(|| self.neighbour(at, 1));
+        let chosen = self.shown.iter().copied().filter(|&c| c != at && self.selected.contains(&c));
+        let chosen: Vec<usize> = chosen.collect();
+        let others = if (1..MOST_COMPARED).contains(&chosen.len()) {
+            chosen
+        } else {
+            self.neighbour(at, 1).filter(|&next| next != at).into_iter().collect()
+        };
         if let Some(viewer) = &mut self.viewer {
-            viewer.compare = match viewer.compare {
-                Some(_) => None,
-                None => other.filter(|&o| o != at),
-            };
+            viewer.compare = if viewer.compare.is_empty() { others } else { Vec::new() };
         }
     }
 }
@@ -194,14 +200,18 @@ mod tests {
     }
 
     #[test]
-    fn compare_puts_the_other_chosen_photo_beside() {
-        let mut library = library(&["a.jpg", "b.jpg", "c.jpg"]);
-        let (first, last) = (library.shown[0], library.shown[2]);
-        library.selected = [first, last].into();
-        library.view(Msg::Open(first));
+    fn compare_puts_the_other_chosen_photos_beside() {
+        let mut library = library(&["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"]);
+        let compared = |library: &Library| library.viewer.as_ref().map(|v| v.compare.clone());
+        let shown = library.shown.clone();
+        library.selected = [shown[0], shown[2], shown[3], shown[4]].into();
+        library.view(Msg::Open(shown[0]));
         library.view(Msg::Compare);
-        assert_eq!(library.viewer.as_ref().and_then(|v| v.compare), Some(last));
+        assert_eq!(compared(&library), Some(vec![shown[2], shown[3], shown[4]]));
         library.view(Msg::Compare);
-        assert_eq!(library.viewer.as_ref().and_then(|v| v.compare), None);
+        assert_eq!(compared(&library), Some(vec![]));
+        library.selected = shown.iter().copied().collect();
+        library.view(Msg::Compare);
+        assert_eq!(compared(&library), Some(vec![shown[1]]));
     }
 }

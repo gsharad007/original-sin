@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::albums::Albums;
 use crate::duplicates;
 use crate::entry::Entry;
-use crate::meta::{Edit, Flag, Tag};
+use crate::meta::{Edit, Flag, Meta, Tag};
 use crate::places::Gazetteer;
 use crate::query::Query;
 
@@ -149,25 +149,37 @@ impl Catalog {
         self.by_path.get(path).copied()
     }
 
-    /// Applies an edit and returns the entries whose metadata really changed.
-    pub fn apply(&mut self, chosen: &[usize], edit: &Edit) -> Vec<usize> {
+    /// Applies an edit and returns the entries whose metadata really changed,
+    /// each with what it held before, so the change can be undone.
+    pub fn apply(&mut self, chosen: &[usize], edit: &Edit) -> Vec<(usize, Meta)> {
         chosen
             .iter()
-            .copied()
-            .filter(|&at| {
-                let Some(entry) = self.entries.get_mut(at) else { return false };
+            .filter_map(|&at| {
+                let entry = self.entries.get_mut(at)?;
                 let changed = edit.applied(&entry.meta);
-                let differs = changed != entry.meta;
-                entry.meta = changed;
-                differs
+                (changed != entry.meta).then(|| (at, std::mem::replace(&mut entry.meta, changed)))
             })
             .collect()
     }
 
-    pub fn replace_meta(&mut self, at: usize, meta: crate::meta::Meta) {
-        if let Some(entry) = self.entries.get_mut(at) {
-            entry.meta = meta;
-        }
+    /// Moves the chosen photos' times by `seconds`, as when a camera clock was
+    /// wrong. Photos with no time are left alone. Returns what changed, with
+    /// the metadata it replaced.
+    pub fn shift_dates(&mut self, chosen: &[usize], seconds: i64) -> Vec<(usize, Meta)> {
+        let shifted = |entry: &Entry| {
+            let moved = entry.local()?.unix().checked_add(seconds)?;
+            Some(sin_core::LocalSecond::from_unix(moved))
+        };
+        let edits: Vec<(usize, Edit)> = chosen
+            .iter()
+            .filter_map(|&at| Some((at, Edit::Taken(Some(shifted(self.entries.get(at)?)?)))))
+            .collect();
+        edits.iter().flat_map(|(at, edit)| self.apply(&[*at], edit)).collect()
+    }
+
+    /// Puts `meta` in place and returns what was there.
+    pub fn replace_meta(&mut self, at: usize, meta: Meta) -> Option<Meta> {
+        self.entries.get_mut(at).map(|entry| std::mem::replace(&mut entry.meta, meta))
     }
 
     /// Remembers look-alike hashes worked out after opening; returns how many
@@ -420,7 +432,7 @@ mod tests {
 
     use super::*;
     use crate::entry::PlaceName;
-    use crate::meta::{Face, Meta, Rating};
+    use crate::meta::{Face, Rating};
 
     fn entry(path: &str, when: Option<&str>, meta: Meta) -> Entry {
         let size = u8::try_from(path.len()).unwrap_or(0);
@@ -543,12 +555,34 @@ mod tests {
     }
 
     #[test]
+    fn shifting_dates_moves_each_photo_from_its_own_time() {
+        let mut catalog = catalog();
+        let dated: Vec<usize> = (0..catalog.entries().len())
+            .filter(|&at| catalog.entries()[at].local().is_some())
+            .collect();
+        let before: Vec<i64> =
+            dated.iter().filter_map(|&at| catalog.entries()[at].moment()).collect();
+        let all: Vec<usize> = (0..catalog.entries().len()).collect();
+        let changed = catalog.shift_dates(&all, 3_600);
+        assert_eq!(changed.len(), dated.len());
+        let after: Vec<i64> =
+            dated.iter().filter_map(|&at| catalog.entries()[at].moment()).collect();
+        assert!(before.iter().zip(&after).all(|(b, a)| a - b == 3_600));
+        drop(catalog.apply(&all, &Edit::Taken(None)));
+        let back: Vec<i64> =
+            dated.iter().filter_map(|&at| catalog.entries()[at].moment()).collect();
+        assert_eq!(back, before);
+    }
+
+    #[test]
     fn edits_report_only_real_changes() {
         let mut catalog = catalog();
         let changed = catalog.apply(&[0, 2, 99], &Edit::Favorite(true));
-        assert_eq!(changed, [0]);
-        catalog.replace_meta(0, Meta::default());
-        assert!(!catalog.entries()[0].meta.favorite);
+        assert_eq!(changed.iter().map(|(at, _)| *at).collect::<Vec<_>>(), [0]);
+        assert!(!changed[0].1.favorite);
+        let before = catalog.replace_meta(0, Meta::default());
+        assert!(before.is_some_and(|m| m.favorite) && !catalog.entries()[0].meta.favorite);
+        assert!(catalog.replace_meta(99, Meta::default()).is_none());
     }
 
     #[test]

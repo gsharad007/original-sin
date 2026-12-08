@@ -2,7 +2,9 @@
 //! about each photo. Pure state; every effect leaves as a [`Cmd`].
 
 pub mod browse;
+pub mod details;
 pub mod edit;
+pub mod history;
 pub mod load;
 pub mod tools;
 pub mod viewer;
@@ -17,6 +19,7 @@ use sin_core::ContentHash;
 use sin_library::export::{ExportItem, ExportOptions, Format};
 use sin_library::sheet::SheetItem;
 
+pub use details::Details;
 pub use edit::Field;
 pub use tools::{Purpose, Tool};
 pub use viewer::{Slideshow, Viewer, Zoom};
@@ -44,6 +47,8 @@ pub struct Drafts {
     pub clock: String,
     pub template: String,
     pub side: String,
+    pub shift: String,
+    pub taken: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,6 +81,9 @@ pub struct Library {
     pub gazetteer: Option<Gazetteer>,
     pub today: (u8, u8),
     pub unsaved: usize,
+    pub history: history::History,
+    pub details: Option<Details>,
+    pub asked_details: Option<PathBuf>,
 }
 
 impl Default for Library {
@@ -103,6 +111,9 @@ impl Default for Library {
             gazetteer: None,
             today: (1, 1),
             unsaved: 0,
+            history: history::History::default(),
+            details: None,
+            asked_details: None,
         }
     }
 }
@@ -128,6 +139,7 @@ pub enum Cmd {
     Sheet { root: PathBuf, items: Vec<SheetItem>, folder: PathBuf },
     ReadPicasa { root: PathBuf },
     Analyse { root: PathBuf, photos: Vec<(PathBuf, ContentHash)> },
+    Details { root: PathBuf, path: PathBuf, content: ContentHash },
     Places,
     OpenPath(PathBuf),
     Cancel,

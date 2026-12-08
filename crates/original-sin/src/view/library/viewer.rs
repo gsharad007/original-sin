@@ -1,5 +1,6 @@
 //! The full-size viewer: fit or zoom, drag to pan, wheel to zoom, arrows to
-//! step, Space for a slideshow and C to compare two photos side by side.
+//! step, Space for a slideshow and C to compare up to four photos, zoomed
+//! and panned together.
 
 use eframe::egui::{self, Rect, Sense, Vec2};
 use sin_catalog::Entry;
@@ -18,13 +19,11 @@ pub(super) fn show(
     let mut picked = bar(library, view, ui);
     let area = ui.available_rect_before_wrap();
     let response = ui.allocate_rect(area, Sense::click_and_drag());
-    let (left, right) = match view.compare {
-        Some(_) => area.split_left_right_at_fraction(0.5),
-        None => (area, Rect::NOTHING),
-    };
-    let fitted = draw(library, gallery, ui, (view.at, view), left);
-    if let Some(other) = view.compare {
-        draw(library, gallery, ui, (other, &Viewer::new(other)), right.shrink(4.0));
+    preload(library, view, gallery);
+    let panes = panes(area, 1 + view.compare.len());
+    let fitted = draw(library, gallery, ui, (view.at, view), panes[0]);
+    for (&other, &pane) in view.compare.iter().zip(&panes[1..]) {
+        draw(library, gallery, ui, (other, view), pane);
     }
     picked.extend(gestures(&response, ui, fitted));
     picked.extend(keys::viewer(library, fitted, ui));
@@ -34,6 +33,35 @@ pub(super) fn show(
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
     }
     picked
+}
+
+/// One pane per photo: whole, side by side, or two by two.
+fn panes(area: Rect, count: usize) -> Vec<Rect> {
+    match count {
+        0 | 1 => vec![area],
+        2 => {
+            let (left, right) = area.split_left_right_at_fraction(0.5);
+            vec![left.shrink(2.0), right.shrink(2.0)]
+        }
+        _ => {
+            let (top, bottom) = area.split_top_bottom_at_fraction(0.5);
+            let (a, b) = top.split_left_right_at_fraction(0.5);
+            let (c, d) = bottom.split_left_right_at_fraction(0.5);
+            [a, b, c, d].into_iter().take(count).map(|pane| pane.shrink(2.0)).collect()
+        }
+    }
+}
+
+/// Asks for the photos either side before the one on screen, so stepping
+/// shows them at once. The loader works newest wish first, so the photo on
+/// screen, asked for after these, still comes first.
+fn preload(library: &Library, view: &Viewer, gallery: &Gallery) {
+    for steps in [1, -1] {
+        let near = library.neighbour(view.at, steps).and_then(|at| library.catalog.get(at));
+        if let Some(entry) = near.filter(|e| !e.is_video()) {
+            gallery.want(&Key::full(entry));
+        }
+    }
 }
 
 const fn buttons(view: &Viewer, now: f64) -> [(&'static str, viewer::Msg); 7] {

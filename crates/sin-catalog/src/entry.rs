@@ -46,8 +46,14 @@ impl Entry {
         self.facts.path.parent().unwrap_or_else(|| Path::new(""))
     }
 
+    /// When the photo was taken by its own clock: the user's correction if
+    /// there is one, else the camera's.
+    pub fn local(&self) -> Option<sin_core::LocalSecond> {
+        self.meta.taken.or(self.facts.local)
+    }
+
     pub fn date(&self) -> Option<Date> {
-        self.facts.calendar_date()
+        self.meta.taken.and_then(sin_core::LocalSecond::date).or_else(|| self.facts.calendar_date())
     }
 
     pub fn iso_date(&self) -> Option<String> {
@@ -56,8 +62,7 @@ impl Entry {
 
     /// Seconds used to order the timeline; the camera's wall clock when known.
     pub fn moment(&self) -> Option<i64> {
-        self.facts
-            .local
+        self.local()
             .map(sin_core::LocalSecond::unix)
             .or_else(|| self.facts.stamp().map(sin_core::UtcSecond::unix))
     }

@@ -24,7 +24,7 @@ impl LocalSecond {
         self.0
     }
 
-    pub(crate) fn date(self) -> Option<Date> {
+    pub fn date(self) -> Option<Date> {
         date_of(self.0)
     }
 }

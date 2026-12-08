@@ -135,3 +135,21 @@ fn a_failed_sidecar_write_names_the_photo() {
     let albums = save(Write::Albums(folder.path().join("file"), Albums::default()));
     assert!(albums.is_err());
 }
+
+#[test]
+fn details_read_the_file_and_a_histogram_of_its_thumbnail() {
+    let root = tempfile::tempdir().expect("temp");
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    let content = ContentHash::from_bytes([7; 32]);
+    let ask = Cmd::Details { root: root.path().into(), path: "a.png".into(), content };
+    run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
+    let details = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Details(found))) => Some(found),
+        _ => None,
+    });
+    assert!(details.fields.iter().any(|(label, value)| label == "Pixels" && value == "32 × 24"));
+    let histogram = details.histogram.expect("histogram");
+    let pixels = histogram.luma.iter().sum::<u32>();
+    assert!(pixels > 0 && pixels == histogram.red.iter().sum::<u32>());
+}

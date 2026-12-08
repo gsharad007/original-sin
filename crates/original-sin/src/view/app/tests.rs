@@ -186,9 +186,81 @@ fn the_info_panel_files_and_places_the_photo() {
 }
 
 #[test]
+fn undo_and_redo_from_the_toolbar_and_keys() {
+    let mut harness = focused_on_a();
+    harness.key_press(Key::F);
+    harness.run();
+    assert!(!a_meta(&harness).favorite);
+    harness.get_by_label("Undo").click();
+    harness.run();
+    assert!(a_meta(&harness).favorite);
+    harness.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
+    harness.run();
+    assert!(!a_meta(&harness).favorite);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    harness.run();
+    assert!(a_meta(&harness).favorite);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+    harness.run();
+    assert!(!a_meta(&harness).favorite);
+}
+
+#[test]
+fn camera_details_show_once_read() {
+    let mut harness = focused_on_a();
+    harness.get_by_label("Camera details").click();
+    harness.run();
+    harness.get_by_label("Reading…");
+    let mut histogram = sin_library::picture::Histogram {
+        red: [1; 256],
+        green: [2; 256],
+        blue: [3; 256],
+        luma: [4; 256],
+    };
+    histogram.luma[128] = 9;
+    let path = "a.jpg".into();
+    let fields = vec![("ISO".to_owned(), "200".to_owned())];
+    let details = lib::Details { path, fields, histogram: Some(histogram) };
+    drop(harness.state_mut().app.step(lib::tools::Msg::Details(Box::new(details)).into()));
+    harness.run();
+    harness.get_by_label("200");
+}
+
+#[test]
+fn dates_are_fixed_from_the_tools_menu() {
+    let mut harness = focused_on_a();
+    harness.state_mut().app.library.drafts.taken = "2001-02-03 04:05".into();
+    harness.get_by_label("Tools").click();
+    harness.run();
+    harness.get_by_label_contains("Fix dates").hover();
+    harness.run();
+    harness.get_by_label("Set chosen photos").click();
+    harness.run();
+    let taken = a_meta(&harness).taken.map(|t| t.to_string());
+    assert_eq!(taken.as_deref(), Some("2001-02-03 04:05:00"));
+}
+
+#[test]
+fn the_viewer_compares_up_to_four_photos() {
+    let mut app = library_app();
+    app.library.selected = app.library.shown.iter().copied().collect();
+    let first = app.library.shown[0];
+    drop(app.step(lib::viewer::Msg::Open(first).into()));
+    let mut harness = harness(app);
+    harness.get_by_label("Compare").click();
+    harness.run();
+    let compared = harness.state().app.library.viewer.as_ref().map(|v| v.compare.len());
+    assert_eq!(compared, Some(2));
+}
+
+#[test]
 fn the_toolbar_fits_beside_the_info_panel() {
-    let harness = harness(library_app());
+    let mut harness = focused_on_a();
+    for _ in 0..5 {
+        harness.run();
+    }
     let edge = harness.get_all_by_label("Resize panel").map(|n| n.rect().min.x).fold(0.0, f32::max);
+    assert!(edge > 800.0, "the info panel grew to start at {edge}");
     for control in ["Tools", "Save search", "Order", "Size"] {
         assert!(harness.get_by_label(control).rect().max.x <= edge, "{control} is hidden");
     }

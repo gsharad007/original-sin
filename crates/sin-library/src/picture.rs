@@ -145,6 +145,33 @@ pub fn encode_png(image: &DynamicImage) -> Vec<u8> {
     bytes.into_inner()
 }
 
+/// How many pixels sit at each level, per channel and for brightness.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Histogram {
+    pub red: [u32; 256],
+    pub green: [u32; 256],
+    pub blue: [u32; 256],
+    pub luma: [u32; 256],
+}
+
+pub fn histogram(image: &RgbaImage) -> Histogram {
+    let mut found = Histogram { red: [0; 256], green: [0; 256], blue: [0; 256], luma: [0; 256] };
+    for pixel in image.pixels() {
+        let [r, g, b, _] = pixel.0;
+        found.red[usize::from(r)] += 1;
+        found.green[usize::from(g)] += 1;
+        found.blue[usize::from(b)] += 1;
+        found.luma[usize::from(luma(r, g, b))] += 1;
+    }
+    found
+}
+
+/// Rec. 601 brightness of a colour.
+pub fn luma(r: u8, g: u8, b: u8) -> u8 {
+    let weighted = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114;
+    u8::try_from(weighted / 1000).unwrap_or(u8::MAX)
+}
+
 /// The look-alike hash of a thumbnail, the same measure deep scans use.
 pub fn looks_of(thumbnail: &RgbaImage) -> VisualHash {
     sin_engine::visual_hash_of(&DynamicImage::ImageRgba8(thumbnail.clone()))
@@ -227,5 +254,16 @@ mod tests {
         let back = image::load_from_memory(&encode_png(&image)).expect("png");
         assert_eq!(back.to_rgb8(), image.to_rgb8());
         assert_eq!(looks_of(&image.to_rgba8()), looks_of(&back.to_rgba8()));
+    }
+
+    #[test]
+    fn histograms_count_every_pixel_per_level() {
+        let mut image = RgbaImage::new(2, 1);
+        image.put_pixel(0, 0, image::Rgba([255, 0, 0, 255]));
+        image.put_pixel(1, 0, image::Rgba([255, 255, 255, 255]));
+        let found = histogram(&image);
+        assert_eq!((found.red[255], found.green[0], found.green[255]), (2, 1, 1));
+        assert_eq!((found.luma[76], found.luma[255]), (1, 1));
+        assert_eq!(found.blue.iter().sum::<u32>(), 2);
     }
 }

@@ -14,13 +14,15 @@ fn apply(change: Edit) -> Msg {
 }
 
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let Some(entry) = library.current().and_then(|at| library.catalog.get(at)) else {
+    let current = library.current();
+    let Some((at, entry)) = current.and_then(|at| Some((at, library.catalog.get(at)?))) else {
         ui.label(muted("Choose a photo to see and change its details."));
         return Vec::new();
     };
     let mut picked = Vec::new();
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         facts(library, entry, ui);
+        picked.extend(super::details::show(library, at, entry, ui));
         picked.extend(judgement(entry, ui));
         picked.extend(words(library, entry, ui));
         picked.extend(place(library, entry, ui));
@@ -50,7 +52,7 @@ fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) {
 }
 
 fn when(entry: &Entry) -> String {
-    let (Some(date), Some(local)) = (entry.iso_date(), entry.facts.local) else {
+    let (Some(date), Some(local)) = (entry.iso_date(), entry.local()) else {
         return "No date".to_owned();
     };
     let day = local.unix().rem_euclid(86_400);
@@ -176,9 +178,11 @@ fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.label(name.label());
     }
     let mut picked = Vec::new();
-    ui.horizontal(|ui| {
-        picked.extend(field(library, ui, Field::Latitude, "Latitude"));
-        picked.extend(field(library, ui, Field::Longitude, "Longitude"));
+    // Two equal columns: two full-width fields in one row would push the
+    // panel wider every frame.
+    ui.columns(2, |columns| {
+        picked.extend(field(library, &mut columns[0], Field::Latitude, "Latitude"));
+        picked.extend(field(library, &mut columns[1], Field::Longitude, "Longitude"));
     });
     picked.extend(ui.horizontal(|ui| set_or_clear(entry, ui)).inner);
     if library.track.is_some() {
