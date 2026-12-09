@@ -70,7 +70,7 @@ impl Library {
 
     /// Opens a library, or reads the open one again while it stays on
     /// screen.
-    fn open(&mut self, root: PathBuf) -> Vec<Cmd> {
+    pub(super) fn open(&mut self, root: PathBuf) -> Vec<Cmd> {
         let same = self.root.as_ref() == Some(&root);
         if same && self.tasks.is_running(Kind::Open) {
             return Vec::new();
@@ -111,6 +111,7 @@ impl Library {
         match found {
             Ok(found) => self.take_in(found),
             Err(why) if self.is_open() => {
+                self.arriving = None;
                 self.notice = Some(format!("Could not read the library again: {why}"));
                 Vec::new()
             }
@@ -128,13 +129,18 @@ impl Library {
         self.things = things;
         self.points = points;
         self.by_description &= !self.points.is_empty();
+        self.folders = opened.folders;
         self.adopt(opened.catalog, gazetteer);
-        if unreadable > 0 {
+        if let Some(before) = self.arriving.take() {
+            self.arrived(before);
+        } else if unreadable > 0 {
             self.notice = Some(format!("{unreadable} files could not be read and are not shown."));
         }
         self.faces.index = faces;
         let mut commands = self.regroup();
         commands.extend(self.thumbnails_ahead());
+        commands.extend(self.watch());
+        commands.extend(self.picked_up_late());
         commands
     }
 
@@ -186,8 +192,11 @@ mod tests {
     }
 
     fn found_in(entries: Vec<sin_catalog::Entry>) -> Box<Result<Found, String>> {
-        let opened =
-            Opened { catalog: Catalog::new(entries, Albums::default()), unreadable: vec![] };
+        let opened = Opened {
+            catalog: Catalog::new(entries, Albums::default()),
+            unreadable: vec![],
+            folders: vec![],
+        };
         Box::new(Ok(Found {
             opened,
             gazetteer: None,

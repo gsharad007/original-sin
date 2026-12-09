@@ -128,19 +128,29 @@ impl Library {
     /// library.
     pub(crate) fn ask_move(&mut self, folder: &Path) {
         let Some(root) = self.root.clone().filter(|_| self.ready()) else { return };
-        let Some(inside) = folder.strip_prefix(&root).ok().filter(|f| !hidden(f)) else {
-            self.notice = Some("Choose a folder inside the library.".to_owned());
+        let Some(inside) = self.library_place(&root, folder) else {
+            self.notice = Some("Choose a folder inside the library or one added to it.".to_owned());
             return;
         };
         let photos = self.in_order();
-        let moves = self.moves_into(&photos, inside);
+        let moves = self.moves_into(&photos, &inside);
         if moves.is_empty() {
             self.notice = Some("They are in that folder already.".to_owned());
             return;
         }
-        let question = format!("Move {} to {}?", self.counted(&photos), place(inside));
+        let question = format!("Move {} to {}?", self.counted(&photos), place(&inside));
         let job = Job::Relocate(moves);
         self.organising.ask = Some(Ask { job, question, detail: SIDECARS, action: "Move" });
+    }
+
+    /// A folder as the library knows it: its path inside the library's own
+    /// folder, or its full path in a folder added to the library.
+    fn library_place(&self, root: &Path, folder: &Path) -> Option<PathBuf> {
+        if let Ok(inside) = folder.strip_prefix(root) {
+            return (!hidden(inside)).then(|| inside.to_path_buf());
+        }
+        let added = self.folders.iter().any(|(added, _)| folder.starts_with(added));
+        added.then(|| folder.to_path_buf())
     }
 
     /// Where each photo would go in `folder`, leaving out those already there.

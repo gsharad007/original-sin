@@ -261,6 +261,29 @@ fn a_backup_runs_in_the_background_and_reports_what_it_copied() {
     assert!(shell.stops.contains_key(&Kind::Backup), "it can be stopped");
 }
 
+#[test]
+fn folders_are_added_taken_out_and_watched_in_the_background() {
+    let (root, other) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("other"));
+    let mut shell = shell();
+    let changed = |shell: &Shell| {
+        wait_for(&shell.inbox, |msg| match msg {
+            Msg::Library(library::Msg::Folders(library::folders::Msg::Changed(folders))) => {
+                Some(folders)
+            }
+            _ => None,
+        })
+    };
+    let (root_path, folder) = (root.path().to_path_buf(), other.path().to_path_buf());
+    let add = library::Cmd::AddFolder { root: root_path.clone(), folder: folder.clone() };
+    shell.run(Cmd::Library(add), &egui::Context::default());
+    assert_eq!(changed(&shell), Ok(vec![folder.clone()]));
+    let remove = library::Cmd::RemoveFolder { root: root_path.clone(), folder };
+    shell.run(Cmd::Library(remove), &egui::Context::default());
+    assert_eq!(changed(&shell), Ok(vec![]));
+    shell.run(Cmd::Library(library::Cmd::Watch(vec![root_path])), &egui::Context::default());
+    assert!(shell.watcher.is_some());
+}
+
 /// Runs a library command and waits for the message that says it ended.
 fn ran(shell: &mut Shell, command: library::Cmd, ended: fn(&library::Msg) -> bool) {
     shell.run(Cmd::Library(command), &egui::Context::default());

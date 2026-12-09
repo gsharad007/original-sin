@@ -16,6 +16,7 @@ mod collage;
 mod describe;
 mod events;
 mod faces;
+mod folders;
 mod organise;
 mod print;
 mod retouch;

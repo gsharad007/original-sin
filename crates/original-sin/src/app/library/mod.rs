@@ -8,6 +8,7 @@ pub mod describe;
 pub mod details;
 pub mod edit;
 pub mod faces;
+pub mod folders;
 pub mod history;
 pub mod load;
 pub mod organise;
@@ -122,6 +123,15 @@ pub struct Library {
     pub by_description: bool,
     /// The description last read, and its point.
     pub description: Option<(String, Vec<f32>)>,
+    /// The folders added to the library, each with whether it is there.
+    pub folders: Vec<(PathBuf, bool)>,
+    /// The folders the shell was last asked to watch.
+    pub watching: Vec<PathBuf>,
+    /// How many photos there were before reading the library again for
+    /// photos noticed coming or going.
+    pub arriving: Option<usize>,
+    /// Photos came or went while the library could not be read again.
+    pub noticed: bool,
     pub printing: Printing,
     pub collaging: Collaging,
 }
@@ -165,6 +175,10 @@ impl Default for Library {
             points: sin_library::points::Points::default(),
             by_description: false,
             description: None,
+            folders: Vec::new(),
+            watching: Vec::new(),
+            arriving: None,
+            noticed: false,
             printing: Printing::default(),
             collaging: Collaging::default(),
         }
@@ -186,6 +200,7 @@ pub enum Msg {
     Collage(collage::Msg),
     Backup(backup::Msg),
     Describe(describe::Msg),
+    Folders(folders::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -260,6 +275,19 @@ pub enum Cmd {
     Look(describe::Look),
     /// Work out a description's point; none lets go of the model.
     Read(Option<String>),
+    /// Add a folder from elsewhere to the library.
+    AddFolder {
+        root: PathBuf,
+        folder: PathBuf,
+    },
+    /// Take a folder out of the library, leaving its files.
+    RemoveFolder {
+        root: PathBuf,
+        folder: PathBuf,
+    },
+    /// Watch these folders for photos coming and going, instead of any
+    /// watched before.
+    Watch(Vec<PathBuf>),
     /// Stop the work of this kind.
     Stop(Kind),
 }
@@ -306,6 +334,7 @@ impl Library {
             Msg::Collage(msg) => self.collage(msg),
             Msg::Backup(msg) => self.backup(msg),
             Msg::Describe(msg) => self.describe(msg),
+            Msg::Folders(msg) => self.folders(msg),
         }
     }
 
@@ -355,7 +384,8 @@ into_library!(
     print => Print,
     collage => Collage,
     backup => Backup,
-    describe => Describe
+    describe => Describe,
+    folders => Folders
 );
 
 #[cfg(test)]

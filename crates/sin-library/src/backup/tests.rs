@@ -23,7 +23,7 @@ fn places() -> (tempfile::TempDir, PathBuf, PathBuf) {
 
 fn run(library: &Path, backup: &Path, deep: bool) -> Summary {
     let plan = Plan { library, backup, stamp: "2026-12-09 10-00", deep };
-    back_up(plan, &Cancel::default(), &|_, _| {}).expect("backed up")
+    back_up(plan, &[], &Cancel::default(), &|_, _| {}).expect("backed up")
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn a_backup_inside_the_library_or_holding_it_is_refused() {
     fs::create_dir_all(&inside).expect("inside");
     for (from, to) in [(&library, &inside), (&library, &top.path().to_path_buf())] {
         let plan = Plan { library: from, backup: to, stamp: "s", deep: false };
-        let refused = back_up(plan, &Cancel::default(), &|_, _| {});
+        let refused = back_up(plan, &[], &Cancel::default(), &|_, _| {});
         assert!(refused.is_err_and(|why| why.contains("outside the library")));
     }
     let missing = top.path().join("missing");
@@ -95,7 +95,7 @@ fn stopping_ends_it_between_files_and_progress_is_told() {
         }
     };
     let plan = Plan { library: &library, backup: &backup, stamp: "s", deep: false };
-    let summary = back_up(plan, &cancel, &report).expect("stopped");
+    let summary = back_up(plan, &[], &cancel, &report).expect("stopped");
     assert!(summary.stopped && summary.added == 1);
     assert_eq!(told.into_inner(), [(1, 3)]);
 }
@@ -136,4 +136,50 @@ fn half_written_copies_are_not_backed_up_and_times_compare_loosely() {
     };
     let (early, late, later) = (file(1000), file(1001), file(1010));
     assert!(same_file(&early, &late) && !same_file(&early, &later));
+}
+
+#[test]
+fn added_folders_are_backed_up_under_other_folders() {
+    let (top, library, backup) = places();
+    let other = top.path().join("disk/Photos");
+    write(&other.join("2019/old.jpg"), b"old photo");
+    let unplugged = top.path().join("unplugged");
+    let plan = Plan { library: &library, backup: &backup, stamp: "s", deep: false };
+    let others = [other.clone(), unplugged.clone()];
+    let summary = back_up(plan, &others, &Cancel::default(), &|_, _| {}).expect("backed up");
+    assert_eq!(summary.added, 4);
+    let copy = place_of(&backup, &other).join("2019/old.jpg");
+    assert!(
+        copy.starts_with(backup.join(OTHER_FOLDERS)) && copy.ends_with("disk/Photos/2019/old.jpg")
+    );
+    assert_eq!(fs::read(copy).expect("copy"), b"old photo");
+    assert_eq!(summary.failed.len(), 1);
+    assert_eq!(summary.failed[0].0, unplugged);
+    assert!(summary.failed[0].1.contains("plug its disk in"));
+}
+
+#[test]
+fn a_backup_inside_an_added_folder_is_refused() {
+    let (top, library, _) = places();
+    let other = top.path().join("other");
+    let inside = other.join("backup");
+    fs::create_dir_all(&inside).expect("inside");
+    let plan = Plan { library: &library, backup: &inside, stamp: "s", deep: false };
+    let refused = back_up(plan, &[other], &Cancel::default(), &|_, _| {});
+    assert!(refused.is_err_and(|why| why.contains("outside the library")));
+}
+
+#[test]
+fn a_drive_is_named_by_its_letters() {
+    let backup = Path::new("backup");
+    let place = place_of(backup, Path::new("/home/ada/Pictures"));
+    assert_eq!(place, backup.join(OTHER_FOLDERS).join("home").join("ada").join("Pictures"));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_windows_drive_is_named_by_its_letter() {
+    let backup = Path::new("backup");
+    let place = place_of(backup, Path::new(r"D:\Photos"));
+    assert_eq!(place, backup.join(OTHER_FOLDERS).join("D").join("Photos"));
 }

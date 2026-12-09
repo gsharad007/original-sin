@@ -13,7 +13,8 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::files::create_new;
 
-/// What to do to some photos of the library. Paths are relative to it.
+/// What to do to some photos of the library. Paths are relative to it, or
+/// full paths inside a folder added to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
     /// Each photo to a new path: another folder, a new name, or both.
@@ -39,19 +40,41 @@ pub fn system_trash(files: &[PathBuf]) -> Result<(), String> {
 
 /// Does the job photo by photo; one that fails is left as it was.
 pub fn carry_out(root: &Path, job: &Job, bin: Bin<'_>) -> Vec<Outcome> {
+    let places = Places { root, others: &crate::folders::load(root) };
     match job {
         Job::Relocate(moves) => {
-            moves.iter().map(|(from, to)| (from.clone(), relocate(root, from, to))).collect()
+            moves.iter().map(|(from, to)| (from.clone(), relocate(places, from, to))).collect()
         }
         Job::Trash(photos) => {
-            photos.iter().map(|photo| (photo.clone(), throw_away(root, photo, bin))).collect()
+            photos.iter().map(|photo| (photo.clone(), throw_away(places, photo, bin))).collect()
         }
     }
 }
 
-fn relocate(root: &Path, from: &Path, to: &Path) -> Result<(), String> {
-    inside(from)?;
-    inside(to)?;
+/// The library's own folder and those added to it.
+#[derive(Clone, Copy)]
+struct Places<'a> {
+    root: &'a Path,
+    others: &'a [PathBuf],
+}
+
+impl Places<'_> {
+    /// Refuses a path outside the library: neither plain inside its own
+    /// folder nor inside one added to it.
+    fn inside(self, path: &Path) -> Result<(), String> {
+        let plain = path.components().all(|part| matches!(part, Component::Normal(_)));
+        if (plain && path.file_name().is_some()) || crate::folders::within(self.others, path) {
+            Ok(())
+        } else {
+            Err(format!("{} is not a place in the library", path.display()))
+        }
+    }
+}
+
+fn relocate(places: Places<'_>, from: &Path, to: &Path) -> Result<(), String> {
+    places.inside(from)?;
+    places.inside(to)?;
+    let root = places.root;
     let (source, target) = (root.join(from), root.join(to));
     if !source.is_file() {
         return Err(format!("{} is gone", from.display()));
@@ -87,8 +110,9 @@ fn carry(carried: &[Carried]) -> Result<(), String> {
     Ok(())
 }
 
-fn throw_away(root: &Path, photo: &Path, bin: Bin<'_>) -> Result<(), String> {
-    inside(photo)?;
+fn throw_away(places: Places<'_>, photo: &Path, bin: Bin<'_>) -> Result<(), String> {
+    places.inside(photo)?;
+    let root = places.root;
     let source = root.join(photo);
     if !source.is_file() {
         return Err(format!("{} is gone", photo.display()));
@@ -102,15 +126,6 @@ fn throw_away(root: &Path, photo: &Path, bin: Bin<'_>) -> Result<(), String> {
 }
 
 /// A path that stays in the library: no root, no `..`, and a name.
-fn inside(path: &Path) -> Result<(), String> {
-    let plain = path.components().all(|part| matches!(part, Component::Normal(_)));
-    if plain && path.file_name().is_some() {
-        Ok(())
-    } else {
-        Err(format!("{} is not a place in the library", path.display()))
-    }
-}
-
 fn shown(root: &Path, path: &Path) -> String {
     path.strip_prefix(root).unwrap_or(path).display().to_string()
 }
@@ -298,6 +313,27 @@ mod tests {
         assert!(there(&root, "a.jpg"));
         let job = Job::Trash(vec!["gone.jpg".into(), "../a.jpg".into()]);
         assert!(carry_out(root.path(), &job, &|_| Ok(())).iter().all(|(_, o)| o.is_err()));
+    }
+
+    #[test]
+    fn photos_in_added_folders_move_and_bin_like_the_rest() {
+        let (root, other) = (library(&["a.jpg"]), library(&["2019/old.jpg", "2019/old.jpg.xmp"]));
+        crate::folders::add(root.path(), other.path()).expect("added");
+        let old = other.path().join("2019/old.jpg");
+        let to = other.path().join("best/old.jpg");
+        let job = Job::Relocate(vec![(old, to.clone()), ("a.jpg".into(), "b.jpg".into())]);
+        let outcomes = carry_out(root.path(), &job, &|_| Ok(()));
+        assert!(outcomes.iter().all(|(_, outcome)| outcome.is_ok()), "{outcomes:?}");
+        assert!(to.is_file() && other.path().join("best/old.jpg.xmp").is_file());
+        let into_library = Job::Relocate(vec![(to, "kept/old.jpg".into())]);
+        assert_eq!(carry_out(root.path(), &into_library, &|_| Ok(()))[0].1, Ok(()));
+        assert!(there(&root, "kept/old.jpg") && there(&root, "kept/old.jpg.xmp"));
+        let stranger = tempfile::tempdir().expect("elsewhere").path().join("x.jpg");
+        let refused = Job::Trash(vec![stranger, other.path().join("../x.jpg")]);
+        let outcomes = carry_out(root.path(), &refused, &|_| Ok(()));
+        assert!(
+            outcomes.iter().all(|(_, o)| o.as_ref().is_err_and(|why| why.contains("not a place")))
+        );
     }
 
     #[test]

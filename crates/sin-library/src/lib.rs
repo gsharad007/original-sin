@@ -8,6 +8,7 @@ pub mod devices;
 pub mod export;
 pub mod faces;
 mod files;
+pub mod folders;
 pub mod heif;
 mod library;
 mod looks;
@@ -22,6 +23,7 @@ mod sidecar;
 pub mod things;
 pub mod thumbs;
 pub mod video;
+pub mod watch;
 pub mod watermark;
 
 pub use details::details;
