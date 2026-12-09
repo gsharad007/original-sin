@@ -165,6 +165,16 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   contents and desktop entry checked. The Windows installer is checked only
   by building it in the release workflow; its file associations have not
   been tried by hand, and neither installer is signed.
+- Backup: copying only what is new, leaving what is already there, reading
+  every copy back before it counts, keeping the earlier copy of a changed
+  file aside, a deep check finding a copy that went bad, never deleting from
+  the backup, refusing a missing folder or one inside the library, and
+  stopping are unit tested on real folders. So are the report, the day of the
+  last complete backup (and not of a stopped or failed one), and each
+  library keeping its own folder in the settings. The menu, choosing a folder
+  and backing up again are driven headlessly, and the shell runs a real
+  backup in the background. It has not been tried against a removable disk
+  by hand.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts

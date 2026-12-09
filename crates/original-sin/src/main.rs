@@ -35,5 +35,6 @@ fn main() -> eframe::Result {
     // not after the window's app id.
     let persistence_path = eframe::storage_dir(NAME).map(|folder| folder.join("app.ron"));
     let options = eframe::NativeOptions { viewport, persistence_path, ..Default::default() };
-    eframe::run_native(NAME, options, Box::new(|cc| Ok(Box::new(Shell::new(cc)))))
+    let given = std::env::args_os().nth(1).and_then(|path| std::path::absolute(path).ok());
+    eframe::run_native(NAME, options, Box::new(|cc| Ok(Box::new(Shell::new(cc, given)))))
 }

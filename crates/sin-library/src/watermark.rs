@@ -273,6 +273,19 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn cubic_curves_are_followed_and_closed() {
+        let mut outline =
+            Outline { edges: Vec::new(), start: (0.0, 0.0), last: (0.0, 0.0), origin: (1.0, 20.0) };
+        outline.move_to(0.0, 0.0);
+        outline.curve_to(0.0, 10.0, 10.0, 10.0, 10.0, 0.0);
+        outline.close();
+        assert_eq!(outline.last, (1.0, 20.0), "back where it started");
+        let top = outline.edges.iter().map(|[from, _]| from.1).fold(f32::MAX, f32::min);
+        assert!((top - 12.5).abs() < 0.01, "the curve peaks halfway: {top}");
+        assert!(outline.fill(12, 20).cover.iter().any(|cover| *cover > 0.9));
+    }
+
     fn grey(width: u32, height: u32) -> RgbaImage {
         RgbaImage::from_pixel(width, height, Rgba([120, 120, 120, 255]))
     }

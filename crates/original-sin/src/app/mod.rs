@@ -403,7 +403,8 @@ into_library!(
     library::organise::Msg,
     library::things::Msg,
     library::print::Msg,
-    library::collage::Msg
+    library::collage::Msg,
+    library::backup::Msg
 );
 
 /// " {count} {words}", or nothing when the count is nought.

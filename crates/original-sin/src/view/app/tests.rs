@@ -11,6 +11,7 @@ use crate::app::library::{Status, Viewer};
 use crate::app::tasks::Kind;
 use crate::app::{drive, library as lib, map};
 
+mod backup;
 mod collage;
 mod events;
 mod faces;
@@ -231,6 +232,37 @@ fn the_photo_and_tools_menus_send_their_commands() {
     harness.get_by_label("Find copies and look-alikes").click();
     harness.run();
     assert!(harness.state().app.library.tasks.is_running(Kind::LookAlikes));
+}
+
+#[test]
+fn the_photo_menu_rates_and_opens_the_editor() {
+    let mut harness = focused_on_a();
+    harness.get_by_role_and_label(Role::Button, "a.jpg").click_secondary();
+    harness.run();
+    harness.get_by_label("Rating").hover();
+    harness.run();
+    harness.get_by_label("★★★ (3)").click();
+    harness.run();
+    assert_eq!(Some(a_meta(&harness).rating), Rating::new(3));
+    harness.get_by_role_and_label(Role::Button, "a.jpg").click_secondary();
+    harness.run();
+    harness.get_by_label("Edits").hover();
+    harness.run();
+    harness.get_by_label("Edit in viewer (E)").click();
+    harness.run();
+    assert!(harness.state().app.library.viewer.is_some());
+}
+
+#[test]
+fn the_export_format_is_chosen_in_its_settings() {
+    let mut harness = focused_on_a();
+    harness.get_by_label("Tools").click();
+    harness.run();
+    harness.get_by_label_contains("Export settings").hover();
+    harness.run();
+    harness.get_by_label("PNG").click();
+    harness.run();
+    assert_eq!(harness.state().app.library.format, sin_library::export::Format::Png);
 }
 
 #[test]

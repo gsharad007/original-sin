@@ -131,6 +131,10 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   with a camera clock offset, finding copies and look-alikes, naming places
   offline from GeoNames, and importing Picasa's stars, captions, albums and
   faces from `.picasa.ini` files.
+- **Backup**: Tools › Backup copies the library to a folder on another disk,
+  adding only what is new or changed. Every copy is read back and checked
+  before it counts, nothing is deleted from the backup, and the earlier copy
+  of a changed file is kept aside. See `docs/adr/0025-verified-backup.md`.
 - **Merge a Takeout**: the original wizard. Quick mode hashes; Deep mode also
   finds look-alikes. Review anything unsure, then import. A CSV report can be
   saved at any point, including before copying anything (the dry run). The

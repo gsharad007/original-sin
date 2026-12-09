@@ -96,6 +96,7 @@ impl Library {
             thumb_size: self.thumb_size,
             thumb_limit: self.thumb_limit,
             card: self.card.take(),
+            backups: std::mem::take(&mut self.backups),
             tasks: std::mem::take(&mut self.tasks),
             ..Self::default()
         };

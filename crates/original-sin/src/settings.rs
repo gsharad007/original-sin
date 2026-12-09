@@ -4,6 +4,7 @@ use sin_core::Layout;
 use sin_engine::Thoroughness;
 
 use crate::app::App;
+use crate::app::library::backup::{Backups, Place};
 use crate::model::{Model, Screen, Setup};
 
 pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
@@ -38,6 +39,7 @@ const TILE_SERVER: &str = "tile-server";
 const THUMB_SIZE: &str = "thumb-size";
 const THUMB_LIMIT: &str = "thumb-limit";
 const CHECK_UPDATES: &str = "check-updates";
+const BACKUPS: &str = "backups";
 
 /// The whole app as it was left: the import setup, the Drive client, the
 /// map server and the thumbnail size.
@@ -53,7 +55,29 @@ pub(crate) fn restore_app(get: impl Fn(&str) -> Option<String>) -> App {
         app.library.thumb_limit = limit;
     }
     app.updates.check = get(CHECK_UPDATES).as_deref() != Some("off");
+    app.library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
     app
+}
+
+/// Each library's backup, one per line: library, folder and the day it
+/// was last backed up, or `-`, apart by tabs.
+fn backups(text: &str) -> Backups {
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let (library, folder, last) = (fields.next()?, fields.next()?, fields.next()?);
+            let last = (last != "-").then(|| last.to_owned());
+            Some((PathBuf::from(library), Place { folder: PathBuf::from(folder), last }))
+        })
+        .collect()
+}
+
+fn backups_text(backups: &Backups) -> String {
+    let line = |(library, place): (&PathBuf, &Place)| {
+        let last = place.last.as_deref().unwrap_or("-");
+        format!("{}\t{}\t{last}\n", library.display(), place.folder.display())
+    };
+    backups.iter().map(line).collect()
 }
 
 pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
@@ -65,6 +89,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (THUMB_SIZE, app.library.thumb_size.to_string()),
         (THUMB_LIMIT, app.library.thumb_limit.to_string()),
         (CHECK_UPDATES, if app.updates.check { "on" } else { "off" }.to_owned()),
+        (BACKUPS, backups_text(&app.library.backups)),
     ]);
     pairs
 }
@@ -94,6 +119,11 @@ mod tests {
         };
         let stored: BTreeMap<_, _> = pairs(&setup).into_iter().collect();
         assert_eq!(restore(|key| stored.get(key).cloned()), setup);
+        for layout in Layout::ALL {
+            let stored: BTreeMap<_, _> =
+                pairs(&Setup { layout, ..Setup::default() }).into_iter().collect();
+            assert_eq!(restore(|key| stored.get(key).cloned()).layout, layout);
+        }
     }
 
     #[test]
@@ -104,6 +134,9 @@ mod tests {
         app.library.thumb_size = 200.0;
         app.library.thumb_limit = 5 << 30;
         app.updates.check = false;
+        let place = Place { folder: "/backup".into(), last: Some("2026-12-09".into()) };
+        app.library.backups.insert("/photos".into(), place.clone());
+        app.library.backups.insert("/other".into(), Place { last: None, ..place });
         let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
         let back = restore_app(|key| stored.get(key).cloned());
         assert_eq!(back.drive.client.id, "id");
@@ -111,6 +144,8 @@ mod tests {
         assert!((back.library.thumb_size - 200.0).abs() < f32::EPSILON);
         assert_eq!(back.library.thumb_limit, 5 << 30);
         assert!(!back.updates.check && restore_app(|_| None).updates.check);
+        assert_eq!(back.library.backups, app.library.backups);
+        assert!(backups("broken line\n").is_empty());
     }
 
     #[test]
