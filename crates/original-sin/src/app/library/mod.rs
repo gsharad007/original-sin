@@ -4,6 +4,7 @@
 pub mod backup;
 pub mod browse;
 pub mod collage;
+pub mod colours;
 pub mod describe;
 pub mod details;
 pub mod edit;
@@ -120,6 +121,8 @@ pub struct Library {
     pub things: sin_library::things::Things,
     /// The words written in photos, as read so far.
     pub writing: sin_library::writing::Writing,
+    /// What the screen shows, for photos to be turned into.
+    pub screen: colours::Colours,
     /// Where each photo looked at so far sits, to search by description.
     pub points: sin_library::points::Points,
     /// Whether the search's words are read as a description.
@@ -176,6 +179,7 @@ impl Default for Library {
             organising: Organising::default(),
             things: sin_library::things::Things::default(),
             writing: sin_library::writing::Writing::default(),
+            screen: colours::Colours::default(),
             points: sin_library::points::Points::default(),
             by_description: false,
             description: None,
@@ -201,6 +205,7 @@ pub enum Msg {
     Organise(organise::Msg),
     Things(things::Msg),
     Writing(writing::Msg),
+    Colours(colours::Msg),
     Print(print::Msg),
     Collage(collage::Msg),
     Backup(backup::Msg),
@@ -224,6 +229,8 @@ pub enum Cmd {
     },
     PickFolder(Purpose),
     PickGpx,
+    /// Ask for the screen's colour profile file.
+    PickProfile,
     Export {
         root: PathBuf,
         items: Vec<ExportItem>,
@@ -336,13 +343,22 @@ impl Library {
             Msg::Retouch(msg) => self.retouch(msg),
             Msg::Faces(msg) => self.faces(msg),
             Msg::Organise(msg) => self.organise(msg),
+            other => self.on_tool(other),
+        }
+    }
+
+    /// What the Tools menu and the work it starts say.
+    fn on_tool(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
             Msg::Things(msg) => self.things(msg),
             Msg::Writing(msg) => self.writing(msg),
+            Msg::Colours(msg) => self.colours(msg),
             Msg::Print(msg) => self.print(msg),
             Msg::Collage(msg) => self.collage(msg),
             Msg::Backup(msg) => self.backup(msg),
             Msg::Describe(msg) => self.describe(msg),
             Msg::Folders(msg) => self.folders(msg),
+            _ => Vec::new(),
         }
     }
 
@@ -390,6 +406,7 @@ into_library!(
     organise => Organise,
     things => Things,
     writing => Writing,
+    colours => Colours,
     print => Print,
     collage => Collage,
     backup => Backup,

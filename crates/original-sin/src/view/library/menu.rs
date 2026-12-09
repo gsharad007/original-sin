@@ -8,10 +8,11 @@ use sin_library::watermark::Corner;
 
 use super::{field, retouch};
 use crate::app::Msg;
+use crate::app::library::colours::Colours;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{
-    Field, Library, THUMB_LIMITS, Tool, backup, collage, describe, edit, faces, folders, load,
-    organise, print, things, tools, writing,
+    Field, Library, THUMB_LIMITS, Tool, backup, collage, colours, describe, edit, faces, folders,
+    load, organise, print, things, tools, writing,
 };
 use crate::text;
 
@@ -129,11 +130,12 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// The tools' settings, and backing up, each in a menu of its own.
 fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     type Menu = fn(&Library, &mut egui::Ui) -> Vec<Msg>;
-    let menus: [(&str, Menu); 5] = [
+    let menus: [(&str, Menu); 6] = [
         ("Folders", library_folders),
         ("Export settings", export_settings),
         ("Fix dates", dates),
         ("Thumbnail cache", cache),
+        ("Screen colours", screen_colours),
         ("Backup", backup),
     ];
     let mut picked = Vec::new();
@@ -220,6 +222,40 @@ fn cache(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
             chosen.clicked().then(|| load::Msg::CacheLimit(limit).into())
         })
         .collect()
+}
+
+/// What the screen shows, for photos to be turned into: most show sRGB,
+/// wide ones Display P3, and a calibrated one what its profile says.
+fn screen_colours(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let screen = &library.screen;
+    let choices = [
+        (Colours::Standard, "Standard (sRGB)", "What most screens show."),
+        (Colours::Wide, "Wide (Display P3)", "Many laptops and newer monitors show this."),
+    ];
+    let mut picked: Vec<Msg> = choices
+        .into_iter()
+        .filter_map(|(colours, label, hover)| {
+            let chosen = ui.radio(*screen == colours, label).on_hover_text(hover);
+            chosen.clicked().then(|| colours::Msg::Choose(colours).into())
+        })
+        .collect();
+    picked.extend(screen_profile(screen, ui));
+    picked
+}
+
+/// The screen's own profile: the one chosen, or the way to choose one.
+fn screen_profile(screen: &Colours, ui: &mut egui::Ui) -> Option<Msg> {
+    let label = match screen {
+        Colours::Profile(file) => {
+            let name = file.file_name().unwrap_or(file.as_os_str());
+            format!("Profile: {}", name.to_string_lossy())
+        }
+        _ => "The screen's own profile…".to_owned(),
+    };
+    let hover = "An ICC profile from the screen's maker or a calibration. Windows keeps them in \
+                 C:\\Windows\\System32\\spool\\drivers\\color, Linux in ~/.local/share/icc.";
+    let own = ui.radio(matches!(screen, Colours::Profile(_)), label).on_hover_text(hover);
+    own.clicked().then(|| colours::Msg::PickProfile.into())
 }
 
 /// A limit in whole megabytes or gigabytes.

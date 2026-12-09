@@ -11,6 +11,11 @@ use std::time::{Duration, SystemTime};
 
 use sin_core::ContentHash;
 
+/// The folder of the cache the thumbnails are in.
+pub(crate) const FOLDER: &str = "thumbnails";
+/// Where thumbnails were kept before photos were turned into sRGB: they
+/// show the old colours, so they go.
+const BEFORE: &str = "thumbs";
 /// What a thumbnail takes on disk when there are none yet to go by.
 const TYPICAL_BYTES: u64 = 17 * 1024;
 /// A thumbnail used again within this long is not marked again.
@@ -68,13 +73,15 @@ pub fn usage(cache: &Path) -> Usage {
 /// Those of photos not in `keep` go, oldest first, while the cache and the
 /// room it needs are over the limit. Those in `keep` go, oldest first, only while the cache itself is over
 /// the limit, and then down to nine tenths of it, so that the next few
-/// made do not set it off again. What is left is returned.
+/// made do not set it off again. Thumbnails made before photos were turned
+/// into sRGB all go. What is left is returned.
 pub fn trim<S: BuildHasher>(
     cache: &Path,
     limit: u64,
     more: usize,
     keep: &HashSet<ContentHash, S>,
 ) -> Usage {
+    drop(fs::remove_dir_all(cache.join(BEFORE)));
     let mut files = kept(cache, keep);
     files.sort_by_key(|file| (file.wanted, file.made));
     let mut usage = total(&files);
@@ -104,7 +111,7 @@ fn remove(files: Vec<Kept>, usage: &mut Usage, target: u64) {
 /// Every file in the cache's thumbnail folders, noting those of photos in
 /// `keep`.
 fn kept<S: BuildHasher>(cache: &Path, keep: &HashSet<ContentHash, S>) -> Vec<Kept> {
-    let Ok(folders) = fs::read_dir(cache.join("thumbs")) else { return Vec::new() };
+    let Ok(folders) = fs::read_dir(cache.join(FOLDER)) else { return Vec::new() };
     let files = folders.flatten().filter_map(|folder| fs::read_dir(folder.path()).ok());
     files
         .flatten()
@@ -168,8 +175,12 @@ mod tests {
         let ours = make(cache.path(), 1, 100, 300);
         let old = make(cache.path(), 2, 100, 200);
         let newer = make(cache.path(), 3, 100, 100);
-        fs::write(cache.path().join("thumbs").join("stray"), b"x").expect("a stray file");
+        fs::write(cache.path().join(FOLDER).join("stray"), b"x").expect("a stray file");
+        let before = cache.path().join(BEFORE).join("ab");
+        fs::create_dir_all(&before).expect("old folder");
+        fs::write(before.join("old.jpg"), b"in the old colours").expect("old thumbnail");
         let left = trim(cache.path(), 1000, 8, &HashSet::from([ours]));
+        assert!(!cache.path().join(BEFORE).exists(), "the old thumbnails went");
         assert_eq!(left, Usage { files: 2, bytes: 200 });
         assert!(exists(cache.path(), ours) && !exists(cache.path(), old));
         assert!(exists(cache.path(), newer), "room was made with the oldest");

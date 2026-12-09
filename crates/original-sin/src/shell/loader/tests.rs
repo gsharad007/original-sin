@@ -212,3 +212,47 @@ fn edits_are_timed_on_the_card_when_there_is_one() {
     assert_eq!(loader.shared.card.kept(), 1, "drawn from a copy kept on the card");
     assert!(loader.shared.card.faster()[0].is_some(), "and timed against the CPU");
 }
+
+#[test]
+fn photos_are_shown_in_the_screens_colours_and_tiles_as_they_came() {
+    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    std::fs::write(root.path().join("a.png"), png()).expect("photo");
+    let ctx = egui::Context::default();
+    let mut loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
+    assert_eq!(loader.set_colours(&Colours::Wide), Some(Ok(())));
+    let mut gallery = Gallery::default();
+    let content = ContentHash::from_bytes([4; 32]);
+    let photo = Key::Full { path: "a.png".into(), content, develop: Develop::default() };
+    let tile = Key::Tile(TileKey { z: 1, x: 0, y: 0 });
+    loader.request(vec![photo.clone(), tile.clone()], Some(root.path()));
+    settle(&mut loader, &mut gallery, &ctx, 2);
+    let red = |key: &Key| {
+        let picture = RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]));
+        shown(&loader.shared, key, picture).get_pixel(0, 0).0
+    };
+    let [r, g, _, _] = red(&photo);
+    assert!(r < 255 && g > 0, "sRGB red is less red on a wide screen");
+    assert_eq!(red(&tile), [255, 0, 0, 255], "map tiles are left alone");
+    gallery.forget_photos();
+    assert!(!gallery.holds(&photo) && gallery.holds(&tile));
+}
+
+#[test]
+fn a_profile_that_cannot_be_read_says_why() {
+    let ctx = egui::Context::default();
+    let mut loader = Loader::start(&ctx, None, Canned::new(Ok(png())), "");
+    assert_eq!(loader.set_colours(&Colours::Standard), None, "already so");
+    let folder = tempfile::tempdir().expect("temp");
+    let missing = folder.path().join("gone.icc");
+    assert!(matches!(loader.set_colours(&Colours::Profile(missing)), Some(Err(_))));
+    let junk = folder.path().join("junk.icc");
+    std::fs::write(&junk, b"not a profile").expect("junk");
+    let why = loader.set_colours(&Colours::Profile(junk)).and_then(Result::err);
+    assert!(why.is_some_and(|why| why.contains("cannot be read")));
+    let real = folder.path().join("p3.icc");
+    std::fs::write(&real, moxcms::ColorProfile::new_display_p3().encode().expect("p3"))
+        .expect("icc");
+    assert_eq!(loader.set_colours(&Colours::Profile(real.clone())), Some(Ok(())));
+    assert_eq!(loader.set_colours(&Colours::Profile(real)), None, "already so");
+    assert_eq!(loader.set_colours(&Colours::Standard), Some(Ok(())));
+}

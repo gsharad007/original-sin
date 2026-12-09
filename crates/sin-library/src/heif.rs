@@ -6,12 +6,16 @@
 //!
 //! Both decoders apply the rotation, mirroring and crop the file stores, so
 //! the Exif orientation a HEIC file also carries must not be applied again.
+//! The colour profile phones store, Display P3 on iPhones, is turned into
+//! sRGB.
 
 use image::{DynamicImage, GrayAlphaImage, GrayImage, RgbImage, RgbaImage};
 use zune_heic::HeifDecoder;
 use zune_heic::zune_core::bytestream::ZCursor;
 use zune_heic::zune_core::colorspace::ColorSpace;
 use zune_heic::zune_core::options::DecoderOptions;
+
+use crate::colour;
 
 /// The largest picture decoded, in pixels. A small file cannot ask for
 /// gigabytes: past this it is refused.
@@ -59,7 +63,18 @@ fn exact(bytes: &[u8]) -> Option<DynamicImage> {
     let pixels = decoder.decode().ok()?;
     let width = u32::try_from(decoder.width()?).ok()?;
     let height = u32::try_from(decoder.height()?).ok()?;
-    match decoder.colorspace()? {
+    let picture = picture(decoder.colorspace()?, (width, height), pixels)?;
+    let profile = decoder.icc_data().cloned().map(colour::Source::Profile);
+    Some(colour::into_srgb(picture, profile.as_ref()))
+}
+
+/// The decoded pixels as a picture, if they are of a kind it can hold.
+fn picture(
+    space: ColorSpace,
+    (width, height): (u32, u32),
+    pixels: Vec<u8>,
+) -> Option<DynamicImage> {
+    match space {
         ColorSpace::RGB => RgbImage::from_raw(width, height, pixels).map(DynamicImage::from),
         ColorSpace::RGBA => RgbaImage::from_raw(width, height, pixels).map(DynamicImage::from),
         ColorSpace::Luma => GrayImage::from_raw(width, height, pixels).map(DynamicImage::from),

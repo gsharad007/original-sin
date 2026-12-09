@@ -68,6 +68,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   raw files show through the preview the camera embedded in them. Videos
   show a frame when [ffmpeg](https://ffmpeg.org) is installed, and play in
   your own video player.
+- **Colour**: photos in Display P3 (iPhones), Adobe RGB or any other
+  profile are turned into sRGB as they are read, so they show, export and
+  print with their real colours. Tools › Screen colours suits a wide-gamut
+  screen (Display P3) or a calibrated one (its ICC profile). See
+  `docs/adr/0029-colour-management.md`.
 - **Collections**: all photos, favourites, picked, rejected, untagged, no
   place, no date, on this day, copies and look-alikes; albums and saved
   searches; a year and month timeline; events, found from runs of photos

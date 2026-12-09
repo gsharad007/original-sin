@@ -17,6 +17,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 imagesize = "0.15"
 jpeg-decoder = "0.3"
 kamadak-exif = "0.6"
+moxcms = "0.8"
 pdf-writer = "0.15"
 rayon = "1"
 sin-catalog = { path = "../sin-catalog" }

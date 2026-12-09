@@ -19,12 +19,14 @@ use sin_library::writing::Writing;
 use sin_library::{Looks, picture, write_meta};
 use sin_things::Namer;
 
-use super::system::{open_path, pick_folder, pick_gpx};
+use super::system::{open_path, pick_folder, pick_gpx, pick_profile};
 use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, Details, backup, edit, organise as organising, things, tools};
+use crate::app::library::{
+    Cmd, Details, backup, colours, edit, organise as organising, things, tools,
+};
 use crate::app::tasks::{self, Kind};
 
 const SHEET_ROWS: usize = 6;
@@ -32,7 +34,9 @@ const SHEET_ROWS: usize = 6;
 pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     match command {
         Cmd::Open { root } => detach(move || open(&root, &cancel, &post)),
-        Cmd::PickFolder(_) | Cmd::PickGpx | Cmd::OpenPath(_) => system(command, post),
+        Cmd::PickFolder(_) | Cmd::PickGpx | Cmd::PickProfile | Cmd::OpenPath(_) => {
+            system(command, post);
+        }
         Cmd::Export { root, items, options } => {
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
@@ -101,8 +105,15 @@ fn system(command: Cmd, post: Post) {
     match command {
         Cmd::PickFolder(purpose) => detach(move || pick(purpose, &post)),
         Cmd::PickGpx => detach(move || pick_track(&post)),
+        Cmd::PickProfile => detach(move || pick_screen_profile(&post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
         _ => {}
+    }
+}
+
+fn pick_screen_profile(post: &Post) {
+    if let Some(file) = pick_profile() {
+        post.send(colours::Msg::Choose(colours::Colours::Profile(file)));
     }
 }
 

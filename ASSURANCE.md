@@ -237,6 +237,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   waiting for the description's point, looking at each photo once and
   turning Describe off when the model is gone are tested in the app's
   model; the switch and the Tools entry are driven headlessly.
+- Colour management: Display P3 and Adobe RGB colours come out deeper
+  in sRGB, transparency and 16-bit pictures included; sRGB, broken and
+  grey profiles and grey pictures are left alone; a camera's Adobe RGB
+  Exif without a profile is believed. A JPEG carrying Display P3 is
+  decoded into sRGB whole and scaled. Screens: Display P3 and a profile
+  file turn photos and not map tiles, unreadable or grey profiles say
+  why, the old thumbnail folder goes, the setting round-trips, and the
+  Tools menu is driven headlessly.
 - Text in photos: joining the finder's map into lines and growing them
   back, fitting a picture into the finder's square, splitting lines into
   words at gaps (light on dark too, rules left out), preparing a word for
