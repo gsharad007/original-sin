@@ -1,0 +1,20 @@
+[package]
+name = "sin-raw"
+description = "Raw photos: DNG files read and developed in Rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false }
+rayon = "1"
+
+[features]
+# DNGs written a byte at a time, for other crates' tests.
+fixture = []
+
+[lints]
+workspace = true

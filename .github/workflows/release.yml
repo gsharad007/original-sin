@@ -121,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [zipped_takeout, loose_files]
+        target: [zipped_takeout, loose_files, raw_files]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:

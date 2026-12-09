@@ -3,4 +3,4 @@ too-many-arguments-threshold = 5
 too-many-lines-threshold = 20
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
-doc-valid-idents = ["YuNet", "SFace", "OpenCV", "ArcFace", "ImageNet", "ResNet", ".."]
+doc-valid-idents = ["YuNet", "SFace", "OpenCV", "ArcFace", "ImageNet", "ResNet", "PiDNG", "LibRaw", ".."]

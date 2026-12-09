@@ -1,6 +1,8 @@
-//! Decoding for the screen: in sRGB, turned the right way up, raw files
-//! through their embedded preview, HEIC in Rust, videos through one frame,
-//! thumbnails cached by content hash.
+//! Decoding for the screen: in sRGB and turned the right way up.
+//!
+//! DNGs are developed from the sensor and other raw files shown through
+//! their embedded preview, HEIC is decoded in Rust, videos through one
+//! frame, and thumbnails are cached by content hash.
 
 use std::fs;
 use std::io::Cursor;
@@ -28,13 +30,16 @@ pub fn is_raw(path: &Path) -> bool {
         .is_some_and(|e| RAW.iter().any(|r| r.eq_ignore_ascii_case(e)))
 }
 
-/// Decodes a photo and applies its own orientation. Raw files show the
-/// largest JPEG preview the camera embedded in them.
+/// Decodes a photo and applies its own orientation. A DNG is developed
+/// from its sensor data; other raw files show the largest JPEG preview the
+/// camera embedded in them.
 pub fn decode(bytes: &[u8], path: &Path) -> Option<DynamicImage> {
     if heif::is_heif(bytes) {
         heif::decode(bytes).or_else(|| decode_preview(bytes))
     } else if is_raw(path) {
-        decode_preview(bytes).or_else(|| decode_plain(bytes))
+        sin_raw::develop(bytes, None)
+            .or_else(|| decode_preview(bytes))
+            .or_else(|| decode_plain(bytes))
     } else {
         decode_plain(bytes).or_else(|| decode_preview(bytes))
     }
@@ -167,8 +172,25 @@ fn picture(path: &Path, side: u32) -> Option<DynamicImage> {
 /// Decodes a photo at no less than `side` across where it is much bigger,
 /// which for a JPEG skips most of the work, else whole.
 pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
-    let plain = !heif::is_heif(bytes) && !is_raw(path);
+    if is_raw(path) {
+        return raw_at(bytes, side).or_else(|| decode_plain(bytes));
+    }
+    let plain = !heif::is_heif(bytes);
     plain.then(|| scale::jpeg_at(bytes, side)).flatten().or_else(|| decode(bytes, path))
+}
+
+/// A raw file at about `side` across. A thumbnail is made from the JPEG
+/// the camera embedded, which is quick, when that is big enough; other
+/// pictures of a DNG are developed, from 2 by 2 blocks of the sensor where
+/// that is enough.
+fn raw_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
+    let preview = embedded_preview(bytes).and_then(|jpeg| imagesize::blob_size(jpeg).ok());
+    let big_enough = preview.is_some_and(|size| size.width.max(size.height) >= side as usize);
+    if side <= THUMB_SIDE && big_enough {
+        decode_preview(bytes)
+    } else {
+        sin_raw::develop(bytes, Some(side)).or_else(|| decode_preview(bytes))
+    }
 }
 
 /// A small picture of the photo with its edits. A cropped photo is made from
@@ -259,6 +281,28 @@ mod tests {
         assert!(decode(&raw, Path::new("a.jpg")).is_some());
         assert!(is_raw(Path::new("x.nef")) && !is_raw(Path::new("x.jpg")));
         assert!(embedded_preview(b"nothing here").is_none());
+    }
+
+    #[test]
+    fn a_dng_is_developed_and_its_preview_kept_for_thumbnails() {
+        use sin_raw::fixture::{Dng, RGGB};
+        let mut dng = Dng::bayer(8, 6, RGGB, &[20_000; 48]).bytes();
+        dng.extend(jpeg(64, 48));
+        let size = |image: Option<DynamicImage>| image.map(|image| (image.width(), image.height()));
+        assert_eq!(size(decode(&dng, Path::new("a.dng"))), Some((8, 6)));
+        assert_eq!(size(decode_at(&dng, Path::new("a.DNG"), 1000)), Some((8, 6)));
+        assert_eq!(size(decode_at(&dng, Path::new("a.dng"), 64)), Some((64, 48)));
+        assert_eq!(
+            size(decode_at(&dng, Path::new("a.dng"), THUMB_SIDE)),
+            Some((8, 6)),
+            "too small a preview"
+        );
+        let mut other = b"II*\0 not really a tiff ".to_vec();
+        other.extend(jpeg(64, 48));
+        assert_eq!(size(decode_at(&other, Path::new("a.nef"), 1000)), Some((64, 48)));
+        let bare = Dng::bayer(8, 6, RGGB, &[20_000; 48]).bytes();
+        assert_eq!(size(decode_at(&bare, Path::new("a.dng"), 64)), Some((8, 6)));
+        assert_eq!(size(decode_at(b"nothing", Path::new("a.dng"), 64)), None);
     }
 
     #[test]

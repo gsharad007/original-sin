@@ -536,6 +536,7 @@ dependencies = [
  "libfuzzer-sys",
  "sin-core",
  "sin-engine",
+ "sin-raw",
  "tempfile",
 ]
 
@@ -762,6 +763,14 @@ dependencies = [
  "thiserror",
  "walkdir",
  "zip",
+]
+
+[[package]]
+name = "sin-raw"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "rayon",
 ]
 
 [[package]]
