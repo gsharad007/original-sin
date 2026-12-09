@@ -11,7 +11,7 @@ use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{
     Field, Library, THUMB_LIMITS, Tool, backup, collage, describe, edit, faces, folders, load,
-    organise, print, things, tools,
+    organise, print, things, tools, writing,
 };
 use crate::text;
 
@@ -117,6 +117,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
         find_faces(ui),
         find_things(ui),
+        read_writing(ui),
         learn_descriptions(ui),
         item(ui, "Import Picasa stars, tags and albums", tools::Msg::Run(Tool::Picasa)),
         item(ui, "Reload library", load::Msg::Reload),
@@ -236,6 +237,19 @@ fn find_things(ui: &mut egui::Ui) -> Option<Msg> {
     );
     let button = ui.button("Find what photos show").on_hover_text(hover);
     button.clicked().then(|| things::Msg::Find.into())
+}
+
+/// Reading the text in photos, with what it fetches the first time.
+fn read_writing(ui: &mut egui::Ui) -> Option<Msg> {
+    let hover = format!(
+        "Reads the words written in every photo (signs, shirts, menus, \
+         whiteboards), so you can find a photo by them with text:word in the \
+         search box. The first time, it downloads {} MB of models from GitHub. \
+         Your photos never leave this computer.",
+        sin_cloud::models::TEXT_MEGABYTES
+    );
+    let button = ui.button("Read text in photos").on_hover_text(hover);
+    button.clicked().then(|| writing::Msg::Read.into())
 }
 
 /// Looking at photos so they can be found by description.

@@ -17,6 +17,7 @@ fn read(library: &mut Library, names: &[&str], folders: &[&str]) -> Vec<Cmd> {
         gazetteer: None,
         faces: sin_library::faces::Faces::default(),
         things: sin_library::things::Things::default(),
+        writing: sin_library::writing::Writing::default(),
         points: sin_library::points::Points::default(),
     };
     library.on(load::Msg::Done("/lib".into(), Box::new(Ok(found))).into())

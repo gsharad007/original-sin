@@ -43,6 +43,9 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   file is a Python pickle, and it is read by the app's own reader, which
   rebuilds only tensors and ordered dictionaries and never makes a call
   the file names. Points stay in the app's cache.
+- Reading text in photos sends nothing either. Its requests are the
+  downloads of its two models, checked the same way. The words it reads
+  stay in the app's cache and are never written to a sidecar or a photo.
 
 ## Proven in Lean (model of the judge)
 
@@ -234,6 +237,17 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   waiting for the description's point, looking at each photo once and
   turning Describe off when the model is gone are tested in the app's
   model; the switch and the Tools entry are driven headlessly.
+- Text in photos: joining the finder's map into lines and growing them
+  back, fitting a picture into the finder's square, splitting lines into
+  words at gaps (light on dark too, rules left out), preparing a word for
+  the reader and reading its scores (blanks, repeats, unsure and unknown
+  letters) are unit tested. With the real models, which CI downloads, a
+  photo with a sign reads exactly "fresh", "bread", "bakery" and "1987",
+  a photo with no writing reads at most two words, and the library's and
+  the app's read and keep paths are run. The words file round-trips,
+  `text:` searches, reading each photo once, late answers and failures
+  are tested; the Tools entry and the info panel line are driven
+  headlessly.
 
 ## Coverage
 

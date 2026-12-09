@@ -18,6 +18,8 @@ pub struct Found {
     pub faces: sin_library::faces::Faces,
     /// What earlier runs found photos show, from the cache.
     pub things: sin_library::things::Things,
+    /// The words earlier runs read in photos, from the cache.
+    pub writing: sin_library::writing::Writing,
     /// Where photos looked at in earlier runs sit, from the cache.
     pub points: sin_library::points::Points,
 }
@@ -124,9 +126,11 @@ impl Library {
 
     /// Shows what was read; what was said before stays unless something
     /// could not be read.
-    fn take_in(&mut self, Found { opened, gazetteer, faces, things, points }: Found) -> Vec<Cmd> {
+    fn take_in(&mut self, found: Found) -> Vec<Cmd> {
+        let Found { opened, gazetteer, faces, things, writing, points } = found;
         let unreadable = opened.unreadable.len();
         self.things = things;
+        self.writing = writing;
         self.points = points;
         self.by_description &= !self.points.is_empty();
         self.folders = opened.folders;
@@ -166,6 +170,7 @@ impl Library {
             catalog.name_places(gazetteer);
         }
         catalog.see(|content| self.things.words(content));
+        catalog.read(|content| self.writing.words(content));
         self.catalog = catalog;
         self.gazetteer = gazetteer.or_else(|| self.gazetteer.take());
         self.status = Status::Open;
@@ -202,6 +207,7 @@ mod tests {
             gazetteer: None,
             faces: sin_library::faces::Faces::default(),
             things: sin_library::things::Things::default(),
+            writing: sin_library::writing::Writing::default(),
             points: sin_library::points::Points::default(),
         }))
     }

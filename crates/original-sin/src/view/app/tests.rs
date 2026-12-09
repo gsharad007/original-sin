@@ -21,6 +21,7 @@ mod organise;
 mod print;
 mod retouch;
 mod things;
+mod writing;
 
 struct State {
     app: App,

@@ -15,6 +15,7 @@ use sin_library::export::{ExportItem, ExportOptions};
 use sin_library::faces::Candidate;
 use sin_library::organise::{self, Job};
 use sin_library::sheet::{self, Layout, SheetItem};
+use sin_library::writing::Writing;
 use sin_library::{Looks, picture, write_meta};
 use sin_things::Namer;
 
@@ -41,11 +42,22 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::Details { root, path, content, develop } => {
             detach(move || details(&root, (path, develop), content, &post));
         }
+        Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
+        other => learn(other, post, cancel, web),
+    }
+}
+
+/// Work that may first download what it needs: place names, or a model
+/// to look at the photos with, each on a worker thread.
+fn learn(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
+    match command {
         Cmd::Places => detach(move || places(web.as_ref(), &post)),
         Cmd::FindFaces(hunt) => detach(move || find_faces(hunt, (web.as_ref(), &cancel), &post)),
-        Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::FindThings(hunt) => detach(move || find_things(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::Look(look) => detach(move || describing::look(look, (web.as_ref(), &cancel), &post)),
+        Cmd::ReadWriting(reading) => {
+            detach(move || reading::read(reading, (web.as_ref(), &cancel), &post));
+        }
         other => make(other, cancel, post),
     }
 }
@@ -103,6 +115,7 @@ fn open(root: &Path, cancel: &Cancel, post: &Post) {
             gazetteer: cache.as_deref().and_then(sin_cloud::places::load),
             faces: cache.as_deref().map(sin_library::faces::Faces::load).unwrap_or_default(),
             things: cache.as_deref().map(sin_library::things::Things::load).unwrap_or_default(),
+            writing: cache.as_deref().map(Writing::load).unwrap_or_default(),
             points: cache.as_deref().map(sin_library::points::Points::load).unwrap_or_default(),
         })
         .map_err(|_| "stopped".to_owned());
@@ -352,6 +365,7 @@ fn save(job: Save) -> Result<usize, String> {
 
 pub(super) mod describing;
 mod printing;
+mod reading;
 pub(super) mod watching;
 
 #[cfg(test)]

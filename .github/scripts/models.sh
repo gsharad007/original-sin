@@ -31,3 +31,7 @@ fetch SIN_CLIP_MODEL "$clip"/vit_b_32-quickgelu-laion400m_e32-46683a32.pt \
   46683a32721d5c68911153698992361285d20ca690bb4f317c11e45c03d798fa
 fetch SIN_CLIP_VOCABULARY "$vocabulary"/bpe_simple_vocab_16e6.txt.gz \
   924691ac288e54409236115652ad4aa250f48203de50a9e4722a6ecd48d6804a
+fetch SIN_TEXT_FINDER "$zoo"/text_detection_ppocr/text_detection_en_ppocrv3_2023may.onnx \
+  03f550c6b406fda8bf54bd8327815f6c7e2edd98cea02348c93d879254366587
+fetch SIN_TEXT_READER "$zoo"/text_recognition_crnn/text_recognition_CRNN_EN_2021sep.onnx \
+  a84b1f6e11a65c2d733cb0cc1f014aae3f99051e3f11447dc282faa678eee544

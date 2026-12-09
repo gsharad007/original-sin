@@ -17,6 +17,7 @@ pub enum Kind {
     Picasa,
     Faces,
     Things,
+    Writing,
     Learn,
     Print,
     Collage,
@@ -43,6 +44,7 @@ impl Kind {
             Self::Picasa => "Reading Picasa files",
             Self::Faces => "Looking for faces",
             Self::Things => "Looking at what photos show",
+            Self::Writing => "Reading the text in photos",
             Self::Learn => "Looking at photos to search by description",
             Self::Print => "Making pages",
             Self::Collage => "Making a collage",
@@ -72,6 +74,7 @@ impl Kind {
                 | Self::Picasa
                 | Self::Faces
                 | Self::Things
+                | Self::Writing
                 | Self::Learn
                 | Self::Print
                 | Self::Collage
@@ -97,6 +100,7 @@ impl Kind {
                 | Self::Picasa
                 | Self::Faces
                 | Self::Things
+                | Self::Writing
                 | Self::Learn
         )
     }

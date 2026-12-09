@@ -58,6 +58,10 @@ fn shows(entry: &Entry, ui: &mut egui::Ui) {
         ui.label(muted(format!("Shows {}", entry.things.join(", "))))
             .on_hover_text("Named by a model on this computer. Search for any of these words.");
     }
+    if !entry.writing.is_empty() {
+        ui.label(muted(format!("Reads {}", entry.writing.join(" "))))
+            .on_hover_text("Read by a model on this computer. Search with text:word.");
+    }
 }
 
 fn when(entry: &Entry) -> String {

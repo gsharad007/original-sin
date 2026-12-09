@@ -107,6 +107,13 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   filters such as `year:2023` still apply. The first run downloads a 607 MB
   model from the OpenCLIP project on GitHub; no photo leaves the computer.
   See `docs/adr/0026-search-by-description.md`.
+- **Text in photos**: Tools › Read text in photos reads the words written
+  in each photo (shop signs, street names, race numbers, menus) with models
+  on this computer. Search finds them, or `text:bakery` for only those; the
+  info panel shows what was read. Straight writing in Latin letters and
+  digits is read best. The first run downloads 37 MB of models from
+  OpenCV's model collection on GitHub; no photo leaves the computer. See
+  `docs/adr/0028-text-in-photos.md`.
 - **Files**: move the chosen photos to another folder in the library, rename
   one, or rename many with a pattern such as `{date}-{seq}` with the new
   names shown before anything happens, and move photos to the system's
@@ -124,7 +131,7 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`,
   `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,
   `place:paris is:geotagged is:video -tag:private "exact phrase"`,
-  `thing:dog`.
+  `thing:dog text:bakery`.
 - **Print**: Ctrl+P prints the photo in view, the chosen photos or all those
   shown, on A4 or Letter: one, two, four, nine or twenty to a page, or 4×6,
   5×7 and 8×10 inch prints, turned to fit and optionally cropped to fill.
@@ -189,7 +196,8 @@ sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
   this app's own `sin:` fields, which other programs leave alone.
 - Albums and saved searches: `<library>/.original-sin/albums.json`.
 - Look-alike hashes, faces found, what photos show, points for search by
-  description, the face, naming and description models, map tiles, the place-name list and Drive downloads: the app's
+  description, words read in photos, the face, naming, description and text
+  models, map tiles, the place-name list and Drive downloads: the app's
   cache folder.
 
 ## Minimum system
@@ -250,14 +258,17 @@ Photos and Google Drive are trademarks of Google LLC.
   same recipes as the CPU.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   fast scaled decoding and resizing, developing edits, watermarks, export, contact sheets, devices, look-alike
-  hashes, the face index, the index of what photos show, print pages as
+  hashes, the face index, the index of what photos show, the words read in
+  photos, print pages as
   PDF, collages, and moving, renaming and binning files.
 - `crates/sin-faces`: finding faces and telling them apart, with the YuNet
   and SFace models run by tract, in Rust.
 - `crates/sin-things`: naming what photos show, with the PP-ResNet50 model
   run by tract, and turning its classes into everyday words.
+- `crates/sin-text`: reading the text in photos, with the PP-OCRv3 finder
+  and CRNN reader run by tract, and splitting lines into words.
 - `crates/sin-cloud`: the network: Google sign-in, Drive, map tiles, place
-  names, the face and naming models.
+  names, the face, naming, description and text models.
 - `crates/original-sin`: the egui app. State is a pure `step`; effects live
   in `shell/`. See `docs/adr/0007-library-app.md`.
 - `packaging`: the icon, the Linux desktop file, and the Windows
