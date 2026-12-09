@@ -83,6 +83,9 @@ pub struct ExportItem {
     pub rotation: Rotation,
     pub develop: Develop,
     pub file_name: String,
+    /// An XMP packet for the copy to carry, if any; an original file is
+    /// copied as it is.
+    pub xmp: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,10 +132,11 @@ fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Export
 pub fn copy_of(root: &Path, item: &ExportItem, options: &ExportOptions) -> Result<Vec<u8>, String> {
     let source = root.join(&item.relative);
     let bytes = fs::read(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-    match options.format {
-        Format::Original => Ok(bytes),
-        format => encode(&prepared(&bytes, &source, item, options)?, format),
-    }
+    let copy = match options.format {
+        Format::Original => return Ok(bytes),
+        format => encode(&prepared(&bytes, &source, item, options)?, format)?,
+    };
+    Ok(crate::embed::embed(copy, item.xmp.as_deref()))
 }
 
 fn prepared(
@@ -171,6 +175,7 @@ mod tests {
             rotation: Rotation::quarter_turns(turns),
             develop: Develop::default(),
             file_name: name.into(),
+            xmp: None,
         }
     }
 
@@ -238,6 +243,24 @@ mod tests {
         let avif = Format::Avif { quality: 80 };
         let made = run(root.path(), &[item("a.avif", 0)], &options(avif)).remove(0).expect("made");
         assert_eq!(&fs::read(made).expect("read")[4..12], b"ftypavif");
+    }
+
+    #[test]
+    fn a_made_copy_carries_its_details_but_an_original_is_left_as_it_is() {
+        let (root, out) = setup();
+        let meta = sin_catalog::Meta { copyright: Some("© Me".into()), ..Default::default() };
+        let item = ExportItem { xmp: Some(sin_catalog::xmp::write(None, &meta)), ..item("c", 0) };
+        let options = |format| ExportOptions {
+            folder: out.path().into(),
+            longest_side: None,
+            format,
+            watermark: None,
+        };
+        let made = copy_of(root.path(), &item, &options(Format::Png)).expect("made");
+        let found = sin_catalog::xmp::embedded(&made).map(sin_catalog::xmp::read);
+        assert_eq!(found.and_then(|meta| meta.copyright).as_deref(), Some("© Me"));
+        let original = copy_of(root.path(), &item, &options(Format::Original)).expect("copied");
+        assert_eq!(original, fs::read(root.path().join("a.jpg")).expect("read"));
     }
 
     #[test]

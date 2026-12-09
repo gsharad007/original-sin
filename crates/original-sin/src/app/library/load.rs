@@ -106,6 +106,8 @@ impl Library {
             by_description: self.by_description,
             screen: std::mem::take(&mut self.screen),
             tasks: std::mem::take(&mut self.tasks),
+            copy_details: self.copy_details,
+            templates: std::mem::take(&mut self.templates),
             ..Self::default()
         };
         stops

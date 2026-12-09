@@ -23,6 +23,7 @@ mod judging;
 mod organise;
 mod print;
 mod retouch;
+mod rights;
 mod things;
 mod writing;
 

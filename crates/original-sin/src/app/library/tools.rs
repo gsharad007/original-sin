@@ -232,6 +232,7 @@ impl Library {
                     sequence + 1,
                     self.format.extension(entry.path()),
                 ),
+                xmp: self.copy_xmp(entry),
             })
             .collect()
     }

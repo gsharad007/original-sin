@@ -4,12 +4,14 @@ use std::collections::BTreeSet;
 
 use sin_core::Place;
 
+use crate::Entry;
 use crate::meta::{Area, Face, Flag, Label, Meta, Rating, Rotation, Tag, tidy};
 use crate::xml::{self, Document, Element, Node, escaped};
 
 pub(crate) const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const X: &str = "adobe:ns:meta/";
 const XMP: &str = "http://ns.adobe.com/xap/1.0/";
+const XMP_RIGHTS: &str = "http://ns.adobe.com/xap/1.0/rights/";
 const DC: &str = "http://purl.org/dc/elements/1.1/";
 const LR: &str = "http://ns.adobe.com/lightroom/1.0/";
 const DIGIKAM: &str = "http://www.digikam.org/ns/1.0/";
@@ -19,11 +21,14 @@ const ST_AREA: &str = "http://ns.adobe.com/xmp/sType/Area#";
 const SIN: &str = "https://github.com/gsharad007/original-sin/ns/1.0/";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 
-const MANAGED: [(&str, &str); 17] = [
+const MANAGED: [(&str, &str); 20] = [
     (XMP, "Rating"),
     (XMP, "Label"),
+    (XMP_RIGHTS, "Marked"),
     (DC, "subject"),
     (DC, "description"),
+    (DC, "creator"),
+    (DC, "rights"),
     (LR, "hierarchicalSubject"),
     (DIGIKAM, "TagsList"),
     (EXIF, "GPSLatitude"),
@@ -39,8 +44,9 @@ const MANAGED: [(&str, &str); 17] = [
     (SIN, "People"),
 ];
 
-const PREFIXES: [(&str, &str); 9] = [
+const PREFIXES: [(&str, &str); 10] = [
     ("xmp", XMP),
+    ("xmpRights", XMP_RIGHTS),
     ("dc", DC),
     ("lr", LR),
     ("digiKam", DIGIKAM),
@@ -144,6 +150,8 @@ impl Found {
             (XMP, "Rating") => self.rating(&value.text()),
             (XMP, "Label") => self.meta.label = Label::parse(&value.text()),
             (DC, "description") => self.meta.caption = tidy(Some(&value.text())),
+            (DC, "creator") => self.meta.creator = tidy(Some(&value.items().join("; "))),
+            (DC, "rights") => self.meta.copyright = tidy(Some(&value.text())),
             (DC, "subject") => self.flat.extend(value.items()),
             (LR, "hierarchicalSubject") | (DIGIKAM, "TagsList") => self.nested(value),
             (MWG_RS, "Regions") => self.regions(value),
@@ -324,6 +332,28 @@ pub fn write(existing: Option<&str>, meta: &Meta) -> String {
     document.render()
 }
 
+/// The packet a copy of a photo carries, or none if there is nothing to
+/// say.
+///
+/// It holds who made it, the copyright, the caption, the tags, the stars,
+/// the colour label and when it was taken, and where if `place` says so.
+/// Nothing only this app reads goes in, nor face areas, which a crop would
+/// put in the wrong place.
+pub fn for_copy(entry: &Entry, place: bool) -> Option<String> {
+    let meta = Meta {
+        rating: entry.meta.rating,
+        label: entry.meta.label,
+        tags: entry.meta.tags.clone(),
+        caption: entry.caption().map(str::to_owned),
+        place: entry.place().filter(|_| place),
+        taken: entry.local(),
+        creator: entry.meta.creator.clone(),
+        copyright: entry.meta.copyright.clone(),
+        ..Meta::default()
+    };
+    (!meta.is_empty()).then(|| write(None, &meta))
+}
+
 fn replace_ours(rdf: &mut Element, meta: &Meta) {
     for node in &mut rdf.children {
         if let Node::Element(description) = node {
@@ -398,6 +428,7 @@ fn simple_properties(meta: &Meta) -> Vec<(String, String)> {
         ("sin:Flag", flag),
         ("sin:Rotation", rotation),
         ("exif:DateTimeOriginal", meta.taken.map(crate::when::xmp_text)),
+        ("xmpRights:Marked", meta.copyright.as_ref().map(|_| "True".to_owned())),
     ];
     found.extend(meta.place.map(gps_properties).unwrap_or_default());
     let develop = crate::develop::properties(&meta.develop);
@@ -434,7 +465,9 @@ fn tag_properties(meta: &Meta) -> Vec<Element> {
 
 fn complex_properties(meta: &Meta) -> Vec<Element> {
     let mut found = tag_properties(meta);
-    found.extend(meta.caption.as_deref().map(caption));
+    found.extend(meta.caption.as_deref().map(|text| alternative("dc:description", text)));
+    found.extend(meta.creator.as_deref().map(creators));
+    found.extend(meta.copyright.as_deref().map(|text| alternative("dc:rights", text)));
     found.extend(regions(meta));
     let unplaced = meta.people.iter().filter(|f| f.area.is_none()).map(|f| f.name.clone());
     let unplaced: Vec<String> = unplaced.collect();
@@ -453,11 +486,19 @@ fn list(raw: &str, ns: &str, kind: &str, items: impl Iterator<Item = String>) ->
     Element::new(raw, ns, vec![]).with(Node::Element(container))
 }
 
-fn caption(text: &str) -> Element {
+/// A text in the default language, as captions and copyright notices are
+/// kept.
+fn alternative(raw: &str, text: &str) -> Element {
     let item = Element::new("rdf:li", RDF, vec![("xml:lang".to_owned(), "x-default".to_owned())])
         .with(Node::Text(escaped(text)));
     let alt = Element::new("rdf:Alt", RDF, vec![]).with(Node::Element(item));
-    Element::new("dc:description", DC, vec![]).with(Node::Element(alt))
+    Element::new(raw, DC, vec![]).with(Node::Element(alt))
+}
+
+/// The makers in order, one to an item; several are typed apart with `;`.
+fn creators(text: &str) -> Element {
+    let names = text.split(';').map(str::trim).filter(|name| !name.is_empty());
+    list("dc:creator", DC, "rdf:Seq", names.map(str::to_owned))
 }
 
 fn regions(meta: &Meta) -> Option<Element> {
@@ -494,6 +535,7 @@ fn region(name: &str, area: Area) -> Element {
 mod tests {
     use super::*;
 
+    #[expect(clippy::too_many_lines, reason = "one line per field")]
     fn rich() -> Meta {
         Meta {
             rating: Rating::new(4).expect("rating"),
@@ -513,6 +555,8 @@ mod tests {
             ],
             taken: crate::when::parse("2023-07-14 21:30:05"),
             develop: developed(),
+            creator: Some("Ann Lee; Bo".into()),
+            copyright: Some("© 2023 Ann Lee".into()),
         }
     }
 
@@ -529,6 +573,43 @@ mod tests {
     fn everything_we_write_reads_back() {
         let written = write(None, &rich());
         assert_eq!(read(&written), rich());
+    }
+
+    fn photo(name: &str, meta: Meta) -> Entry {
+        let content = sin_core::ContentHash::from_bytes([name.len().to_le_bytes()[0]; 32]);
+        let facts = sin_core::Facts {
+            local: crate::when::parse("2023-07-14 21:30:05").filter(|_| meta.creator.is_some()),
+            ..sin_core::Facts::bare(name.into(), sin_core::MediaKind::Photo, content)
+        };
+        Entry::new(facts, meta)
+    }
+
+    #[test]
+    fn a_copy_says_who_made_it_and_when_but_where_only_if_asked() {
+        let entry = photo("a.jpg", rich());
+        let copy = read(&for_copy(&entry, false).expect("a packet"));
+        assert_eq!((copy.creator, copy.copyright), (rich().creator, rich().copyright));
+        assert_eq!(
+            (copy.caption, copy.tags, copy.taken),
+            (rich().caption, rich().tags, rich().taken)
+        );
+        assert!(copy.place.is_none() && copy.people.is_empty() && !copy.favorite);
+        assert_eq!(copy.develop, crate::develop::Develop::default());
+        assert_eq!(read(&for_copy(&entry, true).expect("a packet")).place, rich().place);
+        assert_eq!(for_copy(&photo("b.jpg", Meta::default()), true), None);
+    }
+
+    #[test]
+    fn creators_are_kept_in_order_and_a_copyright_marks_the_photo() {
+        let written = write(None, &rich());
+        assert!(written.contains("<rdf:li>Ann Lee</rdf:li><rdf:li>Bo</rdf:li>"), "{written}");
+        assert!(written.contains("xmpRights:Marked=\"True\""));
+        let other = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator><rdf:Seq><rdf:li>Ann</rdf:li><rdf:li>Bo</rdf:li></rdf:Seq></dc:creator><dc:rights><rdf:Alt><rdf:li xml:lang="x-default">© Ann</rdf:li></rdf:Alt></dc:rights></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        let meta = read(other);
+        assert_eq!(
+            (meta.creator.as_deref(), meta.copyright.as_deref()),
+            (Some("Ann; Bo"), Some("© Ann"))
+        );
     }
 
     #[test]

@@ -16,6 +16,7 @@ use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
 use crate::develop::developed;
+use crate::embed::embed;
 use crate::picture::{decode, encode_jpeg, fitted, rotated};
 use crate::watermark::{Watermark, stamp};
 
@@ -35,6 +36,8 @@ pub struct GalleryItem {
     pub caption: String,
     /// When it was taken, as the page shows it.
     pub when: String,
+    /// An XMP packet for the large photo to carry, if any.
+    pub xmp: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,12 +136,11 @@ fn picture(
     }
     let large = DynamicImage::ImageRgba8(large);
     let name = format!("{number:04}.jpg");
-    let write = |part: &str, image: &DynamicImage| {
-        fs::write(folder.join(part).join(&name), encode_jpeg(image, QUALITY))
-            .map_err(|e| e.to_string())
+    let write = |part: &str, bytes: Vec<u8>| {
+        fs::write(folder.join(part).join(&name), bytes).map_err(|e| e.to_string())
     };
-    write("photos", &large)?;
-    write("thumbs", &fitted(large.clone(), THUMB_SIDE))?;
+    write("photos", embed(encode_jpeg(&large, QUALITY), item.xmp.as_deref()))?;
+    write("thumbs", encode_jpeg(&fitted(large.clone(), THUMB_SIDE), QUALITY))?;
     Ok(Made { name, width: large.width(), height: large.height() })
 }
 

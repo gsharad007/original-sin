@@ -182,6 +182,10 @@ pub struct Meta {
     pub taken: Option<LocalSecond>,
     /// Edits shown and exported but never written into the file.
     pub develop: Develop,
+    /// Who made the photo, as `dc:creator`.
+    pub creator: Option<String>,
+    /// The copyright notice, as `dc:rights`.
+    pub copyright: Option<String>,
 }
 
 impl Meta {
@@ -214,6 +218,8 @@ pub enum Edit {
     RemovePerson(String),
     Taken(Option<LocalSecond>),
     Develop(Adjust),
+    Creator(Option<String>),
+    Copyright(Option<String>),
 }
 
 impl Edit {
@@ -232,6 +238,8 @@ impl Edit {
             Self::RemovePerson(name) => meta.people.retain(|f| !f.name.eq_ignore_ascii_case(name)),
             Self::Taken(taken) => meta.taken = *taken,
             Self::Develop(adjust) => adjust.apply(&mut meta.develop),
+            Self::Creator(creator) => meta.creator = tidy(creator.as_deref()),
+            Self::Copyright(copyright) => meta.copyright = tidy(copyright.as_deref()),
         }
     }
 
@@ -338,8 +346,14 @@ mod tests {
             Edit::Favorite(true),
             Edit::Place(place),
             Edit::Rotate(Rotation::quarter_turns(1)),
+            Edit::Creator(Some(" Ann ".into())),
+            Edit::Copyright(Some("© Ann".into())),
         ];
         let meta = edits.iter().fold(Meta::default(), |meta, edit| edit.applied(&meta));
+        assert_eq!(
+            (meta.creator.as_deref(), meta.copyright.as_deref()),
+            (Some("Ann"), Some("© Ann"))
+        );
         assert_eq!(meta.flag, Flag::Picked);
         assert_eq!(meta.label, Some(Label::Blue));
         assert!(meta.favorite && meta.place == place && meta.rotation.degrees() == 90);
