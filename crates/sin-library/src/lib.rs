@@ -2,6 +2,7 @@
 
 pub mod backup;
 pub mod collage;
+pub mod colour;
 mod details;
 pub mod develop;
 pub mod devices;

@@ -19,6 +19,7 @@ use std::thread;
 use eframe::egui;
 use sin_engine::Cancel;
 
+use crate::app::library::colours;
 use crate::app::tasks::{self, Kind};
 use crate::app::{App, Cmd, Msg};
 use crate::gallery::Gallery;
@@ -217,8 +218,19 @@ impl Shell {
         }
         let root = self.app.library.root.clone();
         self.loader.request(self.gallery.take_wanted(), root.as_deref());
+        self.keep_pictures(&ctx);
+    }
+
+    /// Forgets the pictures that no longer look as asked: map tiles from
+    /// another server, photos in other colours.
+    fn keep_pictures(&mut self, ctx: &egui::Context) {
         if self.loader.set_server(&self.app.map.server) {
             self.gallery.forget_tiles();
+        }
+        match self.loader.set_colours(&self.app.library.screen) {
+            Some(Ok(())) => self.gallery.forget_photos(),
+            Some(Err(why)) => self.apply(colours::Msg::Unusable(why).into(), ctx),
+            None => {}
         }
     }
 }

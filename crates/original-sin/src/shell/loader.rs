@@ -15,7 +15,7 @@ use image::{DynamicImage, RgbaImage};
 use sin_cloud::http::Transport;
 use sin_cloud::tiles::Tiles;
 use sin_core::ContentHash;
-use sin_library::{picture, thumbs};
+use sin_library::{colour, picture, thumbs};
 
 mod ahead;
 mod card;
@@ -24,6 +24,7 @@ use ahead::Ahead;
 pub(crate) use ahead::{Tell, Told};
 
 use super::detach;
+use crate::app::library::colours::Colours;
 use crate::gallery::{Gallery, Key};
 
 /// The longest side of the picture shown in the viewer.
@@ -66,6 +67,8 @@ struct Shared {
     /// How many workers may make thumbnails ahead at once.
     spare: usize,
     card: card::Card,
+    /// What photos are turned into before they are shown, if not sRGB.
+    screen: Mutex<Option<Arc<colour::Screen>>>,
 }
 
 pub(super) struct Loader {
@@ -73,6 +76,7 @@ pub(super) struct Loader {
     pending: HashSet<Key>,
     done: Receiver<(Key, Option<ColorImage>)>,
     server: String,
+    colours: Colours,
 }
 
 impl Loader {
@@ -93,13 +97,15 @@ impl Loader {
             web,
             spare: workers / 2,
             card: card::Card::default(),
+            screen: Mutex::new(None),
         });
         let (sender, done) = channel();
         for _ in 0..workers {
             let (shared, sender, ctx) = (Arc::clone(&shared), sender.clone(), ctx.clone());
             detach(move || work(&shared, &sender, &ctx));
         }
-        Self { shared, pending: HashSet::new(), done, server: server.to_owned() }
+        let (pending, server, colours) = (HashSet::new(), server.to_owned(), Colours::Standard);
+        Self { shared, pending, done, server, colours }
     }
 
     /// Looks for a graphics card to draw edits with, in the background, as
@@ -235,6 +241,34 @@ impl Loader {
     }
 }
 
+impl Loader {
+    /// Shows photos in the screen's colours from now on; whether they
+    /// changed, and if so whether they can be used. Pictures on their way
+    /// in the old colours are let through.
+    pub(super) fn set_colours(&mut self, colours: &Colours) -> Option<Result<(), String>> {
+        if self.colours == *colours {
+            return None;
+        }
+        colours.clone_into(&mut self.colours);
+        let screen = screen(colours).map(|screen| screen.map(Arc::new));
+        let used = screen.as_ref().map(|_| ()).map_err(Clone::clone);
+        *self.shared.screen.lock().unwrap_or_else(PoisonError::into_inner) = screen.ok().flatten();
+        Some(used)
+    }
+}
+
+/// What sRGB is turned into for a screen showing these colours.
+fn screen(colours: &Colours) -> Result<Option<colour::Screen>, String> {
+    match colours {
+        Colours::Standard => Ok(None),
+        Colours::Wide => colour::Screen::display_p3().map(Some),
+        Colours::Profile(file) => {
+            let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
+            colour::Screen::from_profile(&bytes).map(Some)
+        }
+    }
+}
+
 /// The photos whose thumbnails the cache lacks, as many as fit under
 /// `limit` once it is trimmed to make room, and what it then holds.
 fn plan(
@@ -263,7 +297,7 @@ fn work(shared: &Shared, sender: &Sender<(Key, Option<ColorImage>)>, ctx: &egui:
     loop {
         match next(shared) {
             Task::Asked(job) => {
-                let image = load(shared, &job).map(|rgba| to_color(&rgba));
+                let image = load(shared, &job).map(|rgba| to_color(&shown(shared, &job.key, rgba)));
                 if sender.send((job.key, image)).is_err() {
                     return;
                 }
@@ -350,6 +384,16 @@ fn base(
         bases.pop_front();
     }
     Some(decoded)
+}
+
+/// A picture as the screen should be given it: a photo in the screen's
+/// colours, a map tile as it came.
+fn shown(shared: &Shared, key: &Key, picture: RgbaImage) -> RgbaImage {
+    let screen = shared.screen.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    match screen {
+        Some(screen) if !matches!(key, Key::Tile(_)) => screen.show(picture),
+        _ => picture,
+    }
 }
 
 fn to_color(image: &RgbaImage) -> ColorImage {

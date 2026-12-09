@@ -1,19 +1,20 @@
-//! Decoding for the screen: turned the right way up, raw files through their
-//! embedded preview, HEIC in Rust, videos through one frame, thumbnails
-//! cached by content hash.
+//! Decoding for the screen: in sRGB, turned the right way up, raw files
+//! through their embedded preview, HEIC in Rust, videos through one frame,
+//! thumbnails cached by content hash.
 
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use exif::{In, Tag};
+use image::codecs::jpeg::JpegDecoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 use sin_catalog::{Develop, Rotation};
 use sin_core::{ContentHash, VisualHash};
 
 use crate::files::replace;
-use crate::{heif, scale, video};
+use crate::{colour, heif, scale, video};
 
 pub const THUMB_SIDE: u32 = 256;
 const THUMB_QUALITY: u8 = 82;
@@ -39,21 +40,28 @@ pub fn decode(bytes: &[u8], path: &Path) -> Option<DynamicImage> {
     }
 }
 
+/// A photo the `image` crate reads, in sRGB, turned upright.
 fn decode_plain(bytes: &[u8]) -> Option<DynamicImage> {
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
     reader.format()?;
     let mut decoder = reader.into_decoder().ok()?;
     let orientation = decoder.orientation().ok();
-    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    let profile = decoder.icc_profile().ok().flatten();
+    let image = DynamicImage::from_decoder(decoder).ok()?;
+    let mut image = colour::into_srgb(image, colour::source(bytes, profile).as_ref());
     if let Some(orientation) = orientation {
         image.apply_orientation(orientation);
     }
     Some(image)
 }
 
+/// The JPEG a raw file carries, in sRGB, turned as the raw file says.
 fn decode_preview(bytes: &[u8]) -> Option<DynamicImage> {
     let preview = embedded_preview(bytes)?;
-    let mut image = image::load_from_memory_with_format(preview, ImageFormat::Jpeg).ok()?;
+    let mut decoder = JpegDecoder::new(Cursor::new(preview)).ok()?;
+    let profile = decoder.icc_profile().ok().flatten();
+    let image = DynamicImage::from_decoder(decoder).ok()?;
+    let mut image = colour::into_srgb(image, colour::source(bytes, profile).as_ref());
     if let Some(orientation) = container_orientation(bytes) {
         image.apply_orientation(orientation);
     }
@@ -99,7 +107,7 @@ pub fn fitted(image: DynamicImage, side: u32) -> DynamicImage {
 
 pub fn thumbnail_file(cache: &Path, content: ContentHash) -> PathBuf {
     let hex = content.to_string();
-    cache.join("thumbs").join(&hex[..2]).join(format!("{hex}.jpg"))
+    cache.join(crate::thumbs::FOLDER).join(&hex[..2]).join(format!("{hex}.jpg"))
 }
 
 /// A small picture of the photo, from the cache when it was made before.

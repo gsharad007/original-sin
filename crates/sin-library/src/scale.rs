@@ -12,6 +12,8 @@ use image::metadata::Orientation;
 use image::{DynamicImage, GrayImage, RgbImage, RgbaImage};
 use jpeg_decoder::{Decoder, PixelFormat};
 
+use crate::colour;
+
 fn options() -> ResizeOptions {
     ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
 }
@@ -78,7 +80,9 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
     }
     let request = u16::try_from(side).unwrap_or(u16::MAX);
     let scaled = decoder.scale(request, request).ok()?;
-    let mut image = pixels_of(&mut decoder, scaled)?;
+    let image = pixels_of(&mut decoder, scaled)?;
+    let profile = colour::source(bytes, decoder.icc_profile());
+    let mut image = colour::into_srgb(image, profile.as_ref());
     if let Some(orientation) = decoder.exif_data().and_then(Orientation::from_exif_chunk) {
         image.apply_orientation(orientation);
     }

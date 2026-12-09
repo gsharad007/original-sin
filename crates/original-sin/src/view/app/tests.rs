@@ -13,6 +13,7 @@ use crate::app::{drive, library as lib, map};
 
 mod backup;
 mod collage;
+mod colours;
 mod describe;
 mod events;
 mod faces;

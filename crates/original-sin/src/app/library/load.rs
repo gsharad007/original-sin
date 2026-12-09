@@ -102,6 +102,7 @@ impl Library {
             card: self.card.take(),
             backups: std::mem::take(&mut self.backups),
             by_description: self.by_description,
+            screen: std::mem::take(&mut self.screen),
             tasks: std::mem::take(&mut self.tasks),
             ..Self::default()
         };

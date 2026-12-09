@@ -142,6 +142,17 @@ impl Gallery {
         self.failed.insert(key);
     }
 
+    /// Forgets every picture of a photo, as when the screen's colours
+    /// change.
+    pub fn forget_photos(&mut self) {
+        let [thumbs, full, _] = &mut self.order;
+        for key in thumbs.drain(..).chain(full.drain(..)) {
+            self.textures.remove(&key);
+        }
+        self.latest.clear();
+        self.failed.retain(|key| key.kind() == 2);
+    }
+
     /// Forgets every map tile, as when the tile server changes.
     pub fn forget_tiles(&mut self) {
         for key in std::mem::take(&mut self.order[2]) {

@@ -5,6 +5,7 @@ use sin_engine::Thoroughness;
 
 use crate::app::App;
 use crate::app::library::backup::{Backups, Place};
+use crate::app::library::colours::Colours;
 use crate::model::{Model, Screen, Setup};
 
 pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
@@ -41,6 +42,7 @@ const THUMB_LIMIT: &str = "thumb-limit";
 const CHECK_UPDATES: &str = "check-updates";
 const BACKUPS: &str = "backups";
 const DESCRIBE: &str = "describe";
+const SCREEN: &str = "screen";
 
 /// The whole app as it was left: the import setup, the Drive client, the
 /// map server and the thumbnail size.
@@ -58,7 +60,26 @@ pub(crate) fn restore_app(get: impl Fn(&str) -> Option<String>) -> App {
     app.updates.check = get(CHECK_UPDATES).as_deref() != Some("off");
     app.library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
     app.library.by_description = get(DESCRIBE).as_deref() == Some("on");
+    app.library.screen = get(SCREEN).map(|text| colours(&text)).unwrap_or_default();
     app
+}
+
+/// The screen's colours from their setting: `standard`, `wide`, or the
+/// profile file's path.
+fn colours(text: &str) -> Colours {
+    match text {
+        "standard" | "" => Colours::Standard,
+        "wide" => Colours::Wide,
+        file => Colours::Profile(PathBuf::from(file)),
+    }
+}
+
+fn colours_text(colours: &Colours) -> String {
+    match colours {
+        Colours::Standard => "standard".to_owned(),
+        Colours::Wide => "wide".to_owned(),
+        Colours::Profile(file) => file.to_string_lossy().into_owned(),
+    }
 }
 
 /// Each library's backup, one per line: library, folder and the day it
@@ -93,6 +114,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (CHECK_UPDATES, if app.updates.check { "on" } else { "off" }.to_owned()),
         (BACKUPS, backups_text(&app.library.backups)),
         (DESCRIBE, if app.library.by_description { "on" } else { "off" }.to_owned()),
+        (SCREEN, colours_text(&app.library.screen)),
     ]);
     pairs
 }
@@ -151,6 +173,17 @@ mod tests {
         assert!(back.library.by_description && !restore_app(|_| None).library.by_description);
         assert_eq!(back.library.backups, app.library.backups);
         assert!(backups("broken line\n").is_empty());
+    }
+
+    #[test]
+    fn the_screens_colours_survive_a_round_trip() {
+        let mut app = restore_app(|_| None);
+        assert_eq!(app.library.screen, Colours::Standard);
+        for screen in [Colours::Standard, Colours::Wide, Colours::Profile("/my.icc".into())] {
+            app.library.screen = screen.clone();
+            let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
+            assert_eq!(restore_app(|key| stored.get(key).cloned()).library.screen, screen);
+        }
     }
 
     #[test]
