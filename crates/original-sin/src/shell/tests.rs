@@ -277,6 +277,72 @@ fn a_web_gallery_is_made_in_the_background() {
     assert!(shell.stops.contains_key(&Kind::Gallery), "it can be stopped");
 }
 
+#[test]
+fn an_upload_sends_each_copy_into_a_new_drive_folder() {
+    let folder = photos_to_upload();
+    let answer = br#"{"id":"F1","md5Checksum":"5ae0c1c8a5260bc7b6648f6fbd115c35"}"#;
+    let mut shell = shell();
+    shell.web = Canned::new(Ok(answer.to_vec()));
+    let uploaded = |shell: &mut Shell, name: &str, format| {
+        let job = uploading(folder.path().to_path_buf(), name, format);
+        shell.run(Cmd::Library(library::Cmd::Upload(Box::new(job))), &egui::Context::default());
+        wait_for(&shell.inbox, |msg| match msg {
+            Msg::Library(library::Msg::Upload(library::upload::Msg::Uploaded(done))) => Some(done),
+            _ => None,
+        })
+    };
+    let original =
+        uploaded(&mut shell, "a.jpg", sin_library::export::Format::Original).expect("sent");
+    assert_eq!((original.sent, original.link.ends_with("/F1")), (1, true));
+    let copy = uploaded(&mut shell, "b.png", sin_library::export::Format::Png).expect("tried");
+    assert!(copy.failed[0].contains("not the same"), "Drive answered for another file");
+    let broken = uploaded(&mut shell, "a.jpg", sin_library::export::Format::Png).expect("tried");
+    assert!(broken.failed[0].contains("not a picture"));
+    assert!(shell.stops.contains_key(&Kind::Upload), "it can be stopped");
+}
+
+/// A library with a file that is not a picture, and a picture.
+fn photos_to_upload() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().expect("temp");
+    std::fs::write(folder.path().join("a.jpg"), b"photo").expect("a photo");
+    image::RgbImage::new(4, 4).save(folder.path().join("b.png")).expect("a picture");
+    folder
+}
+
+/// An upload of one file from the library at `root`, already signed in.
+fn uploading(
+    root: PathBuf,
+    name: &str,
+    format: sin_library::export::Format,
+) -> library::upload::Uploading {
+    let item = sin_library::export::ExportItem {
+        relative: name.into(),
+        rotation: sin_catalog::Rotation::default(),
+        develop: sin_catalog::Develop::default(),
+        file_name: name.into(),
+    };
+    let options = sin_library::export::ExportOptions {
+        folder: PathBuf::new(),
+        longest_side: None,
+        format,
+        watermark: None,
+    };
+    let signing = signed_in();
+    library::upload::Uploading { root, items: vec![item], options, title: "Trip".into(), signing }
+}
+
+/// Signed in to Drive for an hour.
+fn signed_in() -> library::upload::Signing {
+    let tokens = sin_cloud::oauth::Tokens {
+        access_token: "t".into(),
+        refresh_token: None,
+        expires_in: Some(3600),
+    };
+    let client = sin_cloud::oauth::Client::default();
+    let session = Some(sin_cloud::oauth::Session::new(client.clone(), tokens));
+    library::upload::Signing { client, session }
+}
+
 /// A small gallery of one photo in the library at `root`.
 fn gallery_of(root: PathBuf, photo: &str) -> library::share::Making {
     let item = sin_library::gallery::GalleryItem {

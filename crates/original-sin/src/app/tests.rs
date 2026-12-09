@@ -227,6 +227,25 @@ fn library_messages_reach_the_library() {
 }
 
 #[test]
+fn an_upload_takes_the_drive_sign_in_or_says_to_set_it_up() {
+    let mut app = App { library: library(&["a.jpg"]), ..App::default() };
+    let run = library::tools::Msg::Run(library::tools::Tool::Upload);
+    assert!(app.step(run.into()).is_empty());
+    assert_eq!(app.library.notice.as_deref(), Some(text::DRIVE_FIRST));
+    assert!(!app.library.tasks.is_running(Kind::Upload));
+    app.drive.client.id = "client".into();
+    let commands = app.step(library::tools::Msg::Run(library::tools::Tool::Upload).into());
+    let [Cmd::Library(library::Cmd::Upload(uploading))] = commands.as_slice() else {
+        panic!("{commands:?}")
+    };
+    assert_eq!(
+        (uploading.signing.client.id.as_str(), uploading.signing.session.is_none()),
+        ("client", true)
+    );
+    assert!(app.library.tasks.is_running(Kind::Upload));
+}
+
+#[test]
 fn choosing_a_library_from_the_library_tab_opens_it() {
     let mut app = App::default();
     let commands = app.step(merge::Msg::Picked(Side::Library, "/pics".into()).into());

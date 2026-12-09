@@ -114,6 +114,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Make a collage…", collage::Msg::Open),
         item(ui, "Contact sheet…", tools::Msg::Run(Tool::ContactSheet)),
         web_gallery(ui),
+        upload(ui),
         item(ui, "Geotag from a GPX track…", tools::Msg::Run(Tool::Geotag)),
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
@@ -135,7 +136,7 @@ fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let menus: [(&str, Menu); 7] = [
         ("Folders", library_folders),
         ("Export settings", export_settings),
-        ("Web gallery settings", gallery_settings),
+        ("Sharing settings", sharing_settings),
         ("Fix dates", dates),
         ("Thumbnail cache", cache),
         ("Screen colours", screen_colours),
@@ -371,11 +372,23 @@ fn web_gallery(ui: &mut egui::Ui) -> Option<Msg> {
     made.then(|| tools::Msg::Run(Tool::Gallery).into())
 }
 
-/// The gallery's title; its size and watermark are the export settings'.
-fn gallery_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label("Title (empty names it after what is shown)");
-    let picked = field(library, ui, Field::GalleryTitle, &library.gallery_title());
-    ui.label(super::muted("Photo size and watermark follow the export settings."));
+/// Copies of the chosen photos, or of all shown, in a new Drive folder.
+fn upload(ui: &mut egui::Ui) -> Option<Msg> {
+    let hint = "Copies made as the export settings say, in a new folder in your Google \
+                Drive. Set up Google Drive under Import first.";
+    let sent = ui.button("Upload to Google Drive…").on_hover_text(hint).clicked();
+    sent.then(|| tools::Msg::Run(Tool::Upload).into())
+}
+
+/// The title of galleries and Drive folders; the rest follows the export
+/// settings.
+fn sharing_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label("Title of web galleries and Drive folders (empty names it after what is shown)");
+    let picked = field(library, ui, Field::ShareTitle, &library.share_title());
+    ui.label(super::muted(
+        "Galleries take their size and watermark from the export settings; uploads also \
+         take the format and file names.",
+    ));
     picked
 }
 

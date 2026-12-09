@@ -28,7 +28,7 @@ pub enum Field {
     Shift,
     Taken,
     Watermark,
-    GalleryTitle,
+    ShareTitle,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,7 +84,7 @@ impl Library {
             Field::Shift => &drafts.shift,
             Field::Taken => &drafts.taken,
             Field::Watermark => &drafts.watermark,
-            Field::GalleryTitle => &drafts.gallery_title,
+            Field::ShareTitle => &drafts.share_title,
         }
     }
 
@@ -104,7 +104,7 @@ impl Library {
             Field::Shift => &mut drafts.shift,
             Field::Taken => &mut drafts.taken,
             Field::Watermark => &mut drafts.watermark,
-            Field::GalleryTitle => &mut drafts.gallery_title,
+            Field::ShareTitle => &mut drafts.share_title,
         }
     }
 

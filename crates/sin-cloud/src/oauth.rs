@@ -15,7 +15,10 @@ use crate::http::{Failure, Request, Transport, decode, encode};
 
 const AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN: &str = "https://oauth2.googleapis.com/token";
-pub const DRIVE_READ: &str = "https://www.googleapis.com/auth/drive.readonly";
+/// Reading all of Drive, and adding files to it: a file added can be
+/// read and changed again, but nothing else in Drive can be changed.
+pub const DRIVE: &str =
+    "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file";
 const DONE_PAGE: &str = "<!doctype html><title>Original Sin</title><body style=\"font:16px sans-serif;margin:3em\"><h2>Signed in</h2><p>You can close this tab and go back to Original Sin.</p>";
 
 /// The OAuth client the user created in Google Cloud ("Desktop app" type).
@@ -47,7 +50,7 @@ pub struct Pending {
     redirect: String,
 }
 
-fn random_text(bytes: usize) -> Result<String, Failure> {
+pub(crate) fn random_text(bytes: usize) -> Result<String, Failure> {
     let mut buffer = vec![0u8; bytes];
     getrandom::fill(&mut buffer).map_err(|e| Failure::Io(e.to_string()))?;
     Ok(base64_url(&buffer))
@@ -295,7 +298,7 @@ mod tests {
     #[test]
     fn a_whole_sign_in_round_trip_works_locally() {
         let client = Client { id: "id".into(), secret: "secret".into() };
-        let (pending, url) = Pending::begin(&client, DRIVE_READ).expect("begin");
+        let (pending, url) = Pending::begin(&client, DRIVE).expect("begin");
         assert!(url.starts_with(AUTH) && url.contains("code_challenge_method=S256"));
         let state =
             url.split("state=").nth(1).and_then(|s| s.split('&').next()).expect("state").to_owned();
@@ -312,7 +315,7 @@ mod tests {
 
     #[test]
     fn waiting_too_long_gives_up() {
-        let (pending, _) = Pending::begin(&Client::default(), DRIVE_READ).expect("begin");
+        let (pending, _) = Pending::begin(&Client::default(), DRIVE).expect("begin");
         let script = Script::new(&[]);
         let result = pending.finish(&script, &Client::default(), Duration::from_millis(150));
         assert_eq!(result, Err(Failure::Cancelled));

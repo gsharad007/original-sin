@@ -1,10 +1,13 @@
 //! The one door to the network, behind a trait so everything else can be
 //! tested without it.
 
-use std::io::{self, Read, Write};
+use std::fs::File;
+use std::io::{self, Cursor, Read, Write};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ureq::SendBody;
 use ureq::tls::{TlsConfig, TlsProvider};
 
 pub const USER_AGENT: &str = concat!(
@@ -17,6 +20,47 @@ pub const USER_AGENT: &str = concat!(
 pub enum Body {
     Empty,
     Form(Vec<(String, String)>),
+    /// JSON, sent with a POST.
+    Json(String),
+    /// A file's description in JSON, then the file, sent with a POST as one
+    /// `multipart/related` body.
+    Related {
+        metadata: String,
+        mime: String,
+        content: Content,
+    },
+}
+
+/// What an upload sends: a copy made in memory, or a file read as it is
+/// sent.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Content {
+    Bytes(Arc<[u8]>),
+    File(PathBuf),
+}
+
+impl Content {
+    /// How long it is, and a reader of it from the start.
+    pub fn open(&self) -> io::Result<(u64, Box<dyn Read + Send>)> {
+        match self {
+            Self::Bytes(bytes) => {
+                Ok((bytes.len() as u64, Box::new(Cursor::new(Arc::clone(bytes)))))
+            }
+            Self::File(path) => {
+                let file = File::open(path)?;
+                Ok((file.metadata()?.len(), Box::new(file)))
+            }
+        }
+    }
+}
+
+impl std::fmt::Debug for Content {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Bytes(bytes) => write!(f, "Bytes({} bytes)", bytes.len()),
+            Self::File(path) => write!(f, "File({})", path.display()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +78,15 @@ impl Request {
     pub fn form(url: impl Into<String>, fields: &[(&str, &str)]) -> Self {
         let fields = fields.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         Self { url: url.into(), bearer: None, body: Body::Form(fields) }
+    }
+
+    pub fn json(url: impl Into<String>, json: String) -> Self {
+        Self { url: url.into(), bearer: None, body: Body::Json(json) }
+    }
+
+    pub fn related(url: impl Into<String>, metadata: String, mime: &str, content: Content) -> Self {
+        let body = Body::Related { metadata, mime: mime.to_owned(), content };
+        Self { url: url.into(), bearer: None, body }
     }
 
     #[must_use]
@@ -110,27 +163,34 @@ impl Default for Web {
 
 const SMALL_BODY_LIMIT: u64 = 64 * 1024 * 1024;
 
+type Answer = Result<ureq::http::Response<ureq::Body>, Failure>;
+
+#[expect(clippy::needless_pass_by_value, reason = "it is handed to map_err")]
+fn network(error: ureq::Error) -> Failure {
+    Failure::Network(error.to_string())
+}
+
 impl Web {
-    fn call(&self, request: &Request) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    fn call(&self, request: &Request) -> Answer {
         let bearer = request.bearer.as_ref().map(|token| format!("Bearer {token}"));
-        match &request.body {
-            Body::Empty => bearer.map_or_else(
-                || self.agent.get(&request.url).call(),
-                |value| self.agent.get(&request.url).header("Authorization", value).call(),
-            ),
-            Body::Form(fields) => {
-                let call = self.agent.post(&request.url);
-                let call = match bearer {
-                    Some(value) => call.header("Authorization", value),
-                    None => call,
-                };
-                call.send_form(fields.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-            }
+        if request.body == Body::Empty {
+            let call = self.agent.get(&request.url);
+            let call = match bearer {
+                Some(value) => call.header("Authorization", value),
+                None => call,
+            };
+            return call.call().map_err(network);
         }
+        let call = self.agent.post(&request.url);
+        let call = match bearer {
+            Some(value) => call.header("Authorization", value),
+            None => call,
+        };
+        post(call, &request.body)
     }
 
-    fn send(&self, request: &Request) -> Result<ureq::http::Response<ureq::Body>, Failure> {
-        let mut response = self.call(request).map_err(|e| Failure::Network(e.to_string()))?;
+    fn send(&self, request: &Request) -> Answer {
+        let mut response = self.call(request)?;
         let status = response.status().as_u16();
         if status >= 400 {
             let body = response.body_mut().read_to_string().unwrap_or_default();
@@ -138,6 +198,51 @@ impl Web {
         }
         Ok(response)
     }
+}
+
+/// Sends a POST with its body: a form, JSON, or a file with its
+/// description, which is read as it is sent.
+fn post(call: ureq::RequestBuilder<ureq::typestate::WithBody>, body: &Body) -> Answer {
+    match body {
+        Body::Form(fields) => {
+            call.send_form(fields.iter().map(|(k, v)| (k.as_str(), v.as_str()))).map_err(network)
+        }
+        Body::Json(json) => call
+            .header("Content-Type", "application/json; charset=UTF-8")
+            .send(json.as_str())
+            .map_err(network),
+        Body::Related { metadata, mime, content } => related_post(call, metadata, mime, content),
+        Body::Empty => call.send_empty().map_err(network),
+    }
+}
+
+/// Sends a file after its description, read as it goes, with its length
+/// said first.
+fn related_post(
+    call: ureq::RequestBuilder<ureq::typestate::WithBody>,
+    metadata: &str,
+    mime: &str,
+    content: &Content,
+) -> Answer {
+    let boundary = crate::oauth::random_text(24)?;
+    let (head, tail) = related(metadata, mime, &boundary);
+    let (length, file) = content.open()?;
+    let total = head.len() as u64 + length + tail.len() as u64;
+    let body = Cursor::new(head).chain(file).chain(Cursor::new(tail));
+    call.header("Content-Type", format!("multipart/related; boundary={boundary}"))
+        .header("Content-Length", total.to_string())
+        .send(SendBody::from_owned_reader(body))
+        .map_err(network)
+}
+
+/// What goes before and after a file in a related upload: its description
+/// in JSON, and the headers of each part.
+fn related(metadata: &str, mime: &str, boundary: &str) -> (String, String) {
+    let head = format!(
+        "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{metadata}\r\n\
+         --{boundary}\r\nContent-Type: {mime}\r\n\r\n"
+    );
+    (head, format!("\r\n--{boundary}--\r\n"))
 }
 
 impl Transport for Web {
@@ -202,6 +307,80 @@ mod tests {
         assert_eq!(request.bearer.as_deref(), Some("t"));
         assert_eq!(request.body, Body::Form(vec![("a".into(), "1".into())]));
         assert_eq!(Request::get("https://y").body, Body::Empty);
+    }
+
+    /// Answers one request on a local port with `{}`, and hands back the
+    /// request as it arrived.
+    fn serve_once() -> (String, std::thread::JoinHandle<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let address = format!("http://{}", listener.local_addr().expect("address"));
+        let served = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a request");
+            let mut seen = Vec::new();
+            let mut buffer = [0u8; 4096];
+            while !complete(&seen) {
+                let read = stream.read(&mut buffer).expect("read");
+                if read == 0 {
+                    break;
+                }
+                seen.extend_from_slice(&buffer[..read]);
+            }
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}").expect("answer");
+            String::from_utf8_lossy(&seen).into_owned()
+        });
+        (address, served)
+    }
+
+    /// Whether a request has arrived in full, by its `Content-Length`.
+    fn complete(seen: &[u8]) -> bool {
+        let text = String::from_utf8_lossy(seen);
+        let Some((head, body)) = text.split_once("\r\n\r\n") else { return false };
+        let length = head.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("content-length").then(|| value.trim().parse().ok())?
+        });
+        length.is_none_or(|length: usize| body.len() >= length)
+    }
+
+    #[test]
+    fn a_file_goes_up_with_its_description_as_one_related_body() {
+        let (address, served) = serve_once();
+        let content = Content::Bytes(Arc::from(&b"hello"[..]));
+        let request = Request::related(
+            format!("{address}/up"),
+            "{\"name\":\"a\"}".into(),
+            "image/jpeg",
+            content,
+        )
+        .with_bearer("t");
+        assert_eq!(Web::default().fetch(&request).expect("answered"), b"{}");
+        let seen = served.join().expect("served");
+        let boundary = seen.split_once("boundary=").and_then(|(_, rest)| rest.lines().next());
+        let boundary = boundary.expect("a boundary").trim();
+        let (head, tail) = related("{\"name\":\"a\"}", "image/jpeg", boundary);
+        let body = format!("{head}hello{tail}");
+        assert!(seen.ends_with(&body), "{seen}");
+        assert!(seen.to_ascii_lowercase().contains(&format!("content-length: {}", body.len())));
+        assert!(seen.contains("Bearer t") && seen.starts_with("POST /up "));
+    }
+
+    #[test]
+    fn json_and_files_on_disk_are_sent_as_they_are() {
+        let (address, served) = serve_once();
+        let request = Request::json(format!("{address}/new"), "{\"name\":\"Trip\"}".into());
+        assert_eq!(Web::default().fetch(&request).expect("answered"), b"{}");
+        let seen = served.join().expect("served");
+        assert!(seen.to_ascii_lowercase().contains("content-type: application/json"));
+        assert!(seen.ends_with("{\"name\":\"Trip\"}"));
+        let folder = tempfile::tempdir().expect("temp");
+        std::fs::write(folder.path().join("a"), b"abc").expect("write");
+        let (length, mut reader) = Content::File(folder.path().join("a")).open().expect("open");
+        let mut read = String::new();
+        reader.read_to_string(&mut read).expect("read");
+        assert_eq!((length, read.as_str()), (3, "abc"));
+        assert!(Content::File(folder.path().join("gone")).open().is_err());
+        let debug = format!("{:?}", Content::Bytes(Arc::from(&[0u8; 9][..])));
+        assert_eq!(debug, "Bytes(9 bytes)");
     }
 
     #[test]
