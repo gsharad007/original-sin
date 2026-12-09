@@ -11,6 +11,7 @@ pub mod edit;
 pub mod faces;
 pub mod folders;
 pub mod history;
+pub mod judging;
 pub mod load;
 pub mod organise;
 pub mod print;
@@ -121,6 +122,10 @@ pub struct Library {
     pub things: sin_library::things::Things,
     /// The words written in photos, as read so far.
     pub writing: sin_library::writing::Writing,
+    /// How sharp photos are and whether eyes are shut, as judged so far.
+    pub qualities: sin_library::quality::Qualities,
+    /// The best photo of each burst, while bursts are shown.
+    pub best_shots: std::collections::BTreeSet<usize>,
     /// What the screen shows, for photos to be turned into.
     pub screen: colours::Colours,
     /// Where each photo looked at so far sits, to search by description.
@@ -179,6 +184,8 @@ impl Default for Library {
             organising: Organising::default(),
             things: sin_library::things::Things::default(),
             writing: sin_library::writing::Writing::default(),
+            qualities: sin_library::quality::Qualities::default(),
+            best_shots: std::collections::BTreeSet::new(),
             screen: colours::Colours::default(),
             points: sin_library::points::Points::default(),
             by_description: false,
@@ -205,6 +212,7 @@ pub enum Msg {
     Organise(organise::Msg),
     Things(things::Msg),
     Writing(writing::Msg),
+    Judging(judging::Msg),
     Colours(colours::Msg),
     Print(print::Msg),
     Collage(collage::Msg),
@@ -260,6 +268,8 @@ pub enum Cmd {
     GroupFaces(Vec<Candidate>),
     FindThings(things::Hunt),
     ReadWriting(writing::Reading),
+    /// Judge photos for blur and shut eyes.
+    Judge(judging::Judging),
     /// Make pages of photos as a PDF, to print or keep.
     Print(print::Pages),
     /// Make a collage and save it in the library.
@@ -318,6 +328,7 @@ impl Cmd {
             Self::FindFaces(_) => Some(Kind::Faces),
             Self::FindThings(_) => Some(Kind::Things),
             Self::ReadWriting(_) => Some(Kind::Writing),
+            Self::Judge(_) => Some(Kind::Judging),
             Self::Print(_) => Some(Kind::Print),
             Self::Collage(_) => Some(Kind::Collage),
             Self::Organise { .. } => Some(Kind::Organise),
@@ -352,6 +363,7 @@ impl Library {
         match msg {
             Msg::Things(msg) => self.things(msg),
             Msg::Writing(msg) => self.writing(msg),
+            Msg::Judging(msg) => self.judging(msg),
             Msg::Colours(msg) => self.colours(msg),
             Msg::Print(msg) => self.print(msg),
             Msg::Collage(msg) => self.collage(msg),
@@ -406,6 +418,7 @@ into_library!(
     organise => Organise,
     things => Things,
     writing => Writing,
+    judging => Judging,
     colours => Colours,
     print => Print,
     collage => Collage,

@@ -62,6 +62,26 @@ fn shows(entry: &Entry, ui: &mut egui::Ui) {
         ui.label(muted(format!("Reads {}", entry.writing.join(" "))))
             .on_hover_text("Read by a model on this computer. Search with text:word.");
     }
+    flaws(entry, ui);
+}
+
+/// What judging found wrong with the photo, if anything.
+fn flaws(entry: &Entry, ui: &mut egui::Ui) {
+    let Some(quality) = entry.quality else { return };
+    let mut found = Vec::new();
+    if quality.is_blurry() {
+        found.push("Looks blurry".to_owned());
+    }
+    if quality.has_closed_eyes() {
+        found.push(match quality.eyes_closed {
+            1 => "Someone's eyes look shut".to_owned(),
+            shut => format!("{shut} people's eyes look shut"),
+        });
+    }
+    if !found.is_empty() {
+        ui.label(muted(found.join(" · ")))
+            .on_hover_text("Judged on this computer. Search with is:blurry or is:blinking.");
+    }
 }
 
 fn when(entry: &Entry) -> String {

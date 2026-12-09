@@ -1,6 +1,6 @@
 //! Choosing what to look at: collections, search, order and selection.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use sin_catalog::{Collection, Query, SortKey};
 
@@ -67,6 +67,8 @@ impl Library {
             self.anchor = self.focus;
             self.sync_drafts();
         }
+        let bursts = self.collection == Collection::Bursts;
+        self.best_shots = if bursts { self.catalog.best_of_bursts() } else { BTreeSet::new() };
     }
 
     pub(crate) fn recount(&mut self) {

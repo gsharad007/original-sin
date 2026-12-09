@@ -4,6 +4,7 @@ use sin_core::{Facts, MediaKind, Place};
 use time::Date;
 
 use crate::meta::Meta;
+use crate::quality::Quality;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlaceName {
@@ -33,11 +34,21 @@ pub struct Entry {
     /// Words written in the photo, as a model on this computer read them;
     /// never written anywhere but the cache.
     pub writing: Vec<String>,
+    /// How sharp the photo is and whether eyes in it are shut, as judged
+    /// on this computer; never written anywhere but the cache.
+    pub quality: Option<Quality>,
 }
 
 impl Entry {
     pub const fn new(facts: Facts, meta: Meta) -> Self {
-        Self { facts, meta, place_name: None, things: Vec::new(), writing: Vec::new() }
+        Self {
+            facts,
+            meta,
+            place_name: None,
+            things: Vec::new(),
+            writing: Vec::new(),
+            quality: None,
+        }
     }
 
     pub fn path(&self) -> &Path {

@@ -19,6 +19,7 @@ mod effects;
 mod events;
 mod faces;
 mod folders;
+mod judging;
 mod organise;
 mod print;
 mod retouch;

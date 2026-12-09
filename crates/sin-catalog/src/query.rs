@@ -5,10 +5,12 @@
 //! `place:paris is:geotagged is:video -tag:private "exact phrase"`
 //! `thing:dog` (what a model on this computer says the photo shows)
 //! `text:bakery` (words a model on this computer read in the photo)
+//! `is:blurry` and `is:blinking` (as judged on this computer)
 
 use crate::albums::Albums;
 use crate::entry::Entry;
 use crate::meta::{Flag, Label};
+use crate::quality::Quality;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Compare {
@@ -43,6 +45,8 @@ enum State {
     Captioned,
     Dated,
     People,
+    Blurry,
+    Blinking,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,6 +209,8 @@ fn state(value: &str) -> Option<State> {
         "captioned" | "caption" => State::Captioned,
         "dated" | "date" => State::Dated,
         "people" | "faces" => State::People,
+        "blurry" | "blurred" | "soft" => State::Blurry,
+        "blinking" | "blink" | "eyes-closed" | "closed-eyes" => State::Blinking,
         _ => return None,
     })
 }
@@ -273,6 +279,8 @@ fn is(state: State, entry: &Entry) -> bool {
         State::Captioned => entry.caption().is_some(),
         State::Dated => entry.date().is_some(),
         State::People => !entry.meta.people.is_empty(),
+        State::Blurry => entry.quality.is_some_and(Quality::is_blurry),
+        State::Blinking => entry.quality.is_some_and(Quality::has_closed_eyes),
     }
 }
 
@@ -322,6 +330,7 @@ mod tests {
         entry.place_name = Some(PlaceName { city: "Rome".into(), country: "Italy".into() });
         entry.things = vec!["dog".into(), "Golden retriever".into()];
         entry.writing = vec!["bakery".into(), "1987".into()];
+        entry.quality = Some(crate::Quality { sharpness: 5, faces: 1, eyes_closed: 1 });
         entry
     }
 
@@ -335,12 +344,13 @@ mod tests {
         rating<=4|rating<5|rating=4|label:red|is:fav|is:geotagged|is:photo|is:tagged|is:people|\
         is:dated|camera:pixel|year:2023|date:2023-05-14|after:2023-05-01|before:2023-06-01|\
         in:holidays|album:best|place:italy|\"ada king\" is:fav|-is:video|-#private|thing:dog|\
-        thing:retriever|shows:\"golden retriever\"|retriever|text:bakery|says:bake|reads:1987|bakery";
+        thing:retriever|shows:\"golden retriever\"|retriever|text:bakery|says:bake|reads:1987|bakery|\
+        is:blurry|is:blinking|is:eyes-closed";
 
     const MISSING: &str = "paris|#beach|@bob|rating>4|rating<4|label:blue|is:pick|is:reject|\
         is:video|is:captioned|camera:canon|year:2022|after:2023-06-01|before:2023-05-01|in:work|\
         album:worst|place:spain|-rome|-is:fav|foo:bar|thing:cat|thing:do|-thing:dog|\
-        text:bread|-text:bakery";
+        text:bread|-text:bakery|-is:blurry|-is:blink";
 
     #[test]
     fn every_filter_finds_the_photo_it_describes() {

@@ -12,7 +12,7 @@ use crate::app::library::colours::Colours;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{
     Field, Library, THUMB_LIMITS, Tool, backup, collage, colours, describe, edit, faces, folders,
-    load, organise, print, things, tools, writing,
+    judging, load, organise, print, things, tools, writing,
 };
 use crate::text;
 
@@ -119,6 +119,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         find_faces(ui),
         find_things(ui),
         read_writing(ui),
+        find_flaws(ui),
         learn_descriptions(ui),
         item(ui, "Import Picasa stars, tags and albums", tools::Msg::Run(Tool::Picasa)),
         item(ui, "Reload library", load::Msg::Reload),
@@ -286,6 +287,16 @@ fn read_writing(ui: &mut egui::Ui) -> Option<Msg> {
     );
     let button = ui.button("Read text in photos").on_hover_text(hover);
     button.clicked().then(|| writing::Msg::Read.into())
+}
+
+/// Judging photos for blur and shut eyes, with nothing to fetch.
+fn find_flaws(ui: &mut egui::Ui) -> Option<Msg> {
+    let hover = "Looks at every photo for blur and for eyes shut, and finds photos \
+                 taken in quick runs, so you can choose which to keep under Blurry, \
+                 Eyes shut and Bursts. Nothing is downloaded and your photos never \
+                 leave this computer.";
+    let button = ui.button("Find blurry photos, shut eyes and bursts").on_hover_text(hover);
+    button.clicked().then(|| judging::Msg::Judge.into())
 }
 
 /// Looking at photos so they can be found by description.

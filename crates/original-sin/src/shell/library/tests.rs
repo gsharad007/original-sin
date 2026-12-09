@@ -294,3 +294,40 @@ fn what_was_named_is_kept_in_the_cache() {
             .any(|msg| matches!(msg, Msg::Library(crate::app::library::Msg::Things(_))))
     );
 }
+
+#[test]
+fn what_was_judged_is_kept_in_the_cache() {
+    let (root, cache) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
+    let portrait = include_bytes!("../../../../sin-faces/tests/fixtures/portrait-a.jpg");
+    std::fs::write(root.path().join("a.jpg"), portrait).expect("photo");
+    let content = ContentHash::from_bytes([15; 32]);
+    let photos = vec![(PathBuf::from("a.jpg"), content)];
+    let known = sin_library::quality::Qualities::default();
+    let judging = Judging { root: root.path().into(), photos, known };
+    let (post, inbox) = post();
+    judge_into(judging, (Some(cache.path()), &Cancel::default()), &post);
+    let saved = sin_library::quality::Qualities::load(cache.path()).get(content);
+    assert!(saved.is_some_and(|quality| quality.faces == 1 && !quality.is_blurry()), "{saved:?}");
+    let heard = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Judging(judging::Msg::Done(judged))) => Some(judged),
+        _ => None,
+    });
+    assert!(heard.is_ok_and(|judged| !judged.needs(content)));
+}
+
+#[test]
+fn judging_runs_in_the_background() {
+    let root = tempfile::tempdir().expect("root");
+    let judging = Judging {
+        root: root.path().into(),
+        photos: vec![],
+        known: sin_library::quality::Qualities::default(),
+    };
+    let (post, inbox) = post();
+    run(Cmd::Judge(judging), post, Cancel::default(), Canned::new(Ok(vec![])));
+    let heard = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Judging(judging::Msg::Done(judged))) => Some(judged),
+        _ => None,
+    });
+    assert!(heard.is_ok());
+}

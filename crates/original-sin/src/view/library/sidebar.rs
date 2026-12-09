@@ -6,7 +6,7 @@ use eframe::egui::{self, CollapsingHeader, ScrollArea};
 use sin_catalog::{Collection, Country, Event, Overview, Year};
 
 use crate::app::Msg;
-use crate::app::library::{Library, browse, edit};
+use crate::app::library::{Library, browse, edit, judging};
 use crate::text;
 
 const MONTHS: [&str; 12] = [
@@ -107,6 +107,31 @@ fn smart(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         .collect();
     picked.extend(choice(library, ui, "On this day", Collection::OnThisDay(month, day)));
     picked.extend(choice(library, ui, "Copies and look-alikes", Collection::Duplicates));
+    picked.extend(to_review(library, ui));
+    picked
+}
+
+/// Photos judged blurry or with eyes shut, and bursts with a way to keep
+/// only the best of each; shown once something is found.
+fn to_review(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let o = &library.overview;
+    let rows = [
+        ("Blurry", o.blurry, Collection::Blurry),
+        ("Eyes shut", o.closed_eyes, Collection::ClosedEyes),
+    ];
+    let shown =
+        |count: usize, collection: &Collection| count > 0 || library.collection == *collection;
+    let mut picked: Vec<Msg> = rows
+        .into_iter()
+        .filter(|(_, count, collection)| shown(*count, collection))
+        .filter_map(|(label, count, collection)| entry(library, ui, label, count, collection))
+        .collect();
+    if shown(o.in_bursts, &Collection::Bursts) {
+        let text = format!("Bursts   {}", text::count(o.in_bursts));
+        let hover = "Photos taken one after another, each run together, its best marked.";
+        let keep = ("Keep the best of each burst", judging::Msg::KeepBest.into());
+        picked.extend(with_action(library, ui, (&text, Some(hover)), Collection::Bursts, keep));
+    }
     picked
 }
 
