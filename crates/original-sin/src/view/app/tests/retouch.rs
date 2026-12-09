@@ -124,6 +124,24 @@ fn the_crop_box_moves_with_the_pointer_and_enter_applies_it() {
 }
 
 #[test]
+fn the_crop_shape_is_chosen_and_a_crop_can_be_removed() {
+    let mut harness = editing_a();
+    press(&mut harness, "✂ Crop…");
+    harness.get_by_role(Role::ComboBox).click();
+    harness.run();
+    press(&mut harness, "Square");
+    assert_eq!(harness.state().app.library.retouch.aspect, lib::retouch::Aspect::Square);
+    press(&mut harness, "Cancel");
+    let mut meta = a_meta(&harness);
+    meta.develop.crop = Crop::new(0.1, 0.1, 0.9, 0.9);
+    let at = harness.state().app.library.focus.expect("focus");
+    drop(harness.state_mut().app.library.catalog.replace_meta(at, meta));
+    harness.run();
+    press(&mut harness, "Remove crop");
+    assert_eq!(recipe(&harness).crop, None);
+}
+
+#[test]
 fn red_eye_clicks_add_fixes_until_done() {
     let mut harness = editing_a();
     harness.get_by_label("👁 Red-eye…").click();
@@ -137,7 +155,7 @@ fn red_eye_clicks_add_fixes_until_done() {
     assert_eq!(recipe(&harness).red_eye.len(), 1);
     harness.get_by_label("Undo all (1)").click();
     harness.run();
-    assert!(recipe(&harness).red_eye.is_empty());
+    assert_eq!(recipe(&harness).red_eye, [] as [sin_catalog::develop::Spot; 0]);
     harness.key_press(Key::Escape);
     harness.run();
     let library = &harness.state().app.library;
@@ -162,4 +180,23 @@ fn the_grid_menu_fixes_the_chosen_photos_and_sets_the_watermark() {
     harness.run();
     let corner = harness.state().app.library.corner;
     assert_eq!(corner, sin_library::watermark::Corner::TopLeft);
+}
+
+#[test]
+fn the_photo_pans_and_zooms_with_the_pointer() {
+    let mut harness = editing_a();
+    press(&mut harness, "Info");
+    let from = middle(&harness);
+    press(&mut harness, "100%");
+    slide(&mut harness, from, egui::vec2(30.0, 10.0));
+    let viewer = |harness: &Harness<'static, State>| harness.state().app.library.viewer.clone();
+    assert_ne!(viewer(&harness).map(|v| v.pan), Some((0.0, 0.0)));
+    harness.hover_at(from);
+    let (delta, modifiers) = (egui::vec2(0.0, 300.0), egui::Modifiers::NONE);
+    let (phase, source) = (egui::TouchPhase::Move, egui::MouseWheelSource::Wheel);
+    let unit = egui::MouseWheelUnit::Point;
+    harness.event(egui::Event::MouseWheel { unit, delta, modifiers, phase, source });
+    harness.run_steps(10);
+    let zoom = viewer(&harness).map(|v| v.zoom);
+    assert_ne!(zoom, Some(lib::viewer::Zoom::Scale(1.0)), "the wheel zooms");
 }

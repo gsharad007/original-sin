@@ -206,8 +206,8 @@ mod tests {
         faces.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
         assert!(faces[0].rect[0] + faces[0].rect[2] < faces[1].rect[0], "side by side");
         let blank = RgbImage::from_pixel(300, 200, image::Rgb([128, 128, 128]));
-        assert!(detector.find(&blank).expect("ran").is_empty());
-        assert!(detector.find(&RgbImage::new(1, 1)).expect("ran").is_empty());
+        assert_eq!(detector.find(&blank).expect("ran"), [] as [Found; 0]);
+        assert_eq!(detector.find(&RgbImage::new(1, 1)).expect("ran"), [] as [Found; 0]);
     }
 
     #[test]

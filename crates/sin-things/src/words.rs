@@ -441,8 +441,8 @@ mod tests {
 
     #[test]
     fn unsure_answers_and_wrong_lengths_give_nothing() {
-        assert!(words(&only(978, 0.2)).is_empty());
-        assert!(words(&[1.0; 10]).is_empty());
+        assert_eq!(words(&only(978, 0.2)), [] as [Seen; 0]);
+        assert_eq!(words(&[1.0; 10]), [] as [Seen; 0]);
     }
 
     #[test]

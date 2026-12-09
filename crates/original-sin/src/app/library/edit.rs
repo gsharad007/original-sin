@@ -229,7 +229,10 @@ mod tests {
         let commands = library.edit(Msg::Apply(Edit::Rate(Rating::new(4).expect("4"))));
         let saving = library.tasks.get(Kind::Save).map(|task| task.total);
         assert_eq!((written(&commands), saving), (2, Some(2)));
-        assert!(library.edit(Msg::Apply(Edit::Rate(Rating::new(4).expect("4")))).is_empty());
+        assert_eq!(
+            library.edit(Msg::Apply(Edit::Rate(Rating::new(4).expect("4")))),
+            [] as [Cmd; 0]
+        );
         drop(library.edit(Msg::Saved(Ok(2))));
         assert!(!library.tasks.is_running(Kind::Save));
     }
@@ -238,14 +241,14 @@ mod tests {
     fn typed_tags_people_and_captions_land_on_the_focus() {
         let mut library = library(&["a.jpg"]);
         assert_eq!(written(&typed(&mut library, Field::Tag, "beach, Places/France")), 1);
-        assert!(library.drafts.tag.is_empty());
+        assert_eq!(library.drafts.tag, "");
         drop(typed(&mut library, Field::Person, "Ada"));
         drop(typed(&mut library, Field::Caption, "At the sea"));
         let meta = &library.catalog.entries()[0].meta;
         assert_eq!(meta.tags.len(), 2);
         assert!(meta.has_person("Ada"));
         assert_eq!(meta.caption.as_deref(), Some("At the sea"));
-        assert!(typed(&mut library, Field::Person, "  ").is_empty());
+        assert_eq!(typed(&mut library, Field::Person, "  "), [] as [Cmd; 0]);
     }
 
     #[test]
@@ -256,7 +259,7 @@ mod tests {
         assert_eq!(library.catalog.entries()[0].moment(), camera.map(|m| m + 86_400));
         drop(typed(&mut library, Field::Taken, "2020-01-02 03:04"));
         assert_eq!(library.catalog.entries()[0].iso_date().as_deref(), Some("2020-01-02"));
-        assert!(typed(&mut library, Field::Shift, "soon").is_empty());
+        assert_eq!(typed(&mut library, Field::Shift, "soon"), [] as [Cmd; 0]);
         assert!(library.notice.is_some() && library.drafts.shift == "soon");
         drop(library.edit(Msg::Apply(Edit::Taken(None))));
         assert_eq!(library.catalog.entries()[0].moment(), camera);
@@ -268,7 +271,7 @@ mod tests {
         drop(library.edit(Msg::Draft(Field::Latitude, "48,85".into())));
         assert_eq!(written(&typed(&mut library, Field::Longitude, "2.35")), 1);
         assert!(library.catalog.entries()[0].meta.place.is_some());
-        assert!(typed(&mut library, Field::Latitude, "north").is_empty());
+        assert_eq!(typed(&mut library, Field::Latitude, "north"), [] as [Cmd; 0]);
     }
 
     #[test]
@@ -300,7 +303,7 @@ mod tests {
         assert_ne!(library.focus, first);
         drop(library.edit(Msg::Saved(Err("disk full".into()))));
         assert!(library.notice.as_deref().is_some_and(|n| n.contains("disk full")));
-        assert!(typed(&mut library, Field::Clock, "2").is_empty());
+        assert_eq!(typed(&mut library, Field::Clock, "2"), [] as [Cmd; 0]);
         let fields = [Field::Tag, Field::Person, Field::Album, Field::Caption, Field::SearchName];
         let more = [Field::Latitude, Field::Longitude, Field::Clock, Field::Template, Field::Side];
         for field in fields.into_iter().chain(more) {

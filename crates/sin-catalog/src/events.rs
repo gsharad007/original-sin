@@ -166,8 +166,8 @@ mod tests {
         undated.facts.local = None;
         undated.facts.modified = Some(UtcSecond::from_unix(MORNING + 300));
         entries.push(undated);
-        assert!(find(&entries).is_empty());
-        assert!(find(&[]).is_empty());
+        assert_eq!(find(&entries), [] as [Event; 0]);
+        assert_eq!(find(&[]), [] as [Event; 0]);
     }
 
     #[test]

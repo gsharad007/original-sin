@@ -26,7 +26,7 @@ fn export_asks_for_a_folder_then_names_each_file() {
     );
     assert_eq!(options.longest_side, Some(2048));
     assert!(library.tasks.is_running(Kind::Export));
-    assert!(run(&mut library, Msg::Run(Tool::Export)).is_empty());
+    assert_eq!(run(&mut library, Msg::Run(Tool::Export)), [] as [Cmd; 0]);
     assert_eq!(library.notice.as_deref(), Some("Exporting is already under way."));
     drop(run(&mut library, Msg::Finished(Kind::Export, "done".into())));
     assert_eq!((library.tasks.is_empty(), library.notice.as_deref()), (true, Some("done")));
@@ -64,7 +64,7 @@ fn unusable_tracks_are_explained() {
     assert!(library.notice.as_deref().is_some_and(|n| n.contains("no timed")));
     drop(run(&mut library, Msg::Track(Err("bad xml".into()))));
     assert!(library.notice.as_deref().is_some_and(|n| n.contains("bad xml")));
-    assert!(run(&mut library, Msg::ApplyTrack).is_empty());
+    assert_eq!(run(&mut library, Msg::ApplyTrack), [] as [Cmd; 0]);
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn look_alikes_are_worked_out_then_shown() {
     let found = photos.iter().map(|(_, content)| (*content, same)).collect();
     drop(run(&mut library, Msg::Looks(Ok(found))));
     assert_eq!((library.collection.clone(), library.shown.len()), (Collection::Duplicates, 2));
-    assert!(run(&mut library, Msg::Run(Tool::LookAlikes)).is_empty());
+    assert_eq!(run(&mut library, Msg::Run(Tool::LookAlikes)), [] as [Cmd; 0]);
     drop(run(&mut library, Msg::Looks(Err("late".into()))));
     assert_ne!(library.notice.as_deref(), Some("late"), "from a search since dropped");
     library.tasks.start(Kind::LookAlikes, 0);

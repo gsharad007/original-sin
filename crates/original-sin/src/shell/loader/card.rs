@@ -169,7 +169,7 @@ mod tests {
         let card = Card::default();
         card.find(Some(true));
         let Some(name) = card.name() else { return };
-        assert!(!name.is_empty());
+        assert_ne!(name, "");
         let base = DynamicImage::new_rgba8(8, 8);
         let tidy = Develop { straighten: 20, ..Develop::default() };
         let drawn = card.developed(named(0), &base, &tidy, 64);

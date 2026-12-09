@@ -9,6 +9,8 @@ use egui_kittest::kittest::Queryable;
 use sin_cloud::http::{Failure, Request};
 
 use super::*;
+use crate::app::library::Msg::Tool;
+use crate::app::library::tools::Msg::{Finished, Picasa};
 use crate::app::{Tab, library};
 use crate::model::{self as merge, Side};
 
@@ -184,4 +186,60 @@ fn opening_a_library_lists_its_photos() {
     });
     let found = (*done).expect("opened");
     assert_eq!(found.opened.catalog.len(), 1);
+}
+
+#[test]
+fn an_export_runs_in_the_background_and_says_what_it_saved() {
+    let folder = tempfile::tempdir().expect("temp");
+    let out = folder.path().join("out");
+    let mut shell = shell();
+    let options = sin_library::export::ExportOptions {
+        folder: out.clone(),
+        longest_side: None,
+        format: sin_library::export::Format::Png,
+        watermark: None,
+    };
+    let export = library::Cmd::Export { root: folder.path().into(), items: Vec::new(), options };
+    shell.run(Cmd::Library(export), &egui::Context::default());
+    let heard = wait_for(&shell.inbox, |msg| match msg {
+        Msg::Library(Tool(Finished(kind, said))) => Some((kind, said)),
+        _ => None,
+    });
+    assert_eq!(heard, (Kind::Export, format!("Exported 0 of 0 to {}.", out.display())));
+    assert!(shell.stops.contains_key(&Kind::Export), "it can be stopped");
+}
+
+#[test]
+fn sheets_and_picasa_albums_are_made_in_the_background() {
+    let folder = tempfile::tempdir().expect("temp");
+    let root = folder.path().to_path_buf();
+    let mut shell = shell();
+    let sheet = library::Cmd::Sheet { root: root.clone(), items: Vec::new(), folder: root.clone() };
+    ran(&mut shell, sheet, |m| matches!(m, Tool(Finished(Kind::Sheet, _))));
+    ran(&mut shell, library::Cmd::ReadPicasa { root }, |m| matches!(m, Tool(Picasa(_))));
+    assert!(shell.stops.contains_key(&Kind::Sheet) && shell.stops.contains_key(&Kind::Picasa));
+}
+
+#[test]
+fn pages_collages_and_place_names_are_made_in_the_background() {
+    let folder = tempfile::tempdir().expect("temp");
+    let root = folder.path().to_path_buf();
+    let mut shell = shell();
+    shell.web = Canned::new(Err(Failure::Network("offline".into())));
+    let to = library::print::Destination::Folder(root.join("pages"));
+    let options = sin_library::print::PrintOptions::default();
+    let pages = library::print::Pages { root: root.clone(), items: Vec::new(), options, to };
+    ran(&mut shell, library::Cmd::Print(pages), |m| matches!(m, library::Msg::Print(_)));
+    let options = sin_library::collage::CollageOptions::default();
+    let making =
+        library::Cmd::Collage(library::collage::Making { root, items: Vec::new(), options });
+    ran(&mut shell, making, |m| matches!(m, library::Msg::Collage(library::collage::Msg::Made(_))));
+    ran(&mut shell, library::Cmd::Places, |m| matches!(m, Tool(library::tools::Msg::Places(_))));
+    assert!([Kind::Print, Kind::Collage, Kind::Places].iter().all(|k| shell.stops.contains_key(k)));
+}
+
+/// Runs a library command and waits for the message that says it ended.
+fn ran(shell: &mut Shell, command: library::Cmd, ended: fn(&library::Msg) -> bool) {
+    shell.run(Cmd::Library(command), &egui::Context::default());
+    wait_for(&shell.inbox, |msg| matches!(&msg, Msg::Library(heard) if ended(heard)).then_some(()));
 }

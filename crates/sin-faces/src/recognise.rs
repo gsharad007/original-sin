@@ -91,7 +91,7 @@ impl Signature {
             return None;
         }
         let mut values = [0_i8; LENGTH];
-        for (value, pair) in values.iter_mut().zip(bytes.chunks_exact(2)) {
+        for (value, pair) in values.iter_mut().zip(bytes.as_chunks::<2>().0) {
             let byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
             *value = i8::from_ne_bytes([byte]);
         }

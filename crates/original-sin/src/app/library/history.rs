@@ -168,7 +168,7 @@ mod tests {
         assert_eq!(stars(&library), 2);
         drop(library.undo());
         assert_eq!(stars(&library), 0);
-        assert!(library.undo().is_empty());
+        assert_eq!(library.undo(), [] as [Cmd; 0]);
         drop(library.redo());
         assert_eq!(stars(&library), 2);
         drop(library.edit(Msg::Apply(Edit::Favorite(true))));

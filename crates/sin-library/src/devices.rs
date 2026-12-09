@@ -153,7 +153,7 @@ mod tests {
     fn hidden_folders_are_not_searched() {
         let mounts = tempfile::tempdir().expect("temp");
         folder(mounts.path(), "CARD/.Trashes/DCIM");
-        assert!(find(children(mounts.path())).is_empty());
+        assert_eq!(find(children(mounts.path())), [] as [Device; 0]);
     }
 
     #[test]
@@ -163,7 +163,7 @@ mod tests {
             "SAMSUNG SM-G991B"
         );
         assert_eq!(pretty_name(Path::new("/media/me/NIKON_D750")), "NIKON D750");
-        assert!(!pretty_name(Path::new("/")).is_empty());
+        assert_ne!(pretty_name(Path::new("/")), "");
     }
 
     struct OnePhone;

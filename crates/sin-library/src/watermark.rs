@@ -320,6 +320,6 @@ mod tests {
         assert_eq!(image.dimensions(), (8, 8));
         let mut blank = grey(100, 100);
         stamp(&mut blank, &Watermark { text: String::new(), corner: Corner::Centre });
-        assert!(changed(&blank).is_empty());
+        assert_eq!(changed(&blank), [] as [(u32, u32); 0]);
     }
 }

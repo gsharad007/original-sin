@@ -136,13 +136,13 @@ mod tests {
     #[test]
     fn the_dialog_keeps_its_settings_and_makes_a_collage_of_the_photos_shown() {
         let mut library = library(&["a.jpg", "b.jpg", "c.mp4"]);
-        assert!(library.collage(Msg::Open).is_empty());
+        assert_eq!(library.collage(Msg::Open), [] as [Cmd; 0]);
         assert!(library.collaging.open);
         let square = Shape::ALL[3];
         let changes =
             [Msg::Style(Style::Pile), Msg::Shape(square), Msg::White(false), Msg::Spaced(false)];
         for msg in changes {
-            assert!(library.collage(msg).is_empty());
+            assert_eq!(library.collage(msg), [] as [Cmd; 0]);
         }
         let options =
             CollageOptions { style: Style::Pile, shape: square, white: false, spaced: false };
@@ -187,7 +187,7 @@ mod tests {
         lonely.collage(Msg::Open);
         assert!(!lonely.collaging.open);
         assert_eq!(lonely.notice.as_deref(), Some("Choose two or more photos for a collage."));
-        assert!(lonely.collage(Msg::Make).is_empty());
+        assert_eq!(lonely.collage(Msg::Make), [] as [Cmd; 0]);
         lonely.collage(Msg::Close);
     }
 
@@ -198,7 +198,7 @@ mod tests {
         library.collage(Msg::Open);
         assert!(!library.collaging.open);
         assert_eq!(library.notice.as_deref(), Some("Moving files has to finish first."));
-        assert!(library.collage(Msg::Make).is_empty());
+        assert_eq!(library.collage(Msg::Make), [] as [Cmd; 0]);
         library.root = None;
         library.tasks.finish(Kind::Organise);
         library.collage(Msg::Open);

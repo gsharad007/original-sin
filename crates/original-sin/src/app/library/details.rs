@@ -70,7 +70,7 @@ mod tests {
         let at = library.current().expect("focus");
         let path = library.catalog.get(at).expect("entry").path().to_path_buf();
         assert!(matches!(&library.tool(Msg::WantDetails(at))[..], [Cmd::Details { .. }]));
-        assert!(library.tool(Msg::WantDetails(at)).is_empty());
+        assert_eq!(library.tool(Msg::WantDetails(at)), [] as [Cmd; 0]);
         let blank = Develop::default();
         let stray = Details {
             path: "other.jpg".into(),
@@ -84,8 +84,8 @@ mod tests {
         let found = Details { path, develop: blank, fields, histogram: None };
         drop(library.tool(Msg::Details(Box::new(found))));
         assert_eq!(library.current_details().map(|d| d.fields.len()), Some(1));
-        assert!(library.tool(Msg::WantDetails(at)).is_empty());
-        assert!(library.tool(Msg::WantDetails(99)).is_empty());
+        assert_eq!(library.tool(Msg::WantDetails(at)), [] as [Cmd; 0]);
+        assert_eq!(library.tool(Msg::WantDetails(99)), [] as [Cmd; 0]);
     }
 
     #[test]

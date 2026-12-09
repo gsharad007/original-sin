@@ -95,7 +95,7 @@ fn reshaped(pixels: &RgbaImage, recipe: &Develop) -> RgbaImage {
     out.par_chunks_mut(4 * usize::try_from(out_width).unwrap_or(1)).enumerate().for_each(
         |(row, line)| {
             let y = centre(row, out_height);
-            for (column, pixel) in line.chunks_exact_mut(4).enumerate() {
+            for (column, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let (sx, sy) = mapping.source((centre(column, out_width), y));
                 pixel.copy_from_slice(&bilinear(pixels, sx - 0.5, sy - 0.5));
             }
@@ -163,7 +163,7 @@ fn tone(pixels: &mut RgbaImage, recipe: &Develop) {
     let grade = recipe.grade();
     let neutral = grade.is_neutral();
     pixels.par_chunks_mut(BATCH).for_each(|batch| {
-        for pixel in batch.chunks_exact_mut(4) {
+        for pixel in batch.as_chunks_mut::<4>().0 {
             let toned: [u8; 3] = std::array::from_fn(|c| tables[c][usize::from(pixel[c])]);
             pixel[..3].copy_from_slice(&if neutral { toned } else { grade.apply(toned) });
         }
@@ -189,7 +189,8 @@ fn sharpened(mut pixels: RgbaImage, amount: u8) -> RgbaImage {
     let blurred = soft(&pixels);
     let strength = f64::from(amount) / 50.0;
     pixels.par_chunks_mut(BATCH).zip(blurred.par_chunks(BATCH)).for_each(|(batch, soft)| {
-        for (pixel, around) in batch.chunks_exact_mut(4).zip(soft.chunks_exact(4)) {
+        for (pixel, around) in batch.as_chunks_mut::<4>().0.iter_mut().zip(soft.as_chunks::<4>().0)
+        {
             for (value, &blur) in pixel[..3].iter_mut().zip(&around[..3]) {
                 let level = f64::from(*value);
                 *value = byte((level - f64::from(blur)).mul_add(strength, level));
@@ -220,7 +221,7 @@ fn pass(pixels: &RgbaImage, from: impl Fn(u32, u32, u32) -> (u32, u32) + Sync) -
     let row = 4 * usize::try_from(pixels.width()).unwrap_or(1);
     out.par_chunks_mut(row.max(1)).enumerate().for_each(|(y, line)| {
         let y = u32::try_from(y).unwrap_or(u32::MAX);
-        for (pixel, x) in line.chunks_exact_mut(4).zip(0_u32..) {
+        for (pixel, x) in line.as_chunks_mut::<4>().0.iter_mut().zip(0_u32..) {
             let mut sums = [0_u32; 3];
             for (k, weight) in (0_u32..).zip(SOFT) {
                 let (sx, sy) = from(x, y, k);
