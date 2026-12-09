@@ -14,6 +14,7 @@ use sin_faces::Recognizer;
 use sin_library::export::{ExportItem, ExportOptions};
 use sin_library::faces::Candidate;
 use sin_library::organise::{self, Job};
+use sin_library::quality::Qualities;
 use sin_library::sheet::{self, Layout, SheetItem};
 use sin_library::writing::Writing;
 use sin_library::{Looks, picture, write_meta};
@@ -22,10 +23,11 @@ use sin_things::Namer;
 use super::system::{open_path, pick_folder, pick_gpx, pick_profile};
 use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
+use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
 use crate::app::library::{
-    Cmd, Details, backup, colours, edit, organise as organising, things, tools,
+    Cmd, Details, backup, colours, edit, judging, organise as organising, things, tools,
 };
 use crate::app::tasks::{self, Kind};
 
@@ -62,6 +64,7 @@ fn learn(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
         Cmd::ReadWriting(reading) => {
             detach(move || reading::read(reading, (web.as_ref(), &cancel), &post));
         }
+        Cmd::Judge(judging) => detach(move || judge(judging, &cancel, &post)),
         other => make(other, cancel, post),
     }
 }
@@ -127,10 +130,31 @@ fn open(root: &Path, cancel: &Cancel, post: &Post) {
             faces: cache.as_deref().map(sin_library::faces::Faces::load).unwrap_or_default(),
             things: cache.as_deref().map(sin_library::things::Things::load).unwrap_or_default(),
             writing: cache.as_deref().map(Writing::load).unwrap_or_default(),
+            qualities: cache.as_deref().map(Qualities::load).unwrap_or_default(),
             points: cache.as_deref().map(sin_library::points::Points::load).unwrap_or_default(),
         })
         .map_err(|_| "stopped".to_owned());
     post.send(load::Msg::Done(root.to_path_buf(), Box::new(found)));
+}
+
+/// Judges the photos and keeps what was found in the cache, with what
+/// earlier runs found.
+fn judge(judging: Judging, cancel: &Cancel, post: &Post) {
+    judge_into(judging, (cache_folder().as_deref(), cancel), post);
+}
+
+fn judge_into(
+    Judging { root, photos, mut known }: Judging,
+    (cache, cancel): (Option<&Path>, &Cancel),
+    post: &Post,
+) {
+    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Judging, done, total));
+    let judged = sin_library::quality::judge(&root, &photos, cancel, &report).map(|judged| {
+        known.extend(judged);
+        drop(cache.map(|cache| known.save(cache)));
+        known
+    });
+    post.send(judging::Msg::Done(judged));
 }
 
 fn picasa(root: &Path, post: &Post) {

@@ -123,6 +123,12 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   digits is read best. The first run downloads 37 MB of models from
   OpenCV's model collection on GitHub; no photo leaves the computer. See
   `docs/adr/0028-text-in-photos.md`.
+- **Keepers**: Tools › Find blurry photos, shut eyes and bursts judges
+  each photo on this computer, with nothing to download. The sidebar then
+  lists Blurry, Eyes shut and Bursts (shots taken one after another, the
+  best of each marked); Keep the best of each burst rejects the rest, and
+  can be undone. Search with `is:blurry` and `is:blinking`. See
+  `docs/adr/0031-culling-help.md`.
 - **Files**: move the chosen photos to another folder in the library, rename
   one, or rename many with a pattern such as `{date}-{seq}` with the new
   names shown before anything happens, and move photos to the system's

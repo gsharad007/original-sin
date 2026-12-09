@@ -81,7 +81,7 @@ impl Similarity {
     clippy::cast_sign_loss,
     reason = "positions are floored and checked against the picture first"
 )]
-fn sample(picture: &RgbImage, x: f32, y: f32) -> Rgb<u8> {
+pub(crate) fn sample(picture: &RgbImage, x: f32, y: f32) -> Rgb<u8> {
     let (left, top) = (x.floor(), y.floor());
     let (fx, fy) = (x - left, y - top);
     let (left, top) = (left as i64, top as i64);

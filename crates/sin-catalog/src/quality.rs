@@ -1,0 +1,146 @@
+//! Help choosing which photos to keep: how sharp each photo is, whether
+//! anyone in it has their eyes shut, and which photos were taken in a
+//! quick run of shots, with the best of each run.
+
+use std::collections::BTreeMap;
+
+use crate::Entry;
+
+/// Photos sharper than this look sharp; at or below it they look blurry.
+///
+/// Sharpness is the strongest fine detail anywhere in the photo, so a
+/// sharp subject against a soft background is sharp. Sharp test photos
+/// measure 41 to 99, blurred by a pixel 11 to 27, by two pixels 5 to 7.
+pub const BLURRY: u16 = 12;
+/// Photos taken by the same camera this many seconds or less after the
+/// one before are one burst.
+pub const BURST_GAP: i64 = 2;
+
+/// What a model on this computer judged about one photo. Kept in the
+/// cache, never written to sidecars.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Quality {
+    /// How much fine detail the sharpest part of the photo holds.
+    pub sharpness: u16,
+    /// Faces big enough to judge.
+    pub faces: u8,
+    /// Faces of those whose eyes both look shut.
+    pub eyes_closed: u8,
+}
+
+impl Quality {
+    pub const fn is_blurry(self) -> bool {
+        self.sharpness <= BLURRY
+    }
+
+    pub const fn has_closed_eyes(self) -> bool {
+        self.eyes_closed > 0
+    }
+
+    /// Better photos sort later: open eyes first, then sharpness.
+    const fn rank(self) -> (bool, u16) {
+        (!self.has_closed_eyes(), self.sharpness)
+    }
+}
+
+/// Groups of photos taken one after another by the same camera, each
+/// group in the order taken, the groups in the order of their first photo.
+pub fn bursts(entries: &[Entry]) -> Vec<Vec<usize>> {
+    let mut by_camera: BTreeMap<&str, Vec<(i64, usize)>> = BTreeMap::new();
+    for (at, entry) in entries.iter().enumerate().filter(|(_, entry)| !entry.is_video()) {
+        if let (Some(camera), Some(taken)) = (entry.camera(), entry.taken()) {
+            by_camera.entry(camera).or_default().push((taken, at));
+        }
+    }
+    let mut found: Vec<Vec<usize>> = by_camera.into_values().flat_map(runs).collect();
+    found.sort_by_key(|burst| burst.first().map(|&at| (entries[at].taken(), at)));
+    found
+}
+
+/// The runs of two or more shots, each close enough to the one before.
+fn runs(mut shots: Vec<(i64, usize)>) -> Vec<Vec<usize>> {
+    shots.sort_unstable();
+    let mut found: Vec<Vec<usize>> = Vec::new();
+    let mut last: Option<i64> = None;
+    for (taken, at) in shots {
+        match (last, found.last_mut()) {
+            (Some(before), Some(run)) if taken - before <= BURST_GAP => run.push(at),
+            _ => found.push(vec![at]),
+        }
+        last = Some(taken);
+    }
+    found.retain(|run| run.len() > 1);
+    found
+}
+
+/// The best photo of a burst: eyes open, then sharpest; the first taken
+/// when none has been judged or they are alike.
+pub fn best_of(burst: &[usize], entries: &[Entry]) -> Option<usize> {
+    let ranked = burst.iter().rev().max_by_key(|&&at| entries[at].quality.map(Quality::rank));
+    ranked.copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use sin_core::{Camera, ContentHash, Facts, LocalSecond, MediaKind};
+
+    use super::*;
+    use crate::Meta;
+
+    fn shot(name: &str, camera: &str, second: u8) -> Entry {
+        let mut facts =
+            Facts::bare(PathBuf::from(name), MediaKind::Photo, ContentHash::from_bytes([0; 32]));
+        facts.camera = Camera::parse(camera);
+        facts.local = Some(LocalSecond::from_unix(1_714_557_600 + i64::from(second)));
+        Entry::new(facts, Meta::default())
+    }
+
+    fn judged(mut entry: Entry, sharpness: u16, eyes_closed: u8) -> Entry {
+        entry.quality = Some(Quality { sharpness, faces: 1, eyes_closed });
+        entry
+    }
+
+    #[test]
+    fn shots_close_together_from_one_camera_are_a_burst() {
+        let entries = [
+            shot("a.jpg", "pixel", 0),
+            shot("b.jpg", "pixel", 2),
+            shot("c.jpg", "canon", 1),
+            shot("d.jpg", "pixel", 9),
+            shot("e.jpg", "pixel", 10),
+            shot("f.jpg", "pixel", 20),
+            shot("g.jpg", "canon", 30),
+        ];
+        assert_eq!(bursts(&entries), [vec![0, 1], vec![3, 4]]);
+        let mut video = shot("v.mp4", "pixel", 21);
+        video.facts.kind = MediaKind::Video;
+        let mut undated = shot("u.jpg", "pixel", 21);
+        undated.facts.local = None;
+        assert_eq!(bursts(&[shot("f.jpg", "pixel", 20), video, undated]), [] as [Vec<usize>; 0]);
+    }
+
+    #[test]
+    fn the_best_of_a_burst_has_open_eyes_then_the_most_detail() {
+        let entries = [
+            judged(shot("a.jpg", "pixel", 0), 90, 1),
+            judged(shot("b.jpg", "pixel", 1), 60, 0),
+            judged(shot("c.jpg", "pixel", 2), 70, 0),
+            shot("d.jpg", "pixel", 3),
+        ];
+        assert_eq!(best_of(&[0, 1, 2, 3], &entries), Some(2));
+        assert_eq!(best_of(&[3], &entries), Some(3));
+        let unjudged = [shot("a.jpg", "pixel", 0), shot("b.jpg", "pixel", 1)];
+        assert_eq!(best_of(&[0, 1], &unjudged), Some(0), "the first when none is judged");
+        assert_eq!(best_of(&[], &unjudged), None);
+    }
+
+    #[test]
+    fn blur_and_shut_eyes_are_told() {
+        let soft = Quality { sharpness: BLURRY, faces: 2, eyes_closed: 0 };
+        let blink = Quality { sharpness: BLURRY + 1, faces: 2, eyes_closed: 1 };
+        assert!(soft.is_blurry() && !soft.has_closed_eyes());
+        assert!(!blink.is_blurry() && blink.has_closed_eyes());
+    }
+}

@@ -268,10 +268,23 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   `text:` searches, reading each photo once, late answers and failures
   are tested; the Tools entry and the info panel line are driven
   headlessly.
+- Culling help: the four test portraits' open eyes read as open and the
+  same faces with eyes painted shut as shut; a wink, small faces and flat
+  patches are not counted. The test photos measure sharp and blurred
+  copies blurry, one busy part does not make a photo sharp, and big
+  pictures measure alike at any size. Bursts by camera and time, the
+  best of each, the Blurry, Eyes shut and Bursts collections, `is:`
+  searches, the cache, judging each photo once, late answers, keeping
+  the best and undoing it are tested; the Tools entry, the sidebar rows,
+  the Bursts row's menu, the toolbar button and the info panel line are
+  driven headlessly.
+- A picture that claims to be bigger than a gigabyte once decoded is
+  refused before any memory is set aside: the fuzzer found GIFs of a few
+  hundred bytes asking for 12 GB. They are kept as fuzz seeds.
 
 ## Coverage
 
-Line coverage is 97.0% (`coverage-baseline`). CI fails if it falls, and fails
+Line coverage is 97.2% (`coverage-baseline`). CI fails if it falls, and fails
 if it rises until the baseline is raised, so gains are kept. The native file
 dialogs, the folder and browser opener, `main`, and the real HTTP client are
 the main untested code.

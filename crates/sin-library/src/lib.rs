@@ -18,6 +18,7 @@ mod picasa;
 pub mod picture;
 pub mod points;
 pub mod print;
+pub mod quality;
 pub mod scale;
 pub mod sheet;
 mod sidecar;

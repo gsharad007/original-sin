@@ -18,6 +18,7 @@ pub enum Kind {
     Faces,
     Things,
     Writing,
+    Judging,
     Learn,
     Print,
     Collage,
@@ -45,6 +46,7 @@ impl Kind {
             Self::Faces => "Looking for faces",
             Self::Things => "Looking at what photos show",
             Self::Writing => "Reading the text in photos",
+            Self::Judging => "Looking for blurry photos and shut eyes",
             Self::Learn => "Looking at photos to search by description",
             Self::Print => "Making pages",
             Self::Collage => "Making a collage",
@@ -75,6 +77,7 @@ impl Kind {
                 | Self::Faces
                 | Self::Things
                 | Self::Writing
+                | Self::Judging
                 | Self::Learn
                 | Self::Print
                 | Self::Collage
@@ -101,6 +104,7 @@ impl Kind {
                 | Self::Faces
                 | Self::Things
                 | Self::Writing
+                | Self::Judging
                 | Self::Learn
         )
     }

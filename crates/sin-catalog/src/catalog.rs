@@ -9,6 +9,7 @@ use crate::entry::Entry;
 use crate::events::{self, Event};
 use crate::meta::{Edit, Flag, Meta, Tag};
 use crate::places::Gazetteer;
+use crate::quality::{self, Quality};
 use crate::query::Query;
 
 /// Map bounds in degrees: south, west, north, east.
@@ -58,6 +59,12 @@ pub enum Collection {
     /// Photos taken from the first second to the last, as an event found.
     Event(i64, i64),
     Duplicates,
+    /// Photos that look blurry.
+    Blurry,
+    /// Photos where someone's eyes look shut.
+    ClosedEyes,
+    /// Photos taken in quick runs, each run kept together.
+    Bursts,
     Paths(Vec<PathBuf>),
 }
 
@@ -122,6 +129,10 @@ pub struct Overview {
     pub countries: Vec<Country>,
     pub albums: Vec<(String, usize)>,
     pub searches: Vec<(String, String)>,
+    /// Photos judged blurry, with shut eyes, and taken in bursts.
+    pub blurry: usize,
+    pub closed_eyes: usize,
+    pub in_bursts: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -283,6 +294,23 @@ impl Catalog {
         }
     }
 
+    /// Gives each entry what was judged of it, by its content.
+    pub fn judge(&mut self, quality: impl Fn(ContentHash) -> Option<Quality>) {
+        for entry in &mut self.entries {
+            entry.quality = quality(entry.facts.content);
+        }
+    }
+
+    /// Runs of photos taken one after another by one camera.
+    pub fn bursts(&self) -> Vec<Vec<usize>> {
+        quality::bursts(&self.entries)
+    }
+
+    /// The best photo of each burst.
+    pub fn best_of_bursts(&self) -> BTreeSet<usize> {
+        self.bursts().iter().filter_map(|burst| quality::best_of(burst, &self.entries)).collect()
+    }
+
     /// Gives each entry the words written in it, by its content.
     pub fn read(&mut self, writing: impl Fn(ContentHash) -> Vec<String>) {
         for entry in &mut self.entries {
@@ -302,21 +330,35 @@ impl Catalog {
             Collection::Search(name) => self.albums.search(name).map(Query::parse),
             _ => None,
         };
-        let doubles = (*collection == Collection::Duplicates).then(|| self.duplicates());
+        let groups = self.groups(collection);
+        let members: Option<BTreeSet<usize>> =
+            groups.as_ref().map(|groups| groups.iter().flatten().copied().collect());
         let mut chosen: Vec<usize> = (0..self.entries.len())
-            .filter(|&at| self.belongs(at, collection, doubles.as_ref()))
+            .filter(|&at| self.belongs(at, collection, members.as_ref()))
             .filter(|&at| saved.as_ref().is_none_or(|q| q.matches(&self.entries[at], &self.albums)))
             .filter(|&at| query.matches(&self.entries[at], &self.albums))
             .collect();
-        self.order(&mut chosen, collection, sort);
+        self.order(&mut chosen, sort);
+        if let Some(groups) = groups {
+            keep_groups_together(&mut chosen, &groups);
+        }
         chosen
+    }
+
+    /// The groups a collection is made of, if it is made of groups.
+    fn groups(&self, collection: &Collection) -> Option<Vec<Vec<usize>>> {
+        match collection {
+            Collection::Duplicates => Some(self.duplicate_groups()),
+            Collection::Bursts => Some(self.bursts()),
+            _ => None,
+        }
     }
 
     fn belongs(
         &self,
         at: usize,
         collection: &Collection,
-        doubles: Option<&BTreeSet<usize>>,
+        members: Option<&BTreeSet<usize>>,
     ) -> bool {
         let entry = &self.entries[at];
         match collection {
@@ -324,7 +366,11 @@ impl Catalog {
             Collection::Folder(folder) => entry.folder().starts_with(folder),
             Collection::Album(name) => self.albums.contains(name, entry.path()),
             Collection::Paths(paths) => paths.iter().any(|p| p == entry.path()),
-            Collection::Duplicates => doubles.is_some_and(|d| d.contains(&at)),
+            Collection::Duplicates | Collection::Bursts => {
+                members.is_some_and(|members| members.contains(&at))
+            }
+            Collection::Blurry => entry.quality.is_some_and(Quality::is_blurry),
+            Collection::ClosedEyes => entry.quality.is_some_and(Quality::has_closed_eyes),
             other => Self::belongs_by_date(entry, other)
                 .unwrap_or_else(|| Self::belongs_by_meta(entry, other)),
         }
@@ -372,7 +418,7 @@ impl Catalog {
         }
     }
 
-    fn order(&self, chosen: &mut [usize], collection: &Collection, sort: Sort) {
+    fn order(&self, chosen: &mut [usize], sort: Sort) {
         let entries = &self.entries;
         match sort.key {
             SortKey::Date => chosen.sort_by_key(|&at| (entries[at].moment(), at)),
@@ -388,19 +434,6 @@ impl Catalog {
         if sort.descending {
             chosen.reverse();
         }
-        if *collection == Collection::Duplicates {
-            self.keep_groups_together(chosen);
-        }
-    }
-
-    fn keep_groups_together(&self, chosen: &mut [usize]) {
-        let group_of: HashMap<usize, usize> = self
-            .duplicate_groups()
-            .iter()
-            .enumerate()
-            .flat_map(|(group, members)| members.iter().map(move |&m| (m, group)))
-            .collect();
-        chosen.sort_by_key(|at| group_of.get(at).copied());
     }
 
     /// Groups of identical files, then groups of look-alikes.
@@ -427,8 +460,20 @@ impl Catalog {
         self.entries.iter().for_each(|entry| counts.take(entry));
         let mut overview = counts.finish(&self.albums);
         overview.events = events::find(&self.entries);
+        overview.in_bursts = self.bursts().iter().map(Vec::len).sum();
         overview
     }
+}
+
+/// Puts the members of each group next to each other, the groups in
+/// their own order, each keeping the order chosen within it.
+fn keep_groups_together(chosen: &mut [usize], groups: &[Vec<usize>]) {
+    let group_of: HashMap<usize, usize> = groups
+        .iter()
+        .enumerate()
+        .flat_map(|(group, members)| members.iter().map(move |&m| (m, group)))
+        .collect();
+    chosen.sort_by_key(|at| group_of.get(at).copied());
 }
 
 #[derive(Default)]
@@ -453,6 +498,8 @@ impl Counts {
         o.rejected += tally(entry.meta.flag == Flag::Rejected);
         o.untagged += tally(entry.meta.tags.is_empty());
         o.unplaced += tally(entry.place().is_none());
+        o.blurry += tally(entry.quality.is_some_and(Quality::is_blurry));
+        o.closed_eyes += tally(entry.quality.is_some_and(Quality::has_closed_eyes));
         match entry.date() {
             Some(date) => {
                 *self.months.entry((date.year(), u8::from(date.month()))).or_default() += 1;
@@ -742,6 +789,44 @@ mod tests {
         );
         assert_eq!(found.len(), 3);
         assert!(!found.contains(&"333.jpg".to_owned()));
+    }
+
+    #[test]
+    fn blurry_photos_shut_eyes_and_bursts_are_collections() {
+        let mut catalog = catalog();
+        let judged = |sharpness, eyes_closed| Some(Quality { sharpness, faces: 1, eyes_closed });
+        let soft = ContentHash::from_bytes([u8::try_from("2019/old.jpg".len()).unwrap_or(0); 32]);
+        catalog.judge(|content| if content == soft { judged(3, 1) } else { judged(80, 0) });
+        assert_eq!(pick_from(&catalog, &Collection::Blurry), ["old.jpg"]);
+        assert_eq!(pick_from(&catalog, &Collection::ClosedEyes), ["old.jpg"]);
+        let overview = catalog.overview();
+        assert_eq!((overview.blurry, overview.closed_eyes, overview.in_bursts), (1, 1, 0));
+        assert_eq!(pick_from(&catalog, &Collection::Bursts), [] as [String; 0]);
+    }
+
+    #[test]
+    fn bursts_are_kept_together_with_their_best() {
+        let shot = |path: &str, second: &str| {
+            let mut entry =
+                entry(path, Some(&format!("2024:05:01 10:00:{second}")), Meta::default());
+            entry.facts.camera = Camera::parse("pixel");
+            entry
+        };
+        let mut sharp = shot("b2.jpg", "01");
+        sharp.quality = Some(Quality { sharpness: 90, faces: 0, eyes_closed: 0 });
+        let shots = vec![shot("a1.jpg", "00"), sharp, shot("c3.jpg", "40"), shot("d44.jpg", "41")];
+        let catalog = Catalog::new(shots, Albums::default());
+        let sort = Sort { key: SortKey::Name, descending: true };
+        let chosen = catalog.select(&Collection::Bursts, &Query::default(), sort);
+        assert_eq!(names(&catalog, &chosen), ["b2.jpg", "a1.jpg", "d44.jpg", "c3.jpg"]);
+        assert_eq!(catalog.overview().in_bursts, 4);
+        let best = catalog.best_of_bursts();
+        let best: Vec<_> = best.iter().map(|&at| catalog.entries()[at].name()).collect();
+        assert_eq!(best, ["b2.jpg", "c3.jpg"]);
+    }
+
+    fn pick_from(catalog: &Catalog, collection: &Collection) -> Vec<String> {
+        names(catalog, &catalog.select(collection, &Query::default(), Sort::default()))
     }
 
     #[test]

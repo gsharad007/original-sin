@@ -1,6 +1,7 @@
 //! Faces found and told apart on this computer; no picture leaves it.
 //!
-//! [`Detector`] finds faces with YuNet, which ships with the app.
+//! [`Detector`] finds faces with YuNet, which ships with the app, and
+//! [`eyes_open`] says whether a face's eyes are open.
 //! [`Recognizer`] turns each face into a [`Signature`] with SFace, a model
 //! downloaded once on request, and [`groups`] gathers the signatures that
 //! look like the same person.
@@ -9,6 +10,7 @@
 
 mod align;
 mod detect;
+mod eyes;
 mod group;
 mod recognise;
 
@@ -18,6 +20,7 @@ use tract_onnx::prelude::*;
 
 pub use align::aligned;
 pub use detect::{Detector, Found, MIN_SCORE};
+pub use eyes::eyes_open;
 pub use group::{groups, nearest};
 pub use recognise::{Recognizer, SAME_PERSON, Signature};
 

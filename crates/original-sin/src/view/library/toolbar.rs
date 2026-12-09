@@ -5,7 +5,7 @@ use sin_catalog::SortKey;
 
 use super::{field, menu, muted};
 use crate::app::Msg;
-use crate::app::library::{Field, Library, THUMB_SIZES, browse, describe, edit};
+use crate::app::library::{Field, Library, THUMB_SIZES, browse, describe, edit, judging};
 
 pub(crate) const SEARCH_HINT: &str =
     "Search: words, #tag, @person, rating>=4, is:fav, year:2023, place:Paris";
@@ -36,8 +36,22 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
             picked.extend(search(library, ui));
         });
     });
-    ui.label(muted(summary(library.shown.len(), library.selected.len())));
+    ui.horizontal(|ui| {
+        ui.label(muted(summary(library.shown.len(), library.selected.len())));
+        picked.extend(keep_best(library, ui));
+    });
     picked
+}
+
+/// While bursts are shown: rejecting all but the best of each.
+fn keep_best(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    if library.collection != sin_catalog::Collection::Bursts || library.shown.is_empty() {
+        return None;
+    }
+    let hover = "Rejects every photo of each burst but the one marked Best: eyes open, \
+                 then sharpest. Photos you picked or rejected are left as they are.";
+    let button = ui.small_button("Keep the best of each burst").on_hover_text(hover);
+    button.clicked().then(|| judging::Msg::KeepBest.into())
 }
 
 /// How many photos are shown, and how many of them are chosen, if any.

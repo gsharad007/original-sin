@@ -128,6 +128,7 @@ fn paint_tile(
     let image = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width())).shrink(6.0);
     thumbnail(library, gallery, ui, entry, image);
     badges(&painter, entry, image);
+    best_mark(library.best_shots.contains(&at), &painter, image);
     let name_at = egui::pos2(rect.center().x, rect.bottom() - CAPTION / 2.0);
     painter.text(
         name_at,
@@ -150,6 +151,15 @@ fn thumbnail(library: &Library, gallery: &Gallery, ui: &egui::Ui, entry: &Entry,
         None if gallery.has_failed(&Key::thumb(entry)) => picture::placeholder(ui, image, "?"),
         None => picture::placeholder(ui, image, "…"),
     }
+}
+
+/// The mark on the best photo of a burst.
+fn best_mark(best: bool, painter: &egui::Painter, image: Rect) {
+    if !best {
+        return;
+    }
+    let corner = (image.right_bottom() + vec2(-4.0, -2.0), Align2::RIGHT_BOTTOM);
+    mark(painter, corner, "Best", theme::ACCENT);
 }
 
 /// A small mark in one corner of a thumbnail.
