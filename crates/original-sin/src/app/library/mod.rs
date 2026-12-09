@@ -92,6 +92,8 @@ pub struct Library {
     pub thumb_limit: u64,
     /// What the thumbnail cache held when last measured.
     pub thumb_usage: Option<sin_library::thumbs::Usage>,
+    /// The graphics card that draws edits, when one does.
+    pub card: Option<String>,
     pub drafts: Drafts,
     pub format: Format,
     /// Where the export watermark goes.
@@ -133,6 +135,7 @@ impl Default for Library {
             thumb_size: 144.0,
             thumb_limit: THUMB_LIMIT,
             thumb_usage: None,
+            card: None,
             drafts: Drafts { template: "{name}".into(), side: "2048".into(), ..Drafts::default() },
             format: Format::Jpeg { quality: 90 },
             corner: Corner::BottomRight,

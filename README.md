@@ -178,6 +178,10 @@ disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen
   downloads. The status line at the bottom shows each one with how far it
   has got and a Stop button. Kinds that do not get in each other's way run
   side by side (see `docs/adr/0020-background-work-in-one-place.md`).
+- With a graphics card, edits are drawn on it where it is faster. The
+  first edit of each kind is timed both ways, and the faster way draws from
+  then on. `SIN_GPU=off` turns the card off; `SIN_GPU=any` lets software
+  renderers draw too (see `docs/adr/0021-edits-drawn-on-the-graphics-card.md`).
 - Nothing is redrawn while nothing changes, so an idle window uses no CPU.
 
 ## Before you run it
@@ -200,6 +204,8 @@ Photos and Google Drive are trademarks of Google LLC.
 - `crates/sin-catalog`: the pure catalog: metadata, edit recipes, XMP,
   search, collections, events, albums, duplicates, GPX, map clustering, Picasa
   parsing.
+- `crates/sin-gpu`: drawing edits on the graphics card with wgpu, from the
+  same recipes as the CPU.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   fast scaled decoding and resizing, developing edits, watermarks, export, contact sheets, devices, look-alike
   hashes, the face index, the index of what photos show, print pages as

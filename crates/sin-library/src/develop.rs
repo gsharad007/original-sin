@@ -2,15 +2,21 @@
 //!
 //! Red-eye first, then straightening and the crop, then tone and colour,
 //! then sharpening. The recipe itself is pure and lives in the catalog; the
-//! photo's file is only ever read.
+//! photo's file is only ever read. A graphics card can draw the same, but
+//! red-eye, from a copy of the photo kept on it.
 
 use image::imageops;
 use image::{DynamicImage, RgbaImage};
 use rayon::prelude::*;
 use sin_catalog::develop::{Develop, Levels, Spot};
+use sin_gpu::{Gpu, Photo, Plan};
 
 /// Pixels handed to one worker at a time.
 const BATCH: usize = 4 * 4096;
+
+/// The side of the small copy whose levels steer the automatic fixes when
+/// the card draws.
+const LEVELS_SIDE: u32 = 512;
 
 /// The photo as its recipe says, scaled down to fit in a square of `side`
 /// when one is given. Never enlarged.
@@ -25,6 +31,27 @@ pub fn developed(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> R
     let mut pixels = fit(reshaped(&pixels, recipe), side);
     tone(&mut pixels, recipe);
     sharpened(pixels, recipe.sharpen)
+}
+
+/// As [`developed`], drawn on the graphics card from `photo`, the same
+/// picture as `image` already on it. `None` when the card cannot draw the
+/// recipe, or failed: then the CPU should.
+pub fn developed_on(
+    gpu: &Gpu,
+    photo: &Photo,
+    image: &DynamicImage,
+    recipe: &Develop,
+    side: Option<u32>,
+) -> Option<RgbaImage> {
+    let automatic = recipe.auto_contrast || recipe.auto_colour;
+    let levels = if automatic { shown_levels(image, recipe) } else { [[0; 256]; 3] };
+    gpu.develop(photo, &Plan::new(recipe, photo.size(), side, &levels)?)
+}
+
+/// The counts of the part of the photo shown, from a small copy.
+fn shown_levels(image: &DynamicImage, recipe: &Develop) -> Levels {
+    let small = prescaled(image, recipe, Some(LEVELS_SIDE));
+    levels(&reshaped(&small, recipe))
 }
 
 /// The camera picture scaled down until the part that will be shown is
@@ -250,6 +277,82 @@ mod tests {
             adjust.apply(&mut develop);
         }
         develop
+    }
+
+    /// Any graphics card, software included. Where none is found the test
+    /// passes without drawing, unless `SIN_REQUIRE_GPU` asks for one.
+    fn card() -> Option<Gpu> {
+        let found = Gpu::find(true);
+        let required = std::env::var_os("SIN_REQUIRE_GPU").is_some();
+        assert!(found.is_some() || !required, "no graphics card was found");
+        found
+    }
+
+    /// A gradient with a fine pattern on it, so sharpening has edges.
+    fn detailed(width: u32, height: u32) -> DynamicImage {
+        let pixels = RgbaImage::from_fn(width, height, |x, y| {
+            let level = |v: u32| u8::try_from(v.min(255)).unwrap_or(u8::MAX);
+            let fine = ((x / 3 + y / 2) % 2) * 40;
+            Rgba([level(x * 2 + fine), level(y * 3 + 30), level(160 - fine), 255])
+        });
+        DynamicImage::ImageRgba8(pixels)
+    }
+
+    fn recipes() -> Vec<Vec<Adjust>> {
+        let crop = Adjust::Crop(Crop::new(0.1, 0.2, 0.7, 0.9));
+        vec![
+            vec![],
+            vec![Adjust::Exposure(40), Adjust::Contrast(30), Adjust::Shadows(50)],
+            vec![Adjust::Highlights(-40), Adjust::Midtones(20), Adjust::Levels(20, 230)],
+            vec![Adjust::Saturation(60), Adjust::Warmth(40)],
+            vec![Adjust::Saturation(-100), Adjust::Finish(Finish::Sepia)],
+            vec![Adjust::Finish(Finish::BlackWhite), Adjust::Lucky],
+            vec![crop.clone(), Adjust::Straighten(70)],
+            vec![Adjust::Sharpen(60)],
+            vec![Adjust::Straighten(-40), crop, Adjust::Exposure(20), Adjust::Sharpen(30)],
+        ]
+    }
+
+    /// The mean and largest difference of any channel.
+    fn compared(one: &RgbaImage, other: &RgbaImage) -> (f64, u8) {
+        let pairs = one.as_raw().iter().zip(other.as_raw());
+        let differences: Vec<u8> = pairs.map(|(a, b)| a.abs_diff(*b)).collect();
+        let sum: u32 = differences.iter().map(|&d| u32::from(d)).sum();
+        let count = f64::from(u32::try_from(differences.len()).unwrap_or(u32::MAX).max(1));
+        (f64::from(sum) / count, differences.into_iter().max().unwrap_or(0))
+    }
+
+    #[test]
+    fn the_graphics_card_draws_what_the_cpu_draws() {
+        let Some(gpu) = card() else { return };
+        let image = detailed(96, 64);
+        let photo = gpu.upload(&image.to_rgba8()).expect("uploaded");
+        for adjusts in recipes() {
+            let develop = recipe(&adjusts);
+            let cpu = developed(&image, &develop, None);
+            let drawn = developed_on(&gpu, &photo, &image, &develop, None).expect("drawn");
+            let (mean, most) = compared(&cpu, &drawn);
+            assert_eq!(cpu.dimensions(), drawn.dimensions(), "{adjusts:?}");
+            assert!(mean < 0.25 && most <= 4, "{adjusts:?}: mean {mean}, most {most}");
+        }
+    }
+
+    #[test]
+    fn the_graphics_card_shrinks_as_the_cpu_does() {
+        let Some(gpu) = card() else { return };
+        let image = gradient(400, 240);
+        let photo = gpu.upload(&image.to_rgba8()).expect("uploaded");
+        for adjusts in recipes() {
+            let develop = recipe(&adjusts);
+            let cpu = developed(&image, &develop, Some(100));
+            let drawn = developed_on(&gpu, &photo, &image, &develop, Some(100)).expect("drawn");
+            let (mean, most) = compared(&cpu, &drawn);
+            assert_eq!(cpu.dimensions(), drawn.dimensions(), "{adjusts:?}");
+            assert!(mean < 1.0 && most <= 6, "{adjusts:?}: mean {mean}, most {most}");
+        }
+        let spot = Spot::new(0.5, 0.5, 0.1).expect("spot");
+        let red_eye = recipe(&[Adjust::AddRedEye(spot)]);
+        assert!(developed_on(&gpu, &photo, &image, &red_eye, None).is_none(), "left to the CPU");
     }
 
     #[test]

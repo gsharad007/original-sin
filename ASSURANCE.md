@@ -132,6 +132,15 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   saying how they went, and the names shown for moving, renaming and
   trashing. The status line's first task, its "N more" menu, Stop,
   "Stopping…" and ✖ are driven headlessly.
+- Edits on the graphics card: on Mesa's software renderer, which CI
+  installs, an untouched photo comes back exactly. Nine recipes drawn by
+  the card match the CPU within a mean of a quarter of a level at full
+  size, and within 1 level when shrunk. Red-eye and photos too large for
+  the card fall back to the CPU. Software renderers are
+  known by name. The viewer's loader draws through the card from a copy it
+  keeps there, at most three photos, and times each kind of edit once
+  against the CPU. The setting, the message naming the card, and the
+  editor's line saying so are tested.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts
@@ -157,7 +166,7 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 
 ## Coverage
 
-Line coverage is 96.8% (`coverage-baseline`). CI fails if it falls, and fails
+Line coverage is 97.0% (`coverage-baseline`). CI fails if it falls, and fails
 if it rises until the baseline is raised, so gains are kept. The native file
 dialogs, the folder and browser opener, `main`, and the real HTTP client are
 the main untested code.
@@ -246,6 +255,11 @@ the main untested code.
   stayed at 7,736 files) and the content search within a frame. The content
   model could not download here; the status line showed the reason. See
   `docs/adr/0020-background-work-in-one-place.md`.
+- Graphics card speed was timed only on Mesa's llvmpipe, the one adapter
+  here, which is slower than the CPU: 43 ms against 26 ms for exposure and
+  1.03 s against 0.13 s with sharpening on a 12-megapixel photo. No real
+  graphics card was timed, which is why the app times both ways before
+  using one. See `docs/adr/0021-edits-drawn-on-the-graphics-card.md`.
 - Collages were checked in the real app: a 3:2 mosaic of the 13 photos on
   white, and a square pile of 14 on black, were saved as `Collage.jpg` and
   `Collage (2).jpg`, appeared in the grid with the focus on them, and looked

@@ -2,7 +2,8 @@
 //! thumbnails on screen arrive before the ones scrolled past. The last few
 //! photos opened stay decoded, so moving an edit slider redraws at once.
 //! In spare time, some of the workers make the thumbnails the cache lacks,
-//! so scrolling later finds them ready.
+//! so scrolling later finds them ready. A real graphics card, when there is
+//! one and it is faster, draws the edited photo in the viewer.
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -14,9 +15,10 @@ use image::{DynamicImage, RgbaImage};
 use sin_cloud::http::Transport;
 use sin_cloud::tiles::Tiles;
 use sin_core::ContentHash;
-use sin_library::{develop, picture, thumbs};
+use sin_library::{picture, thumbs};
 
 mod ahead;
+mod card;
 
 use ahead::Ahead;
 pub(crate) use ahead::{Tell, Told};
@@ -63,6 +65,7 @@ struct Shared {
     web: Arc<dyn Transport>,
     /// How many workers may make thumbnails ahead at once.
     spare: usize,
+    card: card::Card,
 }
 
 pub(super) struct Loader {
@@ -89,6 +92,7 @@ impl Loader {
             cache,
             web,
             spare: workers / 2,
+            card: card::Card::default(),
         });
         let (sender, done) = channel();
         for _ in 0..workers {
@@ -96,6 +100,23 @@ impl Loader {
             detach(move || work(&shared, &sender, &ctx));
         }
         Self { shared, pending: HashSet::new(), done, server: server.to_owned() }
+    }
+
+    /// Looks for a graphics card to draw edits with, in the background, as
+    /// the `SIN_GPU` setting allows, and says which it found. Until then,
+    /// and without one, the CPU draws.
+    pub(super) fn find_card(
+        &self,
+        setting: Option<String>,
+        found: impl FnOnce(String) + Send + 'static,
+    ) {
+        let shared = Arc::clone(&self.shared);
+        detach(move || {
+            shared.card.find(card::allowed(setting.as_deref()));
+            if let Some(name) = shared.card.name() {
+                found(name.to_owned());
+            }
+        });
     }
 
     /// Queues the pictures that are wanted and not already on their way.
@@ -297,7 +318,7 @@ fn load(shared: &Shared, job: &Job) -> Option<RgbaImage> {
         }
         Key::Full { path, content, develop } => {
             let base = base(shared, job.root.as_deref()?, path, *content)?;
-            Some(develop::developed(&base, develop, Some(SCREEN_SIDE)))
+            Some(shared.card.developed((path, *content), &base, develop, SCREEN_SIDE))
         }
         Key::Tile(tile) => {
             let tiles = shared.tiles.lock().unwrap_or_else(PoisonError::into_inner).clone();
