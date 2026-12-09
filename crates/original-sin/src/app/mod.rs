@@ -6,6 +6,7 @@ pub mod library;
 pub mod map;
 pub mod phone;
 pub mod tasks;
+pub mod updates;
 
 use std::path::{Path, PathBuf};
 
@@ -36,6 +37,7 @@ pub struct App {
     pub map: map::Map,
     pub devices: Vec<Device>,
     pub phone: phone::Phone,
+    pub updates: updates::Updates,
     /// A folder looked at for now in place of the library, as when a photo
     /// outside the library was opened. It is never saved as the library.
     pub visiting: Option<PathBuf>,
@@ -52,6 +54,7 @@ pub enum Msg {
     Map(map::Msg),
     Phone(phone::Msg),
     Tasks(tasks::Msg),
+    Updates(updates::Msg),
     DetectDevices,
     Devices(Vec<Device>),
     UseSource(PathBuf),
@@ -68,6 +71,7 @@ pub enum Cmd {
     Library(library::Cmd),
     Drive(drive::Cmd),
     Phone(phone::Cmd),
+    Updates(updates::Cmd),
     DetectDevices,
 }
 
@@ -83,7 +87,9 @@ impl App {
     /// What to do as the window opens: show the tab it starts on, which
     /// opens the library chosen last time straight away.
     pub fn start(&mut self) -> Vec<Cmd> {
-        self.switch(self.tab)
+        let mut commands = self.switch(self.tab);
+        commands.extend(self.updates.start().map(Cmd::Updates));
+        commands
     }
 
     pub fn step(&mut self, msg: Msg) -> Vec<Cmd> {
@@ -99,6 +105,7 @@ impl App {
             Msg::Map(msg) => self.map_step(msg),
             Msg::Phone(msg) => self.phone_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
+            Msg::Updates(msg) => self.updates.on(msg).map(Cmd::Updates).into_iter().collect(),
             other => self.place_step(other),
         }
     }
@@ -381,7 +388,8 @@ into_app!(
     drive::Msg => Drive,
     map::Msg => Map,
     phone::Msg => Phone,
-    tasks::Msg => Tasks
+    tasks::Msg => Tasks,
+    updates::Msg => Updates
 );
 
 into_library!(

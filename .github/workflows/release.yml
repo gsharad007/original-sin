@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      packages_only:
+        description: Build the packages without the long tests, to check them
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -20,6 +25,7 @@ env:
 
 jobs:
   ci:
+    if: ${{ !inputs.packages_only }}
     uses: ./.github/workflows/ci.yml
 
   version:
@@ -40,6 +46,7 @@ jobs:
       - run: test "v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "original-sin") | .version')" = "$GITHUB_REF_NAME"
 
   deep-tests:
+    if: ${{ !inputs.packages_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,6 +73,7 @@ jobs:
       - run: cargo test --workspace --locked
 
   mutants:
+    if: ${{ !inputs.packages_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -109,6 +117,7 @@ jobs:
           path: mutants.out/*.txt
 
   fuzz:
+    if: ${{ !inputs.packages_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,25 +180,46 @@ jobs:
         with:
           save-if: false
       - run: cargo build --release --locked -p original-sin
+      - name: version
+        id: version
+        shell: bash
+        run: echo "number=$(cargo pkgid -p original-sin | sed 's/.*[@#]//')" >> "$GITHUB_OUTPUT"
       - name: archive
         if: runner.os == 'Linux'
         run: |
           mkdir dist
-          cp target/release/${{ matrix.binary }} LICENSE README.md dist/
-          tar -czf original-sin-${{ github.ref_name }}-${{ matrix.name }}.tar.gz -C dist .
+          cp target/release/${{ matrix.binary }} LICENSE README.md packaging/linux/original-sin.desktop packaging/icon/original-sin-256.png dist/
+          tar -czf original-sin-${{ steps.version.outputs.number }}-${{ matrix.name }}.tar.gz -C dist .
+      - uses: taiki-e/install-action@v2
+        if: runner.os == 'Linux'
+        with:
+          tool: cargo-deb
+      - name: debian package
+        if: runner.os == 'Linux'
+        run: cargo deb -p original-sin --no-build --locked --output .
       - name: archive
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/${{ matrix.binary }}, LICENSE, README.md dist/
-          Compress-Archive -Path dist/* -DestinationPath original-sin-${{ github.ref_name }}-${{ matrix.name }}.zip
+          Compress-Archive -Path dist/* -DestinationPath original-sin-${{ steps.version.outputs.number }}-${{ matrix.name }}.zip
+      - name: installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.number }}" packaging\windows\original-sin.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.name }}
           path: |
             original-sin-*.tar.gz
+            original-sin_*.deb
             original-sin-*.zip
+            original-sin-*-setup.exe
           if-no-files-found: error
 
   publish:

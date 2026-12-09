@@ -11,6 +11,24 @@ ask, and each time the app asks you first.
 What you say about a photo, and every edit you make to it, goes in an XMP
 sidecar next to it, never inside it.
 
+## Install
+
+Each release has:
+
+- Windows: `original-sin-<version>-windows-x86_64-setup.exe`. It installs
+  for you alone, without an administrator, adds a Start menu entry, and
+  offers "Open with Original Sin" for photos. It is not signed yet, so
+  Windows SmartScreen may say the publisher is unknown: choose "More info",
+  then "Run anyway". A zip of the bare program is there too.
+- Linux: `original-sin_<version>-1_amd64.deb`, for Ubuntu 26.04 and newer
+  (`sudo apt install ./original-sin_*.deb`). It adds the app to the app list
+  and to "Open with" for photos. A tarball of the bare program is there too.
+
+Once as it opens, the app asks GitHub whether a newer version is out, and
+says so in the top bar; nothing is downloaded or installed by itself. Click
+the app's name to see its version or turn this off. See
+`docs/adr/0024-installers-and-update-check.md`.
+
 ## Use it
 
 ```bash
@@ -227,8 +245,8 @@ Photos and Google Drive are trademarks of Google LLC.
   names, the face and naming models.
 - `crates/original-sin`: the egui app. State is a pure `step`; effects live
   in `shell/`. See `docs/adr/0007-library-app.md`.
-- `packaging`: the icon, and the Linux desktop file that lets a file
-  manager open photos with the app.
+- `packaging`: the icon, the Linux desktop file, and the Windows
+  installer script. The `.deb` is described in the app's `Cargo.toml`.
 - `proofs`: Lean 4 model, theorems, and generated test vectors.
 
 ## Checks

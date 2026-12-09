@@ -156,6 +156,15 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   opening and "Back to your library" are driven headlessly. The command
   line, the window icon and the desktop file were checked by hand on Linux
   under X; double-clicking in Explorer depends on the installer.
+- Installers and the update check: reading the newest release from
+  GitHub, refusing odd tags and failed answers, comparing versions by their
+  numbers, telling only of a newer version, opening its page once, turning
+  the check off (an answer already on its way included) and the setting
+  being saved are unit tested; the notice, the version and the switch under
+  the app's name are driven headlessly. The `.deb` was built and its
+  contents and desktop entry checked. The Windows installer is checked only
+  by building it in the release workflow; its file associations have not
+  been tried by hand, and neither installer is signed.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts

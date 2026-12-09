@@ -4,7 +4,7 @@
 use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel, RichText};
 
 use super::library::muted;
-use crate::app::{App, Msg, Tab};
+use crate::app::{App, Msg, Tab, updates};
 use crate::gallery::Gallery;
 use crate::model::Screen;
 use crate::{text, theme};
@@ -42,7 +42,7 @@ pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn tabs(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
-        ui.heading(RichText::new(text::TITLE).color(theme::ACCENT));
+        let about = about(app, ui);
         ui.add_space(20.0);
         let picked: Vec<Msg> = Tab::ALL
             .into_iter()
@@ -52,7 +52,7 @@ fn tabs(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
             })
             .map(Msg::Tab)
             .collect();
-        picked.into_iter().chain(trailing(app, ui)).collect()
+        picked.into_iter().chain(about).chain(trailing(app, ui)).collect()
     })
     .inner
 }
@@ -62,14 +62,43 @@ fn trailing(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
         ui.add_space(20.0);
         super::steps::progress(ui, &app.merge.screen);
     }
-    let root = app.library.root.as_ref()?;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        let leave = app.visiting.as_ref().and_then(|_| leave_visit(app, ui));
-        let looking = if app.visiting.is_some() { "Looking at " } else { "" };
-        ui.add(egui::Label::new(muted(format!("{looking}{}", root.display()))).truncate());
-        leave
+        let newer = newer(app, ui);
+        newer.or_else(|| place(app, ui))
     })
     .inner
+}
+
+/// The folder open, and the way out of a visit.
+fn place(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
+    let root = app.library.root.as_ref()?;
+    let leave = app.visiting.as_ref().and_then(|_| leave_visit(app, ui));
+    let looking = if app.visiting.is_some() { "Looking at " } else { "" };
+    ui.add(egui::Label::new(muted(format!("{looking}{}", root.display()))).truncate());
+    leave
+}
+
+/// The app's name, which opens a menu with its version and whether to say
+/// when a newer one is out.
+fn about(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
+    let name = RichText::new(text::TITLE).heading().color(theme::ACCENT);
+    let title = ui.add(egui::Label::new(name).sense(egui::Sense::click()));
+    let shown = egui::Popup::menu(&title).show(|ui| {
+        ui.label(format!("Version {}", updates::VERSION));
+        let mut check = app.updates.check;
+        let changed = ui.checkbox(&mut check, "Tell me when a newer version is out").changed();
+        ui.label(muted("Asks GitHub once as the app opens. Nothing is installed by itself."));
+        changed.then(|| updates::Msg::Check(check).into())
+    });
+    shown.and_then(|shown| shown.inner)
+}
+
+/// A newer version, when one is out: a button that opens its download page.
+fn newer(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
+    let release = app.updates.newer.as_ref()?;
+    let label = RichText::new(format!("Version {} is out", release.version)).color(theme::ACCENT);
+    let button = ui.button(label).on_hover_text("Opens its download page");
+    button.clicked().then(|| updates::Msg::Open.into())
 }
 
 /// The way out of a visit: back to the library, or choosing one when
