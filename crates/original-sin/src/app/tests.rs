@@ -34,7 +34,8 @@ fn the_import_tab_looks_for_devices() {
     let mut app = App::default();
     assert!(matches!(&app.step(Msg::Tab(Tab::Import))[..], [Cmd::DetectDevices]));
     assert!(matches!(&app.step(Msg::DetectDevices)[..], [Cmd::DetectDevices]));
-    let device = Device { name: "Camera".into(), folder: "/media/cam/DCIM".into() };
+    let place = sin_library::devices::Place::Folder("/media/cam/DCIM".into());
+    let device = Device { name: "Camera".into(), place };
     drop(app.step(Msg::Devices(vec![device.clone()])));
     assert_eq!(app.devices, [device]);
 }
@@ -105,6 +106,47 @@ fn a_finished_drive_download_becomes_the_import_source() {
     assert_eq!((app.library.tasks.is_empty(), app.library.notice.as_deref()), (true, Some(told)));
     assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));
     assert!(matches!(&app.step(drive::Msg::Link("x".into()).into())[..], []));
+}
+
+fn pixel() -> sin_library::devices::portable::Portable {
+    sin_library::devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
+}
+
+/// An import from `takeout` that has just finished, cleanly or not.
+fn imported(app: &mut App, takeout: &str, outcomes: Vec<sin_engine::Outcome>) -> Vec<Cmd> {
+    let request = app.merge.setup_snapshot();
+    let request = crate::model::ScanRequest {
+        library: "/lib".into(),
+        takeout: takeout.into(),
+        layout: request.layout,
+        depth: request.depth,
+    };
+    app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
+    app.step(Msg::Merge(merge::Msg::Absolved(outcomes)))
+}
+
+#[test]
+fn a_phone_is_copied_from_then_imported_and_its_copies_dropped() {
+    let mut app = App::default();
+    let copy = app.step(phone::Msg::Copy("Pixel 8".into(), pixel()).into());
+    assert!(matches!(&copy[..], [Cmd::Phone(phone::Cmd::Copy(_))]));
+    drop(app.step(phone::Msg::Progress(1, 4).into()));
+    let shown = app.library.tasks.get(Kind::Phone).map(|t| (t.done, t.total));
+    assert_eq!(shown, Some((1, 4)), "shown in the status line");
+    let stop = app.step(tasks::Msg::Stop(Kind::Phone).into());
+    assert!(matches!(&stop[..], [Cmd::Phone(phone::Cmd::Cancel)]));
+    let staged = sin_library::devices::portable::Staged {
+        folder: "/stage".into(),
+        copied: 4,
+        ..Default::default()
+    };
+    drop(app.step(phone::Msg::Copied(Ok(staged)).into()));
+    assert_eq!(app.library.notice.as_deref(), Some("Copied 4 files from Pixel 8."));
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));
+    let done = imported(&mut app, "/stage", vec![]);
+    assert!(
+        done.iter().any(|c| matches!(c, Cmd::Phone(phone::Cmd::Forget(f)) if f.ends_with("stage")))
+    );
 }
 
 #[test]

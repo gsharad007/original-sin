@@ -5,6 +5,7 @@ mod drive;
 mod library;
 mod loader;
 mod merge;
+mod phone;
 mod system;
 
 use std::collections::HashMap;
@@ -64,6 +65,7 @@ pub struct Shell {
     merge_cancel: Cancel,
     /// The way to stop each kind of library work last started.
     stops: HashMap<Kind, Cancel>,
+    phone_stop: Cancel,
     drive_stop: Arc<AtomicBool>,
     web: Arc<dyn sin_cloud::http::Transport>,
     writer: library::Writer,
@@ -100,6 +102,7 @@ impl Shell {
             outbox,
             merge_cancel: Cancel::default(),
             stops: HashMap::new(),
+            phone_stop: Cancel::default(),
             drive_stop: Arc::new(AtomicBool::new(false)),
             web,
             writer: library::Writer::start(post),
@@ -127,6 +130,7 @@ impl Shell {
                 self.drive_stop.store(false, Ordering::Relaxed);
                 drive::run(command, post, &self.drive_stop, Arc::clone(&self.web));
             }
+            Cmd::Phone(command) => phone::run(command, post, &mut self.phone_stop),
             Cmd::DetectDevices => {
                 detach(move || post.send(Msg::Devices(sin_library::devices::detect())));
             }

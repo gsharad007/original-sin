@@ -23,6 +23,7 @@ pub enum Kind {
     Compare,
     Import,
     Drive,
+    Phone,
 }
 
 impl Kind {
@@ -45,6 +46,7 @@ impl Kind {
             Self::Compare => "Comparing with the library",
             Self::Import => "Importing",
             Self::Drive => "Downloading from Google Drive",
+            Self::Phone => "Copying from a phone or camera",
         }
     }
 

@@ -132,6 +132,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   saying how they went, and the names shown for moving, renaming and
   trashing. The status line's first task, its "N more" menu, Stop,
   "Stopping…" and ✖ are driven headlessly.
+- Copying from a phone through the Windows shell: finding and naming
+  devices, copying only new files, copying half-copied files again, each
+  failure listed, a device going away part way, stopping without calling
+  the rest failed, unsafe paths refused, and the copies dropped and
+  remembered only after an import that all went in, are tested with a
+  pretend device. Running the helper program, its input, output, errors and
+  being stopped are tested with a shell script. The task in the status line,
+  the Import tab's buttons and what it says are driven headlessly.
 - Edits on the graphics card: on Mesa's software renderer, which CI
   installs, an untouched photo comes back exactly. Nine recipes drawn by
   the card match the CPU within a mean of a quarter of a level at full
@@ -193,8 +201,12 @@ the main untested code.
   embedded preview.
 - Nothing here has talked to the real Google, OpenStreetMap or GeoNames
   servers; those paths are tested only against recorded-shape responses.
-- Phone detection was checked against folder layouts, not real phones. On
-  Windows, phones on MTP have no drive letter and are not found.
+- Phone detection was checked against folder layouts, not real phones.
+  Windows phones and cameras on MTP or PTP are reached through the Windows
+  shell by PowerShell. A pretend device tests everything around it, and on
+  Windows CI the real scripts find and copy from a folder laid out like a
+  phone. No real phone or camera has been tried on Windows; see
+  `docs/adr/0022-phones-on-windows.md`.
 - Thumbnails and the viewer decode JPEG, PNG, WebP, GIF, BMP, TIFF and
   HEIC/HEIF, and show camera raw files (DNG, CR2, CR3, NEF, ARW, ORF, RW2,
   RAF, PEF) through the largest JPEG preview embedded in them. HEIC was

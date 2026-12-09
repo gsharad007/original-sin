@@ -23,8 +23,11 @@ Three tabs:
   thumbnail grid in the middle, details on the right. Double-click or Enter
   opens the viewer.
 - **Import**: copy in photos from a phone or camera (anything mounted with a
-  `DCIM` folder), from a Google Drive folder, from a Takeout, or from any
-  folder. All of them go through the same originals-win merge.
+  `DCIM` folder, and on Windows phones and cameras on a USB cable too), from
+  a Google Drive folder, from a Takeout, or from any folder. All of them go
+  through the same originals-win merge. On Windows, a phone's new photos are
+  copied off it first, and only new ones next time (see
+  `docs/adr/0022-phones-on-windows.md`).
 - **Map**: where the shown photos were taken, on OpenStreetMap. Click a
   cluster to see its photos; right-click to place the chosen photos there.
 

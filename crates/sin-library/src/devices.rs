@@ -1,15 +1,42 @@
 //! Finds cameras, memory cards and phones: any mounted volume with a `DCIM`
-//! folder. Phones over MTP show up through GVFS on Linux.
+//! folder.
+//!
+//! Phones over MTP show up through GVFS on Linux. On Windows they have no
+//! drive letter, so they are found through the Windows shell.
+
+pub mod portable;
+pub mod process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use portable::Portable;
 
 const SEARCH_DEPTH: usize = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Device {
     pub name: String,
-    pub folder: PathBuf,
+    pub place: Place,
+}
+
+/// Where a device's photos are.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Place {
+    /// A folder on a mounted volume, imported straight from.
+    Folder(PathBuf),
+    /// A phone or camera the Windows shell reaches, copied from first.
+    Portable(Portable),
+}
+
+impl Device {
+    /// Where the photos are, for showing.
+    pub fn shown(&self) -> String {
+        match &self.place {
+            Place::Folder(folder) => folder.display().to_string(),
+            Place::Portable(portable) => portable.shown(),
+        }
+    }
 }
 
 /// Folders whose children are mounted volumes, on this platform.
@@ -39,18 +66,32 @@ pub fn drive_roots() -> Vec<PathBuf> {
 /// Every device with photos on it right now.
 pub fn detect() -> Vec<Device> {
     let parents = mount_parents();
-    find(parents.iter().flat_map(|parent| children(parent)).chain(drive_roots()))
+    let mut found = find(parents.iter().flat_map(|parent| children(parent)).chain(drive_roots()));
+    if cfg!(windows) {
+        found.extend(portables(&portable::PowerShell));
+    }
+    found
+}
+
+/// The phones and cameras the shell reaches.
+pub fn portables(shell: &dyn portable::Shell) -> Vec<Device> {
+    let found = portable::find(shell, None);
+    found
+        .into_iter()
+        .map(|(name, portable)| Device { name, place: Place::Portable(portable) })
+        .collect()
 }
 
 pub fn find(volumes: impl IntoIterator<Item = PathBuf>) -> Vec<Device> {
     let mut found: Vec<Device> = volumes
         .into_iter()
         .filter_map(|volume| {
-            Some(Device { name: pretty_name(&volume), folder: dcim_in(&volume, SEARCH_DEPTH)? })
+            let folder = dcim_in(&volume, SEARCH_DEPTH)?;
+            Some(Device { name: pretty_name(&volume), place: Place::Folder(folder) })
         })
         .collect();
     found.sort();
-    found.dedup_by(|a, b| a.folder == b.folder);
+    found.dedup_by(|a, b| a.place == b.place);
     found
 }
 
@@ -103,8 +144,9 @@ mod tests {
         let found = find(children(mounts.path()));
         let names: Vec<_> = found.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["EOS DIGITAL", "Google Pixel 8"]);
-        assert_eq!(found[0].folder, card);
-        assert_eq!(found[1].folder, phone);
+        assert_eq!(found[0].place, Place::Folder(card.clone()));
+        assert_eq!(found[1].place, Place::Folder(phone));
+        assert_eq!(found[0].shown(), card.display().to_string());
     }
 
     #[test]
@@ -122,6 +164,29 @@ mod tests {
         );
         assert_eq!(pretty_name(Path::new("/media/me/NIKON_D750")), "NIKON D750");
         assert!(!pretty_name(Path::new("/")).is_empty());
+    }
+
+    struct OnePhone;
+
+    impl portable::Shell for OnePhone {
+        fn run(
+            &self,
+            _: portable::Script,
+            _: &str,
+            heard: &mut dyn FnMut(&str) -> bool,
+        ) -> Result<(), String> {
+            heard("Pixel 8\tInternal shared storage\tDCIM");
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn phones_the_windows_shell_reaches_are_listed_with_the_way_there() {
+        let found = portables(&OnePhone);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Pixel 8");
+        assert_eq!(found[0].shown(), "Pixel 8 › Internal shared storage › DCIM");
+        assert!(matches!(found[0].place, Place::Portable(_)));
     }
 
     #[test]
