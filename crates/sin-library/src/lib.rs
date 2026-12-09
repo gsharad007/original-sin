@@ -25,6 +25,7 @@ pub mod thumbs;
 pub mod video;
 pub mod watch;
 pub mod watermark;
+pub mod writing;
 
 pub use details::details;
 pub use library::{Opened, open};

@@ -4,6 +4,7 @@
 //! `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`
 //! `place:paris is:geotagged is:video -tag:private "exact phrase"`
 //! `thing:dog` (what a model on this computer says the photo shows)
+//! `text:bakery` (words a model on this computer read in the photo)
 
 use crate::albums::Albums;
 use crate::entry::Entry;
@@ -50,6 +51,7 @@ enum Test {
     Tag(String),
     Person(String),
     Thing(String),
+    Written(String),
     Camera(String),
     Folder(String),
     Album(String),
@@ -171,9 +173,17 @@ fn keyed(body: &str) -> Option<Test> {
         "person" | "people" | "face" => Some(Test::Person(value)),
         "camera" => Some(Test::Camera(value)),
         "thing" | "shows" => Some(Test::Thing(value)),
+        "text" | "says" | "reads" => Some(Test::Written(value)),
         "in" | "folder" => Some(Test::Folder(value)),
         "album" => Some(Test::Album(value)),
         "place" | "near" => Some(Test::Place(value)),
+        key => marked(key, value),
+    }
+}
+
+/// A filter on how the photo is marked or dated.
+fn marked(key: &str, value: String) -> Option<Test> {
+    match key {
         "label" | "color" => Label::parse(&value).map(Test::Label),
         "is" | "has" => state(&value).map(Test::Is),
         "year" | "date" | "on" => Some(Test::DatePrefix(value)),
@@ -223,6 +233,7 @@ fn contains(test: &Test, entry: &Entry, albums: &Albums, hay: Option<&str>) -> b
         }
         Test::Camera(word) => entry.camera().is_some_and(|c| c.contains(word.as_str())),
         Test::Thing(word) => entry.things.iter().any(|thing| names(thing, word)),
+        Test::Written(word) => entry.writing.iter().any(|read| read.contains(word.as_str())),
         other => located(other, entry, albums),
     }
 }
@@ -310,6 +321,7 @@ mod tests {
         let mut entry = Entry::new(facts(), meta);
         entry.place_name = Some(PlaceName { city: "Rome".into(), country: "Italy".into() });
         entry.things = vec!["dog".into(), "Golden retriever".into()];
+        entry.writing = vec!["bakery".into(), "1987".into()];
         entry
     }
 
@@ -323,11 +335,12 @@ mod tests {
         rating<=4|rating<5|rating=4|label:red|is:fav|is:geotagged|is:photo|is:tagged|is:people|\
         is:dated|camera:pixel|year:2023|date:2023-05-14|after:2023-05-01|before:2023-06-01|\
         in:holidays|album:best|place:italy|\"ada king\" is:fav|-is:video|-#private|thing:dog|\
-        thing:retriever|shows:\"golden retriever\"|retriever";
+        thing:retriever|shows:\"golden retriever\"|retriever|text:bakery|says:bake|reads:1987|bakery";
 
     const MISSING: &str = "paris|#beach|@bob|rating>4|rating<4|label:blue|is:pick|is:reject|\
         is:video|is:captioned|camera:canon|year:2022|after:2023-06-01|before:2023-05-01|in:work|\
-        album:worst|place:spain|-rome|-is:fav|foo:bar|thing:cat|thing:do|-thing:dog";
+        album:worst|place:spain|-rome|-is:fav|foo:bar|thing:cat|thing:do|-thing:dog|\
+        text:bread|-text:bakery";
 
     #[test]
     fn every_filter_finds_the_photo_it_describes() {

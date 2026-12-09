@@ -1,6 +1,9 @@
-//! The face recognition and photo naming models, each downloaded once on
-//! request into the cache and checked against the hash it was published
-//! with. Only the models come down; no photo goes up.
+//! The models that recognise faces, name what photos show, compare them
+//! with descriptions and read the text in them.
+//!
+//! Each is downloaded once on request into the cache and checked against
+//! the hash it was published with. Only the models come down; no photo
+//! goes up.
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
@@ -30,6 +33,22 @@ const THINGS_MODEL_SHA256: &str =
 const THINGS_MODEL_BYTES: u64 = 102_567_035;
 /// How big the download is, for telling the user before it starts.
 pub const THINGS_MODEL_MEGABYTES: u64 = THINGS_MODEL_BYTES.div_ceil(1_000_000);
+
+/// DB from PP-OCRv3 (Apache-2.0), from the OpenCV model zoo at the same
+/// commit, which finds where text is in a photo.
+const TEXT_FINDER: &str = "https://media.githubusercontent.com/media/opencv/opencv_zoo/\
+     48b10fa505aeb51fbd127fc60a5c660040e823b7/models/text_detection_ppocr/\
+     text_detection_en_ppocrv3_2023may.onnx";
+const TEXT_FINDER_SHA256: &str = "03f550c6b406fda8bf54bd8327815f6c7e2edd98cea02348c93d879254366587";
+const TEXT_FINDER_BYTES: u64 = 2_423_490;
+/// CRNN (Apache-2.0), from the same place, which reads the words found.
+const TEXT_READER: &str = "https://media.githubusercontent.com/media/opencv/opencv_zoo/\
+     48b10fa505aeb51fbd127fc60a5c660040e823b7/models/text_recognition_crnn/\
+     text_recognition_CRNN_EN_2021sep.onnx";
+const TEXT_READER_SHA256: &str = "a84b1f6e11a65c2d733cb0cc1f014aae3f99051e3f11447dc282faa678eee544";
+const TEXT_READER_BYTES: u64 = 33_823_087;
+/// How big the two downloads are, for telling the user before they start.
+pub const TEXT_MEGABYTES: u64 = (TEXT_FINDER_BYTES + TEXT_READER_BYTES).div_ceil(1_000_000);
 
 /// `OpenCLIP`'s `ViT-B-32` trained on LAION-400M (MIT), from its own GitHub
 /// release, which compares photos with typed descriptions.
@@ -81,6 +100,34 @@ const CLIP_WORDS: Published<'static> = Published {
     bytes: CLIP_VOCABULARY_BYTES,
     name: "bpe_simple_vocab_16e6.txt.gz",
 };
+
+const PPOCR: Published<'static> = Published {
+    url: TEXT_FINDER,
+    sha256: TEXT_FINDER_SHA256,
+    bytes: TEXT_FINDER_BYTES,
+    name: "text_detection_en_ppocrv3_2023may.onnx",
+};
+
+const CRNN: Published<'static> = Published {
+    url: TEXT_READER,
+    sha256: TEXT_READER_SHA256,
+    bytes: TEXT_READER_BYTES,
+    name: "text_recognition_CRNN_EN_2021sep.onnx",
+};
+
+/// The text finding and reading models' files, downloading each first if
+/// it is not here.
+pub fn fetch_text_models(
+    transport: &dyn Transport,
+    cache: &Path,
+) -> Result<(PathBuf, PathBuf), Failure> {
+    Ok((PPOCR.fetch(transport, cache)?, CRNN.fetch(transport, cache)?))
+}
+
+/// Where the text models are kept, whether or not they are there yet.
+pub fn text_files(cache: &Path) -> (PathBuf, PathBuf) {
+    (PPOCR.file(cache), CRNN.file(cache))
+}
 
 /// The description model's checkpoint and vocabulary files, downloading
 /// each first if it is not here.
@@ -248,5 +295,9 @@ mod tests {
         assert!(!CLIP_MODEL.contains(' ') && !CLIP_VOCABULARY.contains(' '));
         assert!(fetch_clip(&Script::new(&[]), empty.path()).is_err());
         assert!(clip(empty.path()).is_none());
+        assert!(TEXT_FINDER.contains("48b10fa5") && TEXT_READER.contains("48b10fa5"));
+        assert!(!TEXT_FINDER.contains(' ') && !TEXT_READER.contains(' ') && TEXT_MEGABYTES == 37);
+        assert!(fetch_text_models(&Script::new(&[]), empty.path()).is_err());
+        assert!(text_files(cache).1.ends_with("models/text_recognition_CRNN_EN_2021sep.onnx"));
     }
 }

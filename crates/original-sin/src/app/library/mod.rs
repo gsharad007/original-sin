@@ -17,6 +17,7 @@ pub mod retouch;
 pub mod things;
 pub mod tools;
 pub mod viewer;
+pub mod writing;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -117,6 +118,8 @@ pub struct Library {
     pub organising: Organising,
     /// What photos show, as named so far.
     pub things: sin_library::things::Things,
+    /// The words written in photos, as read so far.
+    pub writing: sin_library::writing::Writing,
     /// Where each photo looked at so far sits, to search by description.
     pub points: sin_library::points::Points,
     /// Whether the search's words are read as a description.
@@ -172,6 +175,7 @@ impl Default for Library {
             faces: Faces::default(),
             organising: Organising::default(),
             things: sin_library::things::Things::default(),
+            writing: sin_library::writing::Writing::default(),
             points: sin_library::points::Points::default(),
             by_description: false,
             description: None,
@@ -196,6 +200,7 @@ pub enum Msg {
     Faces(faces::Msg),
     Organise(organise::Msg),
     Things(things::Msg),
+    Writing(writing::Msg),
     Print(print::Msg),
     Collage(collage::Msg),
     Backup(backup::Msg),
@@ -247,6 +252,7 @@ pub enum Cmd {
     FindFaces(faces::Hunt),
     GroupFaces(Vec<Candidate>),
     FindThings(things::Hunt),
+    ReadWriting(writing::Reading),
     /// Make pages of photos as a PDF, to print or keep.
     Print(print::Pages),
     /// Make a collage and save it in the library.
@@ -304,6 +310,7 @@ impl Cmd {
             Self::Places => Some(Kind::Places),
             Self::FindFaces(_) => Some(Kind::Faces),
             Self::FindThings(_) => Some(Kind::Things),
+            Self::ReadWriting(_) => Some(Kind::Writing),
             Self::Print(_) => Some(Kind::Print),
             Self::Collage(_) => Some(Kind::Collage),
             Self::Organise { .. } => Some(Kind::Organise),
@@ -330,6 +337,7 @@ impl Library {
             Msg::Faces(msg) => self.faces(msg),
             Msg::Organise(msg) => self.organise(msg),
             Msg::Things(msg) => self.things(msg),
+            Msg::Writing(msg) => self.writing(msg),
             Msg::Print(msg) => self.print(msg),
             Msg::Collage(msg) => self.collage(msg),
             Msg::Backup(msg) => self.backup(msg),
@@ -381,6 +389,7 @@ into_library!(
     faces => Faces,
     organise => Organise,
     things => Things,
+    writing => Writing,
     print => Print,
     collage => Collage,
     backup => Backup,

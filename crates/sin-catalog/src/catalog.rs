@@ -283,6 +283,13 @@ impl Catalog {
         }
     }
 
+    /// Gives each entry the words written in it, by its content.
+    pub fn read(&mut self, writing: impl Fn(ContentHash) -> Vec<String>) {
+        for entry in &mut self.entries {
+            entry.writing = writing(entry.facts.content);
+        }
+    }
+
     pub fn name_places(&mut self, gazetteer: &Gazetteer) {
         for entry in &mut self.entries {
             entry.place_name = entry.place().and_then(|p| gazetteer.name_of(p));

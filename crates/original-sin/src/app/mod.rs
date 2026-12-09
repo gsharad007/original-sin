@@ -402,6 +402,7 @@ into_library!(
     library::faces::Msg,
     library::organise::Msg,
     library::things::Msg,
+    library::writing::Msg,
     library::describe::Msg,
     library::print::Msg,
     library::collage::Msg,

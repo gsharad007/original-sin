@@ -91,8 +91,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: test-models
-          key: test-models-sface-0ba9fbfa-ppresnet50-ad5486b0-clip-46683a32
-      - name: face, photo naming and description models
+          key: test-models-sface-0ba9fbfa-ppresnet50-ad5486b0-clip-46683a32-ppocr-03f550c6-crnn-a84b1f6e
+      - name: face, photo naming, description and text models
         shell: bash
         run: .github/scripts/models.sh
       - name: software graphics, so the graphics card tests run
@@ -175,8 +175,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: test-models
-          key: test-models-sface-0ba9fbfa-ppresnet50-ad5486b0-clip-46683a32
-      - name: face, photo naming and description models
+          key: test-models-sface-0ba9fbfa-ppresnet50-ad5486b0-clip-46683a32-ppocr-03f550c6-crnn-a84b1f6e
+      - name: face, photo naming, description and text models
         shell: bash
         run: .github/scripts/models.sh
       - name: software graphics, so the graphics card tests run

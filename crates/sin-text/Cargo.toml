@@ -1,0 +1,19 @@
+[package]
+name = "sin-text"
+description = "Text in photos, found and read on the computer by PP-OCRv3 and CRNN, as words to search by"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false }
+tract-onnx = "0.23"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[lints]
+workspace = true
