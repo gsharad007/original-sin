@@ -99,6 +99,7 @@ impl Library {
             thumb_limit: self.thumb_limit,
             card: self.card.take(),
             backups: std::mem::take(&mut self.backups),
+            by_description: self.by_description,
             tasks: std::mem::take(&mut self.tasks),
             ..Self::default()
         };
@@ -295,10 +296,14 @@ mod tests {
         let mut library = library(&["a.jpg"]);
         library.query = "x".into();
         library.thumb_limit = 1 << 30;
+        library.by_description = true;
         assert_eq!(library.load(Msg::Card("A card".into())), [] as [Cmd; 0]);
         drop(library.load(Msg::Open("/other".into())));
         assert!(library.query.is_empty() && library.catalog.is_empty());
         assert_eq!(library.thumb_limit, 1 << 30, "a setting, kept");
+        assert!(library.by_description, "so is Describe, until a library has no points");
+        drop(library.load(Msg::Done("/other".into(), found(&["b.jpg"]))));
+        assert!(!library.by_description, "this one was never looked at");
         assert_eq!(library.card.as_deref(), Some("A card"), "the same card draws");
     }
 }
