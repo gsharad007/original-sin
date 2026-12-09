@@ -47,7 +47,7 @@ fn decode_plain(bytes: &[u8]) -> Option<DynamicImage> {
     let mut decoder = reader.into_decoder().ok()?;
     let orientation = decoder.orientation().ok();
     let profile = decoder.icc_profile().ok().flatten();
-    let image = DynamicImage::from_decoder(decoder).ok()?;
+    let image = sin_engine::decoded(decoder)?;
     let mut image = colour::into_srgb(image, colour::source(bytes, profile).as_ref());
     if let Some(orientation) = orientation {
         image.apply_orientation(orientation);
@@ -60,7 +60,7 @@ fn decode_preview(bytes: &[u8]) -> Option<DynamicImage> {
     let preview = embedded_preview(bytes)?;
     let mut decoder = JpegDecoder::new(Cursor::new(preview)).ok()?;
     let profile = decoder.icc_profile().ok().flatten();
-    let image = DynamicImage::from_decoder(decoder).ok()?;
+    let image = sin_engine::decoded(decoder)?;
     let mut image = colour::into_srgb(image, colour::source(bytes, profile).as_ref());
     if let Some(orientation) = container_orientation(bytes) {
         image.apply_orientation(orientation);

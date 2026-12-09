@@ -30,4 +30,4 @@ pub use report::write_report;
 pub use roots::{RootsFailure, choose_roots};
 pub use scan::{Scan, ScanOptions, Thoroughness, scan};
 pub use unreadable::Unreadable;
-pub use visual::visual_hash_of;
+pub use visual::{MOST_DECODED_BYTES, decoded, visual_hash_of};
