@@ -58,3 +58,26 @@ fn a_cancelled_open_stops() {
     cancel.request();
     assert!(open(root.path(), None, &cancel, &|_| {}).is_err());
 }
+
+#[test]
+fn photos_in_added_folders_are_opened_by_their_full_path() {
+    let (root, other, cache) =
+        (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    photo(root.path(), "a.jpg");
+    photo(other.path(), "2019/old.jpg");
+    let old = other.path().join("2019/old.jpg");
+    let rated = Edit::Rate(Rating::new(4).unwrap()).applied(&Meta::default());
+    write_meta(root.path(), &old, &rated).unwrap();
+    assert!(other.path().join("2019/old.jpg.xmp").is_file(), "the sidecar sits beside it");
+    sin_library::folders::add(root.path(), other.path()).unwrap();
+    let unplugged = tempfile::tempdir().unwrap();
+    sin_library::folders::add(root.path(), unplugged.path()).unwrap();
+    drop(unplugged);
+    let opened = open(root.path(), Some(cache.path()), &Cancel::default(), &|_| {}).unwrap();
+    let there: Vec<bool> = opened.folders.iter().map(|(_, there)| *there).collect();
+    assert_eq!(there, [true, false], "a folder not there is still the library's");
+    let paths: Vec<_> = opened.catalog.entries().iter().map(|e| e.path().to_path_buf()).collect();
+    assert!(paths.contains(&Path::new("a.jpg").to_path_buf()) && paths.contains(&old));
+    let four = opened.catalog.select(&Collection::All, &Query::parse("rating:4"), Sort::default());
+    assert_eq!(opened.catalog.entries()[four[0]].path(), old);
+}

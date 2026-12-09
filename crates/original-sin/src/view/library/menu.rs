@@ -10,8 +10,8 @@ use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{
-    Field, Library, THUMB_LIMITS, Tool, backup, collage, describe, edit, faces, load, organise,
-    print, things, tools,
+    Field, Library, THUMB_LIMITS, Tool, backup, collage, describe, edit, faces, folders, load,
+    organise, print, things, tools,
 };
 use crate::text;
 
@@ -128,7 +128,8 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// The tools' settings, and backing up, each in a menu of its own.
 fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     type Menu = fn(&Library, &mut egui::Ui) -> Vec<Msg>;
-    let menus: [(&str, Menu); 4] = [
+    let menus: [(&str, Menu); 5] = [
+        ("Folders", library_folders),
         ("Export settings", export_settings),
         ("Fix dates", dates),
         ("Thumbnail cache", cache),
@@ -138,6 +139,39 @@ fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     for (name, show) in menus {
         ui.menu_button(name, |ui| picked.extend(show(library, ui)));
     }
+    picked
+}
+
+/// The library's folders: its own and those added from elsewhere, each of
+/// which can be taken out again, and the way to add one.
+fn library_folders(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
+    if let Some(root) = &library.root {
+        ui.label(super::muted(format!("{} (the library's own)", root.display())));
+    }
+    for (folder, there) in &library.folders {
+        picked.extend(added_folder(folder, *there, ui));
+    }
+    let add = ui.button("Add a folder…").on_hover_text(
+        "Shows the photos in another folder, such as one on a second disk, with the \
+         rest. They stay where they are, and the library keeps the folder in its list.",
+    );
+    picked.extend(add.clicked().then(|| folders::Msg::Add.into()));
+    ui.label(super::muted("New photos in any of these are picked up as they arrive."));
+    picked
+}
+
+/// A folder added to the library, and the way to take it out again.
+fn added_folder(folder: &std::path::Path, there: bool, ui: &mut egui::Ui) -> Option<Msg> {
+    let name = folder.display();
+    let label = if there { name.to_string() } else { format!("{name} (not there)") };
+    let mut picked = None;
+    ui.menu_button(label, |ui| {
+        let out = ui
+            .button("Take out of the library")
+            .on_hover_text("Its photos are no longer shown. Their files stay where they are.");
+        picked = out.clicked().then(|| folders::Msg::Remove(folder.to_path_buf()).into());
+    });
     picked
 }
 

@@ -53,6 +53,8 @@ pub enum Purpose {
     Pdf,
     /// The folder the library is backed up to.
     Backup,
+    /// A folder from elsewhere to add to the library.
+    AddFolder,
 }
 
 pub type Looks = Vec<(ContentHash, VisualHash)>;
@@ -181,6 +183,7 @@ impl Library {
             }
             Purpose::Pdf => self.make_pages(super::print::Destination::Folder(folder)),
             Purpose::Backup => self.back_up_to(folder),
+            Purpose::AddFolder => self.add_folder(folder),
             Purpose::MoveTo => Vec::new(),
         }
     }

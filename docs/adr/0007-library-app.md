@@ -34,4 +34,5 @@ thousand photos. ADR 0002 already keeps state pure and effects in the shell.
   without a display or files.
 - Memory grows with the catalog, not with the pictures: a large library costs
   its metadata plus a bounded set of textures.
-- Changes made outside the app while it runs are seen after Reload.
+- Changes made outside the app while it runs are seen after Reload. (ADR
+  0027 later picks up photos as they arrive.)

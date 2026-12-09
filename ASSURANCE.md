@@ -16,6 +16,11 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   without links is it renamed, straight after a fresh check. If a sidecar
   cannot follow, the photo is put back. Paths outside the library, and
   the app's own folder, are refused.
+- Moving, renaming and binning act only on paths inside the library's own
+  folder or inside a folder added to it, never stepping back up out of one.
+  Taking a folder out of the library leaves its files alone. A folder is
+  added only if it overlaps neither the library's own folder nor another
+  added folder.
 - Nothing is ever deleted outright. Moving to the trash goes through the
   operating system's own trash (the Recycle Bin on Windows, the XDG trash on
   Linux), so every file can be put back, and it too asks first. A sidecar
@@ -180,6 +185,21 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   and backing up again are driven headlessly, and the shell runs a real
   backup in the background. It has not been tried against a removable disk
   by hand.
+- Folders added to a library: adding, keeping and taking out, refusing a
+  folder that is missing, relative or overlapping, and a library that cannot
+  be written are unit tested on real folders, as is opening a library with
+  an added folder (photos by full path, sidecars beside them, a folder not
+  there kept in the list). Moving and binning in an added folder and out of
+  it, and refusing paths outside, run on real files. The backup copies an
+  added folder under `Other folders`, names one not there and refuses a
+  backup inside one. The watcher is tested on real folders: photos already
+  there are not news; a new photo is reported once its file stops growing,
+  and once only; sidecars and hidden folders are ignored; photos and
+  folders taken away, a folder made empty, and a disk plugged in and
+  unplugged are all seen. The app reads the library again on news, counts
+  arrivals and departures, waits when busy, and asks the shell to watch the
+  folders only when they change; the Folders menu is driven headlessly, and
+  the shell's watcher notices a real photo arriving.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts

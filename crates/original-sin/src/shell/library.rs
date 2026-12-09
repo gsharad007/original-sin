@@ -46,18 +46,22 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::FindThings(hunt) => detach(move || find_things(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::Look(look) => detach(move || describing::look(look, (web.as_ref(), &cancel), &post)),
-        Cmd::Print(_) | Cmd::Collage(_) | Cmd::Backup { .. } => make(command, cancel, post),
-        // Writes, organising and thumbnails go to the shell's own workers.
-        _ => {}
+        other => make(other, cancel, post),
     }
 }
 
-/// Pages to print, collages and backups, made on a worker thread.
+/// Pages to print, collages, backups and changes to the library's
+/// folders, each on a worker thread.
 fn make(command: Cmd, cancel: Cancel, post: Post) {
     match command {
         Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
+        Cmd::AddFolder { root, folder } => detach(move || watching::add(&root, &folder, &post)),
+        Cmd::RemoveFolder { root, folder } => {
+            detach(move || watching::remove(&root, &folder, &post));
+        }
+        // Writes, organising and thumbnails go to the shell's own workers.
         _ => {}
     }
 }
@@ -75,7 +79,8 @@ fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: 
     );
     let report = |done, total| post.send(tasks::Msg::Progress(Kind::Backup, done, total));
     let plan = sin_library::backup::Plan { library: &library, backup: &folder, stamp: &when, deep };
-    let result = sin_library::backup::back_up(plan, cancel, &report);
+    let others = sin_library::folders::load(&library);
+    let result = sin_library::backup::back_up(plan, &others, cancel, &report);
     post.send(backup::Msg::Done(Box::new(backup::Report { library, folder, when, result })));
 }
 
@@ -347,6 +352,7 @@ fn save(job: Save) -> Result<usize, String> {
 
 pub(super) mod describing;
 mod printing;
+pub(super) mod watching;
 
 #[cfg(test)]
 mod tests;

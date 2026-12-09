@@ -37,9 +37,12 @@ cargo run --release -p original-sin
 
 Three tabs:
 
-- **Library**: pick your photo folder. Collections down the left, the
+- **Library**: pick your photo folder, and add more from anywhere on the
+  computer (Tools › Folders), such as a second disk; their photos are shown
+  together and stay where they are. Photos copied into any of them while the
+  app is open show up by themselves. Collections down the left, the
   thumbnail grid in the middle, details on the right. Double-click or Enter
-  opens the viewer.
+  opens the viewer. See `docs/adr/0027-several-folders-watched.md`.
 - **Import**: copy in photos from a phone or camera (anything mounted with a
   `DCIM` folder, and on Windows phones and cameras on a USB cable too), from
   a Google Drive folder, from a Takeout, or from any folder. All of them go
@@ -141,7 +144,8 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 - **Backup**: Tools › Backup copies the library to a folder on another disk,
   adding only what is new or changed. Every copy is read back and checked
   before it counts, nothing is deleted from the backup, and the earlier copy
-  of a changed file is kept aside. See `docs/adr/0025-verified-backup.md`.
+  of a changed file is kept aside. Folders added to the library are backed
+  up too, under `Other folders`. See `docs/adr/0025-verified-backup.md`.
 - **Merge a Takeout**: the original wizard. Quick mode hashes; Deep mode also
   finds look-alikes. Review anything unsure, then import. A CSV report can be
   saved at any point, including before copying anything (the dry run). The

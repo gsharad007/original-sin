@@ -10,10 +10,14 @@
 //! library stays backed up. When a file changed, the backup's earlier copy
 //! is moved to `.original-sin-backup/replaced/<when>/` first, so a photo
 //! damaged in the library cannot silently replace a good copy.
+//!
+//! Folders added to the library from elsewhere are backed up the same way,
+//! each under `Other folders` by its full path: `D:\Photos` goes to
+//! `Other folders/D/Photos`.
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use sin_engine::Cancel;
@@ -21,6 +25,9 @@ use walkdir::WalkDir;
 
 /// The backup's own folder, which is never copied into itself.
 pub const OWN_FOLDER: &str = ".original-sin-backup";
+
+/// Where folders added to the library from elsewhere go in the backup.
+pub const OTHER_FOLDERS: &str = "Other folders";
 
 /// The ending of a copy still being written and checked.
 const PARTIAL: &str = "partial-backup";
@@ -55,29 +62,85 @@ pub struct Plan<'a> {
     pub deep: bool,
 }
 
-/// Backs the library up, file by file, until done or stopped.
+/// Backs the library up, file by file, until done or stopped: its own
+/// folder, then the `others` added to it. One not there, such as a disk
+/// not plugged in, is named in the summary as not backed up.
 pub fn back_up(
     plan: Plan<'_>,
+    others: &[PathBuf],
     cancel: &Cancel,
     report: &dyn Fn(usize, usize),
 ) -> Result<Summary, String> {
-    check_places(plan.library, plan.backup)?;
-    let files = library_files(plan.library);
+    let Folders { places, missing } = places(plan, others)?;
+    let files: Vec<(usize, PathBuf)> = places
+        .iter()
+        .enumerate()
+        .flat_map(|(at, (from, _))| library_files(from).into_iter().map(move |file| (at, file)))
+        .collect();
     let mut summary = Summary::default();
-    for (done, relative) in files.iter().enumerate() {
+    summary.failed.extend(missing.into_iter().map(|folder| (folder, NOT_THERE.to_owned())));
+    for (done, (at, relative)) in files.iter().enumerate() {
         if cancel.is_requested() {
             summary.stopped = true;
             break;
         }
-        match back_up_one(plan, relative) {
-            Ok(Done::Added) => summary.added += 1,
-            Ok(Done::Replaced) => summary.replaced += 1,
-            Ok(Done::Unchanged) => summary.unchanged += 1,
-            Err(why) => summary.failed.push((relative.clone(), why)),
-        }
+        let (from, to) = &places[*at];
+        let outcome = back_up_one(Plan { library: from, backup: to, ..plan }, relative);
+        let shown = if *at == 0 { relative.clone() } else { from.join(relative) };
+        summary.count(shown, outcome);
         report(done + 1, files.len());
     }
     Ok(summary)
+}
+
+impl Summary {
+    fn count(&mut self, file: PathBuf, outcome: Result<Done, String>) {
+        match outcome {
+            Ok(Done::Added) => self.added += 1,
+            Ok(Done::Replaced) => self.replaced += 1,
+            Ok(Done::Unchanged) => self.unchanged += 1,
+            Err(why) => self.failed.push((file, why)),
+        }
+    }
+}
+
+/// Each folder to back up with where it goes, the library's own first,
+/// and the added folders that are not there.
+struct Folders {
+    places: Vec<(PathBuf, PathBuf)>,
+    missing: Vec<PathBuf>,
+}
+
+fn places(plan: Plan<'_>, others: &[PathBuf]) -> Result<Folders, String> {
+    check_places(plan.library, plan.backup)?;
+    let (present, missing): (Vec<PathBuf>, Vec<PathBuf>) =
+        others.iter().cloned().partition(|folder| folder.is_dir());
+    for folder in &present {
+        check_places(folder, plan.backup)?;
+    }
+    let own = (plan.library.to_path_buf(), plan.backup.to_path_buf());
+    let added = present.into_iter().map(|folder| {
+        let to = place_of(plan.backup, &folder);
+        (folder, to)
+    });
+    Ok(Folders { places: std::iter::once(own).chain(added).collect(), missing })
+}
+
+const NOT_THERE: &str = "the folder is not there: plug its disk in to back it up";
+
+/// Where a folder added to the library goes in the backup: under
+/// [`OTHER_FOLDERS`], by its full path, with a drive or share named by its
+/// letters and digits alone.
+pub fn place_of(backup: &Path, folder: &Path) -> PathBuf {
+    let parts = folder.components().filter_map(|part| match part {
+        Component::Prefix(prefix) => {
+            let name = prefix.as_os_str().to_string_lossy();
+            Some(name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().into())
+        }
+        Component::Normal(name) => Some(name.to_os_string()),
+        _ => None,
+    });
+    parts.fold(backup.join(OTHER_FOLDERS), |path, part| path.join(part))
 }
 
 /// Refuses a backup folder that is missing, or that is inside the library

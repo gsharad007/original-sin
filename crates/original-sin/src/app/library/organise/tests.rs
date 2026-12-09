@@ -64,11 +64,22 @@ fn folders_outside_the_library_or_where_the_photos_are_are_refused() {
     library.focus = Some(0);
     for folder in ["/elsewhere", "/lib/.original-sin/thumbs"] {
         drop(pick(&mut library, folder));
-        assert_eq!(library.notice.as_deref(), Some("Choose a folder inside the library."));
+        let refused = Some("Choose a folder inside the library or one added to it.");
+        assert_eq!(library.notice.as_deref(), refused);
     }
     drop(pick(&mut library, "/lib"));
     assert_eq!(library.notice.as_deref(), Some("They are in that folder already."));
     assert!(library.organising.ask.is_none());
+}
+
+#[test]
+fn photos_can_move_into_a_folder_added_to_the_library() {
+    let mut library = library(&["a.jpg"]);
+    library.focus = Some(0);
+    library.folders = vec![("/disk".into(), true)];
+    drop(pick(&mut library, "/disk/2019"));
+    let ask = library.organising.ask.clone().expect("asked");
+    assert_eq!(ask.job, moves(&[("a.jpg", "/disk/2019/a.jpg")]));
 }
 
 #[test]

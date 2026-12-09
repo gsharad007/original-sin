@@ -81,6 +81,8 @@ pub struct Shell {
     loader: loader::Loader,
     /// Reads descriptions to search by, on a worker of its own.
     describer: Sender<Option<String>>,
+    /// Watches the open library's folders; dropped to stop.
+    watcher: Option<Sender<()>>,
 }
 
 impl Shell {
@@ -125,6 +127,7 @@ impl Shell {
             web,
             writer: library::Writer::start(post.clone()),
             describer: library::describing::reader(post, library::describing::in_cache),
+            watcher: None,
             gallery: Gallery::default(),
             loader,
         }
@@ -167,7 +170,7 @@ impl Shell {
                 self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
             }
             Library::Stop(kind) => self.stop(kind, &post),
-            Library::Read(text) => drop(self.describer.send(text)),
+            command @ (Library::Read(_) | Library::Watch(_)) => self.keep_up(command, post),
             other => {
                 let stop = Cancel::default();
                 if let Some(kind) = other.kind() {
@@ -175,6 +178,20 @@ impl Shell {
                 }
                 library::run(other, post, stop, Arc::clone(&self.web));
             }
+        }
+    }
+
+    /// Hands work to the threads that keep running beside the app: reading
+    /// descriptions and watching the library's folders.
+    fn keep_up(&mut self, command: crate::app::library::Cmd, post: Post) {
+        use crate::app::library::Cmd as Library;
+        match command {
+            Library::Read(text) => drop(self.describer.send(text)),
+            Library::Watch(folders) => {
+                self.watcher =
+                    Some(library::watching::watch(folders, library::watching::EVERY, post));
+            }
+            _ => {}
         }
     }
 
