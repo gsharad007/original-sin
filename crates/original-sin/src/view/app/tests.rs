@@ -277,7 +277,7 @@ fn the_info_panel_judges_the_photo() {
     }
     let meta = a_meta(&harness);
     assert!(!meta.favorite && meta.flag == Flag::Rejected && meta.place.is_none(), "{meta:?}");
-    assert!(meta.people.is_empty());
+    assert_eq!(meta.people, [] as [sin_catalog::Face; 0]);
     assert_ne!(meta.rating.stars(), 4);
     harness.get_all_by_label("■").next().expect("label").click();
     harness.run();
@@ -519,4 +519,51 @@ fn signed_in_at(session: &sin_cloud::oauth::Session, stage: drive::Stage) -> App
     app.drive.session = Some(session.clone());
     app.drive.stage = stage;
     app
+}
+
+/// A file dropped on the window from a file manager.
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        Err("not read".into())
+    }
+}
+
+#[test]
+fn a_dropped_photo_opens_and_a_visit_can_be_left() {
+    let setup = crate::model::Setup { library: Some("/lib".into()), ..crate::model::Setup::new() };
+    let mut harness =
+        harness(App::new(crate::model::Model::new(crate::model::Screen::Setup(setup))));
+    let photo = std::path::PathBuf::from("/elsewhere/b.jpg");
+    harness.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(photo.clone())));
+    harness.run_steps(2);
+    assert_eq!(harness.state().app.opening, Some(photo));
+    assert_eq!(harness.state().app.visiting, Some("/elsewhere".into()));
+    harness.get_by_label(&format!("Looking at {}", std::path::Path::new("/elsewhere").display()));
+    harness.get_by_label("Back to your library").click();
+    harness.run_steps(2);
+    assert!(harness.state().app.visiting.is_none());
+    assert_eq!(harness.state().app.library.root, Some("/lib".into()));
+}
+
+#[test]
+fn a_visit_without_a_library_offers_to_choose_one() {
+    let mut app = App::default();
+    drop(app.open_path("/elsewhere/b.jpg".into(), false));
+    let mut harness = harness(app);
+    harness.get_by_label("Choose your library…").click();
+    harness.run_steps(2);
+    let asked = harness.state().sent.iter().any(|command| {
+        matches!(
+            command,
+            crate::app::Cmd::Merge(crate::model::Cmd::PickFolder(crate::model::Side::Library))
+        )
+    });
+    assert!(asked, "the folder picker is asked for");
 }

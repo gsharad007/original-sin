@@ -80,14 +80,21 @@ impl Shell {
         let app =
             settings::restore_app(|key| cc.storage.and_then(|storage| storage.get_string(key)));
         let mut shell = Self::with_app(app, &cc.egui_ctx);
-        let post = shell.post(&cc.egui_ctx);
-        let setting = std::env::var("SIN_GPU").ok();
-        let found = move |name| post.send(crate::app::library::load::Msg::Card(name));
-        shell.loader.find_card(setting, found);
-        for command in shell.app.start() {
+        shell.find_card(&cc.egui_ctx);
+        let given = std::env::args_os().nth(1).and_then(|path| std::path::absolute(path).ok());
+        let opened = given.map(|path| shell.app.open_path(path.clone(), path.is_dir()));
+        for command in opened.unwrap_or_default().into_iter().chain(shell.app.start()) {
             shell.run(command, &cc.egui_ctx);
         }
         shell
+    }
+
+    /// Looks for a graphics card to draw edits with, as `SIN_GPU` allows.
+    fn find_card(&self, ctx: &egui::Context) {
+        let post = self.post(ctx);
+        let setting = std::env::var("SIN_GPU").ok();
+        let found = move |name| post.send(crate::app::library::load::Msg::Card(name));
+        self.loader.find_card(setting, found);
     }
 
     fn with_app(mut app: App, ctx: &egui::Context) -> Self {
