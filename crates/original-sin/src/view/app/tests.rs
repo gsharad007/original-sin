@@ -15,6 +15,7 @@ mod backup;
 mod collage;
 mod colours;
 mod describe;
+mod effects;
 mod events;
 mod faces;
 mod folders;

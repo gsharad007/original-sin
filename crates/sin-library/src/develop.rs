@@ -1,9 +1,14 @@
 //! Applies an edit recipe to pixels.
 //!
-//! Red-eye first, then straightening and the crop, then tone and colour,
-//! then sharpening. The recipe itself is pure and lives in the catalog; the
-//! photo's file is only ever read. A graphics card can draw the same, but
-//! red-eye, from a copy of the photo kept on it.
+//! Red-eye and patches first, then straightening and the crop, then tone
+//! and colour, then local adjustments, the effects and sharpening. The recipe itself is pure
+//! and lives in the catalog; the photo's file is only ever read. A
+//! graphics card can draw the same, but red-eye, patches, local
+//! adjustments and the effects, from a copy of the photo kept on it.
+
+mod effects;
+mod local;
+mod mend;
 
 use image::imageops;
 use image::{DynamicImage, RgbaImage};
@@ -28,9 +33,16 @@ pub fn developed(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> R
     for spot in &recipe.red_eye {
         fix_red_eye(&mut pixels, *spot);
     }
+    for patch in &recipe.patches {
+        mend::mend(&mut pixels, *patch);
+    }
     let mut pixels = fit(reshaped(&pixels, recipe), side);
     tone(&mut pixels, recipe);
-    sharpened(pixels, recipe.sharpen)
+    local::apply(&mut pixels, recipe);
+    effects::apply(&mut pixels, recipe);
+    let mut pixels = sharpened(pixels, recipe.sharpen);
+    effects::grain(&mut pixels, recipe.effects.grain);
+    pixels
 }
 
 /// As [`developed`], drawn on the graphics card from `photo`, the same
@@ -260,7 +272,7 @@ fn whole(value: f64) -> u32 {
 #[cfg(test)]
 mod tests {
     use image::{Rgba, RgbaImage};
-    use sin_catalog::develop::{Adjust, Crop, Finish};
+    use sin_catalog::develop::{Adjust, Crop, Curve, Effect, Finish};
 
     use super::*;
 
@@ -311,6 +323,7 @@ mod tests {
             vec![crop.clone(), Adjust::Straighten(70)],
             vec![Adjust::Sharpen(60)],
             vec![Adjust::Straighten(-40), crop, Adjust::Exposure(20), Adjust::Sharpen(30)],
+            vec![Adjust::Curve(Curve::new([[64, 40], [192, 220]])), Adjust::Contrast(-20)],
         ]
     }
 
@@ -354,6 +367,21 @@ mod tests {
         let spot = Spot::new(0.5, 0.5, 0.1).expect("spot");
         let red_eye = recipe(&[Adjust::AddRedEye(spot)]);
         assert!(developed_on(&gpu, &photo, &image, &red_eye, None).is_none(), "left to the CPU");
+        let grainy = recipe(&[Adjust::Effect(Effect::Grain(30))]);
+        assert!(developed_on(&gpu, &photo, &image, &grainy, None).is_none(), "effects as well");
+    }
+
+    #[test]
+    fn effects_follow_tone_and_grain_comes_last() {
+        let image = DynamicImage::ImageRgba8(RgbaImage::from_pixel(60, 40, Rgba([128; 4])));
+        let framed = recipe(&[Adjust::Effect(Effect::Vignette(-80)), Adjust::Exposure(30)]);
+        let drawn = developed(&image, &framed, None);
+        let (corner, middle) = (drawn.get_pixel(0, 0).0[0], drawn.get_pixel(30, 20).0[0]);
+        assert!(corner < 128 && middle > 128, "corner {corner}, middle {middle}");
+        let grainy = recipe(&[Adjust::Effect(Effect::Grain(80)), Adjust::Sharpen(100)]);
+        let drawn = developed(&image, &grainy, None);
+        let most = drawn.pixels().map(|p| p.0[0].abs_diff(128)).max();
+        assert!(most.is_some_and(|m| (1..=40).contains(&m)), "grain is not sharpened: {most:?}");
     }
 
     #[test]

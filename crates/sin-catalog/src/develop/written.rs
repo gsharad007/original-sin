@@ -1,0 +1,232 @@
+//! How a recipe is written to XMP and read back, as `sin:` properties.
+
+use super::{
+    Adjust, Crop, Curve, Develop, Effect, Effects, Finish, Local, MOST_TILT, Patch, Spot, Tint,
+    levels,
+};
+
+/// The `sin:` properties a recipe is written as.
+pub(crate) const NAMES: [&str; 25] = [
+    "Crop",
+    "Straighten",
+    "RedEye",
+    "Patches",
+    "AutoContrast",
+    "AutoColour",
+    "Exposure",
+    "Contrast",
+    "Shadows",
+    "Midtones",
+    "Highlights",
+    "Saturation",
+    "Warmth",
+    "Levels",
+    "Sharpen",
+    "Finish",
+    "Curve",
+    "Local",
+    "Vignette",
+    "Grain",
+    "Glow",
+    "SoftFocus",
+    "Tint",
+    "Filter",
+    "Focal",
+];
+
+type Property = Option<(&'static str, String)>;
+
+/// How a recipe is written to XMP, as `sin:` properties.
+pub(crate) fn properties(develop: &Develop) -> Vec<(&'static str, String)> {
+    let tone = tone_properties(develop).into_iter().chain(effect_properties(develop));
+    geometry_properties(develop).into_iter().chain(tone).flatten().collect()
+}
+
+fn fractions(spot: Spot) -> String {
+    spot.parts().map(|p| format!("{p:.4}")).join(",")
+}
+
+fn geometry_properties(develop: &Develop) -> [Property; 5] {
+    let spots: Vec<String> = develop.red_eye.iter().copied().map(fractions).collect();
+    [
+        develop.crop.map(|c| ("sin:Crop", c.edges().map(|e| format!("{e:.4}")).join(","))),
+        (develop.straighten != 0)
+            .then(|| ("sin:Straighten", format!("{:.1}", develop.tilt_degrees()))),
+        (!spots.is_empty()).then(|| ("sin:RedEye", spots.join(";"))),
+        (!develop.patches.is_empty()).then(|| ("sin:Patches", patches(develop))),
+        (develop.sharpen > 0).then(|| ("sin:Sharpen", develop.sharpen.to_string())),
+    ]
+}
+
+fn tone_properties(develop: &Develop) -> [Property; 11] {
+    let number = |name: &'static str, value: i8| (value != 0).then(|| (name, value.to_string()));
+    let on = |name: &'static str, value: bool| value.then(|| (name, "True".to_owned()));
+    [
+        on("sin:AutoContrast", develop.auto_contrast),
+        on("sin:AutoColour", develop.auto_colour),
+        number("sin:Exposure", develop.exposure),
+        number("sin:Contrast", develop.contrast),
+        number("sin:Shadows", develop.shadows),
+        number("sin:Midtones", develop.midtones),
+        number("sin:Highlights", develop.highlights),
+        number("sin:Saturation", develop.saturation),
+        number("sin:Warmth", develop.warmth),
+        (develop.black, develop.white)
+            .ne(&(0, 255))
+            .then(|| ("sin:Levels", format!("{},{}", develop.black, develop.white))),
+        (develop.finish != Finish::Colour)
+            .then(|| ("sin:Finish", develop.finish.code().to_owned())),
+    ]
+}
+
+fn locals(develop: &Develop) -> String {
+    develop.local.iter().map(|local| local.written()).collect::<Vec<_>>().join(";")
+}
+
+fn patches(develop: &Develop) -> String {
+    develop.patches.iter().map(|patch| patch.written()).collect::<Vec<_>>().join(";")
+}
+
+fn effect_properties(develop: &Develop) -> [Property; 9] {
+    let Effects { vignette, grain, glow, soft_focus, tint, filter, focal } = develop.effects;
+    let amount = |name: &'static str, value: u8| (value > 0).then(|| (name, value.to_string()));
+    let points = develop.curve.points().iter().map(|[i, o]| format!("{i},{o}"));
+    let points: Vec<String> = points.collect();
+    [
+        (!points.is_empty()).then(|| ("sin:Curve", points.join(";"))),
+        (!develop.local.is_empty()).then(|| ("sin:Local", locals(develop))),
+        (vignette != 0).then(|| ("sin:Vignette", vignette.to_string())),
+        amount("sin:Grain", grain),
+        amount("sin:Glow", glow),
+        amount("sin:SoftFocus", soft_focus),
+        tint.map(|t| ("sin:Tint", format!("{},{}", t.hue(), t.strength()))),
+        filter.map(|hue| ("sin:Filter", hue.to_string())),
+        focal.map(|spot| ("sin:Focal", fractions(spot))),
+    ]
+}
+
+fn numbers(text: &str) -> Vec<f64> {
+    text.split(',').filter_map(|part| part.trim().parse().ok()).collect()
+}
+
+/// Reads one `sin:` property of a recipe; false when it is not one.
+pub(crate) fn take(develop: &mut Develop, local: &str, text: &str) -> bool {
+    if let Some(taken) = lists(develop, local, text) {
+        return taken;
+    }
+    let whole = text.trim().parse::<i16>().ok();
+    let adjust = match local {
+        "Crop" => Adjust::Crop(crop_of(text)),
+        "Straighten" => Adjust::Straighten(tilt_of(text)),
+        "AutoContrast" => Adjust::AutoContrast(is_true(text)),
+        "AutoColour" => Adjust::AutoColour(is_true(text)),
+        "Sharpen" => Adjust::Sharpen(whole.and_then(|v| u8::try_from(v).ok()).unwrap_or(0)),
+        "Finish" => Adjust::Finish(finish_of(text)),
+        _ => match slider_of(local, whole.unwrap_or(0).clamp(-100, 100))
+            .or_else(|| effect_of(local, text, whole))
+        {
+            Some(adjust) => adjust,
+            None => return false,
+        },
+    };
+    adjust.apply(develop);
+    true
+}
+
+/// The properties that hold lists or pairs, read straight into the recipe.
+fn lists(develop: &mut Develop, local: &str, text: &str) -> Option<bool> {
+    let parts = text.split(';');
+    match local {
+        "RedEye" => develop.red_eye.extend(parts.filter_map(spot_of)),
+        "Patches" => develop.patches.extend(parts.filter_map(Patch::read)),
+        "Local" => develop.local.extend(parts.filter_map(Local::read)),
+        "Levels" => return Some(levels_of(develop, text)),
+        _ => return None,
+    }
+    Some(true)
+}
+
+fn is_true(text: &str) -> bool {
+    text.trim().eq_ignore_ascii_case("true")
+}
+
+fn slider_of(local: &str, amount: i16) -> Option<Adjust> {
+    let amount = i8::try_from(amount).unwrap_or(0);
+    let adjust = match local {
+        "Exposure" => Adjust::Exposure,
+        "Contrast" => Adjust::Contrast,
+        "Shadows" => Adjust::Shadows,
+        "Midtones" => Adjust::Midtones,
+        "Highlights" => Adjust::Highlights,
+        "Saturation" => Adjust::Saturation,
+        "Warmth" => Adjust::Warmth,
+        _ => return None,
+    };
+    Some(adjust(amount))
+}
+
+/// The curve or an effect, as a change to the recipe.
+fn effect_of(local: &str, text: &str, whole: Option<i16>) -> Option<Adjust> {
+    let amount = whole.and_then(|v| u8::try_from(v.clamp(0, 100)).ok()).unwrap_or(0);
+    let hue = whole.and_then(|v| u16::try_from(v).ok());
+    let effect = match local {
+        "Curve" => return Some(Adjust::Curve(curve_of(text))),
+        "Vignette" => Effect::Vignette(i8::try_from(whole.unwrap_or(0).clamp(-100, 100)).ok()?),
+        "Grain" => Effect::Grain(amount),
+        "Glow" => Effect::Glow(amount),
+        "SoftFocus" => Effect::SoftFocus(amount),
+        "Tint" => Effect::Tint(tint_of(text)),
+        "Filter" => Effect::Filter(hue),
+        "Focal" => Effect::Focal(spot_of(text)),
+        _ => return None,
+    };
+    Some(Adjust::Effect(effect))
+}
+
+fn tint_of(text: &str) -> Option<Tint> {
+    let [hue, strength] = numbers(text)[..] else { return None };
+    Tint::new(u16::try_from(whole_number(hue)).ok()?, u8::try_from(whole_number(strength)).ok()?)
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "clamped to a small range first")]
+const fn whole_number(value: f64) -> i32 {
+    if value.is_finite() { value.round().clamp(-1000.0, 1000.0) as i32 } else { -1 }
+}
+
+fn spot_of(text: &str) -> Option<Spot> {
+    let [x, y, radius] = numbers(text)[..] else { return None };
+    Spot::new(x, y, radius)
+}
+
+fn curve_of(text: &str) -> Curve {
+    let point = |part: &str| {
+        let (input, output) = part.split_once(',')?;
+        Some([input.trim().parse().ok()?, output.trim().parse().ok()?])
+    };
+    Curve::new(text.split(';').filter_map(point))
+}
+
+fn crop_of(text: &str) -> Option<Crop> {
+    let [left, top, right, bottom] = numbers(text)[..] else { return None };
+    Crop::new(left, top, right, bottom)
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "clamped to the tilt range first")]
+fn tilt_of(text: &str) -> i16 {
+    let degrees: f64 = text.trim().parse().unwrap_or(0.0);
+    let limit = f64::from(MOST_TILT);
+    if degrees.is_finite() { (degrees * 10.0).round().clamp(-limit, limit) as i16 } else { 0 }
+}
+
+fn levels_of(develop: &mut Develop, text: &str) -> bool {
+    let parts: Vec<u8> = text.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+    if let [black, white] = parts[..] {
+        levels(develop, black, white);
+    }
+    true
+}
+
+fn finish_of(text: &str) -> Finish {
+    let text = text.trim();
+    Finish::ALL.into_iter().find(|f| f.code().eq_ignore_ascii_case(text)).unwrap_or_default()
+}

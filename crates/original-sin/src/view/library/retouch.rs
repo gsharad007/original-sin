@@ -1,6 +1,11 @@
 //! The edit panel beside the viewer, laid out like Picasa's: basic fixes
-//! first, then light, colour and detail. Sliders show their effect while
-//! they move and save when let go; nothing is written into the photo.
+//! first, then light, colour and detail, with the curve and the effects
+//! tucked away below. Sliders show their effect while they move and save
+//! when let go; nothing is written into the photo.
+
+mod curve;
+mod effects;
+mod local;
 
 use std::ops::RangeInclusive;
 
@@ -47,6 +52,9 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(light(&recipe, ui));
         picked.extend(colour(&recipe, ui));
         picked.extend(detail(&recipe, ui));
+        picked.extend(curve::show(&recipe, ui));
+        picked.extend(local::show(library, &recipe, ui));
+        picked.extend(effects::show(library, &recipe, ui));
         picked.extend(footer(library, &recipe, ui));
     });
     picked
@@ -57,8 +65,26 @@ fn section(
     ui: &mut egui::Ui,
     body: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
 ) -> Vec<Msg> {
+    folding(title, true, ui, body)
+}
+
+/// A section that starts folded away.
+fn tucked(
+    title: &str,
+    ui: &mut egui::Ui,
+    body: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
+) -> Vec<Msg> {
+    folding(title, false, ui, body)
+}
+
+fn folding(
+    title: &str,
+    open: bool,
+    ui: &mut egui::Ui,
+    body: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
+) -> Vec<Msg> {
     CollapsingHeader::new(RichText::new(title).strong())
-        .default_open(true)
+        .default_open(open)
         .show(ui, body)
         .body_returned
         .unwrap_or_default()
@@ -69,7 +95,8 @@ fn basics(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
         let mut picked = match library.retouch.brush {
             Some(Brush::Crop) => cropping(library, ui),
             Some(Brush::RedEye) => red_eye(library, recipe, ui),
-            None => brushes(recipe, ui),
+            Some(brush @ (Brush::Heal | Brush::Clone)) => mending(library, recipe, brush, ui),
+            Some(Brush::Focal | Brush::Radial | Brush::Graduated) | None => brushes(recipe, ui),
         };
         picked.extend(straighten(recipe, ui));
         picked.extend(automatic(recipe, ui));
@@ -81,9 +108,13 @@ fn brushes(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal_wrapped(|ui| {
         let crop = ui.button("✂ Crop…").on_hover_text("Drag a box on the photo");
         let eyes = ui.button("👁 Red-eye…").on_hover_text("Click each red pupil");
+        let heal = ui.button("✚ Heal…").on_hover_text("Click each blemish to hide it");
+        let clone = ui.button("⎘ Clone…").on_hover_text("Cover a spot with another part");
         let mut picked = Vec::new();
-        picked.extend(crop.clicked().then(|| send(edit::Msg::Brush(Some(Brush::Crop)))));
-        picked.extend(eyes.clicked().then(|| send(edit::Msg::Brush(Some(Brush::RedEye)))));
+        let chosen = [(crop, Brush::Crop), (eyes, Brush::RedEye), (heal, Brush::Heal)];
+        for (button, brush) in chosen.into_iter().chain([(clone, Brush::Clone)]) {
+            picked.extend(button.clicked().then(|| send(edit::Msg::Brush(Some(brush)))));
+        }
         if recipe.crop.is_some() && ui.button("Remove crop").clicked() {
             picked.push(adjust(Adjust::Crop(None)));
         }
@@ -123,6 +154,29 @@ fn red_eye(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
         let fixes = recipe.red_eye.len();
         let clear = ui.add_enabled(fixes > 0, Button::new(format!("Undo all ({fixes})")));
         picked.extend(clear.clicked().then(|| adjust(Adjust::ClearRedEye)));
+        picked.extend(ui.button("Done").clicked().then(|| send(edit::Msg::Brush(None))));
+    });
+    picked
+}
+
+fn mending(library: &Library, recipe: &Develop, brush: Brush, ui: &mut egui::Ui) -> Vec<Msg> {
+    let hint = match (brush, library.retouch.source) {
+        (Brush::Heal, _) => "Click each blemish; the best match nearby covers it.",
+        (_, None) => "Click the part of the photo to copy from.",
+        (_, Some(_)) => "Now click the spot to cover with it.",
+    };
+    ui.label(muted(hint));
+    let mut size = library.retouch.spot;
+    let mut picked = Vec::new();
+    if ui.add(Slider::new(&mut size, 1..=10).text("Size")).changed() {
+        picked.push(send(edit::Msg::SpotSize(size)));
+    }
+    ui.horizontal_wrapped(|ui| {
+        let made = recipe.patches.len();
+        let last = ui.add_enabled(made > 0, Button::new("Undo last"));
+        picked.extend(last.clicked().then(|| adjust(Adjust::UndoPatch)));
+        let all = ui.add_enabled(made > 0, Button::new(format!("Undo all patches ({made})")));
+        picked.extend(all.clicked().then(|| adjust(Adjust::ClearPatches)));
         picked.extend(ui.button("Done").clicked().then(|| send(edit::Msg::Brush(None))));
     });
     picked

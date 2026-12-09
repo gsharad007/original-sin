@@ -31,14 +31,14 @@ impl Plan {
     /// For `recipe` on a photo of `width` by `height`, scaled down to fit
     /// in a square of `side`, never enlarged. `levels` are the counts of
     /// the part shown, needed only by the automatic fixes. `None` when the
-    /// card cannot draw the recipe: red-eye stays on the CPU.
+    /// card cannot draw the recipe: red-eye and the effects stay on the CPU.
     pub fn new(
         recipe: &Develop,
         (width, height): (u32, u32),
         side: Option<u32>,
         levels: &Levels,
     ) -> Option<Self> {
-        if !recipe.red_eye.is_empty() || width == 0 || height == 0 {
+        if recipe.needs_the_cpu() || width == 0 || height == 0 {
             return None;
         }
         let photo = (f64::from(width), f64::from(height));

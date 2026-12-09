@@ -11,7 +11,7 @@ use crate::app::library::{self as lib, Brush};
 use crate::gallery::Key as Picture;
 
 /// The first photo open in the viewer, with a 400 × 300 picture loaded.
-fn editing_a() -> Harness<'static, State> {
+pub(super) fn editing_a() -> Harness<'static, State> {
     let mut app = library_app();
     let a = app.library.catalog.entries().iter().position(|e| e.name() == "a.jpg");
     drop(app.step(lib::viewer::Msg::Open(a.expect("a")).into()));
@@ -26,13 +26,13 @@ fn editing_a() -> Harness<'static, State> {
 }
 
 /// Click the widget with this label and let the frame settle.
-fn press(harness: &mut Harness<'static, State>, label: &str) {
+pub(super) fn press(harness: &mut Harness<'static, State>, label: &str) {
     harness.get_by_label(label).click();
     harness.run();
 }
 
 /// Drag the pointer from `from` by `by` in a few steps, as a hand would.
-fn slide(harness: &mut Harness<'static, State>, from: egui::Pos2, by: egui::Vec2) {
+pub(super) fn slide(harness: &mut Harness<'static, State>, from: egui::Pos2, by: egui::Vec2) {
     harness.hover_at(from);
     harness.drag_at(from);
     harness.run();
@@ -44,12 +44,12 @@ fn slide(harness: &mut Harness<'static, State>, from: egui::Pos2, by: egui::Vec2
     harness.run();
 }
 
-fn recipe(harness: &Harness<'static, State>) -> Develop {
+pub(super) fn recipe(harness: &Harness<'static, State>) -> Develop {
     a_meta(harness).develop
 }
 
 /// The middle of the viewer, where the picture is drawn.
-fn middle(harness: &Harness<'static, State>) -> egui::Pos2 {
+pub(super) fn middle(harness: &Harness<'static, State>) -> egui::Pos2 {
     let panel = harness.get_by_label("Info").rect().min.x;
     egui::pos2(panel / 2.0, 445.0)
 }

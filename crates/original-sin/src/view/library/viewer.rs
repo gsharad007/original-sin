@@ -195,7 +195,7 @@ const fn fraction(value: f64) -> f32 {
     value as f32
 }
 
-/// The crop box or the red-eye brush over the photo being edited.
+/// The crop box, or the brush in use, over the photo being edited.
 fn brushed(
     library: &Library,
     brush: Brush,
@@ -208,7 +208,13 @@ fn brushed(
     };
     match brush {
         Brush::Crop => cropping(library, response, (rect, drawn.turns), ui),
-        Brush::RedEye => red_eye(library, response, drawn, rect, ui).into_iter().collect(),
+        Brush::RedEye | Brush::Heal | Brush::Clone | Brush::Focal => {
+            marks(library, drawn, rect, ui);
+            pressed(library, brush, response, (drawn, rect), ui).into_iter().collect()
+        }
+        Brush::Radial | Brush::Graduated => {
+            drawing(brush, response, (drawn, rect), ui).into_iter().collect()
+        }
     }
 }
 
@@ -234,15 +240,23 @@ fn cropping(
     picked.into_iter().map(|crop| retouch::Msg::DrawCrop(crop).into()).collect()
 }
 
-/// A circle the size of the fix follows the pointer; a click fixes there.
-fn red_eye(
+/// A circle the size of the brush follows the pointer; a click presses
+/// there.
+fn pressed(
     library: &Library,
+    brush: Brush,
     response: &egui::Response,
-    drawn: &Drawn,
-    rect: Rect,
+    (drawn, rect): (&Drawn, Rect),
     ui: &egui::Ui,
 ) -> Option<Msg> {
-    let radius = f32::from(library.retouch.spot) / 100.0 * rect.width().min(rect.height());
+    let size = match brush {
+        Brush::Focal => library
+            .current()
+            .and_then(|at| library.catalog.get(at)?.meta.develop.effects.focal)
+            .map_or(retouch::FOCAL_SIZE, |spot| spot.parts()[2]),
+        _ => f64::from(library.retouch.spot) / 100.0,
+    };
+    let radius = fraction(size) * rect.width().min(rect.height());
     if let Some(hover) = response.hover_pos().filter(|p| rect.contains(*p)) {
         ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
         ui.painter().circle_stroke(hover, radius, Stroke::new(1.5, Color32::WHITE));
@@ -253,7 +267,102 @@ fn red_eye(
     let (x, y) = crop::unturn(on, drawn.turns);
     let point = (f64::from(x), f64::from(y));
     let shown = (f64::from(drawn.size.x), f64::from(drawn.size.y));
-    Some(retouch::Msg::RedEye { point, shown }.into())
+    Some(retouch::Msg::Press { point, shown }.into())
+}
+
+/// Where a position on screen falls on the photo before the user's
+/// quarter turns, as fractions; outside the photo too.
+fn on_photo(at: egui::Pos2, (drawn, rect): (&Drawn, Rect)) -> (f64, f64) {
+    let on = ((at.x - rect.min.x) / rect.width(), (at.y - rect.min.y) / rect.height());
+    let (x, y) = crop::unturn(on, drawn.turns);
+    (f64::from(x), f64::from(y))
+}
+
+/// A drag draws a radial or graduated area, its outline following the
+/// pointer; letting go adds it.
+fn drawing(
+    brush: Brush,
+    response: &egui::Response,
+    (drawn, rect): (&Drawn, Rect),
+    ui: &egui::Ui,
+) -> Option<Msg> {
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+    }
+    let (start, end) = dragged_line(response, ui)?;
+    sketch(brush, (start, end), rect, ui);
+    if !response.drag_stopped() {
+        return None;
+    }
+    let (from, to) = (on_photo(start, (drawn, rect)), on_photo(end, (drawn, rect)));
+    let shown = (f64::from(drawn.size.x), f64::from(drawn.size.y));
+    Some(retouch::Msg::Drawn { from, to, shown }.into())
+}
+
+/// Where a drag started and where the pointer is, kept from frame to
+/// frame, and forgotten once it is let go.
+fn dragged_line(response: &egui::Response, ui: &egui::Ui) -> Option<(egui::Pos2, egui::Pos2)> {
+    let id = response.id.with("drawing");
+    if response.drag_started()
+        && let Some(start) = ui.input(|input| input.pointer.press_origin())
+    {
+        ui.data_mut(|data| data.insert_temp(id, (start, start)));
+    }
+    let (start, mut end) = ui.data(|data| data.get_temp::<(egui::Pos2, egui::Pos2)>(id))?;
+    if let Some(at) = response.interact_pointer_pos().filter(|_| response.dragged()) {
+        end = at;
+        ui.data_mut(|data| data.insert_temp(id, (start, end)));
+    }
+    if response.drag_stopped() {
+        ui.data_mut(|data| data.remove::<(egui::Pos2, egui::Pos2)>(id));
+    }
+    Some((start, end))
+}
+
+/// The outline of an area being drawn: a circle, or the lines where a
+/// graduated change starts and ends.
+fn sketch(brush: Brush, (start, end): (egui::Pos2, egui::Pos2), rect: Rect, ui: &egui::Ui) {
+    let painter = ui.painter_at(rect);
+    let line = Stroke::new(1.5, Color32::WHITE);
+    if brush == Brush::Radial {
+        painter.circle_stroke(start, start.distance(end), line);
+        return;
+    }
+    let along = end - start;
+    let across = Vec2::new(-along.y, along.x).normalized() * rect.width().max(rect.height());
+    for at in [start, end] {
+        painter.line_segment([at - across, at + across], line);
+    }
+    painter.line_segment([start, end], Stroke::new(1.0, Color32::from_white_alpha(160)));
+}
+
+/// The patches already made, and the part the clone brush copies from,
+/// marked on the photo so the user sees what is done.
+fn marks(library: &Library, drawn: &Drawn, rect: Rect, ui: &egui::Ui) {
+    let Some(at) = library.current() else { return };
+    let recipe = library.shown_develop(at);
+    let upright =
+        if drawn.turns % 2 == 1 { (rect.height(), rect.width()) } else { rect.size().into() };
+    let size = (f64::from(upright.0), f64::from(upright.1));
+    let screen = |(x, y): (f64, f64)| {
+        let (u, v) = crop::turn((fraction(x / size.0), fraction(y / size.1)), drawn.turns);
+        rect.min + Vec2::new(u * rect.width(), v * rect.height())
+    };
+    let thin = Stroke::new(1.0, Color32::from_white_alpha(160));
+    for patch in &recipe.patches {
+        let [x, y, radius] = recipe.placed_circle(patch.spot, size);
+        ui.painter().circle_stroke(screen((x, y)), fraction(radius), thin);
+    }
+    let Some(source) = library.retouch.source else { return };
+    let (u, v) = recipe.place_point(source.parts().into(), recipe.camera_shape(size.0, size.1));
+    cross(screen((u * size.0, v * size.1)), ui);
+}
+
+/// A small cross where the clone brush copies from.
+fn cross(at: egui::Pos2, ui: &egui::Ui) {
+    let line = Stroke::new(2.0, Color32::WHITE);
+    ui.painter().line_segment([at - Vec2::X * 8.0, at + Vec2::X * 8.0], line);
+    ui.painter().line_segment([at - Vec2::Y * 8.0, at + Vec2::Y * 8.0], line);
 }
 
 #[expect(clippy::cast_precision_loss, reason = "pixel counts far below 2^24")]

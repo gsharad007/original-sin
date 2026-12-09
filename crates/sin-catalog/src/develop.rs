@@ -2,8 +2,22 @@
 //! the photo is shown or exported. The file itself never changes.
 //!
 //! Geometry works on the photo as it comes from the camera, before the
-//! user's quarter turns: red-eye fixes first, then straightening, then the
-//! crop. Tone and colour follow, then sharpening.
+//! user's quarter turns: red-eye fixes and patches first, then
+//! straightening, then the crop. Tone and colour follow, with the curve
+//! last among them, then the local adjustments, the effects and
+//! sharpening.
+
+mod curve;
+mod effects;
+mod local;
+mod mend;
+mod written;
+
+pub use curve::Curve;
+pub use effects::{Effect, Effects, Tint, hue_colour};
+pub use local::{Area, Local};
+pub use mend::{Mend, Patch, Point};
+pub(crate) use written::{NAMES, properties, take};
 
 /// Fractions are kept in ten-thousandths, so recipes compare and hash.
 pub const WHOLE: u16 = 10_000;
@@ -120,6 +134,8 @@ pub struct Develop {
     /// Tenths of a degree, clockwise.
     pub straighten: i16,
     pub red_eye: Vec<Spot>,
+    /// Blemishes healed or covered, in the order they were made.
+    pub patches: Vec<Patch>,
     pub auto_contrast: bool,
     pub auto_colour: bool,
     /// The sliders run from -100 to 100, zero meaning untouched.
@@ -136,14 +152,21 @@ pub struct Develop {
     /// 0 to 100.
     pub sharpen: u8,
     pub finish: Finish,
+    /// A tone curve, after every other tone adjustment.
+    pub curve: Curve,
+    /// Light and colour changed in parts of the photo, in order.
+    pub local: Vec<Local>,
+    pub effects: Effects,
 }
 
 impl Default for Develop {
+    #[expect(clippy::too_many_lines, reason = "one line per field")]
     fn default() -> Self {
         Self {
             crop: None,
             straighten: 0,
             red_eye: Vec::new(),
+            patches: Vec::new(),
             auto_contrast: false,
             auto_colour: false,
             exposure: 0,
@@ -157,6 +180,9 @@ impl Default for Develop {
             white: 255,
             sharpen: 0,
             finish: Finish::Colour,
+            curve: Curve::default(),
+            local: Vec::new(),
+            effects: Effects::default(),
         }
     }
 }
@@ -168,6 +194,10 @@ pub enum Adjust {
     Straighten(i16),
     AddRedEye(Spot),
     ClearRedEye,
+    AddPatch(Patch),
+    /// Takes the last patch away.
+    UndoPatch,
+    ClearPatches,
     AutoContrast(bool),
     AutoColour(bool),
     /// Automatic contrast and colour together, as Picasa's I'm Feeling Lucky.
@@ -182,6 +212,12 @@ pub enum Adjust {
     Levels(u8, u8),
     Sharpen(u8),
     Finish(Finish),
+    Curve(Curve),
+    AddLocal(Local),
+    /// Replaces the local adjustment at an index.
+    SetLocal(usize, Local),
+    RemoveLocal(usize),
+    Effect(Effect),
     /// Replaces the whole recipe: pasting, or resetting with the default.
     All(Develop),
 }
@@ -197,6 +233,21 @@ impl Adjust {
             Self::Straighten(tilt) => develop.straighten = (*tilt).clamp(-MOST_TILT, MOST_TILT),
             Self::AddRedEye(spot) => develop.red_eye.push(*spot),
             Self::ClearRedEye => develop.red_eye.clear(),
+            Self::AddPatch(patch) => develop.patches.push(*patch),
+            Self::UndoPatch => drop(develop.patches.pop()),
+            Self::ClearPatches => develop.patches.clear(),
+            Self::Curve(curve) => develop.curve.clone_from(curve),
+            Self::AddLocal(local) => develop.local.push(local.clamped()),
+            Self::SetLocal(at, local) => set_local(develop, *at, *local),
+            Self::RemoveLocal(at) => remove_local(develop, *at),
+            Self::Effect(effect) => effect.apply(&mut develop.effects),
+            Self::All(all) => develop.clone_from(all),
+            tone => tone.apply_tone(develop),
+        }
+    }
+
+    fn apply_tone(&self, develop: &mut Develop) {
+        match self {
             Self::AutoContrast(on) => develop.auto_contrast = *on,
             Self::AutoColour(on) => develop.auto_colour = *on,
             Self::Lucky => (develop.auto_contrast, develop.auto_colour) = (true, true),
@@ -210,8 +261,20 @@ impl Adjust {
             Self::Levels(black, white) => levels(develop, *black, *white),
             Self::Sharpen(v) => develop.sharpen = (*v).min(100),
             Self::Finish(finish) => develop.finish = *finish,
-            Self::All(all) => develop.clone_from(all),
+            _ => {}
         }
+    }
+}
+
+fn remove_local(develop: &mut Develop, at: usize) {
+    if at < develop.local.len() {
+        develop.local.remove(at);
+    }
+}
+
+fn set_local(develop: &mut Develop, at: usize, local: Local) {
+    if let Some(slot) = develop.local.get_mut(at) {
+        *slot = local.clamped();
     }
 }
 
@@ -272,10 +335,38 @@ impl Develop {
         }
     }
 
+    /// Whether the tone tables and the colour step leave every pixel be.
     pub fn tone_is_untouched(&self) -> bool {
-        let touched =
-            Self { crop: None, straighten: 0, red_eye: Vec::new(), sharpen: 0, ..self.clone() };
-        touched.is_untouched()
+        let tone = Self {
+            crop: None,
+            straighten: 0,
+            red_eye: Vec::new(),
+            patches: Vec::new(),
+            sharpen: 0,
+            local: Vec::new(),
+            effects: Effects::default(),
+            ..self.clone()
+        };
+        tone.is_untouched()
+    }
+
+    /// Whether drawing needs steps only the CPU takes: red-eye, patches,
+    /// local adjustments and the effects. Otherwise a graphics card can
+    /// draw the whole recipe.
+    pub fn needs_the_cpu(&self) -> bool {
+        let local = !self.patches.is_empty() || !self.local.is_empty();
+        !self.red_eye.is_empty() || local || !self.effects.is_none()
+    }
+
+    /// Where a circle on the camera picture, its centre and radius as
+    /// fractions as a [`Spot`] holds them, falls on a developed picture of
+    /// `width` by `height` pixels: centre and radius in pixels.
+    pub fn placed_circle(&self, spot: Spot, (width, height): (f64, f64)) -> [f64; 3] {
+        let camera = self.camera_shape(width, height);
+        let [x, y, radius] = spot.parts();
+        let (px, py) = self.place_point((x, y), camera);
+        let zoom = self.mapping(camera.0, camera.1).zoom();
+        [px * width, py * height, radius * camera.0.min(camera.1) * zoom]
     }
 }
 
@@ -415,7 +506,7 @@ impl Develop {
         let shadows = curve(self.shadows, 6.75 * value * (1.0 - value).powi(2));
         let mids = curve(self.midtones, 4.0 * value * (1.0 - value));
         let highs = curve(self.highlights, 6.75 * value.powi(2) * (1.0 - value));
-        level_byte(value + shadows + mids + highs)
+        level_byte(self.curve.at((value + shadows + mids + highs).clamp(0.0, 1.0)))
     }
 
     /// The colour step that follows the tables: saturation, warmth and the
@@ -487,313 +578,5 @@ const fn byte(value: f32) -> u8 {
     value.clamp(0.0, 255.0).round() as u8
 }
 
-/// The `sin:` properties a recipe is written as.
-pub(crate) const NAMES: [&str; 15] = [
-    "Crop",
-    "Straighten",
-    "RedEye",
-    "AutoContrast",
-    "AutoColour",
-    "Exposure",
-    "Contrast",
-    "Shadows",
-    "Midtones",
-    "Highlights",
-    "Saturation",
-    "Warmth",
-    "Levels",
-    "Sharpen",
-    "Finish",
-];
-
-type Property = Option<(&'static str, String)>;
-
-/// How a recipe is written to XMP, as `sin:` properties.
-pub(crate) fn properties(develop: &Develop) -> Vec<(&'static str, String)> {
-    geometry_properties(develop).into_iter().chain(tone_properties(develop)).flatten().collect()
-}
-
-fn geometry_properties(develop: &Develop) -> [Property; 4] {
-    let spots = develop.red_eye.iter().map(|s| s.parts().map(|p| format!("{p:.4}")).join(","));
-    let spots: Vec<String> = spots.collect();
-    [
-        develop.crop.map(|c| ("sin:Crop", c.edges().map(|e| format!("{e:.4}")).join(","))),
-        (develop.straighten != 0)
-            .then(|| ("sin:Straighten", format!("{:.1}", develop.tilt_degrees()))),
-        (!spots.is_empty()).then(|| ("sin:RedEye", spots.join(";"))),
-        (develop.sharpen > 0).then(|| ("sin:Sharpen", develop.sharpen.to_string())),
-    ]
-}
-
-fn tone_properties(develop: &Develop) -> [Property; 11] {
-    let number = |name: &'static str, value: i8| (value != 0).then(|| (name, value.to_string()));
-    let on = |name: &'static str, value: bool| value.then(|| (name, "True".to_owned()));
-    [
-        on("sin:AutoContrast", develop.auto_contrast),
-        on("sin:AutoColour", develop.auto_colour),
-        number("sin:Exposure", develop.exposure),
-        number("sin:Contrast", develop.contrast),
-        number("sin:Shadows", develop.shadows),
-        number("sin:Midtones", develop.midtones),
-        number("sin:Highlights", develop.highlights),
-        number("sin:Saturation", develop.saturation),
-        number("sin:Warmth", develop.warmth),
-        (develop.black, develop.white)
-            .ne(&(0, 255))
-            .then(|| ("sin:Levels", format!("{},{}", develop.black, develop.white))),
-        (develop.finish != Finish::Colour)
-            .then(|| ("sin:Finish", develop.finish.code().to_owned())),
-    ]
-}
-
-fn numbers(text: &str) -> Vec<f64> {
-    text.split(',').filter_map(|part| part.trim().parse().ok()).collect()
-}
-
-/// Reads one `sin:` property of a recipe; false when it is not one.
-pub(crate) fn take(develop: &mut Develop, local: &str, text: &str) -> bool {
-    let whole = text.trim().parse::<i16>().ok();
-    let adjust = match local {
-        "Crop" => Adjust::Crop(crop_of(text)),
-        "Straighten" => Adjust::Straighten(tilt_of(text)),
-        "RedEye" => return red_eye(develop, text),
-        "AutoContrast" => Adjust::AutoContrast(is_true(text)),
-        "AutoColour" => Adjust::AutoColour(is_true(text)),
-        "Levels" => return levels_of(develop, text),
-        "Sharpen" => Adjust::Sharpen(whole.and_then(|v| u8::try_from(v).ok()).unwrap_or(0)),
-        "Finish" => Adjust::Finish(finish_of(text)),
-        _ => match slider_of(local, whole.unwrap_or(0).clamp(-100, 100)) {
-            Some(adjust) => adjust,
-            None => return false,
-        },
-    };
-    adjust.apply(develop);
-    true
-}
-
-fn is_true(text: &str) -> bool {
-    text.trim().eq_ignore_ascii_case("true")
-}
-
-fn slider_of(local: &str, amount: i16) -> Option<Adjust> {
-    let amount = i8::try_from(amount).unwrap_or(0);
-    let adjust = match local {
-        "Exposure" => Adjust::Exposure,
-        "Contrast" => Adjust::Contrast,
-        "Shadows" => Adjust::Shadows,
-        "Midtones" => Adjust::Midtones,
-        "Highlights" => Adjust::Highlights,
-        "Saturation" => Adjust::Saturation,
-        "Warmth" => Adjust::Warmth,
-        _ => return None,
-    };
-    Some(adjust(amount))
-}
-
-fn crop_of(text: &str) -> Option<Crop> {
-    let [left, top, right, bottom] = numbers(text)[..] else { return None };
-    Crop::new(left, top, right, bottom)
-}
-
-#[expect(clippy::cast_possible_truncation, reason = "clamped to the tilt range first")]
-fn tilt_of(text: &str) -> i16 {
-    let degrees: f64 = text.trim().parse().unwrap_or(0.0);
-    let limit = f64::from(MOST_TILT);
-    if degrees.is_finite() { (degrees * 10.0).round().clamp(-limit, limit) as i16 } else { 0 }
-}
-
-fn red_eye(develop: &mut Develop, text: &str) -> bool {
-    for spot in text.split(';') {
-        if let [x, y, radius] = numbers(spot)[..] {
-            develop.red_eye.extend(Spot::new(x, y, radius));
-        }
-    }
-    true
-}
-
-fn levels_of(develop: &mut Develop, text: &str) -> bool {
-    let parts: Vec<u8> = text.split(',').filter_map(|p| p.trim().parse().ok()).collect();
-    if let [black, white] = parts[..] {
-        levels(develop, black, white);
-    }
-    true
-}
-
-fn finish_of(text: &str) -> Finish {
-    let text = text.trim();
-    Finish::ALL.into_iter().find(|f| f.code().eq_ignore_ascii_case(text)).unwrap_or_default()
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn flat() -> Levels {
-        let mut levels = [[0; 256]; 3];
-        for channel in &mut levels {
-            for count in &mut channel[64..=192] {
-                *count = 10;
-            }
-        }
-        levels
-    }
-
-    #[test]
-    fn an_untouched_recipe_changes_nothing() {
-        let develop = Develop::default();
-        assert!(develop.is_untouched() && develop.tone_is_untouched());
-        let tables = develop.tables(&flat());
-        assert!(tables.iter().all(|t| t.iter().enumerate().all(|(l, &v)| usize::from(v) == l)));
-        assert!(develop.grade().is_neutral());
-        assert_eq!(develop.grade().apply([10, 120, 250]), [10, 120, 250]);
-        assert_eq!(develop.shape(400.0, 300.0), (400.0, 300.0));
-    }
-
-    #[test]
-    fn automatic_contrast_stretches_to_the_full_range() {
-        let develop = Develop { auto_contrast: true, ..Develop::default() };
-        let tables = develop.tables(&flat());
-        assert!(tables[0][64] < 5 && tables[0][192] > 250);
-        assert!(tables[0][100] < tables[0][150]);
-        let colour = Develop { auto_colour: true, ..Develop::default() };
-        let mut cast = flat();
-        cast[2] = [0; 256];
-        cast[2][100..=120].fill(10);
-        let tables = colour.tables(&cast);
-        assert!(tables[2][120] > 250 && tables[0][120] < 200);
-    }
-
-    #[test]
-    fn sliders_move_tones_the_expected_way() {
-        let bright = Develop { exposure: 50, ..Develop::default() }.tables(&flat());
-        let dark = Develop { exposure: -50, ..Develop::default() }.tables(&flat());
-        assert!(bright[1][100] > 100 && dark[1][100] < 100);
-        let punchy = Develop { contrast: 50, ..Develop::default() }.tables(&flat());
-        assert!(punchy[0][60] < 60 && punchy[0][200] > 200);
-        let lifted = Develop { shadows: 100, ..Develop::default() }.tables(&flat());
-        assert!(lifted[0][60] > 60 && lifted[0][255] == 255);
-        let levels = Develop { black: 20, white: 200, ..Develop::default() }.tables(&flat());
-        assert!(levels[0][20] == 0 && levels[0][200] == 255);
-        for adjusted in [&bright, &dark, &punchy, &lifted] {
-            assert!(adjusted[0].windows(2).all(|w| w[0] <= w[1]), "tables never fold over");
-        }
-    }
-
-    #[test]
-    fn grades_change_colour() {
-        let warm = Develop { warmth: 50, ..Develop::default() }.grade().apply([100, 100, 100]);
-        assert!(warm[0] > 100 && warm[2] < 100);
-        let grey = Develop { saturation: -100, ..Develop::default() }.grade().apply([200, 50, 50]);
-        assert!(grey[0] == grey[1] && grey[1] == grey[2]);
-        let bw = Develop { finish: Finish::BlackWhite, ..Develop::default() };
-        assert_eq!(bw.grade().apply([255, 255, 255]), [255; 3]);
-        let sepia = Develop { finish: Finish::Sepia, ..Develop::default() }.grade().apply([128; 3]);
-        assert!(sepia[0] > sepia[1] && sepia[1] > sepia[2]);
-    }
-
-    #[test]
-    fn crops_and_spots_stay_inside_the_picture() {
-        assert!(Crop::new(0.1, 0.1, 0.9, 0.8).is_some());
-        assert!(Crop::new(0.5, 0.1, 0.4, 0.8).is_none());
-        assert!(Crop::new(0.0, 0.0, 1.2, 1.0).is_none());
-        assert!(Crop::new(0.5, 0.5, 0.505, 0.9).is_none());
-        assert!(Spot::new(0.5, 0.5, 0.0).is_none() && Spot::new(0.5, 0.5, 0.02).is_some());
-        let crop = Crop::new(0.25, 0.0, 0.75, 0.5).expect("crop");
-        let develop = Develop { crop: Some(crop), ..Develop::default() };
-        assert_eq!(develop.shape(400.0, 200.0), (200.0, 100.0));
-        let (x, y) = develop.source_point((0.5, 0.5), (400.0, 200.0));
-        assert!((x - 0.5).abs() < 1e-9 && (y - 0.25).abs() < 1e-9);
-        let mapping = develop.mapping(400.0, 200.0);
-        assert!(mapping.is_level() && (mapping.zoom() - 1.0).abs() < 1e-9);
-        let edges = mapping.crop();
-        assert!(edges.iter().zip([0.25, 0.0, 0.75, 0.5]).all(|(a, b)| (a - b).abs() < 1e-9));
-        assert_eq!(mapping.source((0.0, 0.0)), (100.0, 0.0));
-    }
-
-    #[test]
-    fn camera_points_find_their_place_on_the_developed_picture() {
-        let develop =
-            Develop { crop: Crop::new(0.1, 0.2, 0.7, 0.9), straighten: 55, ..Develop::default() };
-        let camera = develop.camera_shape(240.0, 280.0);
-        assert!((camera.0 - 400.0).abs() < 1e-6 && (camera.1 - 400.0).abs() < 1e-6);
-        for point in [(0.0, 0.0), (0.5, 0.5), (0.9, 0.2), (1.2, -0.1)] {
-            let (x, y) = develop.source_point(point, camera);
-            let back = develop.place_point((x, y), camera);
-            assert!((back.0 - point.0).abs() < 1e-9 && (back.1 - point.1).abs() < 1e-9);
-        }
-        let flat = Develop::default();
-        assert_eq!(flat.place_point((0.25, 0.75), (0.0, 0.0)), (0.0, 0.0));
-    }
-
-    #[test]
-    fn straightening_turns_about_the_centre_and_fills_the_frame() {
-        let level = Straighten::new(0.0, 400.0, 300.0);
-        assert!(level.is_level());
-        assert_eq!(level.source(10.0, 20.0), (10.0, 20.0));
-        let turned = Straighten::new(10.0, 400.0, 300.0);
-        let centre = turned.source(200.0, 150.0);
-        assert!((centre.0 - 200.0).abs() < 1e-9 && (centre.1 - 150.0).abs() < 1e-9);
-        for corner in [(0.0, 0.0), (400.0, 0.0), (0.0, 300.0), (400.0, 300.0)] {
-            let (x, y) = turned.source(corner.0, corner.1);
-            assert!((-1e-6..=400.000_001).contains(&x) && (-1e-6..=300.000_001).contains(&y));
-        }
-    }
-
-    #[test]
-    fn adjustments_clamp_and_replace() {
-        let mut develop = Develop::default();
-        for adjust in [
-            Adjust::Straighten(900),
-            Adjust::Exposure(120),
-            Adjust::Sharpen(250),
-            Adjust::Levels(200, 100),
-            Adjust::Lucky,
-            Adjust::AddRedEye(Spot::new(0.4, 0.4, 0.02).expect("spot")),
-        ] {
-            adjust.apply(&mut develop);
-        }
-        assert_eq!((develop.straighten, develop.exposure, develop.sharpen), (450, 100, 100));
-        assert_eq!((develop.black, develop.white, develop.red_eye.len()), (0, 255, 1));
-        assert!(develop.auto_contrast && develop.auto_colour);
-        assert!(develop.uncropped().crop.is_none());
-        Adjust::ClearRedEye.apply(&mut develop);
-        Adjust::All(Develop::default()).apply(&mut develop);
-        assert!(develop.is_untouched());
-    }
-
-    fn everything() -> Develop {
-        Develop {
-            crop: Crop::new(0.1, 0.2, 0.9, 0.8),
-            straighten: -25,
-            red_eye: vec![Spot::new(0.3, 0.4, 0.02).expect("spot")],
-            auto_contrast: true,
-            auto_colour: true,
-            exposure: 10,
-            contrast: -20,
-            shadows: 30,
-            midtones: -40,
-            highlights: 50,
-            saturation: -60,
-            warmth: 70,
-            black: 5,
-            white: 250,
-            sharpen: 40,
-            finish: Finish::Sepia,
-        }
-    }
-
-    #[test]
-    fn recipes_round_trip_through_their_properties() {
-        let develop = everything();
-        let mut read = Develop::default();
-        for (name, value) in properties(&develop) {
-            assert!(take(&mut read, name.trim_start_matches("sin:"), &value), "{name}");
-        }
-        assert_eq!(read, develop);
-        assert!(!take(&mut read, "Favorite", "True"));
-        assert_eq!(properties(&Develop::default()), [] as [(&str, String); 0]);
-        let written = properties(&develop);
-        assert!(written.iter().all(|(name, _)| NAMES.contains(&name.trim_start_matches("sin:"))));
-        assert_eq!(written.len(), NAMES.len());
-    }
-}
+mod tests;

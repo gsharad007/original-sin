@@ -85,8 +85,12 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   (any shape or 1:1, 4:3, 3:2, 16:9, 5:4), straighten, red-eye, I'm feeling
   lucky, auto contrast and auto colour, exposure, contrast, shadows,
   midtones, highlights, black and white points, saturation, warmth,
-  sharpening, black and white, and sepia. Sliders show their effect as they
-  move; hold a button to see the original; copy one photo's edits and paste
+  sharpening, black and white, and sepia. Healing and cloning for
+  blemishes; radial and graduated areas with their own exposure,
+  saturation and warmth; a tone curve to drag points on; and Picasa's
+  effects: vignette, glow, soft focus, film grain, tint, filtered black and
+  white and focal black and white (see `docs/adr/0030-more-editing.md`).
+  Sliders show their effect as they move; hold a button to see the original; copy one photo's edits and paste
   them on others, or apply a one-click fix to every chosen photo. Thumbnails,
   the viewer, the histogram, contact sheets and exports all show the edits.
   See `docs/adr/0009-non-destructive-editing.md`.

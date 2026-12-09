@@ -84,7 +84,19 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - Edit recipes: tone tables never fold over, automatic fixes stretch to the
   full range, straightening fills every corner, crops keep their detail when
   scaled, red-eye only touches red pixels inside its spot, and every recipe
-  round-trips through XMP. The crop box's dragging, aspect holding and quarter
+  round-trips through XMP. Curves pass through their points, never fold
+  over and never overshoot; vignettes touch only the corners, filters and
+  tints change colour the expected way, focal black and white keeps the
+  circle in colour, glow lightens, soft focus leaves the middle sharp,
+  grain is the same each time and keeps the light, and wide blurs on a
+  shrunk copy match. Clones copy the part chosen and nothing outside
+  their circle, heals hide a blemish on a gradient, the source found
+  avoids busy parts, and tiny or edge patches are safe. Radial areas work
+  inside or outside their circle, graduated ones fade from start to end
+  and stop, and local saturation and warmth change colour. Patches and
+  local areas round-trip through XMP and odd ones are refused. The curve,
+  effect sliders, focal, heal, clone, radial and graduated brushes are
+  driven headlessly. The crop box's dragging, aspect holding and quarter
   turns, slider previews, copy and paste, and the stand-in picture while an
   edit loads are tested, and the edit panel, crop box and red-eye brush are
   driven headlessly. Watermark letters are checked for solid strokes, soft
