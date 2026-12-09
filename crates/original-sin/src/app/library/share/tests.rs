@@ -37,7 +37,7 @@ fn the_export_settings_size_and_stamp_it_and_a_typed_title_names_it() {
     let mut library = library(&["a.jpg"]);
     library.drafts.side = "1200".into();
     library.drafts.watermark = "© Me".into();
-    library.drafts.gallery_title = " Summer ".into();
+    library.drafts.share_title = " Summer ".into();
     let started = library.make_gallery("/lib".into(), "/out".into(), &[0]);
     let [Cmd::Gallery(making)] = started.as_slice() else { panic!("{started:?}") };
     let stamp = Watermark { text: "© Me".into(), corner: Corner::default() };

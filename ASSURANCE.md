@@ -32,6 +32,10 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   exported.
 - Drive downloads use create-new too, are checked against Drive's MD5, and
   land in a staging folder; they reach the library only through the import.
+- Uploads to Drive only add: each goes into a new folder the upload makes,
+  with Drive's `drive.file` scope, which cannot change files the app did
+  not add. Drive's MD5 of each upload must match the file sent, or it is
+  reported as failed.
 - Face search sends nothing. Its one request is the download of the
   recognition model from a fixed URL, kept only if its size and SHA-256
   match the published file.
@@ -113,9 +117,11 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   a gallery was opened in Chromium and its grid, large view, arrow keys
   and Escape worked with no script errors. Other browsers and phones were
   not tried (ADR 0033).
-- Google sign-in, Drive listing and download, tiles, the gazetteer and the
-  face model download run against scripted HTTP responses, including
-  failures, cancellation and a file that is not the published one.
+- Google sign-in, Drive listing, download and upload, tiles, the gazetteer
+  and the face model download run against scripted HTTP responses,
+  including failures, retries, cancellation and a file that is not the
+  published one. The multipart upload body is checked by a local server.
+  No upload has been made to Google's own servers from the tests.
 - Faces: the detector finds the one face in a portrait, both in a photo of
   two people and none in a blank picture; with the real recognition model,
   which CI downloads, the same person matches across photos and different

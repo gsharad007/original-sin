@@ -1,5 +1,6 @@
 //! Sharing photos as a web gallery: a folder of its own holding a page that
-//! shows them, made in the background and opened once ready.
+//! shows them, made in the background and opened once ready. Its title
+//! also names the Drive folders uploads go in.
 
 use std::path::PathBuf;
 
@@ -51,16 +52,17 @@ impl Library {
         }
         let options = GalleryOptions {
             parent,
-            title: self.gallery_title(),
+            title: self.share_title(),
             side: self.drafts.side.trim().parse().ok().filter(|&side| side > 0).unwrap_or(SIDE),
             watermark: self.watermark(),
         };
         self.start(Kind::Gallery, items.len(), Cmd::Gallery(Making { root, items, options }))
     }
 
-    /// The title typed for the gallery, else the name of what is shown.
-    pub fn gallery_title(&self) -> String {
-        let typed = self.drafts.gallery_title.trim();
+    /// The title typed for galleries and uploads, else the name of what is
+    /// shown.
+    pub fn share_title(&self) -> String {
+        let typed = self.drafts.share_title.trim();
         if typed.is_empty() { title_of(&self.collection) } else { typed.to_owned() }
     }
 

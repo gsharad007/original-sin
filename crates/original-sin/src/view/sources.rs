@@ -83,10 +83,11 @@ fn drive(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
+const OWN_CLIENT: &str = "Uses your own Google Cloud OAuth client (type: Desktop app). It reads \
+                          your Drive, and adds files to it only when you upload.";
+
 fn sign_in(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label(muted(
-        "Uses your own Google Cloud OAuth client (type: Desktop app) with read-only Drive access.",
-    ));
+    ui.label(muted(OWN_CLIENT));
     let mut id = drive.client.id.clone();
     let mut secret = drive.client.secret.clone();
     let mut picked = Vec::new();

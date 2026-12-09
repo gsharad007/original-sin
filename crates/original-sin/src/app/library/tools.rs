@@ -23,6 +23,8 @@ pub enum Tool {
     ContactSheet,
     /// A web gallery of the chosen photos, in a folder of its own.
     Gallery,
+    /// Copies of the chosen photos, in a new Google Drive folder.
+    Upload,
     Geotag,
     Picasa,
     LookAlikes,
@@ -38,6 +40,7 @@ impl Tool {
             Self::Export => Some(Kind::Export),
             Self::ContactSheet => Some(Kind::Sheet),
             Self::Gallery => Some(Kind::Gallery),
+            Self::Upload => Some(Kind::Upload),
             Self::Picasa => Some(Kind::Picasa),
             Self::LookAlikes => Some(Kind::LookAlikes),
             Self::NamePlaces => Some(Kind::Places),
@@ -130,6 +133,7 @@ impl Library {
             Tool::Export => vec![Cmd::PickFolder(Purpose::Export)],
             Tool::ContactSheet => vec![Cmd::PickFolder(Purpose::ContactSheet)],
             Tool::Gallery => vec![Cmd::PickFolder(Purpose::Gallery)],
+            Tool::Upload => self.start_upload(root),
             Tool::Geotag => vec![Cmd::PickGpx],
             Tool::Picasa => self.start(Kind::Picasa, 0, Cmd::ReadPicasa { root }),
             Tool::LookAlikes => self.find_look_alikes(root),
@@ -195,7 +199,7 @@ impl Library {
         }
     }
 
-    fn export_options(&self, folder: PathBuf) -> ExportOptions {
+    pub(super) fn export_options(&self, folder: PathBuf) -> ExportOptions {
         let side = self.drafts.side.trim().parse().ok().filter(|&side| side > 0);
         ExportOptions {
             folder,
@@ -211,7 +215,7 @@ impl Library {
         (!text.is_empty()).then(|| Watermark { text: text.to_owned(), corner: self.corner })
     }
 
-    fn export_items(&self, batch: &[usize]) -> Vec<ExportItem> {
+    pub(super) fn export_items(&self, batch: &[usize]) -> Vec<ExportItem> {
         let template =
             Some(self.drafts.template.trim()).filter(|t| !t.is_empty()).unwrap_or("{name}");
         let entries = batch.iter().filter_map(|&at| self.catalog.get(at));

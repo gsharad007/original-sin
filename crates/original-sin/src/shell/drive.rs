@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use sin_cloud::drive::{Drive, Fetched, RemoteFile};
 use sin_cloud::http::Transport;
-use sin_cloud::oauth::{Client, DRIVE_READ, Pending, Session};
+use sin_cloud::oauth::{Client, DRIVE, Pending, Session};
 
 use super::system::open_path;
 use super::{Post, cache_folder, detach};
@@ -36,8 +36,8 @@ pub(super) fn run(command: Cmd, post: Post, stop: &Arc<AtomicBool>, web: Arc<dyn
     }
 }
 
-fn sign_in(web: &dyn Transport, client: &Client) -> Result<(Session, String), String> {
-    let (pending, url) = Pending::begin(client, DRIVE_READ).map_err(|e| e.to_string())?;
+pub(super) fn sign_in(web: &dyn Transport, client: &Client) -> Result<(Session, String), String> {
+    let (pending, url) = Pending::begin(client, DRIVE).map_err(|e| e.to_string())?;
     open_path(std::path::Path::new(&url));
     let tokens = pending.finish(web, client, SIGN_IN_WAIT).map_err(|e| e.to_string())?;
     let mut drive = Drive::new(web, Session::new(client.clone(), tokens));

@@ -19,6 +19,7 @@ pub mod retouch;
 pub mod share;
 pub mod things;
 pub mod tools;
+pub mod upload;
 pub mod viewer;
 pub mod writing;
 
@@ -78,7 +79,8 @@ pub struct Drafts {
     pub shift: String,
     pub taken: String,
     pub watermark: String,
-    pub gallery_title: String,
+    /// The title of web galleries and Drive folders.
+    pub share_title: String,
 }
 
 #[derive(Debug)]
@@ -220,6 +222,7 @@ pub enum Msg {
     Collage(collage::Msg),
     Backup(backup::Msg),
     Share(share::Msg),
+    Upload(upload::Msg),
     Describe(describe::Msg),
     Folders(folders::Msg),
 }
@@ -299,6 +302,8 @@ pub enum Cmd {
     },
     /// Make a web gallery of photos in a new folder.
     Gallery(share::Making),
+    /// Upload copies of photos to a new Google Drive folder.
+    Upload(Box<upload::Uploading>),
     /// Look at photos to search them by description.
     Look(describe::Look),
     /// Work out a description's point; none lets go of the model.
@@ -322,6 +327,7 @@ pub enum Cmd {
 
 impl Cmd {
     /// The kind of background work the command starts, if any.
+    #[expect(clippy::too_many_lines, reason = "one row per command reads best as a table")]
     pub const fn kind(&self) -> Option<Kind> {
         match self {
             Self::Open { .. } => Some(Kind::Open),
@@ -340,6 +346,7 @@ impl Cmd {
             Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
             Self::Backup { .. } => Some(Kind::Backup),
             Self::Gallery(_) => Some(Kind::Gallery),
+            Self::Upload(_) => Some(Kind::Upload),
             Self::Look(_) => Some(Kind::Learn),
             _ => None,
         }
@@ -375,6 +382,7 @@ impl Library {
             Msg::Collage(msg) => self.collage(msg),
             Msg::Backup(msg) => self.backup(msg),
             Msg::Share(msg) => self.share(msg),
+            Msg::Upload(msg) => self.upload(msg),
             Msg::Describe(msg) => self.describe(msg),
             Msg::Folders(msg) => self.folders(msg),
             _ => Vec::new(),
@@ -431,6 +439,7 @@ into_library!(
     collage => Collage,
     backup => Backup,
     share => Share,
+    upload => Upload,
     describe => Describe,
     folders => Folders
 );

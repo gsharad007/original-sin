@@ -27,7 +27,7 @@ use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
 use crate::app::library::{
-    Cmd, Details, backup, colours, edit, judging, organise as organising, share, things, tools,
+    Cmd, Details, backup, colours, edit, judging, organise as organising, things, tools,
 };
 use crate::app::tasks::{self, Kind};
 
@@ -65,6 +65,7 @@ fn learn(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
             detach(move || reading::read(reading, (web.as_ref(), &cancel), &post));
         }
         Cmd::Judge(judging) => detach(move || judge(judging, &cancel, &post)),
+        Cmd::Upload(job) => detach(move || sharing::upload(*job, web.as_ref(), &cancel, &post)),
         other => make(other, cancel, post),
     }
 }
@@ -76,7 +77,7 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
-        Cmd::Gallery(making) => detach(move || gallery(&making, &cancel, &post)),
+        Cmd::Gallery(making) => detach(move || sharing::gallery(&making, &cancel, &post)),
         Cmd::AddFolder { root, folder } => detach(move || watching::add(&root, &folder, &post)),
         Cmd::RemoveFolder { root, folder } => {
             detach(move || watching::remove(&root, &folder, &post));
@@ -102,15 +103,6 @@ fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: 
     let others = sin_library::folders::load(&library);
     let result = sin_library::backup::back_up(plan, &others, cancel, &report);
     post.send(backup::Msg::Done(Box::new(backup::Report { library, folder, when, result })));
-}
-
-/// Makes a web gallery, counting the photos as they are made.
-fn gallery(making: &share::Making, cancel: &Cancel, post: &Post) {
-    let total = making.items.len();
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Gallery, done, total));
-    let made =
-        sin_library::gallery::make(&making.root, &making.items, &making.options, cancel, &report);
-    post.send(share::Msg::Made(made));
 }
 
 /// Asking the system for a folder or a track, or to open a file.
@@ -411,6 +403,7 @@ fn save(job: Save) -> Result<usize, String> {
 pub(super) mod describing;
 mod printing;
 mod reading;
+mod sharing;
 pub(super) mod watching;
 
 #[cfg(test)]

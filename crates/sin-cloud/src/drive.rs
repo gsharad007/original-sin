@@ -1,6 +1,10 @@
-//! Copies photos and videos out of a Google Drive folder, keeping its
-//! sub-folders, checking every byte against Drive's own MD5, and never
-//! touching a file that is already on disk.
+//! Google Drive: copying photos out of it, and uploading copies into it.
+//!
+//! Downloads keep a folder's sub-folders, check every byte against Drive's
+//! own MD5, and never touch a file that is already on disk. Uploads go
+//! into a new folder and are checked the same way.
+
+pub mod upload;
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -164,10 +168,19 @@ impl<'t> Drive<'t> {
     }
 
     fn fetch(&mut self, url: &str) -> Result<Vec<u8>, Failure> {
-        match self.transport.fetch(&self.authorised(url)?) {
+        self.send(&Request::get(url))
+    }
+
+    /// Sends a request signed in, signing in afresh once if Google says
+    /// the access has run out.
+    fn send(&mut self, request: &Request) -> Result<Vec<u8>, Failure> {
+        let signed = |drive: &mut Self| -> Result<Request, Failure> {
+            Ok(request.clone().with_bearer(&drive.session.access(drive.transport)?))
+        };
+        match self.transport.fetch(&signed(self)?) {
             Err(Failure::Status(401, _)) => {
                 self.session.renew(self.transport)?;
-                self.transport.fetch(&self.authorised(url)?)
+                self.transport.fetch(&signed(self)?)
             }
             other => other,
         }

@@ -166,7 +166,8 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   text watermark in a chosen corner, or the original file untouched, with
   names such as `{date}_{name}` or `Trip-{seq}`), web galleries (a folder
   with a page of thumbnails that open large with their captions, working
-  offline or on any web host; see `docs/adr/0033-sharing.md`), contact sheets, geotagging from a GPX track
+  offline or on any web host), uploading the same copies to a new Google
+  Drive folder (see `docs/adr/0033-sharing.md`), contact sheets, geotagging from a GPX track
   with a camera clock offset, finding copies and look-alikes, naming places
   offline from GeoNames, and importing Picasa's stars, captions, albums and
   faces from `.picasa.ini` files.
@@ -196,8 +197,10 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 Google Photos cannot be read by new third-party apps any more, so photos come
 from Google through Drive or Takeout. To use Drive, create an OAuth client of
 type "Desktop app" in a Google Cloud project with the Drive API enabled, then
-paste its client ID and secret into the Import tab. Access is read-only. See
-`docs/adr/0008-network-sources.md`.
+paste its client ID and secret into the Import tab. The app reads your Drive,
+and can add files to it only through Tools › Upload to Google Drive, which
+puts copies in a new folder; it can change nothing else there. See
+`docs/adr/0008-network-sources.md` and `docs/adr/0033-sharing.md`.
 
 ## How the merge decides
 

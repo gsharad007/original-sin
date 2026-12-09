@@ -97,7 +97,8 @@ impl App {
             Msg::Tab(tab) => self.switch(tab),
             Msg::Merge(msg) => self.merge_step(msg),
             Msg::Library(msg) => {
-                let commands = self.library.on(msg).into_iter().map(Cmd::Library).collect();
+                let commands = self.library.on(msg);
+                let commands = commands.into_iter().filter_map(|c| self.signed(c)).collect();
                 self.show_opening();
                 commands
             }
@@ -128,6 +129,24 @@ impl App {
             }
             _ => vec![Cmd::DetectDevices],
         }
+    }
+
+    /// Hands an upload the Google sign-in kept for Drive, or stops it with
+    /// word of what to set up first.
+    fn signed(&mut self, command: library::Cmd) -> Option<Cmd> {
+        let library::Cmd::Upload(mut uploading) = command else {
+            return Some(Cmd::Library(command));
+        };
+        if !self.drive.client.is_set() {
+            self.library.tasks.finish(tasks::Kind::Upload);
+            self.library.notice = Some(text::DRIVE_FIRST.to_owned());
+            return None;
+        }
+        uploading.signing = library::upload::Signing {
+            client: self.drive.client.clone(),
+            session: self.drive.session.clone(),
+        };
+        Some(Cmd::Library(library::Cmd::Upload(uploading)))
     }
 
     fn switch(&mut self, tab: Tab) -> Vec<Cmd> {
@@ -410,6 +429,7 @@ into_library!(
     library::collage::Msg,
     library::backup::Msg,
     library::share::Msg,
+    library::upload::Msg,
     library::folders::Msg
 );
 

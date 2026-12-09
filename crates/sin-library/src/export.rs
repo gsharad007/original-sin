@@ -120,13 +120,19 @@ pub fn export(
 }
 
 fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Exported {
+    let output = copy_of(root, item, options)?;
+    create_free(&options.folder, &item.file_name, &output).map_err(|e| e.to_string())
+}
+
+/// A copy as the options make it, in memory: edited, sized, stamped and
+/// encoded, or the original file's bytes. The options' folder is not used.
+pub fn copy_of(root: &Path, item: &ExportItem, options: &ExportOptions) -> Result<Vec<u8>, String> {
     let source = root.join(&item.relative);
     let bytes = fs::read(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let output = match options.format {
-        Format::Original => bytes,
-        format => encode(&prepared(&bytes, &source, item, options)?, format)?,
-    };
-    create_free(&options.folder, &item.file_name, &output).map_err(|e| e.to_string())
+    match options.format {
+        Format::Original => Ok(bytes),
+        format => encode(&prepared(&bytes, &source, item, options)?, format),
+    }
 }
 
 fn prepared(
