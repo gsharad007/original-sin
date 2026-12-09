@@ -16,6 +16,7 @@ pub mod load;
 pub mod organise;
 pub mod print;
 pub mod retouch;
+pub mod share;
 pub mod things;
 pub mod tools;
 pub mod viewer;
@@ -77,6 +78,7 @@ pub struct Drafts {
     pub shift: String,
     pub taken: String,
     pub watermark: String,
+    pub gallery_title: String,
 }
 
 #[derive(Debug)]
@@ -217,6 +219,7 @@ pub enum Msg {
     Print(print::Msg),
     Collage(collage::Msg),
     Backup(backup::Msg),
+    Share(share::Msg),
     Describe(describe::Msg),
     Folders(folders::Msg),
 }
@@ -294,6 +297,8 @@ pub enum Cmd {
         to: PathBuf,
         deep: bool,
     },
+    /// Make a web gallery of photos in a new folder.
+    Gallery(share::Making),
     /// Look at photos to search them by description.
     Look(describe::Look),
     /// Work out a description's point; none lets go of the model.
@@ -334,6 +339,7 @@ impl Cmd {
             Self::Organise { .. } => Some(Kind::Organise),
             Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
             Self::Backup { .. } => Some(Kind::Backup),
+            Self::Gallery(_) => Some(Kind::Gallery),
             Self::Look(_) => Some(Kind::Learn),
             _ => None,
         }
@@ -368,6 +374,7 @@ impl Library {
             Msg::Print(msg) => self.print(msg),
             Msg::Collage(msg) => self.collage(msg),
             Msg::Backup(msg) => self.backup(msg),
+            Msg::Share(msg) => self.share(msg),
             Msg::Describe(msg) => self.describe(msg),
             Msg::Folders(msg) => self.folders(msg),
             _ => Vec::new(),
@@ -423,6 +430,7 @@ into_library!(
     print => Print,
     collage => Collage,
     backup => Backup,
+    share => Share,
     describe => Describe,
     folders => Folders
 );

@@ -272,6 +272,25 @@ fn the_export_format_is_chosen_in_its_settings() {
 }
 
 #[test]
+fn a_web_gallery_is_titled_in_its_settings_and_asks_where_to_go() {
+    let mut harness = focused_on_a();
+    harness.get_by_label("Tools").click();
+    harness.run();
+    harness.get_by_label_contains("Web gallery settings").hover();
+    harness.run();
+    harness.get_by_label("Title (empty names it after what is shown)");
+    harness.get_by_label("Make a web gallery…").click();
+    harness.run();
+    let asked = harness.state().sent.iter().any(|command| {
+        matches!(
+            command,
+            crate::app::Cmd::Library(lib::Cmd::PickFolder(lib::tools::Purpose::Gallery))
+        )
+    });
+    assert!(asked, "sent {:?}", harness.state().sent);
+}
+
+#[test]
 fn videos_open_in_the_system_player_from_the_viewer() {
     let mut app = library_app();
     app.library.tasks.finish(Kind::Export);

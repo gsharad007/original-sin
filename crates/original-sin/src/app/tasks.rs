@@ -28,6 +28,7 @@ pub enum Kind {
     Drive,
     Phone,
     Backup,
+    Gallery,
 }
 
 impl Kind {
@@ -56,6 +57,7 @@ impl Kind {
             Self::Drive => "Downloading from Google Drive",
             Self::Phone => "Copying from a phone or camera",
             Self::Backup => "Backing up the library",
+            Self::Gallery => "Making a web gallery",
         }
     }
 
@@ -82,6 +84,7 @@ impl Kind {
                 | Self::Print
                 | Self::Collage
                 | Self::Backup
+                | Self::Gallery
         )
     }
 

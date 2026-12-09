@@ -409,6 +409,7 @@ into_library!(
     library::print::Msg,
     library::collage::Msg,
     library::backup::Msg,
+    library::share::Msg,
     library::folders::Msg
 );
 

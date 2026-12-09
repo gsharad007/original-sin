@@ -262,6 +262,40 @@ fn a_backup_runs_in_the_background_and_reports_what_it_copied() {
 }
 
 #[test]
+fn a_web_gallery_is_made_in_the_background() {
+    let folder = tempfile::tempdir().expect("temp");
+    image::RgbImage::new(30, 20).save(folder.path().join("a.png")).expect("a photo");
+    let mut shell = shell();
+    let making = gallery_of(folder.path().to_path_buf(), "a.png");
+    shell.run(Cmd::Library(library::Cmd::Gallery(making)), &egui::Context::default());
+    let made = wait_for(&shell.inbox, |msg| match msg {
+        Msg::Library(library::Msg::Share(library::share::Msg::Made(made))) => Some(made),
+        _ => None,
+    });
+    let gallery = made.expect("made");
+    assert_eq!((gallery.shown, gallery.page.is_file()), (1, true));
+    assert!(shell.stops.contains_key(&Kind::Gallery), "it can be stopped");
+}
+
+/// A small gallery of one photo in the library at `root`.
+fn gallery_of(root: PathBuf, photo: &str) -> library::share::Making {
+    let item = sin_library::gallery::GalleryItem {
+        relative: photo.into(),
+        rotation: sin_catalog::Rotation::default(),
+        develop: sin_catalog::Develop::default(),
+        caption: String::new(),
+        when: String::new(),
+    };
+    let options = sin_library::gallery::GalleryOptions {
+        parent: root.join("out"),
+        title: "Trip".into(),
+        side: 64,
+        watermark: None,
+    };
+    library::share::Making { root, items: vec![item], options }
+}
+
+#[test]
 fn folders_are_added_taken_out_and_watched_in_the_background() {
     let (root, other) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("other"));
     let mut shell = shell();

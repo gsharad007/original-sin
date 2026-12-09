@@ -113,6 +113,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Print… (Ctrl+P)", print::Msg::Open),
         item(ui, "Make a collage…", collage::Msg::Open),
         item(ui, "Contact sheet…", tools::Msg::Run(Tool::ContactSheet)),
+        web_gallery(ui),
         item(ui, "Geotag from a GPX track…", tools::Msg::Run(Tool::Geotag)),
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
@@ -131,9 +132,10 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// The tools' settings, and backing up, each in a menu of its own.
 fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     type Menu = fn(&Library, &mut egui::Ui) -> Vec<Msg>;
-    let menus: [(&str, Menu); 6] = [
+    let menus: [(&str, Menu); 7] = [
         ("Folders", library_folders),
         ("Export settings", export_settings),
+        ("Web gallery settings", gallery_settings),
         ("Fix dates", dates),
         ("Thumbnail cache", cache),
         ("Screen colours", screen_colours),
@@ -342,7 +344,10 @@ fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let formats = [
         ("JPEG", Format::Jpeg { quality: 90 }),
+        ("AVIF (smaller files, slow to make)", Format::Avif { quality: 80 }),
         ("PNG", Format::Png),
+        ("WebP (lossless)", Format::WebP),
+        ("TIFF (lossless)", Format::Tiff),
         ("Original file (no edits)", Format::Original),
     ];
     let mut picked: Vec<Msg> = formats
@@ -355,6 +360,22 @@ fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label("File names: {name} {date} {time} {seq} {camera} {rating}");
     picked.extend(field(library, ui, Field::Template, "{date}-{seq}"));
     picked.extend(watermark(library, ui));
+    picked
+}
+
+/// A web gallery of the chosen photos, or of all shown.
+fn web_gallery(ui: &mut egui::Ui) -> Option<Msg> {
+    let hint = "A page of the photos with their captions, in a new folder, to open in any \
+                browser, copy to a stick or put on a website. It needs no internet.";
+    let made = ui.button("Make a web gallery…").on_hover_text(hint).clicked();
+    made.then(|| tools::Msg::Run(Tool::Gallery).into())
+}
+
+/// The gallery's title; its size and watermark are the export settings'.
+fn gallery_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label("Title (empty names it after what is shown)");
+    let picked = field(library, ui, Field::GalleryTitle, &library.gallery_title());
+    ui.label(super::muted("Photo size and watermark follow the export settings."));
     picked
 }
 
