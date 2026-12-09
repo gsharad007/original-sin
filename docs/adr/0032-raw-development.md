@@ -4,9 +4,9 @@ Status: accepted
 
 ## Context
 
-Raw files have so far shown through the JPEG the camera embedded in them
-(ADR 0008). That JPEG is often small (a phone's DNG may carry one of a
-few hundred pixels) and is the camera's own rendering, so a raw photo
+Raw files have so far shown through the JPEG the camera embedded in them.
+That JPEG is often small (a phone's DNG may carry one of a few hundred
+pixels) and is the camera's own rendering, so a raw photo
 looked no better than the JPEG beside it. Lightroom, darktable, digiKam
 and Apple Photos develop raw files from what the sensor recorded.
 

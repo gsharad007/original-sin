@@ -13,7 +13,7 @@ blake3 = "1"
 epaint_default_fonts = "0.38"
 fast_image_resize = { version = "6", features = ["image", "rayon"] }
 heic-rs = "0.1.5"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "avif"] }
 imagesize = "0.15"
 jpeg-decoder = "0.3"
 kamadak-exif = "0.6"

@@ -10,6 +10,7 @@ pub mod export;
 pub mod faces;
 mod files;
 pub mod folders;
+pub mod gallery;
 pub mod heif;
 mod library;
 mod looks;

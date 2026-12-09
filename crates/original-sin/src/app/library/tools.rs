@@ -21,6 +21,8 @@ use crate::app::tasks::Kind;
 pub enum Tool {
     Export,
     ContactSheet,
+    /// A web gallery of the chosen photos, in a folder of its own.
+    Gallery,
     Geotag,
     Picasa,
     LookAlikes,
@@ -35,6 +37,7 @@ impl Tool {
         match self {
             Self::Export => Some(Kind::Export),
             Self::ContactSheet => Some(Kind::Sheet),
+            Self::Gallery => Some(Kind::Gallery),
             Self::Picasa => Some(Kind::Picasa),
             Self::LookAlikes => Some(Kind::LookAlikes),
             Self::NamePlaces => Some(Kind::Places),
@@ -53,6 +56,8 @@ pub enum Purpose {
     Pdf,
     /// The folder the library is backed up to.
     Backup,
+    /// The folder a web gallery's own folder is made in.
+    Gallery,
     /// A folder from elsewhere to add to the library.
     AddFolder,
 }
@@ -124,6 +129,7 @@ impl Library {
         match tool {
             Tool::Export => vec![Cmd::PickFolder(Purpose::Export)],
             Tool::ContactSheet => vec![Cmd::PickFolder(Purpose::ContactSheet)],
+            Tool::Gallery => vec![Cmd::PickFolder(Purpose::Gallery)],
             Tool::Geotag => vec![Cmd::PickGpx],
             Tool::Picasa => self.start(Kind::Picasa, 0, Cmd::ReadPicasa { root }),
             Tool::LookAlikes => self.find_look_alikes(root),
@@ -159,7 +165,7 @@ impl Library {
     }
 
     /// The chosen photos in the order shown, or every shown photo.
-    fn batch(&self) -> Vec<usize> {
+    pub(super) fn batch(&self) -> Vec<usize> {
         let chosen = self.targets();
         if chosen.len() > 1 {
             self.shown.iter().copied().filter(|at| chosen.contains(at)).collect()
@@ -183,6 +189,7 @@ impl Library {
             }
             Purpose::Pdf => self.make_pages(super::print::Destination::Folder(folder)),
             Purpose::Backup => self.back_up_to(folder),
+            Purpose::Gallery => self.make_gallery(root, folder, &batch),
             Purpose::AddFolder => self.add_folder(folder),
             Purpose::MoveTo => Vec::new(),
         }
@@ -199,7 +206,7 @@ impl Library {
     }
 
     /// The watermark typed in the export settings, if any.
-    fn watermark(&self) -> Option<Watermark> {
+    pub(super) fn watermark(&self) -> Option<Watermark> {
         let text = self.drafts.watermark.trim();
         (!text.is_empty()).then(|| Watermark { text: text.to_owned(), corner: self.corner })
     }

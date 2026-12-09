@@ -161,9 +161,12 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   prints, at 3:2, 2:3, 4:3, square or 16:9, on white or black. The collage is
   saved as a new photo in the library's Collages folder. See
   `docs/adr/0016-collages.md`.
-- **Tools**: export copies (edited and resized JPEG or PNG with an optional
+- **Tools**: export copies (edited and resized JPEG, AVIF, PNG, lossless
+  WebP or TIFF with an optional
   text watermark in a chosen corner, or the original file untouched, with
-  names such as `{date}_{name}` or `Trip-{seq}`), contact sheets, geotagging from a GPX track
+  names such as `{date}_{name}` or `Trip-{seq}`), web galleries (a folder
+  with a page of thumbnails that open large with their captions, working
+  offline or on any web host; see `docs/adr/0033-sharing.md`), contact sheets, geotagging from a GPX track
   with a camera clock offset, finding copies and look-alikes, naming places
   offline from GeoNames, and importing Picasa's stars, captions, albums and
   faces from `.picasa.ini` files.
@@ -278,7 +281,7 @@ Photos and Google Drive are trademarks of Google LLC.
 - `crates/sin-raw`: developing DNG raw files: TIFF directories, lossless
   JPEG, black and white levels, demosaicing and the camera's colours.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
-  fast scaled decoding and resizing, developing edits, watermarks, export, contact sheets, devices, look-alike
+  fast scaled decoding and resizing, developing edits, watermarks, export, web galleries, contact sheets, devices, look-alike
   hashes, the face index, the index of what photos show, the words read in
   photos, print pages as
   PDF, collages, and moving, renaming and binning files.

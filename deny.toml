@@ -24,6 +24,9 @@ allow = [
     "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.8
+# The AVIF encoder (rav1e) names libfuzzer-sys for cfg(fuzzing) builds
+# only, so it is never in the app. Its NCSA part is a BSD-style licence.
+exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
 
 [licenses.private]
 ignore = true

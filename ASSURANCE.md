@@ -107,6 +107,12 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - XMP round trips keep other tools' fields; Picasa `.picasa.ini` and
   `contacts.xml` parsing, GPX geotagging, search queries, map clustering,
   export naming and the gazetteer are unit tested.
+- WebP, AVIF and TIFF copies are read back (AVIF only by its header, as
+  the app cannot decode it). Web galleries are made from test pictures and
+  their pages, sizes, escaping, numbered folders and stopping are checked;
+  a gallery was opened in Chromium and its grid, large view, arrow keys
+  and Escape worked with no script errors. Other browsers and phones were
+  not tried (ADR 0033).
 - Google sign-in, Drive listing and download, tiles, the gazetteer and the
   face model download run against scripted HTTP responses, including
   failures, cancellation and a file that is not the published one.
