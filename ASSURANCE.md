@@ -117,6 +117,13 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   a gallery was opened in Chromium and its grid, large view, arrow keys
   and Escape worked with no script errors. Other browsers and phones were
   not tried (ADR 0033).
+- Creators and copyrights round-trip through sidecars, including ones
+  written by other tools; templates set both as one undo step and survive
+  a restart. Copies carry their details as XMP: JPEG and PNG copies are
+  read back by the app's own reader, the PNG check value is tested against
+  the standard's, and a JPEG and a PNG copy were read by exiftool (with
+  `-validate` passing) and Pillow. The place is only in copies when asked
+  for, and originals are copied untouched (ADR 0034).
 - Google sign-in, Drive listing, download and upload, tiles, the gazetteer
   and the face model download run against scripted HTTP responses,
   including failures, retries, cancellation and a file that is not the

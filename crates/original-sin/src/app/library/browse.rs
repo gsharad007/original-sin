@@ -110,11 +110,15 @@ impl Library {
         self.shown.get(moved).copied()
     }
 
-    /// Fills the caption and place fields from the photo now in focus.
+    /// Fills the caption, creator, copyright and place fields from the
+    /// photo now in focus.
     pub(crate) fn sync_drafts(&mut self) {
         let entry = self.current().and_then(|at| self.catalog.get(at));
         let caption = entry.and_then(|e| e.caption()).unwrap_or_default().to_owned();
         let place = entry.and_then(sin_catalog::Entry::place);
+        let meta = entry.map(|e| &e.meta);
+        self.drafts.creator = meta.and_then(|m| m.creator.clone()).unwrap_or_default();
+        self.drafts.copyright = meta.and_then(|m| m.copyright.clone()).unwrap_or_default();
         self.drafts.caption = caption;
         self.drafts.latitude = place.map(|p| format!("{:.6}", p.latitude())).unwrap_or_default();
         self.drafts.longitude = place.map(|p| format!("{:.6}", p.longitude())).unwrap_or_default();

@@ -6,7 +6,7 @@ use sin_catalog::{Edit, Entry, Flag, Label, Rating, Rotation, Tag};
 
 use super::{field, grid, muted};
 use crate::app::Msg;
-use crate::app::library::{Field, Library, Tool, edit, tools};
+use crate::app::library::{Field, Library, Tool, edit, rights, tools};
 use crate::text;
 
 fn apply(change: Edit) -> Msg {
@@ -25,6 +25,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(super::details::show(library, at, entry, ui));
         picked.extend(judgement(entry, ui));
         picked.extend(words(library, entry, ui));
+        picked.extend(owner(library, ui));
         picked.extend(place(library, entry, ui));
         picked.extend(albums(library, entry, ui));
     });
@@ -187,6 +188,40 @@ fn caption(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         .into_iter()
         .collect();
     picked.extend(typed.lost_focus().then(|| edit::Msg::Commit(Field::Caption).into()));
+    picked
+}
+
+/// Who made the photo and who owns it, typed or from a saved template.
+fn owner(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.separator();
+    let header = egui::CollapsingHeader::new(RichText::new("Creator and copyright").strong())
+        .id_salt("creator-and-copyright");
+    header.show(ui, |ui| owner_fields(library, ui)).body_returned.unwrap_or_default()
+}
+
+fn owner_fields(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = field(library, ui, Field::Creator, "Who took it (Enter to set)");
+    picked.extend(field(library, ui, Field::Copyright, "© Your Name (Enter to set)"));
+    picked.extend(ui.horizontal_wrapped(|ui| templates(library, ui)).inner);
+    picked.extend(field(library, ui, Field::RightsName, "Save these two as… (Enter)"));
+    picked
+}
+
+/// A button for each saved template, with a cross that forgets it.
+fn templates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked: Vec<Msg> = Vec::new();
+    for template in &library.templates {
+        let says = format!("Set {} · {}", template.creator, template.copyright);
+        if ui.button(&template.name).on_hover_text(says).clicked() {
+            picked.push(rights::Msg::Use(template.name.clone()).into());
+        }
+        let forget = ui.small_button("✖").on_hover_text("Forget this template");
+        let label = format!("Forget {}", template.name);
+        forget.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+        if forget.clicked() {
+            picked.push(rights::Msg::Forget(template.name.clone()).into());
+        }
+    }
     picked
 }
 

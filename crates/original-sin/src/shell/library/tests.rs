@@ -38,6 +38,7 @@ fn export_writes_copies_and_says_how_many() {
         rotation: Rotation::quarter_turns(1),
         develop: Develop::default(),
         file_name: "a.jpg".into(),
+        xmp: None,
     }];
     let options = ExportOptions {
         folder: out.path().into(),

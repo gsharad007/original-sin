@@ -16,6 +16,7 @@ pub mod load;
 pub mod organise;
 pub mod print;
 pub mod retouch;
+pub mod rights;
 pub mod share;
 pub mod things;
 pub mod tools;
@@ -81,6 +82,10 @@ pub struct Drafts {
     pub watermark: String,
     /// The title of web galleries and Drive folders.
     pub share_title: String,
+    pub creator: String,
+    pub copyright: String,
+    /// The name to save the creator and copyright under.
+    pub rights_name: String,
 }
 
 #[derive(Debug)]
@@ -149,6 +154,10 @@ pub struct Library {
     pub noticed: bool,
     pub printing: Printing,
     pub collaging: Collaging,
+    /// What copies made for others say about themselves.
+    pub copy_details: rights::CopyDetails,
+    /// Creators and copyrights saved by name, in name order.
+    pub templates: Vec<rights::Template>,
 }
 
 impl Default for Library {
@@ -200,6 +209,8 @@ impl Default for Library {
             noticed: false,
             printing: Printing::default(),
             collaging: Collaging::default(),
+            copy_details: rights::CopyDetails::default(),
+            templates: Vec::new(),
         }
     }
 }
@@ -225,6 +236,7 @@ pub enum Msg {
     Upload(upload::Msg),
     Describe(describe::Msg),
     Folders(folders::Msg),
+    Rights(rights::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -385,6 +397,7 @@ impl Library {
             Msg::Upload(msg) => self.upload(msg),
             Msg::Describe(msg) => self.describe(msg),
             Msg::Folders(msg) => self.folders(msg),
+            Msg::Rights(msg) => self.rights(msg),
             _ => Vec::new(),
         }
     }
@@ -441,7 +454,8 @@ into_library!(
     share => Share,
     upload => Upload,
     describe => Describe,
-    folders => Folders
+    folders => Folders,
+    rights => Rights
 );
 
 #[cfg(test)]

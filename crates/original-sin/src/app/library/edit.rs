@@ -29,6 +29,10 @@ pub enum Field {
     Taken,
     Watermark,
     ShareTitle,
+    Creator,
+    Copyright,
+    /// The name to save the creator and copyright under.
+    RightsName,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +89,9 @@ impl Library {
             Field::Taken => &drafts.taken,
             Field::Watermark => &drafts.watermark,
             Field::ShareTitle => &drafts.share_title,
+            Field::Creator => &drafts.creator,
+            Field::Copyright => &drafts.copyright,
+            Field::RightsName => &drafts.rights_name,
         }
     }
 
@@ -105,6 +112,9 @@ impl Library {
             Field::Taken => &mut drafts.taken,
             Field::Watermark => &mut drafts.watermark,
             Field::ShareTitle => &mut drafts.share_title,
+            Field::Creator => &mut drafts.creator,
+            Field::Copyright => &mut drafts.copyright,
+            Field::RightsName => &mut drafts.rights_name,
         }
     }
 
@@ -124,6 +134,8 @@ impl Library {
             Field::SearchName if !text.is_empty() => self.save_search(&text),
             Field::Latitude | Field::Longitude => self.place_from_drafts(),
             Field::Shift | Field::Taken => self.fix_dates(field, &text),
+            Field::Creator | Field::Copyright => self.commit_rights(field, text),
+            Field::RightsName if !text.is_empty() => self.save_template(&text),
             _ => Vec::new(),
         }
     }
@@ -146,6 +158,11 @@ impl Library {
 
     fn edits_then_clear(&mut self, field: Field, edits: &[Edit]) -> Vec<Cmd> {
         self.draft_mut(field).clear();
+        self.apply_all(edits)
+    }
+
+    /// Applies the edits to the chosen photos as one step to undo.
+    pub(super) fn apply_all(&mut self, edits: &[Edit]) -> Vec<Cmd> {
         let targets = self.targets();
         let before = edits.iter().flat_map(|edit| self.catalog.apply(&targets, edit)).collect();
         self.remember(Step::metas(before))

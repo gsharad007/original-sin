@@ -45,7 +45,8 @@ impl Library {
         batch: &[usize],
     ) -> Vec<Cmd> {
         let entries = batch.iter().filter_map(|&at| self.catalog.get(at));
-        let items: Vec<GalleryItem> = entries.filter(|e| !e.is_video()).map(item).collect();
+        let photos = entries.filter(|e| !e.is_video());
+        let items: Vec<GalleryItem> = photos.map(|e| item(e, self.copy_xmp(e))).collect();
         if items.is_empty() {
             self.notice = Some("There are no photos here for a gallery.".to_owned());
             return Vec::new();
@@ -83,8 +84,8 @@ impl Library {
 }
 
 /// A photo as the gallery shows it, with its caption and the day it was
-/// taken.
-fn item(entry: &Entry) -> GalleryItem {
+/// taken, and the details its large copy carries.
+fn item(entry: &Entry, xmp: Option<String>) -> GalleryItem {
     let when = entry.date().map(|date| format!("{} {} {}", date.day(), date.month(), date.year()));
     GalleryItem {
         relative: entry.path().to_path_buf(),
@@ -92,6 +93,7 @@ fn item(entry: &Entry) -> GalleryItem {
         develop: entry.meta.develop.clone(),
         caption: entry.caption().unwrap_or_default().to_owned(),
         when: when.unwrap_or_default(),
+        xmp,
     }
 }
 

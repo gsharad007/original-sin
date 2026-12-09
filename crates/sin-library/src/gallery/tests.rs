@@ -18,6 +18,7 @@ fn item(relative: &str, caption: &str) -> GalleryItem {
         develop: Develop::default(),
         caption: caption.into(),
         when: "21 April 2009".into(),
+        xmp: None,
     }
 }
 
@@ -52,6 +53,21 @@ fn a_page_with_large_photos_and_thumbnails_is_made_in_a_new_folder() {
     assert!(page.contains(r#"data-caption="Tom &amp; Jerry&#39;s &lt;day&gt;""#));
     assert!(page.contains(r#"href="photos/0003.jpg""#) && page.contains("aspect-ratio: 600 / 400"));
     assert!(!page.contains("{{"), "every part filled in");
+}
+
+#[test]
+fn the_large_photo_carries_the_details_and_the_thumbnail_does_not() {
+    let (root, out) = (photo_root(), tempfile::tempdir().expect("temp"));
+    let meta = sin_catalog::Meta { creator: Some("Ann".into()), ..Default::default() };
+    let with =
+        GalleryItem { xmp: Some(sin_catalog::xmp::write(None, &meta)), ..item("wide.jpg", "") };
+    let gallery = run(root.path(), &[with], &options(out.path()));
+    let folder = gallery.page.parent().expect("folder");
+    let read = |part: &str| fs::read(folder.join(part).join("0001.jpg")).expect("photo");
+    let large = read("photos");
+    let found = sin_catalog::xmp::embedded(&large).map(sin_catalog::xmp::read);
+    assert_eq!(found.and_then(|meta| meta.creator).as_deref(), Some("Ann"));
+    assert!(sin_catalog::xmp::embedded(&read("thumbs")).is_none());
 }
 
 #[test]

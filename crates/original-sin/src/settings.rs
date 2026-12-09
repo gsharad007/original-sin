@@ -4,8 +4,10 @@ use sin_core::Layout;
 use sin_engine::Thoroughness;
 
 use crate::app::App;
+use crate::app::library::Library;
 use crate::app::library::backup::{Backups, Place};
 use crate::app::library::colours::Colours;
+use crate::app::library::rights::{CopyDetails, Template};
 use crate::model::{Model, Screen, Setup};
 
 pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
@@ -43,6 +45,8 @@ const CHECK_UPDATES: &str = "check-updates";
 const BACKUPS: &str = "backups";
 const DESCRIBE: &str = "describe";
 const SCREEN: &str = "screen";
+const COPY_DETAILS: &str = "copy-details";
+const TEMPLATES: &str = "rights-templates";
 
 /// The whole app as it was left: the import setup, the Drive client, the
 /// map server and the thumbnail size.
@@ -51,17 +55,43 @@ pub(crate) fn restore_app(get: impl Fn(&str) -> Option<String>) -> App {
     app.drive.client.id = get(CLIENT_ID).unwrap_or_default();
     app.drive.client.secret = get(CLIENT_SECRET).unwrap_or_default();
     app.map.server = get(TILE_SERVER).unwrap_or_default();
+    app.updates.check = get(CHECK_UPDATES).as_deref() != Some("off");
+    restore_library(&mut app.library, &get);
+    app
+}
+
+fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) {
     if let Some(size) = get(THUMB_SIZE).and_then(|size| size.parse().ok()) {
-        app.library.thumb_size = size;
+        library.thumb_size = size;
     }
     if let Some(limit) = get(THUMB_LIMIT).and_then(|limit| limit.parse().ok()) {
-        app.library.thumb_limit = limit;
+        library.thumb_limit = limit;
     }
-    app.updates.check = get(CHECK_UPDATES).as_deref() != Some("off");
-    app.library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
-    app.library.by_description = get(DESCRIBE).as_deref() == Some("on");
-    app.library.screen = get(SCREEN).map(|text| colours(&text)).unwrap_or_default();
-    app
+    library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
+    library.by_description = get(DESCRIBE).as_deref() == Some("on");
+    library.screen = get(SCREEN).map(|text| colours(&text)).unwrap_or_default();
+    library.copy_details =
+        get(COPY_DETAILS).map(|key| CopyDetails::from_key(&key)).unwrap_or_default();
+    library.templates = get(TEMPLATES).map(|text| templates(&text)).unwrap_or_default();
+}
+
+/// The saved creators and copyrights, one per line: name, creator and
+/// copyright, apart by tabs.
+fn templates(text: &str) -> Vec<Template> {
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t').map(str::to_owned);
+            let (name, creator, copyright) = (fields.next()?, fields.next()?, fields.next()?);
+            Some(Template { name, creator, copyright })
+        })
+        .collect()
+}
+
+fn templates_text(templates: &[Template]) -> String {
+    let flat = |text: &str| text.replace(['\t', '\n', '\r'], " ");
+    let line =
+        |t: &Template| format!("{}\t{}\t{}\n", flat(&t.name), flat(&t.creator), flat(&t.copyright));
+    templates.iter().map(line).collect()
 }
 
 /// The screen's colours from their setting: `standard`, `wide`, or the
@@ -115,6 +145,8 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (BACKUPS, backups_text(&app.library.backups)),
         (DESCRIBE, if app.library.by_description { "on" } else { "off" }.to_owned()),
         (SCREEN, colours_text(&app.library.screen)),
+        (COPY_DETAILS, app.library.copy_details.key().to_owned()),
+        (TEMPLATES, templates_text(&app.library.templates)),
     ]);
     pairs
 }
@@ -184,6 +216,29 @@ mod tests {
             let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
             assert_eq!(restore_app(|key| stored.get(key).cloned()).library.screen, screen);
         }
+    }
+
+    #[test]
+    fn copy_details_and_templates_survive_a_round_trip() {
+        let mut app = restore_app(|_| None);
+        assert_eq!(app.library.copy_details, CopyDetails::WithoutPlace);
+        app.library.copy_details = CopyDetails::WithPlace;
+        let template = |name: &str, copyright: &str| Template {
+            name: name.into(),
+            creator: "Ann\tLee".into(),
+            copyright: copyright.into(),
+        };
+        app.library.templates = vec![template("Work", "© Acme"), template("Mine", "")];
+        let flattened = vec![
+            Template { creator: "Ann Lee".into(), ..template("Work", "© Acme") },
+            Template { creator: "Ann Lee".into(), ..template("Mine", "") },
+        ];
+        let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
+        let back = restore_app(|key| stored.get(key).cloned()).library;
+        assert_eq!(back.copy_details, CopyDetails::WithPlace);
+        assert_eq!(back.templates, flattened);
+        assert_eq!(templates("no tabs\n"), [] as [Template; 0]);
+        assert_eq!(CopyDetails::from_key("odd"), CopyDetails::WithoutPlace);
     }
 
     #[test]

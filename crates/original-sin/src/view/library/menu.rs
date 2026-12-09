@@ -10,6 +10,7 @@ use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::colours::Colours;
 use crate::app::library::retouch::Msg as Retouch;
+use crate::app::library::rights::{self, CopyDetails};
 use crate::app::library::{
     Field, Library, THUMB_LIMITS, Tool, backup, collage, colours, describe, edit, faces, folders,
     judging, load, organise, print, things, tools, writing,
@@ -361,7 +362,21 @@ fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label("File names: {name} {date} {time} {seq} {camera} {rating}");
     picked.extend(field(library, ui, Field::Template, "{date}-{seq}"));
     picked.extend(watermark(library, ui));
+    picked.extend(copy_details(library, ui));
     picked
+}
+
+/// What JPEG and PNG copies say about the photo.
+fn copy_details(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let hint = "The creator, copyright, caption, tags, stars and date go in each JPEG and \
+                PNG copy, where other apps and websites read them. An original file is \
+                copied as it is.";
+    ui.label("What copies say about the photo").on_hover_text(hint);
+    CopyDetails::ALL
+        .into_iter()
+        .filter(|&details| ui.radio(library.copy_details == details, details.label()).clicked())
+        .map(|details| rights::Msg::CopyDetails(details).into())
+        .collect()
 }
 
 /// A web gallery of the chosen photos, or of all shown.

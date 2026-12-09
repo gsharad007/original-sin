@@ -430,7 +430,8 @@ into_library!(
     library::backup::Msg,
     library::share::Msg,
     library::upload::Msg,
-    library::folders::Msg
+    library::folders::Msg,
+    library::rights::Msg
 );
 
 /// " {count} {words}", or nothing when the count is nought.

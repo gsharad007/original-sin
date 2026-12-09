@@ -6,6 +6,7 @@ pub mod colour;
 mod details;
 pub mod develop;
 pub mod devices;
+pub mod embed;
 pub mod export;
 pub mod faces;
 mod files;

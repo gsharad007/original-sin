@@ -17,8 +17,9 @@ darktable later, and may arrive from Picasa.
   made. A photo with nothing to say gets no sidecar.
 - Ratings and labels use `xmp:Rating` and `xmp:Label`, tags use `dc:subject`
   plus `lr:hierarchicalSubject` and `digiKam:TagsList`, captions
-  `dc:description`, places `exif:GPSLatitude`/`GPSLongitude`, and faces MWG
-  regions. Pick/reject and favourite go in our own namespace.
+  `dc:description`, places `exif:GPSLatitude`/`GPSLongitude`, faces MWG
+  regions, and the creator and copyright `dc:creator` and `dc:rights`
+  (ADR 0034). Pick/reject and favourite go in our own namespace.
 - Writing keeps everything else in the sidecar: only the properties we manage
   are replaced. A sidecar is written to a hidden partial file and renamed.
 - Albums and saved searches belong to the library, not one photo, so they go

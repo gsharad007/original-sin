@@ -145,7 +145,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 - **Fix dates**: shift the chosen photos' times (a camera set to the wrong
   time zone) or set them outright; the correction goes in the sidecar.
 - **Describe**: tags, people, captions, places by latitude and longitude,
-  albums.
+  albums, and the creator and copyright, which can be saved as named
+  templates and set on many photos at once. See
+  `docs/adr/0034-creator-copyright-and-copies.md`.
 - **Search**: words plus filters, all of which must match:
   `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`,
   `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,
@@ -167,7 +169,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   names such as `{date}_{name}` or `Trip-{seq}`), web galleries (a folder
   with a page of thumbnails that open large with their captions, working
   offline or on any web host), uploading the same copies to a new Google
-  Drive folder (see `docs/adr/0033-sharing.md`), contact sheets, geotagging from a GPX track
+  Drive folder (see `docs/adr/0033-sharing.md`). JPEG and PNG copies carry
+  their creator, copyright, caption, tags, stars and date, and the place
+  only if asked. Also contact sheets, geotagging from a GPX track
   with a camera clock offset, finding copies and look-alikes, naming places
   offline from GeoNames, and importing Picasa's stars, captions, albums and
   faces from `.picasa.ini` files.

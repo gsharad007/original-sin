@@ -320,6 +320,7 @@ fn uploading(
         rotation: sin_catalog::Rotation::default(),
         develop: sin_catalog::Develop::default(),
         file_name: name.into(),
+        xmp: None,
     };
     let options = sin_library::export::ExportOptions {
         folder: PathBuf::new(),
@@ -351,6 +352,7 @@ fn gallery_of(root: PathBuf, photo: &str) -> library::share::Making {
         develop: sin_catalog::Develop::default(),
         caption: String::new(),
         when: String::new(),
+        xmp: None,
     };
     let options = sin_library::gallery::GalleryOptions {
         parent: root.join("out"),
