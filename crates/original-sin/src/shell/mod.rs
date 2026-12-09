@@ -17,7 +17,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use eframe::egui;
-use sin_cloud::http::Web;
 use sin_engine::Cancel;
 
 use crate::app::tasks::{self, Kind};
@@ -59,6 +58,14 @@ pub(crate) fn cache_folder() -> Option<PathBuf> {
     eframe::storage_dir(crate::text::TITLE)
 }
 
+/// The network: the real one, except in tests, which never reach it.
+fn network() -> Arc<dyn sin_cloud::http::Transport> {
+    #[cfg(not(test))]
+    return Arc::new(sin_cloud::http::Web::default());
+    #[cfg(test)]
+    tests::Canned::new(Err(sin_cloud::http::Failure::Network("tests stay offline".into())))
+}
+
 pub struct Shell {
     app: App,
     inbox: Receiver<Msg>,
@@ -75,14 +82,15 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    /// The window's shell, opening `given` (a photo or folder named on
+    /// the command line) if there is one.
+    pub fn new(cc: &eframe::CreationContext<'_>, given: Option<PathBuf>) -> Self {
         theme::apply(&cc.egui_ctx);
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let app =
             settings::restore_app(|key| cc.storage.and_then(|storage| storage.get_string(key)));
         let mut shell = Self::with_app(app, &cc.egui_ctx);
         shell.find_card(&cc.egui_ctx);
-        let given = std::env::args_os().nth(1).and_then(|path| std::path::absolute(path).ok());
         let opened = given.map(|path| shell.app.open_path(path.clone(), path.is_dir()));
         for command in opened.unwrap_or_default().into_iter().chain(shell.app.start()) {
             shell.run(command, &cc.egui_ctx);
@@ -101,7 +109,7 @@ impl Shell {
     fn with_app(mut app: App, ctx: &egui::Context) -> Self {
         app.library.today = system::today();
         let (outbox, inbox) = channel();
-        let web: Arc<dyn sin_cloud::http::Transport> = Arc::new(Web::default());
+        let web = network();
         let post = Post { outbox: outbox.clone(), ctx: ctx.clone() };
         let loader = loader::Loader::start(ctx, cache_folder(), Arc::clone(&web), &app.map.server);
         Self {

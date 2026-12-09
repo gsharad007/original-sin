@@ -1,6 +1,7 @@
 //! The library browser: what is shown, what is chosen, and what the user says
 //! about each photo. Pure state; every effect leaves as a [`Cmd`].
 
+pub mod backup;
 pub mod browse;
 pub mod collage;
 pub mod details;
@@ -94,6 +95,8 @@ pub struct Library {
     pub thumb_usage: Option<sin_library::thumbs::Usage>,
     /// The graphics card that draws edits, when one does.
     pub card: Option<String>,
+    /// Each library's backup folder.
+    pub backups: backup::Backups,
     pub drafts: Drafts,
     pub format: Format,
     /// Where the export watermark goes.
@@ -136,6 +139,7 @@ impl Default for Library {
             thumb_limit: THUMB_LIMIT,
             thumb_usage: None,
             card: None,
+            backups: backup::Backups::new(),
             drafts: Drafts { template: "{name}".into(), side: "2048".into(), ..Drafts::default() },
             format: Format::Jpeg { quality: 90 },
             corner: Corner::BottomRight,
@@ -170,6 +174,7 @@ pub enum Msg {
     Things(things::Msg),
     Print(print::Msg),
     Collage(collage::Msg),
+    Backup(backup::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -233,6 +238,13 @@ pub enum Cmd {
         /// The most the cache may hold, in bytes; it is trimmed to fit.
         limit: u64,
     },
+    /// Copy what is new or changed into the backup folder, checking each
+    /// copy; deep also compares the copies already there.
+    Backup {
+        root: PathBuf,
+        to: PathBuf,
+        deep: bool,
+    },
     /// Stop the work of this kind.
     Stop(Kind),
 }
@@ -253,6 +265,7 @@ impl Cmd {
             Self::Collage(_) => Some(Kind::Collage),
             Self::Organise { .. } => Some(Kind::Organise),
             Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
+            Self::Backup { .. } => Some(Kind::Backup),
             _ => None,
         }
     }
@@ -262,14 +275,8 @@ impl Library {
     pub fn on(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Load(msg) => self.load(msg),
-            Msg::Browse(msg) => {
-                self.browse(msg);
-                Vec::new()
-            }
-            Msg::View(msg) => {
-                self.view(msg);
-                Vec::new()
-            }
+            Msg::Browse(msg) => self.no_command(|library| library.browse(msg)),
+            Msg::View(msg) => self.no_command(|library| library.view(msg)),
             Msg::Edit(msg) => self.edit(msg),
             Msg::Tool(msg) => self.tool(msg),
             Msg::Retouch(msg) => self.retouch(msg),
@@ -278,6 +285,7 @@ impl Library {
             Msg::Things(msg) => self.things(msg),
             Msg::Print(msg) => self.print(msg),
             Msg::Collage(msg) => self.collage(msg),
+            Msg::Backup(msg) => self.backup(msg),
         }
     }
 
@@ -325,7 +333,8 @@ into_library!(
     organise => Organise,
     things => Things,
     print => Print,
-    collage => Collage
+    collage => Collage,
+    backup => Backup
 );
 
 #[cfg(test)]

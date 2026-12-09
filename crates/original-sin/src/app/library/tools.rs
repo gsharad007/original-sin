@@ -51,6 +51,8 @@ pub enum Purpose {
     MoveTo,
     /// The folder printed pages are saved in, as a PDF.
     Pdf,
+    /// The folder the library is backed up to.
+    Backup,
 }
 
 pub type Looks = Vec<(ContentHash, VisualHash)>;
@@ -178,6 +180,7 @@ impl Library {
                 self.start(Kind::Sheet, items.len(), Cmd::Sheet { root, items, folder })
             }
             Purpose::Pdf => self.make_pages(super::print::Destination::Folder(folder)),
+            Purpose::Backup => self.back_up_to(folder),
             Purpose::MoveTo => Vec::new(),
         }
     }

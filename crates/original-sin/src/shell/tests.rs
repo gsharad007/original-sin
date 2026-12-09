@@ -73,8 +73,10 @@ fn shell() -> Shell {
 
 #[test]
 fn the_window_draws_every_tab_and_takes_background_messages() {
-    let mut harness =
-        Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|cc| Shell::new(cc));
+    // Work started as the window opens (the update check, looking for a
+    // graphics card) answers in whichever frame it finishes.
+    let builder = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_max_steps(32);
+    let mut harness = builder.build_eframe(|cc| Shell::new(cc, None));
     harness.get_by_label("Choose library folder…");
     harness.get_by_label("Import").click();
     harness.run();
@@ -236,6 +238,27 @@ fn pages_collages_and_place_names_are_made_in_the_background() {
     ran(&mut shell, making, |m| matches!(m, library::Msg::Collage(library::collage::Msg::Made(_))));
     ran(&mut shell, library::Cmd::Places, |m| matches!(m, Tool(library::tools::Msg::Places(_))));
     assert!([Kind::Print, Kind::Collage, Kind::Places].iter().all(|k| shell.stops.contains_key(k)));
+}
+
+#[test]
+fn a_backup_runs_in_the_background_and_reports_what_it_copied() {
+    let folder = tempfile::tempdir().expect("temp");
+    let (root, to) = (folder.path().join("photos"), folder.path().join("backup"));
+    for made in [&root, &to] {
+        std::fs::create_dir_all(made).expect("mkdir");
+    }
+    std::fs::write(root.join("a.jpg"), b"photo").expect("write");
+    let mut shell = shell();
+    let backup = library::Cmd::Backup { root: root.clone(), to: to.clone(), deep: false };
+    shell.run(Cmd::Library(backup), &egui::Context::default());
+    let report = wait_for(&shell.inbox, |msg| match msg {
+        Msg::Library(library::Msg::Backup(library::backup::Msg::Done(report))) => Some(report),
+        _ => None,
+    });
+    assert_eq!((report.library, report.folder), (root, to.clone()));
+    assert_eq!(report.result.map(|summary| summary.added), Ok(1));
+    assert_eq!(std::fs::read(to.join("a.jpg")).expect("copied"), b"photo");
+    assert!(shell.stops.contains_key(&Kind::Backup), "it can be stopped");
 }
 
 /// Runs a library command and waits for the message that says it ended.

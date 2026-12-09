@@ -10,7 +10,8 @@ use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{
-    Field, Library, THUMB_LIMITS, Tool, collage, edit, faces, load, organise, print, things, tools,
+    Field, Library, THUMB_LIMITS, Tool, backup, collage, edit, faces, load, organise, print,
+    things, tools,
 };
 use crate::text;
 
@@ -106,7 +107,7 @@ fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
 
 /// The batch tools, with their few settings.
 pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = vec![
+    let picked = vec![
         item(ui, "Export copies…", tools::Msg::Run(Tool::Export)),
         item(ui, "Print… (Ctrl+P)", print::Msg::Open),
         item(ui, "Make a collage…", collage::Msg::Open),
@@ -120,12 +121,54 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Reload library", load::Msg::Reload),
     ];
     ui.separator();
-    ui.menu_button("Export settings", |ui| {
-        picked.extend(export_settings(library, ui).into_iter().map(Some));
-    });
-    ui.menu_button("Fix dates", |ui| picked.extend(dates(library, ui).into_iter().map(Some)));
-    ui.menu_button("Thumbnail cache", |ui| picked.extend(cache(library, ui).into_iter().map(Some)));
-    picked.into_iter().flatten().collect()
+    picked.into_iter().flatten().chain(submenus(library, ui)).collect()
+}
+
+/// The tools' settings, and backing up, each in a menu of its own.
+fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    type Menu = fn(&Library, &mut egui::Ui) -> Vec<Msg>;
+    let menus: [(&str, Menu); 4] = [
+        ("Export settings", export_settings),
+        ("Fix dates", dates),
+        ("Thumbnail cache", cache),
+        ("Backup", backup),
+    ];
+    let mut picked = Vec::new();
+    for (name, show) in menus {
+        ui.menu_button(name, |ui| picked.extend(show(library, ui)));
+    }
+    picked
+}
+
+/// Backing up: where to, when last, and the ways to run it.
+fn backup(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    const HOW: &str = "Copies what is new or changed, reads every copy back to check it, \
+                       and never deletes anything from the backup.";
+    let Some(place) = library.backup_place() else {
+        let first = ui.button("Back up to a folder…").on_hover_text(HOW);
+        return first.clicked().then(|| backup::Msg::Choose.into()).into_iter().collect();
+    };
+    ui.label(super::muted(format!("To {}", place.folder.display())));
+    ui.label(super::muted(place.last.as_ref().map_or_else(
+        || "Not backed up in full yet".to_owned(),
+        |day| format!("Last backed up in full {day}"),
+    )));
+    backup_again(HOW, ui)
+}
+
+/// Backing up again, checking every copy, or to another folder.
+fn backup_again(how: &str, ui: &mut egui::Ui) -> Vec<Msg> {
+    let now = ui.button("Back up now").on_hover_text(how);
+    let deep = ui.button("Check every copy, then back up").on_hover_text(
+        "Also reads every copy already in the backup and compares it with the library, \
+         to find copies that went bad. Slower.",
+    );
+    let elsewhere = ui.button("Back up to another folder…");
+    [(now, backup::Msg::Run { deep: false }), (deep, backup::Msg::Run { deep: true })]
+        .into_iter()
+        .chain([(elsewhere, backup::Msg::Choose)])
+        .filter_map(|(button, msg)| button.clicked().then(|| msg.into()))
+        .collect()
 }
 
 /// How much the thumbnail cache holds, and the most it may.

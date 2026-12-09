@@ -23,7 +23,7 @@ use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, Details, edit, organise as organising, things, tools};
+use crate::app::library::{Cmd, Details, backup, edit, organise as organising, things, tools};
 use crate::app::tasks::{self, Kind};
 
 const SHEET_ROWS: usize = 6;
@@ -45,19 +45,37 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::FindFaces(hunt) => detach(move || find_faces(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::FindThings(hunt) => detach(move || find_things(hunt, (web.as_ref(), &cancel), &post)),
-        Cmd::Print(_) | Cmd::Collage(_) => make(command, cancel, post),
+        Cmd::Print(_) | Cmd::Collage(_) | Cmd::Backup { .. } => make(command, cancel, post),
         // Writes, organising and thumbnails go to the shell's own workers.
         _ => {}
     }
 }
 
-/// Pages to print and collages, drawn on a worker thread.
+/// Pages to print, collages and backups, made on a worker thread.
 fn make(command: Cmd, cancel: Cancel, post: Post) {
     match command {
         Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
+        Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
         _ => {}
     }
+}
+
+/// Backs the library up, stamped with the time it started.
+fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: &Post) {
+    let now = time::OffsetDateTime::now_utc();
+    let when = format!(
+        "{:04}-{:02}-{:02} {:02}-{:02} UTC",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute()
+    );
+    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Backup, done, total));
+    let plan = sin_library::backup::Plan { library: &library, backup: &folder, stamp: &when, deep };
+    let result = sin_library::backup::back_up(plan, cancel, &report);
+    post.send(backup::Msg::Done(Box::new(backup::Report { library, folder, when, result })));
 }
 
 /// Asking the system for a folder or a track, or to open a file.
