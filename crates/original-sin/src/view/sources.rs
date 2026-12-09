@@ -7,9 +7,11 @@ use sin_cloud::drive::RemoteFile;
 use super::library::muted;
 use super::widgets::card;
 use crate::app::drive::{Drive, Msg as DriveMsg, Stage};
+use crate::app::phone::{self, Phone};
 use crate::app::{App, Msg};
 use crate::text;
 use crate::theme;
+use sin_library::devices::{Device, Place};
 
 pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
@@ -17,10 +19,8 @@ pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.label(RichText::new("Phones and cameras").strong());
         ui.horizontal_wrapped(|ui| {
             for device in &app.devices {
-                let chip = ui
-                    .button(format!("📷  {}", device.name))
-                    .on_hover_text(device.folder.display().to_string());
-                picked.extend(chip.clicked().then(|| Msg::UseSource(device.folder.clone())));
+                let chip = ui.button(format!("📷  {}", device.name)).on_hover_text(device.shown());
+                picked.extend(chip.clicked().then(|| chosen(device)));
             }
             if app.devices.is_empty() {
                 ui.label(muted(
@@ -29,9 +29,42 @@ pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
             }
             picked.extend(ui.button("Look again").clicked().then_some(Msg::DetectDevices));
         });
+        copying(&app.phone, ui);
         CollapsingHeader::new("Google Drive").show(ui, |ui| picked.extend(drive(&app.drive, ui)));
     });
     picked
+}
+
+/// Choosing a device: a mounted one is imported from straight away; one
+/// the Windows shell reaches is copied from first.
+fn chosen(device: &Device) -> Msg {
+    match &device.place {
+        Place::Folder(folder) => Msg::UseSource(folder.clone()),
+        Place::Portable(portable) => phone::Msg::Copy(device.name.clone(), portable.clone()).into(),
+    }
+}
+
+/// How copying from a phone or camera is going, or how it went.
+fn copying(phone: &Phone, ui: &mut egui::Ui) {
+    match &phone.stage {
+        phone::Stage::Idle => {}
+        phone::Stage::Copying { device, done, total } => {
+            ui.label(format!(
+                "Copying {} of {} from {device}…",
+                text::count(*done),
+                text::count(*total)
+            ));
+        }
+        phone::Stage::Done { staged, .. } => {
+            ui.label(phone::told(&phone.stage).unwrap_or_default());
+            for failure in staged.failed.iter().take(5) {
+                ui.label(RichText::new(failure).color(theme::DANGER));
+            }
+        }
+        phone::Stage::Failed(why) => {
+            ui.label(RichText::new(why).color(theme::DANGER));
+        }
+    }
 }
 
 fn drive(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {

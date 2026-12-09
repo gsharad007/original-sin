@@ -159,7 +159,7 @@ fn devices_are_looked_for_in_the_background() {
             &shell.inbox,
             |msg| if let Msg::Devices(found) = msg { Some(found) } else { None },
         );
-    assert!(found.iter().all(|device| device.folder.ends_with("DCIM")));
+    assert!(found.iter().all(|device| device.shown().ends_with("DCIM")));
 }
 
 #[test]

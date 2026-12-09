@@ -4,6 +4,7 @@
 pub mod drive;
 pub mod library;
 pub mod map;
+pub mod phone;
 pub mod tasks;
 
 use std::path::PathBuf;
@@ -34,6 +35,7 @@ pub struct App {
     pub drive: drive::Drive,
     pub map: map::Map,
     pub devices: Vec<Device>,
+    pub phone: phone::Phone,
 }
 
 #[derive(Debug)]
@@ -43,6 +45,7 @@ pub enum Msg {
     Library(library::Msg),
     Drive(drive::Msg),
     Map(map::Msg),
+    Phone(phone::Msg),
     Tasks(tasks::Msg),
     DetectDevices,
     Devices(Vec<Device>),
@@ -55,6 +58,7 @@ pub enum Cmd {
     Merge(merge::Cmd),
     Library(library::Cmd),
     Drive(drive::Cmd),
+    Phone(phone::Cmd),
     DetectDevices,
 }
 
@@ -80,6 +84,7 @@ impl App {
             Msg::Library(msg) => self.library.on(msg).into_iter().map(Cmd::Library).collect(),
             Msg::Drive(msg) => self.drive_step(msg),
             Msg::Map(msg) => self.map_step(msg),
+            Msg::Phone(msg) => self.phone_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
             Msg::DetectDevices => vec![Cmd::DetectDevices],
             Msg::Devices(found) => {
@@ -140,6 +145,7 @@ impl App {
                 self.merge_step(merge::Msg::CancelRequested)
             }
             tasks::Kind::Drive => self.drive_step(drive::Msg::Cancel),
+            tasks::Kind::Phone => self.phone_step(phone::Msg::Cancel),
             _ => vec![Cmd::Library(library::Cmd::Stop(kind))],
         }
     }
@@ -167,7 +173,7 @@ impl App {
 
     /// How far comparing, importing and downloading have got; no total when
     /// one is not under way.
-    fn import_counts(&self) -> [(tasks::Kind, usize, Option<usize>); 3] {
+    fn import_counts(&self) -> [(tasks::Kind, usize, Option<usize>); 4] {
         let counted = |progress: Option<&sin_engine::Progress>| {
             progress.map_or((0, Some(0)), |p| (p.done, Some(p.total)))
         };
@@ -180,10 +186,12 @@ impl App {
             drive::Stage::Downloading { done, total, .. } => (done, Some(total)),
             _ => (0, None),
         };
+        let phone = self.phone.progress().map_or((0, None), |(done, total)| (done, Some(total)));
         [
             (tasks::Kind::Compare, compare.0, compare.1),
             (tasks::Kind::Import, import.0, import.1),
             (tasks::Kind::Drive, drive.0, drive.1),
+            (tasks::Kind::Phone, phone.0, phone.1),
         ]
     }
 
@@ -199,6 +207,7 @@ impl App {
                 let failed = unless_none(failed.len(), "failed.");
                 Some(format!("Downloaded {} files from Google Drive.{failed}", text::count(*saved)))
             }
+            (tasks::Kind::Phone, ..) => phone::told(&self.phone.stage),
             _ => None,
         }
     }
@@ -211,6 +220,11 @@ impl App {
             commands.extend(self.open_library());
         }
         self.track_imports();
+        if let (true, Screen::Finished(done)) = (finished, &self.merge.screen) {
+            let summary = done.summary();
+            let clean = summary.failed == 0 && summary.left_out == 0;
+            commands.extend(self.phone.imported(&done.request.takeout, clean).map(Cmd::Phone));
+        }
         let reopen = finished && matches!(self.merge.screen, Screen::Finished(_));
         if reopen && self.library.root.is_some() && self.library.root == self.library_root() {
             commands.extend(
@@ -225,6 +239,16 @@ impl App {
         self.track_imports();
         let mut commands: Vec<Cmd> = commands.into_iter().map(Cmd::Drive).collect();
         if let drive::Effect::UseSource(folder) = effect {
+            commands.extend(self.step(Msg::UseSource(folder)));
+        }
+        commands
+    }
+
+    fn phone_step(&mut self, msg: phone::Msg) -> Vec<Cmd> {
+        let (commands, effect) = self.phone.on(msg);
+        self.track_imports();
+        let mut commands: Vec<Cmd> = commands.into_iter().map(Cmd::Phone).collect();
+        if let phone::Effect::UseSource(folder) = effect {
             commands.extend(self.step(Msg::UseSource(folder)));
         }
         commands
@@ -285,6 +309,7 @@ into_app!(
     library::Msg => Library,
     drive::Msg => Drive,
     map::Msg => Map,
+    phone::Msg => Phone,
     tasks::Msg => Tasks
 );
 

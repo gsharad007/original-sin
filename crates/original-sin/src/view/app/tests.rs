@@ -444,10 +444,8 @@ fn the_map_draws_clusters_and_fits_on_first_sight() {
 #[test]
 fn import_offers_devices_and_google_drive() {
     let mut app = App { tab: Tab::Import, ..App::default() };
-    app.devices = vec![sin_library::devices::Device {
-        name: "Camera".into(),
-        folder: "/media/cam/DCIM".into(),
-    }];
+    let folder = sin_library::devices::Place::Folder("/media/cam/DCIM".into());
+    app.devices = vec![sin_library::devices::Device { name: "Camera".into(), place: folder }];
     let mut harness = harness(app);
     harness.get_by_label("📷  Camera").click();
     harness.run();
@@ -455,6 +453,33 @@ fn import_offers_devices_and_google_drive() {
     harness.get_by_label("Google Drive").click();
     harness.run();
     harness.get_by_label("Sign in with Google…");
+}
+
+#[test]
+fn a_windows_phone_is_copied_from_and_says_how_it_went() {
+    let mut app = App { tab: Tab::Import, ..App::default() };
+    let place = sin_library::devices::Place::Portable(pixel_route());
+    app.devices = vec![sin_library::devices::Device { name: "Pixel 8".into(), place }];
+    let mut harness = harness(app);
+    harness.get_by_label("📷  Pixel 8").click();
+    harness.run_steps(3);
+    harness.get_by_label("Copying 0 of 0 from Pixel 8…");
+    let mut staged = sin_library::devices::portable::Staged { stopped: true, ..Default::default() };
+    staged.failed.push("a.jpg: It is locked.".into());
+    drop(harness.state_mut().app.step(crate::app::phone::Msg::Copied(Ok(staged)).into()));
+    harness.run();
+    harness.get_by_label("a.jpg: It is locked.");
+    let failed = crate::app::phone::Msg::Copied(Err("gone".into()));
+    let copy = crate::app::phone::Msg::Copy("Pixel 8".into(), pixel_route());
+    drop(harness.state_mut().app.step(copy.into()));
+    drop(harness.state_mut().app.step(failed.into()));
+    harness.run();
+    let said = harness.get_all_by_label("Could not copy from Pixel 8: gone").count();
+    assert_eq!(said, 2, "in the Import tab and in the status line");
+}
+
+fn pixel_route() -> sin_library::devices::portable::Portable {
+    sin_library::devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
 }
 
 fn session() -> sin_cloud::oauth::Session {
