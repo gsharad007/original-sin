@@ -39,8 +39,12 @@ impl Device {
     }
 }
 
-/// Folders whose children are mounted volumes, on this platform.
+/// Folders whose children are mounted volumes, on this platform. None on
+/// Windows, where volumes have drive letters instead.
 pub fn mount_parents() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        return Vec::new();
+    }
     let user = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
     let mut parents =
         vec![PathBuf::from("/Volumes"), PathBuf::from("/mnt"), PathBuf::from("/media")];
@@ -138,7 +142,9 @@ mod tests {
     fn cards_and_phones_with_a_dcim_folder_are_found() {
         let mounts = tempfile::tempdir().expect("temp");
         let card = folder(mounts.path(), "EOS_DIGITAL/DCIM");
-        let phone = folder(mounts.path(), "mtp:host=Google_Pixel_8/Internal shared storage/DCIM");
+        // Windows refuses a colon in a name, as GVFS uses on Linux.
+        let mtp = if cfg!(windows) { "host=Google_Pixel_8" } else { "mtp:host=Google_Pixel_8" };
+        let phone = folder(mounts.path(), &format!("{mtp}/Internal shared storage/DCIM"));
         folder(mounts.path(), "USB_STICK/music");
         folder(mounts.path(), "deep/a/b/c/DCIM");
         let found = find(children(mounts.path()));

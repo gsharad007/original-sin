@@ -28,8 +28,12 @@ pub type Outcome = (PathBuf, Result<(), String>);
 /// Where binned files go; [`system_trash`] in the app.
 pub type Bin<'a> = &'a dyn Fn(&[PathBuf]) -> Result<(), String>;
 
-/// The Recycle Bin on Windows, the freedesktop trash on Linux.
+/// The Recycle Bin on Windows, the freedesktop trash on Linux. With
+/// nothing to bin it does nothing, as the Recycle Bin fails on an empty list.
 pub fn system_trash(files: &[PathBuf]) -> Result<(), String> {
+    if files.is_empty() {
+        return Ok(());
+    }
     trash::delete_all(files).map_err(|error| error.to_string())
 }
 
