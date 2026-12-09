@@ -132,8 +132,9 @@ pub fn pretty_name(volume: &Path) -> String {
 mod tests {
     use super::*;
 
+    /// Built part by part, so the path reads as Windows writes it there.
     fn folder(root: &Path, relative: &str) -> PathBuf {
-        let path = root.join(relative);
+        let path = relative.split('/').fold(root.to_path_buf(), |path, part| path.join(part));
         fs::create_dir_all(&path).expect("mkdir");
         path
     }

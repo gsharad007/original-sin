@@ -19,7 +19,7 @@ use sin_engine::Cancel;
 pub use self::arrange::{Cell, grid, mosaic};
 pub use self::pile::{Spot, spots};
 use crate::develop::developed;
-use crate::files::{create_new, free_name};
+use crate::files::create_free;
 use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
 
@@ -168,9 +168,8 @@ fn filled(photo: &RgbaImage, width: u32, height: u32) -> RgbaImage {
 pub fn save(root: &Path, collage: &RgbaImage) -> std::io::Result<Facts> {
     let folder = root.join(FOLDER);
     fs::create_dir_all(&folder)?;
-    let target = free_name(&folder, "Collage.jpg");
     let bytes = encode_jpeg(&DynamicImage::ImageRgba8(collage.clone()), 92);
-    create_new(&target, &bytes)?;
+    let target = create_free(&folder, "Collage.jpg", &bytes)?;
     let relative: PathBuf = target.strip_prefix(root).unwrap_or(&target).to_path_buf();
     let content = ContentHash::from_bytes(*blake3::hash(&bytes).as_bytes());
     Ok(Facts {

@@ -15,7 +15,7 @@ use sin_engine::Cancel;
 pub use self::layout::{Area, Fit, cells, dots, fit};
 use self::pdf::Placed;
 use crate::develop::developed;
-use crate::files::{create_new, free_name};
+use crate::files::create_free;
 use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
 
@@ -145,9 +145,7 @@ fn draw(root: &Path, item: &SheetItem, space: Area, fill: bool) -> Option<Placed
 /// Saves the pages in `folder` without replacing anything there.
 pub fn save(pdf: &[u8], folder: &Path, file_name: &str) -> std::io::Result<PathBuf> {
     fs::create_dir_all(folder)?;
-    let target = free_name(folder, file_name);
-    create_new(&target, pdf)?;
-    Ok(target)
+    create_free(folder, file_name, pdf)
 }
 
 #[cfg(test)]

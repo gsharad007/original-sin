@@ -11,7 +11,7 @@ use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
 use crate::develop::developed;
-use crate::files::{create_new, free_name};
+use crate::files::create_free;
 use crate::picture::{decode, encode_jpeg, encode_png, rotated};
 use crate::watermark::{Watermark, stamp};
 
@@ -87,9 +87,7 @@ fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Export
         }
         Format::Png => encode_png(&prepared(&bytes, &source, item, options)?),
     };
-    let target = free_name(&options.folder, &item.file_name);
-    create_new(&target, &output).map_err(|e| format!("{}: {e}", target.display()))?;
-    Ok(target)
+    create_free(&options.folder, &item.file_name, &output).map_err(|e| e.to_string())
 }
 
 fn prepared(
