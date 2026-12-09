@@ -224,6 +224,9 @@ fn footer(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(reset.clicked().then(|| adjust(Adjust::All(Develop::default()))));
     });
     ui.label(muted("Edits live in the sidecar; the photo file never changes.").small());
+    if let Some(card) = &library.card {
+        ui.label(muted(format!("Drawn on {card} when that is faster.")).small());
+    }
     picked
 }
 

@@ -1,0 +1,186 @@
+//! What the shader needs from a recipe, worked out on the CPU: where the
+//! developed picture lies on the photo, the tone tables, the colour step
+//! and the sharpening.
+
+use sin_catalog::develop::{Develop, Finish, Levels};
+
+/// How a recipe is drawn on the card.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    /// The developed picture's size in pixels.
+    pub size: (u32, u32),
+    /// Where its top-left corner falls on the photo, and the steps across
+    /// and down its whole width and height, as fractions of the photo.
+    pub corners: [[f32; 2]; 3],
+    /// One table per channel, as the CPU uses.
+    pub tables: [[u8; 256]; 3],
+    pub saturation: f32,
+    pub warmth: f32,
+    pub finish: Finish,
+    /// How far each pixel is pushed from its blurred surroundings.
+    pub sharpen: f32,
+    /// Whether each pixel averages four samples, as it should when the
+    /// picture is drawn smaller than the photo.
+    pub spread: bool,
+}
+
+/// The size of the shader's uniform block, in bytes.
+pub(crate) const UNIFORMS: usize = 64;
+
+impl Plan {
+    /// For `recipe` on a photo of `width` by `height`, scaled down to fit
+    /// in a square of `side`, never enlarged. `levels` are the counts of
+    /// the part shown, needed only by the automatic fixes. `None` when the
+    /// card cannot draw the recipe: red-eye stays on the CPU.
+    pub fn new(
+        recipe: &Develop,
+        (width, height): (u32, u32),
+        side: Option<u32>,
+        levels: &Levels,
+    ) -> Option<Self> {
+        if !recipe.red_eye.is_empty() || width == 0 || height == 0 {
+            return None;
+        }
+        let photo = (f64::from(width), f64::from(height));
+        let shape = recipe.shape(photo.0, photo.1);
+        let drawn = fitted(shape, side);
+        let (saturation, warmth, finish) = recipe.grade().parts();
+        Some(Self {
+            size: drawn,
+            corners: corners(recipe, photo),
+            tables: recipe.tables(levels),
+            saturation,
+            warmth,
+            finish,
+            sharpen: f32::from(recipe.sharpen) / 50.0,
+            spread: f64::from(drawn.0) < 0.8 * shape.0,
+        })
+    }
+
+    /// The uniform block, laid out as the shader reads it.
+    pub(crate) fn uniforms(&self) -> [u8; UNIFORMS] {
+        let [origin, across, down] = self.corners;
+        let pixel = self.size.map_pair(|side| 1.0 / single(f64::from(side.max(1))));
+        let finish = match self.finish {
+            Finish::Colour => 0_u32,
+            Finish::BlackWhite => 1,
+            Finish::Sepia => 2,
+        };
+        let floats = [origin, across, down, pixel].concat();
+        let rest = [self.saturation, self.warmth, f32::from_bits(finish), self.sharpen];
+        let spread = if self.spread { 1.0 } else { 0.0 };
+        let all = floats.into_iter().chain(rest).chain([spread, 0.0, 0.0, 0.0]);
+        let mut bytes = [0; UNIFORMS];
+        for (slot, value) in bytes.chunks_exact_mut(4).zip(all) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        bytes
+    }
+
+    /// The tables as a row of 256 RGBA pixels.
+    pub(crate) fn table_pixels(&self) -> Vec<u8> {
+        (0..256)
+            .flat_map(|level| [0, 1, 2].map(|c| self.tables[c][level]).into_iter().chain([255]))
+            .collect()
+    }
+}
+
+/// The photo's corner and the steps across and down the developed picture,
+/// in fractions of the photo. Cropping and straightening are both a turn,
+/// a stretch and a shift, so three points say it all.
+fn corners(recipe: &Develop, (width, height): (f64, f64)) -> [[f32; 2]; 3] {
+    let mapping = recipe.mapping(width, height);
+    let at = |point| {
+        let (x, y) = mapping.source(point);
+        [single(x / width), single(y / height)]
+    };
+    let (origin, right, below) = (at((0.0, 0.0)), at((1.0, 0.0)), at((0.0, 1.0)));
+    let step = |to: [f32; 2]| [to[0] - origin[0], to[1] - origin[1]];
+    [origin, step(right), step(below)]
+}
+
+/// The developed picture's size, scaled down into `side`.
+fn fitted((width, height): (f64, f64), side: Option<u32>) -> (u32, u32) {
+    let factor = side.map_or(1.0, |side| (f64::from(side) / width.max(height)).min(1.0));
+    (whole(width * factor), whole(height * factor))
+}
+
+trait Pair<T> {
+    fn map_pair<U>(self, f: impl Fn(T) -> U) -> [U; 2];
+}
+
+impl<T> Pair<T> for (T, T) {
+    fn map_pair<U>(self, f: impl Fn(T) -> U) -> [U; 2] {
+        [f(self.0), f(self.1)]
+    }
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "a fraction of a picture")]
+const fn single(value: f64) -> f32 {
+    value as f32
+}
+
+/// A count of pixels, at least one.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to the u32 range first"
+)]
+fn whole(value: f64) -> u32 {
+    value.round().clamp(1.0, f64::from(u32::MAX)) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_catalog::develop::{Adjust, Crop, Spot};
+
+    use super::*;
+
+    const FLAT: Levels = [[1; 256]; 3];
+
+    #[test]
+    fn an_untouched_photo_is_drawn_whole_and_fitted() {
+        let plan = Plan::new(&Develop::default(), (4000, 3000), Some(2000), &FLAT).expect("plan");
+        assert_eq!(plan.size, (2000, 1500));
+        assert_eq!(plan.corners, [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]);
+        assert!(plan.spread, "shrunk to half, so each pixel averages");
+        let same = Plan::new(&Develop::default(), (400, 300), Some(2000), &FLAT).expect("plan");
+        assert_eq!((same.size, same.spread), ((400, 300), false), "never enlarged");
+    }
+
+    #[test]
+    fn crops_and_straightening_move_the_corners() {
+        let crop = Crop::new(0.25, 0.0, 0.75, 0.5);
+        let recipe = Develop { crop, ..Develop::default() };
+        let plan = Plan::new(&recipe, (400, 200), None, &FLAT).expect("plan");
+        assert_eq!(plan.size, (200, 100));
+        assert_eq!(plan.corners, [[0.25, 0.0], [0.5, 0.0], [0.0, 0.5]]);
+        let mut tilted = Develop::default();
+        Adjust::Straighten(10).apply(&mut tilted);
+        let plan = Plan::new(&tilted, (400, 400), None, &FLAT).expect("plan");
+        let [origin, across, _] = plan.corners;
+        let inside = (0.0..1.0).contains(&origin[0]) && (0.0..1.0).contains(&origin[1]);
+        assert!(inside && origin != [0.0, 0.0] && across[1] != 0.0, "turned, inside the photo");
+    }
+
+    #[test]
+    fn red_eye_and_empty_photos_stay_on_the_cpu() {
+        let spot = Spot::new(0.5, 0.5, 0.1).expect("spot");
+        let recipe = Develop { red_eye: vec![spot], ..Develop::default() };
+        assert!(Plan::new(&recipe, (10, 10), None, &FLAT).is_none());
+        assert!(Plan::new(&Develop::default(), (0, 10), None, &FLAT).is_none());
+    }
+
+    #[test]
+    fn the_uniforms_and_tables_are_laid_out_for_the_shader() {
+        let recipe = Develop { finish: Finish::Sepia, sharpen: 50, ..Develop::default() };
+        let plan = Plan::new(&recipe, (100, 50), None, &FLAT).expect("plan");
+        let bytes = plan.uniforms();
+        let word = |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|i| bytes[4 * at + i]));
+        assert_eq!(word(2), 1.0_f32.to_bits(), "a whole width across");
+        assert_eq!(word(6), 0.01_f32.to_bits(), "one pixel of a hundred");
+        assert_eq!((word(10), word(11)), (2, 1.0_f32.to_bits()), "sepia, sharpened by one");
+        let pixels = plan.table_pixels();
+        assert_eq!((pixels.len(), &pixels[4 * 200..4 * 201]), (1024, &[200, 200, 200, 255][..]));
+    }
+}

@@ -78,6 +78,10 @@ impl Shell {
         let app =
             settings::restore_app(|key| cc.storage.and_then(|storage| storage.get_string(key)));
         let mut shell = Self::with_app(app, &cc.egui_ctx);
+        let post = shell.post(&cc.egui_ctx);
+        let setting = std::env::var("SIN_GPU").ok();
+        let found = move |name| post.send(crate::app::library::load::Msg::Card(name));
+        shell.loader.find_card(setting, found);
         for command in shell.app.start() {
             shell.run(command, &cc.egui_ctx);
         }

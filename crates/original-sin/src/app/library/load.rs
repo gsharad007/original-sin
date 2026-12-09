@@ -31,6 +31,8 @@ pub enum Msg {
     Cache(sin_library::thumbs::Usage),
     /// A new limit for the thumbnail cache, in bytes.
     CacheLimit(u64),
+    /// The graphics card found to draw edits.
+    Card(String),
 }
 
 impl Library {
@@ -44,14 +46,23 @@ impl Library {
             }
             Msg::Done(root, found) if self.root.as_ref() == Some(&root) => self.finish(*found),
             Msg::Done(..) => Vec::new(),
-            Msg::Cache(usage) => {
-                self.thumb_usage = Some(usage);
+            msg @ (Msg::Cache(_) | Msg::Card(_)) => {
+                self.note(msg);
                 Vec::new()
             }
             Msg::CacheLimit(limit) => {
                 self.thumb_limit = limit;
                 self.thumbnails_ahead().into_iter().collect()
             }
+        }
+    }
+
+    /// Takes in what was found out about this computer.
+    fn note(&mut self, msg: Msg) {
+        match msg {
+            Msg::Cache(usage) => self.thumb_usage = Some(usage),
+            Msg::Card(name) => self.card = Some(name),
+            _ => {}
         }
     }
 
@@ -84,6 +95,7 @@ impl Library {
             today: self.today,
             thumb_size: self.thumb_size,
             thumb_limit: self.thumb_limit,
+            card: self.card.take(),
             tasks: std::mem::take(&mut self.tasks),
             ..Self::default()
         };
@@ -277,8 +289,10 @@ mod tests {
         let mut library = library(&["a.jpg"]);
         library.query = "x".into();
         library.thumb_limit = 1 << 30;
+        assert!(library.load(Msg::Card("A card".into())).is_empty());
         drop(library.load(Msg::Open("/other".into())));
         assert!(library.query.is_empty() && library.catalog.is_empty());
         assert_eq!(library.thumb_limit, 1 << 30, "a setting, kept");
+        assert_eq!(library.card.as_deref(), Some("A card"), "the same card draws");
     }
 }

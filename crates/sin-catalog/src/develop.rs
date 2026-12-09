@@ -456,6 +456,12 @@ impl Grade {
             && self.finish == Finish::Colour
     }
 
+    /// Saturation as a factor, warmth in levels added to red and taken
+    /// from blue, and the finish: what a shader needs to grade alike.
+    pub const fn parts(&self) -> (f32, f32, Finish) {
+        (self.saturation, self.warmth, self.finish)
+    }
+
     pub fn apply(&self, [r, g, b]: [u8; 3]) -> [u8; 3] {
         let [r, g, b] = [r, g, b].map(f32::from);
         let grey = 0.114f32.mul_add(b, 0.299f32.mul_add(r, 0.587 * g));

@@ -23,6 +23,7 @@ sin-catalog = { path = "../sin-catalog" }
 sin-core = { path = "../sin-core" }
 sin-engine = { path = "../sin-engine" }
 sin-faces = { path = "../sin-faces" }
+sin-gpu = { path = "../sin-gpu" }
 sin-things = { path = "../sin-things" }
 skrifa = "0.49"
 trash = "5.4"

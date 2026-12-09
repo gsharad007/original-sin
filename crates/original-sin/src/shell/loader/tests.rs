@@ -182,3 +182,33 @@ fn until(
         loader.deliver(gallery, ctx);
     }
 }
+
+/// The card the loader finds when software renderers may draw too, if any.
+fn card_found(loader: &Loader) -> Option<String> {
+    let (said, heard) = std::sync::mpsc::channel();
+    loader.find_card(Some("any".into()), move |name| {
+        said.send(name).ok();
+    });
+    let name = heard.recv_timeout(Duration::from_secs(30)).ok();
+    assert!(name.is_some() || std::env::var_os("SIN_REQUIRE_GPU").is_none(), "no card");
+    name
+}
+
+#[test]
+fn edits_are_timed_on_the_card_when_there_is_one() {
+    let root = tempfile::tempdir().expect("temp");
+    std::fs::write(root.path().join("a.png"), png()).expect("photo");
+    let ctx = egui::Context::default();
+    let (mut loader, mut gallery) =
+        (Loader::start(&ctx, None, Canned::new(Ok(png())), ""), Gallery::default());
+    let Some(name) = card_found(&loader) else { return };
+    assert!(!name.is_empty());
+    let content = ContentHash::from_bytes([6; 32]);
+    let develop = Develop { exposure: 40, ..Develop::default() };
+    let wanted = Key::Full { path: "a.png".into(), content, develop };
+    loader.request(vec![wanted.clone()], Some(root.path()));
+    until(&mut loader, &mut gallery, &ctx, |g| g.holds(&wanted) || g.has_failed(&wanted));
+    assert!(gallery.holds(&wanted));
+    assert_eq!(loader.shared.card.kept(), 1, "drawn from a copy kept on the card");
+    assert!(loader.shared.card.faster()[0].is_some(), "and timed against the CPU");
+}

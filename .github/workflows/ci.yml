@@ -94,6 +94,12 @@ jobs:
       - name: face and photo naming models
         shell: bash
         run: .github/scripts/models.sh
+      - name: software graphics, so the graphics card tests run
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          echo "SIN_REQUIRE_GPU=1" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked
 
   build:
@@ -172,6 +178,11 @@ jobs:
       - name: face and photo naming models
         shell: bash
         run: .github/scripts/models.sh
+      - name: software graphics, so the graphics card tests run
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          echo "SIN_REQUIRE_GPU=1" >> "$GITHUB_ENV"
       - run: cargo llvm-cov --workspace --locked --ignore-filename-regex '/tests/' --lcov --output-path lcov.info
       - run: .github/scripts/coverage-gate.sh
       - run: cargo llvm-cov report --ignore-filename-regex '/tests/' --summary-only >> "$GITHUB_STEP_SUMMARY"

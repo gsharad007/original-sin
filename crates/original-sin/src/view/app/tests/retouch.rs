@@ -91,7 +91,9 @@ fn sliders_save_what_the_keys_set() {
 fn holding_the_button_shows_the_original() {
     let mut harness = editing_a();
     harness.get_by_label("Black & white").click();
+    harness.state_mut().app.library.card = Some("A card".into());
     harness.run();
+    harness.get_by_label("Drawn on A card when that is faster.");
     let button = harness.get_by_label("Hold to see the original").rect().center();
     harness.hover_at(button);
     harness.drag_at(button);
