@@ -8,7 +8,7 @@ use rayon::prelude::*;
 use sin_catalog::{Develop, Rotation};
 use sin_core::ContentHash;
 
-use crate::files::{create_new, free_name};
+use crate::files::create_free;
 use crate::picture::{developed_thumbnail, encode_jpeg, rotated};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,9 +67,7 @@ fn tile(root: &Path, item: &SheetItem, cell: u32, cache: Option<&Path>) -> Optio
 
 /// Saves the sheet as a JPEG next to nothing it could overwrite.
 pub fn save(page: &RgbaImage, folder: &Path, file_name: &str) -> std::io::Result<PathBuf> {
-    let target = free_name(folder, file_name);
-    create_new(&target, &encode_jpeg(&DynamicImage::ImageRgba8(page.clone()), 90))?;
-    Ok(target)
+    create_free(folder, file_name, &encode_jpeg(&DynamicImage::ImageRgba8(page.clone()), 90))
 }
 
 #[cfg(test)]

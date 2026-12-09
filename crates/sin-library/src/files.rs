@@ -24,8 +24,31 @@ pub(crate) fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     written
 }
 
+/// Writes `bytes` to a new file named `file_name`, or `name (2).ext` and
+/// so on, in `folder`. If another writer takes the name first, tries the
+/// next one, so parallel writes of one name all land.
+pub(crate) fn create_free(folder: &Path, file_name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    let mut last = io::Error::from(io::ErrorKind::AlreadyExists);
+    for _ in 0..TRIES {
+        let target = free_name(folder, file_name);
+        match create_new(&target, bytes) {
+            Ok(()) => return Ok(target),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => last = error,
+            Err(error) => return Err(with_path(&target, &error)),
+        }
+    }
+    Err(with_path(&folder.join(file_name), &last))
+}
+
+/// How often a name taken in a race is tried again.
+const TRIES: usize = 64;
+
+fn with_path(path: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+}
+
 /// `name.ext`, or `name (2).ext` and so on if that is taken.
-pub(crate) fn free_name(folder: &Path, file_name: &str) -> PathBuf {
+fn free_name(folder: &Path, file_name: &str) -> PathBuf {
     let (stem, extension) = file_name.rsplit_once('.').unwrap_or((file_name, ""));
     let dot = if extension.is_empty() { "" } else { "." };
     std::iter::once(folder.join(file_name))
@@ -55,6 +78,29 @@ mod tests {
         create_new(&path, b"first").expect("create");
         assert!(create_new(&path, b"second").is_err());
         assert_eq!(fs::read(&path).expect("read"), b"first");
+    }
+
+    #[test]
+    fn many_writers_of_one_name_all_land() {
+        let folder = tempfile::tempdir().expect("temp");
+        let written = std::sync::Mutex::new(std::collections::BTreeSet::new());
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    let path = create_free(folder.path(), "a.jpg", b"x").expect("write");
+                    written.lock().expect("lock").insert(path);
+                });
+            }
+        });
+        assert_eq!(written.into_inner().expect("lock").len(), 8);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_written_names_the_file() {
+        let folder = tempfile::tempdir().expect("temp");
+        let missing = folder.path().join("gone");
+        let error = create_free(&missing, "a.jpg", b"x").expect_err("no folder");
+        assert!(error.to_string().contains("a.jpg"), "{error}");
     }
 
     #[test]
