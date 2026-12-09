@@ -7,6 +7,7 @@ mod loader;
 mod merge;
 mod phone;
 mod system;
+mod updates;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -138,6 +139,7 @@ impl Shell {
                 drive::run(command, post, &self.drive_stop, Arc::clone(&self.web));
             }
             Cmd::Phone(command) => phone::run(command, post, &mut self.phone_stop),
+            Cmd::Updates(command) => updates::run(command, post, Arc::clone(&self.web)),
             Cmd::DetectDevices => {
                 detach(move || post.send(Msg::Devices(sin_library::devices::detect())));
             }

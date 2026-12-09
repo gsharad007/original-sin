@@ -8,6 +8,7 @@ pub mod http;
 pub mod models;
 pub mod oauth;
 pub mod places;
+pub mod releases;
 pub mod tiles;
 
 #[cfg(test)]

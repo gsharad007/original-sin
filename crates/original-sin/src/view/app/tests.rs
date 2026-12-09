@@ -567,3 +567,23 @@ fn a_visit_without_a_library_offers_to_choose_one() {
     });
     assert!(asked, "the folder picker is asked for");
 }
+
+#[test]
+fn a_newer_version_opens_its_page_and_the_name_holds_the_setting() {
+    let mut app = App::default();
+    let page = "https://github.com/a/b/releases/tag/v9.0.0".to_owned();
+    app.updates.newer = Some(sin_cloud::releases::Release { version: "9.0.0".into(), page });
+    let mut harness = harness(app);
+    harness.get_by_label("Version 9.0.0 is out").click();
+    harness.run();
+    let opened = harness.state().sent.iter().any(|command| {
+        matches!(command, crate::app::Cmd::Updates(crate::app::updates::Cmd::OpenPage(_)))
+    });
+    assert!(opened && harness.state().app.updates.newer.is_none());
+    harness.get_by_label(crate::text::TITLE).click();
+    harness.run();
+    harness.get_by_label(&format!("Version {}", crate::app::updates::VERSION));
+    harness.get_by_label("Tell me when a newer version is out").click();
+    harness.run();
+    assert!(!harness.state().app.updates.check);
+}

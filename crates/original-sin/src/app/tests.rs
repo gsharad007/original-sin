@@ -25,8 +25,11 @@ fn the_library_tab_opens_the_chosen_library_once() {
 #[test]
 fn the_library_chosen_last_time_opens_as_the_window_does() {
     let mut app = with_library("/photos");
-    assert!(matches!(&app.start()[..], [Cmd::Library(library::Cmd::Open { .. })]));
-    assert!(App::default().start().is_empty(), "nothing chosen yet");
+    let ask = Cmd::Updates(updates::Cmd::Ask);
+    let started = app.start();
+    assert!(matches!(&started[..], [Cmd::Library(library::Cmd::Open { .. }), Cmd::Updates(_)]));
+    assert!(matches!(&App::default().start()[..], [Cmd::Updates(_)]), "nothing chosen yet");
+    assert!(matches!(ask, Cmd::Updates(updates::Cmd::Ask)));
 }
 
 #[test]
