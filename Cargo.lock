@@ -4465,6 +4465,7 @@ dependencies = [
  "sin-engine",
  "sin-faces",
  "sin-gpu",
+ "sin-raw",
  "sin-text",
  "sin-things",
  "skrifa",
@@ -4472,6 +4473,14 @@ dependencies = [
  "trash",
  "walkdir",
  "zune-heic",
+]
+
+[[package]]
+name = "sin-raw"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "rayon",
 ]
 
 [[package]]

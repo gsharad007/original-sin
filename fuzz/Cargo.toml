@@ -11,6 +11,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 sin-core = { path = "../crates/sin-core" }
 sin-engine = { path = "../crates/sin-engine" }
+sin-raw = { path = "../crates/sin-raw" }
 tempfile = "3"
 
 [[bin]]
@@ -23,6 +24,13 @@ bench = false
 [[bin]]
 name = "loose_files"
 path = "fuzz_targets/loose_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "raw_files"
+path = "fuzz_targets/raw_files.rs"
 test = false
 doc = false
 bench = false

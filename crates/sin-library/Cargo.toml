@@ -26,6 +26,7 @@ sin-engine = { path = "../sin-engine" }
 sin-clip = { path = "../sin-clip" }
 sin-faces = { path = "../sin-faces" }
 sin-gpu = { path = "../sin-gpu" }
+sin-raw = { path = "../sin-raw" }
 sin-text = { path = "../sin-text" }
 sin-things = { path = "../sin-things" }
 skrifa = "0.49"
@@ -34,6 +35,7 @@ walkdir = "2"
 zune-heic = "0.5.1"
 
 [dev-dependencies]
+sin-raw = { path = "../sin-raw", features = ["fixture"] }
 tempfile = "3"
 
 [package.metadata.cargo-machete]

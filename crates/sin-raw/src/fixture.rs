@@ -1,0 +1,227 @@
+//! Raw files for tests, written a byte at a time: TIFF directories with
+//! any tags, and DNGs whose sensor data is stored as it is or as lossless
+//! JPEG.
+
+/// A tag's values, of one TIFF type.
+#[derive(Clone, Debug)]
+pub enum Value {
+    Bytes(Vec<u8>),
+    Undefined(Vec<u8>),
+    Shorts(Vec<u16>),
+    Longs(Vec<u32>),
+    Rationals(Vec<(u32, u32)>),
+    SignedShorts(Vec<i16>),
+    SignedLongs(Vec<i32>),
+    SignedRationals(Vec<(i32, i32)>),
+    Floats(Vec<f32>),
+    Doubles(Vec<f64>),
+    /// Any type, count and bytes, for files that are wrong.
+    Other(u16, u32, Vec<u8>),
+}
+
+impl Value {
+    /// The type, the count and the bytes, in the file's order.
+    fn encoded(&self, big: bool) -> (u16, u32, Vec<u8>) {
+        if let Self::Other(kind, count, bytes) = self {
+            return (*kind, *count, bytes.clone());
+        }
+        let (kind, count, words, width) = self.words();
+        let bytes = words.iter().flat_map(|&word| {
+            if big {
+                word.to_be_bytes()[8 - width..].to_vec()
+            } else {
+                word.to_le_bytes()[..width].to_vec()
+            }
+        });
+        (kind, u32::try_from(count).unwrap_or(u32::MAX), bytes.collect())
+    }
+
+    /// The type, the count, each value's words and their size in bytes.
+    fn words(&self) -> (u16, usize, Vec<u64>, usize) {
+        match self {
+            Self::Bytes(v) => (1, v.len(), each(v, u64::from), 1),
+            Self::Undefined(v) | Self::Other(_, _, v) => (7, v.len(), each(v, u64::from), 1),
+            Self::Shorts(v) => (3, v.len(), each(v, u64::from), 2),
+            Self::Longs(v) => (4, v.len(), each(v, u64::from), 4),
+            Self::Rationals(v) => (5, v.len(), pairs(v, |v| v), 4),
+            Self::SignedShorts(v) => (8, v.len(), each(v, |v| u64::from(v.cast_unsigned())), 2),
+            Self::SignedLongs(v) => (9, v.len(), each(v, |v| u64::from(v.cast_unsigned())), 4),
+            Self::SignedRationals(v) => (10, v.len(), pairs(v, i32::cast_unsigned), 4),
+            Self::Floats(v) => (11, v.len(), each(v, |v| u64::from(v.to_bits())), 4),
+            Self::Doubles(v) => (12, v.len(), each(v, f64::to_bits), 8),
+        }
+    }
+}
+
+fn each<T: Copy>(values: &[T], word: impl Fn(T) -> u64) -> Vec<u64> {
+    values.iter().map(|&v| word(v)).collect()
+}
+
+fn pairs<T: Copy>(values: &[(T, T)], word: impl Fn(T) -> u32) -> Vec<u64> {
+    values.iter().flat_map(|&(a, b)| [u64::from(word(a)), u64::from(word(b))]).collect()
+}
+
+/// A TIFF file being written: its header, then blobs and directories.
+pub struct Tiff {
+    big: bool,
+    bytes: Vec<u8>,
+}
+
+impl Tiff {
+    pub fn new(big: bool) -> Self {
+        let mut bytes = if big { b"MM\0\x2a".to_vec() } else { b"II\x2a\0".to_vec() };
+        bytes.extend([0; 4]);
+        Self { big, bytes }
+    }
+
+    const fn four(&self, v: u32) -> [u8; 4] {
+        if self.big { v.to_be_bytes() } else { v.to_le_bytes() }
+    }
+
+    /// Bytes added on a word boundary, and where they start.
+    pub fn blob(&mut self, data: &[u8]) -> u32 {
+        if self.bytes.len() % 2 == 1 {
+            self.bytes.push(0);
+        }
+        let at = u32::try_from(self.bytes.len()).unwrap_or(u32::MAX);
+        self.bytes.extend(data);
+        at
+    }
+
+    /// A directory with these tags, pointing on to `next`, and where it is.
+    pub fn directory(&mut self, entries: &[(u16, Value)], next: u32) -> u32 {
+        let mut sorted = entries.to_vec();
+        sorted.sort_by_key(|(tag, _)| *tag);
+        let fields: Vec<_> = sorted.iter().map(|(tag, value)| (*tag, self.field(value))).collect();
+        let two = |v: u16| if self.big { v.to_be_bytes() } else { v.to_le_bytes() };
+        let mut body = two(u16::try_from(fields.len()).unwrap_or(u16::MAX)).to_vec();
+        for (tag, (kind, count, field)) in fields {
+            body.extend(two(tag));
+            body.extend(two(kind));
+            body.extend(self.four(count));
+            body.extend(field);
+        }
+        body.extend(self.four(next));
+        self.blob(&body)
+    }
+
+    /// A tag's type, count and four bytes: its values, or where they are.
+    fn field(&mut self, value: &Value) -> (u16, u32, [u8; 4]) {
+        let (kind, count, data) = value.encoded(self.big);
+        if data.len() <= 4 {
+            let mut field = [0; 4];
+            field[..data.len()].copy_from_slice(&data);
+            return (kind, count, field);
+        }
+        let at = self.blob(&data);
+        (kind, count, self.four(at))
+    }
+
+    /// The file, starting at the directory at `first`.
+    pub fn finished(mut self, first: u32) -> Vec<u8> {
+        let at = self.four(first);
+        self.bytes[4..8].copy_from_slice(&at);
+        self.bytes
+    }
+}
+
+pub const RGGB: [u8; 4] = [0, 1, 1, 2];
+
+/// sRGB from XYZ, so a camera with this matrix sees in sRGB's colours.
+const SRGB_FROM_XYZ: [[f64; 3]; 3] = [
+    [3.240_454_2, -1.537_138_5, -0.498_531_4],
+    [-0.969_266_0, 1.876_010_8, 0.041_556_0],
+    [0.055_643_4, -0.204_025_9, 1.057_225_2],
+];
+
+/// A DNG being made: the main directory's tags, the sensor directory's,
+/// and the pieces of sensor data, in strips or tiles.
+#[derive(Clone, Debug)]
+pub struct Dng {
+    pub big: bool,
+    pub main: Vec<(u16, Value)>,
+    pub raw: Vec<(u16, Value)>,
+    pub pieces: Vec<Vec<u8>>,
+    pub tiled: bool,
+}
+
+impl Dng {
+    /// A sensor of 16-bit samples, stored as they are in one strip, with
+    /// a filter of `pattern`, a camera that sees in sRGB's colours and a
+    /// neutral white balance.
+    pub fn bayer(width: u32, height: u32, pattern: [u8; 4], samples: &[u16]) -> Self {
+        let raw = vec![
+            (254, Value::Longs(vec![0])),
+            (256, Value::Longs(vec![width])),
+            (257, Value::Longs(vec![height])),
+            (258, Value::Shorts(vec![16])),
+            (259, Value::Shorts(vec![1])),
+            (262, Value::Shorts(vec![32803])),
+            (277, Value::Shorts(vec![1])),
+            (278, Value::Longs(vec![height])),
+            (33421, Value::Shorts(vec![2, 2])),
+            (33422, Value::Bytes(pattern.to_vec())),
+        ];
+        let strip = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
+        Self { big: false, main: srgb_camera(), raw, pieces: vec![strip], tiled: false }
+    }
+
+    /// The tag set, replacing any it had.
+    #[must_use]
+    pub fn with(mut self, tag: u16, value: Value, main: bool) -> Self {
+        let tags = if main { &mut self.main } else { &mut self.raw };
+        tags.retain(|(t, _)| *t != tag);
+        tags.push((tag, value));
+        self
+    }
+
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut file = Tiff::new(self.big);
+        let offsets = self.pieces.iter().map(|piece| file.blob(piece)).collect();
+        let counts = self
+            .pieces
+            .iter()
+            .map(|piece| u32::try_from(piece.len()).unwrap_or(u32::MAX))
+            .collect();
+        let (offset_tag, count_tag) = if self.tiled { (324, 325) } else { (273, 279) };
+        let raw = unless_set(
+            &self.raw,
+            [(offset_tag, Value::Longs(offsets)), (count_tag, Value::Longs(counts))],
+        );
+        let raw_at = file.directory(&raw, 0);
+        let main = unless_set(
+            &self.main,
+            [(50706, Value::Bytes(vec![1, 4, 0, 0])), (330, Value::Longs(vec![raw_at]))],
+        );
+        let main_at = file.directory(&main, 0);
+        file.finished(main_at)
+    }
+}
+
+/// The main directory's tags for a camera that sees in sRGB's colours,
+/// measured in daylight, with a neutral white balance.
+fn srgb_camera() -> Vec<(u16, Value)> {
+    let matrix =
+        SRGB_FROM_XYZ.as_flattened().iter().map(|&v| (round(v * 1e6), 1_000_000)).collect();
+    vec![
+        (50721, Value::SignedRationals(matrix)),
+        (50778, Value::Shorts(vec![21])),
+        (50728, Value::Rationals(vec![(1, 1); 3])),
+    ]
+}
+
+/// The tags with these added, unless a test set them already.
+fn unless_set(tags: &[(u16, Value)], more: [(u16, Value); 2]) -> Vec<(u16, Value)> {
+    let mut tags = tags.to_vec();
+    for (tag, value) in more {
+        if !tags.iter().any(|(t, _)| *t == tag) {
+            tags.push((tag, value));
+        }
+    }
+    tags
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "matrix entries are small")]
+const fn round(v: f64) -> i32 {
+    v.round() as i32
+}

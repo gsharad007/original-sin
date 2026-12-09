@@ -70,10 +70,13 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   file then caught (73 caught, 6 unviable, 0 missed). That last rerun hit a
   kernel out-of-memory kill of one process, so treat it as strong but not clean.
   Equivalent mutants were removed by rewriting code, not by exclusions.
-- Two cargo-fuzz targets (a zipped Takeout, and a loose photo plus sidecar, each
-  followed by a full import). A 150 second run of each found one real bug, a
-  panic in the EXIF writer crate on valid JPEG data, now replaced by an own
-  header-only splice with a regression fixture. Pull requests run a 30 second smoke of each; a release tag runs 20 minutes each.
+- Three cargo-fuzz targets: a zipped Takeout and a loose photo plus sidecar,
+  each followed by a full import, and a DNG developed whole and small. A
+  150 second run of each of the first two found one real bug, a panic in
+  the EXIF writer crate on valid JPEG data, now replaced by an own
+  header-only splice with a regression fixture; the DNG target's finding
+  is below. Pull requests run a 30 second smoke of each; a release tag
+  runs 20 minutes each.
 - Zip reading, metadata restoration, the import ledger and the scan cache are
   exercised against real files in `crates/sin-engine/tests`.
 - Headless view tests with egui_kittest, plus a manual run of the real binary.
@@ -281,6 +284,12 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - A picture that claims to be bigger than a gigabyte once decoded is
   refused before any memory is set aside: the fuzzer found GIFs of a few
   hundred bytes asking for 12 GB. They are kept as fuzz seeds.
+- The DNG developer (`crates/sin-raw`) has its own fuzz target. Its first
+  run found a TIFF tag type (text or signed bytes) that sent reading a
+  number round in a loop until the stack overflowed; fixed, with a test,
+  and the file kept as a seed. A file claiming more samples than its data
+  could hold is refused before memory is set aside, and no more than 64
+  directories are tried.
 
 ## Coverage
 
@@ -307,7 +316,8 @@ the main untested code.
 - Edits are this app's own: Lightroom, darktable and digiKam keep the `sin:`
   fields but do not draw them, and this app does not draw theirs. Red-eye is
   fixed where clicked, not found automatically. Tone and colour work on
-  8-bit pixels, so heavy pushes can band; raw files are edited through their
+  8-bit pixels, so heavy pushes can band; a DNG is developed to 8 bits
+  before it is edited, and other raw files are edited through their
   embedded preview.
 - Nothing here has talked to the real Google, OpenStreetMap or GeoNames
   servers; those paths are tested only against recorded-shape responses.
@@ -318,8 +328,16 @@ the main untested code.
   phone. No real phone or camera has been tried on Windows; see
   `docs/adr/0022-phones-on-windows.md`.
 - Thumbnails and the viewer decode JPEG, PNG, WebP, GIF, BMP, TIFF and
-  HEIC/HEIF, and show camera raw files (DNG, CR2, CR3, NEF, ARW, ORF, RW2,
-  RAF, PEF) through the largest JPEG preview embedded in them. HEIC was
+  HEIC/HEIF, develop DNG raw files from their sensor data, and show other
+  camera raw files (CR2, CR3, NEF, ARW, ORF, RW2, RAF, PEF) through the
+  largest JPEG preview embedded in them. DNG development was checked
+  against LibRaw (through rawpy): a Canon 5D Mark II raw file turned into
+  DNG by PiDNG, stored as it is and as lossless JPEG, developed the same
+  either way and matched LibRaw's picture closely (luminance correlation
+  0.994, the same colour cast); small made-up DNGs from PiDNG are kept as
+  tests. No DNG from a phone, a camera or Adobe's converter was tried, so
+  the forward matrices, lens corrections and maps such files carry are
+  untested and unused (ADR 0032). HEIC was
   checked against libheif 1.17 on the Nokia conformance files, libheif's
   example and generated photos, not on a corpus of real phone photos; 10-bit
   HEIF goes through a fallback decoder that differs slightly from libheif.

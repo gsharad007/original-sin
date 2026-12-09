@@ -64,8 +64,12 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   date, name, rating, size or folder, thumbnail size slider, and a full-screen
   viewer with zoom, pan, slideshow, and compare of up to four photos zoomed
   and panned together; the photos either side load ahead. Phone HEIC and
-  camera HEIF (`.HIF`) photos are decoded in Rust, with no C library. Camera
-  raw files show through the preview the camera embedded in them. Videos
+  camera HEIF (`.HIF`) photos are decoded in Rust, with no C library. DNG
+  raw files (from phones, Leica, Pentax, or any camera through Adobe's free
+  DNG Converter) are developed from what the sensor recorded, in Rust,
+  with the camera's own colours and white balance; other camera raw files
+  show through the preview the camera embedded in them. See
+  `docs/adr/0032-raw-development.md`. Videos
   show a frame when [ffmpeg](https://ffmpeg.org) is installed, and play in
   your own video player.
 - **Colour**: photos in Display P3 (iPhones), Adobe RGB or any other
@@ -271,6 +275,8 @@ Photos and Google Drive are trademarks of Google LLC.
   parsing.
 - `crates/sin-gpu`: drawing edits on the graphics card with wgpu, from the
   same recipes as the CPU.
+- `crates/sin-raw`: developing DNG raw files: TIFF directories, lossless
+  JPEG, black and white levels, demosaicing and the camera's colours.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   fast scaled decoding and resizing, developing edits, watermarks, export, contact sheets, devices, look-alike
   hashes, the face index, the index of what photos show, the words read in
