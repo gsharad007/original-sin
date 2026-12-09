@@ -5,12 +5,25 @@ use std::io::Cursor;
 
 const COLUMNS: u32 = 9;
 const ROWS: u32 = 8;
+/// The most memory a decoded picture may take: a gigabyte, room for a
+/// 300-megapixel photo. A file that claims more is refused before any is
+/// set aside, so a few broken bytes cannot ask for gigabytes.
+pub const MOST_DECODED_BYTES: u64 = 1 << 30;
+
+/// The picture a decoder holds, unless it would take more memory than a
+/// photo can; some decoders do not check their size against the limits.
+pub fn decoded(decoder: impl ImageDecoder) -> Option<DynamicImage> {
+    if decoder.total_bytes() > MOST_DECODED_BYTES {
+        return None;
+    }
+    DynamicImage::from_decoder(decoder).ok()
+}
 
 pub(crate) fn visual_hash(bytes: &[u8]) -> Option<VisualHash> {
     let mut stream =
         ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
     let orientation = stream.orientation().ok();
-    let mut decoded = DynamicImage::from_decoder(stream).ok()?;
+    let mut decoded = decoded(stream)?;
     if let Some(orientation) = orientation {
         decoded.apply_orientation(orientation);
     }
@@ -71,5 +84,15 @@ mod tests {
     #[test]
     fn rubbish_has_no_hash() {
         assert_eq!(visual_hash(b"not a picture"), None);
+    }
+
+    #[test]
+    fn a_picture_claiming_to_be_huge_is_refused_unread() {
+        // A GIF header saying 60000 by 60000 pixels: 14 GB once decoded.
+        let mut huge = b"GIF89a".to_vec();
+        huge.extend([0x60, 0xEA, 0x60, 0xEA, 0x00, 0x00, 0x00]);
+        huge.extend(b",\0\0\0\0\x60\xEA\x60\xEA\0\x02\x02\x44\x01\0;");
+        assert_eq!(visual_hash(&huge), None);
+        assert!(visual_hash(&png_of(|_| 100)).is_some(), "a real one still is");
     }
 }
