@@ -1,0 +1,241 @@
+//! Where each photo sits among pictures and words, to search by
+//! description.
+//!
+//! Each photo is looked at once, from its thumbnail, by the picture half
+//! of CLIP, and its point is kept by content hash in the cache, so a
+//! moved or renamed photo is not looked at again. A point is 512 numbers
+//! of length one, kept as bytes with one scale each: about half a
+//! kilobyte a photo.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use image::DynamicImage;
+use rayon::prelude::*;
+use sin_clip::Seer;
+use sin_core::ContentHash;
+use sin_engine::Cancel;
+
+use crate::files::replace;
+use crate::picture::thumbnail;
+
+/// The numbers in a point.
+pub const WIDTH: usize = 512;
+const MAGIC: &[u8; 8] = b"SINPTS1\n";
+const RECORD: usize = 32 + 4 + WIDTH;
+/// Photos looked at together, which is quicker than one by one.
+const BATCH: usize = 8;
+
+/// A photo's point, as bytes and the scale that turns them back into
+/// numbers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Point {
+    scale: f32,
+    bytes: Vec<i8>,
+}
+
+impl Point {
+    /// The point for these numbers, each kept to within half a step of
+    /// 127 between the largest and nothing.
+    pub fn new(numbers: &[f32]) -> Self {
+        let largest = numbers.iter().fold(0.0_f32, |top, n| top.max(n.abs()));
+        let scale = if largest > 0.0 { largest / 127.0 } else { 1.0 };
+        let bytes = numbers.iter().map(|n| byte(n / scale)).collect();
+        Self { scale, bytes }
+    }
+
+    /// How alike this photo is to a description's point.
+    pub fn likeness(&self, description: &[f32]) -> f32 {
+        let sum: f32 = self.bytes.iter().zip(description).map(|(b, d)| f32::from(*b) * d).sum();
+        sum * self.scale
+    }
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "clamped to the range of a byte first")]
+const fn byte(value: f32) -> i8 {
+    value.round().clamp(-127.0, 127.0) as i8
+}
+
+/// Every photo looked at so far.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Points {
+    known: HashMap<ContentHash, Point>,
+}
+
+fn file(cache: &Path) -> PathBuf {
+    cache.join("points.bin")
+}
+
+impl Points {
+    /// The points kept in the cache; none if the file is missing or not
+    /// this app's.
+    pub fn load(cache: &Path) -> Self {
+        let bytes = fs::read(file(cache)).unwrap_or_default();
+        let Some(records) = bytes.strip_prefix(MAGIC) else { return Self::default() };
+        let known =
+            records.as_chunks::<RECORD>().0.iter().filter_map(|r| parse_record(r)).collect();
+        Self { known }
+    }
+
+    pub fn save(&self, cache: &Path) -> std::io::Result<()> {
+        let mut bytes = Vec::with_capacity(MAGIC.len() + self.known.len() * RECORD);
+        bytes.extend_from_slice(MAGIC);
+        for (content, point) in &self.known {
+            bytes.extend_from_slice(content.as_bytes());
+            bytes.extend_from_slice(&point.scale.to_le_bytes());
+            bytes.extend(point.bytes.iter().map(|b| b.to_le_bytes()[0]));
+        }
+        replace(&file(cache), &bytes)
+    }
+
+    pub fn get(&self, content: ContentHash) -> Option<&Point> {
+        self.known.get(&content)
+    }
+
+    pub fn needs(&self, content: ContentHash) -> bool {
+        !self.known.contains_key(&content)
+    }
+
+    pub fn extend(&mut self, found: impl IntoIterator<Item = (ContentHash, Point)>) {
+        self.known.extend(found);
+    }
+
+    pub fn len(&self) -> usize {
+        self.known.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.known.is_empty()
+    }
+}
+
+fn parse_record(record: &[u8]) -> Option<(ContentHash, Point)> {
+    let (hash, rest) = record.split_first_chunk::<32>()?;
+    let (scale, bytes) = rest.split_first_chunk::<4>()?;
+    let scale = f32::from_le_bytes(*scale);
+    let bytes = bytes.iter().map(|b| i8::from_le_bytes([*b])).collect();
+    (scale.is_finite() && scale > 0.0)
+        .then(|| (ContentHash::from_bytes(*hash), Point { scale, bytes }))
+}
+
+/// Looks at each photo, from its thumbnail, made and kept in the cache if
+/// it was not there. Photos that cannot be read are left out, so a later
+/// run tries them again.
+pub fn find_points(
+    root: &Path,
+    photos: &[(PathBuf, ContentHash)],
+    (seer, cache): (&Seer, Option<&Path>),
+    cancel: &Cancel,
+    report: &(dyn Fn(usize, usize) + Sync),
+) -> Result<Vec<(ContentHash, Point)>, String> {
+    let done = AtomicUsize::new(0);
+    let found: Vec<Vec<(ContentHash, Point)>> = photos
+        .par_chunks(BATCH)
+        .map(|batch| {
+            if cancel.is_requested() {
+                return Err("Stopped looking at photos.".to_owned());
+            }
+            let points = look(root, batch, (seer, cache));
+            report(done.fetch_add(batch.len(), Ordering::Relaxed) + batch.len(), photos.len());
+            Ok(points)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(found.into_iter().flatten().collect())
+}
+
+/// The points of the photos in a batch whose thumbnails can be had.
+fn look(
+    root: &Path,
+    batch: &[(PathBuf, ContentHash)],
+    (seer, cache): (&Seer, Option<&Path>),
+) -> Vec<(ContentHash, Point)> {
+    let (contents, pictures): (Vec<ContentHash>, Vec<_>) = batch
+        .iter()
+        .filter_map(|(relative, content)| {
+            let small = thumbnail(root, relative, *content, cache)?;
+            Some((*content, DynamicImage::ImageRgba8(small).to_rgb8()))
+        })
+        .unzip();
+    let looked = seer.see(&pictures);
+    contents
+        .into_iter()
+        .zip(looked)
+        .map(|(content, numbers)| (content, Point::new(&numbers)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ASTRONAUT: &[u8] = include_bytes!("../../sin-faces/tests/fixtures/astronaut.jpg");
+
+    fn unit(numbers: &[f32]) -> Vec<f32> {
+        let length = numbers.iter().map(|n| n * n).sum::<f32>().sqrt();
+        numbers.iter().map(|n| n / length).collect()
+    }
+
+    #[test]
+    fn points_keep_their_likeness_closely() {
+        let wave = |step: usize, period: usize| -> Vec<f32> {
+            let at = |n: usize| f32::from(u8::try_from(n * step % period).unwrap_or(0));
+            unit(&(0..WIDTH).map(|n| at(n) - 5.0).collect::<Vec<_>>())
+        };
+        let (a, b) = (wave(7, 13), wave(5, 11));
+        let exact: f32 = a.iter().zip(&b).map(|(x, y)| x * y).sum();
+        let kept = Point::new(&a);
+        assert!((kept.likeness(&b) - exact).abs() < 0.01, "{} against {exact}", kept.likeness(&b));
+        assert!((kept.likeness(&a) - 1.0).abs() < 0.01);
+        assert_eq!(Point::new(&[0.0; 4]).likeness(&[1.0; 4]), 0.0);
+    }
+
+    #[test]
+    fn points_are_kept_in_the_cache() {
+        let cache = tempfile::tempdir().expect("temp");
+        let mut points = Points::default();
+        let (one, two) = (ContentHash::from_bytes([1; 32]), ContentHash::from_bytes([2; 32]));
+        assert!(points.is_empty() && points.needs(one));
+        let numbers = unit(&[3.0; WIDTH]);
+        points.extend([(one, Point::new(&numbers)), (two, Point::new(&unit(&[-1.0; WIDTH])))]);
+        points.save(cache.path()).expect("saved");
+        let loaded = Points::load(cache.path());
+        assert_eq!(loaded, points);
+        assert_eq!(loaded.len(), 2);
+        assert!(!loaded.needs(two));
+        assert!(loaded.get(one).is_some_and(|p| (p.likeness(&numbers) - 1.0).abs() < 0.01));
+    }
+
+    #[test]
+    fn a_foreign_or_broken_file_holds_no_points() {
+        let cache = tempfile::tempdir().expect("temp");
+        fs::write(file(cache.path()), b"someone else's file").expect("write");
+        assert!(Points::load(cache.path()).is_empty());
+        let mut broken = MAGIC.to_vec();
+        broken.extend([0; RECORD]);
+        fs::write(file(cache.path()), broken).expect("write");
+        assert!(Points::load(cache.path()).is_empty(), "a scale of nothing is not a point");
+    }
+
+    /// With the real model, when `SIN_CLIP_MODEL` names its file.
+    #[test]
+    fn photos_are_looked_at_from_their_thumbnails() {
+        let Some(model) = std::env::var_os("SIN_CLIP_MODEL") else { return };
+        let seer = Seer::open(Path::new(&model)).expect("loads");
+        let (root, cache) =
+            (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
+        fs::write(root.path().join("a.jpg"), ASTRONAUT).expect("photo");
+        let (content, gone) = (ContentHash::from_bytes([7; 32]), ContentHash::from_bytes([8; 32]));
+        let photos = vec![("a.jpg".into(), content), ("gone.jpg".into(), gone)];
+        let cached = (&seer, Some(cache.path()));
+        let found = find_points(root.path(), &photos, cached, &Cancel::default(), &|_, _| {});
+        let found = found.expect("looked at");
+        assert_eq!(found.len(), 1, "the missing photo is left for next time");
+        let alone = seer.see(&[image::load_from_memory(ASTRONAUT).expect("photo").to_rgb8()]);
+        assert!(found[0].1.likeness(&alone[0]) > 0.9, "the thumbnail looks like the photo");
+        let cancel = Cancel::default();
+        cancel.request();
+        assert!(find_points(root.path(), &photos, (&seer, None), &cancel, &|_, _| {}).is_err());
+    }
+}

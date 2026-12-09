@@ -45,6 +45,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::FindFaces(hunt) => detach(move || find_faces(hunt, (web.as_ref(), &cancel), &post)),
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         Cmd::FindThings(hunt) => detach(move || find_things(hunt, (web.as_ref(), &cancel), &post)),
+        Cmd::Look(look) => detach(move || describing::look(look, (web.as_ref(), &cancel), &post)),
         Cmd::Print(_) | Cmd::Collage(_) | Cmd::Backup { .. } => make(command, cancel, post),
         // Writes, organising and thumbnails go to the shell's own workers.
         _ => {}
@@ -97,6 +98,7 @@ fn open(root: &Path, cancel: &Cancel, post: &Post) {
             gazetteer: cache.as_deref().and_then(sin_cloud::places::load),
             faces: cache.as_deref().map(sin_library::faces::Faces::load).unwrap_or_default(),
             things: cache.as_deref().map(sin_library::things::Things::load).unwrap_or_default(),
+            points: cache.as_deref().map(sin_library::points::Points::load).unwrap_or_default(),
         })
         .map_err(|_| "stopped".to_owned());
     post.send(load::Msg::Done(root.to_path_buf(), Box::new(found)));
@@ -343,6 +345,7 @@ fn save(job: Save) -> Result<usize, String> {
     }
 }
 
+pub(super) mod describing;
 mod printing;
 
 #[cfg(test)]

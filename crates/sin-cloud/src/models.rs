@@ -31,6 +31,21 @@ const THINGS_MODEL_BYTES: u64 = 102_567_035;
 /// How big the download is, for telling the user before it starts.
 pub const THINGS_MODEL_MEGABYTES: u64 = THINGS_MODEL_BYTES.div_ceil(1_000_000);
 
+/// `OpenCLIP`'s `ViT-B-32` trained on LAION-400M (MIT), from its own GitHub
+/// release, which compares photos with typed descriptions.
+pub const CLIP_MODEL: &str = "https://github.com/mlfoundations/open_clip/releases/download/\
+     v0.2-weights/vit_b_32-quickgelu-laion400m_e32-46683a32.pt";
+const CLIP_MODEL_SHA256: &str = "46683a32721d5c68911153698992361285d20ca690bb4f317c11e45c03d798fa";
+const CLIP_MODEL_BYTES: u64 = 605_159_845;
+/// CLIP's vocabulary, from the same project at a release tag.
+const CLIP_VOCABULARY: &str = "https://raw.githubusercontent.com/mlfoundations/open_clip/\
+     v2.24.0/src/open_clip/bpe_simple_vocab_16e6.txt.gz";
+const CLIP_VOCABULARY_SHA256: &str =
+    "924691ac288e54409236115652ad4aa250f48203de50a9e4722a6ecd48d6804a";
+const CLIP_VOCABULARY_BYTES: u64 = 1_356_917;
+/// How big the two downloads are, for telling the user before they start.
+pub const CLIP_MEGABYTES: u64 = (CLIP_MODEL_BYTES + CLIP_VOCABULARY_BYTES).div_ceil(1_000_000);
+
 /// The published file and how to know it.
 struct Published<'a> {
     url: &'a str,
@@ -52,6 +67,37 @@ const PPRESNET: Published<'static> = Published {
     bytes: THINGS_MODEL_BYTES,
     name: "image_classification_ppresnet50_2022jan.onnx",
 };
+
+const CLIP: Published<'static> = Published {
+    url: CLIP_MODEL,
+    sha256: CLIP_MODEL_SHA256,
+    bytes: CLIP_MODEL_BYTES,
+    name: "vit_b_32-quickgelu-laion400m_e32-46683a32.pt",
+};
+
+const CLIP_WORDS: Published<'static> = Published {
+    url: CLIP_VOCABULARY,
+    sha256: CLIP_VOCABULARY_SHA256,
+    bytes: CLIP_VOCABULARY_BYTES,
+    name: "bpe_simple_vocab_16e6.txt.gz",
+};
+
+/// The description model's checkpoint and vocabulary files, downloading
+/// each first if it is not here.
+pub fn fetch_clip(transport: &dyn Transport, cache: &Path) -> Result<(PathBuf, PathBuf), Failure> {
+    Ok((CLIP.fetch(transport, cache)?, CLIP_WORDS.fetch(transport, cache)?))
+}
+
+/// Where the description model and its vocabulary are kept, whether or
+/// not they are there yet.
+pub fn clip_files(cache: &Path) -> (PathBuf, PathBuf) {
+    (CLIP.file(cache), CLIP_WORDS.file(cache))
+}
+
+/// The description model's files if both were downloaded before.
+pub fn clip(cache: &Path) -> Option<(PathBuf, PathBuf)> {
+    Some((CLIP.present(cache)?, CLIP_WORDS.present(cache)?))
+}
 
 /// The photo naming model's file, downloading it first if it is not here.
 pub fn fetch_things_model(transport: &dyn Transport, cache: &Path) -> Result<PathBuf, Failure> {
@@ -198,5 +244,9 @@ mod tests {
         assert!(THINGS_MODEL.contains("48b10fa5") && THINGS_MODEL_MEGABYTES == 103);
         assert!(!THINGS_MODEL.contains(' '));
         assert!(fetch_things_model(&Script::new(&[]), empty.path()).is_err());
+        assert!(CLIP_MODEL.contains("v0.2-weights") && CLIP_MEGABYTES == 607);
+        assert!(!CLIP_MODEL.contains(' ') && !CLIP_VOCABULARY.contains(' '));
+        assert!(fetch_clip(&Script::new(&[]), empty.path()).is_err());
+        assert!(clip(empty.path()).is_none());
     }
 }

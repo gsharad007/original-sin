@@ -22,6 +22,7 @@ rayon = "1"
 sin-catalog = { path = "../sin-catalog" }
 sin-core = { path = "../sin-core" }
 sin-engine = { path = "../sin-engine" }
+sin-clip = { path = "../sin-clip" }
 sin-faces = { path = "../sin-faces" }
 sin-gpu = { path = "../sin-gpu" }
 sin-things = { path = "../sin-things" }

@@ -10,8 +10,8 @@ use super::{field, retouch};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{
-    Field, Library, THUMB_LIMITS, Tool, backup, collage, edit, faces, load, organise, print,
-    things, tools,
+    Field, Library, THUMB_LIMITS, Tool, backup, collage, describe, edit, faces, load, organise,
+    print, things, tools,
 };
 use crate::text;
 
@@ -117,6 +117,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
         find_faces(ui),
         find_things(ui),
+        learn_descriptions(ui),
         item(ui, "Import Picasa stars, tags and albums", tools::Msg::Run(Tool::Picasa)),
         item(ui, "Reload library", load::Msg::Reload),
     ];
@@ -201,6 +202,19 @@ fn find_things(ui: &mut egui::Ui) -> Option<Msg> {
     );
     let button = ui.button("Find what photos show").on_hover_text(hover);
     button.clicked().then(|| things::Msg::Find.into())
+}
+
+/// Looking at photos so they can be found by description.
+fn learn_descriptions(ui: &mut egui::Ui) -> Option<Msg> {
+    let hover = format!(
+        "Looks at every photo once, so you can find photos by describing them \
+         (kids on a beach at sunset) with Describe beside the search box. The first \
+         time, it downloads a {} MB model from GitHub. Your photos never leave this \
+         computer.",
+        sin_cloud::models::CLIP_MEGABYTES
+    );
+    let button = ui.button("Learn to search by description").on_hover_text(hover);
+    button.clicked().then(|| describe::Msg::Learn.into())
 }
 
 /// Finding faces, with what it fetches the first time.

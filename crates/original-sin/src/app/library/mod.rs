@@ -4,6 +4,7 @@
 pub mod backup;
 pub mod browse;
 pub mod collage;
+pub mod describe;
 pub mod details;
 pub mod edit;
 pub mod faces;
@@ -115,6 +116,12 @@ pub struct Library {
     pub organising: Organising,
     /// What photos show, as named so far.
     pub things: sin_library::things::Things,
+    /// Where each photo looked at so far sits, to search by description.
+    pub points: sin_library::points::Points,
+    /// Whether the search's words are read as a description.
+    pub by_description: bool,
+    /// The description last read, and its point.
+    pub description: Option<(String, Vec<f32>)>,
     pub printing: Printing,
     pub collaging: Collaging,
 }
@@ -155,6 +162,9 @@ impl Default for Library {
             faces: Faces::default(),
             organising: Organising::default(),
             things: sin_library::things::Things::default(),
+            points: sin_library::points::Points::default(),
+            by_description: false,
+            description: None,
             printing: Printing::default(),
             collaging: Collaging::default(),
         }
@@ -175,6 +185,7 @@ pub enum Msg {
     Print(print::Msg),
     Collage(collage::Msg),
     Backup(backup::Msg),
+    Describe(describe::Msg),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -245,6 +256,10 @@ pub enum Cmd {
         to: PathBuf,
         deep: bool,
     },
+    /// Look at photos to search them by description.
+    Look(describe::Look),
+    /// Work out a description's point; none lets go of the model.
+    Read(Option<String>),
     /// Stop the work of this kind.
     Stop(Kind),
 }
@@ -266,6 +281,7 @@ impl Cmd {
             Self::Organise { .. } => Some(Kind::Organise),
             Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
             Self::Backup { .. } => Some(Kind::Backup),
+            Self::Look(_) => Some(Kind::Learn),
             _ => None,
         }
     }
@@ -275,7 +291,10 @@ impl Library {
     pub fn on(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Load(msg) => self.load(msg),
-            Msg::Browse(msg) => self.no_command(|library| library.browse(msg)),
+            Msg::Browse(msg) => {
+                self.browse(msg);
+                self.read_search()
+            }
             Msg::View(msg) => self.no_command(|library| library.view(msg)),
             Msg::Edit(msg) => self.edit(msg),
             Msg::Tool(msg) => self.tool(msg),
@@ -286,6 +305,7 @@ impl Library {
             Msg::Print(msg) => self.print(msg),
             Msg::Collage(msg) => self.collage(msg),
             Msg::Backup(msg) => self.backup(msg),
+            Msg::Describe(msg) => self.describe(msg),
         }
     }
 
@@ -334,7 +354,8 @@ into_library!(
     things => Things,
     print => Print,
     collage => Collage,
-    backup => Backup
+    backup => Backup,
+    describe => Describe
 );
 
 #[cfg(test)]

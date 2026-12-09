@@ -79,6 +79,8 @@ pub struct Shell {
     writer: library::Writer,
     gallery: Gallery,
     loader: loader::Loader,
+    /// Reads descriptions to search by, on a worker of its own.
+    describer: Sender<Option<String>>,
 }
 
 impl Shell {
@@ -121,7 +123,8 @@ impl Shell {
             phone_stop: Cancel::default(),
             drive_stop: Arc::new(AtomicBool::new(false)),
             web,
-            writer: library::Writer::start(post),
+            writer: library::Writer::start(post.clone()),
+            describer: library::describing::reader(post, library::describing::in_cache),
             gallery: Gallery::default(),
             loader,
         }
@@ -164,6 +167,7 @@ impl Shell {
                 self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
             }
             Library::Stop(kind) => self.stop(kind, &post),
+            Library::Read(text) => drop(self.describer.send(text)),
             other => {
                 let stop = Cancel::default();
                 if let Some(kind) = other.kind() {
