@@ -1,11 +1,12 @@
-//! Editing photos: crop, straighten, red-eye, tone and colour.
+//! Editing photos: crop, straighten, red-eye, healing and cloning, tone,
+//! colour, local adjustments and effects.
 //!
-//! These are Picasa's basic fixes and tuning. Edits are a recipe kept in the
-//! sidecar and drawn each time the photo is shown or exported; the file
-//! never changes.
+//! These are Picasa's basic fixes, tuning and effects, with a tone curve.
+//! Edits are a recipe kept in the sidecar and drawn each time the photo is
+//! shown or exported; the file never changes.
 
 use sin_catalog::Edit;
-use sin_catalog::develop::{Adjust, Crop, Develop, Spot};
+use sin_catalog::develop::{Adjust, Area, Crop, Develop, Effect, Local, Patch, Point, Spot};
 
 use super::history::Step;
 use super::{Cmd, Library};
@@ -15,7 +16,21 @@ use super::{Cmd, Library};
 pub enum Brush {
     Crop,
     RedEye,
+    /// Each press covers a blemish from the best match nearby.
+    Heal,
+    /// One press picks the part to copy, the next covers a spot with it.
+    Clone,
+    /// Where the focal black and white keeps its colour.
+    Focal,
+    /// A drag draws a circle to change, from its middle outwards.
+    Radial,
+    /// A drag draws a change fading from where it starts to where it ends.
+    Graduated,
 }
+
+/// How big focal black and white's circle starts, as a fraction of the
+/// photo's shorter side.
+pub const FOCAL_SIZE: f64 = 0.25;
 
 /// Shapes the crop can be held to, in the photo's own orientation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,8 +96,13 @@ pub struct Retouch {
     pub draft: Option<Develop>,
     /// The photo without its edits, for comparing.
     pub original: bool,
-    /// Size of a red-eye fix, in percent of the shorter side shown.
+    /// Size of a red-eye fix or a patch, in percent of the shorter side
+    /// shown.
     pub spot: u8,
+    /// The part the clone brush copies from, once picked.
+    pub source: Option<Point>,
+    /// The local adjustment whose sliders show.
+    pub chosen: Option<usize>,
     /// Edits copied from one photo to paste on others.
     pub copied: Option<Develop>,
 }
@@ -97,6 +117,8 @@ impl Default for Retouch {
             draft: None,
             original: false,
             spot: 3,
+            source: None,
+            chosen: None,
             copied: None,
         }
     }
@@ -107,6 +129,8 @@ impl Retouch {
     pub(super) fn leave_photo(&mut self) {
         self.brush = None;
         self.crop = None;
+        self.source = None;
+        self.chosen = None;
         self.draft = None;
         self.original = false;
     }
@@ -122,12 +146,21 @@ pub enum Msg {
     /// A slider moving: shown at once, saved when let go.
     Preview(Adjust),
     Adjust(Adjust),
-    /// A press with the red-eye brush, as fractions of the picture shown
-    /// before the user's quarter turns, on a picture `shown` pixels big.
-    RedEye {
+    /// A press with the brush, as fractions of the picture shown before
+    /// the user's quarter turns, on a picture `shown` pixels big.
+    Press {
         point: (f64, f64),
         shown: (f64, f64),
     },
+    /// A drag with the radial or graduated brush, from one point to
+    /// another, as [`Msg::Press`] gives them.
+    Drawn {
+        from: (f64, f64),
+        to: (f64, f64),
+        shown: (f64, f64),
+    },
+    /// Shows the sliders of one local adjustment, or none.
+    Choose(Option<usize>),
     SpotSize(u8),
     Original(bool),
     Copy,
@@ -139,7 +172,8 @@ impl Library {
         match msg {
             Msg::ApplyCrop => self.apply_crop(),
             Msg::Adjust(adjust) => self.adjust(adjust),
-            Msg::RedEye { point, shown } => self.red_eye(point, shown),
+            Msg::Press { point, shown } => self.press(point, shown),
+            Msg::Drawn { from, to, shown } => self.drawn(from, to, shown),
             Msg::Paste => self.paste_edits(),
             other => {
                 self.settle(other);
@@ -159,6 +193,7 @@ impl Library {
             Msg::DrawCrop(crop) => self.retouch.crop = Some(crop),
             Msg::Preview(adjust) => self.preview(&adjust),
             Msg::SpotSize(size) => self.retouch.spot = size.clamp(1, 10),
+            Msg::Choose(chosen) => self.retouch.chosen = chosen,
             Msg::Original(on) => self.retouch.original = on,
             Msg::Copy => self.copy_edits(),
             _ => {}
@@ -202,6 +237,7 @@ impl Library {
     fn choose_brush(&mut self, brush: Option<Brush>) {
         self.retouch.brush = brush;
         self.retouch.crop = None;
+        self.retouch.source = None;
         if brush == Some(Brush::Crop) {
             let whole = Crop::new(0.0, 0.0, 1.0, 1.0);
             self.retouch.crop = self.current_develop().and_then(|d| d.crop).or(whole);
@@ -214,16 +250,64 @@ impl Library {
         self.adjust(Adjust::Crop(crop))
     }
 
-    /// Fixes a red eye where the brush was pressed, sized by the brush.
-    fn red_eye(&mut self, point: (f64, f64), shown: (f64, f64)) -> Vec<Cmd> {
+    /// A press with a brush, found on the photo as it comes from the
+    /// camera and sized by the brush.
+    fn press(&mut self, point: (f64, f64), shown: (f64, f64)) -> Vec<Cmd> {
         let Some(recipe) = self.current_develop() else { return Vec::new() };
-        let mapping = recipe.mapping(1.0, 1.0);
-        let [left, top, right, bottom] = mapping.crop();
-        let camera = (shown.0 / (right - left), shown.1 / (bottom - top));
+        let camera = camera(&recipe, shown);
         let (x, y) = recipe.source_point(point, camera);
         let seen = shown.0.min(shown.1) / recipe.mapping(camera.0, camera.1).zoom();
         let radius = f64::from(self.retouch.spot) / 100.0 * seen / camera.0.min(camera.1);
-        Spot::new(x, y, radius).map_or_else(Vec::new, |spot| self.adjust(Adjust::AddRedEye(spot)))
+        let adjust = self.pressed((x, y), radius, &recipe);
+        adjust.map_or_else(Vec::new, |adjust| self.adjust(adjust))
+    }
+
+    /// What a press at `(x, y)` on the camera picture does: red-eye fixes
+    /// an eye, heal covers a blemish, clone first picks the part to copy
+    /// and then covers a spot with it, and focal moves the circle kept in
+    /// colour.
+    fn pressed(&mut self, (x, y): (f64, f64), radius: f64, recipe: &Develop) -> Option<Adjust> {
+        let spot = Spot::new(x, y, radius);
+        match self.retouch.brush? {
+            Brush::RedEye => spot.map(Adjust::AddRedEye),
+            Brush::Heal => spot.map(|spot| Adjust::AddPatch(Patch::heal(spot))),
+            Brush::Clone => {
+                let Some(from) = self.retouch.source.take() else {
+                    self.retouch.source = Point::new(x, y);
+                    return None;
+                };
+                spot.map(|spot| Adjust::AddPatch(Patch::copy(spot, from)))
+            }
+            Brush::Focal => {
+                let radius = recipe.effects.focal.map_or(FOCAL_SIZE, |spot| spot.parts()[2]);
+                Spot::new(x, y, radius).map(|spot| Adjust::Effect(Effect::Focal(Some(spot))))
+            }
+            Brush::Crop | Brush::Radial | Brush::Graduated => None,
+        }
+    }
+
+    /// A drag with the radial or graduated brush adds a local adjustment
+    /// and shows its sliders.
+    fn drawn(&mut self, from: (f64, f64), to: (f64, f64), shown: (f64, f64)) -> Vec<Cmd> {
+        let Some(recipe) = self.current_develop() else { return Vec::new() };
+        let camera = camera(&recipe, shown);
+        let (start, end) = (recipe.source_point(from, camera), recipe.source_point(to, camera));
+        let area = match self.retouch.brush {
+            Some(Brush::Radial) => {
+                let reach = ((end.0 - start.0) * camera.0).hypot((end.1 - start.1) * camera.1);
+                let radius = (reach / camera.0.min(camera.1)).min(1.0);
+                Spot::new(start.0, start.1, radius)
+                    .map(|spot| Area::Radial { spot, outside: false })
+            }
+            Some(Brush::Graduated) => {
+                let point = |(x, y): (f64, f64)| Point::new(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+                point(start).zip(point(end)).map(|(from, to)| Area::Graduated { from, to })
+            }
+            _ => None,
+        };
+        let Some(area) = area.filter(|_| start != end) else { return Vec::new() };
+        self.retouch.chosen = Some(recipe.local.len());
+        self.adjust(Adjust::AddLocal(Local::new(area)))
     }
 
     fn copy_edits(&mut self) {
@@ -240,6 +324,13 @@ impl Library {
     fn paste_edits(&mut self) -> Vec<Cmd> {
         self.retouch.copied.clone().map_or_else(Vec::new, |copied| self.adjust(Adjust::All(copied)))
     }
+}
+
+/// How big the camera picture is, in the units of a developed picture
+/// `shown` big.
+fn camera(recipe: &Develop, shown: (f64, f64)) -> (f64, f64) {
+    let [left, top, right, bottom] = recipe.mapping(1.0, 1.0).crop();
+    (shown.0 / (right - left), shown.1 / (bottom - top))
 }
 
 #[cfg(test)]
@@ -296,12 +387,83 @@ mod tests {
     #[test]
     fn red_eye_presses_land_on_the_camera_picture() {
         let mut library = viewing(&["a.jpg"]);
-        drop(library.retouch(Msg::RedEye { point: (0.25, 0.5), shown: (400.0, 200.0) }));
+        let press = Msg::Press { point: (0.25, 0.5), shown: (400.0, 200.0) };
+        drop(library.retouch(press.clone()));
+        assert!(recipe(&library, 0).red_eye.is_empty(), "no brush, no fix");
+        drop(library.retouch(Msg::Brush(Some(Brush::RedEye))));
+        drop(library.retouch(press));
         let spot = recipe(&library, 0).red_eye[0].parts();
         assert!((spot[0] - 0.25).abs() < 1e-3 && (spot[1] - 0.5).abs() < 1e-3);
         assert!((spot[2] - 0.03).abs() < 1e-3, "three percent of the shorter side");
         drop(library.retouch(Msg::SpotSize(40)));
         assert_eq!(library.retouch.spot, 10);
+    }
+
+    #[test]
+    fn heal_presses_cover_blemishes_and_clone_presses_take_turns() {
+        let mut library = viewing(&["a.jpg"]);
+        drop(library.retouch(Msg::Brush(Some(Brush::Heal))));
+        drop(library.retouch(Msg::Press { point: (0.25, 0.5), shown: (400.0, 200.0) }));
+        let healed = recipe(&library, 0).patches;
+        assert!(matches!(healed[..], [Patch { from: None, .. }]), "{healed:?}");
+        drop(library.retouch(Msg::Brush(Some(Brush::Clone))));
+        drop(library.retouch(Msg::Press { point: (0.75, 0.5), shown: (400.0, 200.0) }));
+        let source = library.retouch.source.expect("source").parts();
+        assert!((source[0] - 0.75).abs() < 1e-3 && recipe(&library, 0).patches.len() == 1);
+        drop(library.retouch(Msg::Press { point: (0.5, 0.5), shown: (400.0, 200.0) }));
+        let patches = recipe(&library, 0).patches;
+        assert_eq!((patches.len(), library.retouch.source), (2, None), "the source is used up");
+        assert!(patches[1].from.is_some_and(|from| (from.parts()[0] - 0.75).abs() < 1e-3));
+        drop(library.retouch(Msg::Press { point: (0.75, 0.5), shown: (400.0, 200.0) }));
+        drop(library.retouch(Msg::Brush(None)));
+        assert_eq!(library.retouch.source, None, "a new brush forgets the source");
+    }
+
+    fn drag(from: (f64, f64), to: (f64, f64)) -> Msg {
+        Msg::Drawn { from, to, shown: (400.0, 200.0) }
+    }
+
+    #[test]
+    fn drags_draw_radial_adjustments_and_choose_them() {
+        let mut library = viewing(&["a.jpg"]);
+        drop(library.retouch(drag((0.5, 0.5), (0.75, 0.5))));
+        assert!(recipe(&library, 0).local.is_empty(), "no brush, nothing drawn");
+        drop(library.retouch(Msg::Brush(Some(Brush::Radial))));
+        drop(library.retouch(drag((0.5, 0.5), (0.75, 0.5))));
+        let Area::Radial { spot, .. } = recipe(&library, 0).local[0].area else { panic!("radial") };
+        assert!((spot.parts()[2] - 0.5).abs() < 1e-3, "a quarter of 400 is half of 200");
+        assert_eq!(library.retouch.chosen, Some(0));
+        drop(library.retouch(drag((0.3, 0.3), (0.3, 0.3))));
+        assert_eq!(recipe(&library, 0).local.len(), 1, "a drag of no length draws nothing");
+        drop(library.retouch(Msg::Choose(None)));
+        assert_eq!(library.retouch.chosen, None);
+    }
+
+    #[test]
+    fn graduated_drags_keep_their_ends_on_the_photo() {
+        let mut library = viewing(&["a.jpg"]);
+        drop(library.retouch(Msg::Brush(Some(Brush::Graduated))));
+        drop(library.retouch(drag((0.5, -0.2), (0.5, 0.4))));
+        let Area::Graduated { from, to } = recipe(&library, 0).local[0].area else {
+            panic!("graduated")
+        };
+        assert_eq!((from.parts(), library.retouch.chosen), ([0.5, 0.0], Some(0)));
+        assert!((to.parts()[1] - 0.4).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_focal_brush_moves_the_circle_kept_in_colour() {
+        let mut library = viewing(&["a.jpg"]);
+        drop(library.retouch(Msg::Brush(Some(Brush::Focal))));
+        drop(library.retouch(Msg::Press { point: (0.5, 0.5), shown: (400.0, 200.0) }));
+        let first = recipe(&library, 0).effects.focal.expect("focal").parts();
+        assert!((first[2] - FOCAL_SIZE).abs() < 1e-3);
+        let size = Spot::new(0.5, 0.5, 0.4).map(|spot| Effect::Focal(Some(spot)));
+        drop(library.retouch(Msg::Adjust(Adjust::Effect(size.expect("spot")))));
+        drop(library.retouch(Msg::Press { point: (0.2, 0.7), shown: (400.0, 200.0) }));
+        let moved = recipe(&library, 0).effects.focal.expect("focal").parts();
+        assert!((moved[0] - 0.2).abs() < 1e-3 && (moved[1] - 0.7).abs() < 1e-3);
+        assert!((moved[2] - 0.4).abs() < 1e-3, "the size is kept");
     }
 
     #[test]

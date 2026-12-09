@@ -1,0 +1,266 @@
+use super::*;
+use crate::develop::written::{NAMES, properties, take};
+
+fn flat() -> Levels {
+    let mut levels = [[0; 256]; 3];
+    for channel in &mut levels {
+        for count in &mut channel[64..=192] {
+            *count = 10;
+        }
+    }
+    levels
+}
+
+#[test]
+fn an_untouched_recipe_changes_nothing() {
+    let develop = Develop::default();
+    assert!(develop.is_untouched() && develop.tone_is_untouched());
+    let tables = develop.tables(&flat());
+    assert!(tables.iter().all(|t| t.iter().enumerate().all(|(l, &v)| usize::from(v) == l)));
+    assert!(develop.grade().is_neutral());
+    assert_eq!(develop.grade().apply([10, 120, 250]), [10, 120, 250]);
+    assert_eq!(develop.shape(400.0, 300.0), (400.0, 300.0));
+}
+
+#[test]
+fn automatic_contrast_stretches_to_the_full_range() {
+    let develop = Develop { auto_contrast: true, ..Develop::default() };
+    let tables = develop.tables(&flat());
+    assert!(tables[0][64] < 5 && tables[0][192] > 250);
+    assert!(tables[0][100] < tables[0][150]);
+    let colour = Develop { auto_colour: true, ..Develop::default() };
+    let mut cast = flat();
+    cast[2] = [0; 256];
+    cast[2][100..=120].fill(10);
+    let tables = colour.tables(&cast);
+    assert!(tables[2][120] > 250 && tables[0][120] < 200);
+}
+
+#[test]
+fn sliders_move_tones_the_expected_way() {
+    let bright = Develop { exposure: 50, ..Develop::default() }.tables(&flat());
+    let dark = Develop { exposure: -50, ..Develop::default() }.tables(&flat());
+    assert!(bright[1][100] > 100 && dark[1][100] < 100);
+    let punchy = Develop { contrast: 50, ..Develop::default() }.tables(&flat());
+    assert!(punchy[0][60] < 60 && punchy[0][200] > 200);
+    let lifted = Develop { shadows: 100, ..Develop::default() }.tables(&flat());
+    assert!(lifted[0][60] > 60 && lifted[0][255] == 255);
+    let levels = Develop { black: 20, white: 200, ..Develop::default() }.tables(&flat());
+    assert!(levels[0][20] == 0 && levels[0][200] == 255);
+    for adjusted in [&bright, &dark, &punchy, &lifted] {
+        assert!(adjusted[0].windows(2).all(|w| w[0] <= w[1]), "tables never fold over");
+    }
+}
+
+#[test]
+fn grades_change_colour() {
+    let warm = Develop { warmth: 50, ..Develop::default() }.grade().apply([100, 100, 100]);
+    assert!(warm[0] > 100 && warm[2] < 100);
+    let grey = Develop { saturation: -100, ..Develop::default() }.grade().apply([200, 50, 50]);
+    assert!(grey[0] == grey[1] && grey[1] == grey[2]);
+    let bw = Develop { finish: Finish::BlackWhite, ..Develop::default() };
+    assert_eq!(bw.grade().apply([255, 255, 255]), [255; 3]);
+    let sepia = Develop { finish: Finish::Sepia, ..Develop::default() }.grade().apply([128; 3]);
+    assert!(sepia[0] > sepia[1] && sepia[1] > sepia[2]);
+}
+
+#[test]
+fn crops_and_spots_stay_inside_the_picture() {
+    assert!(Crop::new(0.1, 0.1, 0.9, 0.8).is_some());
+    assert!(Crop::new(0.5, 0.1, 0.4, 0.8).is_none());
+    assert!(Crop::new(0.0, 0.0, 1.2, 1.0).is_none());
+    assert!(Crop::new(0.5, 0.5, 0.505, 0.9).is_none());
+    assert!(Spot::new(0.5, 0.5, 0.0).is_none() && Spot::new(0.5, 0.5, 0.02).is_some());
+    let crop = Crop::new(0.25, 0.0, 0.75, 0.5).expect("crop");
+    let develop = Develop { crop: Some(crop), ..Develop::default() };
+    assert_eq!(develop.shape(400.0, 200.0), (200.0, 100.0));
+    let (x, y) = develop.source_point((0.5, 0.5), (400.0, 200.0));
+    assert!((x - 0.5).abs() < 1e-9 && (y - 0.25).abs() < 1e-9);
+    let mapping = develop.mapping(400.0, 200.0);
+    assert!(mapping.is_level() && (mapping.zoom() - 1.0).abs() < 1e-9);
+    let edges = mapping.crop();
+    assert!(edges.iter().zip([0.25, 0.0, 0.75, 0.5]).all(|(a, b)| (a - b).abs() < 1e-9));
+    assert_eq!(mapping.source((0.0, 0.0)), (100.0, 0.0));
+}
+
+#[test]
+fn camera_points_find_their_place_on_the_developed_picture() {
+    let develop =
+        Develop { crop: Crop::new(0.1, 0.2, 0.7, 0.9), straighten: 55, ..Develop::default() };
+    let camera = develop.camera_shape(240.0, 280.0);
+    assert!((camera.0 - 400.0).abs() < 1e-6 && (camera.1 - 400.0).abs() < 1e-6);
+    for point in [(0.0, 0.0), (0.5, 0.5), (0.9, 0.2), (1.2, -0.1)] {
+        let (x, y) = develop.source_point(point, camera);
+        let back = develop.place_point((x, y), camera);
+        assert!((back.0 - point.0).abs() < 1e-9 && (back.1 - point.1).abs() < 1e-9);
+    }
+    let flat = Develop::default();
+    assert_eq!(flat.place_point((0.25, 0.75), (0.0, 0.0)), (0.0, 0.0));
+}
+
+#[test]
+fn straightening_turns_about_the_centre_and_fills_the_frame() {
+    let level = Straighten::new(0.0, 400.0, 300.0);
+    assert!(level.is_level());
+    assert_eq!(level.source(10.0, 20.0), (10.0, 20.0));
+    let turned = Straighten::new(10.0, 400.0, 300.0);
+    let centre = turned.source(200.0, 150.0);
+    assert!((centre.0 - 200.0).abs() < 1e-9 && (centre.1 - 150.0).abs() < 1e-9);
+    for corner in [(0.0, 0.0), (400.0, 0.0), (0.0, 300.0), (400.0, 300.0)] {
+        let (x, y) = turned.source(corner.0, corner.1);
+        assert!((-1e-6..=400.000_001).contains(&x) && (-1e-6..=300.000_001).contains(&y));
+    }
+}
+
+#[test]
+fn adjustments_clamp_and_replace() {
+    let mut develop = Develop::default();
+    for adjust in [
+        Adjust::Straighten(900),
+        Adjust::Exposure(120),
+        Adjust::Sharpen(250),
+        Adjust::Levels(200, 100),
+        Adjust::Lucky,
+        Adjust::AddRedEye(Spot::new(0.4, 0.4, 0.02).expect("spot")),
+    ] {
+        adjust.apply(&mut develop);
+    }
+    assert_eq!((develop.straighten, develop.exposure, develop.sharpen), (450, 100, 100));
+    assert_eq!((develop.black, develop.white, develop.red_eye.len()), (0, 255, 1));
+    assert!(develop.auto_contrast && develop.auto_colour);
+    assert!(develop.uncropped().crop.is_none());
+    Adjust::ClearRedEye.apply(&mut develop);
+    Adjust::All(Develop::default()).apply(&mut develop);
+    assert!(develop.is_untouched());
+}
+
+fn toned() -> Develop {
+    Develop {
+        crop: Crop::new(0.1, 0.2, 0.9, 0.8),
+        straighten: -25,
+        red_eye: vec![Spot::new(0.3, 0.4, 0.02).expect("spot")],
+        patches: vec![Patch::heal(Spot::new(0.6, 0.6, 0.01).expect("spot"))],
+        auto_contrast: true,
+        auto_colour: true,
+        exposure: 10,
+        contrast: -20,
+        shadows: 30,
+        midtones: -40,
+        highlights: 50,
+        saturation: -60,
+        warmth: 70,
+        black: 5,
+        white: 250,
+        sharpen: 40,
+        ..Develop::default()
+    }
+}
+
+fn everything() -> Develop {
+    let effects = Effects {
+        vignette: -35,
+        grain: 20,
+        glow: 30,
+        soft_focus: 40,
+        tint: Tint::new(200, 60),
+        filter: Some(30),
+        focal: Spot::new(0.4, 0.5, 0.25),
+    };
+    let curve = Curve::new([[0, 12], [70, 50], [190, 210]]);
+    let spot = Spot::new(0.5, 0.5, 0.3).expect("spot");
+    let local = vec![Local::new(Area::Radial { spot, outside: true })];
+    Develop { curve, local, effects, finish: Finish::Sepia, ..toned() }
+}
+
+#[test]
+fn recipes_round_trip_through_their_properties() {
+    let develop = everything();
+    let mut read = Develop::default();
+    for (name, value) in properties(&develop) {
+        assert!(take(&mut read, name.trim_start_matches("sin:"), &value), "{name}");
+    }
+    assert_eq!(read, develop);
+    assert!(!take(&mut read, "Favorite", "True"));
+    assert_eq!(properties(&Develop::default()), [] as [(&str, String); 0]);
+    let written = properties(&develop);
+    assert!(written.iter().all(|(name, _)| NAMES.contains(&name.trim_start_matches("sin:"))));
+    assert_eq!(written.len(), NAMES.len());
+}
+
+#[test]
+fn odd_effect_properties_are_read_safely() {
+    let mut read = Develop::default();
+    for (name, value) in [
+        ("Vignette", "x"),
+        ("Grain", "500"),
+        ("Tint", "20"),
+        ("Tint", "NaN,50"),
+        ("Filter", "-5"),
+        ("Focal", "0.5,0.5"),
+        ("Curve", "10,20;x;300,1;40"),
+    ] {
+        assert!(take(&mut read, name, value), "{name}");
+    }
+    let effects = read.effects;
+    assert_eq!((effects.vignette, effects.grain, effects.tint), (0, 100, None));
+    assert_eq!((effects.filter, effects.focal), (None, None));
+    assert_eq!(read.curve.points(), [[10, 20]]);
+}
+
+#[test]
+fn the_curve_shapes_the_tables_and_effects_need_the_cpu() {
+    let lifted = Develop { curve: Curve::new([[128, 170]]), ..Develop::default() };
+    let tables = lifted.tables(&flat());
+    assert!(tables[0][128] == 170 && tables[1][0] == 0 && tables[2][255] == 255);
+    assert!(!lifted.tone_is_untouched() && !lifted.needs_the_cpu());
+    let effects = Effects { grain: 10, ..Effects::default() };
+    let grainy = Develop { effects, ..Develop::default() };
+    assert!(grainy.tone_is_untouched() && grainy.needs_the_cpu());
+    let red_eye =
+        Develop { red_eye: vec![Spot::new(0.5, 0.5, 0.1).expect("spot")], ..Develop::default() };
+    assert!(red_eye.needs_the_cpu());
+    let mut changed = Develop::default();
+    Adjust::Curve(Curve::new([[60, 30]])).apply(&mut changed);
+    Adjust::Effect(Effect::Glow(40)).apply(&mut changed);
+    assert_eq!((changed.curve.points().len(), changed.effects.glow), (1, 40));
+}
+
+#[test]
+fn circles_on_the_camera_picture_land_on_the_developed_one() {
+    let spot = Spot::new(0.5, 0.25, 0.1).expect("spot");
+    let flat = Develop::default();
+    let [x, y, radius] = flat.placed_circle(spot, (400.0, 200.0));
+    assert!((x - 200.0).abs() < 1e-9 && (y - 50.0).abs() < 1e-9 && (radius - 20.0).abs() < 1e-9);
+    let cropped = Develop { crop: Crop::new(0.5, 0.0, 1.0, 0.5), ..Develop::default() };
+    let [x, y, radius] = cropped.placed_circle(spot, (200.0, 100.0));
+    assert!((x - 0.0).abs() < 1e-9 && (y - 50.0).abs() < 1e-9 && (radius - 20.0).abs() < 1e-9);
+}
+
+#[test]
+fn patches_are_added_undone_and_need_the_cpu() {
+    let spot = Spot::new(0.5, 0.5, 0.02).expect("spot");
+    let mut develop = Develop::default();
+    Adjust::AddPatch(Patch::heal(spot)).apply(&mut develop);
+    Adjust::AddPatch(Patch::copy(spot, Point::new(0.6, 0.5).expect("point"))).apply(&mut develop);
+    assert!(develop.needs_the_cpu() && develop.tone_is_untouched());
+    Adjust::UndoPatch.apply(&mut develop);
+    assert_eq!(develop.patches, [Patch::heal(spot)]);
+    Adjust::ClearPatches.apply(&mut develop);
+    assert!(develop.is_untouched());
+}
+
+#[test]
+fn local_adjustments_are_added_changed_and_removed() {
+    let spot = Spot::new(0.5, 0.5, 0.3).expect("spot");
+    let fresh = Local::new(Area::Radial { spot, outside: false });
+    let mut develop = Develop::default();
+    Adjust::AddLocal(Local { exposure: -128, ..fresh }).apply(&mut develop);
+    assert_eq!(develop.local[0].exposure, -100);
+    assert!(develop.needs_the_cpu() && develop.tone_is_untouched());
+    Adjust::SetLocal(0, Local { warmth: 30, ..fresh }).apply(&mut develop);
+    Adjust::SetLocal(5, fresh).apply(&mut develop);
+    assert_eq!((develop.local.len(), develop.local[0].warmth), (1, 30));
+    Adjust::RemoveLocal(3).apply(&mut develop);
+    Adjust::RemoveLocal(0).apply(&mut develop);
+    assert!(develop.is_untouched());
+}

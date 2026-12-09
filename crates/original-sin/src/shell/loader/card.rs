@@ -66,7 +66,7 @@ impl Card {
     ) -> RgbaImage {
         let cpu = || develop::developed(base, recipe, Some(side));
         let Some(gpu) = self.gpu.get().and_then(Option::as_ref) else { return cpu() };
-        if recipe.is_untouched() || !recipe.red_eye.is_empty() {
+        if recipe.is_untouched() || recipe.needs_the_cpu() {
             return cpu();
         }
         let card = || {
