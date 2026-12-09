@@ -71,8 +71,8 @@ impl Plan {
         let spread = if self.spread { 1.0 } else { 0.0 };
         let all = floats.into_iter().chain(rest).chain([spread, 0.0, 0.0, 0.0]);
         let mut bytes = [0; UNIFORMS];
-        for (slot, value) in bytes.chunks_exact_mut(4).zip(all) {
-            slot.copy_from_slice(&value.to_le_bytes());
+        for (slot, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
+            *slot = value.to_le_bytes();
         }
         bytes
     }

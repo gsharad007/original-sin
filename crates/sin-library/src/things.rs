@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.words(dog), ["dog", "golden retriever"]);
         assert!(loaded.words(blank).is_empty() && !loaded.needs(blank));
-        assert!(loaded.words(ContentHash::from_bytes([3; 32])).is_empty());
+        assert_eq!(loaded.words(ContentHash::from_bytes([3; 32])), [] as [String; 0]);
     }
 
     #[test]

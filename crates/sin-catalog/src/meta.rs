@@ -324,7 +324,7 @@ mod tests {
         let meta = Edit::AddPerson(face).applied(&meta);
         assert_eq!(meta.names().into_iter().collect::<Vec<_>>(), ["Ada"]);
         assert!(meta.has_person("ada"));
-        assert!(Edit::RemovePerson("ADA".into()).applied(&meta).people.is_empty());
+        assert_eq!(Edit::RemovePerson("ADA".into()).applied(&meta).people, [] as [Face; 0]);
         let blank = Edit::AddPerson(Face { name: " ".into(), area: None });
         assert!(blank.applied(&Meta::default()).is_empty());
     }

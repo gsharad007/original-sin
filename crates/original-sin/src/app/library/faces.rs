@@ -263,7 +263,7 @@ mod tests {
         assert!(candidates.iter().all(|c| c.name.is_none()));
         assert_eq!(library.notice.as_deref(), Some("Faces found in 2 photos. No model."));
         library.tasks.start(Kind::Faces, 0);
-        assert!(library.faces(Msg::Found(Err("Stopped.".into()))).is_empty());
+        assert_eq!(library.faces(Msg::Found(Err("Stopped.".into()))), [] as [Cmd; 0]);
         assert_eq!(library.notice.as_deref(), Some("Stopped."));
     }
 
@@ -297,7 +297,7 @@ mod tests {
         assert!(library.faces(Msg::Name("Ada".into())).is_empty(), "no group on show");
         drop(library.faces(Msg::Grouped(vec![group()])));
         drop(library.faces(Msg::Choose(0)));
-        assert!(library.faces(Msg::Name("  ".into())).is_empty());
+        assert_eq!(library.faces(Msg::Name("  ".into())), [] as [Cmd; 0]);
         library.faces.index = Index::default();
         assert!(library.regroup().is_empty() && library.faces.groups.is_empty());
     }
@@ -310,7 +310,7 @@ mod tests {
         drop(library.faces(Msg::Draft("Ad".into())));
         assert_eq!(library.faces.draft, "Ad");
         drop(library.faces(Msg::Name("Ada".into())));
-        assert!(library.faces.draft.is_empty());
+        assert_eq!(library.faces.draft, "");
         drop(library.faces(Msg::Choose(0)));
         library.browse(super::super::browse::Msg::Show(Collection::All));
         assert_eq!(library.faces.chosen, None);
@@ -329,6 +329,6 @@ mod tests {
             drop(library.catalog.apply(&[0], &Edit::AddPerson(face)));
         }
         assert_eq!(library.faces_on(0), [(AREA, Some("Ada")), (elsewhere, Some("Bo"))]);
-        assert!(library.faces_on(9).is_empty());
+        assert_eq!(library.faces_on(9), [] as [(Area, Option<&str>); 0]);
     }
 }

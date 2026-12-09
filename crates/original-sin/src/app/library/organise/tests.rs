@@ -35,7 +35,7 @@ fn moving_asks_for_a_folder_then_asks_to_be_sure() {
     let mut library = library(&["a.jpg", "b.jpg"]);
     library.focus = Some(0);
     assert_eq!(run(&mut library, Msg::Move), [Cmd::PickFolder(Purpose::MoveTo)]);
-    assert!(pick(&mut library, "/lib/trips").is_empty());
+    assert_eq!(pick(&mut library, "/lib/trips"), [] as [Cmd; 0]);
     let ask = library.organising.ask.clone().expect("asked");
     assert_eq!(ask.question, "Move a.jpg to trips?");
     assert_eq!((ask.job, ask.action), (moves(&[("a.jpg", "trips/a.jpg")]), "Move"));
@@ -101,8 +101,12 @@ fn a_photo_is_not_moved_onto_one_already_in_the_library() {
     drop(pick(&mut library, "/lib/trips"));
     assert_eq!(run(&mut library, Msg::Confirm).first(), Some(&files("/lib", moves(&[]))));
     drop(run(&mut library, Msg::Done(Vec::new())));
-    let said = "Moved 0 photos. 1 could not be: a.jpg (trips/a.jpg is already in the library).";
-    assert_eq!(library.notice.as_deref(), Some(said));
+    let there = Path::new("trips").join("a.jpg");
+    let said = format!(
+        "Moved 0 photos. 1 could not be: a.jpg ({} is already in the library).",
+        there.display()
+    );
+    assert_eq!(library.notice.as_deref(), Some(said.as_str()));
 }
 
 #[test]
@@ -120,9 +124,9 @@ fn albums_follow_moved_photos_and_are_saved() {
 fn nothing_chosen_means_nothing_to_ask() {
     let mut library = library(&["a.jpg"]);
     library.focus = None;
-    assert!(run(&mut library, Msg::Move).is_empty());
+    assert_eq!(run(&mut library, Msg::Move), [] as [Cmd; 0]);
     for msg in [Msg::Trash, Msg::Rename, Msg::Confirm, Msg::Template("x".into())] {
-        assert!(run(&mut library, msg).is_empty());
+        assert_eq!(run(&mut library, msg), [] as [Cmd; 0]);
     }
     assert!(!library.organising.asking());
 }
@@ -136,7 +140,7 @@ fn one_photo_is_renamed_from_its_own_name() {
     assert_eq!(library.rename_problem().as_deref(), Some("Nothing would change."));
     drop(run(&mut library, Msg::Template("b".into())));
     assert_eq!(library.rename_problem().as_deref(), Some("b.jpg is already in the library."));
-    assert!(run(&mut library, Msg::Confirm).is_empty());
+    assert_eq!(run(&mut library, Msg::Confirm), [] as [Cmd; 0]);
     drop(run(&mut library, Msg::Template("beach".into())));
     let commands = run(&mut library, Msg::Confirm);
     assert_eq!(commands.first(), Some(&files("/lib", moves(&[("a.jpg", "beach.jpg")]))));
@@ -165,7 +169,7 @@ fn cancel_closes_either_dialog() {
     let mut library = library(&["a.jpg"]);
     library.focus = Some(0);
     drop(run(&mut library, Msg::Rename));
-    assert!(run(&mut library, Msg::Cancel).is_empty());
+    assert_eq!(run(&mut library, Msg::Cancel), [] as [Cmd; 0]);
     drop(run(&mut library, Msg::Trash));
     drop(run(&mut library, Msg::Cancel));
     assert!(!library.organising.asking());

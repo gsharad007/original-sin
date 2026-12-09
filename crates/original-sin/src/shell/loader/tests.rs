@@ -202,7 +202,7 @@ fn edits_are_timed_on_the_card_when_there_is_one() {
     let (mut loader, mut gallery) =
         (Loader::start(&ctx, None, Canned::new(Ok(png())), ""), Gallery::default());
     let Some(name) = card_found(&loader) else { return };
-    assert!(!name.is_empty());
+    assert_ne!(name, "");
     let content = ContentHash::from_bytes([6; 32]);
     let develop = Develop { exposure: 40, ..Develop::default() };
     let wanted = Key::Full { path: "a.png".into(), content, develop };

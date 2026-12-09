@@ -467,7 +467,9 @@ impl Grade {
         let grey = 0.114f32.mul_add(b, 0.299f32.mul_add(r, 0.587 * g));
         match self.finish {
             Finish::BlackWhite => [grey; 3].map(byte),
-            Finish::Sepia => [grey * 1.07 + 8.0, grey * 0.95 + 2.0, grey * 0.76].map(byte),
+            Finish::Sepia => {
+                [grey.mul_add(1.07, 8.0), grey.mul_add(0.95, 2.0), grey * 0.76].map(byte)
+            }
             Finish::Colour => {
                 let mix = |c: f32| (c - grey).mul_add(self.saturation, grey);
                 [mix(r) + self.warmth, mix(g), mix(b) - self.warmth].map(byte)
@@ -789,7 +791,7 @@ mod tests {
         }
         assert_eq!(read, develop);
         assert!(!take(&mut read, "Favorite", "True"));
-        assert!(properties(&Develop::default()).is_empty());
+        assert_eq!(properties(&Develop::default()), [] as [(&str, String); 0]);
         let written = properties(&develop);
         assert!(written.iter().all(|(name, _)| NAMES.contains(&name.trim_start_matches("sin:"))));
         assert_eq!(written.len(), NAMES.len());

@@ -526,7 +526,7 @@ mod tests {
             &|_, _| (),
         );
         assert!(outcomes.iter().all(|o| matches!(o, Fetched::AlreadyHere(_))));
-        assert!(script.sent().is_empty());
+        assert_eq!(script.sent(), [] as [Request; 0]);
     }
 
     #[test]
@@ -548,7 +548,7 @@ mod tests {
             &AtomicBool::new(true),
             &|_, _| (),
         );
-        assert!(stopped.is_empty());
+        assert_eq!(stopped, [] as [Fetched; 0]);
     }
 
     #[test]

@@ -80,8 +80,8 @@ mod tests {
     #[test]
     fn missing_or_plain_files_have_few_details() {
         let root = tempfile::tempdir().expect("temp");
-        assert!(details(root.path(), Path::new("gone.jpg")).is_empty());
+        assert_eq!(details(root.path(), Path::new("gone.jpg")), [] as [(String, String); 0]);
         fs::write(root.path().join("x.txt"), b"hello").expect("write");
-        assert!(details(root.path(), Path::new("x.txt")).is_empty());
+        assert_eq!(details(root.path(), Path::new("x.txt")), [] as [(String, String); 0]);
     }
 }

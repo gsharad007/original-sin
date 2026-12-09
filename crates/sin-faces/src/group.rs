@@ -74,7 +74,7 @@ mod tests {
         let faces = [towards(0, 0.1), towards(5, 0.0), towards(0, 0.2), towards(0, 0.0)];
         assert_eq!(groups(&faces, 0.5), [vec![0, 2, 3], vec![1]]);
         assert_eq!(groups(&faces, 1.1), [vec![0], vec![1], vec![2], vec![3]]);
-        assert!(groups(&[], 0.5).is_empty());
+        assert_eq!(groups(&[], 0.5), [] as [Vec<usize>; 0]);
     }
 
     #[test]

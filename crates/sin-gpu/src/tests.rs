@@ -43,7 +43,7 @@ fn software_renderers_are_known_by_name() {
 #[test]
 fn an_untouched_photo_comes_back_as_it_went() {
     let Some(gpu) = card() else { return };
-    assert!(!gpu.name().is_empty());
+    assert_ne!(gpu.name(), "");
     let image = gradient(37, 23);
     let back = developed(&gpu, &image, &Develop::default());
     let most = image.pixels().zip(back.pixels()).map(|(a, b)| difference(*a, *b)).max();

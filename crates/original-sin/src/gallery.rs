@@ -144,7 +144,7 @@ impl Gallery {
 
     /// Forgets every map tile, as when the tile server changes.
     pub fn forget_tiles(&mut self) {
-        for key in self.order[2].drain(..) {
+        for key in std::mem::take(&mut self.order[2]) {
             self.textures.remove(&key);
         }
         self.failed.retain(|key| key.kind() != 2);
@@ -179,10 +179,10 @@ mod tests {
         let tile = Key::Tile(TileKey { z: 1, x: 0, y: 0 });
         assert!(gallery.get(&tile).is_none());
         assert_eq!(gallery.take_wanted(), std::slice::from_ref(&tile));
-        assert!(gallery.take_wanted().is_empty());
+        assert_eq!(gallery.take_wanted(), [] as [Key; 0]);
         gallery.fail(tile.clone());
         assert!(gallery.get(&tile).is_none() && gallery.has_failed(&tile));
-        assert!(gallery.take_wanted().is_empty());
+        assert_eq!(gallery.take_wanted(), [] as [Key; 0]);
         gallery.forget_tiles();
         assert!(!gallery.has_failed(&tile));
     }

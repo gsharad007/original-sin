@@ -115,7 +115,7 @@ mod tests {
     fn nothing_left_to_name_says_so_and_failures_are_told() {
         let mut library = library(&["a.jpg"]);
         library.things = named(&library, "cat");
-        assert!(library.things(Msg::Find).is_empty());
+        assert_eq!(library.things(Msg::Find), [] as [Cmd; 0]);
         assert_eq!(library.notice.as_deref(), Some("Every photo has been looked at."));
         drop(library.things(Msg::Found(Err("late".into()))));
         assert_eq!(library.notice.as_deref(), Some("Every photo has been looked at."));
