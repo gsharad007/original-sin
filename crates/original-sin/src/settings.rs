@@ -40,6 +40,7 @@ const THUMB_SIZE: &str = "thumb-size";
 const THUMB_LIMIT: &str = "thumb-limit";
 const CHECK_UPDATES: &str = "check-updates";
 const BACKUPS: &str = "backups";
+const DESCRIBE: &str = "describe";
 
 /// The whole app as it was left: the import setup, the Drive client, the
 /// map server and the thumbnail size.
@@ -56,6 +57,7 @@ pub(crate) fn restore_app(get: impl Fn(&str) -> Option<String>) -> App {
     }
     app.updates.check = get(CHECK_UPDATES).as_deref() != Some("off");
     app.library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
+    app.library.by_description = get(DESCRIBE).as_deref() == Some("on");
     app
 }
 
@@ -90,6 +92,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (THUMB_LIMIT, app.library.thumb_limit.to_string()),
         (CHECK_UPDATES, if app.updates.check { "on" } else { "off" }.to_owned()),
         (BACKUPS, backups_text(&app.library.backups)),
+        (DESCRIBE, if app.library.by_description { "on" } else { "off" }.to_owned()),
     ]);
     pairs
 }
@@ -134,6 +137,7 @@ mod tests {
         app.library.thumb_size = 200.0;
         app.library.thumb_limit = 5 << 30;
         app.updates.check = false;
+        app.library.by_description = true;
         let place = Place { folder: "/backup".into(), last: Some("2026-12-09".into()) };
         app.library.backups.insert("/photos".into(), place.clone());
         app.library.backups.insert("/other".into(), Place { last: None, ..place });
@@ -144,6 +148,7 @@ mod tests {
         assert!((back.library.thumb_size - 200.0).abs() < f32::EPSILON);
         assert_eq!(back.library.thumb_limit, 5 << 30);
         assert!(!back.updates.check && restore_app(|_| None).updates.check);
+        assert!(back.library.by_description && !restore_app(|_| None).library.by_description);
         assert_eq!(back.library.backups, app.library.backups);
         assert!(backups("broken line\n").is_empty());
     }

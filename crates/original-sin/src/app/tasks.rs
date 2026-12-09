@@ -17,6 +17,7 @@ pub enum Kind {
     Picasa,
     Faces,
     Things,
+    Learn,
     Print,
     Collage,
     Organise,
@@ -29,6 +30,7 @@ pub enum Kind {
 
 impl Kind {
     /// What the status line calls the work while it runs.
+    #[expect(clippy::too_many_lines, reason = "one row per kind reads best as a table")]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Open => "Reading the library",
@@ -41,6 +43,7 @@ impl Kind {
             Self::Picasa => "Reading Picasa files",
             Self::Faces => "Looking for faces",
             Self::Things => "Looking at what photos show",
+            Self::Learn => "Looking at photos to search by description",
             Self::Print => "Making pages",
             Self::Collage => "Making a collage",
             Self::Organise => "Moving files",
@@ -69,6 +72,7 @@ impl Kind {
                 | Self::Picasa
                 | Self::Faces
                 | Self::Things
+                | Self::Learn
                 | Self::Print
                 | Self::Collage
                 | Self::Backup
@@ -93,6 +97,7 @@ impl Kind {
                 | Self::Picasa
                 | Self::Faces
                 | Self::Things
+                | Self::Learn
         )
     }
 

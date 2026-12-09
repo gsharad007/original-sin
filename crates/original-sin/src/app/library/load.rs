@@ -18,6 +18,8 @@ pub struct Found {
     pub faces: sin_library::faces::Faces,
     /// What earlier runs found photos show, from the cache.
     pub things: sin_library::things::Things,
+    /// Where photos looked at in earlier runs sit, from the cache.
+    pub points: sin_library::points::Points,
 }
 
 #[derive(Debug)]
@@ -120,9 +122,11 @@ impl Library {
 
     /// Shows what was read; what was said before stays unless something
     /// could not be read.
-    fn take_in(&mut self, Found { opened, gazetteer, faces, things }: Found) -> Vec<Cmd> {
+    fn take_in(&mut self, Found { opened, gazetteer, faces, things, points }: Found) -> Vec<Cmd> {
         let unreadable = opened.unreadable.len();
         self.things = things;
+        self.points = points;
+        self.by_description &= !self.points.is_empty();
         self.adopt(opened.catalog, gazetteer);
         if unreadable > 0 {
             self.notice = Some(format!("{unreadable} files could not be read and are not shown."));
@@ -188,6 +192,7 @@ mod tests {
             gazetteer: None,
             faces: sin_library::faces::Faces::default(),
             things: sin_library::things::Things::default(),
+            points: sin_library::points::Points::default(),
         }))
     }
 

@@ -3322,6 +3322,7 @@ dependencies = [
  "image",
  "rfd",
  "sin-catalog",
+ "sin-clip",
  "sin-cloud",
  "sin-core",
  "sin-engine",
@@ -4363,6 +4364,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sin-clip"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "image",
+ "ndarray",
+ "regex",
+ "tempfile",
+]
+
+[[package]]
 name = "sin-cloud"
 version = "0.1.0"
 dependencies = [
@@ -4445,6 +4457,7 @@ dependencies = [
  "pdf-writer",
  "rayon",
  "sin-catalog",
+ "sin-clip",
  "sin-core",
  "sin-engine",
  "sin-faces",

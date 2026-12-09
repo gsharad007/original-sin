@@ -26,6 +26,7 @@ sin-engine = { path = "../sin-engine" }
 sin-faces = { path = "../sin-faces" }
 sin-gpu = { path = "../sin-gpu" }
 sin-library = { path = "../sin-library" }
+sin-clip = { path = "../sin-clip" }
 sin-things = { path = "../sin-things" }
 time = { version = "0.3", default-features = false, features = ["std"] }
 

@@ -97,6 +97,13 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   sidecars. The first run downloads a 103 MB model from OpenCV's model
   collection on GitHub; no photo leaves the computer. See
   `docs/adr/0013-content-search.md`.
+- **Search by description**: Tools › Learn to search by description looks at
+  every photo once with an open CLIP model on this computer. Then turn on
+  ✨ Describe beside the search box and type what you remember, such as
+  `kids on a beach at sunset`: the photos most like it come first, and
+  filters such as `year:2023` still apply. The first run downloads a 607 MB
+  model from the OpenCLIP project on GitHub; no photo leaves the computer.
+  See `docs/adr/0026-search-by-description.md`.
 - **Files**: move the chosen photos to another folder in the library, rename
   one, or rename many with a pattern such as `{date}-{seq}` with the new
   names shown before anything happens, and move photos to the system's
@@ -177,8 +184,8 @@ sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
   `docs/adr/0006-metadata-in-xmp-sidecars.md`. Edits are kept there too, in
   this app's own `sin:` fields, which other programs leave alone.
 - Albums and saved searches: `<library>/.original-sin/albums.json`.
-- Look-alike hashes, faces found, what photos show, the face and naming
-  models, map tiles, the place-name list and Drive downloads: the app's
+- Look-alike hashes, faces found, what photos show, points for search by
+  description, the face, naming and description models, map tiles, the place-name list and Drive downloads: the app's
   cache folder.
 
 ## Minimum system

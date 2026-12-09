@@ -82,6 +82,24 @@ impl Query {
         self.terms.is_empty()
     }
 
+    /// The plain words, as a description to look for:
+    /// `kids on a beach year:2023 -rome` reads as `kids on a beach`.
+    pub fn words(&self) -> String {
+        let words = self.terms.iter().filter_map(|term| match &term.test {
+            Test::Text(word) if !term.negated => Some(word.as_str()),
+            _ => None,
+        });
+        words.collect::<Vec<_>>().join(" ")
+    }
+
+    /// The query without its plain words: what still filters a search by
+    /// description.
+    #[must_use]
+    pub fn without_words(&self) -> Self {
+        let plain = |term: &&Term| !term.negated && matches!(term.test, Test::Text(_));
+        Self { terms: self.terms.iter().filter(|term| !plain(term)).cloned().collect() }
+    }
+
     pub fn matches(&self, entry: &Entry, albums: &Albums) -> bool {
         let hay =
             self.terms.iter().any(|t| matches!(t.test, Test::Text(_))).then(|| entry.haystack());
@@ -254,6 +272,15 @@ mod tests {
     use sin_core::{Camera, ContentHash, Facts, LocalSecond, MediaKind, Place};
 
     use super::*;
+
+    #[test]
+    fn plain_words_are_a_description_and_the_rest_filters() {
+        let query = Query::parse("Kids on a \"sandy beach\" year:2023 -rome #holiday");
+        assert_eq!(query.words(), "kids on a sandy beach");
+        let filters = query.without_words();
+        assert_eq!(filters, Query::parse("year:2023 -rome #holiday"));
+        assert_eq!(filters.words(), "");
+    }
     use crate::entry::PlaceName;
     use crate::meta::{Face, Meta, Rating, Tag};
 

@@ -55,7 +55,11 @@ impl Library {
 
     /// Works out the shown photos again, keeping the selection that is still shown.
     pub(crate) fn reselect(&mut self) {
-        self.shown = self.catalog.select(&self.collection, &Query::parse(&self.query), self.sort);
+        let query = Query::parse(&self.query);
+        self.shown = match self.describing() {
+            Some(words) => self.described(&query, &words),
+            None => self.catalog.select(&self.collection, &query, self.sort),
+        };
         let visible: HashSet<usize> = self.shown.iter().copied().collect();
         self.selected.retain(|at| visible.contains(at));
         if self.focus.is_none_or(|focus| !visible.contains(&focus)) {

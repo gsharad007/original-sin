@@ -14,6 +14,7 @@ mod looks;
 pub mod organise;
 mod picasa;
 pub mod picture;
+pub mod points;
 pub mod print;
 pub mod scale;
 pub mod sheet;

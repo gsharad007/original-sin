@@ -5,10 +5,11 @@ use sin_catalog::SortKey;
 
 use super::{field, menu, muted};
 use crate::app::Msg;
-use crate::app::library::{Field, Library, THUMB_SIZES, browse, edit};
+use crate::app::library::{Field, Library, THUMB_SIZES, browse, describe, edit};
 
 pub(crate) const SEARCH_HINT: &str =
     "Search: words, #tag, @person, rating>=4, is:fav, year:2023, place:Paris";
+pub(crate) const DESCRIBE_HINT: &str = "Describe a photo: kids on a beach at sunset";
 
 const fn sort_name(key: SortKey) -> &'static str {
     match key {
@@ -31,6 +32,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
             picked.extend(size(library, ui));
             picked.extend(order(library, ui));
             picked.extend(save_search(library, ui));
+            picked.extend(describe(library, ui));
             picked.extend(search(library, ui));
         });
     });
@@ -66,9 +68,18 @@ fn size(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
 fn search(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let mut query = library.query.clone();
     let width = ui.available_width().clamp(120.0, 640.0);
-    let typed =
-        ui.add(TextEdit::singleline(&mut query).hint_text(SEARCH_HINT).desired_width(width));
+    let hint = if library.by_description { DESCRIBE_HINT } else { SEARCH_HINT };
+    let typed = ui.add(TextEdit::singleline(&mut query).hint_text(hint).desired_width(width));
     typed.changed().then(|| browse::Msg::Search(query).into())
+}
+
+/// Reading the search's words as a description of what photos show.
+fn describe(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let on = library.by_description;
+    let hover = "Find photos by what they show, in your own words: the photos most \
+                 like the description come first. Filters such as year:2023 still apply.";
+    let clicked = ui.selectable_label(on, "✨ Describe").on_hover_text(hover).clicked();
+    clicked.then(|| describe::Msg::Switch(!on).into())
 }
 
 fn save_search(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {

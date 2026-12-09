@@ -33,6 +33,11 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - Naming what photos show sends nothing either. Its one request is the
   download of its model, checked the same way. The words it finds stay in
   the app's cache and are never written to a sidecar or a photo.
+- Search by description sends nothing either. Its requests are the
+  downloads of its model and vocabulary, checked the same way. The model
+  file is a Python pickle, and it is read by the app's own reader, which
+  rebuilds only tensors and ordered dictionaries and never makes a call
+  the file names. Points stay in the app's cache.
 
 ## Proven in Lean (model of the judge)
 
@@ -197,6 +202,18 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   round-trips through its file and skips broken lines; `thing:` searches,
   the Things collection and counts, the Tools entry, the sidebar list and
   the info panel line are tested, the last three driven headlessly.
+- Search by description: the pickle reader is tested on a hand-written
+  checkpoint with float and half tensors, skipped storages, every value it
+  knows, a call to `os.system` that is recorded and not made, and broken
+  files. Strided tensors, the tokenizer's merges and truncation, picture
+  preparation and point storage (round trip, foreign and broken files)
+  are unit tested. With the real model, which CI downloads, a photo of an
+  astronaut and one of two men in suits each match their own of four
+  descriptions, and a photo is looked at, kept in the cache and found by
+  a description. Ranking within 0.07 of the best, filters still applying,
+  waiting for the description's point, looking at each photo once and
+  turning Describe off when the model is gone are tested in the app's
+  model; the switch and the Tools entry are driven headlessly.
 
 ## Coverage
 
