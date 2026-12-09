@@ -149,6 +149,13 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   keeps there, at most three photos, and times each kind of edit once
   against the CPU. The setting, the message naming the card, and the
   editor's line saying so are tested.
+- Opening a photo from outside: a photo in the library opening in its
+  viewer with every collection shown, a photo elsewhere opening its folder
+  as a visit without changing the library setting, a folder visited until a
+  library is chosen, and leaving a visit are unit tested. A dropped photo
+  opening and "Back to your library" are driven headlessly. The command
+  line, the window icon and the desktop file were checked by hand on Linux
+  under X; double-clicking in Explorer depends on the installer.
 - Collages: grids and mosaics filling their spaces in order, with and
   without gaps, the grid's rows shared out evenly and shaped like photos,
   one very wide photo still making a row, the pile's white frames, tilts

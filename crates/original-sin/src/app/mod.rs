@@ -7,7 +7,7 @@ pub mod map;
 pub mod phone;
 pub mod tasks;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use sin_catalog::{Collection, Edit};
 use sin_library::devices::Device;
@@ -36,6 +36,11 @@ pub struct App {
     pub map: map::Map,
     pub devices: Vec<Device>,
     pub phone: phone::Phone,
+    /// A folder looked at for now in place of the library, as when a photo
+    /// outside the library was opened. It is never saved as the library.
+    pub visiting: Option<PathBuf>,
+    /// A photo to show in the viewer once its folder has been read.
+    pub opening: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -50,6 +55,10 @@ pub enum Msg {
     DetectDevices,
     Devices(Vec<Device>),
     UseSource(PathBuf),
+    /// Open this photo, or this folder when the flag says so.
+    OpenPath(PathBuf, bool),
+    /// Stop looking at a folder and go back to the library.
+    LeaveVisit,
 }
 
 #[derive(Debug)]
@@ -81,12 +90,22 @@ impl App {
         match msg {
             Msg::Tab(tab) => self.switch(tab),
             Msg::Merge(msg) => self.merge_step(msg),
-            Msg::Library(msg) => self.library.on(msg).into_iter().map(Cmd::Library).collect(),
+            Msg::Library(msg) => {
+                let commands = self.library.on(msg).into_iter().map(Cmd::Library).collect();
+                self.show_opening();
+                commands
+            }
             Msg::Drive(msg) => self.drive_step(msg),
             Msg::Map(msg) => self.map_step(msg),
             Msg::Phone(msg) => self.phone_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
-            Msg::DetectDevices => vec![Cmd::DetectDevices],
+            other => self.place_step(other),
+        }
+    }
+
+    /// Where photos come from and which folder is open.
+    fn place_step(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
             Msg::Devices(found) => {
                 self.devices = found;
                 Vec::new()
@@ -95,6 +114,12 @@ impl App {
                 self.tab = Tab::Import;
                 self.merge_step(merge::Msg::Picked(Side::Takeout, path))
             }
+            Msg::OpenPath(path, folder) => self.open_path(path, folder),
+            Msg::LeaveVisit => {
+                self.visiting = None;
+                self.open_library()
+            }
+            _ => vec![Cmd::DetectDevices],
         }
     }
 
@@ -106,9 +131,45 @@ impl App {
         }
     }
 
-    /// Opens the library chosen in the import wizard, unless already open.
+    /// Opens a photo, or a folder, as when one is double-clicked. A photo in
+    /// the library shows there; anything else is looked at where it is,
+    /// and does not become the library.
+    pub fn open_path(&mut self, path: PathBuf, folder: bool) -> Vec<Cmd> {
+        let photo = (!folder).then(|| path.clone());
+        let Some(place) = (if folder { Some(path) } else { path.parent().map(Path::to_path_buf) })
+        else {
+            return Vec::new();
+        };
+        let library = self.library_root().filter(|root| place.starts_with(root));
+        self.visiting = if library.is_some() { None } else { Some(place) };
+        self.opening = photo;
+        self.tab = Tab::Library;
+        let commands = self.open_library();
+        self.show_opening();
+        commands
+    }
+
+    /// Shows the photo that was opened, once its folder has been read.
+    fn show_opening(&mut self) {
+        if self.opening.is_none() || !self.library.is_open() {
+            return;
+        }
+        let (Some(photo), Some(root)) = (self.opening.take(), self.library.root.clone()) else {
+            return;
+        };
+        let found = photo.strip_prefix(&root).ok().and_then(|path| self.library.catalog.find(path));
+        if let Some(at) = found {
+            drop(self.library.on(library::browse::Msg::Show(Collection::All).into()));
+            drop(self.library.on(library::viewer::Msg::Open(at).into()));
+        }
+    }
+
+    /// Opens the folder being looked at, or else the library chosen in the
+    /// import wizard, unless already open.
     fn open_library(&mut self) -> Vec<Cmd> {
-        let Some(root) = self.library_root() else { return Vec::new() };
+        let Some(root) = self.visiting.clone().or_else(|| self.library_root()) else {
+            return Vec::new();
+        };
         let current = self.library.root.as_ref() == Some(&root);
         if current && self.library.status != library::Status::Closed {
             return Vec::new();
@@ -215,21 +276,31 @@ impl App {
     fn merge_step(&mut self, msg: merge::Msg) -> Vec<Cmd> {
         let finished = matches!(msg, merge::Msg::Absolved(_));
         let chose_library = matches!(msg, merge::Msg::Picked(Side::Library, _));
+        if chose_library {
+            self.visiting = None;
+        }
         let mut commands: Vec<Cmd> = self.merge.step(msg).into_iter().map(Cmd::Merge).collect();
         if chose_library && self.tab != Tab::Import {
             commands.extend(self.open_library());
         }
         self.track_imports();
-        if let (true, Screen::Finished(done)) = (finished, &self.merge.screen) {
-            let summary = done.summary();
-            let clean = summary.failed == 0 && summary.left_out == 0;
-            commands.extend(self.phone.imported(&done.request.takeout, clean).map(Cmd::Phone));
+        if finished {
+            commands.extend(self.after_import());
         }
-        let reopen = finished && matches!(self.merge.screen, Screen::Finished(_));
-        if reopen && self.library.root.is_some() && self.library.root == self.library_root() {
-            commands.extend(
-                self.library.on(library::load::Msg::Reload.into()).into_iter().map(Cmd::Library),
-            );
+        commands
+    }
+
+    /// Once an import ends: drops a phone's copies if they all went in, and
+    /// reads the library again if it is the one open.
+    fn after_import(&mut self) -> Vec<Cmd> {
+        let Screen::Finished(done) = &self.merge.screen else { return Vec::new() };
+        let summary = done.summary();
+        let clean = summary.failed == 0 && summary.left_out == 0;
+        let mut commands: Vec<Cmd> =
+            self.phone.imported(&done.request.takeout, clean).map(Cmd::Phone).into_iter().collect();
+        if self.library.root.is_some() && self.library.root == self.library_root() {
+            let reload = self.library.on(library::load::Msg::Reload.into());
+            commands.extend(reload.into_iter().map(Cmd::Library));
         }
         commands
     }

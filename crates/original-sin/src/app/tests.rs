@@ -108,6 +108,48 @@ fn a_finished_drive_download_becomes_the_import_source() {
     assert!(matches!(&app.step(drive::Msg::Link("x".into()).into())[..], []));
 }
 
+#[test]
+fn a_photo_in_the_library_opens_in_its_viewer() {
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg", "b.jpg"]);
+    let commands = app.step(Msg::OpenPath("/lib/b.jpg".into(), false));
+    assert!(commands.is_empty(), "the library is open already");
+    assert_eq!((app.tab, app.visiting.clone()), (Tab::Library, None));
+    assert_eq!(app.library.viewer.as_ref().map(|v| v.at), Some(1));
+    assert!(app.opening.is_none());
+}
+
+#[test]
+fn a_photo_elsewhere_is_looked_at_without_becoming_the_library() {
+    let mut app = with_library("/lib");
+    let commands = app.step(Msg::OpenPath("/elsewhere/b.jpg".into(), false));
+    assert!(
+        matches!(&commands[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("elsewhere"))
+    );
+    app.library = library(&["a.jpg", "b.jpg"]);
+    app.library.root = Some("/elsewhere".into());
+    drop(app.step(library::load::Msg::Card("A card".into()).into()));
+    assert_eq!(app.library.viewer.as_ref().map(|v| v.at), Some(1), "shown once read");
+    assert!(app.step(Msg::Tab(Tab::Map)).is_empty(), "the folder stays open");
+    let saved = crate::settings::app_pairs(&app);
+    assert!(saved.iter().any(|(key, value)| *key == "library" && value.ends_with("lib")));
+    let back = app.step(Msg::LeaveVisit);
+    assert!(
+        matches!(&back[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("lib"))
+    );
+    assert!(app.visiting.is_none());
+}
+
+#[test]
+fn a_folder_is_looked_at_until_a_library_is_chosen() {
+    let mut app = App::default();
+    drop(app.step(Msg::OpenPath("/pictures".into(), true)));
+    assert_eq!((app.visiting.clone(), app.opening.clone()), (Some("/pictures".into()), None));
+    drop(app.step(Msg::Merge(merge::Msg::Picked(Side::Library, "/lib".into()))));
+    assert!(app.visiting.is_none());
+    assert!(App::default().step(Msg::OpenPath("/".into(), false)).is_empty(), "no folder");
+}
+
 fn pixel() -> sin_library::devices::portable::Portable {
     sin_library::devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
 }

@@ -31,6 +31,12 @@ Three tabs:
 - **Map**: where the shown photos were taken, on OpenStreetMap. Click a
   cluster to see its photos; right-click to place the chosen photos there.
 
+To open one photo, give it to the app: `original-sin photo.jpg`, or drop it
+on the window, or double-click it once the installer has registered the app.
+A photo in your library opens in its viewer. A photo anywhere else opens its
+folder as a visit, with "Back to your library" at the top, and your library
+setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
+
 ## What it does
 
 - **Browse**: a grid that stays smooth at a hundred thousand photos, sort by
@@ -221,6 +227,8 @@ Photos and Google Drive are trademarks of Google LLC.
   names, the face and naming models.
 - `crates/original-sin`: the egui app. State is a pure `step`; effects live
   in `shell/`. See `docs/adr/0007-library-app.md`.
+- `packaging`: the icon, and the Linux desktop file that lets a file
+  manager open photos with the app.
 - `proofs`: Lean 4 model, theorems, and generated test vectors.
 
 ## Checks
