@@ -30,6 +30,7 @@ pub enum Kind {
     Backup,
     Gallery,
     Upload,
+    Trim,
 }
 
 impl Kind {
@@ -60,6 +61,7 @@ impl Kind {
             Self::Backup => "Backing up the library",
             Self::Gallery => "Making a web gallery",
             Self::Upload => "Uploading to Google Drive",
+            Self::Trim => "Trimming a video",
         }
     }
 
@@ -88,6 +90,7 @@ impl Kind {
                 | Self::Backup
                 | Self::Gallery
                 | Self::Upload
+                | Self::Trim
         )
     }
 

@@ -21,6 +21,7 @@ pub mod share;
 pub mod things;
 pub mod tools;
 pub mod upload;
+pub mod video;
 pub mod viewer;
 pub mod writing;
 
@@ -158,6 +159,8 @@ pub struct Library {
     pub copy_details: rights::CopyDetails,
     /// Creators and copyrights saved by name, in name order.
     pub templates: Vec<rights::Template>,
+    /// Playing and trimming videos.
+    pub video: video::Video,
 }
 
 impl Default for Library {
@@ -211,6 +214,7 @@ impl Default for Library {
             collaging: Collaging::default(),
             copy_details: rights::CopyDetails::default(),
             templates: Vec::new(),
+            video: video::Video::default(),
         }
     }
 }
@@ -237,9 +241,10 @@ pub enum Msg {
     Describe(describe::Msg),
     Folders(folders::Msg),
     Rights(rights::Msg),
+    Video(video::Msg),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 #[must_use]
 pub enum Cmd {
     Open {
@@ -333,6 +338,20 @@ pub enum Cmd {
     /// Watch these folders for photos coming and going, instead of any
     /// watched before.
     Watch(Vec<PathBuf>),
+    /// Play the video at this full path from this many seconds in.
+    Play {
+        path: PathBuf,
+        from: f64,
+    },
+    Pause,
+    /// Show the video from this many seconds in.
+    Seek {
+        path: PathBuf,
+        at: f64,
+    },
+    Mute(bool),
+    /// Save part of a video as a new one beside it.
+    Trim(video::Trimming),
     /// Stop the work of this kind.
     Stop(Kind),
 }
@@ -360,6 +379,7 @@ impl Cmd {
             Self::Gallery(_) => Some(Kind::Gallery),
             Self::Upload(_) => Some(Kind::Upload),
             Self::Look(_) => Some(Kind::Learn),
+            Self::Trim(_) => Some(Kind::Trim),
             _ => None,
         }
     }
@@ -398,6 +418,7 @@ impl Library {
             Msg::Describe(msg) => self.describe(msg),
             Msg::Folders(msg) => self.folders(msg),
             Msg::Rights(msg) => self.rights(msg),
+            Msg::Video(msg) => self.video(msg),
             _ => Vec::new(),
         }
     }
@@ -455,7 +476,8 @@ into_library!(
     upload => Upload,
     describe => Describe,
     folders => Folders,
-    rights => Rights
+    rights => Rights,
+    video => Video
 );
 
 #[cfg(test)]

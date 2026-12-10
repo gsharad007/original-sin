@@ -78,6 +78,7 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
         Cmd::Gallery(making) => detach(move || sharing::gallery(&making, &cancel, &post)),
+        Cmd::Trim(job) => detach(move || trimming::trim(&job, &cancel, &post)),
         Cmd::AddFolder { root, folder } => detach(move || watching::add(&root, &folder, &post)),
         Cmd::RemoveFolder { root, folder } => {
             detach(move || watching::remove(&root, &folder, &post));
@@ -404,6 +405,7 @@ pub(super) mod describing;
 mod printing;
 mod reading;
 mod sharing;
+mod trimming;
 pub(super) mod watching;
 
 #[cfg(test)]

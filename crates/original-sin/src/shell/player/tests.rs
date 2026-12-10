@@ -1,0 +1,157 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use super::*;
+use crate::shell::speaker::Shared;
+
+/// A clip with sound made by the real ffmpeg, when this machine has one.
+fn clip(folder: &Path, seconds: u32) -> Option<PathBuf> {
+    let program = sin_library::video::ffmpeg()?;
+    sin_library::video::ffprobe()?;
+    let clip = folder.join("clip.mp4");
+    let picture = format!("testsrc=duration={seconds}:size=160x120:rate=20");
+    let sound = format!("sine=duration={seconds}");
+    std::process::Command::new(program)
+        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", &picture, "-f", "lavfi", "-i"])
+        .args([&sound, "-pix_fmt", "yuv420p", "-g", "20", "-shortest"])
+        .arg(&clip)
+        .status()
+        .is_ok_and(|status| status.success())
+        .then_some(clip)
+}
+
+/// Ticks until `done` says so, or five seconds pass.
+fn until(
+    player: &mut Player,
+    gallery: &mut Gallery,
+    done: impl Fn(&Showing) -> bool,
+) -> Option<Showing> {
+    let ctx = egui::Context::default();
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(5) {
+        player.tick(&ctx, gallery);
+        if let Some(showing) = gallery.video.clone().filter(|showing| done(showing)) {
+            return Some(showing);
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    None
+}
+
+#[test]
+fn a_video_plays_pauses_and_stops_at_its_end() {
+    let folder = tempfile::tempdir().expect("folder");
+    let Some(path) = clip(folder.path(), 1) else { return };
+    let (mut player, mut gallery) = (Player::new(|| None), Gallery::default());
+    player.play(path.clone(), 0.0);
+    let started = until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
+    assert!(started.playing && (started.duration - 1.0).abs() < 0.1, "{}", started.duration);
+    let later = until(&mut player, &mut gallery, |s| s.at > 0.3).expect("time runs");
+    player.pause();
+    let paused = until(&mut player, &mut gallery, |s| !s.playing).expect("paused");
+    assert!(paused.at >= later.at);
+    thread::sleep(Duration::from_millis(100));
+    player.tick(&egui::Context::default(), &mut gallery);
+    assert_eq!(gallery.video.as_ref().map(|s| s.at), Some(paused.at), "time stands still");
+    player.play(path, paused.at);
+    let ended = until(&mut player, &mut gallery, |s| !s.playing).expect("the end");
+    assert!(ended.at > 0.8, "{}", ended.at);
+}
+
+#[test]
+fn a_video_seeks_while_paused_and_goes_when_left() {
+    let folder = tempfile::tempdir().expect("folder");
+    let Some(path) = clip(folder.path(), 1) else { return };
+    let (mut player, mut gallery) = (Player::new(|| None), Gallery::default());
+    player.seek(path.clone(), 0.5);
+    let seen = until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
+    assert!(!seen.playing && (seen.at - 0.5).abs() < 0.01, "paused where sought");
+    player.play(path.clone(), seen.at);
+    until(&mut player, &mut gallery, |s| s.playing && s.at > 0.6).expect("plays on");
+    player.mute(true);
+    player.keep(Some(&path));
+    assert!(player.playing.is_some());
+    player.keep(None);
+    player.tick(&egui::Context::default(), &mut gallery);
+    assert!(gallery.video.is_none());
+}
+
+#[test]
+fn playing_from_the_end_starts_again() {
+    let folder = tempfile::tempdir().expect("folder");
+    let Some(path) = clip(folder.path(), 1) else { return };
+    let (mut player, mut gallery) = (Player::new(|| None), Gallery::default());
+    player.play(path.clone(), 0.9);
+    let ended = until(&mut player, &mut gallery, |s| s.texture.is_some() && !s.playing);
+    let ended = ended.expect("the end");
+    player.play(path, ended.at);
+    let again = until(&mut player, &mut gallery, |s| s.texture.is_some() && s.at < 0.5);
+    assert!(again.is_some_and(|s| s.playing));
+}
+
+#[test]
+fn what_cannot_be_played_says_why() {
+    let folder = tempfile::tempdir().expect("folder");
+    let junk = folder.path().join("junk.mp4");
+    std::fs::write(&junk, b"not a video").expect("write");
+    let (mut player, mut gallery) = (Player::new(|| None), Gallery::default());
+    player.seek(junk, 0.0);
+    let told = until(&mut player, &mut gallery, |s| s.problem.is_some()).expect("a reason");
+    assert!(told.texture.is_none() && !told.playing);
+}
+
+#[test]
+fn the_clock_stands_still_until_it_runs() {
+    let mut clock = Clock::at(2.0);
+    assert!((clock.now() - 2.0).abs() < f64::EPSILON);
+    clock.run(true);
+    thread::sleep(Duration::from_millis(20));
+    clock.run(true);
+    clock.run(false);
+    let stopped = clock.now();
+    assert!(stopped > 2.01);
+    thread::sleep(Duration::from_millis(20));
+    assert!((clock.now() - stopped).abs() < f64::EPSILON);
+}
+
+/// A speaker with nothing behind it, eight thousand samples a second.
+#[expect(clippy::unnecessary_wraps, reason = "opens like the real speaker")]
+fn silent() -> Option<Speaker> {
+    Some(Speaker::silent(8000, 1))
+}
+
+/// Plays the speaker's sound as a device would, 80 samples each hundredth
+/// of a second, until told to stop.
+fn listen(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
+    drop(thread::spawn(move || {
+        while !stop.load(Ordering::SeqCst) {
+            shared.fill(&mut [0.0f32; 80]);
+            thread::sleep(Duration::from_millis(10));
+        }
+    }));
+}
+
+#[test]
+fn the_sound_keeps_time_and_pauses_with_the_video() {
+    let folder = tempfile::tempdir().expect("folder");
+    let Some(path) = clip(folder.path(), 1) else { return };
+    let (mut player, mut gallery) = (Player::new(silent), Gallery::default());
+    player.mute(true);
+    player.play(path.clone(), 0.0);
+    let shared = Arc::clone(&player.speaker.as_ref().expect("the speaker").shared);
+    let stop = Arc::new(AtomicBool::new(false));
+    listen(Arc::clone(&shared), Arc::clone(&stop));
+    let later = until(&mut player, &mut gallery, |s| s.at > 0.3).expect("time runs");
+    assert!(player.playing.as_ref().is_some_and(|p| p.sound.is_some()), "kept by the sound");
+    assert!(later.muted && shared.played() > 0);
+    player.pause();
+    let paused = until(&mut player, &mut gallery, |s| !s.playing).expect("paused");
+    let heard = shared.played();
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(shared.played(), heard, "the speaker pauses too");
+    player.play(path, paused.at);
+    let ended = until(&mut player, &mut gallery, |s| !s.playing).expect("the end");
+    assert!(ended.at > 0.8, "{}", ended.at);
+    stop.store(true, Ordering::SeqCst);
+}

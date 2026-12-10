@@ -391,3 +391,23 @@ fn ran(shell: &mut Shell, command: library::Cmd, ended: fn(&library::Msg) -> boo
     shell.run(Cmd::Library(command), &egui::Context::default());
     wait_for(&shell.inbox, |msg| matches!(&msg, Msg::Library(heard) if ended(heard)).then_some(()));
 }
+
+#[test]
+fn the_viewer_video_plays_pauses_seeks_and_mutes() {
+    let mut shell = shell();
+    shell.player = player::Player::new(|| None);
+    let ctx = egui::Context::default();
+    let path = std::path::PathBuf::from("/nowhere/clip.mp4");
+    let showing = |shell: &mut Shell, command| {
+        shell.run(Cmd::Library(command), &ctx);
+        shell.player.tick(&ctx, &mut shell.gallery);
+        let video = shell.gallery.video.as_ref().expect("a video");
+        (video.path.clone(), video.playing, video.muted)
+    };
+    let play = library::Cmd::Play { path: path.clone(), from: 0.0 };
+    assert_eq!(showing(&mut shell, play), (path.clone(), true, false));
+    assert_eq!(showing(&mut shell, library::Cmd::Pause), (path.clone(), false, false));
+    let seek = library::Cmd::Seek { path: path.clone(), at: 0.5 };
+    assert_eq!(showing(&mut shell, seek), (path.clone(), false, false));
+    assert_eq!(showing(&mut shell, library::Cmd::Mute(true)), (path, false, true));
+}
