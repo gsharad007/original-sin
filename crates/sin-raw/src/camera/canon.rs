@@ -1,0 +1,119 @@
+//! Canon's CR2: TIFF whose fourth directory holds the sensor as lossless
+//! JPEG, its rows cut into slices side by side. The maker note says which
+//! part of the sensor saw light; the covered pixels to its left give the
+//! black level.
+
+use super::super::ljpeg;
+use super::super::sensor::Readings;
+use super::super::tiff::{self, Ifd};
+use super::{Camera, maker_note, strip};
+
+const SLICES: u16 = 50752;
+const FILTER: u16 = 50656;
+const SENSOR: u16 = 0x00e0;
+
+/// Whether the bytes are a CR2: TIFF with Canon's mark after the header.
+pub(super) fn is_cr2(bytes: &[u8]) -> bool {
+    tiff::header(bytes).is_some() && bytes.get(8..10) == Some(b"CR")
+}
+
+pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
+    let main = found.first()?;
+    let raw =
+        found.iter().find(|ifd| ifd.has(SLICES) || ifd.has(FILTER)).or_else(|| found.get(3))?;
+    let decoded = ljpeg::decode(strip(bytes, raw)?)?;
+    // Three components are the small raw sizes, which are not colours
+    // through a filter.
+    if decoded.components == 3 {
+        return None;
+    }
+    let slices = raw.numbers(SLICES).filter(|slices| slices.len() == 3 && slices[0] > 0);
+    let (width, samples) = unsliced(&decoded, slices.as_deref())?;
+    let height = samples.len() / width;
+    let readings = Readings::new((width, height), pattern(raw), samples)?;
+    let area = maker_note(bytes, main).and_then(|(at, _)| area(bytes, main, at));
+    let ((left, top), size) = area.unwrap_or(((0, 0), (width, height)));
+    let black = black(&readings, left, (top, size.1));
+    let bits = u32::from(decoded.precision);
+    Some(Camera { readings: readings.cropped((left, top), size)?, black, bits })
+}
+
+/// The sensor's rows from the decoded frame. Its samples fill each slice
+/// in turn, top to bottom, the last slice of its own width.
+fn unsliced(decoded: &ljpeg::Decoded, slices: Option<&[u64]>) -> Option<(usize, Vec<u16>)> {
+    let samples = &decoded.samples;
+    let Some(&[count, each, last]) = slices else {
+        return Some((decoded.width * decoded.components, samples.clone()));
+    };
+    let (count, each, last) =
+        (usize::try_from(count).ok()?, usize::try_from(each).ok()?, usize::try_from(last).ok()?);
+    let width = count.checked_mul(each)?.checked_add(last)?;
+    if width == 0 || !samples.len().is_multiple_of(width) {
+        return None;
+    }
+    Some((width, filled(samples, (count, each, last), width)))
+}
+
+/// The slices' samples, each taken in turn, put side by side.
+fn filled(samples: &[u16], (count, each, last): (usize, usize, usize), width: usize) -> Vec<u16> {
+    let height = samples.len() / width;
+    let mut out = vec![0_u16; samples.len()];
+    let mut taken = 0;
+    for slice in 0..=count {
+        let wide = if slice < count { each } else { last };
+        for row in 0..height {
+            let start = row * width + slice * each;
+            out[start..start + wide].copy_from_slice(&samples[taken..taken + wide]);
+            taken += wide;
+        }
+    }
+    out
+}
+
+/// The filter's pattern from Canon's own tag, red, green, green and blue
+/// at the top left when it says nothing.
+fn pattern(raw: &Ifd<'_>) -> [[u8; 2]; 2] {
+    match raw.number_at(FILTER, 0) {
+        Some(2) => [[1, 0], [2, 1]],
+        Some(3) => [[1, 2], [0, 1]],
+        Some(4) => [[2, 1], [1, 0]],
+        _ => [[0, 1], [1, 2]],
+    }
+}
+
+/// The part of the sensor that saw light, by its corner and size, from
+/// the maker note's sensor information (its edges count as inside).
+fn area(bytes: &[u8], main: &Ifd<'_>, at: usize) -> Option<((usize, usize), (usize, usize))> {
+    let (note, _) = Ifd::read(bytes, main.order(), at)?;
+    let info = note.numbers(SENSOR)?;
+    let edge = |index: usize| usize::try_from(*info.get(index)?).ok();
+    let (left, top, right, bottom) = (edge(5)?, edge(6)?, edge(7)?, edge(8)?);
+    (right > left && bottom > top).then(|| ((left, top), (right - left + 1, bottom - top + 1)))
+}
+
+/// The black level of each colour: what the covered pixels left of the
+/// lit part read, from the middle of that strip. With no strip to read,
+/// a guess of nought.
+#[expect(clippy::cast_precision_loss, reason = "sums of readings fit in f64")]
+fn black(readings: &Readings, left: usize, (top, rows): (usize, usize)) -> ([f32; 3], bool) {
+    if left < 8 {
+        return ([0.0; 3], false);
+    }
+    let (mut sums, mut counts) = ([0_u64; 3], [0_u64; 3]);
+    for y in top..(top + rows).min(readings.height) {
+        for x in left / 4..left * 3 / 4 {
+            let colour = usize::from(readings.pattern[y % 2][x % 2]);
+            sums[colour] += u64::from(readings.samples[y * readings.width + x]);
+            counts[colour] += 1;
+        }
+    }
+    if counts.contains(&0) {
+        return ([0.0; 3], false);
+    }
+    #[expect(clippy::cast_possible_truncation, reason = "levels fit in f32")]
+    let black = std::array::from_fn(|c| (sums[c] as f64 / counts[c] as f64) as f32);
+    (black, true)
+}
+
+#[cfg(test)]
+mod tests;

@@ -45,11 +45,12 @@ impl Order {
     }
 }
 
-/// One tag's values, still in the file.
+/// One tag's values, still in the file, and where they start in it.
 #[derive(Clone, Copy, Debug)]
 struct Entry<'a> {
     kind: u16,
     count: usize,
+    at: usize,
     data: &'a [u8],
 }
 
@@ -73,7 +74,7 @@ const fn width(kind: u16) -> Option<usize> {
 
 impl<'a> Ifd<'a> {
     /// The directory at `at`, and where the next one is.
-    fn read(bytes: &'a [u8], order: Order, at: usize) -> Option<(Self, usize)> {
+    pub(super) fn read(bytes: &'a [u8], order: Order, at: usize) -> Option<(Self, usize)> {
         let count = order.u16(bytes, at)?;
         if count > MOST_ENTRIES {
             return None;
@@ -155,6 +156,18 @@ impl<'a> Ifd<'a> {
     pub(super) fn bytes(&self, tag: u16) -> Option<&'a [u8]> {
         self.entries.get(&tag).map(|entry| entry.data)
     }
+
+    /// Where a tag's values start in the file.
+    pub(super) fn offset(&self, tag: u16) -> Option<usize> {
+        self.entries.get(&tag).map(|entry| entry.at)
+    }
+
+    /// A text tag, up to its first nought.
+    pub(super) fn text(&self, tag: u16) -> Option<&'a str> {
+        let entry = self.entries.get(&tag).filter(|entry| entry.kind == 2)?;
+        let end = entry.data.iter().position(|&byte| byte == 0).unwrap_or(entry.data.len());
+        std::str::from_utf8(&entry.data[..end]).ok()
+    }
 }
 
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "checked not negative")]
@@ -171,7 +184,7 @@ fn entry(bytes: &[u8], order: Order, place: usize) -> Option<Entry<'_>> {
     let start =
         if length <= 4 { place + 8 } else { usize::try_from(order.u32(bytes, place + 8)?).ok()? };
     let data = bytes.get(start..start.checked_add(length)?)?;
-    Some(Entry { kind, count, data })
+    Some(Entry { kind, count, at: start, data })
 }
 
 /// Every directory in the file: the chain from the header, and the
@@ -200,7 +213,7 @@ pub(super) fn directories(bytes: &[u8]) -> Option<Vec<Ifd<'_>>> {
 }
 
 /// The file's byte order and where its first directory is.
-fn header(bytes: &[u8]) -> Option<(Order, usize)> {
+pub(super) fn header(bytes: &[u8]) -> Option<(Order, usize)> {
     let order = match bytes.get(..4)? {
         [b'I', b'I', 42, 0] => Order::Little,
         [b'M', b'M', 0, 42] => Order::Big,

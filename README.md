@@ -70,9 +70,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   library. DNG
   raw files (from phones, Leica, Pentax, or any camera through Adobe's free
   DNG Converter) are developed from what the sensor recorded, in Rust,
-  with the camera's own colours and white balance; other camera raw files
-  show through the preview the camera embedded in them. See
-  `docs/adr/0032-raw-development.md`.
+  with the camera's own colours and white balance. Canon CR2, Nikon NEF
+  and Sony ARW files are developed too, their colours fitted to the JPEG
+  the camera put inside them; other camera raw files show through that
+  JPEG. See `docs/adr/0032-raw-development.md` and
+  `docs/adr/0042-raw-files-of-other-cameras.md`.
 - **Stacks**: a RAW+JPEG pair, or a Live Photo and its video, shows as one
   photo, marked RAW, LIVE or RAW+LIVE. Stars, tags, places, dates, moves,
   renames and the trash reach every file of it; the viewer switches to the
@@ -319,8 +321,10 @@ Photos and Google Drive are trademarks of Google LLC.
   parsing.
 - `crates/sin-gpu`: drawing edits on the graphics card with wgpu, from the
   same recipes as the CPU.
-- `crates/sin-raw`: developing DNG raw files: TIFF directories, lossless
-  JPEG, black and white levels, demosaicing and the camera's colours.
+- `crates/sin-raw`: developing raw files: TIFF directories, lossless
+  JPEG, Canon's, Nikon's and Sony's own formats, black and white levels,
+  demosaicing, and the camera's colours, read from a DNG or fitted to
+  the camera's JPEG.
 - `crates/sin-library`: library files: opening, sidecars, thumbnails,
   fast scaled decoding and resizing, developing edits, watermarks, export, web galleries, contact sheets, devices, look-alike
   hashes, the face index, the index of what photos show, the words read in

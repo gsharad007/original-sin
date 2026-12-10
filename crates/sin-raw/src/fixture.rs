@@ -1,10 +1,11 @@
 //! Raw files for tests, written a byte at a time: TIFF directories with
-//! any tags, and DNGs whose sensor data is stored as it is or as lossless
-//! JPEG.
+//! any tags, DNGs whose sensor data is stored as it is or as lossless
+//! JPEG, and raw files in cameras' own formats.
 
 /// A tag's values, of one TIFF type.
 #[derive(Clone, Debug)]
 pub enum Value {
+    Text(String),
     Bytes(Vec<u8>),
     Undefined(Vec<u8>),
     Shorts(Vec<u16>),
@@ -39,6 +40,10 @@ impl Value {
     /// The type, the count, each value's words and their size in bytes.
     fn words(&self) -> (u16, usize, Vec<u64>, usize) {
         match self {
+            Self::Text(text) => {
+                let bytes: Vec<u8> = text.bytes().chain([0]).collect();
+                (2, bytes.len(), each(&bytes, u64::from), 1)
+            }
             Self::Bytes(v) => (1, v.len(), each(v, u64::from), 1),
             Self::Undefined(v) | Self::Other(_, _, v) => (7, v.len(), each(v, u64::from), 1),
             Self::Shorts(v) => (3, v.len(), each(v, u64::from), 2),
@@ -88,8 +93,22 @@ impl Tiff {
         at
     }
 
+    /// Canon's CR2: the header, then Canon's mark and version.
+    pub fn cr2() -> Self {
+        let mut file = Self::new(false);
+        file.bytes.extend(b"CR\x02\0\0\0\0\0");
+        file
+    }
+
     /// A directory with these tags, pointing on to `next`, and where it is.
     pub fn directory(&mut self, entries: &[(u16, Value)], next: u32) -> u32 {
+        let body = self.directory_bytes(entries, next);
+        self.blob(&body)
+    }
+
+    /// A directory's bytes, its values that do not fit in it already in
+    /// the file, for a test to place where it likes.
+    pub fn directory_bytes(&mut self, entries: &[(u16, Value)], next: u32) -> Vec<u8> {
         let mut sorted = entries.to_vec();
         sorted.sort_by_key(|(tag, _)| *tag);
         let fields: Vec<_> = sorted.iter().map(|(tag, value)| (*tag, self.field(value))).collect();
@@ -102,7 +121,7 @@ impl Tiff {
             body.extend(field);
         }
         body.extend(self.four(next));
-        self.blob(&body)
+        body
     }
 
     /// A tag's type, count and four bytes: its values, or where they are.
@@ -224,4 +243,93 @@ fn unless_set(tags: &[(u16, Value)], more: [(u16, Value); 2]) -> Vec<(u16, Value
 #[expect(clippy::cast_possible_truncation, reason = "matrix entries are small")]
 const fn round(v: f64) -> i32 {
     v.round() as i32
+}
+
+/// A raw file in a camera's own format being made: the main directory's
+/// tags, the sensor directory's, the sensor data in one strip, the JPEG
+/// the camera made, and the maker note's tags.
+#[derive(Clone, Debug, Default)]
+pub struct CameraFile {
+    pub big: bool,
+    /// Canon's CR2: the mark after the header, the sensor in the fourth
+    /// directory, and a maker note that is a directory of the file.
+    /// Otherwise the sensor is a sub-directory and the maker note Nikon's,
+    /// a TIFF of its own.
+    pub canon: bool,
+    pub main: Vec<(u16, Value)>,
+    pub raw: Vec<(u16, Value)>,
+    pub data: Vec<u8>,
+    pub jpeg: Vec<u8>,
+    pub note: Vec<(u16, Value)>,
+}
+
+impl CameraFile {
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut file = if self.canon { Tiff::cr2() } else { Tiff::new(self.big) };
+        let strip = file.blob(&self.data);
+        let jpeg = file.blob(&self.jpeg);
+        let raw = unless_set(
+            &self.raw,
+            [(273, Value::Longs(vec![strip])), (279, Value::Longs(vec![length(&self.data)]))],
+        );
+        let raw_at = file.directory(&raw, 0);
+        let mut main = self.main.clone();
+        if let Some(exif) = self.exif(&mut file) {
+            main.push((34665, Value::Longs(vec![exif])));
+        }
+        let main_at = self.main_directory(&mut file, main, raw_at, jpeg);
+        file.finished(main_at)
+    }
+
+    /// The Exif directory holding the maker note, when there is one.
+    fn exif(&self, file: &mut Tiff) -> Option<u32> {
+        if self.note.is_empty() {
+            return None;
+        }
+        let note = if self.canon {
+            file.directory_bytes(&self.note, 0)
+        } else {
+            nikon_note(self.big, &self.note)
+        };
+        Some(file.directory(&[(37500, Value::Undefined(note))], 0))
+    }
+
+    /// The main directory, pointing to the JPEG and the sensor's: the
+    /// CR2's fourth in the chain, any other's a sub-directory.
+    fn main_directory(
+        &self,
+        file: &mut Tiff,
+        mut main: Vec<(u16, Value)>,
+        raw_at: u32,
+        jpeg: u32,
+    ) -> u32 {
+        if self.canon {
+            main.extend([
+                (273, Value::Longs(vec![jpeg])),
+                (279, Value::Longs(vec![length(&self.jpeg)])),
+            ]);
+            let third = file.directory(&[(256, Value::Longs(vec![1]))], raw_at);
+            let second = file.directory(&[(256, Value::Longs(vec![1]))], third);
+            return file.directory(&main, second);
+        }
+        main.extend([
+            (330, Value::Longs(vec![raw_at])),
+            (513, Value::Longs(vec![jpeg])),
+            (514, Value::Longs(vec![length(&self.jpeg)])),
+        ]);
+        file.directory(&main, 0)
+    }
+}
+
+fn length(bytes: &[u8]) -> u32 {
+    u32::try_from(bytes.len()).unwrap_or(u32::MAX)
+}
+
+/// Nikon's maker note: its name and version, then a TIFF of its own.
+fn nikon_note(big: bool, tags: &[(u16, Value)]) -> Vec<u8> {
+    let mut note = Tiff::new(big);
+    let at = note.directory(tags, 0);
+    let mut out = b"Nikon\0\x02\x10\0\0".to_vec();
+    out.extend(note.finished(at));
+    out
 }

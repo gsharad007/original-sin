@@ -388,7 +388,9 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   number round in a loop until the stack overflowed; fixed, with a test,
   and the file kept as a seed. A file claiming more samples than its data
   could hold is refused before memory is set aside, and no more than 64
-  directories are tried.
+  directories are tried. The same target develops CR2, NEF and ARW files,
+  fitted to a made-up preview, with a made-up file of each among its
+  seeds.
 
 ## Coverage
 
@@ -418,8 +420,8 @@ the main untested code.
   channel on the CPU, but the graphics card is sent the photo at 8 bits,
   so a deep photo's preview drawn there has only 8 bits behind it (its
   export does not). HEIC is decoded to 8 bits, so it gains only the
-  rounding done once; other raw files than DNG are edited through their
-  embedded preview, which is 8-bit (ADR 0041).
+  rounding done once; raw files read only through their embedded preview
+  are edited at its 8 bits (ADR 0041).
 - Nothing here has talked to the real Google, OpenStreetMap or GeoNames
   servers; those paths are tested only against recorded-shape responses.
 - Phone detection was checked against folder layouts, not real phones.
@@ -430,8 +432,13 @@ the main untested code.
   `docs/adr/0022-phones-on-windows.md`.
 - Thumbnails and the viewer decode JPEG, PNG, WebP, GIF, BMP, TIFF,
   HEIC/HEIF and AVIF, develop DNG raw files from their sensor data, and show other
-  camera raw files (CR2, CR3, NEF, ARW, ORF, RW2, RAF, PEF) through the
-  largest JPEG preview embedded in them. DNG development was checked
+  camera raw files (CR3, ORF, RW2, RAF, PEF) through the largest JPEG
+  preview embedded in them. Canon CR2, Nikon NEF and Sony ARW files are
+  developed from their sensor data, their colours fitted to that preview
+  (ADR 0042): on a Canon 400D and 5D Mark II CR2 and a Nikon D3S lossless
+  NEF they came within 1.4 to 4.9 levels on average of the camera's own
+  JPEG. No real lossy NEF or ARW of any kind was tried; made-up files of
+  each kind are tests. DNG development was checked
   against LibRaw (through rawpy): a Canon 5D Mark II raw file turned into
   DNG by PiDNG, stored as it is and as lossless JPEG, developed the same
   either way and matched LibRaw's picture closely (luminance correlation

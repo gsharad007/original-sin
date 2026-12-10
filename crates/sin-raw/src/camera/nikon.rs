@@ -1,0 +1,225 @@
+//! Nikon's NEF: TIFF whose sub-directory holds the sensor, stored as it is
+//! or compressed by Nikon's own scheme. That scheme predicts each reading
+//! from the last of its colour in the row (the first two of a row from
+//! the row two above), Huffman-codes the difference with one of a few
+//! fixed tables, and may pass the result through a curve. The maker note
+//! says which table, the first predictions, the curve and the black
+//! level.
+
+use super::super::ljpeg::{Bits, Table};
+use super::super::sensor::{self, Readings};
+use super::super::tiff::{self, Ifd, Order};
+use super::{Camera, by_colour, maker_note, pattern, strip, words};
+
+const LINEARIZATION: u16 = 0x0096;
+const BLACK: u16 = 0x003d;
+const COMPRESSED: u64 = 34713;
+
+/// Nikon's Huffman tables: how many codes there are of each length from
+/// one bit to sixteen, and what each code stands for, its low four bits
+/// the length of the difference and its high four how far it is shifted.
+/// In order: 12-bit lossy, the same after the split, 12-bit lossless,
+/// then the three again for 14 bits.
+const TABLES: [([u8; 16], &[u8]); 6] = [
+    (
+        [0, 1, 5, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0],
+        &[5, 4, 3, 6, 2, 7, 1, 0, 8, 9, 11, 10, 12, 0],
+    ),
+    (
+        [0, 1, 5, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0],
+        &[0x39, 0x5a, 0x38, 0x27, 0x16, 5, 4, 3, 2, 1, 0, 11, 12, 12],
+    ),
+    ([0, 1, 4, 2, 3, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], &[5, 4, 6, 3, 7, 2, 8, 1, 9, 0, 10, 11, 12]),
+    (
+        [0, 1, 4, 3, 1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0],
+        &[5, 6, 4, 7, 8, 3, 9, 2, 1, 0, 10, 11, 12, 13, 14],
+    ),
+    (
+        [0, 1, 5, 1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0],
+        &[8, 0x5c, 0x4b, 0x3a, 0x29, 7, 6, 5, 4, 3, 2, 1, 0, 13, 14],
+    ),
+    (
+        [0, 1, 4, 2, 2, 3, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[7, 6, 8, 5, 9, 4, 10, 3, 11, 12, 2, 0, 1, 13, 14],
+    ),
+];
+
+/// Readings past this are no more than the curve's last.
+const CURVE: usize = 0x4000;
+
+pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
+    let main = found.first()?;
+    let raw = sensor::raw_directory(found)?;
+    let size = |tag: u16| usize::try_from(raw.number_at(tag, 0)?).ok();
+    let (width, height) = (size(256)?, size(257)?);
+    let bits = u32::try_from(raw.number_at(258, 0)?).ok().filter(|b| (12..=16).contains(b))?;
+    let note = maker_note(bytes, main).and_then(|(_, note)| note_directory(note));
+    let samples = samples(strip(bytes, raw)?, raw, note.as_ref(), (width, height), bits)?;
+    let readings = Readings::new((width, height), pattern(raw)?, samples)?;
+    let black = note
+        .as_ref()
+        .and_then(|note| note.numbers(BLACK))
+        .and_then(|levels| by_colour(&levels))
+        .map(|levels| (levels.map(|v| v / f32::from(1_u16 << (14 - bits.min(14)))), true));
+    Some(Camera { readings, black: black.unwrap_or(([0.0; 3], false)), bits })
+}
+
+/// The readings, stored as they are or compressed as the note says.
+fn samples(
+    data: &[u8],
+    raw: &Ifd<'_>,
+    note: Option<&Ifd<'_>>,
+    (width, height): (usize, usize),
+    bits: u32,
+) -> Option<Vec<u16>> {
+    let count = width.checked_mul(height)?;
+    match raw.number_at(259, 0)? {
+        1 => words(raw.order(), data, count),
+        COMPRESSED => {
+            let note = note?;
+            let scheme = Scheme::of(note.bytes(LINEARIZATION)?, note.order(), bits)?;
+            // Every reading takes a bit at least.
+            (data.len().saturating_mul(8) >= count).then_some(())?;
+            scheme.decode(data, (width, height))
+        }
+        _ => None,
+    }
+}
+
+/// The maker note's directory: after "Nikon", a TIFF header of its own,
+/// from which its offsets count.
+fn note_directory(note: &[u8]) -> Option<Ifd<'_>> {
+    let inner = note.strip_prefix(b"Nikon\0")?.get(4..)?;
+    tiff::directories(inner)?.into_iter().next()
+}
+
+/// How the readings were compressed: the table, where in the rows it
+/// changes, the first predictions and the curve.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Scheme {
+    table: usize,
+    split: usize,
+    first: [[i32; 2]; 2],
+    curve: Vec<u16>,
+}
+
+impl Scheme {
+    /// From the maker note's linearisation tag, in the note's order.
+    fn of(meta: &[u8], order: Order, bits: u32) -> Option<Self> {
+        let (version, minor) = (*meta.first()?, *meta.get(1)?);
+        let lossless = version == 0x46;
+        // Some cameras keep the rest further on.
+        let at = if version == 0x49 || minor == 0x58 { 2112 } else { 2 };
+        let short = |offset: usize| order.u16(meta, offset).map(i32::from);
+        let first = [[short(at)?, short(at + 2)?], [short(at + 4)?, short(at + 6)?]];
+        let points = usize::try_from(short(at + 8)?).ok()?;
+        let point = |index: usize| short(at + 10 + index * 2);
+        let spread = version == 0x44 && minor == 0x20;
+        let (curve, changes) = curve((spread, !lossless), points, bits, point)?;
+        let split = if changes { usize::try_from(short(562)?).ok()? } else { 0 };
+        let table = usize::from(lossless) * 2 + if bits == 14 { 3 } else { 0 };
+        Some(Self { table, split, first, curve })
+    }
+
+    /// Every reading, row by row.
+    fn decode(&self, data: &[u8], (width, height): (usize, usize)) -> Option<Vec<u16>> {
+        let mut table = table(self.table)?;
+        let mut bits = Bits::plain(data);
+        let mut first = self.first;
+        let mut out = Vec::with_capacity(width * height);
+        for row in 0..height {
+            if self.split > 0 && row == self.split {
+                table = table_after_split(self.table)?;
+            }
+            self.row((&table, &mut bits), &mut first[row & 1], width, &mut out)?;
+        }
+        Some(out)
+    }
+
+    /// One row's readings, its first two predicted from those two rows up.
+    fn row(
+        &self,
+        (table, bits): (&Table, &mut Bits<'_>),
+        first: &mut [i32; 2],
+        width: usize,
+        out: &mut Vec<u16>,
+    ) -> Option<()> {
+        let mut last = [0_i32; 2];
+        for column in 0..width {
+            let difference = difference(table.decode(bits)?, bits);
+            if column < 2 {
+                first[column] += difference;
+                last[column] = first[column];
+            } else {
+                last[column & 1] += difference;
+            }
+            let at = usize::try_from(last[column & 1].clamp(0, 0x3fff)).ok()?;
+            out.push(self.curve[at]);
+        }
+        Some(())
+    }
+}
+
+/// The curve the readings pass through: given by points spread evenly
+/// (when `spread`, the lossy kind whose table changes part way down), or
+/// listed point by point (when `listed`), else straight.
+fn curve(
+    (spread, listed): (bool, bool),
+    points: usize,
+    bits: u32,
+    point: impl Fn(usize) -> Option<i32>,
+) -> Option<(Vec<u16>, bool)> {
+    let most = (1_usize << bits) & 0x7fff;
+    let mut curve: Vec<u16> = (0..=u16::MAX).take(CURVE).collect();
+    let step = if points > 1 { most / (points - 1) } else { 0 };
+    if spread && step > 0 {
+        interpolate(&mut curve[..most.min(CURVE)], step, |index| point(index).unwrap_or(0))?;
+        return Some((curve, true));
+    }
+    if listed && points <= CURVE + 1 {
+        for (index, slot) in curve.iter_mut().enumerate().take(points) {
+            *slot = u16::try_from(point(index)?).ok()?;
+        }
+    }
+    Some((curve, false))
+}
+
+/// A curve given by points every `step` readings, straight between them.
+fn interpolate(curve: &mut [u16], step: usize, point: impl Fn(usize) -> i32) -> Option<()> {
+    let whole = i32::try_from(step).ok()?;
+    for (index, slot) in curve.iter_mut().enumerate() {
+        let (below, past) = (index / step, i32::try_from(index % step).ok()?);
+        let value = (point(below) * (whole - past) + point(below + 1) * past) / whole;
+        *slot = u16::try_from(value.clamp(0, 65535)).ok()?;
+    }
+    Some(())
+}
+
+fn table(index: usize) -> Option<Table> {
+    let (counts, symbols) = TABLES.get(index)?;
+    Table::new(counts, symbols)
+}
+
+/// Lossy compression changes to the next table part way down.
+fn table_after_split(index: usize) -> Option<Table> {
+    matches!(index, 0 | 3).then(|| table(index + 1)).flatten()
+}
+
+/// One difference: its length less its shift in bits, the shift putting
+/// back the low bits as a half step; with the top bit clear it is below
+/// nought, as in JPEG.
+fn difference(symbol: u8, bits: &mut Bits<'_>) -> i32 {
+    let (length, shift) = (symbol & 15, symbol >> 4);
+    if length == 0 {
+        return 0;
+    }
+    let kept = bits.bits(length.saturating_sub(shift));
+    let mut value = ((kept << 1) + 1) << shift >> 1;
+    if value & (1 << (length - 1)) == 0 {
+        value -= (1 << length) - i32::from(shift == 0);
+    }
+    value
+}
+
+#[cfg(test)]
+mod tests;

@@ -55,6 +55,118 @@ pub(super) struct Sensor {
     pub light: Vec<f32>,
 }
 
+/// A camera's own raw data: one reading a pixel through a 2 by 2 colour
+/// filter, row by row, as the sensor gave them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Readings {
+    pub width: usize,
+    pub height: usize,
+    pub pattern: [[u8; 2]; 2],
+    pub samples: Vec<u16>,
+}
+
+impl Readings {
+    /// Readings of `width` by `height`, if there are that many and the
+    /// sensor is no bigger than the largest read here.
+    pub(super) fn new(
+        (width, height): (usize, usize),
+        pattern: [[u8; 2]; 2],
+        samples: Vec<u16>,
+    ) -> Option<Self> {
+        let fits = width >= 2 && height >= 2 && width.checked_mul(height)? <= MOST_PIXELS;
+        let colours = pattern.as_flattened().iter().all(|&colour| colour <= 2);
+        (fits && colours && samples.len() == width * height).then_some(Self {
+            width,
+            height,
+            pattern,
+            samples,
+        })
+    }
+
+    /// The part from `left`, `top`, of `width` by `height`, with the
+    /// filter pattern as it falls there.
+    pub(super) fn cropped(
+        self,
+        (left, top): (usize, usize),
+        (width, height): (usize, usize),
+    ) -> Option<Self> {
+        let fits =
+            left.checked_add(width)? <= self.width && top.checked_add(height)? <= self.height;
+        if !fits || width < 2 || height < 2 {
+            return None;
+        }
+        if (left, top, width, height) == (0, 0, self.width, self.height) {
+            return Some(self);
+        }
+        let pattern = std::array::from_fn(|y| {
+            std::array::from_fn(|x| self.pattern[(y + top) % 2][(x + left) % 2])
+        });
+        let samples = (top..top + height)
+            .flat_map(|y| self.samples[y * self.width + left..][..width].iter().copied())
+            .collect();
+        Some(Self { width, height, pattern, samples })
+    }
+
+    /// Each reading as light: less the black of its colour, over the range
+    /// up to white, from nought to one.
+    pub(super) fn sensor(self, black: [f32; 3], white: f32) -> Sensor {
+        let Self { width, height, pattern, samples } = self;
+        let light = samples
+            .par_chunks(width)
+            .enumerate()
+            .flat_map_iter(|(y, row)| {
+                row.iter().enumerate().map(move |(x, &value)| {
+                    let black = black[usize::from(pattern[y % 2][x % 2])];
+                    ((f32::from(value) - black) / (white - black).max(1.0)).clamp(0.0, 1.0)
+                })
+            })
+            .collect();
+        Sensor { width, height, layout: Layout::Bayer(pattern), light }
+    }
+
+    /// The reading at which the sensor is full. Where light filled it, the
+    /// readings pile up at the top, many at one value and few just below;
+    /// else it is the most `bits` can hold. A stuck pixel or a few is no
+    /// pile.
+    #[expect(clippy::cast_precision_loss, reason = "readings fit in f32")]
+    pub(super) fn white(&self, bits: u32) -> f32 {
+        let full = (1_u32 << bits.min(16)) - 1;
+        let counts = self.counts();
+        let piles = counts.iter().filter_map(|counts| {
+            let pixels: u64 = counts.iter().map(|&count| u64::from(count)).sum();
+            let top = counts.iter().rposition(|&count| count >= 4)?;
+            let window = |end: usize| -> u64 {
+                counts[end.saturating_sub(16)..=end].iter().map(|&count| u64::from(count)).sum()
+            };
+            let (pile, below) = (window(top), window(top.saturating_sub(17)));
+            (pile >= 16 && pile * 10_000 >= pixels && pile >= below * 4).then_some(top)
+        });
+        piles.min().map_or(full as f32, |top| top as f32)
+    }
+
+    /// How many readings of each colour there are at each value.
+    fn counts(&self) -> [Vec<u32>; 3] {
+        let empty = || std::array::from_fn(|_| vec![0_u32; 1 << 16]);
+        self.samples
+            .par_chunks(self.width * 64)
+            .enumerate()
+            .fold(empty, |mut counts: [Vec<u32>; 3], (block, rows)| {
+                for (index, &value) in rows.iter().enumerate() {
+                    let (x, y) = (index % self.width, block * 64 + index / self.width);
+                    let colour = usize::from(self.pattern[y % 2][x % 2]);
+                    counts[colour][usize::from(value)] += 1;
+                }
+                counts
+            })
+            .reduce(empty, |mut a, b| {
+                for (a, b) in a.iter_mut().zip(b) {
+                    a.iter_mut().zip(b).for_each(|(a, b)| *a += b);
+                }
+                a
+            })
+    }
+}
+
 /// The directory holding the full-size sensor data.
 pub(super) fn raw_directory<'a, 'b>(directories: &'b [Ifd<'a>]) -> Option<&'b Ifd<'a>> {
     let sensor = |ifd: &&Ifd<'a>| {

@@ -89,6 +89,18 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
     Some(image)
 }
 
+/// A JPEG decoded at the smallest of its whole, half, quarter or eighth
+/// sizes still at least `side` across, as it is stored, not turned
+/// upright, with its colour profile.
+pub fn jpeg_unturned(bytes: &[u8], side: u32) -> Option<(DynamicImage, Option<Vec<u8>>)> {
+    let mut decoder = Decoder::new(bytes);
+    decoder.read_info().ok()?;
+    let request = u16::try_from(side).unwrap_or(u16::MAX);
+    let scaled = decoder.scale(request, request).ok()?;
+    let image = pixels_of(&mut decoder, scaled)?;
+    Some((image, decoder.icc_profile()))
+}
+
 /// The decoded pixels, when they are grey or colour, eight bits a channel.
 fn pixels_of(decoder: &mut Decoder<&[u8]>, (width, height): (u16, u16)) -> Option<DynamicImage> {
     let pixels = decoder.decode().ok()?;

@@ -20,7 +20,9 @@ raw files into it.
 ## Decision
 
 - DNGs are developed in Rust, in the `sin-raw` crate, which needs only
-  `image` and `rayon`. Other raw files still show their embedded JPEG.
+  `image` and `rayon`. Other raw files still show their embedded JPEG
+  (since ADR 0042, Canon's CR2, Nikon's NEF and Sony's ARW are developed
+  too, their colours fitted to that JPEG).
 - The file is read as TIFF with every offset and count checked against
   its length. No more than 64 directories are tried and no directory may
   hold more than 1024 tags, so a looping or hostile file ends quickly.
