@@ -62,8 +62,26 @@ impl Key {
 /// side, and two to spare.
 const KEEP: [usize; 3] = [600, 8, 400];
 
+/// The video playing in the viewer, as the player last drew it.
+#[derive(Clone)]
+pub struct Showing {
+    /// The video's full path.
+    pub path: PathBuf,
+    /// The newest picture, once one has been decoded.
+    pub texture: Option<TextureHandle>,
+    /// How far in it is, and how long it is, in seconds.
+    pub at: f64,
+    pub duration: f64,
+    pub playing: bool,
+    pub muted: bool,
+    /// Why it cannot play, if it cannot.
+    pub problem: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Gallery {
+    /// The video playing in the viewer, if any.
+    pub video: Option<Showing>,
     textures: HashMap<Key, TextureHandle>,
     order: [VecDeque<Key>; 3],
     failed: HashSet<Key>,

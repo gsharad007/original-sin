@@ -67,6 +67,11 @@ jobs:
           git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
+      - name: the sound library the app is built against, and ffmpeg for the video tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libasound2-dev ffmpeg
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: false
@@ -176,6 +181,11 @@ jobs:
           git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
+      - name: the sound library the app is built against
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libasound2-dev
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: false

@@ -25,6 +25,7 @@ mod print;
 mod retouch;
 mod rights;
 mod things;
+mod video;
 mod writing;
 
 struct State {
@@ -289,23 +290,6 @@ fn a_web_gallery_is_titled_in_its_settings_and_asks_where_to_go() {
         )
     });
     assert!(asked, "sent {:?}", harness.state().sent);
-}
-
-#[test]
-fn videos_open_in_the_system_player_from_the_viewer() {
-    let mut app = library_app();
-    app.library.tasks.finish(Kind::Export);
-    let clip = app.library.catalog.entries().iter().position(|e| e.name() == "c.mp4");
-    drop(app.step(lib::viewer::Msg::Open(clip.expect("the clip")).into()));
-    let mut harness = harness(app);
-    harness.run();
-    harness.get_by_label("▶ Play").click();
-    harness.run();
-    let opened = harness.state().sent.iter().any(|command| {
-        let wanted = |path: &std::path::Path| path.ends_with("trip/c.mp4");
-        matches!(command, crate::app::Cmd::Library(lib::Cmd::OpenPath(path)) if wanted(path))
-    });
-    assert!(opened, "sent {:?}", harness.state().sent);
 }
 
 /// The library with its richly described first photo in focus.

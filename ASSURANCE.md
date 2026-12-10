@@ -124,6 +124,16 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   the standard's, and a JPEG and a PNG copy were read by exiftool (with
   `-validate` passing) and Pillow. The place is only in copies when asked
   for, and originals are copied untouched (ADR 0034).
+- Videos play, pause, seek and stop at their end through the real ffmpeg,
+  from any point and from the end again; the sound queue, its clock and a
+  newer playing taking over are tested, and a file ffmpeg cannot read says
+  why. Quick and exact trims of real clips keep the part asked for (the
+  quick one from the key picture before it, the exact one to within a
+  tenth of a second), report progress, take the video's sidecar and never
+  overwrite; that the sound and the turn survive a trim is not tested. Stand-in programs test ffmpeg
+  failing, stalling and being stopped, which removes what was written.
+  The controls under the video are driven through the accessibility tree
+  (ADR 0035).
 - Google sign-in, Drive listing, download and upload, tiles, the gazetteer
   and the face model download run against scripted HTTP responses,
   including failures, retries, cancellation and a file that is not the
@@ -363,8 +373,12 @@ the main untested code.
   AVIF shows a placeholder. See ADR 0010.
 - Video frames need an `ffmpeg` program on the PATH or beside the app; it is
   run with a 20-second limit, a 64 MiB output cap and the path passed as a
-  `file:` URL. Without it videos show a play mark. Videos play in the
-  system's own player. Video dates come only from Takeout's JSON; the
+  `file:` URL. Without it videos show a play mark and play in the system's
+  own player. Playing and trimming were tested on clips ffmpeg 6.1 made
+  itself (with and without sound, and turned a quarter), not on a
+  collection of real phone and camera videos; hardware decoding was not
+  tried on a real graphics card, and no test plays sound aloud (ADR 0035).
+  Video dates come only from Takeout's JSON; the
   video's own metadata is not read, so videos copied from a phone or camera
   have no date.
 - Face grouping was checked on four public-domain portraits and photos of

@@ -69,9 +69,14 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   DNG Converter) are developed from what the sensor recorded, in Rust,
   with the camera's own colours and white balance; other camera raw files
   show through the preview the camera embedded in them. See
-  `docs/adr/0032-raw-development.md`. Videos
-  show a frame when [ffmpeg](https://ffmpeg.org) is installed, and play in
-  your own video player.
+  `docs/adr/0032-raw-development.md`.
+- **Videos**: with [ffmpeg](https://ffmpeg.org) installed, videos show a
+  frame in the grid and play in the viewer with their sound, decoded on the
+  graphics card where it can. Mark the part to keep and save it as a new
+  video beside the old one, which never changes: a quick cut loses nothing,
+  an exact cut starts on the very picture marked. The copy keeps the
+  video's stars, tags and caption. Without ffmpeg, videos open in your own
+  video player. See `docs/adr/0035-video-playback-and-trimming.md`.
 - **Colour**: photos in Display P3 (iPhones), Adobe RGB or any other
   profile are turned into sRGB as they are read, so they show, export and
   print with their real colours. Tools › Screen colours suits a wide-gamut
@@ -193,6 +198,7 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 | Grid and viewer | 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite, R and L turn; Ctrl+Z undo; Ctrl+Shift+Z or Ctrl+Y redo; F2 rename; Delete move to trash (asks first); Ctrl+P print |
 | Grid | arrows, Home and End move; Shift extends; Ctrl or Cmd click toggles; Ctrl+A all; Esc none; Enter views; E edits |
 | Viewer | Left, Right, Page Up and Page Down step; Z fit or 100%; + and - zoom; Space slideshow; C compare; N face boxes; E edit panel; Esc back |
+| Video in the viewer | Space plays and pauses; M mutes; I and O mark where the part to keep starts and ends |
 | Cropping | drag inside to move, an edge or corner to resize, outside to draw anew; Enter applies; Esc cancels |
 | Merge review | K keep, I import, Right next |
 

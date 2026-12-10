@@ -61,6 +61,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - name: the sound library the app is built against
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libasound2-dev
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -95,11 +100,11 @@ jobs:
       - name: face, photo naming, description and text models
         shell: bash
         run: .github/scripts/models.sh
-      - name: software graphics, so the graphics card tests run
+      - name: software graphics, so the graphics card tests run; sound and ffmpeg for the video tests
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri libasound2-dev ffmpeg
           echo "SIN_REQUIRE_GPU=1" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked
 
@@ -122,6 +127,11 @@ jobs:
           git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
+      - name: the sound library the app is built against
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libasound2-dev
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -144,6 +154,11 @@ jobs:
           git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
       - run: rustup toolchain install 1.95 --profile minimal
+      - name: the sound library the app is built against
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libasound2-dev
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -179,10 +194,10 @@ jobs:
       - name: face, photo naming, description and text models
         shell: bash
         run: .github/scripts/models.sh
-      - name: software graphics, so the graphics card tests run
+      - name: software graphics, so the graphics card tests run; sound and ffmpeg for the video tests
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri libasound2-dev ffmpeg
           echo "SIN_REQUIRE_GPU=1" >> "$GITHUB_ENV"
       - run: cargo llvm-cov --workspace --locked --ignore-filename-regex '/tests/' --lcov --output-path lcov.info
       - run: .github/scripts/coverage-gate.sh

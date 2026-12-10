@@ -37,7 +37,8 @@ FFmpeg or GStreamer, which are large, LGPL or GPL, and C.
   given through ffmpeg's `file:` protocol so no name can select another
   protocol, its output is capped at 64 MiB, and it is stopped after 20
   seconds. Videos are never read into memory. Without ffmpeg, videos keep
-  the placeholder. The viewer's Play button opens them in the system player.
+  the placeholder. The viewer's Play button opened them in the system
+  player; since ADR 0035 they play in the viewer, through the same ffmpeg.
 
 ## Consequences
 
@@ -49,5 +50,5 @@ FFmpeg or GStreamer, which are large, LGPL or GPL, and C.
   their code only. Whoever distributes builds should decide whether that
   matters for them.
 - Video pictures depend on a program the user installs. Nothing about
-  videos is read through it except the one frame. Video dates are still not
-  read from the video file itself.
+  videos was read through it except the one frame (ADR 0035 adds playing
+  and trimming). Video dates are still not read from the video file itself.

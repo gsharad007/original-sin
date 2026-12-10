@@ -1,16 +1,15 @@
 //! The full-size viewer: fit or zoom, drag to pan, wheel to zoom, arrows to
 //! step, Space for a slideshow and C to compare up to four photos, zoomed
 //! and panned together. While editing, the photo shows its edits as they
-//! are made, and the crop and red-eye brushes work on it. Videos show a
-//! frame and play in the system's own player.
+//! are made, and the crop and red-eye brushes work on it. Videos play
+//! here, with their sound, and can be trimmed.
 
-use eframe::egui::{self, Button, Color32, CursorIcon, Rect, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, CursorIcon, Rect, Sense, Stroke, TextureHandle, Vec2};
 use sin_catalog::{Develop, Entry};
 
 use super::{crop, faces, keys, muted, picture};
 use crate::app::Msg;
 use crate::app::library::retouch::{self, Brush};
-use crate::app::library::tools::{self, Tool};
 use crate::app::library::{self as library, Library, Viewer, Zoom, viewer};
 use crate::gallery::{Gallery, Key};
 
@@ -46,7 +45,7 @@ pub(super) fn show(
     }
     picked.extend(outlines(library, view.at, &main, &response, ui));
     if library.catalog.get(view.at).is_some_and(Entry::is_video) {
-        picked.extend(play(ui, panes[0]));
+        picked.extend(super::video::controls(library, gallery, panes[0], ui));
     }
     picked.extend(keys::viewer(library, main.fitted, ui));
     picked.extend(view.slideshow.and_then(|show| advance(show.next_at, ui)));
@@ -73,12 +72,24 @@ fn advance(next_at: f64, ui: &egui::Ui) -> Option<Msg> {
     (now >= next_at).then(|| viewer::Msg::Advance(now).into())
 }
 
-/// The play button over a video, which opens it in the system's player.
-fn play(ui: &mut egui::Ui, pane: Rect) -> Option<Msg> {
-    let button = Button::new(RichText::new("▶ Play").size(22.0)).corner_radius(26.0);
-    let at = Rect::from_center_size(pane.center(), Vec2::new(150.0, 52.0));
-    let response = ui.put(at, button).on_hover_text("Opens in your video player");
-    response.clicked().then(|| tools::Msg::Run(Tool::OpenFile).into())
+/// What to draw for a photo: the video's picture as it plays, else the
+/// photo with its edits, else its thumbnail while that loads.
+fn picture_of<'a>(
+    library: &Library,
+    gallery: &'a Gallery,
+    (at, view): (usize, &Viewer),
+    recipe: &Develop,
+) -> Option<&'a TextureHandle> {
+    let entry = library.catalog.get(at)?;
+    let playing = gallery
+        .video
+        .as_ref()
+        .filter(|showing| at == view.at && Some(&showing.path) == library.video_in_view().as_ref());
+    let full = Key::full_with(entry, recipe.clone());
+    playing
+        .and_then(|showing| showing.texture.as_ref())
+        .or_else(|| gallery.get(&full))
+        .or_else(|| gallery.get(&Key::thumb(entry)))
 }
 
 /// One pane per photo: whole, side by side, or two by two.
@@ -156,8 +167,7 @@ fn draw(
     let nothing = Drawn { fitted: 1.0, rect: None, size: Vec2::ZERO, turns: 0 };
     let Some(entry) = library.catalog.get(at) else { return nothing };
     let (rotation, recipe) = (entry.meta.rotation, library.shown_develop(at));
-    let full = Key::full_with(entry, recipe.clone());
-    let Some(texture) = gallery.get(&full).or_else(|| gallery.get(&Key::thumb(entry))) else {
+    let Some(texture) = picture_of(library, gallery, (at, view), &recipe) else {
         picture::placeholder(ui, area.shrink(40.0), if entry.is_video() { "" } else { "…" });
         return nothing;
     };

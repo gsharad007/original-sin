@@ -1,9 +1,12 @@
-//! Pictures of videos: one frame each.
+//! Videos: a picture of each, playing them and trimming them.
 //!
-//! The frame is taken by the `ffmpeg` program when one is on the PATH or
-//! beside the app. ffmpeg runs as a separate program and is never linked
-//! in. Without it, videos show a placeholder and still play in the
-//! system's own player.
+//! The work is done by the `ffmpeg` and `ffprobe` programs when they are
+//! on the PATH or beside the app. They run as separate programs and are
+//! never linked in. Without them, videos show a placeholder and still play
+//! in the system's own player.
+
+pub mod play;
+pub mod trim;
 
 use std::ffi::OsString;
 use std::io::Read;
@@ -34,11 +37,17 @@ pub fn is_video(path: &Path) -> bool {
 /// The ffmpeg program this machine has, looked for once.
 pub fn ffmpeg() -> Option<&'static Path> {
     static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
-    FOUND.get_or_init(|| find(&program_name(), &search_path())).as_deref()
+    FOUND.get_or_init(|| find(&program_name("ffmpeg"), &search_path())).as_deref()
 }
 
-fn program_name() -> String {
-    format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)
+/// The ffprobe program, which comes with ffmpeg, looked for once.
+pub fn ffprobe() -> Option<&'static Path> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOUND.get_or_init(|| find(&program_name("ffprobe"), &search_path())).as_deref()
+}
+
+fn program_name(program: &str) -> String {
+    format!("{program}{}", std::env::consts::EXE_SUFFIX)
 }
 
 /// The app's own folder, then the PATH.
@@ -141,7 +150,7 @@ mod tests {
     #[test]
     fn the_program_is_looked_for_in_each_folder() {
         let folder = tempfile::tempdir().expect("folder");
-        let name = program_name();
+        let name = program_name("ffmpeg");
         assert!(find(&name, &[folder.path().to_path_buf()]).is_none());
         std::fs::write(folder.path().join(&name), b"").expect("write");
         let found = find(&name, &[PathBuf::from("/nowhere"), folder.path().to_path_buf()]);

@@ -6,6 +6,8 @@ mod library;
 mod loader;
 mod merge;
 mod phone;
+mod player;
+mod speaker;
 mod system;
 mod updates;
 
@@ -84,6 +86,8 @@ pub struct Shell {
     describer: Sender<Option<String>>,
     /// Watches the open library's folders; dropped to stop.
     watcher: Option<Sender<()>>,
+    /// Plays the video in the viewer.
+    player: player::Player,
 }
 
 impl Shell {
@@ -111,6 +115,7 @@ impl Shell {
         self.loader.find_card(setting, found);
     }
 
+    #[expect(clippy::too_many_lines, reason = "one line per field")]
     fn with_app(mut app: App, ctx: &egui::Context) -> Self {
         app.library.today = system::today();
         let (outbox, inbox) = channel();
@@ -131,6 +136,7 @@ impl Shell {
             watcher: None,
             gallery: Gallery::default(),
             loader,
+            player: player::Player::new(speaker::Speaker::open),
         }
     }
 
@@ -171,14 +177,34 @@ impl Shell {
                 self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
             }
             Library::Stop(kind) => self.stop(kind, &post),
+            command @ (Library::Play { .. }
+            | Library::Pause
+            | Library::Seek { .. }
+            | Library::Mute(_)) => self.play(command),
             command @ (Library::Read(_) | Library::Watch(_)) => self.keep_up(command, post),
-            other => {
-                let stop = Cancel::default();
-                if let Some(kind) = other.kind() {
-                    self.stops.insert(kind, stop.clone());
-                }
-                library::run(other, post, stop, Arc::clone(&self.web));
-            }
+            other => self.detach_library(other, post),
+        }
+    }
+
+    /// Starts library work on its own thread, which the stop button for its
+    /// kind can stop.
+    fn detach_library(&mut self, command: crate::app::library::Cmd, post: Post) {
+        let stop = Cancel::default();
+        if let Some(kind) = command.kind() {
+            self.stops.insert(kind, stop.clone());
+        }
+        library::run(command, post, stop, Arc::clone(&self.web));
+    }
+
+    /// Plays, pauses, seeks and mutes the video in the viewer.
+    fn play(&mut self, command: crate::app::library::Cmd) {
+        use crate::app::library::Cmd as Library;
+        match command {
+            Library::Play { path, from } => self.player.play(path, from),
+            Library::Pause => self.player.pause(),
+            Library::Seek { path, at } => self.player.seek(path, at),
+            Library::Mute(muted) => self.player.mute(muted),
+            _ => {}
         }
     }
 
@@ -213,6 +239,8 @@ impl Shell {
             self.apply(msg, &ctx);
         }
         self.loader.deliver(&mut self.gallery, &ctx);
+        self.player.keep(self.app.library.video_in_view().as_deref());
+        self.player.tick(&ctx, &mut self.gallery);
         for msg in view::app::show(&self.app, &self.gallery, ui) {
             self.apply(msg, &ctx);
         }

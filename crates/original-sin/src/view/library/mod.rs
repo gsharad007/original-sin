@@ -14,6 +14,7 @@ mod print;
 mod retouch;
 mod sidebar;
 mod toolbar;
+mod video;
 mod viewer;
 
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, ProgressBar, RichText, TextEdit};

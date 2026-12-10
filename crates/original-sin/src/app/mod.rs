@@ -431,7 +431,8 @@ into_library!(
     library::share::Msg,
     library::upload::Msg,
     library::folders::Msg,
-    library::rights::Msg
+    library::rights::Msg,
+    library::video::Msg
 );
 
 /// " {count} {words}", or nothing when the count is nought.
