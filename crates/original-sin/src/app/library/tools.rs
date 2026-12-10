@@ -302,7 +302,7 @@ impl Library {
         }
         let photos: std::collections::BTreeSet<usize> = changed.iter().map(|(at, _)| *at).collect();
         self.notice = Some(picasa_notice(import, photos.len()));
-        self.remember(Step { metas: changed, albums: Some(albums) })
+        self.remember(Step { metas: changed, albums: Some(albums), guesses: Vec::new() })
     }
 
     fn find_look_alikes(&mut self, root: PathBuf) -> Vec<Cmd> {

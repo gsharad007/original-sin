@@ -57,9 +57,8 @@ and a much harder build on Windows.
   blurred faces, and people who were rare in those collections. Groups are
   suggestions: nothing is named until the user names it, and naming a
   group can be undone in one step.
-- A wrong face in a group is named along with the rest; it has to be
-  removed from that photo afterwards. There is no way yet to drop one face
-  from a group, or to hide a group of strangers.
+- A wrong face is taken out of a group before naming it, and a group of
+  strangers is hidden by taking all its faces out (ADR 0038).
 - Faces under about 40 pixels across at the working size are outlined but
   not described, so they are never grouped.
 - Videos are not searched.

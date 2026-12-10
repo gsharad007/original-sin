@@ -8,7 +8,7 @@ use sin_catalog::{Area, Collection, Edit, Face};
 use sin_core::ContentHash;
 use sin_library::faces::{Candidate, Faces as Index, Group, same_face};
 
-use super::history::Step;
+use super::history::{Guess, Step};
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 
@@ -61,6 +61,8 @@ pub enum Msg {
     Name(String),
     Boxes(bool),
     Pick(Option<Area>),
+    /// Takes the chosen photos' faces out of the group on show.
+    NotThem,
 }
 
 impl Library {
@@ -79,6 +81,7 @@ impl Library {
             Msg::Name(name) => self.name_group(&name),
             Msg::Boxes(on) => self.no_command(|library| library.faces.boxes = on),
             Msg::Pick(area) => self.no_command(|library| library.faces.picked = area),
+            Msg::NotThem => self.not_them(),
         }
     }
 
@@ -101,11 +104,13 @@ impl Library {
                     index.get(entry.facts.content).is_some_and(|found| !found.faces.is_empty())
                 });
                 let count = with.count();
-                self.faces.index = index;
+                let kept = self.faces.index.take(index);
                 let found = format!("Faces found in {count} photos.");
                 self.notice =
                     Some(note.map_or_else(|| found.clone(), |note| format!("{found} {note}")));
-                self.regroup()
+                let mut commands = self.regroup();
+                commands.extend(kept.then(|| Cmd::SaveFaces(self.faces.index.clone())));
+                commands
             }
             Err(error) => {
                 self.notice = Some(error);
@@ -142,6 +147,7 @@ impl Library {
                     area: spotted.area,
                     signature,
                     name: named.map(|face| face.name.clone()),
+                    apart: spotted.apart,
                 });
             }
         }
@@ -180,6 +186,41 @@ impl Library {
         self.faces.chosen = Some(at);
         self.collection = Collection::Paths(paths);
         self.reselect();
+    }
+
+    /// Takes the chosen photos' faces out of the group on show, for good:
+    /// they are left out of every group, and can still be named in the
+    /// viewer. A group left empty goes.
+    fn not_them(&mut self) -> Vec<Cmd> {
+        let Some(chosen) = self.faces.chosen else { return Vec::new() };
+        let out = self.chosen_in_group(chosen);
+        let mut before = Vec::new();
+        for (path, area) in &out {
+            let Some(entry) = self.catalog.find(path).and_then(|at| self.catalog.get(at)) else {
+                continue;
+            };
+            let content = entry.facts.content;
+            let was = self.faces.index.set_apart(content, *area, true);
+            before.extend(was.map(|was| Guess::Apart(content, *area, was)));
+        }
+        self.faces.groups[chosen].faces.retain(|face| !out.contains(face));
+        if self.faces.groups[chosen].faces.is_empty() {
+            self.faces.groups.remove(chosen);
+            self.faces.chosen = None;
+            self.collection = Collection::All;
+        } else {
+            self.choose_group(chosen);
+        }
+        self.remember(Step::guesses(before))
+    }
+
+    /// The faces of a group on the chosen photos.
+    pub fn chosen_in_group(&self, group: usize) -> Vec<(PathBuf, Area)> {
+        let Some(group) = self.faces.groups.get(group) else { return Vec::new() };
+        let targets = self.targets();
+        let chosen =
+            |path: &PathBuf| self.catalog.find(path).is_some_and(|at| targets.contains(&at));
+        group.faces.iter().filter(|(path, _)| chosen(path)).cloned().collect()
     }
 
     fn name_group(&mut self, name: &str) -> Vec<Cmd> {
@@ -224,7 +265,7 @@ mod tests {
         let found: Vec<_> = entries
             .iter()
             .map(|e| {
-                let spotted = Spotted { area: AREA, signature: Some(signature(1.0)) };
+                let spotted = Spotted { area: AREA, signature: Some(signature(1.0)), apart: false };
                 (e.facts.content, Searched { recognised: true, faces: vec![spotted] })
             })
             .collect();
@@ -330,5 +371,54 @@ mod tests {
         }
         assert_eq!(library.faces_on(0), [(AREA, Some("Ada")), (elsewhere, Some("Bo"))]);
         assert_eq!(library.faces_on(9), [] as [(Area, Option<&str>); 0]);
+    }
+
+    /// The library with its one group on show and `b.jpg` chosen.
+    fn showing_the_group() -> Library {
+        let mut library = library();
+        drop(library.faces(Msg::Grouped(vec![group()])));
+        drop(library.faces(Msg::Choose(0)));
+        let b = library.catalog.find(std::path::Path::new("b.jpg")).expect("b");
+        library.selected = [b].into();
+        library
+    }
+
+    fn apart(library: &Library, name: &str) -> bool {
+        library.candidates().iter().any(|c| c.apart && c.photo.ends_with(name))
+    }
+
+    #[test]
+    fn a_wrong_face_leaves_the_group_for_good_until_undone() {
+        let mut library = showing_the_group();
+        let commands = library.faces(Msg::NotThem);
+        assert!(matches!(&commands[..], [Cmd::SaveFaces(_)]), "{commands:?}");
+        assert_eq!((library.faces.groups[0].faces.len(), library.shown.len()), (1, 1));
+        assert!(apart(&library, "b.jpg") && !apart(&library, "a.jpg"));
+        let commands = library.undo();
+        let regrouped = |found: &[Candidate]| found.iter().all(|face| !face.apart);
+        assert!(commands.iter().any(|c| matches!(c, Cmd::GroupFaces(found) if regrouped(found))));
+        assert!(commands.iter().any(|c| matches!(c, Cmd::SaveFaces(_))));
+    }
+
+    #[test]
+    fn taking_every_face_out_closes_the_group() {
+        let mut library = library();
+        assert!(library.faces(Msg::NotThem).is_empty(), "no group on show");
+        let mut library = showing_the_group();
+        library.selected = library.shown.iter().copied().collect();
+        drop(library.faces(Msg::NotThem));
+        assert!(library.faces.groups.is_empty() && library.faces.chosen.is_none());
+        assert_eq!(library.collection, Collection::All);
+    }
+
+    #[test]
+    fn faces_taken_out_during_a_search_stay_out() {
+        let mut library = showing_the_group();
+        let index = library.faces.index.clone();
+        drop(library.faces(Msg::NotThem));
+        library.tasks.start(Kind::Faces, 0);
+        let commands = library.faces(Msg::Found(Ok(Search { index, note: None })));
+        assert!(commands.iter().any(|c| matches!(c, Cmd::SaveFaces(_))), "{commands:?}");
+        assert!(apart(&library, "b.jpg"));
     }
 }

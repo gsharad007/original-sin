@@ -6,7 +6,7 @@ use sin_catalog::{Edit, Entry, Flag, Label, Rating, Rotation, Tag};
 
 use super::{field, grid, muted};
 use crate::app::Msg;
-use crate::app::library::{Field, Library, Tool, edit, rights, tools};
+use crate::app::library::{Field, Library, Tool, edit, rights, things, tools};
 use crate::text;
 
 fn apply(change: Edit) -> Msg {
@@ -21,7 +21,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     };
     let mut picked = Vec::new();
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        facts(library, entry, ui);
+        picked.extend(facts(library, entry, ui));
         stacked(library, at, ui);
         picked.extend(super::details::show(library, at, entry, ui));
         picked.extend(judgement(entry, ui));
@@ -33,7 +33,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) {
+fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label(RichText::new(entry.name()).strong());
     let chosen = library.targets().len();
     if chosen > 1 {
@@ -50,8 +50,9 @@ fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) {
     if let Some(camera) = entry.camera() {
         ui.label(muted(camera));
     }
-    shows(entry, ui);
+    let picked = shows(entry, ui);
     ui.label(muted(entry.folder().display().to_string()).small());
+    picked
 }
 
 /// The other files of the photo's stack, which its stars, tags and
@@ -70,17 +71,24 @@ fn stacked(library: &Library, at: usize, ui: &mut egui::Ui) {
     }
 }
 
-/// What a model on this computer says the photo shows.
-fn shows(entry: &Entry, ui: &mut egui::Ui) {
-    if !entry.things.is_empty() {
-        ui.label(muted(format!("Shows {}", entry.things.join(", "))))
+/// What a model on this computer says the photo shows, each word with a
+/// cross that takes it off when the model got it wrong.
+fn shows(entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
+    let picked = if entry.things.is_empty() {
+        Vec::new()
+    } else {
+        ui.label(muted("Shows"))
             .on_hover_text("Named by a model on this computer. Search for any of these words.");
-    }
+        let words = entry.things.iter().map(String::as_str);
+        let hover = "Not in this photo: take this word off";
+        chips(ui, (words, hover), |word| Some(things::Msg::Forget(word.to_owned()).into()))
+    };
     if !entry.writing.is_empty() {
         ui.label(muted(format!("Reads {}", entry.writing.join(" "))))
             .on_hover_text("Read by a model on this computer. Search with text:word.");
     }
     flaws(entry, ui);
+    picked
 }
 
 /// What judging found wrong with the photo, if anything.
@@ -248,9 +256,18 @@ fn removable<'a>(
     names: impl Iterator<Item = &'a str>,
     remove: impl Fn(&str) -> Option<Msg>,
 ) -> Vec<Msg> {
+    chips(ui, (names, "Remove"), remove)
+}
+
+/// A row of chips, each with a cross that does what `hover` says.
+fn chips<'a>(
+    ui: &mut egui::Ui,
+    (names, hover): (impl Iterator<Item = &'a str>, &str),
+    remove: impl Fn(&str) -> Option<Msg>,
+) -> Vec<Msg> {
     ui.horizontal_wrapped(|ui| {
         names
-            .filter(|name| ui.button(format!("{name}  ✖")).on_hover_text("Remove").clicked())
+            .filter(|name| ui.button(format!("{name}  ✖")).on_hover_text(hover).clicked())
             .filter_map(&remove)
             .collect()
     })

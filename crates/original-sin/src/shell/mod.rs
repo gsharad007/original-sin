@@ -26,6 +26,7 @@ use crate::app::tasks::{self, Kind};
 use crate::app::{App, Cmd, Msg};
 use crate::gallery::Gallery;
 use crate::{settings, theme, view};
+use library::Kept;
 
 /// Sends a message back to the app and wakes the window.
 #[derive(Clone)]
@@ -172,6 +173,8 @@ impl Shell {
         match command {
             Library::Write { root, items } => self.writer.write(root, items),
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
+            Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
+            Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
             Library::Organise { root, job } => self.writer.organise(root, job),
             Library::MakeThumbnails { root, photos, limit } => {
                 self.loader.make_ahead(root, photos, limit, thumbnails_told(post));

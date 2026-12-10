@@ -340,6 +340,14 @@ enum Write {
 enum Save {
     Meta(PathBuf, Vec<(PathBuf, Meta)>),
     Albums(PathBuf, Albums),
+    Cache(Option<PathBuf>, Kept),
+}
+
+/// What is kept in the cache rather than beside the photos: the models'
+/// guesses, as the user corrected them.
+pub(super) enum Kept {
+    Things(sin_library::things::Things),
+    Faces(sin_library::faces::Faces),
 }
 
 /// Where binned files go: the system trash, or a stand-in under test.
@@ -384,6 +392,11 @@ impl Writer {
     pub(super) fn albums(&self, root: PathBuf, albums: Albums) {
         drop(self.jobs.send(Write::Save(Save::Albums(root, albums))));
     }
+
+    /// Saves corrected guesses into the cache, if there is one.
+    pub(super) fn cache(&self, kept: Kept, cache: Option<PathBuf>) {
+        drop(self.jobs.send(Write::Save(Save::Cache(cache, kept))));
+    }
 }
 
 fn save(job: Save) -> Result<usize, String> {
@@ -397,6 +410,13 @@ fn save(job: Save) -> Result<usize, String> {
         }
         Save::Albums(root, albums) => {
             sin_library::save_albums(&root, &albums).map(|()| 0).map_err(|e| format!("albums: {e}"))
+        }
+        Save::Cache(None, _) => Ok(0),
+        Save::Cache(Some(cache), Kept::Things(things)) => {
+            things.save(&cache).map(|()| 0).map_err(|e| format!("what photos show: {e}"))
+        }
+        Save::Cache(Some(cache), Kept::Faces(faces)) => {
+            faces.save(&cache).map(|()| 0).map_err(|e| format!("faces: {e}"))
         }
     }
 }

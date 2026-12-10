@@ -68,6 +68,34 @@ impl Things {
         self.known.extend(named);
     }
 
+    /// Takes `word` off a photo the model got wrong. Returns its words as
+    /// they were, if the word was there.
+    pub fn forget(&mut self, content: ContentHash, word: &str) -> Option<Vec<Seen>> {
+        let seen = self.known.get_mut(&content)?;
+        let before = seen.clone();
+        seen.retain(|seen| seen.word != word);
+        (seen.len() != before.len()).then_some(before)
+    }
+
+    /// Puts back a photo's words as they were.
+    pub fn put(&mut self, content: ContentHash, seen: Vec<Seen>) -> Vec<Seen> {
+        self.known.insert(content, seen).unwrap_or_default()
+    }
+
+    /// Takes the photos a newer search named, keeping what is known here,
+    /// words taken off included. Returns whether the two differed on a
+    /// photo both know, so this is saved again.
+    pub fn take(&mut self, newer: Self) -> bool {
+        let mut differed = false;
+        for (content, seen) in newer.known {
+            match self.known.get(&content) {
+                Some(known) => differed |= *known != seen,
+                None => drop(self.known.insert(content, seen)),
+            }
+        }
+        differed
+    }
+
     pub fn len(&self) -> usize {
         self.known.len()
     }
@@ -142,6 +170,27 @@ mod tests {
         assert_eq!(loaded.words(dog), ["dog", "golden retriever"]);
         assert!(loaded.words(blank).is_empty() && !loaded.needs(blank));
         assert_eq!(loaded.words(ContentHash::from_bytes([3; 32])), [] as [String; 0]);
+    }
+
+    #[test]
+    fn a_wrong_word_is_forgotten_and_stays_forgotten() {
+        let (dog, cat) = (ContentHash::from_bytes([1; 32]), ContentHash::from_bytes([2; 32]));
+        let mut things = Things::default();
+        things.extend([(dog, vec![seen("dog", 91), seen("sofa", 40)])]);
+        let newer = things.clone();
+        let before = things.forget(dog, "sofa").expect("it was there");
+        assert_eq!((before.len(), things.words(dog)), (2, vec!["dog".to_owned()]));
+        assert!(things.forget(dog, "sofa").is_none() && things.forget(cat, "dog").is_none());
+        let mut newer = newer;
+        newer.extend([(cat, vec![seen("cat", 90)])]);
+        assert!(things.take(newer), "the newer search still had the word");
+        assert_eq!(
+            (things.words(dog), things.words(cat)),
+            (vec!["dog".to_owned()], vec!["cat".to_owned()])
+        );
+        assert_eq!(things.put(dog, before).len(), 1);
+        assert_eq!(things.words(dog), ["dog", "sofa"]);
+        assert!(!things.clone().take(things.clone()));
     }
 
     #[test]

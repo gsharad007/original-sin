@@ -295,6 +295,11 @@ pub enum Cmd {
     FindFaces(faces::Hunt),
     GroupFaces(Vec<Candidate>),
     FindThings(things::Hunt),
+    /// Keep the words photos show in the cache, after one was taken off.
+    SaveThings(sin_library::things::Things),
+    /// Keep the faces found in the cache, after one was taken out of a
+    /// group.
+    SaveFaces(sin_library::faces::Faces),
     ReadWriting(writing::Reading),
     /// Judge photos for blur and shut eyes.
     Judge(judging::Judging),

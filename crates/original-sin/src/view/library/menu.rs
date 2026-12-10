@@ -41,11 +41,22 @@ pub(super) fn photo(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         apply(ui, "Turn right (R)", Edit::Rotate(Rotation::quarter_turns(1))),
         apply(ui, "Turn left (L)", Edit::Rotate(Rotation::quarter_turns(3))),
     ];
-    ui.menu_button("Rating", |ui| picked.extend(ratings(ui)));
-    ui.menu_button("Edits", |ui| picked.extend(edits(library, ui)));
-    ui.separator();
+    picked.extend(more(library, ui));
     picked.extend(files(ui));
     picked.into_iter().flatten().collect()
+}
+
+/// The rating and edit submenus, and taking a face out of the group on
+/// show.
+fn more(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
+    let mut picked = Vec::new();
+    ui.menu_button("Rating", |ui| picked.extend(ratings(ui)));
+    ui.menu_button("Edits", |ui| picked.extend(edits(library, ui)));
+    if library.faces.chosen.is_some() {
+        picked.push(super::faces::not_them(library, ui));
+    }
+    ui.separator();
+    picked
 }
 
 /// Opening, showing, moving, renaming and binning the file.

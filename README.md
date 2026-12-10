@@ -114,7 +114,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 - **Faces**: Tools › Find and group faces finds the faces in every photo on
   this computer and gathers unnamed look-alikes under Unnamed faces. Name a
   group in one go, or take the offered guess when it looks like someone
-  already named. In the viewer, N or the Faces button outlines faces; click
+  already named. "Not this person" takes the chosen photos' faces out of a
+  group the model got wrong, before it is named. In the viewer, N or the
+  Faces button outlines faces; click
   an unnamed one and type their name under People. Names go into the
   sidecar as standard face regions. The first search downloads a 39 MB
   recognition model from OpenCV's model collection on GitHub; no photo
@@ -122,7 +124,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 - **What photos show**: Tools › Find what photos show names what is in each
   photo (dog, beach, car, church, mountain and about a thousand more) with a
   model on this computer. Search finds them by those words and the sidebar
-  lists them under Things. The words stay in the app's cache, not in the
+  lists them under Things. A wrong word comes off with the cross beside it
+  in the details (see `docs/adr/0038-correcting-the-models-guesses.md`).
+  The words stay in the app's cache, not in the
   sidecars. The first run downloads a 103 MB model from OpenCV's model
   collection on GitHub; no photo leaves the computer. See
   `docs/adr/0013-content-search.md`.

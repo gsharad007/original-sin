@@ -285,6 +285,13 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   round-trips through its file and skips broken lines; `thing:` searches,
   the Things collection and counts, the Tools entry, the sidebar list and
   the info panel line are tested, the last three driven headlessly.
+- Corrections to the models' guesses: words taken off and faces taken out
+  of groups round-trip through the indexes, leave a face out of every
+  group, undo and redo, survive a search that finishes afterwards (and are
+  then saved again), and are saved in turn by the writer thread, whose
+  failure is reported. The details' crosses, the group bar's "Not this
+  person" and the photo menu's are driven through the accessibility tree
+  (ADR 0038).
 - Search by description: the pickle reader is tested on a hand-written
   checkpoint with float and half tensors, skipped storages, every value it
   knows, a call to `os.system` that is recorded and not made, and broken
@@ -407,8 +414,9 @@ the main untested code.
   not on a family collection. It suggests only; nothing is named without the
   user. Children, faces turned away, faces under about 40 pixels across at
   the 1600-pixel working size, and people rare in the model's training
-  photos are told apart less reliably. Videos are not searched. A wrong face
-  in a group is named with the rest and has to be removed afterwards. The
+  photos are told apart less reliably. Videos are not searched. A face
+  taken out of a group is grouped with no one, so a second person mixed
+  into a group is named one face at a time (ADR 0038). The
   model download was checked with curl from here; the app's own HTTP client
   could not reach GitHub through this environment's proxy, so that path ran
   only as a failure, which the app reported and searched without grouping.
@@ -416,8 +424,9 @@ the main untested code.
   baboon showed as "animal, baboon, monkey"), not on a family collection.
   ImageNet has no person, baby, birthday or sunset, so those are not found
   this way. The model is wrong about one photo in five on ImageNet's own
-  test photos and more often on everyday ones; a wrong word can only be
-  ignored, not removed. The model download was checked with curl, as the
+  test photos and more often on everyday ones; a wrong word is taken off by
+  hand, and comes back if the cache is cleared (ADR 0038). The model
+  download was checked with curl, as the
   face model's was.
 - Printing was checked in the real app: 13 photos, four to an A4 page,
   cropped to fill, made four pages that poppler read and drew as expected.
