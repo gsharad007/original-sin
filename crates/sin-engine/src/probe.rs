@@ -186,4 +186,15 @@ mod tests {
         assert_eq!(facts.bytes, 1234);
         assert!(facts.shape.is_none() && facts.camera.is_none() && facts.local.is_none());
     }
+
+    #[test]
+    fn avif_photos_give_their_exif_date_camera_and_size() {
+        let avif = include_bytes!("../../sin-avif/tests/fixtures/turned.avif");
+        let content = ContentHash::from_bytes([2; 32]);
+        let facts = describe(&item(MediaKind::Photo, 1), content, Some(avif), None);
+        assert_eq!(facts.local, LocalSecond::parse_exif("2024:05:06 07:08:09"));
+        assert_eq!(facts.camera, Camera::parse("Test Camera"));
+        let size = facts.shape.map(|shape| (shape.width(), shape.height()));
+        assert_eq!(size, Some((48, 64)), "upright: the turn is counted");
+    }
 }

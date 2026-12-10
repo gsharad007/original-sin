@@ -14,7 +14,10 @@ use std::sync::Arc;
 
 use exif::{In, Tag, Value};
 use image::{DynamicImage, ImageBuffer, Pixel, RgbaImage};
-use moxcms::{ColorProfile, DataColorSpace, Layout, TransformExecutor, TransformOptions, Xyzd};
+use moxcms::{
+    CicpColorPrimaries, CicpProfile, ColorProfile, DataColorSpace, Layout, MatrixCoefficients,
+    TransferCharacteristics, TransformExecutor, TransformOptions, Xyzd,
+};
 use rayon::prelude::*;
 
 /// Where a photo's colours come from, when it says.
@@ -24,6 +27,9 @@ pub enum Source {
     Profile(Vec<u8>),
     /// Adobe RGB (1998), as a camera's Exif says without a profile.
     AdobeRgb,
+    /// Colour primaries and a transfer function by their H.273 code
+    /// points, as AVIF files give them without a profile.
+    Cicp { primaries: u8, transfer: u8 },
 }
 
 /// How far a profile's primaries may be from sRGB's and still count as
@@ -71,6 +77,12 @@ fn profile(source: &Source) -> Option<ColorProfile> {
             .ok()
             .filter(|profile| profile.color_space == DataColorSpace::Rgb),
         Source::AdobeRgb => Some(ColorProfile::new_adobe_rgb()),
+        Source::Cicp { primaries, transfer } => Some(ColorProfile::new_from_cicp(CicpProfile {
+            color_primaries: CicpColorPrimaries::try_from(*primaries).ok()?,
+            transfer_characteristics: TransferCharacteristics::try_from(*transfer).ok()?,
+            matrix_coefficients: MatrixCoefficients::Bt709,
+            full_range: true,
+        })),
     }
 }
 

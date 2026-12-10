@@ -223,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn webp_avif_and_tiff_copies_are_made_without_alpha_when_opaque() {
+    fn webp_and_tiff_copies_are_made_without_alpha_when_opaque() {
         let (root, out) = setup();
         let options = |format| ExportOptions {
             folder: out.path().into(),
@@ -240,9 +240,21 @@ mod tests {
             let extension = made.extension().and_then(|e| e.to_str()).unwrap_or("");
             assert_eq!(format.extension(Path::new("a.jpg")), extension);
         }
-        let avif = Format::Avif { quality: 80 };
-        let made = run(root.path(), &[item("a.avif", 0)], &options(avif)).remove(0).expect("made");
-        assert_eq!(&fs::read(made).expect("read")[4..12], b"ftypavif");
+    }
+
+    #[test]
+    fn an_avif_copy_reads_back_through_the_apps_own_decoder() {
+        let (root, out) = setup();
+        let options = ExportOptions {
+            folder: out.path().into(),
+            longest_side: Some(64),
+            format: Format::Avif { quality: 80 },
+            watermark: None,
+        };
+        let made = run(root.path(), &[item("a.avif", 0)], &options).remove(0).expect("made");
+        let back = crate::picture::decode(&fs::read(made).expect("read"), Path::new("a.avif"));
+        let shape = back.map(|back| (back.width(), back.height(), back.color()));
+        assert_eq!(shape, Some((64, 32, image::ColorType::Rgb8)), "reads back");
     }
 
     #[test]
