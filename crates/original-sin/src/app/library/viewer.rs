@@ -41,11 +41,20 @@ pub enum Msg {
     Close,
     Step(isize),
     Zoom(Zoom),
-    ZoomBy { factor: f32, fitted: f32 },
+    ZoomBy {
+        factor: f32,
+        fitted: f32,
+    },
     Pan(f32, f32),
-    Slideshow { now: f64, interval: f64 },
+    Slideshow {
+        now: f64,
+        interval: f64,
+    },
     Advance(f64),
     Compare,
+    /// Show another file of the stack the photo on screen is in: its RAW,
+    /// or its Live Photo's video.
+    Partner(usize),
 }
 
 impl Library {
@@ -56,6 +65,7 @@ impl Library {
             Msg::Step(steps) => self.step_viewer(steps),
             Msg::Advance(now) => self.advance(now),
             Msg::Compare => self.compare(),
+            Msg::Partner(partner) => self.show_partner(partner),
             other => {
                 if let Some(viewer) = &mut self.viewer {
                     adjust(viewer, other);
@@ -76,14 +86,27 @@ impl Library {
         self.retouch.leave_photo();
         self.faces.picked = None;
         if let Some(viewer) = self.viewer.take() {
-            self.focus = Some(viewer.at);
-            self.selected = [viewer.at].into();
-            self.anchor = Some(viewer.at);
+            let at = self.shown_for(viewer.at);
+            self.focus = Some(at);
+            self.selected = [at].into();
+            self.anchor = Some(at);
+        }
+    }
+
+    fn show_partner(&mut self, partner: usize) {
+        let Some(at) = self.viewer.as_ref().map(|v| v.at) else { return };
+        if partner != at && self.catalog.stacks().members(at).contains(&partner) {
+            self.retouch.leave_photo();
+            self.faces.picked = None;
+            if let Some(viewer) = &mut self.viewer {
+                *viewer = Viewer::new(partner);
+            }
+            self.sync_drafts();
         }
     }
 
     fn step_viewer(&mut self, steps: isize) {
-        let Some(at) = self.viewer.as_ref().map(|v| v.at) else { return };
+        let Some(at) = self.viewer.as_ref().map(|v| self.shown_for(v.at)) else { return };
         let next = self.neighbour(at, steps).or_else(|| self.shown.first().copied());
         self.jump(next);
     }
@@ -102,7 +125,8 @@ impl Library {
         let Some(viewer) = &mut self.viewer else { return };
         let Some(show) = viewer.slideshow.filter(|show| now >= show.next_at) else { return };
         viewer.slideshow = Some(Slideshow { next_at: now + show.interval, ..show });
-        let at = viewer.at;
+        let on_screen = viewer.at;
+        let at = self.shown_for(on_screen);
         if self.shown.last() == Some(&at) {
             self.jump(self.shown.first().copied());
         } else {
@@ -113,7 +137,7 @@ impl Library {
     /// Puts other photos beside this one: the other chosen photos when two
     /// to four are chosen, else the next one. Pressing again shows one.
     fn compare(&mut self) {
-        let Some(at) = self.viewer.as_ref().map(|v| v.at) else { return };
+        let Some(at) = self.viewer.as_ref().map(|v| self.shown_for(v.at)) else { return };
         let chosen = self.shown.iter().copied().filter(|&c| c != at && self.selected.contains(&c));
         let chosen: Vec<usize> = chosen.collect();
         let others = if (1..MOST_COMPARED).contains(&chosen.len()) {

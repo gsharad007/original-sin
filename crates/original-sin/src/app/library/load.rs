@@ -7,7 +7,7 @@ use sin_catalog::places::Gazetteer;
 use sin_engine::Progress;
 use sin_library::Opened;
 
-use super::{Cmd, Library, Status, video};
+use super::{Cmd, Library, Status};
 use crate::app::tasks::Kind;
 
 #[derive(Debug)]
@@ -104,15 +104,12 @@ impl Library {
             card: self.card.take(),
             backups: std::mem::take(&mut self.backups),
             by_description: self.by_description,
+            separate_pairs: self.separate_pairs,
             screen: std::mem::take(&mut self.screen),
             tasks: std::mem::take(&mut self.tasks),
             copy_details: self.copy_details,
             templates: std::mem::take(&mut self.templates),
-            video: video::Video {
-                muted: self.video.muted,
-                cut: self.video.cut,
-                ..Default::default()
-            },
+            video: self.video.kept(),
             ..Self::default()
         };
         stops

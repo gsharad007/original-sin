@@ -269,7 +269,7 @@ impl Library {
         let hours: f64 = self.drafts.clock.trim().replace(',', ".").parse().unwrap_or(0.0);
         let seconds = (hours * 3600.0).round();
         let clock = Clock { ahead_of_utc: seconds_as_i64(seconds), ..Clock::default() };
-        let mut changed = Vec::new();
+        let (mut changed, mut placed) = (Vec::new(), 0);
         for at in self.batch() {
             let place = self
                 .catalog
@@ -277,10 +277,13 @@ impl Library {
                 .and_then(sin_catalog::Entry::local)
                 .and_then(|t| track.locate(t, clock));
             if let Some(place) = place {
-                changed.extend(self.catalog.apply(&[at], &Edit::Place(Some(place))));
+                let stack = self.with_partners(vec![at], false);
+                let moved = self.catalog.apply(&stack, &Edit::Place(Some(place)));
+                placed += usize::from(moved.iter().any(|(changed, _)| *changed == at));
+                changed.extend(moved);
             }
         }
-        self.notice = Some(format!("Placed {} photos from the track.", changed.len()));
+        self.notice = Some(format!("Placed {placed} photos from the track."));
         self.remember(Step::metas(changed))
     }
 

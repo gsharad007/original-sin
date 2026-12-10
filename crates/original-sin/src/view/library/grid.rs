@@ -4,7 +4,7 @@
 use eframe::egui::{
     self, Align2, Color32, FontId, Rect, ScrollArea, Sense, Stroke, StrokeKind, vec2,
 };
-use sin_catalog::{Entry, Flag, Label};
+use sin_catalog::{Entry, Flag, Label, Part, stacks};
 
 use super::{faces, keys, menu, picture};
 use crate::app::Msg;
@@ -128,7 +128,7 @@ fn paint_tile(
     let image = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width())).shrink(6.0);
     thumbnail(library, gallery, ui, entry, image);
     badges(&painter, entry, image);
-    best_mark(library.best_shots.contains(&at), &painter, image);
+    judged_marks(library, at, &painter, image);
     let name_at = egui::pos2(rect.center().x, rect.bottom() - CAPTION / 2.0);
     painter.text(
         name_at,
@@ -153,6 +153,16 @@ fn thumbnail(library: &Library, gallery: &Gallery, ui: &egui::Ui, entry: &Entry,
     }
 }
 
+/// The marks the library's own judgement puts on a photo: the best of a
+/// burst, and what its stack keeps under it.
+fn judged_marks(library: &Library, at: usize, painter: &egui::Painter, image: Rect) {
+    best_mark(library.best_shots.contains(&at), painter, image);
+    if let Some(text) = stack_mark(library, at) {
+        let top = (image.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP);
+        mark(painter, top, text, Color32::WHITE);
+    }
+}
+
 /// The mark on the best photo of a burst.
 fn best_mark(best: bool, painter: &egui::Painter, image: Rect) {
     if !best {
@@ -160,6 +170,25 @@ fn best_mark(best: bool, painter: &egui::Painter, image: Rect) {
     }
     let corner = (image.right_bottom() + vec2(-4.0, -2.0), Align2::RIGHT_BOTTOM);
     mark(painter, corner, "Best", theme::ACCENT);
+}
+
+/// What a stacked photo keeps under it: its RAW, its Live Photo's video
+/// or both.
+fn stack_mark(library: &Library, at: usize) -> Option<&'static str> {
+    if library.separate_pairs {
+        return None;
+    }
+    let parts = library.catalog.stacks().partners(at).iter();
+    let parts = parts.filter_map(|&partner| library.catalog.get(partner).and_then(stacks::part));
+    let (raw, live) = parts.fold((false, false), |(raw, live), part| {
+        (raw || part == Part::Raw, live || part == Part::Live)
+    });
+    match (raw, live) {
+        (true, true) => Some("RAW+LIVE"),
+        (true, false) => Some("RAW"),
+        (false, true) => Some("LIVE"),
+        (false, false) => None,
+    }
 }
 
 /// A small mark in one corner of a thumbnail.
@@ -254,5 +283,19 @@ mod tests {
         assert!(short("a-very-long-file-name-indeed.jpg", 70.0).ends_with('…'));
         assert_eq!(columns(100.0, 50.0), 1);
         assert_eq!(columns(100.0, 432.0), 4);
+    }
+
+    #[test]
+    fn a_stack_is_marked_by_what_it_keeps_under_its_photo() {
+        use crate::app::library::testing::library;
+        let mut library = library(&["a.jpg", "a.cr3", "b.jpg", "b.mov", "c.dng", "c.jpg", "c.mov"]);
+        let find = |library: &Library, name: &str| {
+            library.catalog.find(std::path::Path::new(name)).expect(name)
+        };
+        let marks = ["a.jpg", "b.jpg", "c.jpg", "a.cr3"]
+            .map(|name| stack_mark(&library, find(&library, name)));
+        assert_eq!(marks, [Some("RAW"), Some("LIVE"), Some("RAW+LIVE"), None]);
+        library.separate_pairs = true;
+        assert_eq!(stack_mark(&library, find(&library, "a.jpg")), None);
     }
 }

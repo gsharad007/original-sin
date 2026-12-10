@@ -22,6 +22,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         facts(library, entry, ui);
+        stacked(library, at, ui);
         picked.extend(super::details::show(library, at, entry, ui));
         picked.extend(judgement(entry, ui));
         picked.extend(words(library, entry, ui));
@@ -51,6 +52,22 @@ fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) {
     }
     shows(entry, ui);
     ui.label(muted(entry.folder().display().to_string()).small());
+}
+
+/// The other files of the photo's stack, which its stars, tags and
+/// moves also reach.
+fn stacked(library: &Library, at: usize, ui: &mut egui::Ui) {
+    if library.separate_pairs {
+        return;
+    }
+    let members = library.catalog.stacks().members(at);
+    let others = members.iter().filter(|&&member| member != at);
+    let names: Vec<String> =
+        others.filter_map(|&member| library.catalog.get(member).map(Entry::name)).collect();
+    if !names.is_empty() {
+        ui.label(muted(format!("Stacked with {}", names.join(", "))))
+            .on_hover_text("Stars, tags, places and moves apply to every file of the stack.");
+    }
 }
 
 /// What a model on this computer says the photo shows.

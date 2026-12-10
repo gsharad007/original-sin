@@ -52,7 +52,7 @@ impl Library {
     pub(super) fn edit(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Apply(edit) => {
-                let before = self.catalog.apply(&self.targets(), &edit);
+                let before = self.catalog.apply(&self.reach(&edit), &edit);
                 self.remember(Step::metas(before))
             }
             Msg::Draft(field, text) => {
@@ -143,7 +143,7 @@ impl Library {
     /// Moves the chosen photos' times by a typed shift, or sets them to a
     /// typed time.
     fn fix_dates(&mut self, field: Field, text: &str) -> Vec<Cmd> {
-        let targets = self.targets();
+        let targets = self.with_partners(self.targets(), false);
         let before = match field {
             Field::Shift => when::parse_shift(text).map(|s| self.catalog.shift_dates(&targets, s)),
             _ => when::parse(text).map(|t| self.catalog.apply(&targets, &Edit::Taken(Some(t)))),
@@ -163,8 +163,8 @@ impl Library {
 
     /// Applies the edits to the chosen photos as one step to undo.
     pub(super) fn apply_all(&mut self, edits: &[Edit]) -> Vec<Cmd> {
-        let targets = self.targets();
-        let before = edits.iter().flat_map(|edit| self.catalog.apply(&targets, edit)).collect();
+        let before =
+            edits.iter().flat_map(|edit| self.catalog.apply(&self.reach(edit), edit)).collect();
         self.remember(Step::metas(before))
     }
 
@@ -203,7 +203,8 @@ impl Library {
     }
 
     pub(crate) fn target_paths(&self) -> Vec<PathBuf> {
-        let entries = self.targets().into_iter().filter_map(|at| self.catalog.get(at));
+        let chosen = self.with_partners(self.targets(), false);
+        let entries = chosen.into_iter().filter_map(|at| self.catalog.get(at));
         entries.map(|entry| entry.path().to_path_buf()).collect()
     }
 

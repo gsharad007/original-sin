@@ -223,6 +223,13 @@ pub enum Edit {
 }
 
 impl Edit {
+    /// Whether the edit goes to the files stacked with a photo too: what
+    /// is said of it and how it is turned do; how its picture is drawn,
+    /// and faces marked on it, do not.
+    pub const fn shared_in_stacks(&self) -> bool {
+        !matches!(self, Self::Develop(_) | Self::AddPerson(_) | Self::RemovePerson(_))
+    }
+
     pub fn apply(&self, meta: &mut Meta) {
         match self {
             Self::Rate(rating) => meta.rating = *rating,

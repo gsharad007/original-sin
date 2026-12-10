@@ -18,6 +18,7 @@ pub mod print;
 pub mod retouch;
 pub mod rights;
 pub mod share;
+mod stacking;
 pub mod things;
 pub mod tools;
 pub mod upload;
@@ -142,6 +143,9 @@ pub struct Library {
     pub points: sin_library::points::Points,
     /// Whether the search's words are read as a description.
     pub by_description: bool,
+    /// Whether RAW+JPEG pairs and Live Photos show as separate files
+    /// rather than one photo each.
+    pub separate_pairs: bool,
     /// The description last read, and its point.
     pub description: Option<(String, Vec<f32>)>,
     /// The folders added to the library, each with whether it is there.
@@ -205,6 +209,7 @@ impl Default for Library {
             screen: colours::Colours::default(),
             points: sin_library::points::Points::default(),
             by_description: false,
+            separate_pairs: false,
             description: None,
             folders: Vec::new(),
             watching: Vec::new(),

@@ -131,6 +131,15 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   given clock, ISO 6709 points in three forms, `©xyz`, `loci` and model
   names are read, end to end through the scan and its cache; a version 2
   cache keeps its photos and forgets its videos (ADR 0036).
+- Stacks are found only for files of one folder and name with a single
+  JPEG or HEIC cover and raw or Live Photo partners within a day of it;
+  two covers, other folders, days apart, a large video and a PNG make
+  none. Stars, turns (not on the video), date shifts, renames and the
+  trash reach the whole stack, edits to the picture do not, shown apart
+  nothing is shared, and undo takes a step back at once. The viewer shows
+  a partner in place and steps, compares, plays slides and closes from
+  its cover; the toggle, the viewer's buttons (Live sends Play) and the
+  details line are driven through the accessibility tree (ADR 0037).
 - Videos play, pause, seek and stop at their end through the real ffmpeg,
   from any point and from the end again; the sound queue, its clock and a
   newer playing taking over are tested, and a file ffmpeg cannot read says
@@ -389,6 +398,10 @@ the main untested code.
   files only, and were checked on boxes built in the tests and a clip
   ffmpeg made, not on files from real phones; a video from a phone other
   than an iPhone is put on this computer's clock (ADR 0036).
+- Stacks were checked on catalogs built in the tests, not on a real camera
+  card or iPhone export. A Live Photo is known by its name and size, not
+  by the identifier Apple writes in both files, so a short video named
+  like a photo beside it is stacked with it (ADR 0037).
 - Face grouping was checked on four public-domain portraits and photos of
   the people in them, and in the real app on seven photos of three people,
   not on a family collection. It suggests only; nothing is named without the

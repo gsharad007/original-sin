@@ -11,6 +11,7 @@ use crate::meta::{Edit, Flag, Meta, Tag};
 use crate::places::Gazetteer;
 use crate::quality::{self, Quality};
 use crate::query::Query;
+use crate::stacks::Stacks;
 
 /// Map bounds in degrees: south, west, north, east.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,12 +140,14 @@ pub struct Overview {
 pub struct Catalog {
     entries: Vec<Entry>,
     by_path: HashMap<PathBuf, usize>,
+    stacks: Stacks,
     pub albums: Albums,
 }
 
 impl Catalog {
     pub fn new(entries: Vec<Entry>, albums: Albums) -> Self {
-        let mut catalog = Self { entries, by_path: HashMap::new(), albums };
+        let mut catalog =
+            Self { entries, by_path: HashMap::new(), stacks: Stacks::default(), albums };
         catalog.sort();
         catalog
     }
@@ -169,6 +172,11 @@ impl Catalog {
         self.by_path.get(path).copied()
     }
 
+    /// RAW+JPEG pairs and Live Photos, by position.
+    pub const fn stacks(&self) -> &Stacks {
+        &self.stacks
+    }
+
     /// Gives a photo its new path after a move or rename, in its albums
     /// too. It keeps its place, so positions held elsewhere stay right.
     /// Returns its position, or nothing when the old path is unknown or the
@@ -181,6 +189,7 @@ impl Catalog {
         self.albums.relocate(from, &to);
         self.entries[at].facts.path.clone_from(&to);
         self.by_path.insert(to, at);
+        self.stacks = Stacks::find(&self.entries);
         Some(at)
     }
 
@@ -194,6 +203,7 @@ impl Catalog {
         let at = self.entries.len();
         self.by_path.insert(entry.facts.path.clone(), at);
         self.entries.push(entry);
+        self.stacks = Stacks::find(&self.entries);
         Some(at)
     }
 
@@ -237,6 +247,7 @@ impl Catalog {
     fn reindex(&mut self) {
         self.by_path =
             self.entries.iter().enumerate().map(|(at, e)| (e.facts.path.clone(), at)).collect();
+        self.stacks = Stacks::find(&self.entries);
     }
 
     /// Applies an edit and returns the entries whose metadata really changed,

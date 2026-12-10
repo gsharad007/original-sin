@@ -70,6 +70,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   with the camera's own colours and white balance; other camera raw files
   show through the preview the camera embedded in them. See
   `docs/adr/0032-raw-development.md`.
+- **Stacks**: a RAW+JPEG pair, or a Live Photo and its video, shows as one
+  photo, marked RAW, LIVE or RAW+LIVE. Stars, tags, places, dates, moves,
+  renames and the trash reach every file of it; the viewer switches to the
+  raw file or plays the Live Photo in place. "Stack pairs" shows them apart
+  (see `docs/adr/0037-stacks-of-raw-jpeg-pairs-and-live-photos.md`).
 - **Videos**: phone and camera videos (MP4, MOV, M4V, 3GP) are dated,
   placed and named by what they say of themselves, so they sit with the
   photos taken beside them (see `docs/adr/0036-video-dates-places-and-cameras.md`).

@@ -47,6 +47,7 @@ const DESCRIBE: &str = "describe";
 const SCREEN: &str = "screen";
 const COPY_DETAILS: &str = "copy-details";
 const TEMPLATES: &str = "rights-templates";
+const PAIRS: &str = "stack-pairs";
 
 /// The whole app as it was left: the import setup, the Drive client, the
 /// map server and the thumbnail size.
@@ -69,6 +70,7 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
     }
     library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
     library.by_description = get(DESCRIBE).as_deref() == Some("on");
+    library.separate_pairs = get(PAIRS).as_deref() == Some("off");
     library.screen = get(SCREEN).map(|text| colours(&text)).unwrap_or_default();
     library.copy_details =
         get(COPY_DETAILS).map(|key| CopyDetails::from_key(&key)).unwrap_or_default();
@@ -144,6 +146,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (CHECK_UPDATES, if app.updates.check { "on" } else { "off" }.to_owned()),
         (BACKUPS, backups_text(&app.library.backups)),
         (DESCRIBE, if app.library.by_description { "on" } else { "off" }.to_owned()),
+        (PAIRS, if app.library.separate_pairs { "off" } else { "on" }.to_owned()),
         (SCREEN, colours_text(&app.library.screen)),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
         (TEMPLATES, templates_text(&app.library.templates)),
@@ -205,6 +208,15 @@ mod tests {
         assert!(back.library.by_description && !restore_app(|_| None).library.by_description);
         assert_eq!(back.library.backups, app.library.backups);
         assert!(backups("broken line\n").is_empty());
+    }
+
+    #[test]
+    fn showing_stacks_apart_survives_a_round_trip() {
+        let mut app = restore_app(|_| None);
+        assert!(!app.library.separate_pairs, "stacked unless asked");
+        app.library.separate_pairs = true;
+        let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
+        assert!(restore_app(|key| stored.get(key).cloned()).library.separate_pairs);
     }
 
     #[test]
