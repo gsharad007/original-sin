@@ -29,7 +29,12 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   (crop, straighten, red-eye, tone, colour, sharpening) are written only to
   XMP sidecars, through a partial file and a rename. Photo files are opened
   for reading only; edits are drawn from them each time they are shown or
-  exported.
+  exported. The one exception is off until the user switches it on, or asks
+  for it once: details written into JPEG and PNG photos. Then only the XMP
+  packet changes. The new file must hold the same image data byte for byte
+  (for a PNG, the same other chunks in order) or nothing is written, and it
+  replaces the photo through a partial file and a rename, keeping its times.
+  Edits and turns never go into a photo.
 - Drive downloads use create-new too, are checked against Drive's MD5, and
   land in a staging folder; they reach the library only through the import.
 - Uploads to Drive only add: each goes into a new folder the upload makes,
@@ -292,6 +297,21 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   failure is reported. The details' crosses, the group bar's "Not this
   person" and the photo menu's are driven through the accessibility tree
   (ADR 0038).
+- Details written into photos: a JPEG gains its XMP segment after Exif or
+  has its own replaced, a PNG gains an `iTXt` chunk after `IHDR`, and both
+  keep their picture, other packet properties (a panorama's) and a single
+  packet; writing again changes nothing. Edits and turns stay out. WebP,
+  cut-off files, files with no picture, bad PNG CRCs, compressed packets,
+  oversized packets and read-only files are refused. A written photo keeps
+  its modified time, leaves no partial file, and its new hash is noted
+  before the rename; a library opened afterwards still knows it by its first
+  hash. The writer's count and its notice for one or several failures, the
+  switch, the once-only button, the JPEG-and-PNG-only filter and the menu
+  are tested, the menu driven headlessly. A camera-style JPEG (with EXIF,
+  GPS, orientation and a GPano packet) and a PNG written by the app were
+  read back with ExifTool: stars, tags, caption, creator and copyright
+  showed, EXIF and GPano were unchanged and the pixels were identical
+  (ADR 0039).
 - Search by description: the pickle reader is tested on a hand-written
   checkpoint with float and half tensors, skipped storages, every value it
   knows, a call to `os.system` that is recorded and not made, and broken
@@ -409,6 +429,15 @@ the main untested code.
   card or iPhone export. A Live Photo is known by its name and size, not
   by the identifier Apple writes in both files, so a short video named
   like a photo beside it is stacked with it (ADR 0037).
+- Details written into photos were read back by ExifTool only, not by
+  Windows Explorer, Google Photos or a phone, and were tried on made-up
+  photos rather than files straight from cameras. Only JPEG and PNG are
+  written. Details other programs put in a photo are not read back; the
+  sidecar stays the record. A date fixed in the app goes in as XMP only and
+  the EXIF date is left as it was. Clearing the app's cache forgets which
+  hashes were rewritten, so those photos are scanned as new content. A
+  rewrite that keeps the file's size is not noticed by the scan cache (see
+  above), which still gives the first hash, so nothing is lost (ADR 0039).
 - Face grouping was checked on four public-domain portraits and photos of
   the people in them, and in the real app on seven photos of three people,
   not on a family collection. It suggests only; nothing is named without the

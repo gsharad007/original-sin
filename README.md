@@ -9,7 +9,9 @@ library does not already have, and never delete, move or overwrite
 anything. Files move, are renamed or go to the system trash only when you
 ask, and each time the app asks you first.
 What you say about a photo, and every edit you make to it, goes in an XMP
-sidecar next to it, never inside it.
+sidecar next to it. Nothing goes inside a photo unless you switch on
+writing details into JPEG and PNG photos, and even then the picture itself
+is never changed.
 
 ## Install
 
@@ -165,6 +167,13 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   albums, and the creator and copyright, which can be saved as named
   templates and set on many photos at once. See
   `docs/adr/0034-creator-copyright-and-copies.md`.
+- **Details in files**: Tools › Details in files writes stars, labels, tags,
+  captions, people, places, dates, creator and copyright into JPEG and PNG
+  photos as well as their sidecars, for programs that do not read sidecars.
+  It is off until you switch it on, and "Write into the chosen photos now"
+  does it once. Only the XMP packet is rewritten; the picture is checked to
+  be unchanged and the file keeps its times. See
+  `docs/adr/0039-writing-details-into-photos.md`.
 - **Search**: words plus filters, all of which must match:
   `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`,
   `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,
@@ -242,6 +251,8 @@ sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
   `docs/adr/0006-metadata-in-xmp-sidecars.md`. Edits are kept there too, in
   this app's own `sin:` fields, which other programs leave alone.
 - Albums and saved searches: `<library>/.original-sin/albums.json`.
+- Photos whose details were written into them: the old and new hash of each,
+  in the app's cache folder, so they are still known after the change.
 - Look-alike hashes, faces found, what photos show, points for search by
   description, words read in photos, the face, naming, description and text
   models, map tiles, the place-name list and Drive downloads: the app's
@@ -284,7 +295,8 @@ disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen
 ## Before you run it
 
 Back up your library first. Imports only add files and verify every copy by
-hash, and edits only write sidecars, but the tool is young and Windows is
+hash, and edits only write sidecars (unless you ask for details to go into
+the photos too), but the tool is young and Windows is
 untested. All rights reserved; see `LICENSE`.
 
 Map data © OpenStreetMap contributors. Place names © GeoNames, CC BY 4.0.

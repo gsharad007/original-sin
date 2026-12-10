@@ -8,6 +8,7 @@ use crate::app::library::Library;
 use crate::app::library::backup::{Backups, Place};
 use crate::app::library::colours::Colours;
 use crate::app::library::rights::{CopyDetails, Template};
+use crate::app::library::writeback::Details;
 use crate::model::{Model, Screen, Setup};
 
 pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
@@ -48,6 +49,7 @@ const SCREEN: &str = "screen";
 const COPY_DETAILS: &str = "copy-details";
 const TEMPLATES: &str = "rights-templates";
 const PAIRS: &str = "stack-pairs";
+const INTO_FILES: &str = "write-into-files";
 
 /// The whole app as it was left: the import setup, the Drive client, the
 /// map server and the thumbnail size.
@@ -71,6 +73,7 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
     library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
     library.by_description = get(DESCRIBE).as_deref() == Some("on");
     library.separate_pairs = get(PAIRS).as_deref() == Some("off");
+    library.write_back = Details::also_in_photos(get(INTO_FILES).as_deref() == Some("on"));
     library.screen = get(SCREEN).map(|text| colours(&text)).unwrap_or_default();
     library.copy_details =
         get(COPY_DETAILS).map(|key| CopyDetails::from_key(&key)).unwrap_or_default();
@@ -147,6 +150,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (BACKUPS, backups_text(&app.library.backups)),
         (DESCRIBE, if app.library.by_description { "on" } else { "off" }.to_owned()),
         (PAIRS, if app.library.separate_pairs { "off" } else { "on" }.to_owned()),
+        (INTO_FILES, if app.library.write_back.in_photos() { "on" } else { "off" }.to_owned()),
         (SCREEN, colours_text(&app.library.screen)),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
         (TEMPLATES, templates_text(&app.library.templates)),
@@ -211,12 +215,14 @@ mod tests {
     }
 
     #[test]
-    fn showing_stacks_apart_survives_a_round_trip() {
+    fn showing_stacks_apart_and_writing_into_files_survive_a_round_trip() {
         let mut app = restore_app(|_| None);
         assert!(!app.library.separate_pairs, "stacked unless asked");
-        app.library.separate_pairs = true;
+        assert_eq!(app.library.write_back, Details::InSidecars, "sidecars only unless asked");
+        (app.library.separate_pairs, app.library.write_back) = (true, Details::AlsoInPhotos);
         let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
-        assert!(restore_app(|key| stored.get(key).cloned()).library.separate_pairs);
+        let back = restore_app(|key| stored.get(key).cloned()).library;
+        assert!(back.separate_pairs && back.write_back.in_photos());
     }
 
     #[test]

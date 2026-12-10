@@ -8,6 +8,7 @@ use sin_core::{
 };
 
 use crate::listing::Item;
+use crate::rewritten::Rewritten;
 
 /// 3 added the universal time videos give.
 const VERSION: u32 = 3;
@@ -70,6 +71,8 @@ fn from_two(bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
     entries: HashMap<Key, Record>,
+    /// Photos this app wrote into, by their hash now.
+    rewritten: Rewritten,
 }
 
 fn key_of(item: &Item) -> Key {
@@ -94,7 +97,13 @@ impl Cache {
             Ok((2, _)) => from_two(&bytes),
             _ => None,
         };
-        Self { entries: entries.map(|e| e.into_iter().collect()).unwrap_or_default() }
+        let rewritten = file.and_then(Path::parent).map(Rewritten::load).unwrap_or_default();
+        Self { entries: entries.map(|e| e.into_iter().collect()).unwrap_or_default(), rewritten }
+    }
+
+    /// The hash a photo is known by: its first, if this app wrote into it.
+    pub(crate) fn first(&self, content: ContentHash) -> ContentHash {
+        self.rewritten.first(content)
     }
 
     pub(crate) fn lookup(&self, item: &Item) -> Option<Facts> {
@@ -118,7 +127,7 @@ impl Cache {
             .iter()
             .filter_map(|f| Some((key_of(by_path.get(f.path())?), record_of(f))))
             .collect();
-        Self { entries }
+        Self { entries, rewritten: Rewritten::default() }
     }
 
     pub(crate) fn save(&self, file: &Path) -> std::io::Result<()> {

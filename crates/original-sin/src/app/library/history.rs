@@ -179,6 +179,11 @@ impl Library {
         self.recount();
         self.reselect();
         self.sync_drafts();
+        self.save(step)
+    }
+
+    /// Writes what `step` changed: sidecars, photos if asked, and albums.
+    fn save(&mut self, step: &Step) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
         let entries = step.metas.iter().filter_map(|&(at, _)| self.catalog.get(at));
         let items: Vec<_> = entries.map(|e| (e.path().to_path_buf(), e.meta.clone())).collect();
@@ -186,6 +191,10 @@ impl Library {
         let mut commands = Vec::new();
         if !items.is_empty() {
             commands.push(Cmd::Write { root: root.clone(), items });
+        }
+        if self.write_back.in_photos() {
+            let photos: Vec<usize> = step.metas.iter().map(|&(at, _)| at).collect();
+            commands.extend(self.write_into(&photos));
         }
         if step.albums.is_some() {
             commands.push(Cmd::SaveAlbums { root, albums: self.catalog.albums.clone() });

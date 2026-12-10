@@ -24,6 +24,7 @@ pub mod tools;
 pub mod upload;
 pub mod video;
 pub mod viewer;
+pub mod writeback;
 pub mod writing;
 
 use std::collections::BTreeSet;
@@ -146,6 +147,9 @@ pub struct Library {
     /// Whether RAW+JPEG pairs and Live Photos show as separate files
     /// rather than one photo each.
     pub separate_pairs: bool,
+    /// Whether what is said about JPEG and PNG photos is written into the
+    /// photos too, or only into their sidecars.
+    pub write_back: writeback::Details,
     /// The description last read, and its point.
     pub description: Option<(String, Vec<f32>)>,
     /// The folders added to the library, each with whether it is there.
@@ -210,6 +214,7 @@ impl Default for Library {
             points: sin_library::points::Points::default(),
             by_description: false,
             separate_pairs: false,
+            write_back: writeback::Details::InSidecars,
             description: None,
             folders: Vec::new(),
             watching: Vec::new(),
@@ -247,6 +252,7 @@ pub enum Msg {
     Folders(folders::Msg),
     Rights(rights::Msg),
     Video(video::Msg),
+    Writeback(writeback::Msg),
 }
 
 #[derive(Debug, PartialEq)]
@@ -258,6 +264,11 @@ pub enum Cmd {
     Write {
         root: PathBuf,
         items: Vec<(PathBuf, Meta)>,
+    },
+    /// Write the details into the photos themselves, after their sidecars.
+    WriteInto {
+        root: PathBuf,
+        items: writeback::Items,
     },
     SaveAlbums {
         root: PathBuf,
@@ -429,6 +440,7 @@ impl Library {
             Msg::Folders(msg) => self.folders(msg),
             Msg::Rights(msg) => self.rights(msg),
             Msg::Video(msg) => self.video(msg),
+            Msg::Writeback(msg) => self.writeback(msg),
             _ => Vec::new(),
         }
     }
@@ -487,7 +499,8 @@ into_library!(
     describe => Describe,
     folders => Folders,
     rights => Rights,
-    video => Video
+    video => Video,
+    writeback => Writeback
 );
 
 #[cfg(test)]

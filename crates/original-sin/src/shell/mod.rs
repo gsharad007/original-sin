@@ -171,11 +171,12 @@ impl Shell {
     fn run_library(&mut self, command: crate::app::library::Cmd, post: Post) {
         use crate::app::library::Cmd as Library;
         match command {
-            Library::Write { root, items } => self.writer.write(root, items),
-            Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
-            Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
-            Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
-            Library::Organise { root, job } => self.writer.organise(root, job),
+            command @ (Library::Write { .. }
+            | Library::SaveAlbums { .. }
+            | Library::WriteInto { .. }
+            | Library::SaveThings(_)
+            | Library::SaveFaces(_)
+            | Library::Organise { .. }) => self.save(command),
             Library::MakeThumbnails { root, photos, limit } => {
                 self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
             }
@@ -213,6 +214,22 @@ impl Shell {
 
     /// Hands work to the threads that keep running beside the app: reading
     /// descriptions and watching the library's folders.
+    /// Hands writes to files to the writer thread, which does them in turn.
+    fn save(&self, command: crate::app::library::Cmd) {
+        use crate::app::library::Cmd as Library;
+        match command {
+            Library::Write { root, items } => self.writer.write(root, items),
+            Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
+            Library::WriteInto { root, items } => {
+                self.writer.write_into(root, items, cache_folder().map(|c| sin_library::scans(&c)));
+            }
+            Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
+            Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
+            Library::Organise { root, job } => self.writer.organise(root, job),
+            _ => {}
+        }
+    }
+
     fn keep_up(&mut self, command: crate::app::library::Cmd, post: Post) {
         use crate::app::library::Cmd as Library;
         match command {

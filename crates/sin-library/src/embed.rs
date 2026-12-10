@@ -70,7 +70,7 @@ fn spliced(bytes: Vec<u8>, at: usize, inserted: &[u8]) -> Vec<u8> {
 
 /// The CRC that ends every PNG chunk (ISO 3309), worked out bit by bit:
 /// a packet is a few kilobytes.
-fn crc32(bytes: &[u8]) -> u32 {
+pub(crate) fn crc32(bytes: &[u8]) -> u32 {
     !bytes.iter().fold(u32::MAX, |crc, &byte| {
         (0..8).fold(crc ^ u32::from(byte), |crc, _| {
             if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 }

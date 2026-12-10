@@ -73,7 +73,7 @@ impl Source<'_> {
         let (content, kept, moov) = opener.read_with(self.root, &item.relative, |reader| {
             hash_keep_and_sniff(reader, keeps_in_memory(item), sniffs(item))
         })?;
-        Ok(describe(item, content, kept.as_deref(), moov.as_deref()))
+        Ok(describe(item, self.cache.first(content), kept.as_deref(), moov.as_deref()))
     }
 
     fn finish(&self, opener: &mut Opener, item: &Item, mut facts: Facts) -> Facts {

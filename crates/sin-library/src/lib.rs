@@ -29,10 +29,11 @@ pub mod thumbs;
 pub mod video;
 pub mod watch;
 pub mod watermark;
+pub mod writeback;
 pub mod writing;
 
 pub use details::details;
-pub use library::{Opened, open};
+pub use library::{Opened, open, scans};
 pub use looks::{Looks, analyse};
 pub use picasa::{PicasaImport, default_contacts, read_picasa};
 pub use sidecar::{albums_file, load_albums, read_meta, save_albums, sidecar_of, write_meta};

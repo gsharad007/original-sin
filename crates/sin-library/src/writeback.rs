@@ -1,0 +1,292 @@
+//! Writing a photo's details into the photo itself, when the user asks
+//! for it, so other programs see its stars, tags and caption.
+//!
+//! Only JPEG and PNG are written: a JPEG keeps its XMP packet in an
+//! `APP1` segment and a PNG in an `iTXt` chunk. What the packet already
+//! held is kept, apart from the properties this app manages. The picture's
+//! own data is never touched: the new file is checked to hold the same
+//! bytes from the image data on before it replaces the old one, and it
+//! keeps the old one's times.
+
+use std::fs::{self, File};
+use std::path::Path;
+use std::time::SystemTime;
+
+use sin_catalog::{Meta, xmp};
+use sin_core::ContentHash;
+use sin_engine::{Rewritten, hash_of};
+
+use crate::embed::crc32;
+
+const JPEG_XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+const PNG_XMP: &[u8] = b"XML:com.adobe.xmp\0";
+const SOS: u8 = 0xDA;
+const APP0: u8 = 0xE0;
+const APP1: u8 = 0xE1;
+
+/// What other programs understand of what the user said about a photo:
+/// not its edits, which only this app draws, nor its turn, which the
+/// camera's own orientation already says.
+fn shared(meta: &Meta) -> Meta {
+    Meta {
+        rating: meta.rating,
+        label: meta.label,
+        tags: meta.tags.clone(),
+        caption: meta.caption.clone(),
+        place: meta.place,
+        people: meta.people.clone(),
+        taken: meta.taken,
+        creator: meta.creator.clone(),
+        copyright: meta.copyright.clone(),
+        ..Meta::default()
+    }
+}
+
+/// Writes `meta` into the photo at `relative`, and says whether it did.
+///
+/// Only a JPEG or PNG whose details differ is written. Before the photo is
+/// replaced, its new hash is kept in the scan cache `scans` against
+/// `first`, the hash the library knows it by.
+pub fn write_into(
+    root: &Path,
+    relative: &Path,
+    meta: &Meta,
+    (first, scans): (ContentHash, Option<&Path>),
+) -> Result<bool, String> {
+    let path = root.join(relative);
+    let fail = |why: &dyn std::fmt::Display| format!("{}: {why}", relative.display());
+    let bytes = fs::read(&path).map_err(|e| fail(&e))?;
+    let Some(rewritten) = rewrite(&bytes, &shared(meta)).map_err(|e| fail(&e))? else {
+        return Ok(false);
+    };
+    let old = fs::metadata(&path).map_err(|e| fail(&e))?;
+    if old.permissions().readonly() {
+        return Err(fail(&"the file is read-only"));
+    }
+    if let Some(scans) = scans {
+        Rewritten::remember(scans, hash_of(&rewritten), first).map_err(|e| fail(&e))?;
+    }
+    replace_keeping_times(&path, &rewritten, &old).map_err(|e| fail(&e))?;
+    Ok(true)
+}
+
+/// Writes `bytes` beside `path`, gives them its times, then puts them in
+/// its place, so a crash leaves either the old photo or the new one.
+fn replace_keeping_times(path: &Path, bytes: &[u8], old: &fs::Metadata) -> std::io::Result<()> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let partial = path.with_file_name(format!(".{name}.partial"));
+    let written = (|| {
+        fs::write(&partial, bytes)?;
+        let file = File::options().write(true).open(&partial)?;
+        file.set_times(times(old))?;
+        file.sync_all()
+    })();
+    if let Err(error) = written {
+        drop(fs::remove_file(&partial));
+        return Err(error);
+    }
+    fs::rename(&partial, path)
+}
+
+/// The old file's modification time, and on Windows its creation time,
+/// which Explorer shows.
+fn times(old: &fs::Metadata) -> fs::FileTimes {
+    let times =
+        fs::FileTimes::new().set_modified(old.modified().unwrap_or_else(|_| SystemTime::now()));
+    #[cfg(windows)]
+    let times = {
+        use std::os::windows::fs::FileTimesExt as _;
+        old.created().map_or(times, |created| times.set_created(created))
+    };
+    times
+}
+
+/// The picture with `meta` in its packet, or `None` if it is neither JPEG
+/// nor PNG, or already says the same.
+pub fn rewrite(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
+    if bytes.starts_with(&[0xFF, 0xD8]) {
+        jpeg(bytes, meta)
+    } else if bytes.starts_with(PNG_SIGNATURE) {
+        png(bytes, meta)
+    } else {
+        Ok(None)
+    }
+}
+
+/// One segment of a JPEG before its image data: its marker and where it
+/// starts and ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Segment {
+    marker: u8,
+    start: usize,
+    end: usize,
+}
+
+/// The segments before the image data, and where the image data starts.
+fn segments(bytes: &[u8]) -> Option<(Vec<Segment>, usize)> {
+    let mut found = Vec::new();
+    let mut at = 2;
+    loop {
+        if *bytes.get(at)? != 0xFF {
+            return None;
+        }
+        let marker = *bytes.get(at + 1)?;
+        match marker {
+            0xFF => at += 1,
+            SOS => return Some((found, at)),
+            0xD8..=0xD9 | 0x01 | 0xD0..=0xD7 => return None,
+            _ => {
+                let segment = segment_at(bytes, marker, at)?;
+                found.push(segment);
+                at = segment.end;
+            }
+        }
+    }
+}
+
+/// The segment whose `marker` is at `at`, if its length fits the file.
+fn segment_at(bytes: &[u8], marker: u8, at: usize) -> Option<Segment> {
+    let length = usize::from(u16::from_be_bytes([*bytes.get(at + 2)?, *bytes.get(at + 3)?]));
+    let end = at + 2 + length;
+    (length >= 2 && end <= bytes.len()).then_some(Segment { marker, start: at, end })
+}
+
+fn is_xmp(bytes: &[u8], segment: Segment) -> bool {
+    segment.marker == APP1 && bytes[segment.start + 4..segment.end].starts_with(JPEG_XMP)
+}
+
+fn jpeg(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
+    let (found, image) = segments(bytes).ok_or("it is not a JPEG this app can read")?;
+    let old = found.iter().copied().find(|&segment| is_xmp(bytes, segment));
+    let existing = old.map(|segment| &bytes[segment.start + 4 + JPEG_XMP.len()..segment.end]);
+    let existing =
+        existing.map(std::str::from_utf8).transpose().map_err(|_| "its details are not text")?;
+    let packet = xmp::write(existing, meta);
+    if existing == Some(packet.as_str()) {
+        return Ok(None);
+    }
+    let (from, to) = jpeg_place(&found, old);
+    let out = [&bytes[..from], &jpeg_segment(&packet)?, &bytes[to..]].concat();
+    let (_, moved) = segments(&out).ok_or("the new file did not read back")?;
+    if out[moved..] != bytes[image..] {
+        return Err("the new file's picture differed".to_owned());
+    }
+    Ok(Some(out))
+}
+
+/// An `APP1` segment holding `packet`, if it fits in one.
+fn jpeg_segment(packet: &str) -> Result<Vec<u8>, String> {
+    let length = u16::try_from(2 + JPEG_XMP.len() + packet.len())
+        .map_err(|_| "there is too much to say to fit in the file")?;
+    let mut segment = vec![0xFF, APP1];
+    segment.extend_from_slice(&length.to_be_bytes());
+    segment.extend_from_slice(JPEG_XMP);
+    segment.extend_from_slice(packet.as_bytes());
+    Ok(segment)
+}
+
+/// Where the packet goes: in place of the old one, else after the JFIF and
+/// Exif segments that readers expect first.
+fn jpeg_place(found: &[Segment], old: Option<Segment>) -> (usize, usize) {
+    old.map_or_else(
+        || {
+            let leading = found.iter().take_while(|s| matches!(s.marker, APP0 | APP1));
+            let at = leading.last().map_or(2, |segment| segment.end);
+            (at, at)
+        },
+        |segment| (segment.start, segment.end),
+    )
+}
+
+/// One PNG chunk: its kind and where it starts and ends, check included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Chunk {
+    kind: [u8; 4],
+    start: usize,
+    end: usize,
+}
+
+/// Every chunk, each with a sound check, up to and with `IEND`.
+fn chunks(bytes: &[u8]) -> Option<Vec<Chunk>> {
+    let mut found = Vec::new();
+    let mut at = PNG_SIGNATURE.len();
+    while found.last().is_none_or(|chunk: &Chunk| &chunk.kind != b"IEND") {
+        let length =
+            usize::try_from(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?)).ok()?;
+        let end = at.checked_add(12)?.checked_add(length)?;
+        let body = bytes.get(at + 4..end - 4)?;
+        let crc = u32::from_be_bytes(bytes.get(end - 4..end)?.try_into().ok()?);
+        if crc32(body) != crc {
+            return None;
+        }
+        found.push(Chunk { kind: body[..4].try_into().ok()?, start: at, end });
+        at = end;
+    }
+    Some(found)
+}
+
+fn png(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
+    let found = chunks(bytes).ok_or("it is not a PNG this app can read")?;
+    if found.first().map(|chunk| &chunk.kind) != Some(b"IHDR") {
+        return Err("it is not a PNG this app can read".to_owned());
+    }
+    let old = found.iter().copied().find(|&chunk| is_xmp_chunk(bytes, chunk));
+    let existing =
+        old.map(|chunk| packet_of(&bytes[chunk.start + 8..chunk.end - 4])).transpose()?;
+    let packet = xmp::write(existing, meta);
+    if existing == Some(packet.as_str()) {
+        return Ok(None);
+    }
+    let (from, to) = old.map_or((found[0].end, found[0].end), |chunk| (chunk.start, chunk.end));
+    let out = [&bytes[..from], &png_chunk(&packet)?, &bytes[to..]].concat();
+    let back = chunks(&out).ok_or("the new file did not read back")?;
+    if others(&back, &out) != others(&found, bytes) {
+        return Err("the new file's picture differed".to_owned());
+    }
+    Ok(Some(out))
+}
+
+/// An `iTXt` chunk holding `packet`, uncompressed.
+fn png_chunk(packet: &str) -> Result<Vec<u8>, String> {
+    let mut data = PNG_XMP.to_vec();
+    // No compression, then no language and no translated keyword.
+    data.extend_from_slice(&[0, 0, 0, 0]);
+    data.extend_from_slice(packet.as_bytes());
+    let length = u32::try_from(data.len()).map_err(|_| "there is too much to say")?;
+    let mut chunk = length.to_be_bytes().to_vec();
+    chunk.extend_from_slice(b"iTXt");
+    chunk.extend_from_slice(&data);
+    let crc = crc32(&chunk[4..]);
+    chunk.extend_from_slice(&crc.to_be_bytes());
+    Ok(chunk)
+}
+
+fn is_xmp_chunk(bytes: &[u8], chunk: Chunk) -> bool {
+    &chunk.kind == b"iTXt" && bytes[chunk.start + 8..chunk.end - 4].starts_with(PNG_XMP)
+}
+
+/// Every chunk but the XMP packet, as it is in the file.
+fn others<'a>(chunks: &[Chunk], bytes: &'a [u8]) -> Vec<&'a [u8]> {
+    let kept = chunks.iter().filter(|&&chunk| !is_xmp_chunk(bytes, chunk));
+    kept.map(|chunk| &bytes[chunk.start..chunk.end]).collect()
+}
+
+/// The packet in an XMP `iTXt` chunk's data, which this app reads only
+/// when it is not compressed.
+fn packet_of(data: &[u8]) -> Result<&str, String> {
+    let rest = &data[PNG_XMP.len()..];
+    let [compressed, _method, rest @ ..] = rest else {
+        return Err("its details are cut short".into());
+    };
+    if *compressed != 0 {
+        return Err("its details are compressed, which this app does not rewrite".into());
+    }
+    let mut parts = rest.splitn(3, |&byte| byte == 0);
+    let (_language, _translated) = (parts.next(), parts.next());
+    let text = parts.next().ok_or("its details are cut short")?;
+    std::str::from_utf8(text).map_err(|_| "its details are not text".into())
+}
+
+#[cfg(test)]
+mod tests;
