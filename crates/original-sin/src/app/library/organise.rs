@@ -111,8 +111,10 @@ impl Library {
         ordered
     }
 
+    /// The photos' paths, with the files stacked with them.
     fn paths(&self, photos: &[usize]) -> Vec<PathBuf> {
-        let entries = photos.iter().filter_map(|&at| self.catalog.get(at));
+        let stacked = self.with_partners(photos.to_vec(), false);
+        let entries = stacked.iter().filter_map(|&at| self.catalog.get(at));
         entries.map(|entry| entry.path().to_path_buf()).collect()
     }
 
@@ -185,18 +187,25 @@ impl Library {
     }
 
     /// Each photo's path and the one the typed pattern gives it, keeping
-    /// its extension.
+    /// its extension. Files stacked with a photo take its new name, each
+    /// with its own extension, so they stay together.
     pub fn new_names(&self) -> Vec<(PathBuf, PathBuf)> {
         let Some(renaming) = &self.organising.renaming else { return Vec::new() };
-        let entries = renaming.photos.iter().filter_map(|&at| self.catalog.get(at));
-        entries
-            .enumerate()
-            .map(|(at, entry)| {
-                let extension = entry.path().extension().unwrap_or_default().to_string_lossy();
-                let name = naming::file_name(&renaming.template, entry, at + 1, &extension);
-                (entry.path().to_path_buf(), entry.path().with_file_name(name))
-            })
-            .collect()
+        let mut names = Vec::new();
+        for (seq, &at) in renaming.photos.iter().enumerate() {
+            let Some(entry) = self.catalog.get(at) else { continue };
+            let extension = entry.path().extension().unwrap_or_default().to_string_lossy();
+            let name = naming::file_name(&renaming.template, entry, seq + 1, &extension);
+            let renamed = entry.path().with_file_name(name);
+            for partner in self.with_partners(vec![at], false).into_iter().filter(|&p| p != at) {
+                names.extend(self.catalog.get(partner).map(|partner| {
+                    let extension = partner.path().extension().unwrap_or_default();
+                    (partner.path().to_path_buf(), renamed.with_extension(extension))
+                }));
+            }
+            names.push((entry.path().to_path_buf(), renamed));
+        }
+        names
     }
 
     /// Why the typed pattern cannot be used, if it cannot.

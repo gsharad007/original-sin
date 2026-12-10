@@ -29,11 +29,21 @@ pub enum Msg {
     Click(Click),
     SelectAll,
     SelectNone,
+    /// Shows RAW+JPEG pairs and Live Photos as separate files, or as one.
+    SeparatePairs(bool),
+}
+
+/// Whether a message changes which photos are shown, or their order.
+const fn reshows(msg: &Msg) -> bool {
+    matches!(
+        msg,
+        Msg::Show(_) | Msg::Search(_) | Msg::SortBy(_) | Msg::Reverse | Msg::SeparatePairs(_)
+    )
 }
 
 impl Library {
     pub(super) fn browse(&mut self, msg: Msg) {
-        let reshow = matches!(msg, Msg::Show(_) | Msg::Search(_) | Msg::SortBy(_) | Msg::Reverse);
+        let reshow = reshows(&msg);
         match msg {
             Msg::Show(collection) => {
                 self.collection = collection;
@@ -47,6 +57,7 @@ impl Library {
             Msg::Click(click) => self.click(click),
             Msg::SelectAll => self.selected = self.shown.iter().copied().collect(),
             Msg::SelectNone => self.selected.clear(),
+            Msg::SeparatePairs(apart) => self.separate_pairs = apart,
         }
         if reshow {
             self.reselect();
@@ -60,6 +71,9 @@ impl Library {
             Some(words) => self.described(&query, &words),
             None => self.catalog.select(&self.collection, &query, self.sort),
         };
+        if !self.separate_pairs {
+            self.catalog.stacks().hide(&mut self.shown);
+        }
         let visible: HashSet<usize> = self.shown.iter().copied().collect();
         self.selected.retain(|at| visible.contains(at));
         if self.focus.is_none_or(|focus| !visible.contains(&focus)) {

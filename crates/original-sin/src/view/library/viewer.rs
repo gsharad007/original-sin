@@ -135,7 +135,8 @@ const fn buttons(view: &Viewer, now: f64) -> [(&'static str, viewer::Msg); 7] {
 }
 
 fn bar(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Vec<Msg> {
-    let position = library.shown.iter().position(|&at| at == view.at).map_or(0, |p| p + 1);
+    let standing = library.shown_for(view.at);
+    let position = library.shown.iter().position(|&at| at == standing).map_or(0, |p| p + 1);
     let name = library.catalog.get(view.at).map(Entry::name).unwrap_or_default();
     ui.horizontal(|ui| {
         let now = ui.input(|input| input.time);
@@ -145,15 +146,48 @@ fn bar(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Vec<Msg> {
             .map(|(_, msg)| msg.into())
             .collect();
         let mut picked = picked;
-        let boxes = ui.selectable_label(library.faces.boxes, "Faces").on_hover_text("N");
-        if boxes.clicked() {
-            picked.push(library::faces::Msg::Boxes(!library.faces.boxes).into());
-        }
+        picked.extend(face_boxes(library, ui));
+        picked.extend(stack(library, view.at, ui));
         let total = crate::text::count(library.shown.len());
         ui.label(muted(format!("{name}   {} of {total}", crate::text::count(position))));
         picked
     })
     .inner
+}
+
+/// Showing or hiding the boxes around faces.
+fn face_boxes(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let boxes = ui.selectable_label(library.faces.boxes, "Faces").on_hover_text("N");
+    boxes.clicked().then(|| library::faces::Msg::Boxes(!library.faces.boxes).into())
+}
+
+/// One button for each file of the photo's stack: the JPEG, the RAW and
+/// the Live Photo's video, which plays when chosen.
+fn stack(library: &Library, at: usize, ui: &mut egui::Ui) -> Vec<Msg> {
+    let members = library.catalog.stacks().members(at);
+    if members.len() < 2 || library.separate_pairs {
+        return Vec::new();
+    }
+    let mut picked = Vec::new();
+    for member in members {
+        let Some(entry) = library.catalog.get(member) else { continue };
+        let live = sin_catalog::stacks::part(entry) == Some(sin_catalog::Part::Live);
+        let label = if live { "Live".to_owned() } else { extension(entry) };
+        let hover = format!("Show {}", entry.name());
+        if ui.selectable_label(member == at, label).on_hover_text(hover).clicked() && member != at {
+            picked.push(viewer::Msg::Partner(member).into());
+            picked.extend(live.then(|| library::video::Msg::Play(0.0).into()));
+        }
+    }
+    picked
+}
+
+fn extension(entry: &Entry) -> String {
+    let extension = entry.path().extension().map(|e| e.to_string_lossy().to_uppercase());
+    match extension.as_deref() {
+        Some("JPG") => "JPEG".to_owned(),
+        other => other.unwrap_or_default().to_owned(),
+    }
 }
 
 /// Draws one photo with the edits the viewer shows for it.

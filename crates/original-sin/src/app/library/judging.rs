@@ -74,16 +74,23 @@ impl Library {
         }
     }
 
-    fn keep_best(&mut self) -> Vec<Cmd> {
+    /// The unjudged photos of each burst but its best, with the files
+    /// stacked with them: a raw file or Live Photo video follows the photo
+    /// it is kept with.
+    fn burst_rest(&self) -> Vec<usize> {
         let best = self.catalog.best_of_bursts();
         let entries = self.catalog.entries();
-        let rest: Vec<usize> = self
-            .catalog
-            .bursts()
-            .into_iter()
-            .flatten()
+        let partner =
+            |at: &usize| !self.separate_pairs && self.catalog.stacks().cover_of(*at).is_some();
+        let rest = self.catalog.bursts().into_iter().flatten();
+        let rest = rest
             .filter(|at| !best.contains(at) && entries[*at].meta.flag == Flag::Unflagged)
-            .collect();
+            .filter(|at| !partner(at));
+        self.with_partners(rest.collect(), false)
+    }
+
+    fn keep_best(&mut self) -> Vec<Cmd> {
+        let rest = self.burst_rest();
         let changed = self.catalog.apply(&rest, &Edit::Flag(Flag::Rejected));
         self.notice = Some(format!(
             "Rejected {}, keeping the best of each burst.",

@@ -39,8 +39,22 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
         ui.label(muted(summary(library.shown.len(), library.selected.len())));
         picked.extend(keep_best(library, ui));
+        picked.extend(stacking(library, ui));
     });
     picked
+}
+
+/// When some photos have partners: a RAW, or a Live Photo's video, kept
+/// under the photo that stands for them, or shown on their own.
+fn stacking(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    if library.catalog.stacks().is_empty() {
+        return None;
+    }
+    let on = !library.separate_pairs;
+    let hover = "Shows a RAW+JPEG pair, or a Live Photo and its video, as one photo. \
+                 Stars, tags and moves then apply to the whole stack.";
+    let clicked = ui.selectable_label(on, "Stack pairs").on_hover_text(hover).clicked();
+    clicked.then(|| browse::Msg::SeparatePairs(on).into())
 }
 
 /// While bursts are shown: rejecting all but the best of each.

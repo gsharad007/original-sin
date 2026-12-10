@@ -24,6 +24,7 @@ mod organise;
 mod print;
 mod retouch;
 mod rights;
+mod stacks;
 mod things;
 mod video;
 mod writing;

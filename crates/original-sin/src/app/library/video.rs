@@ -61,6 +61,15 @@ pub fn tenths(seconds: f64) -> usize {
     (seconds.max(0.0) * 10.0).round() as usize
 }
 
+impl Video {
+    /// What is kept from one library to the next: the sound and the way of
+    /// cutting, not the marks.
+    #[must_use]
+    pub fn kept(&self) -> Self {
+        Self { muted: self.muted, cut: self.cut, ..Self::default() }
+    }
+}
+
 impl Library {
     pub(super) fn video(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
