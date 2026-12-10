@@ -54,7 +54,7 @@ fn load_preview(request: &ScanRequest, path: PathBuf, post: &Post) {
 }
 
 fn scans_folder() -> Option<PathBuf> {
-    cache_folder().map(|folder| folder.join("scans"))
+    cache_folder().map(|folder| sin_library::scans(&folder))
 }
 
 fn progress_to(post: &Post) -> impl Fn(Progress) + Sync {

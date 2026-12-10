@@ -21,13 +21,18 @@ pub struct Opened {
     pub folders: Vec<(PathBuf, bool)>,
 }
 
+/// Where the scans of the photos are kept in the app's cache.
+pub fn scans(cache: &Path) -> PathBuf {
+    cache.join("scans")
+}
+
 pub fn open(
     root: &Path,
     cache: Option<&Path>,
     cancel: &Cancel,
     report: &(dyn Fn(Progress) + Sync),
 ) -> Result<Opened, Cancelled> {
-    let scans = cache.map(|c| c.join("scans"));
+    let scans = cache.map(scans);
     let mut index = sin_engine::index(root, scans.as_deref(), cancel, report)?;
     let folders: Vec<(PathBuf, bool)> =
         crate::folders::load(root).into_iter().map(|f| (f.clone(), f.is_dir())).collect();

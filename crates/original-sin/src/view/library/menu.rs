@@ -13,7 +13,7 @@ use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::rights::{self, CopyDetails};
 use crate::app::library::{
     Field, Library, THUMB_LIMITS, Tool, backup, collage, colours, describe, edit, faces, folders,
-    judging, load, organise, print, things, tools, writing,
+    judging, load, organise, print, things, tools, writeback, writing,
 };
 use crate::text;
 
@@ -145,11 +145,12 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// The tools' settings, and backing up, each in a menu of its own.
 fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     type Menu = fn(&Library, &mut egui::Ui) -> Vec<Msg>;
-    let menus: [(&str, Menu); 7] = [
+    let menus: [(&str, Menu); 8] = [
         ("Folders", library_folders),
         ("Export settings", export_settings),
         ("Sharing settings", sharing_settings),
         ("Fix dates", dates),
+        ("Details in files", in_files),
         ("Thumbnail cache", cache),
         ("Screen colours", screen_colours),
         ("Backup", backup),
@@ -158,6 +159,27 @@ fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     for (name, show) in menus {
         ui.menu_button(name, |ui| picked.extend(show(library, ui)));
     }
+    picked
+}
+
+/// Writing what is said about photos into the photos themselves.
+fn in_files(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut on = library.write_back.in_photos();
+    let hover = "Also writes stars, labels, tags, captions, people, places, dates, creator \
+                 and copyright into JPEG and PNG photos, where other programs see them. The \
+                 picture itself is never changed, and sidecars are still written. Other \
+                 kinds of photo keep their details in sidecars only.";
+    let toggle = ui.checkbox(&mut on, "Write details into JPEG and PNG photos");
+    let mut picked: Vec<Msg> = toggle
+        .on_hover_text(hover)
+        .changed()
+        .then(|| writeback::Msg::Switch(on).into())
+        .into_iter()
+        .collect();
+    let now = ui.button("Write into the chosen photos now").on_hover_text(
+        "Writes what the chosen photos say into them once, whether or not the setting is on.",
+    );
+    picked.extend(now.clicked().then(|| writeback::Msg::Chosen.into()));
     picked
 }
 

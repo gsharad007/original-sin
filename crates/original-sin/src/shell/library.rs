@@ -341,6 +341,9 @@ enum Save {
     Meta(PathBuf, Vec<(PathBuf, Meta)>),
     Albums(PathBuf, Albums),
     Cache(Option<PathBuf>, Kept),
+    /// Details to write into photos, and the scan cache to keep their new
+    /// hashes in.
+    Into(PathBuf, crate::app::library::writeback::Items, Option<PathBuf>),
 }
 
 /// What is kept in the cache rather than beside the photos: the models'
@@ -393,9 +396,39 @@ impl Writer {
         drop(self.jobs.send(Write::Save(Save::Albums(root, albums))));
     }
 
+    /// Writes details into the photos themselves.
+    pub(super) fn write_into(
+        &self,
+        root: PathBuf,
+        items: crate::app::library::writeback::Items,
+        scans: Option<PathBuf>,
+    ) {
+        drop(self.jobs.send(Write::Save(Save::Into(root, items, scans))));
+    }
+
     /// Saves corrected guesses into the cache, if there is one.
     pub(super) fn cache(&self, kept: Kept, cache: Option<PathBuf>) {
         drop(self.jobs.send(Write::Save(Save::Cache(cache, kept))));
+    }
+}
+
+/// Writes each photo's details into it, going on past any that fail, and
+/// says which failed.
+fn write_into(
+    root: &Path,
+    items: &crate::app::library::writeback::Items,
+    scans: Option<&Path>,
+) -> Result<usize, String> {
+    let failed: Vec<String> = items
+        .iter()
+        .filter_map(|(path, first, meta)| {
+            sin_library::writeback::write_into(root, path, meta, (*first, scans)).err()
+        })
+        .collect();
+    match failed.as_slice() {
+        [] => Ok(items.len()),
+        [one] => Err(format!("into the photo {one}")),
+        [first, rest @ ..] => Err(format!("into {} photos, such as {first}", rest.len() + 1)),
     }
 }
 
@@ -411,6 +444,7 @@ fn save(job: Save) -> Result<usize, String> {
         Save::Albums(root, albums) => {
             sin_library::save_albums(&root, &albums).map(|()| 0).map_err(|e| format!("albums: {e}"))
         }
+        Save::Into(root, items, scans) => write_into(&root, &items, scans.as_deref()),
         Save::Cache(None, _) => Ok(0),
         Save::Cache(Some(cache), Kept::Things(things)) => {
             things.save(&cache).map(|()| 0).map_err(|e| format!("what photos show: {e}"))

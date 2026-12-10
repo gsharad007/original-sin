@@ -105,6 +105,7 @@ impl Library {
             backups: std::mem::take(&mut self.backups),
             by_description: self.by_description,
             separate_pairs: self.separate_pairs,
+            write_back: self.write_back,
             screen: std::mem::take(&mut self.screen),
             tasks: std::mem::take(&mut self.tasks),
             copy_details: self.copy_details,
