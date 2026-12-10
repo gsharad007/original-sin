@@ -5,27 +5,43 @@
 
 use std::collections::BTreeSet;
 
-use sin_catalog::{Albums, Meta};
+use sin_catalog::{Albums, Area, Meta};
+use sin_core::ContentHash;
+use sin_things::Seen;
 
 use super::{Cmd, Library};
 
 /// How many steps are kept; the oldest are forgotten first.
 pub const DEPTH: usize = 200;
 
-/// One change, as the photo metadata and albums it replaced.
+/// A model's guess the user put right, as it was before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Guess {
+    /// The words a photo shows.
+    Words(ContentHash, Vec<Seen>),
+    /// Whether a face in a photo was out of the groups.
+    Apart(ContentHash, Area, bool),
+}
+
+/// One change, as the photo metadata, albums and guesses it replaced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Step {
     pub metas: Vec<(usize, Meta)>,
     pub albums: Option<Albums>,
+    pub guesses: Vec<Guess>,
 }
 
 impl Step {
     pub const fn metas(metas: Vec<(usize, Meta)>) -> Self {
-        Self { metas, albums: None }
+        Self { metas, albums: None, guesses: Vec::new() }
     }
 
     pub const fn albums(albums: Albums) -> Self {
-        Self { metas: Vec::new(), albums: Some(albums) }
+        Self { metas: Vec::new(), albums: Some(albums), guesses: Vec::new() }
+    }
+
+    pub const fn guesses(guesses: Vec<Guess>) -> Self {
+        Self { metas: Vec::new(), albums: None, guesses }
     }
 
     /// Keeps only the first state seen for each photo: the one from before
@@ -38,7 +54,7 @@ impl Step {
     }
 
     const fn is_empty(&self) -> bool {
-        self.metas.is_empty() && self.albums.is_none()
+        self.metas.is_empty() && self.albums.is_none() && self.guesses.is_empty()
     }
 }
 
@@ -106,9 +122,27 @@ impl Library {
         let metas = metas.filter_map(|(at, meta)| Some((at, self.catalog.replace_meta(at, meta)?)));
         let metas = metas.collect();
         let albums = step.albums.map(|albums| std::mem::replace(&mut self.catalog.albums, albums));
-        let inverse = Step { metas, albums };
-        let commands = self.refresh(&inverse);
+        let guesses =
+            step.guesses.into_iter().filter_map(|guess| self.restore_guess(guess)).collect();
+        let inverse = Step { metas, albums, guesses };
+        let mut commands = self.refresh(&inverse);
+        if inverse.guesses.iter().any(|guess| matches!(guess, Guess::Apart(..))) {
+            commands.extend(self.regroup());
+        }
         (inverse, commands)
+    }
+
+    /// Puts a guess back as it was, and returns it as it is now.
+    fn restore_guess(&mut self, guess: Guess) -> Option<Guess> {
+        match guess {
+            Guess::Words(content, seen) => {
+                Some(Guess::Words(content, self.things.put(content, seen)))
+            }
+            Guess::Apart(content, area, apart) => {
+                let was = self.faces.index.set_apart(content, area, apart)?;
+                Some(Guess::Apart(content, area, was))
+            }
+        }
     }
 
     fn refresh(&mut self, step: &Step) -> Vec<Cmd> {
@@ -118,6 +152,21 @@ impl Library {
         let mut commands = self.persist(step);
         if renamed {
             commands.extend(self.regroup());
+        }
+        commands.extend(self.keep_guesses(&step.guesses));
+        commands
+    }
+
+    /// Shows and saves the guesses a step changed: words at once, faces
+    /// out of their groups when the groups are next made.
+    fn keep_guesses(&mut self, guesses: &[Guess]) -> Vec<Cmd> {
+        let mut commands = Vec::new();
+        if guesses.iter().any(|guess| matches!(guess, Guess::Words(..))) {
+            self.see_things();
+            commands.push(Cmd::SaveThings(self.things.clone()));
+        }
+        if guesses.iter().any(|guess| matches!(guess, Guess::Apart(..))) {
+            commands.push(Cmd::SaveFaces(self.faces.index.clone()));
         }
         commands
     }

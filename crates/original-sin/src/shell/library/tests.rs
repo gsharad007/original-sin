@@ -205,6 +205,7 @@ fn faces_are_grouped_in_the_background() {
             area: sin_catalog::Area { x: 5000, y: 5000, w: 1000, h: 1000 },
             signature: signature.clone(),
             name: None,
+            apart: false,
         })
         .collect();
     run(Cmd::GroupFaces(candidates), post, Cancel::default(), Canned::new(Ok(vec![])));
@@ -248,6 +249,37 @@ fn the_writer_bins_photos_through_the_trash_it_is_given() {
     Writer::binning(post, refuse).organise(root.path().into(), Job::Trash(vec!["a.png".into()]));
     assert_eq!(organised(&inbox), [("a.png".into(), Err("kept 1".to_owned()))]);
     assert!(root.path().join("a.png").is_file());
+}
+
+fn saved(inbox: &std::sync::mpsc::Receiver<Msg>) -> Result<usize, String> {
+    wait_for(inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Edit(edit::Msg::Saved(result))) => Some(result),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_writer_keeps_corrected_guesses_in_the_cache_in_turn() {
+    let cache = tempfile::tempdir().expect("temp");
+    let (post, inbox) = post();
+    let writer = Writer::start(post);
+    let content = ContentHash::from_bytes([4; 32]);
+    let mut things = sin_library::things::Things::default();
+    things.extend([(content, vec![sin_things::Seen { word: "dog".into(), sure: 90 }])]);
+    writer.cache(Kept::Things(things.clone()), Some(cache.path().into()));
+    let mut faces = sin_library::faces::Faces::default();
+    faces.extend([(content, sin_library::faces::Searched::default())]);
+    writer.cache(Kept::Faces(faces.clone()), Some(cache.path().into()));
+    writer.cache(Kept::Faces(faces.clone()), None);
+    assert_eq!([saved(&inbox), saved(&inbox), saved(&inbox)], [Ok(0), Ok(0), Ok(0)]);
+    assert_eq!(sin_library::things::Things::load(cache.path()), things);
+    assert_eq!(sin_library::faces::Faces::load(cache.path()), faces);
+    let blocked = cache.path().join("a file");
+    std::fs::write(&blocked, b"not a folder").expect("file");
+    writer.cache(Kept::Things(things), Some(blocked.join("cache")));
+    assert!(saved(&inbox).is_err_and(|why| why.starts_with("what photos show")));
+    writer.cache(Kept::Faces(faces), Some(blocked.join("cache")));
+    assert!(saved(&inbox).is_err_and(|why| why.starts_with("faces")));
 }
 
 #[test]

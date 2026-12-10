@@ -46,19 +46,38 @@ pub(super) fn banner(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let frame = Frame::new().fill(theme::CARD).inner_margin(Margin::same(8)).corner_radius(6);
     let inner = frame.show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(format!("{} faces that look like one person.", group.faces.len()));
+            ui.label(how_many(group.faces.len()));
             let mut picked = Vec::new();
             if let Some(guess) = &group.guess {
                 let yes = ui.button(format!("They are {guess}"));
                 picked.extend(yes.clicked().then(|| faces::Msg::Name(guess.clone()).into()));
             }
             picked.extend(name_field(&library.faces.draft, ui));
+            picked.extend(not_them(library, ui));
             picked
         })
         .inner
     });
     ui.add_space(6.0);
     inner.inner
+}
+
+fn how_many(faces: usize) -> String {
+    match faces {
+        1 => "One face left in this group.".to_owned(),
+        count => format!("{count} faces that look like one person."),
+    }
+}
+
+/// Taking the chosen photos' faces out of the group, when the model put
+/// someone else in it.
+pub(super) fn not_them(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let in_group = library.faces.chosen.is_some_and(|at| !library.chosen_in_group(at).is_empty());
+    let hover = "Takes the chosen photos' faces out of this group, so they are not named with \
+                 it. They are not put in a group again, and can still be named in the viewer.";
+    let button = ui.add_enabled(in_group, Button::new("Not this person")).on_hover_text(hover);
+    let button = button.on_disabled_hover_text("Choose the photos of someone else first");
+    button.clicked().then(|| faces::Msg::NotThem.into())
 }
 
 fn name_field(draft: &str, ui: &mut egui::Ui) -> Vec<Msg> {

@@ -32,7 +32,7 @@ fn with_faces() -> Harness<'static, State> {
         .entries()
         .iter()
         .map(|entry| {
-            let spotted = Spotted { area: FACE, signature: Some(signature.clone()) };
+            let spotted = Spotted { area: FACE, signature: Some(signature.clone()), apart: false };
             (entry.facts.content, Searched { recognised: true, faces: vec![spotted] })
         })
         .collect();
@@ -113,4 +113,38 @@ fn the_viewer_outlines_faces_and_a_click_picks_one() {
     harness.key_press(Key::N);
     harness.run();
     assert!(!harness.state().app.library.faces.boxes);
+}
+
+/// How many faces are left in the group on show, and whether the faces
+/// index was saved.
+fn left_and_saved(harness: &Harness<'static, State>) -> (usize, bool) {
+    let library = &harness.state().app.library;
+    let left = library.faces.chosen_group().map_or(0, |group| group.faces.len());
+    let sent = &harness.state().sent;
+    (left, sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::SaveFaces(_)))))
+}
+
+#[test]
+fn a_wrong_face_is_taken_out_of_the_group_from_the_bar() {
+    let mut harness = with_faces();
+    press(&mut harness, "Unnamed faces (1)");
+    press(&mut harness, "Ada?   2");
+    harness.get_by_role_and_label(Role::Button, "a.jpg").click();
+    harness.run();
+    press(&mut harness, "Not this person");
+    assert_eq!(left_and_saved(&harness), (1, true));
+    harness.get_by_label("One face left in this group.");
+}
+
+#[test]
+fn a_wrong_face_is_taken_out_of_the_group_from_its_menu() {
+    let mut harness = with_faces();
+    press(&mut harness, "Unnamed faces (1)");
+    press(&mut harness, "Ada?   2");
+    harness.get_by_role_and_label(Role::Button, "b.jpg").click_secondary();
+    harness.run();
+    let menu = harness.get_all_by_label("Not this person").last().expect("in the menu");
+    menu.click();
+    harness.run();
+    assert_eq!(left_and_saved(&harness), (1, true));
 }

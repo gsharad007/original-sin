@@ -39,6 +39,9 @@ pub struct Spotted {
     pub area: Area,
     /// What the face looks like, when the recogniser was there to say.
     pub signature: Option<Signature>,
+    /// Taken out of a group by the user: not like the others, so never
+    /// offered in a group again.
+    pub apart: bool,
 }
 
 /// What searching one photo found.
@@ -61,7 +64,8 @@ fn file(cache: &Path) -> PathBuf {
 
 impl Faces {
     /// One line per photo: its content hash, `r` if recognised, then a
-    /// field per face of `x,y,w,h` with `:signature` when there is one.
+    /// field per face of `x,y,w,h` with `:signature` when there is one,
+    /// and `!` at the end when the face was taken out of a group.
     pub fn load(cache: &Path) -> Self {
         let text = fs::read_to_string(file(cache)).unwrap_or_default();
         Self { known: text.lines().filter_map(parse_line).collect() }
@@ -76,6 +80,9 @@ impl Faces {
                 let _ = write!(text, "\t{x},{y},{w},{h}");
                 if let Some(signature) = &face.signature {
                     let _ = write!(text, ":{}", signature.to_hex());
+                }
+                if face.apart {
+                    text.push('!');
                 }
             }
             text.push('\n');
@@ -95,6 +102,32 @@ impl Faces {
 
     pub fn extend(&mut self, found: impl IntoIterator<Item = (ContentHash, Searched)>) {
         self.known.extend(found);
+    }
+
+    /// Marks the face at `area` of a photo as taken out of its group, or
+    /// back in. Returns what it was, if the face is there.
+    pub fn set_apart(&mut self, content: ContentHash, area: Area, apart: bool) -> Option<bool> {
+        let searched = self.known.get_mut(&content)?;
+        let face = searched.faces.iter_mut().find(|face| same_face(face.area, area))?;
+        Some(std::mem::replace(&mut face.apart, apart))
+    }
+
+    /// Takes a newer search's index, keeping the faces taken out of groups
+    /// meanwhile. Returns whether any were kept, so it is saved again.
+    pub fn take(&mut self, mut newer: Self) -> bool {
+        let mut kept = false;
+        for (content, searched) in &self.known {
+            let Some(found) = newer.known.get_mut(content) else { continue };
+            for face in searched.faces.iter().filter(|face| face.apart) {
+                let same = found.faces.iter_mut().find(|f| same_face(f.area, face.area));
+                if let Some(same) = same.filter(|same| !same.apart) {
+                    same.apart = true;
+                    kept = true;
+                }
+            }
+        }
+        *self = newer;
+        kept
     }
 
     pub fn len(&self) -> usize {
@@ -119,13 +152,14 @@ fn parse_line(line: &str) -> Option<(ContentHash, Searched)> {
 }
 
 fn parse_face(field: &str) -> Option<Spotted> {
+    let (field, apart) = field.strip_suffix('!').map_or((field, false), |field| (field, true));
     let (area, signature) = match field.split_once(':') {
         Some((area, hex)) => (area, Some(Signature::from_hex(hex)?)),
         None => (field, None),
     };
     let numbers: Vec<u16> = area.split(',').map(|n| n.parse().ok()).collect::<Option<_>>()?;
     let [x, y, w, h] = numbers[..] else { return None };
-    Some(Spotted { area: Area { x, y, w, h }, signature })
+    Some(Spotted { area: Area { x, y, w, h }, signature, apart })
 }
 
 /// Searches the photos for faces, and describes each face when a
@@ -165,7 +199,7 @@ fn search(detector: &Detector, recognizer: Option<&Recognizer>, picture: &RgbIma
             let signature = recognizer
                 .filter(|_| big_enough)
                 .and_then(|recognizer| recognizer.describe(picture, face).ok());
-            Some(Spotted { area, signature })
+            Some(Spotted { area, signature, apart: false })
         })
         .collect();
     Searched { recognised: recognizer.is_some(), faces }
@@ -191,6 +225,8 @@ pub struct Candidate {
     pub area: Area,
     pub signature: Signature,
     pub name: Option<String>,
+    /// Taken out of a group by the user, so left out of every group.
+    pub apart: bool,
 }
 
 /// Unnamed faces that look like one person.
@@ -204,9 +240,11 @@ pub struct Group {
 
 /// The unnamed faces gathered into groups of two or more that look like
 /// one person, largest first, each with a guess from the named faces.
+/// Faces taken out of a group are left out.
 pub fn group(candidates: &[Candidate]) -> Vec<Group> {
     let (named, unnamed): (Vec<&Candidate>, Vec<&Candidate>) =
         candidates.iter().partition(|candidate| candidate.name.is_some());
+    let unnamed: Vec<&Candidate> = unnamed.into_iter().filter(|c| !c.apart).collect();
     let people = people(&named);
     let signatures: Vec<Signature> = unnamed.iter().map(|c| c.signature.clone()).collect();
     groups(&signatures, GROUP_ALIKE)
@@ -266,8 +304,8 @@ mod tests {
     fn two_photos() -> Faces {
         let area = Area { x: 5000, y: 4000, w: 2000, h: 2500 };
         let faces = vec![
-            Spotted { area, signature: Some(signature(1.0)) },
-            Spotted { area, signature: None },
+            Spotted { area, signature: Some(signature(1.0)), apart: false },
+            Spotted { area, signature: None, apart: true },
         ];
         let mut index = Faces::default();
         index.extend([
@@ -349,6 +387,7 @@ mod tests {
             area: Area { x: 5000, y: 5000, w: 1000, h: 1000 },
             signature: signature(seed),
             name: name.map(str::to_owned),
+            apart: false,
         }
     }
 
@@ -371,6 +410,33 @@ mod tests {
         assert_eq!(ada.and_then(|g| g.guess.as_deref()), Some("Ada"));
         assert!(found.iter().any(|g| g.guess.is_none()));
         assert_eq!(group(&[]), [] as [Group; 0]);
+    }
+
+    #[test]
+    fn a_face_taken_out_of_a_group_stays_out() {
+        let faces = [
+            candidate("a.jpg", 1.0, None),
+            candidate("b.jpg", 1.01, None),
+            Candidate { apart: true, ..candidate("c.jpg", 1.02, None) },
+        ];
+        let found = group(&faces);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].faces.iter().all(|(photo, _)| !photo.ends_with("c.jpg")));
+    }
+
+    #[test]
+    fn taking_a_face_out_is_kept_through_a_newer_search() {
+        let area = Area { x: 5000, y: 4000, w: 2000, h: 2500 };
+        let mut index = two_photos();
+        assert_eq!(index.set_apart(hash(2), area, true), Some(false));
+        assert_eq!(index.set_apart(hash(1), area, true), None, "no face there");
+        assert_eq!(index.set_apart(hash(9), area, true), None, "never searched");
+        let mut newer = two_photos();
+        newer.extend([(hash(3), Searched::default())]);
+        assert!(index.take(newer.clone()), "the mark is carried over");
+        assert!(index.get(hash(2)).is_some_and(|s| s.faces.iter().all(|f| f.apart)));
+        assert_eq!(index.len(), 3);
+        assert!(!index.clone().take(index.clone()), "nothing new to keep");
     }
 
     #[test]
