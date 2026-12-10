@@ -27,6 +27,7 @@ sin-clip = { path = "../sin-clip" }
 sin-faces = { path = "../sin-faces" }
 sin-gpu = { path = "../sin-gpu" }
 sin-raw = { path = "../sin-raw" }
+sin-avif = { path = "../sin-avif" }
 sin-text = { path = "../sin-text" }
 sin-things = { path = "../sin-things" }
 skrifa = "0.49"

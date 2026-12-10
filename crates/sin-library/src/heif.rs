@@ -29,7 +29,8 @@ const MOST_DATA: usize = 1 << 28;
 const BRANDS: [&[u8; 4]; 8] =
     [b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1"];
 
-/// Whether the bytes are a HEIF file, by the brands in its `ftyp` box.
+/// Whether the bytes are a HEIF file, by the brands in its `ftyp` box. An
+/// AVIF file is one too, but has its own decoder: it is checked first.
 pub fn is_heif(bytes: &[u8]) -> bool {
     let Some(size) = bytes.get(..4).and_then(|size| <[u8; 4]>::try_from(size).ok()) else {
         return false;

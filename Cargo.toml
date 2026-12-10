@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/sin-core", "crates/sin-catalog", "crates/sin-engine", "crates/sin-faces", "crates/sin-things", "crates/sin-clip", "crates/sin-text", "crates/sin-gpu", "crates/sin-raw", "crates/sin-library", "crates/sin-cloud", "crates/original-sin"]
+members = ["crates/sin-core", "crates/sin-catalog", "crates/sin-engine", "crates/sin-faces", "crates/sin-things", "crates/sin-clip", "crates/sin-text", "crates/sin-gpu", "crates/sin-raw", "crates/sin-avif", "crates/sin-library", "crates/sin-cloud", "crates/original-sin"]
 resolver = "3"
 
 [workspace.package]
@@ -26,6 +26,11 @@ must_use_candidate = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 significant_drop_tightening = "allow"
+
+# avif-parse checks its own state with a debug assertion where a broken
+# file should only be an error, as it is in a release build.
+[profile.dev.package.avif-parse]
+debug-assertions = false
 
 [profile.release]
 lto = "thin"

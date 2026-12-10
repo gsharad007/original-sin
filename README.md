@@ -65,8 +65,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 - **Browse**: a grid that stays smooth at a hundred thousand photos, sort by
   date, name, rating, size or folder, thumbnail size slider, and a full-screen
   viewer with zoom, pan, slideshow, and compare of up to four photos zoomed
-  and panned together; the photos either side load ahead. Phone HEIC and
-  camera HEIF (`.HIF`) photos are decoded in Rust, with no C library. DNG
+  and panned together; the photos either side load ahead. Phone HEIC,
+  camera HEIF (`.HIF`) and AVIF photos are decoded in Rust, with no C
+  library. DNG
   raw files (from phones, Leica, Pentax, or any camera through Adobe's free
   DNG Converter) are developed from what the sensor recorded, in Rust,
   with the camera's own colours and white balance; other camera raw files

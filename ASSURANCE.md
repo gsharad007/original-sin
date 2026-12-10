@@ -116,8 +116,8 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - XMP round trips keep other tools' fields; Picasa `.picasa.ini` and
   `contacts.xml` parsing, GPX geotagging, search queries, map clustering,
   export naming and the gazetteer are unit tested.
-- WebP, AVIF and TIFF copies are read back (AVIF only by its header, as
-  the app cannot decode it). Web galleries are made from test pictures and
+- WebP, AVIF and TIFF copies are read back, AVIF through the app's own
+  decoder. Web galleries are made from test pictures and
   their pages, sizes, escaping, numbered folders and stopping are checked;
   a gallery was opened in Chromium and its grid, large view, arrow keys
   and Escape worked with no script errors. Other browsers and phones were
@@ -297,6 +297,24 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   failure is reported. The details' crosses, the group bar's "Not this
   person" and the photo menu's are driven through the accessibility tree
   (ADR 0038).
+- AVIF: five pictures saved by libavif 1.4 and ffmpeg (a quarter turn, a
+  turn and a mirror, premultiplied alpha in video levels at 4:4:4, grey
+  4:0:0, and 10-bit 4:2:2 Display P3 in video levels) decode within 2
+  levels of libavif's own output at 8 bits, and the 10-bit one within 1 of
+  its samples worked out by the BT.709 matrix it names (libavif's libyuv
+  path gives blue 10 levels weaker). The Display P3 one comes out in sRGB
+  within 4 levels of LittleCMS. The file's boxes (profile, colour
+  description, turns, mirrors, wide and narrow property indices, boxes
+  sized to the end of the file or by 64 bits, cut-off boxes) are read in
+  tests; broken, cut-off and HEVC files give nothing. The scan reads an
+  AVIF's Exif date and camera and its upright size, and the app's own AVIF
+  exports read back. A fuzz target decodes any bytes as AVIF, built
+  without debug assertions as the app is. It found a file whose `ftyp`
+  box claimed exabytes, which had avif-parse ask for that much memory;
+  boxes that claim more than holds them, counts with no room behind them
+  and item pieces adding up to more than four times the file are now
+  refused before avif-parse reads the file, and a test builds each. Ten
+  minutes more of it, 270,000 runs, found nothing (ADR 0040).
 - Details written into photos: a JPEG gains its XMP segment after Exif or
   has its own replaced, a PNG gains an `iTXt` chunk after `IHDR`, and both
   keep their picture, other packet properties (a panorama's) and a single
@@ -399,8 +417,8 @@ the main untested code.
   Windows CI the real scripts find and copy from a folder laid out like a
   phone. No real phone or camera has been tried on Windows; see
   `docs/adr/0022-phones-on-windows.md`.
-- Thumbnails and the viewer decode JPEG, PNG, WebP, GIF, BMP, TIFF and
-  HEIC/HEIF, develop DNG raw files from their sensor data, and show other
+- Thumbnails and the viewer decode JPEG, PNG, WebP, GIF, BMP, TIFF,
+  HEIC/HEIF and AVIF, develop DNG raw files from their sensor data, and show other
   camera raw files (CR2, CR3, NEF, ARW, ORF, RW2, RAF, PEF) through the
   largest JPEG preview embedded in them. DNG development was checked
   against LibRaw (through rawpy): a Canon 5D Mark II raw file turned into
@@ -413,7 +431,12 @@ the main untested code.
   checked against libheif 1.17 on the Nokia conformance files, libheif's
   example and generated photos, not on a corpus of real phone photos; 10-bit
   HEIF goes through a fallback decoder that differs slightly from libheif.
-  AVIF shows a placeholder. See ADR 0010.
+  See ADR 0010. AVIF was checked against libavif 1.4 (through Pillow) on
+  five made-up 64 × 48 pictures, not on photos from phones or cameras or
+  on the AV1 conformance streams. AVIF grids, animated AVIFs, the
+  clean-aperture crop and HDR tone mapping are not handled, and the decoder (re_rav1d, a 2024 fork of rav1d built without
+  assembly) leaks 48 bytes a decoded picture and is slower than dav1d
+  (ADR 0040).
 - Video frames need an `ffmpeg` program on the PATH or beside the app; it is
   run with a 20-second limit, a 64 MiB output cap and the path passed as a
   `file:` URL. Without it videos show a play mark and play in the system's

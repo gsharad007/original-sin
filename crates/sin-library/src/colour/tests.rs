@@ -28,6 +28,16 @@ fn display_p3_colours_come_out_brighter_in_srgb() {
 }
 
 #[test]
+fn colours_described_by_code_points_turn_like_their_profiles() {
+    let red = || DynamicImage::from(RgbImage::from_pixel(4, 4, Rgb([200, 60, 60])));
+    let described = pixel(&into_srgb(red(), Some(&Source::Cicp { primaries: 12, transfer: 13 })));
+    let profiled = pixel(&into_srgb(red(), Some(&p3())));
+    assert!(described.iter().zip(profiled).all(|(&a, b)| a.abs_diff(b) <= 1), "{described:?}");
+    let unknown = Source::Cicp { primaries: 3, transfer: 13 };
+    assert_eq!(pixel(&into_srgb(red(), Some(&unknown))), [200, 60, 60, 255], "reserved: left");
+}
+
+#[test]
 fn adobe_rgb_is_turned_and_srgb_left_alone() {
     let green = || DynamicImage::from(RgbImage::from_pixel(4, 4, Rgb([90, 160, 90])));
     let [_, g, _, _] = pixel(&into_srgb(green(), Some(&Source::AdobeRgb)));

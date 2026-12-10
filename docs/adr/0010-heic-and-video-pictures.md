@@ -45,7 +45,7 @@ FFmpeg or GStreamer, which are large, LGPL or GPL, and C.
 - HEIC photos show, export as JPEG or PNG, and take edits like any other
   photo. Their dates, cameras and places were already read from Exif.
 - 10-bit HEIF shows slightly differently from libheif. Neither decoder reads
-  AVIF; AVIF files still show a placeholder.
+  AVIF; AVIF files still showed a placeholder until ADR 0040.
 - HEVC is covered by patents in many countries. The crates' licences cover
   their code only. Whoever distributes builds should decide whether that
   matters for them.

@@ -1,8 +1,8 @@
 //! Decoding for the screen: in sRGB and turned the right way up.
 //!
 //! DNGs are developed from the sensor and other raw files shown through
-//! their embedded preview, HEIC is decoded in Rust, videos through one
-//! frame, and thumbnails are cached by content hash.
+//! their embedded preview, HEIC and AVIF are decoded in Rust, videos
+//! through one frame, and thumbnails are cached by content hash.
 
 use std::fs;
 use std::io::Cursor;
@@ -34,7 +34,9 @@ pub fn is_raw(path: &Path) -> bool {
 /// from its sensor data; other raw files show the largest JPEG preview the
 /// camera embedded in them.
 pub fn decode(bytes: &[u8], path: &Path) -> Option<DynamicImage> {
-    if heif::is_heif(bytes) {
+    if sin_avif::is_avif(bytes) {
+        decode_avif(bytes)
+    } else if heif::is_heif(bytes) {
         heif::decode(bytes).or_else(|| decode_preview(bytes))
     } else if is_raw(path) {
         sin_raw::develop(bytes, None)
@@ -43,6 +45,18 @@ pub fn decode(bytes: &[u8], path: &Path) -> Option<DynamicImage> {
     } else {
         decode_plain(bytes).or_else(|| decode_preview(bytes))
     }
+}
+
+/// An AVIF photo, in sRGB, turned upright.
+fn decode_avif(bytes: &[u8]) -> Option<DynamicImage> {
+    let avif = sin_avif::decode(bytes)?;
+    let source = avif.colours.map(|colours| match colours {
+        sin_avif::Colours::Profile(profile) => colour::Source::Profile(profile),
+        sin_avif::Colours::Cicp { primaries, transfer } => {
+            colour::Source::Cicp { primaries, transfer }
+        }
+    });
+    Some(colour::into_srgb(avif.picture, source.as_ref()))
 }
 
 /// A photo the `image` crate reads, in sRGB, turned upright.
@@ -175,7 +189,7 @@ pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
     if is_raw(path) {
         return raw_at(bytes, side).or_else(|| decode_plain(bytes));
     }
-    let plain = !heif::is_heif(bytes);
+    let plain = !heif::is_heif(bytes) && !sin_avif::is_avif(bytes);
     plain.then(|| scale::jpeg_at(bytes, side)).flatten().or_else(|| decode(bytes, path))
 }
 
@@ -314,6 +328,27 @@ mod tests {
         assert_eq!((shown.width(), shown.height()), (32, 48), "upright, then fitted");
         fs::write(root.path().join("clip.mp4"), b"not a video").expect("write");
         assert!(base(root.path(), Path::new("clip.mp4"), 48).is_none());
+    }
+
+    /// The pixel at `x`, `y`, and whether it is within `within` levels of
+    /// `wanted`.
+    fn near(image: &DynamicImage, (x, y): (u32, u32), wanted: [u8; 3], within: u8) -> bool {
+        let found = image.to_rgb8().get_pixel(x, y).0;
+        found.iter().zip(wanted).all(|(&found, wanted)| found.abs_diff(wanted) <= within)
+    }
+
+    #[test]
+    fn avif_photos_show_upright_in_srgb_whole_or_scaled() {
+        let deep = include_bytes!("../../sin-avif/tests/fixtures/deep.avif");
+        let shown = decode(deep, Path::new("deep.avif")).expect("decoded");
+        // The Display P3 colours turned by LittleCMS instead.
+        assert!(near(&shown, (32, 24), [136, 132, 119], 4));
+        assert!(near(&shown, (6, 6), [255, 0, 0], 4), "P3 red is past sRGB's");
+        assert!(near(&shown, (60, 44), [20, 49, 227], 4));
+        let turned = include_bytes!("../../sin-avif/tests/fixtures/turned.avif");
+        let small = decode_at(turned, Path::new("turned.AVIF"), 16).expect("decoded");
+        assert_eq!((small.width(), small.height()), (48, 64), "whole and upright");
+        assert!(decode(&turned[..200], Path::new("cut.avif")).is_none());
     }
 
     #[test]

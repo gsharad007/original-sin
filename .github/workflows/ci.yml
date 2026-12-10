@@ -294,6 +294,14 @@ jobs:
         working-directory: fuzz
       - run: cargo fuzz run --target x86_64-unknown-linux-gnu raw_files -- -max_total_time=30 -rss_limit_mb=4096
         working-directory: fuzz
+      # Built as the app is, without debug assertions: avif-parse asserts
+      # its own state where a release build returns an error. re_rav1d
+      # leaks 48 bytes a decoded picture (ADR 0040), so leaks are not
+      # looked for here, not even at exit; panics and crashes are.
+      - run: cargo fuzz run -O --target x86_64-unknown-linux-gnu avif_files -- -max_total_time=30 -rss_limit_mb=4096
+        working-directory: fuzz
+        env:
+          ASAN_OPTIONS: detect_leaks=0
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
