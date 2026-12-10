@@ -8,6 +8,7 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+image = { version = "0.25", default-features = false }
 libfuzzer-sys = "0.4"
 sin-core = { path = "../crates/sin-core" }
 sin-engine = { path = "../crates/sin-engine" }

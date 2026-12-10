@@ -37,7 +37,7 @@ fn grey_as_the_camera_saw_it_develops_to_grey() {
     );
     let bytes = dng.bytes();
     assert!(is_dng(&bytes));
-    let picture = develop(&bytes, None).expect("develops");
+    let picture = develop(&bytes, None, || None).expect("develops");
     assert_eq!((picture.width(), picture.height()), (8, 6));
     let middle = pixel(&picture, 4, 3);
     assert!(middle[0].abs_diff(middle[1]) <= 2 && middle[2].abs_diff(middle[1]) <= 2, "{middle:?}");
@@ -47,10 +47,11 @@ fn grey_as_the_camera_saw_it_develops_to_grey() {
 #[test]
 fn the_camera_asks_for_more_light_and_gets_it() {
     let samples = seeing(4, 4, |_, _| [0.2; 3]);
-    let plain = develop(&Dng::bayer(4, 4, RGGB, &samples).bytes(), None).expect("develops");
+    let plain =
+        develop(&Dng::bayer(4, 4, RGGB, &samples).bytes(), None, || None).expect("develops");
     let brighter =
         Dng::bayer(4, 4, RGGB, &samples).with(50730, Value::SignedRationals(vec![(1, 1)]), true);
-    let brighter = develop(&brighter.bytes(), None).expect("develops");
+    let brighter = develop(&brighter.bytes(), None, || None).expect("develops");
     assert!(pixel(&brighter, 1, 1)[1] > pixel(&plain, 1, 1)[1] + 20);
 }
 
@@ -64,7 +65,7 @@ fn halves(width: usize, height: usize) -> Dng {
 #[test]
 fn the_picture_is_turned_upright_as_the_camera_says() {
     let turned = halves(8, 4).with(274, Value::Shorts(vec![6]), true);
-    let picture = develop(&turned.bytes(), None).expect("develops");
+    let picture = develop(&turned.bytes(), None, || None).expect("develops");
     assert_eq!((picture.width(), picture.height()), (4, 8));
     assert!(pixel(&picture, 2, 1)[1] > 200 && pixel(&picture, 2, 6)[1] < 60);
 }
@@ -76,18 +77,18 @@ fn the_default_crop_is_kept_and_halved_for_small_pictures() {
         Value::Rationals(vec![(8, 1), (4, 1)]),
         false,
     );
-    let whole = develop(&crop.bytes(), None).expect("develops");
+    let whole = develop(&crop.bytes(), None, || None).expect("develops");
     assert_eq!((whole.width(), whole.height()), (8, 4));
     assert!(pixel(&whole, 1, 1)[1] > 200 && pixel(&whole, 6, 1)[1] < 60);
-    let small = develop(&crop.bytes(), Some(8)).expect("develops");
+    let small = develop(&crop.bytes(), Some(8), || None).expect("develops");
     assert_eq!((small.width(), small.height()), (4, 2));
-    assert_eq!(develop(&crop.bytes(), Some(9)).map(|p| p.width()), Some(8));
+    assert_eq!(develop(&crop.bytes(), Some(9), || None).map(|p| p.width()), Some(8));
     let outside = halves(8, 4).with(50719, Value::Rationals(vec![(20, 1), (0, 1)]), false).with(
         50720,
         Value::Rationals(vec![(8, 1), (4, 1)]),
         false,
     );
-    assert_eq!(develop(&outside.bytes(), None).map(|p| p.width()), Some(8));
+    assert_eq!(develop(&outside.bytes(), None, || None).map(|p| p.width()), Some(8));
 }
 
 #[test]
@@ -98,12 +99,12 @@ fn the_daylight_matrix_is_chosen_over_another() {
     let dng =
         Dng::bayer(4, 4, RGGB, &red).with(50722, Value::SignedRationals(swapped.clone()), true);
     let tungsten_first = dng.with(50779, Value::Shorts(vec![17]), true);
-    let colour = pixel(&develop(&tungsten_first.bytes(), None).expect("develops"), 1, 1);
+    let colour = pixel(&develop(&tungsten_first.bytes(), None, || None).expect("develops"), 1, 1);
     assert!(colour[0] > colour[2] + 100, "{colour:?}");
     let only_tungsten = Dng::bayer(4, 4, RGGB, &red)
         .with(50721, Value::SignedRationals(swapped), true)
         .with(50778, Value::Shorts(vec![17]), true);
-    let colour = pixel(&develop(&only_tungsten.bytes(), None).expect("develops"), 1, 1);
+    let colour = pixel(&develop(&only_tungsten.bytes(), None, || None).expect("develops"), 1, 1);
     assert!(colour[2] > colour[0] + 100, "{colour:?}");
 }
 
@@ -112,7 +113,7 @@ fn a_linear_raw_is_never_halved() {
     let dng = Dng::bayer(4, 2, RGGB, &[30_000; 24])
         .with(262, Value::Shorts(vec![34892]), false)
         .with(277, Value::Shorts(vec![3]), false);
-    let picture = develop(&dng.bytes(), Some(1)).expect("develops");
+    let picture = develop(&dng.bytes(), Some(1), || None).expect("develops");
     assert_eq!((picture.width(), picture.height()), (4, 2));
 }
 
@@ -125,9 +126,9 @@ fn what_is_not_a_developable_dng_is_refused() {
     let no_sensor = good.clone().with(262, Value::Shorts(vec![2]), false);
     let unread = good.with(259, Value::Shorts(vec![34713]), false);
     for dng in [not_dng, no_matrix, no_sensor, unread] {
-        assert!(develop(&dng.bytes(), None).is_none(), "{dng:?}");
+        assert!(develop(&dng.bytes(), None, || None).is_none(), "{dng:?}");
     }
-    assert!(!is_dng(b"\xFF\xD8\xFF\xE0 a jpeg") && develop(b"II*\0", None).is_none());
+    assert!(!is_dng(b"\xFF\xD8\xFF\xE0 a jpeg") && develop(b"II*\0", None, || None).is_none());
 }
 
 /// Made-up sensor data written by PiDNG, stored as it is and as lossless
@@ -141,7 +142,8 @@ const PIDNG: [&[u8]; 2] = [
 
 #[test]
 fn dngs_from_another_writer_develop_to_the_colours_libraw_gives() {
-    let [plain, lossless] = PIDNG.map(|bytes| develop(bytes, None).expect("develops").to_rgb8());
+    let [plain, lossless] =
+        PIDNG.map(|bytes| develop(bytes, None, || None).expect("develops").to_rgb8());
     assert_eq!(plain, lossless);
     assert_eq!(plain.dimensions(), (64, 48));
     let [red, grey, blue] = [5, 32, 58].map(|x| plain.get_pixel(x, 24).0);

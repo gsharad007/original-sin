@@ -1,7 +1,7 @@
 //! Decoding for the screen: in sRGB and turned the right way up.
 //!
-//! DNGs are developed from the sensor and other raw files shown through
-//! their embedded preview, HEIC and AVIF are decoded in Rust, videos
+//! Raw files are developed from the sensor where `sin-raw` reads them and
+//! shown through their embedded preview where it does not, HEIC and AVIF are decoded in Rust, videos
 //! through one frame, and thumbnails are cached by content hash.
 
 use std::fs;
@@ -21,6 +21,9 @@ use crate::{colour, heif, scale, video};
 pub const THUMB_SIDE: u32 = 256;
 const THUMB_QUALITY: u8 = 82;
 const MAX_PREVIEW_CANDIDATES: usize = 256;
+/// How big a copy of a camera's own JPEG a raw file's colours are fitted
+/// to, across.
+const LOOK_SIDE: u32 = 768;
 
 const RAW: [&str; 9] = ["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef"];
 
@@ -30,16 +33,16 @@ pub fn is_raw(path: &Path) -> bool {
         .is_some_and(|e| RAW.iter().any(|r| r.eq_ignore_ascii_case(e)))
 }
 
-/// Decodes a photo and applies its own orientation. A DNG is developed
-/// from its sensor data; other raw files show the largest JPEG preview the
-/// camera embedded in them.
+/// Decodes a photo and applies its own orientation. A raw file is
+/// developed from its sensor data where that is read, else shows the
+/// largest JPEG preview the camera embedded in it.
 pub fn decode(bytes: &[u8], path: &Path) -> Option<DynamicImage> {
     if sin_avif::is_avif(bytes) {
         decode_avif(bytes)
     } else if heif::is_heif(bytes) {
         heif::decode(bytes).or_else(|| decode_preview(bytes))
     } else if is_raw(path) {
-        sin_raw::develop(bytes, None)
+        sin_raw::develop(bytes, None, || camera_look(bytes))
             .or_else(|| decode_preview(bytes))
             .or_else(|| decode_plain(bytes))
     } else {
@@ -87,18 +90,32 @@ fn decode_preview(bytes: &[u8]) -> Option<DynamicImage> {
     Some(image)
 }
 
+/// The camera's own JPEG inside a raw file, a few hundred pixels across,
+/// in sRGB and as it lies on the sensor: what the colours of a raw file
+/// with no colour matrix are fitted to.
+fn camera_look(bytes: &[u8]) -> Option<sin_raw::Look> {
+    let jpeg = embedded_preview(bytes)?;
+    let size = imagesize::blob_size(jpeg).ok()?;
+    let size = (u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?);
+    let (image, profile) = scale::jpeg_unturned(jpeg, LOOK_SIDE)?;
+    let picture = colour::into_srgb(image, colour::source(bytes, profile).as_ref()).to_rgb8();
+    Some(sin_raw::Look { picture, size })
+}
+
 fn container_orientation(bytes: &[u8]) -> Option<Orientation> {
     let exif = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)).ok()?;
     let value = exif.get_field(Tag::Orientation, In::PRIMARY)?.value.get_uint(0)?;
     Orientation::from_exif(u8::try_from(value).ok()?)
 }
 
-/// The largest embedded JPEG in a raw file, by pixel count.
+/// The largest embedded JPEG in a raw file, by pixel count. Lossless
+/// JPEG, in which some cameras keep the sensor data, is no picture.
 pub fn embedded_preview(bytes: &[u8]) -> Option<&[u8]> {
     let starts =
         bytes.windows(3).enumerate().filter(|(_, w)| *w == [0xFF, 0xD8, 0xFF]).map(|(at, _)| at);
     starts
         .take(MAX_PREVIEW_CANDIDATES)
+        .filter(|&at| !lossless(&bytes[at..]))
         .filter_map(|at| {
             let size = imagesize::blob_size(&bytes[at..]).ok()?;
             Some((size.width.saturating_mul(size.height), at))
@@ -106,6 +123,20 @@ pub fn embedded_preview(bytes: &[u8]) -> Option<&[u8]> {
         .filter(|(pixels, _)| *pixels > 0)
         .max_by_key(|(pixels, at)| (*pixels, std::cmp::Reverse(*at)))
         .map(|(_, at)| &bytes[at..])
+}
+
+/// Whether a JPEG's frame is lossless (process 14 or its kin), found by
+/// stepping over the segments before it.
+fn lossless(jpeg: &[u8]) -> bool {
+    let mut at = 2;
+    while let Some(&[0xFF, marker, high, low]) = jpeg.get(at..at + 4) {
+        match marker {
+            0xC3 | 0xC7 | 0xCB | 0xCF => return true,
+            0xC0..=0xC2 | 0xC5 | 0xC6 | 0xC9 | 0xCA | 0xCD | 0xCE | 0xDA => return false,
+            _ => at += 2 + usize::from(u16::from_be_bytes([high, low])),
+        }
+    }
+    false
 }
 
 #[must_use]
@@ -195,15 +226,15 @@ pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
 
 /// A raw file at about `side` across. A thumbnail is made from the JPEG
 /// the camera embedded, which is quick, when that is big enough; other
-/// pictures of a DNG are developed, from 2 by 2 blocks of the sensor where
-/// that is enough.
+/// pictures are developed, from 2 by 2 blocks of the sensor where that is
+/// enough.
 fn raw_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
     let preview = embedded_preview(bytes).and_then(|jpeg| imagesize::blob_size(jpeg).ok());
     let big_enough = preview.is_some_and(|size| size.width.max(size.height) >= side as usize);
     if side <= THUMB_SIDE && big_enough {
         decode_preview(bytes)
     } else {
-        sin_raw::develop(bytes, Some(side)).or_else(|| decode_preview(bytes))
+        sin_raw::develop(bytes, Some(side), || camera_look(bytes)).or_else(|| decode_preview(bytes))
     }
 }
 
@@ -317,6 +348,90 @@ mod tests {
         let bare = Dng::bayer(8, 6, RGGB, &[20_000; 48]).bytes();
         assert_eq!(size(decode_at(&bare, Path::new("a.dng"), 64)), Some((8, 6)));
         assert_eq!(size(decode_at(b"nothing", Path::new("a.dng"), 64)), None);
+    }
+
+    /// A scene of a grey ramp above blocks of colour, in linear sRGB.
+    fn scene(x: u32, y: u32) -> [f64; 3] {
+        const BLOCKS: [[f64; 3]; 4] =
+            [[0.60, 0.08, 0.05], [0.08, 0.45, 0.06], [0.05, 0.10, 0.55], [0.55, 0.50, 0.06]];
+        if y < 24 {
+            return [0.02 + 0.7 * f64::from(x) / 127.0; 3];
+        }
+        BLOCKS[(x / 32) as usize].map(|v| v * [1.0, 0.5, 0.25][((y - 24) / 24).min(2) as usize])
+    }
+
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
+    fn srgb(v: f64) -> u8 {
+        let encoded =
+            if v <= 0.003_130_8 { v * 12.92 } else { 1.055f64.mul_add(v.powf(1.0 / 2.4), -0.055) };
+        (encoded * 255.0).round().clamp(0.0, 255.0) as u8
+    }
+
+    /// The sensor's readings of the scene under light far from white, above
+    /// a black of 512, as little-endian words.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "within u16")]
+    fn sony_readings() -> Vec<u8> {
+        let light = [0.5, 1.0, 0.7];
+        (0..128 * 96_u32)
+            .flat_map(|at| {
+                let (x, y) = (at % 128, at / 128);
+                let colour = [[0, 1], [1, 2]][(y % 2) as usize][(x % 2) as usize];
+                let reading = (scene(x, y)[colour] * light[colour]).mul_add(15_000.0, 512.0);
+                (reading.round() as u16).to_le_bytes()
+            })
+            .collect()
+    }
+
+    /// A Sony raw file of the scene, 128 by 96, its readings stored as they
+    /// are under light far from white, with the camera's own JPEG of it at
+    /// half the size.
+    fn sony_raw() -> Vec<u8> {
+        use sin_raw::fixture::{CameraFile, Value};
+        let look = RgbImage::from_fn(64, 48, |x, y| Rgb(scene(x * 2, y * 2).map(srgb)));
+        let file = CameraFile {
+            main: vec![(271, Value::Text("SONY".into()))],
+            raw: [(254, 0), (256, 128), (257, 96), (258, 14), (259, 1), (262, 32803)]
+                .map(|(tag, value)| (tag, Value::Longs(vec![value])))
+                .into_iter()
+                .chain([
+                    (33422, Value::Bytes(vec![0, 1, 1, 2])),
+                    (0x7310, Value::Shorts(vec![512; 4])),
+                ])
+                .collect(),
+            data: sony_readings(),
+            jpeg: encode_jpeg(&DynamicImage::ImageRgb8(look), 95),
+            ..CameraFile::default()
+        };
+        file.bytes()
+    }
+
+    #[test]
+    fn a_cameras_raw_file_develops_in_the_colours_of_its_own_jpeg() {
+        let raw = sony_raw();
+        let shown = decode(&raw, Path::new("a.ARW")).expect("developed");
+        assert_eq!((shown.width(), shown.height()), (128, 96), "the sensor, not the preview");
+        for (x, y) in [(16, 36), (48, 60), (80, 84), (112, 36), (100, 12)] {
+            let wanted = scene(x, y).map(srgb);
+            assert!(near(&shown, (x, y), wanted, 8), "{x}, {y}: {wanted:?}");
+        }
+        let size = |image: Option<DynamicImage>| image.map(|image| (image.width(), image.height()));
+        assert_eq!(size(decode_at(&raw, Path::new("a.arw"), 32)), Some((64, 48)), "a thumbnail");
+        assert_eq!(size(decode_at(&raw, Path::new("a.arw"), 2000)), Some((128, 96)));
+        let picture = RgbImage::from_pixel(64, 48, Rgb([90, 90, 90]));
+        let unlike = || Some(sin_raw::Look { picture, size: (128, 96) });
+        assert!(sin_raw::develop(&raw, None, unlike).is_none(), "nothing to fit to");
+    }
+
+    #[test]
+    fn sensor_data_kept_as_lossless_jpeg_is_no_preview() {
+        let mut raw = b"II*\0 a raw file ".to_vec();
+        raw.extend(jpeg(32, 24));
+        // A lossless frame of 4096 by 4096, after its Huffman table.
+        raw.extend([
+            0xFF, 0xD8, 0xFF, 0xC4, 0, 3, 0, 0xFF, 0xC3, 0, 11, 12, 16, 0, 16, 0, 1, 1, 0x11, 0,
+        ]);
+        let preview = embedded_preview(&raw).expect("a preview");
+        assert_eq!(imagesize::blob_size(preview).map(|size| size.width).ok(), Some(32));
     }
 
     #[test]

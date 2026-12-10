@@ -22,9 +22,9 @@ fn a_camera_that_sees_in_srgb_needs_no_turning() {
         "{:?}",
         colour.balance
     );
-    assert!(close(colour.exposure, 0.5));
+    assert_eq!(colour.tone, tone_table(0.5));
     let bright = Colour::new(srgb_from_xyz(), [1.0; 3], 9.0).expect("a colour");
-    assert!(close(bright.exposure, 4.0));
+    assert_eq!(bright.tone, tone_table(4.0), "brightening stops at four stops");
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn rendering_runs_from_black_to_white_and_brightens_with_exposure() {
     let same = Colour {
         balance: [1.0; 3],
         to_srgb: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        exposure: 0.0,
+        tone: tone_table(0.0),
     };
     let planes =
         Planes { width: 3, height: 1, rgb: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.18, 0.18, 0.18] };
@@ -127,7 +127,7 @@ fn rendering_runs_from_black_to_white_and_brightens_with_exposure() {
     assert_eq!(&picture.as_raw()[..6], &[0, 0, 0, 65_535, 65_535, 65_535]);
     let grey = picture.as_raw()[6];
     assert!((100 * 257..140 * 257).contains(&grey), "{grey}");
-    let brighter = rendered(&planes, &Colour { exposure: 1.0, ..same }).expect("a picture");
+    let brighter = rendered(&planes, &Colour { tone: tone_table(1.0), ..same }).expect("a picture");
     assert!(brighter.as_raw()[6] > grey);
     assert!(rendered(&Planes { width: 2, height: 2, rgb: vec![0.0; 3] }, &same).is_none());
     let table = tone_table(0.0);

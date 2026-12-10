@@ -7,7 +7,7 @@ const MOST_SAMPLES: usize = 400_000_000;
 
 /// One Huffman table, by code length, as in T.81 annex F.
 #[derive(Clone, Debug, Default)]
-struct Table {
+pub(super) struct Table {
     /// The largest code of each length, or none.
     largest: [i32; 17],
     /// Where each length's symbols start, less its smallest code.
@@ -16,7 +16,9 @@ struct Table {
 }
 
 impl Table {
-    fn new(counts: &[u8], symbols: &[u8]) -> Option<Self> {
+    /// The table with `counts[n]` codes of length `n + 1`, standing for
+    /// `symbols` in turn.
+    pub(super) fn new(counts: &[u8], symbols: &[u8]) -> Option<Self> {
         let mut table = Self { largest: [-1; 17], offset: [0; 17], symbols: symbols.to_vec() };
         let (mut code, mut index) = (0_i32, 0_i32);
         for length in 1..=16 {
@@ -32,7 +34,7 @@ impl Table {
         (usize::try_from(index).ok()? <= symbols.len()).then_some(table)
     }
 
-    fn decode(&self, bits: &mut Bits<'_>) -> Option<u8> {
+    pub(super) fn decode(&self, bits: &mut Bits<'_>) -> Option<u8> {
         let mut code = 0_i32;
         for length in 1..=16 {
             code = (code << 1) | i32::from(bits.bit());
@@ -46,17 +48,23 @@ impl Table {
 }
 
 /// The coded data a bit at a time, skipping the stuffed zero after each
-/// 0xFF, and reading zeros past the end or a marker.
-struct Bits<'a> {
+/// 0xFF, and reading zeros past the end or a marker. Plain data, which
+/// has no stuffing or markers, is read as it is.
+pub(super) struct Bits<'a> {
     data: &'a [u8],
     at: usize,
     byte: u8,
     left: u8,
+    stuffed: bool,
 }
 
 impl<'a> Bits<'a> {
     const fn new(data: &'a [u8]) -> Self {
-        Self { data, at: 0, byte: 0, left: 0 }
+        Self { data, at: 0, byte: 0, left: 0, stuffed: true }
+    }
+
+    pub(super) const fn plain(data: &'a [u8]) -> Self {
+        Self { data, at: 0, byte: 0, left: 0, stuffed: false }
     }
 
     fn bit(&mut self) -> u8 {
@@ -70,7 +78,7 @@ impl<'a> Bits<'a> {
 
     fn next_byte(&mut self) -> u8 {
         let Some(&byte) = self.data.get(self.at) else { return 0 };
-        if byte == 0xFF {
+        if byte == 0xFF && self.stuffed {
             match self.data.get(self.at + 1) {
                 Some(0) => self.at += 2,
                 _ => return 0,
@@ -81,7 +89,7 @@ impl<'a> Bits<'a> {
         byte
     }
 
-    fn bits(&mut self, count: u8) -> i32 {
+    pub(super) fn bits(&mut self, count: u8) -> i32 {
         (0..count).fold(0, |value, _| (value << 1) | i32::from(self.bit()))
     }
 
@@ -110,14 +118,22 @@ struct Frame {
     restart: usize,
 }
 
-/// A decoded frame: its size and every sample, row by row, the
-/// components of each pixel side by side.
+/// A decoded frame: its size, the bits of each sample, and every sample,
+/// row by row, the components of each pixel side by side.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Decoded {
     pub width: usize,
     pub height: usize,
     pub components: usize,
+    pub precision: u8,
     pub samples: Vec<u16>,
+}
+
+impl Decoded {
+    const fn of(frame: &Frame, samples: Vec<u16>) -> Self {
+        let (width, height, components) = (frame.width, frame.height, frame.components);
+        Self { width, height, components, precision: frame.precision, samples }
+    }
 }
 
 /// Decodes a lossless JPEG; none when it is not one or is broken.
@@ -245,7 +261,7 @@ fn samples(frame: &Frame, chosen: &[&Table], data: &[u8]) -> Option<Decoded> {
             out[(y * width + x) * components + c] = u16::try_from(value & 0xFFFF).ok()?;
         }
     }
-    Some(Decoded { width, height: frame.height, components, samples: out })
+    Some(Decoded::of(frame, out))
 }
 
 /// Rows between restart markers. A restart interval is only met here in

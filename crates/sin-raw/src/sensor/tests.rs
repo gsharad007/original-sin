@@ -198,3 +198,38 @@ fn the_sensor_directory_is_the_full_size_one() {
     assert_eq!(raw_directory(&found).and_then(|ifd| ifd.number_at(WIDTH, 0)), Some(7));
     assert!(raw_directory(&found[..2]).is_none());
 }
+
+#[test]
+fn readings_are_cut_with_their_filter_and_turned_into_light() {
+    let samples: Vec<u16> = (0..24).collect();
+    let readings = Readings::new((6, 4), [[0, 1], [1, 2]], samples).expect("readings");
+    assert!(Readings::new((6, 4), [[0, 1], [1, 3]], vec![0; 24]).is_none(), "no fourth colour");
+    assert!(Readings::new((6, 4), [[0, 1], [1, 2]], vec![0; 23]).is_none());
+    let cut = readings.clone().cropped((1, 1), (4, 2)).expect("inside");
+    assert_eq!(cut.pattern, [[2, 1], [1, 0]]);
+    assert_eq!(cut.samples, vec![7, 8, 9, 10, 13, 14, 15, 16]);
+    assert!(readings.clone().cropped((4, 0), (4, 2)).is_none(), "past the edge");
+    assert_eq!(readings.clone().cropped((0, 0), (6, 4)), Some(readings.clone()));
+    let sensor = readings.sensor([2.0, 0.0, 22.0], 22.0);
+    assert_eq!(sensor.layout, Layout::Bayer([[0, 1], [1, 2]]));
+    assert_eq!(&sensor.light[..3], &[0.0, 1.0 / 22.0, 0.0], "red below its black is nought");
+    assert_eq!(sensor.light[1 + 6], 0.0, "blue is all black here");
+}
+
+#[test]
+fn the_sensor_is_full_where_readings_pile_up_at_the_top() {
+    let ramp = |top: u16| -> Vec<u16> {
+        (0..200_000_u32).map(|i| u16::try_from(i % u32::from(top)).unwrap_or(0)).collect()
+    };
+    let readings =
+        |samples| Readings::new((400, 500), [[0, 1], [1, 2]], samples).expect("readings");
+    assert_eq!(readings(ramp(3000)).white(12), 4095.0, "an even spread is no pile");
+    let mut clipped = ramp(3000);
+    clipped[..4000].fill(3500);
+    assert_eq!(readings(clipped.clone()).white(12), 3500.0);
+    let mut stuck = ramp(3000);
+    stuck[..6].fill(4095);
+    assert_eq!(readings(stuck).white(12), 4095.0, "a few stuck pixels are no pile");
+    clipped[4000..4100].fill(4000);
+    assert_eq!(readings(clipped).white(12), 3500.0, "a small pile above a big one is passed over");
+}

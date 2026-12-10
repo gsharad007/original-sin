@@ -15,21 +15,21 @@ const XYZ_FROM_SRGB: [[f64; 3]; 3] = [
 ];
 /// Steps in the table from linear light to a 16-bit level: one for each
 /// level, so the shadows keep every step the sensor saw.
-const STEPS: usize = 1 << 16;
+pub(super) const STEPS: usize = 1 << 16;
 
 /// A developed picture, 16 bits a channel.
 pub(super) type Picture = ImageBuffer<Rgb<u16>, Vec<u16>>;
 
-/// What turns the camera's colours into sRGB: the camera's white balance
-/// and the matrix from its colours to sRGB's, with how much to brighten.
+/// What turns the camera's colours into sRGB: the camera's white balance,
+/// the matrix from its balanced colours to linear sRGB, and the tone
+/// curve from linear light to 16-bit levels, as a table of [`STEPS`].
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Colour {
     /// Multipliers that make the light the camera saw neutral, the
     /// smallest one.
     pub balance: [f32; 3],
     pub to_srgb: [[f32; 3]; 3],
-    /// How many stops to brighten by.
-    pub exposure: f32,
+    pub tone: Vec<u16>,
 }
 
 impl Colour {
@@ -57,7 +57,7 @@ impl Colour {
         Some(Self {
             balance: balance.map(|v| (v / least) as f32),
             to_srgb: to_srgb.map(|row| row.map(|v| v as f32)),
-            exposure: exposure.clamp(-4.0, 4.0) as f32,
+            tone: tone_table(exposure.clamp(-4.0, 4.0) as f32),
         })
     }
 }
@@ -219,10 +219,10 @@ fn across(near: &impl Fn(isize, isize) -> f32) -> f32 {
     near(0, 0).mul_add(6.0, corners.mul_add(2.0, -1.5 * far)) / 8.0
 }
 
-/// The picture in sRGB: camera colours turned by the matrix, brightened,
-/// and through the tone curve to 8-bit levels.
+/// The picture in sRGB: camera colours turned by the matrix and through
+/// the tone curve to 16-bit levels.
 pub(super) fn rendered(planes: &Planes, colour: &Colour) -> Option<Picture> {
-    let table = tone_table(colour.exposure);
+    let table = &colour.tone;
     let width = u32::try_from(planes.width).ok()?;
     let height = u32::try_from(planes.height).ok()?;
     let levels: Vec<u16> = planes
@@ -232,7 +232,7 @@ pub(super) fn rendered(planes: &Planes, colour: &Colour) -> Option<Picture> {
             colour.to_srgb.map(|row| {
                 let linear =
                     row[0].mul_add(camera[0], row[1].mul_add(camera[1], row[2] * camera[2]));
-                table[step(linear)]
+                table.get(step(linear)).copied().unwrap_or(u16::MAX)
             })
         })
         .collect();
