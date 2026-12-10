@@ -12,8 +12,9 @@ pub struct Plan {
     /// Where its top-left corner falls on the photo, and the steps across
     /// and down its whole width and height, as fractions of the photo.
     pub corners: [[f32; 2]; 3],
-    /// One table per channel, as the CPU uses.
-    pub tables: [[u8; 256]; 3],
+    /// One table per channel, of levels from 0 to 255 that keep their
+    /// fractions, read between entries as the CPU's 16 bits are.
+    pub tables: [[f32; 256]; 3],
     pub saturation: f32,
     pub warmth: f32,
     pub finish: Finish,
@@ -48,7 +49,7 @@ impl Plan {
         Some(Self {
             size: drawn,
             corners: corners(recipe, photo),
-            tables: recipe.tables(levels),
+            tables: recipe.level_tables(levels),
             saturation,
             warmth,
             finish,
@@ -77,10 +78,11 @@ impl Plan {
         bytes
     }
 
-    /// The tables as a row of 256 RGBA pixels.
+    /// The tables as a row of 256 RGBA pixels of 32-bit floats, in bytes.
     pub(crate) fn table_pixels(&self) -> Vec<u8> {
         (0..256)
-            .flat_map(|level| [0, 1, 2].map(|c| self.tables[c][level]).into_iter().chain([255]))
+            .flat_map(|level| [0, 1, 2].map(|c| self.tables[c][level]).into_iter().chain([255.0]))
+            .flat_map(f32::to_le_bytes)
             .collect()
     }
 }
@@ -180,7 +182,11 @@ mod tests {
         assert_eq!(word(2), 1.0_f32.to_bits(), "a whole width across");
         assert_eq!(word(6), 0.01_f32.to_bits(), "one pixel of a hundred");
         assert_eq!((word(10), word(11)), (2, 1.0_f32.to_bits()), "sepia, sharpened by one");
-        let pixels = plan.table_pixels();
-        assert_eq!((pixels.len(), &pixels[4 * 200..4 * 201]), (1024, &[200, 200, 200, 255][..]));
+        let bytes = plan.table_pixels();
+        let at = |index: usize| f32::from_le_bytes([0, 1, 2, 3].map(|i| bytes[4 * index + i]));
+        assert_eq!(
+            (bytes.len(), [800, 801, 802, 803].map(at)),
+            (4096, [200.0, 200.0, 200.0, 255.0])
+        );
     }
 }

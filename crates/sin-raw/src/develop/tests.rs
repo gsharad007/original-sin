@@ -124,12 +124,14 @@ fn rendering_runs_from_black_to_white_and_brightens_with_exposure() {
     let planes =
         Planes { width: 3, height: 1, rgb: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.18, 0.18, 0.18] };
     let picture = rendered(&planes, &same).expect("a picture");
-    assert_eq!(&picture.as_raw()[..6], &[0, 0, 0, 255, 255, 255]);
+    assert_eq!(&picture.as_raw()[..6], &[0, 0, 0, 65_535, 65_535, 65_535]);
     let grey = picture.as_raw()[6];
-    assert!((100..140).contains(&grey), "{grey}");
+    assert!((100 * 257..140 * 257).contains(&grey), "{grey}");
     let brighter = rendered(&planes, &Colour { exposure: 1.0, ..same }).expect("a picture");
     assert!(brighter.as_raw()[6] > grey);
     assert!(rendered(&Planes { width: 2, height: 2, rgb: vec![0.0; 3] }, &same).is_none());
     let table = tone_table(0.0);
     assert!(table.windows(2).all(|pair| pair[0] <= pair[1]));
+    let shadows: std::collections::BTreeSet<u16> = table[..256].iter().copied().collect();
+    assert!(shadows.len() > 200, "the darkest steps stay apart: {}", shadows.len());
 }

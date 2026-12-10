@@ -12,7 +12,7 @@ use rayon::prelude::*;
 use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
-use crate::develop::developed;
+use crate::develop::{developed, developed_deep};
 use crate::files::create_free;
 use crate::picture::{decode, encode_jpeg, rotated};
 use crate::watermark::{Watermark, stamp};
@@ -41,6 +41,11 @@ pub enum Format {
 }
 
 impl Format {
+    /// Whether a copy in this format can keep 16 bits a channel.
+    const fn holds_deep(self) -> bool {
+        matches!(self, Self::Png | Self::Tiff)
+    }
+
     pub fn extension(self, original: &Path) -> &str {
         match self {
             Self::Jpeg { .. } => "jpg",
@@ -56,13 +61,8 @@ impl Format {
 /// A picture in a format other than the original's. A picture with no
 /// see-through pixels is written without an alpha channel.
 pub fn encode(image: &DynamicImage, format: Format) -> Result<Vec<u8>, String> {
-    let opaque =
-        image.as_rgba8().is_none_or(|rgba| rgba.pixels().all(|pixel| pixel.0[3] == u8::MAX));
-    let image = if opaque && image.color().has_alpha() {
-        &DynamicImage::ImageRgb8(image.to_rgb8())
-    } else {
-        image
-    };
+    let flat = without_alpha(image);
+    let image = flat.as_ref().unwrap_or(image);
     let mut bytes = Cursor::new(Vec::new());
     let written = match format {
         Format::Jpeg { quality } => return Ok(encode_jpeg(image, quality)),
@@ -75,6 +75,26 @@ pub fn encode(image: &DynamicImage, format: Format) -> Result<Vec<u8>, String> {
     };
     written.map_err(|e| e.to_string())?;
     Ok(bytes.into_inner())
+}
+
+/// The picture without its alpha channel, at the same depth, if it has one
+/// that hides nothing.
+fn without_alpha(image: &DynamicImage) -> Option<DynamicImage> {
+    match image {
+        DynamicImage::ImageRgba8(rgba) => {
+            rgba.pixels().all(|pixel| pixel.0[3] == u8::MAX).then(|| image.to_rgb8().into())
+        }
+        DynamicImage::ImageRgba16(rgba) => {
+            rgba.pixels().all(|pixel| pixel.0[3] == u16::MAX).then(|| image.to_rgb16().into())
+        }
+        other if other.color().has_alpha() => Some(other.to_rgb8().into()),
+        _ => None,
+    }
+}
+
+/// Whether a picture has more than 8 bits a channel.
+fn is_deep(image: &DynamicImage) -> bool {
+    image.color().bytes_per_pixel() > image.color().channel_count()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,12 +167,19 @@ fn prepared(
 ) -> Result<DynamicImage, String> {
     let image =
         decode(bytes, source).ok_or_else(|| format!("{}: not a picture", source.display()))?;
-    let image = DynamicImage::ImageRgba8(developed(&image, &item.develop, options.longest_side));
-    let mut image = rotated(image, item.rotation).into_rgba8();
-    if let Some(watermark) = &options.watermark {
-        stamp(&mut image, watermark);
+    let (recipe, side) = (&item.develop, options.longest_side);
+    let made = if options.format.holds_deep() && is_deep(&image) {
+        DynamicImage::ImageRgba16(developed_deep(&image, recipe, side))
+    } else {
+        DynamicImage::ImageRgba8(developed(&image, recipe, side))
+    };
+    let mut image = rotated(made, item.rotation);
+    match (&options.watermark, &mut image) {
+        (Some(watermark), DynamicImage::ImageRgba16(pixels)) => stamp(pixels, watermark),
+        (Some(watermark), DynamicImage::ImageRgba8(pixels)) => stamp(pixels, watermark),
+        _ => {}
     }
-    Ok(DynamicImage::ImageRgba8(image))
+    Ok(image)
 }
 
 #[cfg(test)]
@@ -240,6 +267,38 @@ mod tests {
             let extension = made.extension().and_then(|e| e.to_str()).unwrap_or("");
             assert_eq!(format.extension(Path::new("a.jpg")), extension);
         }
+    }
+
+    /// A 16-bit PNG, `d.png`, whose levels lie between those of bytes.
+    fn deep_png(root: &Path) {
+        let fine = image::ImageBuffer::<image::Rgb<u16>, Vec<u16>>::from_fn(40, 20, |x, _| {
+            let level = 30_000 + u16::try_from(x).unwrap_or(0) * 3;
+            image::Rgb([level, level, level])
+        });
+        DynamicImage::ImageRgb16(fine).save(root.join("d.png")).expect("deep png");
+    }
+
+    #[test]
+    fn deep_photos_make_deep_png_and_tiff_copies_and_byte_photos_do_not() {
+        let (root, out) = setup();
+        deep_png(root.path());
+        let options = |format| ExportOptions {
+            folder: out.path().into(),
+            longest_side: None,
+            format,
+            watermark: Some(Watermark { text: "Mine".into(), corner: Corner::BottomRight }),
+        };
+        for format in [Format::Png, Format::Tiff] {
+            let name = format!("deep.{}", format.extension(Path::new("d.png")));
+            let deep = ExportItem { relative: "d.png".into(), ..item(&name, 0) };
+            let made = run(root.path(), &[deep], &options(format)).remove(0).expect("made");
+            let back = image::open(&made).expect("reads back");
+            assert_eq!(back.color(), image::ColorType::Rgb16, "{format:?}");
+            assert!(back.to_rgb16().pixels().any(|p| p.0[0] % 257 != 0), "{format:?}");
+        }
+        let made = run(root.path(), &[item("b.png", 0)], &options(Format::Png)).remove(0);
+        let back = image::open(made.expect("made")).expect("reads back");
+        assert_eq!(back.color(), image::ColorType::Rgb8, "a JPEG's copy stays at 8 bits");
     }
 
     #[test]

@@ -98,8 +98,8 @@ pub(super) fn turned(picture: &RgbaImage, degrees: f64) -> RgbaImage {
         let (sx, sy) = (dx.mul_add(cos, dy * sin) + w / 2.0, dy.mul_add(cos, -dx * sin) + h / 2.0);
         let edge = (sx.min(w - sx).min(sy).min(h - sy) + 0.5).clamp(0.0, 1.0);
         let mut pixel = bilinear(picture, sx - 0.5, sy - 0.5);
-        pixel[3] = byte(f64::from(pixel[3]) * edge);
-        Rgba(pixel)
+        pixel[3] *= edge;
+        Rgba(pixel.map(byte))
     })
 }
 

@@ -4,10 +4,12 @@
 //! filled here: light letters over a soft dark edge, so they read on any
 //! photo.
 
-use image::RgbaImage;
+use image::{ImageBuffer, Pixel, Rgba};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
+
+use crate::develop::Level;
 
 /// Straight pieces each curve of a letter is drawn with.
 const STEPS: u8 = 8;
@@ -60,19 +62,28 @@ impl Mask {
     }
 }
 
+/// Pixels of 8 or 16 bits a channel.
+type Picture<L> = ImageBuffer<Rgba<L>, Vec<L>>;
+
 /// Stamps the text on the picture, its letters sized to the picture.
-pub fn stamp(image: &mut RgbaImage, watermark: &Watermark) {
+pub fn stamp<L: Level>(image: &mut Picture<L>, watermark: &Watermark)
+where
+    Rgba<L>: Pixel<Subpixel = L>,
+{
     let size = (f64::from(image.width().min(image.height())) * 0.045).max(10.0);
     #[expect(clippy::cast_possible_truncation, reason = "a letter size in pixels")]
     let Some(mask) = letters(watermark.text.trim(), size as f32) else { return };
     let margin = whole(size * 0.6);
     let (x, y) = place(image, &mask, watermark.corner, margin);
     let edge = whole(size / 14.0).max(1);
-    paint(image, &mask, (x + edge, y + edge), [0, 0, 0], 0.55);
-    paint(image, &mask, (x, y), [255, 255, 255], 0.85);
+    paint(image, &mask, (x + edge, y + edge), 0.0, 0.55);
+    paint(image, &mask, (x, y), 255.0, 0.85);
 }
 
-fn place(image: &RgbaImage, mask: &Mask, corner: Corner, margin: u32) -> (u32, u32) {
+fn place<L: Level>(image: &Picture<L>, mask: &Mask, corner: Corner, margin: u32) -> (u32, u32)
+where
+    Rgba<L>: Pixel<Subpixel = L>,
+{
     let right = image.width().saturating_sub(mask.width + margin);
     let bottom = image.height().saturating_sub(mask.height + margin);
     match corner {
@@ -87,14 +98,18 @@ fn place(image: &RgbaImage, mask: &Mask, corner: Corner, margin: u32) -> (u32, u
     }
 }
 
-fn paint(image: &mut RgbaImage, mask: &Mask, (left, top): (u32, u32), colour: [u8; 3], alpha: f32) {
+fn paint<L: Level>(image: &mut Picture<L>, mask: &Mask, at: (u32, u32), ink: f64, alpha: f32)
+where
+    Rgba<L>: Pixel<Subpixel = L>,
+{
+    let (left, top) = at;
     for y in 0..mask.height.min(image.height().saturating_sub(top)) {
         for x in 0..mask.width.min(image.width().saturating_sub(left)) {
-            let cover = mask.at(x, y) * alpha;
+            let cover = f64::from(mask.at(x, y) * alpha);
             let pixel = image.get_pixel_mut(left + x, top + y);
-            for (value, &ink) in pixel.0[..3].iter_mut().zip(&colour) {
-                *value =
-                    byte((f32::from(ink) - f32::from(*value)).mul_add(cover, f32::from(*value)));
+            for value in &mut pixel.0[..3] {
+                let level = value.level();
+                *value = L::of((ink - level).mul_add(cover, level));
             }
         }
     }
@@ -252,15 +267,6 @@ fn add_span(line: &mut [f32], from: f32, to: f32, share: f32) {
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    reason = "clamped to 0..=255 first"
-)]
-const fn byte(value: f32) -> u8 {
-    value.clamp(0.0, 255.0).round() as u8
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
     reason = "clamped to the u32 range first"
 )]
 fn whole(value: f64) -> u32 {
@@ -269,7 +275,7 @@ fn whole(value: f64) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use image::Rgba;
+    use image::{Rgba, RgbaImage};
 
     use super::*;
 

@@ -1,6 +1,7 @@
 // Draws a photo as its recipe says, in the order the CPU does: the crop
 // and straightening, then the tone tables and the colour step, then the
-// unsharp mask. Levels are rounded where the CPU rounds them to bytes.
+// unsharp mask. Levels keep their fractions until the end, as the CPU's
+// 16 bits do, and are rounded once.
 
 struct Plan {
     origin: vec2<f32>,
@@ -48,35 +49,62 @@ fn sample(at: vec2<f32>) -> vec4<f32> {
     return textureSampleLevel(photo, smooth_sampler, on_photo(at), 0.0);
 }
 
+fn within(value: vec3<f32>) -> vec3<f32> {
+    return clamp(value, vec3<f32>(0.0), vec3<f32>(255.0));
+}
+
+// The photo at a point, blended from its four nearest pixels in full
+// precision, as the CPU blends them; a sampler may blend at 8 bits.
+fn exact(at: vec2<f32>) -> vec4<f32> {
+    let last = vec2<i32>(textureDimensions(photo)) - vec2<i32>(1);
+    let place = clamp(on_photo(at) * vec2<f32>(last + vec2<i32>(1)) - vec2<f32>(0.5),
+        vec2<f32>(0.0), vec2<f32>(last));
+    let low = vec2<i32>(floor(place));
+    let high = min(low + vec2<i32>(1), last);
+    let f = place - vec2<f32>(low);
+    let top = mix(textureLoad(photo, low, 0), textureLoad(photo, vec2<i32>(high.x, low.y), 0), f.x);
+    let bottom =
+        mix(textureLoad(photo, vec2<i32>(low.x, high.y), 0), textureLoad(photo, high, 0), f.x);
+    return mix(top, bottom, f.y);
+}
+
 // The photo under a pixel, in levels: four samples when it is shrunk.
 fn photo_levels(at: vec2<f32>) -> vec3<f32> {
+    if plan.spread == 0.0 {
+        return within(exact(at).rgb * 255.0);
+    }
     let q = 0.25 * plan.pixel * plan.spread;
     let sum = sample(at + vec2<f32>(-q.x, -q.y)).rgb + sample(at + vec2<f32>(q.x, -q.y)).rgb
         + sample(at + vec2<f32>(-q.x, q.y)).rgb + sample(at + vec2<f32>(q.x, q.y)).rgb;
-    return level(sum * 255.0 / 4.0);
+    return within(sum * 255.0 / 4.0);
+}
+
+// A channel's tone table read at a level, between its two nearest entries.
+fn table(value: f32, channel: i32) -> f32 {
+    let low = clamp(i32(floor(value)), 0, 254);
+    let below = textureLoad(tables, vec2<i32>(low, 0), 0)[channel];
+    let above = textureLoad(tables, vec2<i32>(low + 1, 0), 0)[channel];
+    return mix(below, above, clamp(value - f32(low), 0.0, 1.0));
 }
 
 fn graded(toned: vec3<f32>) -> vec3<f32> {
     let grey = dot(toned, vec3<f32>(0.299, 0.587, 0.114));
     if plan.finish == 1u {
-        return level(vec3<f32>(grey));
+        return within(vec3<f32>(grey));
     }
     if plan.finish == 2u {
-        return level(vec3<f32>(grey * 1.07 + 8.0, grey * 0.95 + 2.0, grey * 0.76));
+        return within(vec3<f32>(grey * 1.07 + 8.0, grey * 0.95 + 2.0, grey * 0.76));
     }
     let mixed = (toned - vec3<f32>(grey)) * plan.saturation + vec3<f32>(grey);
-    return level(mixed + vec3<f32>(plan.warmth, 0.0, -plan.warmth));
+    return within(mixed + vec3<f32>(plan.warmth, 0.0, -plan.warmth));
 }
 
 // A pixel of the developed picture before sharpening; taps beyond its
 // edge read the edge, as the CPU's blur does.
 fn toned(at: vec2<f32>) -> vec3<f32> {
     let inside = clamp(at, 0.5 * plan.pixel, vec2<f32>(1.0) - 0.5 * plan.pixel);
-    let v = vec3<i32>(photo_levels(inside));
-    let r = textureLoad(tables, vec2<i32>(v.r, 0), 0).r;
-    let g = textureLoad(tables, vec2<i32>(v.g, 0), 0).g;
-    let b = textureLoad(tables, vec2<i32>(v.b, 0), 0).b;
-    return graded(level(vec3<f32>(r, g, b) * 255.0));
+    let v = photo_levels(inside);
+    return graded(vec3<f32>(table(v.r, 0), table(v.g, 1), table(v.b, 2)));
 }
 
 // A Gaussian of about 1.2 pixels, in 256ths, as the CPU's.
@@ -93,8 +121,8 @@ fn developed(in: Corner) -> @location(0) vec4<f32> {
                 blur += soft[x] * soft[y] * toned(in.at + offset);
             }
         }
-        colour = level(colour + (colour - blur / 65536.0) * plan.sharpen);
+        colour = colour + (colour - blur / 65536.0) * plan.sharpen;
     }
     let alpha = sample(clamp(in.at, 0.5 * plan.pixel, vec2<f32>(1.0) - 0.5 * plan.pixel)).a;
-    return vec4<f32>(colour / 255.0, alpha);
+    return vec4<f32>(level(colour) / 255.0, alpha);
 }

@@ -2,17 +2,17 @@
 //! glow, then the colour looks, then the vignette. Grain is laid on last,
 //! after sharpening, so that it is not sharpened itself.
 
-use image::{RgbaImage, imageops};
+use image::imageops;
 use rayon::prelude::*;
 use sin_catalog::develop::{Develop, Effects, Tint, hue_colour};
 
-use super::{bilinear, byte};
+use super::{Deep, Level, bilinear};
 
 /// How much red, green and blue count towards a grey.
 const LUMA: [f64; 3] = [0.299, 0.587, 0.114];
 
 /// Every effect but grain.
-pub(super) fn apply(pixels: &mut RgbaImage, recipe: &Develop) {
+pub(super) fn apply(pixels: &mut Deep, recipe: &Develop) {
     let effects = recipe.effects;
     if effects.is_none() || pixels.width() == 0 || pixels.height() == 0 {
         return;
@@ -32,7 +32,7 @@ pub(super) fn apply(pixels: &mut RgbaImage, recipe: &Develop) {
 }
 
 /// Changes every pixel, many rows at a time, knowing where each one is.
-pub(super) fn each(pixels: &mut RgbaImage, change: impl Fn(f64, f64, &mut [u8; 4]) + Sync) {
+pub(super) fn each(pixels: &mut Deep, change: impl Fn(f64, f64, &mut [u16; 4]) + Sync) {
     let row = 4 * usize::try_from(pixels.width()).unwrap_or(1);
     pixels.par_chunks_mut(row.max(1)).enumerate().for_each(|(y, line)| {
         let y = f64::from(u32::try_from(y).unwrap_or(u32::MAX)) + 0.5;
@@ -46,19 +46,19 @@ pub(super) fn each(pixels: &mut RgbaImage, change: impl Fn(f64, f64, &mut [u8; 4
 /// made on a smaller copy and read back smoothly, which looks the same and
 /// takes a fraction of the time.
 struct Blur {
-    small: RgbaImage,
+    small: Deep,
     factor: f64,
 }
 
 impl Blur {
     #[expect(clippy::cast_possible_truncation, reason = "a blur radius in pixels")]
-    fn new(pixels: &RgbaImage, sigma: f64) -> Self {
+    fn new(pixels: &Deep, sigma: f64) -> Self {
         let factor = (sigma / 3.0).floor().clamp(1.0, 16.0);
         let small = if factor > 1.0 { shrunk(pixels, factor) } else { pixels.clone() };
         Self { small: imageops::fast_blur(&small, (sigma / factor) as f32), factor }
     }
 
-    fn at(&self, x: f64, y: f64) -> [u8; 4] {
+    fn at(&self, x: f64, y: f64) -> [f64; 4] {
         bilinear(&self.small, x / self.factor - 0.5, y / self.factor - 0.5)
     }
 }
@@ -66,10 +66,10 @@ impl Blur {
 /// Each block of `factor` by `factor` pixels averaged into one, many rows
 /// at a time. Blocks at the right and bottom edges may be smaller.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small whole factor")]
-fn shrunk(pixels: &RgbaImage, factor: f64) -> RgbaImage {
+fn shrunk(pixels: &Deep, factor: f64) -> Deep {
     let step = factor as u32;
     let (width, height) = (pixels.width().div_ceil(step), pixels.height().div_ceil(step));
-    let mut small = RgbaImage::new(width, height);
+    let mut small = Deep::new(width, height);
     let row = 4 * usize::try_from(width).unwrap_or(1);
     small.par_chunks_mut(row.max(1)).enumerate().for_each(|(y, line)| {
         let y = u32::try_from(y).unwrap_or(u32::MAX);
@@ -81,7 +81,7 @@ fn shrunk(pixels: &RgbaImage, factor: f64) -> RgbaImage {
 }
 
 /// The mean of the block of `step` pixels each way from `corner`.
-fn block(pixels: &RgbaImage, (left, top): (u32, u32), step: u32) -> [u8; 4] {
+fn block(pixels: &Deep, (left, top): (u32, u32), step: u32) -> [u16; 4] {
     let (right, bottom) = ((left + step).min(pixels.width()), (top + step).min(pixels.height()));
     let mut sums = [0_u64; 4];
     for y in top..bottom {
@@ -92,7 +92,7 @@ fn block(pixels: &RgbaImage, (left, top): (u32, u32), step: u32) -> [u8; 4] {
         }
     }
     let count = u64::from((right - left) * (bottom - top)).max(1);
-    sums.map(|sum| u8::try_from((sum + count / 2) / count).unwrap_or(u8::MAX))
+    sums.map(|sum| u16::try_from((sum + count / 2) / count).unwrap_or(u16::MAX))
 }
 
 /// How far a point is from the middle: 0 there, 1 at the corners.
@@ -108,7 +108,7 @@ pub(super) fn smoothstep(low: f64, high: f64, value: f64) -> f64 {
 
 /// Sharp in the middle, blurring towards the edges; more blur the more
 /// `amount`.
-fn soft_focus(pixels: &mut RgbaImage, amount: u8) {
+fn soft_focus(pixels: &mut Deep, amount: u8) {
     let size = (f64::from(pixels.width()), f64::from(pixels.height()));
     let sigma = size.0.min(size.1) * 0.012 * (0.3 + f64::from(amount) / 100.0);
     let blur = Blur::new(pixels, sigma);
@@ -116,23 +116,23 @@ fn soft_focus(pixels: &mut RgbaImage, amount: u8) {
         let weight = smoothstep(0.15, 0.9, from_middle(x, y, size));
         let soft = blur.at(x, y);
         for (value, &around) in pixel[..3].iter_mut().zip(&soft[..3]) {
-            let level = f64::from(*value);
-            *value = byte((f64::from(around) - level).mul_add(weight, level));
+            let level = value.level();
+            *value = u16::of((around - level).mul_add(weight, level));
         }
     });
 }
 
 /// The light parts bleed softly into their surroundings.
-fn glow(pixels: &mut RgbaImage, amount: u8) {
+fn glow(pixels: &mut Deep, amount: u8) {
     let size = (f64::from(pixels.width()), f64::from(pixels.height()));
     let blur = Blur::new(pixels, size.0.min(size.1) * 0.02);
     let strength = f64::from(amount) / 100.0 * 0.75;
     each(pixels, |x, y, pixel| {
         let soft = blur.at(x, y);
         for (value, &around) in pixel[..3].iter_mut().zip(&soft[..3]) {
-            let (level, light) = (f64::from(*value), f64::from(around).powi(2) / 255.0);
+            let (level, light) = (value.level(), around.powi(2) / 255.0);
             let screen = 255.0 - (255.0 - level) * (255.0 - light) / 255.0;
-            *value = byte((screen - level).mul_add(strength, level));
+            *value = u16::of((screen - level).mul_add(strength, level));
         }
     });
 }
@@ -168,8 +168,8 @@ impl Look {
             && self.vignette.abs() < f64::EPSILON
     }
 
-    fn apply(&self, x: f64, y: f64, pixel: &mut [u8; 4]) {
-        let mut rgb = [pixel[0], pixel[1], pixel[2]].map(f64::from);
+    fn apply(&self, x: f64, y: f64, pixel: &mut [u16; 4]) {
+        let mut rgb = [pixel[0], pixel[1], pixel[2]].map(Level::level);
         if let Some(weights) = self.filter {
             rgb = [grey(rgb, weights); 3];
         }
@@ -184,7 +184,7 @@ impl Look {
         }
         let fall = self.vignette * 0.85 * smoothstep(0.35, 1.0, from_middle(x, y, self.size));
         for (slot, value) in pixel[..3].iter_mut().zip(rgb) {
-            *slot = byte(faded(value, fall));
+            *slot = u16::of(faded(value, fall));
         }
     }
 }
@@ -221,7 +221,7 @@ fn grey(rgb: [f64; 3], weights: [f64; 3]) -> f64 {
 
 /// Film grain: each pixel lightened or darkened a little, by a pattern
 /// that is the same each time the photo is drawn.
-pub(super) fn grain(pixels: &mut RgbaImage, amount: u8) {
+pub(super) fn grain(pixels: &mut Deep, amount: u8) {
     if amount == 0 {
         return;
     }
@@ -229,7 +229,7 @@ pub(super) fn grain(pixels: &mut RgbaImage, amount: u8) {
     each(pixels, |x, y, pixel| {
         let shift = noise(x, y) * strength;
         for value in &mut pixel[..3] {
-            *value = byte(f64::from(*value) + shift);
+            *value = u16::of(value.level() + shift);
         }
     });
 }

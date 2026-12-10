@@ -2,6 +2,7 @@ use image::{Rgba, RgbaImage};
 use sin_catalog::develop::{Point, Spot};
 
 use super::*;
+use crate::develop::on_bytes;
 
 fn with(locals: &[Local]) -> Develop {
     Develop { local: locals.to_vec(), ..Develop::default() }
@@ -9,7 +10,7 @@ fn with(locals: &[Local]) -> Develop {
 
 fn applied(locals: &[Local]) -> RgbaImage {
     let mut pixels = RgbaImage::from_pixel(100, 80, Rgba([100, 100, 100, 255]));
-    apply(&mut pixels, &with(locals));
+    on_bytes(&mut pixels, |pixels| apply(pixels, &with(locals)));
     pixels
 }
 
@@ -47,7 +48,7 @@ fn saturation_and_warmth_change_colour() {
     assert!(r > g && g > b, "warmer");
     let mut colour = RgbaImage::from_pixel(10, 10, Rgba([200, 80, 80, 255]));
     let grey = Local { exposure: 0, saturation: -100, ..warm };
-    apply(&mut colour, &with(&[Local { warmth: 0, ..grey }]));
+    on_bytes(&mut colour, |pixels| apply(pixels, &with(&[Local { warmth: 0, ..grey }])));
     let [r, g, b, _] = colour.get_pixel(5, 5).0;
     assert!(r == g && g == b, "no colour left");
     assert_eq!(applied(&[]), RgbaImage::from_pixel(100, 80, Rgba([100, 100, 100, 255])));

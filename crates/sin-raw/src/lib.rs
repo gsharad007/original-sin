@@ -2,8 +2,8 @@
 //! of phones and many cameras, and what Adobe's free DNG Converter makes
 //! from any camera's raw files, is read here in Rust: its sensor data,
 //! stored as it is or as lossless JPEG, is developed with the camera's
-//! own colour matrix and white balance. Other raw files show the JPEG the
-//! camera put inside them.
+//! own colour matrix and white balance, to 16 bits a channel. Other raw
+//! files show the JPEG the camera put inside them.
 
 mod develop;
 #[cfg(any(test, feature = "fixture"))]
@@ -13,9 +13,9 @@ mod sensor;
 mod tiff;
 
 use image::metadata::Orientation;
-use image::{DynamicImage, RgbImage, imageops};
+use image::{DynamicImage, imageops};
 
-use develop::Colour;
+use develop::{Colour, Picture};
 use tiff::Ifd;
 
 const DNG_VERSION: u16 = 50706;
@@ -49,7 +49,7 @@ pub fn develop(bytes: &[u8], side: Option<u32>) -> Option<DynamicImage> {
     let half = small && sensor.layout != sensor::Layout::Linear;
     let planes = develop::demosaic(sensor, colour.balance, half);
     let picture = develop::rendered(&planes, &colour)?;
-    let mut picture = DynamicImage::ImageRgb8(cropped(picture, raw, if half { 2.0 } else { 1.0 }));
+    let mut picture = DynamicImage::ImageRgb16(cropped(picture, raw, if half { 2.0 } else { 1.0 }));
     let orientation = main.number_at(ORIENTATION, 0).and_then(|v| u8::try_from(v).ok());
     if let Some(orientation) = orientation.and_then(Orientation::from_exif) {
         picture.apply_orientation(orientation);
@@ -83,7 +83,7 @@ fn colour(main: &Ifd<'_>, raw: &Ifd<'_>) -> Option<Colour> {
 
 /// The part of the picture the camera says to show, by its default crop,
 /// for a picture `scale` times smaller than the sensor.
-fn cropped(picture: RgbImage, raw: &Ifd<'_>, scale: f64) -> RgbImage {
+fn cropped(picture: Picture, raw: &Ifd<'_>, scale: f64) -> Picture {
     let pair = |tag: u16| raw.reals(tag).filter(|values| values.len() == 2);
     let (Some(origin), Some(size)) = (pair(sensor::CROP_ORIGIN), pair(sensor::CROP_SIZE)) else {
         return picture;

@@ -2,11 +2,10 @@
 //! and before the effects: each pixel is lightened, saturated or warmed by
 //! how far inside each area it lies.
 
-use image::RgbaImage;
 use sin_catalog::develop::{Area, Develop, Local};
 
-use super::byte;
 use super::effects::{each, smoothstep};
+use super::{Deep, Level};
 
 /// How much red, green and blue count towards a grey.
 const LUMA: [f64; 3] = [0.299, 0.587, 0.114];
@@ -55,7 +54,7 @@ impl Placed {
 }
 
 /// Every local adjustment, in one pass over the picture.
-pub(super) fn apply(pixels: &mut RgbaImage, recipe: &Develop) {
+pub(super) fn apply(pixels: &mut Deep, recipe: &Develop) {
     if recipe.local.is_empty() || pixels.width() == 0 || pixels.height() == 0 {
         return;
     }
@@ -63,7 +62,7 @@ pub(super) fn apply(pixels: &mut RgbaImage, recipe: &Develop) {
     let placed: Vec<(Placed, Local)> =
         recipe.local.iter().map(|local| (Placed::new(recipe, local.area, size), *local)).collect();
     each(pixels, |x, y, pixel| {
-        let mut rgb = [pixel[0], pixel[1], pixel[2]].map(f64::from);
+        let mut rgb = [pixel[0], pixel[1], pixel[2]].map(Level::level);
         for (area, local) in &placed {
             let weight = area.weight((x, y));
             if weight > 0.0 {
@@ -71,7 +70,7 @@ pub(super) fn apply(pixels: &mut RgbaImage, recipe: &Develop) {
             }
         }
         for (slot, value) in pixel[..3].iter_mut().zip(rgb) {
-            *slot = byte(value);
+            *slot = u16::of(value);
         }
     });
 }

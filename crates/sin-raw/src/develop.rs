@@ -2,7 +2,7 @@
 //! filled in, the camera's colours turned into sRGB under the light the
 //! camera saw, and a tone curve like a camera's own.
 
-use image::RgbImage;
+use image::{ImageBuffer, Rgb};
 use rayon::prelude::*;
 
 use super::sensor::{Layout, Sensor};
@@ -13,8 +13,12 @@ const XYZ_FROM_SRGB: [[f64; 3]; 3] = [
     [0.212_672_9, 0.715_152_2, 0.072_175_0],
     [0.019_333_9, 0.119_192_0, 0.950_304_1],
 ];
-/// Steps in the table from linear light to an 8-bit level.
-const STEPS: usize = 4096;
+/// Steps in the table from linear light to a 16-bit level: one for each
+/// level, so the shadows keep every step the sensor saw.
+const STEPS: usize = 1 << 16;
+
+/// A developed picture, 16 bits a channel.
+pub(super) type Picture = ImageBuffer<Rgb<u16>, Vec<u16>>;
 
 /// What turns the camera's colours into sRGB: the camera's white balance
 /// and the matrix from its colours to sRGB's, with how much to brighten.
@@ -217,11 +221,11 @@ fn across(near: &impl Fn(isize, isize) -> f32) -> f32 {
 
 /// The picture in sRGB: camera colours turned by the matrix, brightened,
 /// and through the tone curve to 8-bit levels.
-pub(super) fn rendered(planes: &Planes, colour: &Colour) -> Option<RgbImage> {
+pub(super) fn rendered(planes: &Planes, colour: &Colour) -> Option<Picture> {
     let table = tone_table(colour.exposure);
     let width = u32::try_from(planes.width).ok()?;
     let height = u32::try_from(planes.height).ok()?;
-    let bytes: Vec<u8> = planes
+    let levels: Vec<u16> = planes
         .rgb
         .par_chunks_exact(3)
         .flat_map_iter(|camera| {
@@ -232,7 +236,7 @@ pub(super) fn rendered(planes: &Planes, colour: &Colour) -> Option<RgbImage> {
             })
         })
         .collect();
-    RgbImage::from_raw(width, height, bytes)
+    Picture::from_raw(width, height, levels)
 }
 
 #[expect(
@@ -245,7 +249,7 @@ fn step(linear: f32) -> usize {
     (linear.clamp(0.0, 1.0) * (STEPS - 1) as f32).round() as usize
 }
 
-/// Linear light to 8-bit levels: brightened, through the sRGB curve, then
+/// Linear light to 16-bit levels: brightened, through the sRGB curve, then
 /// a gentle S for a camera's contrast.
 #[expect(
     clippy::cast_possible_truncation,
@@ -253,7 +257,7 @@ fn step(linear: f32) -> usize {
     clippy::cast_precision_loss,
     reason = "levels are clamped"
 )]
-fn tone_table(exposure: f32) -> Vec<u8> {
+fn tone_table(exposure: f32) -> Vec<u16> {
     let gain = exposure.exp2();
     (0..STEPS)
         .map(|index| {
@@ -265,7 +269,7 @@ fn tone_table(exposure: f32) -> Vec<u8> {
             };
             let curved = encoded * encoded * 2.0f32.mul_add(-encoded, 3.0);
             let level = 0.3f32.mul_add(curved - encoded, encoded);
-            (level * 255.0).round().clamp(0.0, 255.0) as u8
+            (level * 65_535.0).round().clamp(0.0, 65_535.0) as u16
         })
         .collect()
 }

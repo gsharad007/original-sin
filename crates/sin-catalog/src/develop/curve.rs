@@ -50,12 +50,37 @@ impl Curve {
 
     /// The output for an input, both from 0 to 1.
     pub fn at(&self, value: f64) -> f64 {
+        self.line().at(value)
+    }
+
+    /// The smooth line through the knots, worked out once to be read at
+    /// many levels.
+    pub fn line(&self) -> Line {
         if self.is_straight() {
-            return value;
+            return Line::default();
         }
         let knots: Vec<[f64; 2]> =
             self.knots().iter().map(|k| k.map(|v| f64::from(v) / 255.0)).collect();
         let slopes = slopes(&knots);
+        Line { knots, slopes }
+    }
+}
+
+/// A curve's line: its knots from 0 to 1 and the slope at each. With no
+/// knots it is the straight line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Line {
+    knots: Vec<[f64; 2]>,
+    slopes: Vec<f64>,
+}
+
+impl Line {
+    /// The output for an input, both from 0 to 1.
+    pub fn at(&self, value: f64) -> f64 {
+        let knots = &self.knots;
+        if knots.len() < 2 {
+            return value;
+        }
         let value = value.clamp(0.0, 1.0);
         let k = knots.iter().rposition(|k| k[0] <= value).unwrap_or(0).min(knots.len() - 2);
         let ([x0, y0], [x1, y1]) = (knots[k], knots[k + 1]);
@@ -66,7 +91,8 @@ impl Curve {
         let start_slope = t3 - 2.0f64.mul_add(t2, -t);
         let end = (-2.0f64).mul_add(t3, 3.0 * t2);
         let end_slope = t3 - t2;
-        let tangents = (start_slope * slopes[k]).mul_add(h, end_slope * h * slopes[k + 1]);
+        let slopes = (self.slopes[k], self.slopes[k + 1]);
+        let tangents = (start_slope * slopes.0).mul_add(h, end_slope * h * slopes.1);
         start.mul_add(y0, end * y1) + tangents
     }
 }
