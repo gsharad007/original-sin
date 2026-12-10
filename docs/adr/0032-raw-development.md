@@ -77,6 +77,5 @@ raw files into it.
   lens shading (vignetting) and lens distortion corrections are missing;
   default scale for non-square pixels; and highlight recovery: light
   past what the sensor holds is clipped to white.
-- The developed picture is 8-bit, like every other photo, so edits work
-  on it as they do on a JPEG; raw files' extra range is not kept for
-  editing.
+- The developed picture was 8-bit, like every other photo, until ADR
+  0041: it is now 16-bit, and edits keep its depth.

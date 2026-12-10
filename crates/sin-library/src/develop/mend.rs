@@ -4,11 +4,11 @@
 //! and colour just around the spot differ from those around the part
 //! copied, so the edge disappears.
 
-use image::{RgbaImage, imageops};
+use image::imageops;
 use sin_catalog::develop::{Mend, Patch};
 
 use super::effects::smoothstep;
-use super::{bilinear, byte, whole};
+use super::{Deep, Level, bilinear, whole};
 
 /// Places round a circle where light and colour are compared.
 const AROUND: usize = 24;
@@ -16,7 +16,7 @@ const AROUND: usize = 24;
 const SOLID: f64 = 0.7;
 
 /// Covers one patch's spot.
-pub(super) fn mend(pixels: &mut RgbaImage, patch: Patch) {
+pub(super) fn mend(pixels: &mut Deep, patch: Patch) {
     let size = (f64::from(pixels.width()), f64::from(pixels.height()));
     let [x, y, radius] = patch.spot.parts();
     let (centre, radius) = ((x * size.0, y * size.1), radius * size.0.min(size.1));
@@ -38,13 +38,13 @@ pub(super) fn mend(pixels: &mut RgbaImage, patch: Patch) {
 /// A copy of the part a patch takes from, so that covering one spot
 /// never reads what was just covered.
 struct Taken {
-    pixels: RgbaImage,
+    pixels: Deep,
     /// Where the copy's middle, the source's centre, falls on it.
     middle: (f64, f64),
 }
 
 impl Taken {
-    fn new(pixels: &RgbaImage, (x, y): (f64, f64), reach: f64) -> Self {
+    fn new(pixels: &Deep, (x, y): (f64, f64), reach: f64) -> Self {
         let edge = |middle: f64, limit: u32| {
             let low = whole((middle - reach - 2.0).max(0.0) + 1.0) - 1;
             (low.min(limit - 1), whole(middle + reach + 3.0).min(limit))
@@ -60,14 +60,14 @@ impl Taken {
     fn at(&self, (dx, dy): (f64, f64)) -> [f64; 3] {
         let [r, g, b, _] =
             bilinear(&self.pixels, self.middle.0 + dx - 0.5, self.middle.1 + dy - 0.5);
-        [r, g, b].map(f64::from)
+        [r, g, b]
     }
 }
 
 /// The colour of the picture at a point, in pixels.
-fn sample(pixels: &RgbaImage, at: (f64, f64)) -> [f64; 3] {
+fn sample(pixels: &Deep, at: (f64, f64)) -> [f64; 3] {
     let [red, green, blue, _] = bilinear(pixels, at.0 - 0.5, at.1 - 0.5);
-    [red, green, blue].map(f64::from)
+    [red, green, blue]
 }
 
 /// The places round a circle of `radius` pixels, as offsets from its
@@ -88,7 +88,7 @@ struct Ring {
 }
 
 impl Ring {
-    fn new(pixels: &RgbaImage, taken: &Taken, (cx, cy): (f64, f64), radius: f64) -> Self {
+    fn new(pixels: &Deep, taken: &Taken, (cx, cy): (f64, f64), radius: f64) -> Self {
         let places: Vec<(f64, f64)> = around(radius).collect();
         let differences = places
             .iter()
@@ -124,7 +124,7 @@ impl Ring {
 /// Covers the spot from the copy, fully in the middle and fading out
 /// towards its rim.
 fn cover(
-    pixels: &mut RgbaImage,
+    pixels: &mut Deep,
     ((cx, cy), radius): ((f64, f64), f64),
     taken: &Taken,
     shift: Option<&Ring>,
@@ -154,17 +154,17 @@ fn covering(taken: &Taken, shift: Option<&Ring>, offset: (f64, f64)) -> [f64; 3]
     std::array::from_fn(|c| copied[c] + moved[c])
 }
 
-fn blend(pixel: &mut [u8; 4], new: [f64; 3], weight: f64) {
+fn blend(pixel: &mut [u16; 4], new: [f64; 3], weight: f64) {
     for (value, new) in pixel[..3].iter_mut().zip(new) {
-        let old = f64::from(*value);
-        *value = byte((new - old).mul_add(weight, old));
+        let old = value.level();
+        *value = u16::of((new - old).mul_add(weight, old));
     }
 }
 
 /// The middle of the part nearby that best matches the spot's
 /// surroundings and is itself plain: tried in sixteen directions at two
 /// distances, keeping inside the picture where it can.
-fn best_source(pixels: &RgbaImage, (cx, cy): (f64, f64), radius: f64) -> (f64, f64) {
+fn best_source(pixels: &Deep, (cx, cy): (f64, f64), radius: f64) -> (f64, f64) {
     let size = (f64::from(pixels.width()), f64::from(pixels.height()));
     let all: Vec<(f64, f64)> = places((cx, cy), radius).collect();
     let reach = radius * 1.3;
@@ -194,14 +194,14 @@ fn places((cx, cy): (f64, f64), radius: f64) -> impl Iterator<Item = (f64, f64)>
 /// spot's, and how much busier or plainer its middle is than the spot's
 /// surroundings. Lower is better.
 struct Judge<'a> {
-    pixels: &'a RgbaImage,
+    pixels: &'a Deep,
     rim: Vec<[f64; 3]>,
     plainness: f64,
     radius: f64,
 }
 
 impl<'a> Judge<'a> {
-    fn new(pixels: &'a RgbaImage, (cx, cy): (f64, f64), radius: f64) -> Self {
+    fn new(pixels: &'a Deep, (cx, cy): (f64, f64), radius: f64) -> Self {
         let rim: Vec<[f64; 3]> =
             around(radius * 1.2).map(|(dx, dy)| sample(pixels, (cx + dx, cy + dy))).collect();
         Self { pixels, plainness: spread(&rim), rim, radius }

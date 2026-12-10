@@ -218,11 +218,20 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   pretend device. Running the helper program, its input, output, errors and
   being stopped are tested with a shell script. The task in the status line,
   the Import tab's buttons and what it says are driven headlessly.
+- Edits at 16 bits: the tone tables at 16 bits agree with those at 8 within
+  a level and keep eight middle levels more than a thousand steps apart; the
+  colour step keeps fractions. A 16-bit photo keeps more than 400 of 512
+  steps lying within three 8-bit levels through exposure and contrast; an
+  8-bit photo's levels between bytes are kept until the single rounding at
+  the end. A 16-bit PNG makes 16-bit PNG and TIFF copies, watermarked, and a
+  JPEG an 8-bit one. A DNG's tone table keeps its darkest 256 steps apart
+  (ADR 0041).
 - Edits on the graphics card: on Mesa's software renderer, which CI
   installs, an untouched photo comes back exactly. Nine recipes drawn by
   the card match the CPU within a mean of a quarter of a level at full
-  size, and within 1 level when shrunk. Red-eye and photos too large for
-  the card fall back to the CPU. Software renderers are
+  size, and within 1 level when shrunk, the card blending and toning at
+  full precision and rounding once as the CPU does. Red-eye and photos too
+  large for the card fall back to the CPU. Software renderers are
   known by name. The viewer's loader draws through the card from a copy it
   keeps there, at most three photos, and times each kind of edit once
   against the CPU. The setting, the message naming the card, and the
@@ -405,10 +414,12 @@ the main untested code.
   as it is, not as edited.
 - Edits are this app's own: Lightroom, darktable and digiKam keep the `sin:`
   fields but do not draw them, and this app does not draw theirs. Red-eye is
-  fixed where clicked, not found automatically. Tone and colour work on
-  8-bit pixels, so heavy pushes can band; a DNG is developed to 8 bits
-  before it is edited, and other raw files are edited through their
-  embedded preview.
+  fixed where clicked, not found automatically. Edits work at 16 bits a
+  channel on the CPU, but the graphics card is sent the photo at 8 bits,
+  so a deep photo's preview drawn there has only 8 bits behind it (its
+  export does not). HEIC is decoded to 8 bits, so it gains only the
+  rounding done once; other raw files than DNG are edited through their
+  embedded preview, which is 8-bit (ADR 0041).
 - Nothing here has talked to the real Google, OpenStreetMap or GeoNames
   servers; those paths are tested only against recorded-shape responses.
 - Phone detection was checked against folder layouts, not real phones.

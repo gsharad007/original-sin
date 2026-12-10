@@ -2,6 +2,7 @@ use image::{Rgba, RgbaImage};
 use sin_catalog::develop::{Effect, Spot};
 
 use super::*;
+use crate::develop::{narrowed, on_bytes, widened};
 
 fn with(effects: &[Effect]) -> Develop {
     let mut develop = Develop::default();
@@ -13,7 +14,7 @@ fn with(effects: &[Effect]) -> Develop {
 
 fn applied(pixels: &RgbaImage, effects: &[Effect]) -> RgbaImage {
     let mut pixels = pixels.clone();
-    apply(&mut pixels, &with(effects));
+    on_bytes(&mut pixels, |pixels| apply(pixels, &with(effects)));
     pixels
 }
 
@@ -81,15 +82,15 @@ fn glow_lightens_and_soft_focus_blurs_the_edges() {
 fn grain_is_the_same_each_time_and_keeps_the_light() {
     let grey = flat([128; 3]);
     let mut once = grey.clone();
-    grain(&mut once, 60);
+    on_bytes(&mut once, |pixels| grain(pixels, 60));
     let mut twice = grey.clone();
-    grain(&mut twice, 60);
+    on_bytes(&mut twice, |pixels| grain(pixels, 60));
     assert_eq!(once, twice);
     assert_ne!(once, grey);
     let mean = once.pixels().map(|p| f64::from(p.0[0])).sum::<f64>() / f64::from(80 * 60);
     assert!((mean - 128.0).abs() < 3.0, "mean {mean}");
     let mut none = grey.clone();
-    grain(&mut none, 0);
+    on_bytes(&mut none, |pixels| grain(pixels, 0));
     assert_eq!(none, grey);
 }
 
@@ -97,7 +98,7 @@ fn grain_is_the_same_each_time_and_keeps_the_light() {
 fn nothing_happens_without_effects() {
     let grey = flat([90; 3]);
     assert_eq!(applied(&grey, &[]), grey);
-    let mut empty = RgbaImage::new(0, 4);
+    let mut empty = Deep::new(0, 4);
     apply(&mut empty, &with(&[Effect::Glow(50)]));
     assert_eq!(empty.dimensions(), (0, 4));
     let tiny = Spot::new(0.5, 0.5, 0.0001);
@@ -109,13 +110,14 @@ fn nothing_happens_without_effects() {
 fn wide_blurs_are_made_small_and_read_back_smoothly() {
     let mut pixels = RgbaImage::from_pixel(5, 3, Rgba([100, 100, 100, 255]));
     pixels.put_pixel(4, 2, Rgba([200, 0, 50, 255]));
-    let small = shrunk(&pixels, 2.0);
+    let small = narrowed(&shrunk(&widened(&pixels), 2.0));
     assert_eq!(small.dimensions(), (3, 2));
     assert_eq!(
         (small.get_pixel(0, 0).0, small.get_pixel(2, 1).0),
         ([100, 100, 100, 255], [200, 0, 50, 255])
     );
     let even = RgbaImage::from_pixel(120, 90, Rgba([70, 80, 90, 255]));
-    let blur = Blur::new(&even, 12.0);
-    assert_eq!((blur.small.dimensions(), blur.at(60.0, 45.0)), ((30, 23), [70, 80, 90, 255]));
+    let blur = Blur::new(&widened(&even), 12.0);
+    let middle = blur.at(60.0, 45.0).map(u8::of);
+    assert_eq!((blur.small.dimensions(), middle), ((30, 23), [70, 80, 90, 255]));
 }

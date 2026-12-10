@@ -113,6 +113,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   Sliders show their effect as they move; hold a button to see the original; copy one photo's edits and paste
   them on others, or apply a one-click fix to every chosen photo. Thumbnails,
   the viewer, the histogram, contact sheets and exports all show the edits.
+  Edits are worked at 16 bits a channel and rounded once, so strong ones
+  do not band, and DNGs and 16-bit PNG and TIFF photos keep their depth
+  in PNG and TIFF copies (see `docs/adr/0041-edits-at-16-bits.md`).
   See `docs/adr/0009-non-destructive-editing.md`.
 - **Faces**: Tools › Find and group faces finds the faces in every photo on
   this computer and gathers unnamed look-alikes under Unnamed faces. Name a

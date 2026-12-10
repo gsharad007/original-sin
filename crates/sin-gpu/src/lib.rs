@@ -29,8 +29,10 @@ const SOFTWARE: [&str; 7] = [
     "mesa offscreen",
 ];
 
-/// Pictures are kept as plain bytes, as the CPU keeps them.
+/// Photos and developed pictures are kept as plain bytes.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// The tone tables keep the fractions of their levels.
+const TABLES: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
 /// A graphics card ready to develop photos.
 pub struct Gpu {
@@ -127,7 +129,7 @@ impl Gpu {
         let target = self.texture(plan.size, wgpu::TextureUsages::RENDER_ATTACHMENT);
         let mut encoder =
             self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.draw(&mut encoder, &target, &self.bindings(photo, plan)?);
+        self.draw(&mut encoder, &target, &self.bindings(photo, plan));
         let rows = Rows::new(plan.size);
         let buffer = self.read_back(&mut encoder, &target, rows);
         self.queue.submit([encoder.finish()]);
@@ -141,13 +143,22 @@ impl Gpu {
     }
 
     fn texture(&self, size: (u32, u32), usage: wgpu::TextureUsages) -> wgpu::Texture {
+        self.texture_of(FORMAT, size, usage)
+    }
+
+    fn texture_of(
+        &self,
+        format: wgpu::TextureFormat,
+        size: (u32, u32),
+        usage: wgpu::TextureUsages,
+    ) -> wgpu::Texture {
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: extent(size),
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
+            format,
             usage: usage | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         })
@@ -155,7 +166,7 @@ impl Gpu {
 
     /// The plan's numbers and tables, and the photo, as the shader reads
     /// them.
-    fn bindings(&self, photo: &Photo, plan: &Plan) -> Option<wgpu::BindGroup> {
+    fn bindings(&self, photo: &Photo, plan: &Plan) -> wgpu::BindGroup {
         let uniforms = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: plan::UNIFORMS as u64,
@@ -163,7 +174,7 @@ impl Gpu {
             mapped_at_creation: false,
         });
         self.queue.write_buffer(&uniforms, 0, &plan.uniforms());
-        let tables = self.upload(&tables_image(plan))?.view;
+        let tables = self.tables(plan);
         let entries = [
             entry(0, uniforms.as_entire_binding()),
             entry(1, wgpu::BindingResource::TextureView(&photo.view)),
@@ -171,11 +182,25 @@ impl Gpu {
             entry(3, wgpu::BindingResource::Sampler(&self.sampler)),
         ];
         let layout = self.pipeline.get_bind_group_layout(0);
-        Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &layout,
             entries: &entries,
-        }))
+        })
+    }
+
+    /// The plan's tone tables on the card, as one row of 256 pixels.
+    fn tables(&self, plan: &Plan) -> wgpu::TextureView {
+        let size = (256, 1);
+        let texture = self.texture_of(TABLES, size, wgpu::TextureUsages::TEXTURE_BINDING);
+        let layout = wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(16 * size.0),
+            rows_per_image: None,
+        };
+        let pixels = plan.table_pixels();
+        self.queue.write_texture(texture.as_image_copy(), &pixels, layout, extent(size));
+        texture.create_view(&wgpu::TextureViewDescriptor::default())
     }
 
     fn draw(
@@ -306,10 +331,6 @@ const fn entry(binding: u32, resource: wgpu::BindingResource<'_>) -> wgpu::BindG
 
 const fn extent((width, height): (u32, u32)) -> wgpu::Extent3d {
     wgpu::Extent3d { width, height, depth_or_array_layers: 1 }
-}
-
-fn tables_image(plan: &Plan) -> RgbaImage {
-    RgbaImage::from_raw(256, 1, plan.table_pixels()).unwrap_or_default()
 }
 
 /// Whether a renderer's name says it draws on the CPU.

@@ -38,6 +38,9 @@ from a card:
   - at full size, the mean difference is under a quarter of a level, and
     the most is 4 levels;
   - shrunk to fit, the mean is under 1 level, and the most is 6.
+
+  Since ADR 0041 the CPU works at 16 bits, and the card keeps fractions
+  until the end as it does.
 - The CPU draws red-eye, which is local and rare. Untouched photos are not
   developed at all.
 - When the window opens, a card is looked for in the background.

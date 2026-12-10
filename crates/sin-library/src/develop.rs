@@ -1,9 +1,12 @@
 //! Applies an edit recipe to pixels.
 //!
 //! Red-eye and patches first, then straightening and the crop, then tone
-//! and colour, then local adjustments, the effects and sharpening. The recipe itself is pure
-//! and lives in the catalog; the photo's file is only ever read. A
-//! graphics card can draw the same, but red-eye, patches, local
+//! and colour, then local adjustments, the effects and sharpening. The CPU
+//! works at 16 bits a channel throughout, whatever the photo's depth, and
+//! rounds once at the end, so edits on edits do not band, and a photo of
+//! more than 8 bits can keep them. The recipe itself is pure and lives in
+//! the catalog; the photo's file is only ever read. A graphics card can
+//! draw the same at 8 bits for the screen, but red-eye, patches, local
 //! adjustments and the effects, from a copy of the photo kept on it.
 
 mod effects;
@@ -11,10 +14,13 @@ mod local;
 mod mend;
 
 use image::imageops;
-use image::{DynamicImage, RgbaImage};
+use image::{DynamicImage, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
 use rayon::prelude::*;
-use sin_catalog::develop::{Develop, Levels, Spot};
+use sin_catalog::develop::{Develop, Grade, Levels, Spot};
 use sin_gpu::{Gpu, Photo, Plan};
+
+/// Pixels of 16 bits a channel, as the CPU edits them.
+pub type Deep = ImageBuffer<Rgba<u16>, Vec<u16>>;
 
 /// Pixels handed to one worker at a time.
 const BATCH: usize = 4 * 4096;
@@ -23,10 +29,48 @@ const BATCH: usize = 4 * 4096;
 /// the card draws.
 const LEVELS_SIDE: u32 = 512;
 
+/// A channel of 8 or 16 bits, read and written on the scale of 0 to 255
+/// that the edits are worked out on, with fractions.
+pub trait Level: Primitive + Send + Sync {
+    /// The level from 0 to 255.
+    fn level(self) -> f64;
+    /// The channel for a level from 0 to 255, clamped and rounded.
+    fn of(level: f64) -> Self;
+}
+
+impl Level for u8 {
+    fn level(self) -> f64 {
+        f64::from(self)
+    }
+
+    fn of(level: f64) -> Self {
+        byte(level)
+    }
+}
+
+impl Level for u16 {
+    fn level(self) -> f64 {
+        f64::from(self) / 257.0
+    }
+
+    fn of(level: f64) -> Self {
+        deep(level)
+    }
+}
+
 /// The photo as its recipe says, scaled down to fit in a square of `side`
 /// when one is given. Never enlarged.
 pub fn developed(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> RgbaImage {
-    let mut pixels = prescaled(image, recipe, side);
+    if recipe.is_untouched() {
+        let small = prescaled(image, recipe, side);
+        return small.map_or_else(|| image.to_rgba8(), DynamicImage::into_rgba8);
+    }
+    narrowed(&developed_deep(image, recipe, side))
+}
+
+/// As [`developed`], at 16 bits a channel, for a copy that keeps them.
+pub fn developed_deep(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> Deep {
+    let mut pixels = deepened(image, recipe, side);
     if recipe.is_untouched() || pixels.width() == 0 || pixels.height() == 0 {
         return pixels;
     }
@@ -36,13 +80,23 @@ pub fn developed(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> R
     for patch in &recipe.patches {
         mend::mend(&mut pixels, *patch);
     }
-    let mut pixels = fit(reshaped(&pixels, recipe), side);
+    let mut pixels = fit(reshaped(pixels, recipe), side);
     tone(&mut pixels, recipe);
     local::apply(&mut pixels, recipe);
     effects::apply(&mut pixels, recipe);
     let mut pixels = sharpened(pixels, recipe.sharpen);
     effects::grain(&mut pixels, recipe.effects.grain);
     pixels
+}
+
+/// 16-bit pixels rounded to 8 bits.
+pub fn narrowed(pixels: &Deep) -> RgbaImage {
+    let bytes: Vec<u8> = pixels
+        .as_raw()
+        .par_iter()
+        .map(|&value| u8::try_from((u32::from(value) + 128) / 257).unwrap_or(u8::MAX))
+        .collect();
+    RgbaImage::from_raw(pixels.width(), pixels.height(), bytes).unwrap_or_default()
 }
 
 /// As [`developed`], drawn on the graphics card from `photo`, the same
@@ -62,38 +116,38 @@ pub fn developed_on(
 
 /// The counts of the part of the photo shown, from a small copy.
 fn shown_levels(image: &DynamicImage, recipe: &Develop) -> Levels {
-    let small = prescaled(image, recipe, Some(LEVELS_SIDE));
-    levels(&reshaped(&small, recipe))
+    levels(&reshaped(deepened(image, recipe, Some(LEVELS_SIDE)), recipe))
+}
+
+/// The camera picture at 16 bits, scaled down as [`prescaled`] says.
+fn deepened(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> Deep {
+    prescaled(image, recipe, side).map_or_else(|| image.to_rgba16(), DynamicImage::into_rgba16)
 }
 
 /// The camera picture scaled down until the part that will be shown is
-/// just big enough for `side`.
-fn prescaled(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> RgbaImage {
+/// just big enough for `side`, or `None` when it is no bigger already.
+fn prescaled(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> Option<DynamicImage> {
     let (width, height) = (f64::from(image.width()), f64::from(image.height()));
-    let Some(side) = side.filter(|_| width > 0.0 && height > 0.0) else {
-        return image.to_rgba8();
-    };
+    let side = side.filter(|_| width > 0.0 && height > 0.0)?;
     let mapping = recipe.mapping(width, height);
     let [left, top, right, bottom] = mapping.crop();
     let shown = ((right - left) * width).max((bottom - top) * height);
     let factor = f64::from(side) * mapping.zoom() / shown;
-    if factor >= 1.0 {
-        return image.to_rgba8();
-    }
-    let target = whole(width.max(height) * factor);
-    crate::scale::fitted(image, target).map_or_else(|| image.to_rgba8(), DynamicImage::into_rgba8)
+    (factor < 1.0).then_some(())?;
+    crate::scale::fitted(image, whole(width.max(height) * factor))
 }
 
-fn fit(pixels: RgbaImage, side: Option<u32>) -> RgbaImage {
+fn fit(pixels: Deep, side: Option<u32>) -> Deep {
     match side {
-        Some(side) => crate::picture::fitted(DynamicImage::ImageRgba8(pixels), side).into_rgba8(),
+        Some(side) => crate::picture::fitted(DynamicImage::ImageRgba16(pixels), side).into_rgba16(),
         None => pixels,
     }
 }
 
 /// Straightened and cropped: each output pixel is looked up on the camera
-/// picture and blended from its four neighbours.
-fn reshaped(pixels: &RgbaImage, recipe: &Develop) -> RgbaImage {
+/// picture and blended from its four neighbours. The picture is given back
+/// as it is when neither is asked for.
+fn reshaped(pixels: Deep, recipe: &Develop) -> Deep {
     let (width, height) = (f64::from(pixels.width()), f64::from(pixels.height()));
     let mapping = recipe.mapping(width, height);
     let (out_width, out_height) = recipe.shape(width, height);
@@ -101,19 +155,28 @@ fn reshaped(pixels: &RgbaImage, recipe: &Develop) -> RgbaImage {
     if mapping.is_level() {
         let [left, top, ..] = mapping.crop();
         let (x, y) = (whole(left.mul_add(width, 1.0)) - 1, whole(top.mul_add(height, 1.0)) - 1);
-        return imageops::crop_imm(pixels, x, y, out_width, out_height).to_image();
+        return cropped(pixels, (x, y), (out_width, out_height));
     }
-    let mut out = RgbaImage::new(out_width, out_height);
+    let mut out = Deep::new(out_width, out_height);
     out.par_chunks_mut(4 * usize::try_from(out_width).unwrap_or(1)).enumerate().for_each(
         |(row, line)| {
             let y = centre(row, out_height);
             for (column, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let (sx, sy) = mapping.source((centre(column, out_width), y));
-                pixel.copy_from_slice(&bilinear(pixels, sx - 0.5, sy - 0.5));
+                *pixel = bilinear(&pixels, sx - 0.5, sy - 0.5).map(u16::of);
             }
         },
     );
     out
+}
+
+/// The part of the picture `size` across from `corner`: the picture itself
+/// when that is all of it.
+fn cropped(pixels: Deep, corner: (u32, u32), size: (u32, u32)) -> Deep {
+    if (corner, size) == ((0, 0), pixels.dimensions()) {
+        return pixels;
+    }
+    imageops::crop_imm(&pixels, corner.0, corner.1, size.0, size.1).to_image()
 }
 
 /// The middle of pixel `index` of `count`, as a fraction.
@@ -121,25 +184,30 @@ fn centre(index: usize, count: u32) -> f64 {
     (f64::from(u32::try_from(index).unwrap_or(u32::MAX)) + 0.5) / f64::from(count)
 }
 
-pub(crate) fn bilinear(pixels: &RgbaImage, x: f64, y: f64) -> [u8; 4] {
+/// The colour at a point between pixel centres, blended from its four
+/// neighbours, on the scale of 0 to 255.
+pub(crate) fn bilinear<L: Level>(pixels: &ImageBuffer<Rgba<L>, Vec<L>>, x: f64, y: f64) -> [f64; 4]
+where
+    Rgba<L>: Pixel<Subpixel = L>,
+{
     let (last_x, last_y) = (pixels.width() - 1, pixels.height() - 1);
     let (x, y) = (x.clamp(0.0, f64::from(last_x)), y.clamp(0.0, f64::from(last_y)));
     let (fx, fy) = (x.fract(), y.fract());
     let (x0, y0) = (whole(x.floor() + 1.0) - 1, whole(y.floor() + 1.0) - 1);
     let (x1, y1) = ((x0 + 1).min(last_x), (y0 + 1).min(last_y));
-    let at = |column, row| pixels.get_pixel(column, row).0.map(f64::from);
+    let at = |column, row| pixels.get_pixel(column, row).0.map(Level::level);
     let (top_left, top_right) = (at(x0, y0), at(x1, y0));
     let (bottom_left, bottom_right) = (at(x0, y1), at(x1, y1));
     std::array::from_fn(|channel| {
         let upper = (top_right[channel] - top_left[channel]).mul_add(fx, top_left[channel]);
         let lower =
             (bottom_right[channel] - bottom_left[channel]).mul_add(fx, bottom_left[channel]);
-        byte((lower - upper).mul_add(fy, upper))
+        (lower - upper).mul_add(fy, upper)
     })
 }
 
 /// Takes the red out of the pupils inside one spot, fading out at its rim.
-fn fix_red_eye(pixels: &mut RgbaImage, spot: Spot) {
+fn fix_red_eye(pixels: &mut Deep, spot: Spot) {
     let (width, height) = (f64::from(pixels.width()), f64::from(pixels.height()));
     let [x, y, radius] = spot.parts();
     let (cx, cy, radius) = (x * width, y * height, radius * width.min(height));
@@ -158,43 +226,50 @@ fn fix_red_eye(pixels: &mut RgbaImage, spot: Spot) {
     }
 }
 
-fn without_red([r, g, b, a]: [u8; 4], weight: f64) -> [u8; 4] {
-    let (red, green, blue) = (f64::from(r), f64::from(g), f64::from(b));
+fn without_red([r, g, b, a]: [u16; 4], weight: f64) -> [u16; 4] {
+    let (red, green, blue) = (r.level(), g.level(), b.level());
     if red < 40.0 || red < 1.3 * green.max(blue) {
         return [r, g, b, a];
     }
     let dark = f64::midpoint(green, blue) * 0.9;
-    [byte((dark - red).mul_add(weight, red)), g, b, a]
+    [u16::of((dark - red).mul_add(weight, red)), g, b, a]
 }
 
-fn tone(pixels: &mut RgbaImage, recipe: &Develop) {
+fn tone(pixels: &mut Deep, recipe: &Develop) {
     if recipe.tone_is_untouched() {
         return;
     }
-    let tables = recipe.tables(&levels(pixels));
+    let tables = recipe.deep_tables(&levels(pixels));
     let grade = recipe.grade();
     let neutral = grade.is_neutral();
     pixels.par_chunks_mut(BATCH).for_each(|batch| {
         for pixel in batch.as_chunks_mut::<4>().0 {
-            let toned: [u8; 3] = std::array::from_fn(|c| tables[c][usize::from(pixel[c])]);
-            pixel[..3].copy_from_slice(&if neutral { toned } else { grade.apply(toned) });
+            let toned: [u16; 3] = std::array::from_fn(|c| tables[c][usize::from(pixel[c])]);
+            pixel[..3].copy_from_slice(&if neutral { toned } else { graded(&grade, toned) });
         }
     });
 }
 
-/// How many pixels sit at each level of red, green and blue.
-pub fn levels(pixels: &RgbaImage) -> Levels {
+/// Saturation, warmth and the finish, on 16-bit levels.
+#[expect(clippy::cast_possible_truncation, reason = "levels from 0 to 255 fit in an f32")]
+fn graded(grade: &Grade, rgb: [u16; 3]) -> [u16; 3] {
+    let levels = rgb.map(|value| value.level() as f32);
+    grade.apply_levels(levels).map(|level| u16::of(f64::from(level)))
+}
+
+/// How many pixels sit at each 8-bit level of red, green and blue.
+pub fn levels(pixels: &Deep) -> Levels {
     let mut found = [[0; 256]; 3];
     for pixel in pixels.pixels() {
         for (channel, &level) in found.iter_mut().zip(&pixel.0[..3]) {
-            channel[usize::from(level)] += 1;
+            channel[usize::from(level / 257)] += 1;
         }
     }
     found
 }
 
 /// An unsharp mask: each pixel pushed away from its blurred surroundings.
-fn sharpened(mut pixels: RgbaImage, amount: u8) -> RgbaImage {
+fn sharpened(mut pixels: Deep, amount: u8) -> Deep {
     if amount == 0 {
         return pixels;
     }
@@ -204,8 +279,8 @@ fn sharpened(mut pixels: RgbaImage, amount: u8) -> RgbaImage {
         for (pixel, around) in batch.as_chunks_mut::<4>().0.iter_mut().zip(soft.as_chunks::<4>().0)
         {
             for (value, &blur) in pixel[..3].iter_mut().zip(&around[..3]) {
-                let level = f64::from(*value);
-                *value = byte((level - f64::from(blur)).mul_add(strength, level));
+                let level = value.level();
+                *value = u16::of((level - blur.level()).mul_add(strength, level));
             }
         }
     });
@@ -217,7 +292,7 @@ const SOFT: [u32; 7] = [4, 21, 60, 86, 60, 21, 4];
 
 /// The pixels blurred a little: across each row, then down each column,
 /// many rows at a time. Alpha is kept.
-fn soft(pixels: &RgbaImage) -> RgbaImage {
+fn soft(pixels: &Deep) -> Deep {
     let (width, height) = (pixels.width(), pixels.height());
     if width == 0 || height == 0 {
         return pixels.clone();
@@ -228,7 +303,7 @@ fn soft(pixels: &RgbaImage) -> RgbaImage {
 
 /// One pass of [`SOFT`], with `from` saying where tap `k` of pixel `(x, y)`
 /// reads.
-fn pass(pixels: &RgbaImage, from: impl Fn(u32, u32, u32) -> (u32, u32) + Sync) -> RgbaImage {
+fn pass(pixels: &Deep, from: impl Fn(u32, u32, u32) -> (u32, u32) + Sync) -> Deep {
     let mut out = pixels.clone();
     let row = 4 * usize::try_from(pixels.width()).unwrap_or(1);
     out.par_chunks_mut(row.max(1)).enumerate().for_each(|(y, line)| {
@@ -243,7 +318,7 @@ fn pass(pixels: &RgbaImage, from: impl Fn(u32, u32, u32) -> (u32, u32) + Sync) -
                 }
             }
             for (value, sum) in pixel.iter_mut().zip(sums) {
-                *value = u8::try_from((sum + 128) / 256).unwrap_or(u8::MAX);
+                *value = u16::try_from((sum + 128) / 256).unwrap_or(u16::MAX);
             }
         }
     });
@@ -257,6 +332,30 @@ fn pass(pixels: &RgbaImage, from: impl Fn(u32, u32, u32) -> (u32, u32) + Sync) -
 )]
 const fn byte(value: f64) -> u8 {
     value.clamp(0.0, 255.0).round() as u8
+}
+
+/// A level from 0 to 255 as a 16-bit channel.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to 0..=65535 first"
+)]
+const fn deep(level: f64) -> u16 {
+    (level * 257.0).clamp(0.0, 65_535.0).round() as u16
+}
+
+/// 8-bit pixels widened to 16 bits, for testing a step.
+#[cfg(test)]
+fn widened(pixels: &RgbaImage) -> Deep {
+    DynamicImage::ImageRgba8(pixels.clone()).into_rgba16()
+}
+
+/// Runs a step on 8-bit pixels at 16 bits, as the pipeline does.
+#[cfg(test)]
+fn on_bytes(pixels: &mut RgbaImage, step: impl FnOnce(&mut Deep)) {
+    let mut deep = widened(pixels);
+    step(&mut deep);
+    *pixels = narrowed(&deep);
 }
 
 /// A count of pixels, at least one.
@@ -385,6 +484,23 @@ mod tests {
     }
 
     #[test]
+    fn deep_photos_keep_their_fine_levels_and_byte_photos_round_once() {
+        let fine = image::ImageBuffer::<image::Rgb<u16>, Vec<u16>>::from_fn(512, 4, |x, _| {
+            let level = 20_000 + u16::try_from(x).unwrap_or(0);
+            image::Rgb([level, level, level])
+        });
+        let brighter = recipe(&[Adjust::Exposure(20), Adjust::Contrast(20)]);
+        let deep = developed_deep(&DynamicImage::ImageRgb16(fine), &brighter, None);
+        let reds: std::collections::BTreeSet<u16> = deep.pixels().map(|p| p.0[0]).collect();
+        assert!(reds.len() > 400, "512 steps within three byte levels stay {}", reds.len());
+        let shallow = developed_deep(&gradient(64, 16), &brighter, None);
+        let between = shallow.pixels().filter(|p| p.0[0] % 257 != 0).count();
+        assert!(between > 64 * 8, "levels between bytes are kept: {between}");
+        let narrowed = developed(&gradient(64, 16), &brighter, None);
+        assert_eq!(narrowed, super::narrowed(&shallow), "rounded once, at the end");
+    }
+
+    #[test]
     fn an_untouched_photo_is_only_scaled() {
         let image = gradient(400, 200);
         let same = developed(&image, &Develop::default(), None);
@@ -426,7 +542,7 @@ mod tests {
         let auto = developed(&image, &recipe(&[Adjust::AutoContrast(true)]), None);
         let lightest = auto.pixels().map(|p| p.0[0]).max();
         assert!(lightest > Some(240));
-        assert_eq!(levels(&image.to_rgba8())[0].iter().sum::<u32>(), 64 * 16);
+        assert_eq!(levels(&image.to_rgba16())[0].iter().sum::<u32>(), 64 * 16);
     }
 
     #[test]
@@ -454,13 +570,13 @@ mod tests {
     fn the_blur_spreads_a_dot_evenly_and_keeps_flat_areas() {
         let mut pixels = RgbaImage::from_pixel(9, 9, Rgba([100, 100, 100, 200]));
         pixels.put_pixel(4, 4, Rgba([255, 255, 255, 200]));
-        let blurred = soft(&pixels);
+        let blurred = narrowed(&soft(&widened(&pixels)));
         let at = |x, y| blurred.get_pixel(x, y).0[0];
         assert!(at(4, 4) < 255 && at(4, 4) > at(5, 4) && at(5, 4) > at(6, 4));
         assert_eq!((at(3, 4), at(4, 3), at(4, 5)), (at(5, 4), at(5, 4), at(5, 4)), "even");
         assert_eq!((at(0, 0), blurred.get_pixel(4, 4).0[3]), (100, 200), "flat, alpha kept");
-        assert_eq!(soft(&RgbaImage::new(0, 3)).dimensions(), (0, 3));
-        let line = RgbaImage::from_pixel(1, 1, Rgba([7, 8, 9, 10]));
+        assert_eq!(soft(&Deep::new(0, 3)).dimensions(), (0, 3));
+        let line = Deep::from_pixel(1, 1, Rgba([7, 8, 9, 10]));
         assert_eq!(soft(&line).get_pixel(0, 0).0, [7, 8, 9, 10], "one pixel blurs to itself");
     }
 }

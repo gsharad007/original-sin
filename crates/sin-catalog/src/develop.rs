@@ -13,7 +13,7 @@ mod local;
 mod mend;
 mod written;
 
-pub use curve::Curve;
+pub use curve::{Curve, Line};
 pub use effects::{Effect, Effects, Tint, hue_colour};
 pub use local::{Area, Local};
 pub use mend::{Mend, Patch, Point};
@@ -488,25 +488,47 @@ impl Develop {
     /// One lookup table per channel for every tone adjustment. `levels` are
     /// the picture's own counts, needed only by the automatic fixes.
     pub fn tables(&self, levels: &Levels) -> [[u8; 256]; 3] {
-        let all = ends(&combined(levels));
+        self.level_tables(levels)
+            .map(|table| table.map(|level| level_byte(f64::from(level) / 255.0)))
+    }
+
+    /// As [`Self::tables`], with each entry a level from 0 to 255 that
+    /// keeps its fraction, for reading between entries.
+    #[expect(clippy::cast_possible_truncation, reason = "levels from 0 to 255 fit in an f32")]
+    pub fn level_tables(&self, levels: &Levels) -> [[f32; 256]; 3] {
+        let toning = Toning::new(self);
+        let ends = self.ends(levels);
         std::array::from_fn(|channel| {
-            let own = if self.auto_colour { ends(&levels[channel]) } else { all };
-            let auto = (self.auto_contrast || self.auto_colour).then_some(own);
-            std::array::from_fn(|level| self.tone(level_fraction(level), auto))
+            std::array::from_fn(|level| {
+                (toning.at(level_fraction(level), ends[channel]) * 255.0) as f32
+            })
         })
     }
 
-    fn tone(&self, value: f64, auto: Option<(u8, u8)>) -> u8 {
-        let value = auto.map_or(value, |ends| stretch(value, ends));
-        let value = stretch(value, (self.black, self.white));
-        let value = (value * (f64::from(self.exposure) / 66.0).exp2()).min(1.0);
-        let k = 1.0 + f64::from(self.contrast) / 100.0;
-        let value = (value - 0.5).mul_add(k, 0.5).clamp(0.0, 1.0);
-        let curve = |amount: i8, weight: f64| f64::from(amount) / 100.0 * 0.25 * weight;
-        let shadows = curve(self.shadows, 6.75 * value * (1.0 - value).powi(2));
-        let mids = curve(self.midtones, 4.0 * value * (1.0 - value));
-        let highs = curve(self.highlights, 6.75 * value.powi(2) * (1.0 - value));
-        level_byte(self.curve.at((value + shadows + mids + highs).clamp(0.0, 1.0)))
+    /// As [`Self::tables`], for pictures of 16 bits a channel: 65,536
+    /// entries a channel, so no two levels that differ are made one.
+    pub fn deep_tables(&self, levels: &Levels) -> [Vec<u16>; 3] {
+        let toning = Toning::new(self);
+        let ends = self.ends(levels);
+        let table = |ends: Option<(u8, u8)>| -> Vec<u16> {
+            (0..=u16::MAX).map(|level| deep_level(toning.at(deep_fraction(level), ends))).collect()
+        };
+        if ends[0] == ends[1] && ends[1] == ends[2] {
+            let one = table(ends[0]);
+            [one.clone(), one.clone(), one]
+        } else {
+            ends.map(table)
+        }
+    }
+
+    /// The darkest and lightest levels each channel is stretched from by
+    /// the automatic fixes, if either is on.
+    fn ends(&self, levels: &Levels) -> [Option<(u8, u8)>; 3] {
+        let all = ends(&combined(levels));
+        std::array::from_fn(|channel| {
+            let own = if self.auto_colour { ends(&levels[channel]) } else { all };
+            (self.auto_contrast || self.auto_colour).then_some(own)
+        })
     }
 
     /// The colour step that follows the tables: saturation, warmth and the
@@ -520,8 +542,57 @@ impl Develop {
     }
 }
 
+/// The tone adjustments, made ready to be worked out at many levels.
+struct Toning<'a> {
+    develop: &'a Develop,
+    /// The exposure as a factor.
+    gain: f64,
+    /// The contrast as a slope through the middle.
+    slope: f64,
+    line: Line,
+}
+
+impl<'a> Toning<'a> {
+    fn new(develop: &'a Develop) -> Self {
+        Self {
+            develop,
+            gain: (f64::from(develop.exposure) / 66.0).exp2(),
+            slope: 1.0 + f64::from(develop.contrast) / 100.0,
+            line: develop.curve.line(),
+        }
+    }
+
+    /// The level that `value` becomes, both from 0 to 1, stretched first
+    /// from `auto` when an automatic fix is on.
+    fn at(&self, value: f64, auto: Option<(u8, u8)>) -> f64 {
+        let develop = self.develop;
+        let value = auto.map_or(value, |ends| stretch(value, ends));
+        let value = stretch(value, (develop.black, develop.white));
+        let value = (value * self.gain).min(1.0);
+        let value = (value - 0.5).mul_add(self.slope, 0.5).clamp(0.0, 1.0);
+        let curve = |amount: i8, weight: f64| f64::from(amount) / 100.0 * 0.25 * weight;
+        let shadows = curve(develop.shadows, 6.75 * value * (1.0 - value).powi(2));
+        let mids = curve(develop.midtones, 4.0 * value * (1.0 - value));
+        let highs = curve(develop.highlights, 6.75 * value.powi(2) * (1.0 - value));
+        self.line.at((value + shadows + mids + highs).clamp(0.0, 1.0)).clamp(0.0, 1.0)
+    }
+}
+
 fn level_fraction(level: usize) -> f64 {
     f64::from(u8::try_from(level).unwrap_or(u8::MAX)) / 255.0
+}
+
+fn deep_fraction(level: u16) -> f64 {
+    f64::from(level) / 65_535.0
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to 0..=65535 first"
+)]
+fn deep_level(value: f64) -> u16 {
+    (value.clamp(0.0, 1.0) * 65_535.0).round() as u16
 }
 
 #[expect(
@@ -553,17 +624,21 @@ impl Grade {
         (self.saturation, self.warmth, self.finish)
     }
 
-    pub fn apply(&self, [r, g, b]: [u8; 3]) -> [u8; 3] {
-        let [r, g, b] = [r, g, b].map(f32::from);
+    pub fn apply(&self, rgb: [u8; 3]) -> [u8; 3] {
+        self.apply_levels(rgb.map(f32::from)).map(byte)
+    }
+
+    /// As [`Self::apply`], for levels from 0 to 255 with fractions, as a
+    /// picture of more than 8 bits a channel has them. The result is not
+    /// clamped.
+    pub fn apply_levels(&self, [r, g, b]: [f32; 3]) -> [f32; 3] {
         let grey = 0.114f32.mul_add(b, 0.299f32.mul_add(r, 0.587 * g));
         match self.finish {
-            Finish::BlackWhite => [grey; 3].map(byte),
-            Finish::Sepia => {
-                [grey.mul_add(1.07, 8.0), grey.mul_add(0.95, 2.0), grey * 0.76].map(byte)
-            }
+            Finish::BlackWhite => [grey; 3],
+            Finish::Sepia => [grey.mul_add(1.07, 8.0), grey.mul_add(0.95, 2.0), grey * 0.76],
             Finish::Colour => {
                 let mix = |c: f32| (c - grey).mul_add(self.saturation, grey);
-                [mix(r) + self.warmth, mix(g), mix(b) - self.warmth].map(byte)
+                [mix(r) + self.warmth, mix(g), mix(b) - self.warmth]
             }
         }
     }
