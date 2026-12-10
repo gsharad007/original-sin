@@ -66,3 +66,47 @@ fn the_public_visual_hash_matches_a_resized_copy() {
     let small = big.thumbnail(80, 60);
     assert!(visual_hash_of(&big).looks_like(visual_hash_of(&small)));
 }
+
+fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(body.len() + 8).unwrap();
+    [&size.to_be_bytes()[..], kind, body].concat()
+}
+
+/// A MOV file as an iPhone lays it out: the pictures, then the `moov` box
+/// with Apple's keys for when, where and on what.
+fn iphone_video() -> Vec<u8> {
+    let pairs = [
+        ("com.apple.quicktime.creationdate", "2023-05-14T10:20:30-0700"),
+        ("com.apple.quicktime.location.ISO6709", "+37.7858-122.4064/"),
+        ("com.apple.quicktime.model", "iPhone 14 Pro"),
+    ];
+    let count = u32::try_from(pairs.len()).unwrap().to_be_bytes();
+    let names: Vec<u8> = pairs.iter().flat_map(|(n, _)| boxed(b"mdta", n.as_bytes())).collect();
+    let items: Vec<u8> = (1u32..)
+        .zip(&pairs)
+        .flat_map(|(index, (_, value))| {
+            let data = [&[0, 0, 0, 1, 0, 0, 0, 0][..], value.as_bytes()].concat();
+            boxed(&index.to_be_bytes(), &boxed(b"data", &data))
+        })
+        .collect();
+    let keys = boxed(b"keys", &[&[0u8; 4][..], &count, &names].concat());
+    let meta = boxed(b"meta", &[keys, boxed(b"ilst", &items)].concat());
+    let ftyp = boxed(b"ftyp", b"qt  \0\0\0\0qt  ");
+    [ftyp, boxed(b"mdat", &vec![7u8; 300_000]), boxed(b"moov", &meta)].concat()
+}
+
+#[test]
+fn a_video_gives_its_own_time_place_and_camera_and_keeps_them_in_the_cache() {
+    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    put(library.path(), "IMG_0001.MOV", &iphone_video());
+    for _ in 0..2 {
+        let found = indexed(library.path(), Some(cache.path()));
+        let video = &found.facts[0];
+        let shown = video.local.map(|local| local.to_string());
+        assert_eq!(shown.as_deref(), Some("2023-05-14 10:20:30"));
+        assert_eq!(video.utc.map(sin_core::UtcSecond::unix), Some(1_684_084_830));
+        let place = video.place.expect("place");
+        assert!((place.latitude() - 37.7858).abs() < 1e-6, "{}", place.latitude());
+        assert_eq!(video.camera.as_ref().map(sin_core::Camera::as_str), Some("iphone 14 pro"));
+    }
+}

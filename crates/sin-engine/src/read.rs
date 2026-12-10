@@ -7,7 +7,7 @@ use sin_core::Facts;
 use crate::cache::Cache;
 use crate::cancel::{Cancel, Cancelled};
 use crate::listing::{Item, Listing};
-use crate::probe::{describe, hash_and_keep, keeps_in_memory};
+use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
 use crate::progress::{Phase, Progress, Report};
 use crate::sidecar;
 use crate::source::Opener;
@@ -70,10 +70,10 @@ impl Source<'_> {
         if let Some(cached) = self.cache.lookup(item) {
             return Ok(cached);
         }
-        let (content, kept) = opener.read_with(self.root, &item.relative, |reader| {
-            hash_and_keep(reader, keeps_in_memory(item))
+        let (content, kept, moov) = opener.read_with(self.root, &item.relative, |reader| {
+            hash_keep_and_sniff(reader, keeps_in_memory(item), sniffs(item))
         })?;
-        Ok(describe(item, content, kept.as_deref()))
+        Ok(describe(item, content, kept.as_deref(), moov.as_deref()))
     }
 
     fn finish(&self, opener: &mut Opener, item: &Item, mut facts: Facts) -> Facts {
