@@ -124,6 +124,13 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   the standard's, and a JPEG and a PNG copy were read by exiftool (with
   `-validate` passing) and Pillow. The place is only in copies when asked
   for, and originals are copied untouched (ADR 0034).
+- A video's `moov` box is caught as it streams past to be hashed, at
+  either end of the file, a byte at a time or in large chunks, with large
+  box sizes and a box running to the end; files that are not boxes give
+  nothing. iPhone creation dates with their offset, `mvhd` times put on a
+  given clock, ISO 6709 points in three forms, `©xyz`, `loci` and model
+  names are read, end to end through the scan and its cache; a version 2
+  cache keeps its photos and forgets its videos (ADR 0036).
 - Videos play, pause, seek and stop at their end through the real ffmpeg,
   from any point and from the end again; the sound queue, its clock and a
   newer playing taking over are tested, and a file ffmpeg cannot read says
@@ -378,9 +385,10 @@ the main untested code.
   itself (with and without sound, and turned a quarter), not on a
   collection of real phone and camera videos; hardware decoding was not
   tried on a real graphics card, and no test plays sound aloud (ADR 0035).
-  Video dates come only from Takeout's JSON; the
-  video's own metadata is not read, so videos copied from a phone or camera
-  have no date.
+  Video dates, places and cameras are read from MP4, MOV, M4V and 3GP
+  files only, and were checked on boxes built in the tests and a clip
+  ffmpeg made, not on files from real phones; a video from a phone other
+  than an iPhone is put on this computer's clock (ADR 0036).
 - Face grouping was checked on four public-domain portraits and photos of
   the people in them, and in the real app on seven photos of three people,
   not on a family collection. It suggests only; nothing is named without the

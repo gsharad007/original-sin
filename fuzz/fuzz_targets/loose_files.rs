@@ -14,6 +14,7 @@ fuzz_target!(|data: &[u8]| {
     let folder = takeout.path().join("Photos from 2024");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("a.jpg"), photo).unwrap();
+    std::fs::write(folder.join("b.mp4"), photo).unwrap();
     std::fs::write(folder.join("a.jpg.supplemental-metadata.json"), json).unwrap();
     let Ok(roots) = choose_roots(library.path(), takeout.path()) else { return };
     if let Some(found) = common::settle(&roots) {

@@ -70,7 +70,10 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   with the camera's own colours and white balance; other camera raw files
   show through the preview the camera embedded in them. See
   `docs/adr/0032-raw-development.md`.
-- **Videos**: with [ffmpeg](https://ffmpeg.org) installed, videos show a
+- **Videos**: phone and camera videos (MP4, MOV, M4V, 3GP) are dated,
+  placed and named by what they say of themselves, so they sit with the
+  photos taken beside them (see `docs/adr/0036-video-dates-places-and-cameras.md`).
+  With [ffmpeg](https://ffmpeg.org) installed, videos show a
   frame in the grid and play in the viewer with their sound, decoded on the
   graphics card where it can. Mark the part to keep and save it as a new
   video beside the old one, which never changes: a quick cut loses nothing,

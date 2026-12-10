@@ -51,4 +51,5 @@ FFmpeg or GStreamer, which are large, LGPL or GPL, and C.
   matters for them.
 - Video pictures depend on a program the user installs. Nothing about
   videos was read through it except the one frame (ADR 0035 adds playing
-  and trimming). Video dates are still not read from the video file itself.
+  and trimming). Video dates were not read from the video file itself
+  until ADR 0036.

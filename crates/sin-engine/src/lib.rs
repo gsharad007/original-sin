@@ -19,6 +19,7 @@ mod scan;
 mod sidecar;
 mod source;
 mod unreadable;
+mod video;
 mod visual;
 
 pub use absolve::{Copied, CopyError, Outcome, absolve};

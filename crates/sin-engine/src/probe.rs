@@ -4,6 +4,7 @@ use exif::{In, Tag, Value};
 use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place};
 
 use crate::listing::Item;
+use crate::video::{self, Sniffer};
 
 const MAX_PHOTO_BYTES: u64 = 268_435_456;
 const CHUNK_BYTES: usize = 262_144;
@@ -12,8 +13,22 @@ pub(crate) fn hash_and_keep(
     reader: &mut dyn Read,
     keep: bool,
 ) -> io::Result<(ContentHash, Option<Vec<u8>>)> {
+    hash_keep_and_sniff(reader, keep, false).map(|(content, kept, _)| (content, kept))
+}
+
+/// A file's hash, its bytes when kept, and a video's `moov` box when found.
+pub(crate) type Hashed = (ContentHash, Option<Vec<u8>>, Option<Vec<u8>>);
+
+/// Hashes what `reader` gives, keeping the bytes when asked and catching a
+/// video's `moov` box on the way when asked.
+pub(crate) fn hash_keep_and_sniff(
+    reader: &mut dyn Read,
+    keep: bool,
+    sniff: bool,
+) -> io::Result<Hashed> {
     let mut hasher = blake3::Hasher::new();
     let mut kept = keep.then(Vec::new);
+    let mut sniffer = sniff.then(Sniffer::default);
     let mut chunk = vec![0u8; CHUNK_BYTES];
     loop {
         let read = reader.read(&mut chunk)?;
@@ -24,26 +39,47 @@ pub(crate) fn hash_and_keep(
         if let Some(buffer) = kept.as_mut() {
             buffer.extend_from_slice(&chunk[..read]);
         }
+        if let Some(sniffer) = sniffer.as_mut() {
+            sniffer.feed(&chunk[..read]);
+        }
     }
-    Ok((ContentHash::from_bytes(*hasher.finalize().as_bytes()), kept))
+    let content = ContentHash::from_bytes(*hasher.finalize().as_bytes());
+    Ok((content, kept, sniffer.and_then(Sniffer::moov)))
 }
 
 pub(crate) fn keeps_in_memory(item: &Item) -> bool {
     item.kind == sin_core::MediaKind::Photo && item.bytes <= MAX_PHOTO_BYTES
 }
 
-pub(crate) fn describe(item: &Item, content: ContentHash, bytes: Option<&[u8]>) -> Facts {
+/// Whether to look in the file for what a video says of itself.
+pub(crate) fn sniffs(item: &Item) -> bool {
+    item.kind == sin_core::MediaKind::Video
+}
+
+pub(crate) fn describe(
+    item: &Item,
+    content: ContentHash,
+    bytes: Option<&[u8]>,
+    moov: Option<&[u8]>,
+) -> Facts {
     let exif = bytes.and_then(read_exif);
     let length = bytes.map_or(item.bytes, |kept| kept.len() as u64);
+    let said = moov.map(|moov| video::said(moov, video::here())).unwrap_or_default();
     Facts {
         bytes: length,
         local: exif
             .as_ref()
             .and_then(|e| ascii(e, Tag::DateTimeOriginal))
-            .and_then(|t| LocalSecond::parse_exif(&t)),
+            .and_then(|t| LocalSecond::parse_exif(&t))
+            .or(said.local),
+        utc: said.utc,
         shape: bytes.and_then(dimensions),
-        camera: exif.as_ref().and_then(|e| ascii(e, Tag::Model)).and_then(|m| Camera::parse(&m)),
-        place: exif.as_ref().and_then(place),
+        camera: exif
+            .as_ref()
+            .and_then(|e| ascii(e, Tag::Model))
+            .and_then(|m| Camera::parse(&m))
+            .or(said.camera),
+        place: exif.as_ref().and_then(place).or(said.place),
         ..Facts::bare(item.relative.clone(), item.kind, content)
     }
 }
@@ -145,7 +181,8 @@ mod tests {
 
     #[test]
     fn a_description_without_bytes_trusts_the_listing_size() {
-        let facts = describe(&item(MediaKind::Video, 1234), ContentHash::from_bytes([1; 32]), None);
+        let content = ContentHash::from_bytes([1; 32]);
+        let facts = describe(&item(MediaKind::Video, 1234), content, None, None);
         assert_eq!(facts.bytes, 1234);
         assert!(facts.shape.is_none() && facts.camera.is_none() && facts.local.is_none());
     }

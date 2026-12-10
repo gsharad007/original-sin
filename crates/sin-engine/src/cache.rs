@@ -3,11 +3,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place, VisualHash};
+use sin_core::{
+    Camera, ContentHash, Dimensions, Facts, LocalSecond, MediaKind, Place, UtcSecond, VisualHash,
+};
 
 use crate::listing::Item;
 
-const VERSION: u32 = 2;
+/// 3 added the universal time videos give.
+const VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -25,12 +28,43 @@ struct Record {
     camera: Option<String>,
     visual: Option<u64>,
     place: Option<(f64, f64, Option<f64>)>,
+    utc: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Stored {
     version: u32,
     entries: Vec<(Key, Record)>,
+}
+
+/// A record as version 2 kept it, before videos had dates.
+#[derive(Deserialize)]
+struct RecordTwo {
+    content: [u8; 32],
+    local: Option<i64>,
+    shape: Option<(u32, u32)>,
+    camera: Option<String>,
+    visual: Option<u64>,
+    place: Option<(f64, f64, Option<f64>)>,
+}
+
+/// A version 2 scan's photos, which read the same now; its videos are
+/// read again for their dates.
+fn from_two(bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
+    let (_, entries) = postcard::take_from_bytes::<u32>(bytes).ok()?;
+    let entries = postcard::from_bytes::<Vec<(Key, RecordTwo)>>(entries).ok()?;
+    let is_photo = |key: &Key| {
+        let extension = Path::new(&key.path).extension().and_then(|e| e.to_str());
+        extension.and_then(MediaKind::from_extension) == Some(MediaKind::Photo)
+    };
+    let kept = entries.into_iter().filter(|(key, _)| is_photo(key));
+    Some(
+        kept.map(|(key, old)| {
+            let RecordTwo { content, local, shape, camera, visual, place } = old;
+            (key, Record { content, local, shape, camera, visual, place, utc: None })
+        })
+        .collect(),
+    )
 }
 
 #[derive(Debug, Default)]
@@ -54,11 +88,13 @@ pub(crate) fn file_for(folder: &Path, root: &Path) -> PathBuf {
 
 impl Cache {
     pub(crate) fn load(file: Option<&Path>) -> Self {
-        let stored = file
-            .and_then(|path| fs::read(path).ok())
-            .and_then(|bytes| postcard::from_bytes::<Stored>(&bytes).ok())
-            .filter(|stored| stored.version == VERSION);
-        Self { entries: stored.map(|s| s.entries.into_iter().collect()).unwrap_or_default() }
+        let bytes = file.and_then(|path| fs::read(path).ok()).unwrap_or_default();
+        let entries = match postcard::take_from_bytes::<u32>(&bytes) {
+            Ok((VERSION, _)) => postcard::from_bytes::<Stored>(&bytes).ok().map(|s| s.entries),
+            Ok((2, _)) => from_two(&bytes),
+            _ => None,
+        };
+        Self { entries: entries.map(|e| e.into_iter().collect()).unwrap_or_default() }
     }
 
     pub(crate) fn lookup(&self, item: &Item) -> Option<Facts> {
@@ -70,6 +106,7 @@ impl Cache {
             camera: record.camera.as_deref().and_then(Camera::parse),
             visual: record.visual.map(VisualHash::from_bits),
             place: record.place.and_then(|(lat, lon, alt)| Place::try_new(lat, lon, alt)),
+            utc: record.utc.map(UtcSecond::from_unix),
             ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(record.content))
         })
     }
@@ -105,13 +142,12 @@ fn record_of(facts: &Facts) -> Record {
         camera: facts.camera.as_ref().map(|c| c.as_str().to_owned()),
         visual: facts.visual.map(VisualHash::bits),
         place: facts.place.map(|p| (p.latitude(), p.longitude(), p.altitude())),
+        utc: facts.utc.map(UtcSecond::unix),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use sin_core::MediaKind;
-
     use super::*;
 
     fn item(name: &str, bytes: u64) -> Item {
@@ -133,6 +169,7 @@ mod tests {
             camera: Camera::parse("TestCam"),
             visual: Some(VisualHash::from_bits(0xABCD)),
             place: Place::try_new(51.5, -0.12, Some(35.0)),
+            utc: Some(UtcSecond::from_unix(1_710_498_030)),
             ..Facts::bare(PathBuf::from(name), MediaKind::Photo, ContentHash::from_bytes([5; 32]))
         }
     }
@@ -156,7 +193,7 @@ mod tests {
         assert_eq!(found.camera, wanted.camera);
         assert_eq!(found.visual, wanted.visual);
         assert_eq!(found.place, wanted.place);
-        assert_eq!(found.path, wanted.path);
+        assert_eq!((found.utc, found.path), (wanted.utc, wanted.path));
     }
 
     #[test]
@@ -191,6 +228,42 @@ mod tests {
         };
         fs::write(&file, postcard::to_stdvec(&stale).expect("encode")).expect("write");
         assert!(Cache::load(Some(&file)).lookup(&item("a.jpg", 4321)).is_none());
+    }
+
+    /// A version 2 record, as postcard wrote it: the fields in order.
+    #[derive(Serialize)]
+    struct OldRecord {
+        content: [u8; 32],
+        local: Option<i64>,
+        shape: Option<(u32, u32)>,
+        camera: Option<String>,
+        visual: Option<u64>,
+        place: Option<(f64, f64, Option<f64>)>,
+    }
+
+    /// A version 2 scan keeps its photos; its videos are read again.
+    #[test]
+    fn a_version_two_scan_keeps_its_photos_and_forgets_its_videos() {
+        let folder = tempfile::tempdir().expect("temp");
+        let file = folder.path().join("two");
+        let old = |name: &str| {
+            let record = OldRecord {
+                content: [5; 32],
+                local: Some(9),
+                shape: None,
+                camera: None,
+                visual: None,
+                place: None,
+            };
+            (key_of(&item(name, 1)), record)
+        };
+        let entries = vec![old("a.jpg"), old("clip.mp4")];
+        let bytes = postcard::to_stdvec(&(2u32, entries)).expect("encode");
+        fs::write(&file, bytes).expect("write");
+        let cache = Cache::load(Some(&file));
+        let photo = cache.lookup(&item("a.jpg", 1)).expect("kept");
+        assert_eq!((photo.local, photo.utc), (Some(LocalSecond::from_unix(9)), None));
+        assert!(cache.lookup(&item("clip.mp4", 1)).is_none());
     }
 
     #[test]
