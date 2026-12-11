@@ -138,7 +138,9 @@ fn colours(bytes: &[u8]) -> Option<colour::Source> {
     let nclx = context.declared_nclx(primary).ok().flatten()?;
     let (primaries, transfer) =
         (u8::try_from(nclx.primaries).ok()?, u8::try_from(nclx.transfer).ok()?);
-    Some(colour::Source::Cicp { primaries, transfer })
+    // heic-rs reads no light levels, so a PQ picture is taken to hold up
+    // to 1000 nits, as most are mastered to.
+    Some(colour::Source::Cicp { primaries, transfer, brightest: None })
 }
 
 /// Every core the machine has, for the tiles of a phone photo.
@@ -229,7 +231,7 @@ mod tests {
 
     #[test]
     fn the_colours_a_file_declares_are_read() {
-        let srgb = Some(colour::Source::Cicp { primaries: 1, transfer: 13 });
+        let srgb = Some(colour::Source::Cicp { primaries: 1, transfer: 13, brightest: None });
         assert_eq!(colours(DEEP), srgb, "code points");
         assert_eq!(colours(b"not a picture"), None);
     }

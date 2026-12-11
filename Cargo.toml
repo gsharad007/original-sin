@@ -27,11 +27,6 @@ missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 significant_drop_tightening = "allow"
 
-# avif-parse checks its own state with a debug assertion where a broken
-# file should only be an error, as it is in a release build.
-[profile.dev.package.avif-parse]
-debug-assertions = false
-
 [profile.release]
 lto = "thin"
 codegen-units = 1

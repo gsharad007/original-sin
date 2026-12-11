@@ -6,8 +6,13 @@
 //! carries no profile and says so in its Exif instead (colour space
 //! uncalibrated, interoperability R03), which counts too.
 //!
+//! Pictures of high dynamic range, by the PQ or HLG transfer, are brought
+//! down to an ordinary screen's range as they are turned (see [`hdr`]).
+//!
 //! A [`Screen`] turns sRGB into a screen's own profile, last, for screens
 //! that show more than sRGB.
+
+mod hdr;
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -28,8 +33,9 @@ pub enum Source {
     /// Adobe RGB (1998), as a camera's Exif says without a profile.
     AdobeRgb,
     /// Colour primaries and a transfer function by their H.273 code
-    /// points, as AVIF files give them without a profile.
-    Cicp { primaries: u8, transfer: u8 },
+    /// points, as AVIF files give them without a profile, and the
+    /// brightest light the picture holds in nits, if the file says.
+    Cicp { primaries: u8, transfer: u8, brightest: Option<u32> },
 }
 
 /// How far a profile's primaries may be from sRGB's and still count as
@@ -62,7 +68,15 @@ fn adobe_in_exif(bytes: &[u8]) -> bool {
 /// The picture with its colours turned into sRGB from where they came
 /// from. Pictures in sRGB already, in grey, or with a profile that cannot
 /// be read stay as they are.
+///
+/// A picture of high dynamic range is brought down to an ordinary
+/// screen's, and comes out at 16 bits a channel.
 pub fn into_srgb(picture: DynamicImage, source: Option<&Source>) -> DynamicImage {
+    if let Some(&Source::Cicp { primaries, transfer, brightest }) = source
+        && let Some(tone) = hdr::Tone::new(primaries, transfer, brightest)
+    {
+        return tone.apply(picture);
+    }
     let Some(profile) = source.and_then(profile) else { return picture };
     if looks_like_srgb(&profile) {
         return picture;
@@ -77,12 +91,14 @@ fn profile(source: &Source) -> Option<ColorProfile> {
             .ok()
             .filter(|profile| profile.color_space == DataColorSpace::Rgb),
         Source::AdobeRgb => Some(ColorProfile::new_adobe_rgb()),
-        Source::Cicp { primaries, transfer } => Some(ColorProfile::new_from_cicp(CicpProfile {
-            color_primaries: CicpColorPrimaries::try_from(*primaries).ok()?,
-            transfer_characteristics: TransferCharacteristics::try_from(*transfer).ok()?,
-            matrix_coefficients: MatrixCoefficients::Bt709,
-            full_range: true,
-        })),
+        Source::Cicp { primaries, transfer, .. } => {
+            Some(ColorProfile::new_from_cicp(CicpProfile {
+                color_primaries: CicpColorPrimaries::try_from(*primaries).ok()?,
+                transfer_characteristics: TransferCharacteristics::try_from(*transfer).ok()?,
+                matrix_coefficients: MatrixCoefficients::Bt709,
+                full_range: true,
+            }))
+        }
     }
 }
 
