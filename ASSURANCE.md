@@ -30,10 +30,13 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   XMP sidecars, through a partial file and a rename. Photo files are opened
   for reading only; edits are drawn from them each time they are shown or
   exported. The one exception is off until the user switches it on, or asks
-  for it once: details written into JPEG and PNG photos. Then only the XMP
-  packet changes. The new file must hold the same image data byte for byte
-  (for a PNG, the same other chunks in order) or nothing is written, and it
-  replaces the photo through a partial file and a rename, keeping its times.
+  for it once: details written into JPEG, PNG, WebP, TIFF, HEIC and AVIF
+  photos. Then only the XMP packet changes. The new file must hold the same
+  image data byte for byte (for a PNG or WebP, the same other chunks in
+  order; for a TIFF, every old byte but the packet's pointer and place; for
+  a HEIC or AVIF, every other item's bytes and every other box) or nothing
+  is written, and it replaces the photo through a partial file and a
+  rename, keeping its times. Raw files and videos are never written.
   Edits and turns never go into a photo.
 - Drive downloads use create-new too, are checked against Drive's MD5, and
   land in a staging folder; they reach the library only through the import.
@@ -124,8 +127,8 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   not tried (ADR 0033).
 - Creators and copyrights round-trip through sidecars, including ones
   written by other tools; templates set both as one undo step and survive
-  a restart. Copies carry their details as XMP: JPEG and PNG copies are
-  read back by the app's own reader, the PNG check value is tested against
+  a restart. Copies carry their details as XMP: JPEG, PNG, WebP and TIFF
+  copies are read back by the app's own reader, the PNG check value is tested against
   the standard's, and a JPEG and a PNG copy were read by exiftool (with
   `-validate` passing) and Pillow. The place is only in copies when asked
   for, and originals are copied untouched (ADR 0034).
@@ -555,8 +558,10 @@ the main untested code.
   like a photo beside it is stacked with it (ADR 0037).
 - Details written into photos were read back by ExifTool only, not by
   Windows Explorer, Google Photos or a phone, and were tried on made-up
-  photos rather than files straight from cameras. Only JPEG and PNG are
-  written. Details other programs put in a photo are read only while it
+  photos rather than files straight from cameras: WebP and TIFF files
+  made by Pillow, HEIC files by libheif and AVIF files by libavif, which
+  ExifTool validated and libheif, Pillow and ImageMagick decoded to the
+  same pixels after writing (ADR 0051). Raw files are not written. Details other programs put in a photo are read only while it
   has no sidecar; after that the sidecar is the record (ADR 0049). No
   photo written by Lightroom, Windows, Picasa or a phone was tried; their
   packets, IPTC records and EXIF tags were made to the specifications. A

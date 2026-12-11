@@ -1,12 +1,12 @@
 //! Writing a photo's details into the photo itself, when the user asks
 //! for it, so other programs see its stars, tags and caption.
 //!
-//! Only JPEG and PNG are written: a JPEG keeps its XMP packet in an
-//! `APP1` segment and a PNG in an `iTXt` chunk. What the packet already
-//! held is kept, apart from the properties this app manages. The picture's
-//! own data is never touched: the new file is checked to hold the same
-//! bytes from the image data on before it replaces the old one, and it
-//! keeps the old one's times.
+//! A JPEG keeps its XMP packet in an `APP1` segment, a PNG in an `iTXt`
+//! chunk, a WebP in an `XMP ` chunk, a TIFF in tag 700 and a HEIC or AVIF
+//! photo in an item of its `meta` box. What the packet already held is
+//! kept, apart from the properties this app manages. The picture's own data
+//! is never touched: the new file is checked to hold the same picture bytes
+//! before it replaces the old one, and it keeps the old one's times.
 
 use std::fs::{self, File};
 use std::path::Path;
@@ -17,6 +17,23 @@ use sin_core::ContentHash;
 use sin_engine::{Rewritten, hash_of};
 
 use crate::embed::crc32;
+
+mod heif;
+mod tiff;
+mod webp;
+
+/// The kinds of photo details are written into, by extension. Raw files
+/// are left alone: their makers' programs do not expect others to write
+/// in them.
+pub const WRITABLE: [&str; 10] =
+    ["jpg", "jpeg", "png", "webp", "tif", "tiff", "heic", "heif", "hif", "avif"];
+
+/// Makes the packet to put in a file from the one already there.
+type Make<'a> = &'a dyn Fn(Option<&str>) -> String;
+
+/// Room left in a packet written where it could grow in place, as the XMP
+/// specification suggests, so the next change fits where it is.
+const ROOM: usize = 2048;
 
 const JPEG_XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -45,7 +62,8 @@ fn shared(meta: &Meta) -> Meta {
 
 /// Writes `meta` into the photo at `relative`, and says whether it did.
 ///
-/// Only a JPEG or PNG whose details differ is written. Before the photo is
+/// Only a photo of a kind in [`WRITABLE`] whose details differ is written.
+/// Before the photo is
 /// replaced, its new hash is kept in the scan cache `scans` against
 /// `first`, the hash the library knows it by.
 pub fn write_into(
@@ -56,6 +74,9 @@ pub fn write_into(
 ) -> Result<bool, String> {
     let path = root.join(relative);
     let fail = |why: &dyn std::fmt::Display| format!("{}: {why}", relative.display());
+    if !is_writable(relative) {
+        return Err(fail(&"details are not written into this kind of file"));
+    }
     let bytes = fs::read(&path).map_err(|e| fail(&e))?;
     let Some(rewritten) = rewrite(&bytes, &shared(meta)).map_err(|e| fail(&e))? else {
         return Ok(false);
@@ -102,15 +123,68 @@ fn times(old: &fs::Metadata) -> fs::FileTimes {
     times
 }
 
-/// The picture with `meta` in its packet, or `None` if it is neither JPEG
-/// nor PNG, or already says the same.
+/// Whether details are written into this kind of file, by its extension.
+pub fn is_writable(path: &Path) -> bool {
+    let extension = path.extension().map(|e| e.to_string_lossy().to_lowercase());
+    extension.is_some_and(|extension| WRITABLE.contains(&extension.as_str()))
+}
+
+/// The picture with `meta` in its packet, or `None` if it is not a kind
+/// details are written into, or already says the same.
 pub fn rewrite(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
     if bytes.starts_with(&[0xFF, 0xD8]) {
         jpeg(bytes, meta)
     } else if bytes.starts_with(PNG_SIGNATURE) {
         png(bytes, meta)
     } else {
+        other(bytes, &|existing| xmp::write(existing, meta))
+    }
+}
+
+/// A WebP, TIFF or HEIF picture with the packet `make` gives, or `None` if
+/// it is none of those, or already says the same.
+fn other(bytes: &[u8], make: Make<'_>) -> Result<Option<Vec<u8>>, String> {
+    if webp::is_webp(bytes) {
+        webp::rewrite(bytes, make)
+    } else if tiff::is_tiff(bytes) {
+        tiff::rewrite(bytes, make)
+    } else if heif::is_heif(bytes) {
+        heif::rewrite(bytes, make)
+    } else {
         Ok(None)
+    }
+}
+
+/// A WebP, TIFF or HEIF copy with `packet` in it, in place of any it had,
+/// or `None` if it is none of those or the packet cannot go in.
+pub(crate) fn put(bytes: &[u8], packet: &str) -> Option<Vec<u8>> {
+    other(bytes, &|_| packet.to_owned()).ok().flatten()
+}
+
+/// The packet with `room` spaces, in lines, before its end marker, or after
+/// it if it has none.
+fn padded(packet: &str, room: usize) -> Vec<u8> {
+    let mut spaces: Vec<u8> =
+        (0..room).map(|at| if at % 100 == 99 { b'\n' } else { b' ' }).collect();
+    if let Some(last) = spaces.last_mut() {
+        *last = b'\n';
+    }
+    let at = packet.rfind("<?xpacket end").unwrap_or(packet.len());
+    [&packet.as_bytes()[..at], &spaces, &packet.as_bytes()[at..]].concat()
+}
+
+/// The packet without the room left in it, to compare with another.
+fn unpadded(text: &str) -> String {
+    const CLOSE: &str = "</x:xmpmeta>";
+    let text = text.trim_end_matches(|c: char| c == '\0' || c.is_ascii_whitespace());
+    let (Some(close), Some(end)) = (text.rfind(CLOSE), text.rfind("<?xpacket end")) else {
+        return text.to_owned();
+    };
+    let close = close + CLOSE.len();
+    if close <= end && text[close..end].trim().is_empty() {
+        format!("{}\n{}", &text[..close], &text[end..])
+    } else {
+        text.to_owned()
     }
 }
 

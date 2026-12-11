@@ -6,7 +6,7 @@ use sin_catalog::{Develop, Rating, Rotation, Tag};
 use super::*;
 use crate::export::{Format, encode};
 
-fn picture(format: Format) -> Vec<u8> {
+pub(super) fn picture(format: Format) -> Vec<u8> {
     let pixels = RgbImage::from_fn(16, 12, |x, y| image::Rgb([level(x, 9), level(y, 13), 77]));
     encode(&DynamicImage::ImageRgb8(pixels), format).expect("encoded")
 }
@@ -15,7 +15,7 @@ fn level(at: u32, step: u32) -> u8 {
     u8::try_from(at * step).unwrap_or(u8::MAX)
 }
 
-fn starred() -> Meta {
+pub(super) fn starred() -> Meta {
     Meta {
         rating: Rating::new(4).expect("stars"),
         tags: [Tag::parse("beach").expect("tag")].into(),
@@ -25,11 +25,11 @@ fn starred() -> Meta {
 }
 
 /// What the picture's packet says, read as a sidecar would be.
-fn said(bytes: &[u8]) -> Meta {
+pub(super) fn said(bytes: &[u8]) -> Meta {
     xmp::embedded(bytes).map(xmp::read).expect("a packet")
 }
 
-fn pixels(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn pixels(bytes: &[u8]) -> Vec<u8> {
     image::load_from_memory(bytes).expect("a picture").to_rgb8().into_raw()
 }
 
@@ -112,7 +112,7 @@ fn compressed_png() -> Vec<u8> {
 #[test]
 fn files_this_app_cannot_safely_rewrite_are_left_alone() {
     let meta = starred();
-    assert_eq!(rewrite(&picture(Format::WebP), &meta), Ok(None), "not JPEG or PNG");
+    assert_eq!(rewrite(b"GIF89a", &meta), Ok(None), "a kind that holds no packet");
     assert!(rewrite(&[0xFF, 0xD8, 0xFF, 0xE1, 0, 1], &meta).is_err(), "a cut-off JPEG");
     assert!(rewrite(&[0xFF, 0xD8, 0xFF, 0xD9], &meta).is_err(), "no picture");
     let mut png = picture(Format::Png);
@@ -155,8 +155,11 @@ fn photos_that_cannot_be_written_say_why() {
     let first = ContentHash::from_bytes([0; 32]);
     let gone = write_into(root.path(), Path::new("gone.jpg"), &starred(), (first, None));
     assert!(gone.is_err_and(|why| why.starts_with("gone.jpg")));
+    fs::write(root.path().join("a.cr2"), picture(Format::Tiff)).expect("photo");
+    let raw = write_into(root.path(), Path::new("a.cr2"), &starred(), (first, None));
+    assert!(raw.is_err_and(|why| why.contains("not written into this kind")), "raw files");
     fs::write(root.path().join("a.webp"), picture(Format::WebP)).expect("photo");
-    assert_eq!(write_into(root.path(), Path::new("a.webp"), &starred(), (first, None)), Ok(false));
+    assert_eq!(write_into(root.path(), Path::new("a.webp"), &starred(), (first, None)), Ok(true));
     let locked = root.path().join("locked.jpg");
     fs::write(&locked, picture(Format::Jpeg { quality: 90 })).expect("photo");
     let mut permissions = fs::metadata(&locked).expect("metadata").permissions();
@@ -180,4 +183,48 @@ fn the_library_still_knows_a_rewritten_photo_by_its_first_hash() {
     assert_eq!(wrote, Ok(true));
     let opened = open().expect("opened again");
     assert_eq!(opened.catalog.entries()[0].facts.content, first);
+}
+
+/// Files of every kind written into, cut short or with bytes changed: the
+/// writer never panics, and a file it wrote already says what it was told.
+mod broken {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn whole(kind: usize) -> Vec<u8> {
+        match kind {
+            0 => picture(Format::WebP),
+            1 => picture(Format::Tiff),
+            2 => include_bytes!("../../tests/fixtures/turned.heic").to_vec(),
+            3 => include_bytes!("../../../sin-avif/tests/fixtures/alpha.avif").to_vec(),
+            4 => picture(Format::Png),
+            _ => picture(Format::Jpeg { quality: 80 }),
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(400))]
+        #[test]
+        fn broken_files_never_panic_and_written_ones_say_so(
+            kind in 0..6_usize,
+            written_first in any::<bool>(),
+            cut in any::<prop::sample::Index>(),
+            changes in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 0..6),
+        ) {
+            let mut bytes = whole(kind);
+            if written_first {
+                bytes = rewrite(&bytes, &starred()).ok().flatten().unwrap_or(bytes);
+            }
+            for (at, byte) in changes {
+                let at = at.index(bytes.len());
+                bytes[at] = byte;
+            }
+            bytes.truncate(cut.index(bytes.len() + 1).max(4));
+            let told = Meta { caption: Some("Changed".into()), ..starred() };
+            if let Ok(Some(out)) = rewrite(&bytes, &told) {
+                prop_assert_eq!(rewrite(&out, &told), Ok(None));
+            }
+        }
+    }
 }

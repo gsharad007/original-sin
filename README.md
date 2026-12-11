@@ -10,8 +10,8 @@ anything. Files move, are renamed or go to the system trash only when you
 ask, and each time the app asks you first.
 What you say about a photo, and every edit you make to it, goes in an XMP
 sidecar next to it. Nothing goes inside a photo unless you switch on
-writing details into JPEG and PNG photos, and even then the picture itself
-is never changed.
+writing details into photos, and even then the picture itself is never
+changed.
 
 ## Install
 
@@ -193,8 +193,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   templates and set on many photos at once. See
   `docs/adr/0034-creator-copyright-and-copies.md`.
 - **Details in files**: Tools › Details in files writes stars, labels, tags,
-  captions, people, places, dates, creator and copyright into JPEG and PNG
-  photos as well as their sidecars, for programs that do not read sidecars.
+  captions, people, places, dates, creator and copyright into JPEG, PNG,
+  WebP, TIFF, HEIC and AVIF photos as well as their sidecars, for programs
+  that do not read sidecars. Raw files and videos keep them in sidecars.
   It is off until you switch it on, and "Write into the chosen photos now"
   does it once. Only the XMP packet is rewritten; the picture is checked to
   be unchanged and the file keeps its times. See
@@ -231,9 +232,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   names such as `{date}_{name}` or `Trip-{seq}`), web galleries (a folder
   with a page of thumbnails that open large with their captions, working
   offline or on any web host), uploading the same copies to a new Google
-  Drive folder (see `docs/adr/0033-sharing.md`). JPEG and PNG copies carry
-  their creator, copyright, caption, tags, stars and date, and the place
-  only if asked. Also contact sheets, geotagging from a GPX track
+  Drive folder (see `docs/adr/0033-sharing.md`). Copies, but not
+  originals, carry their creator, copyright, caption, tags, stars and date,
+  and the place only if asked. Also contact sheets, geotagging from a GPX track
   with a camera clock offset, finding copies and look-alikes, naming places
   offline from GeoNames, and importing Picasa's stars, captions, albums and
   faces from `.picasa.ini` files.

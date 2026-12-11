@@ -17,7 +17,7 @@ fn in_files_menu(harness: &mut Harness<'static, State>) {
 fn writing_into_files_is_switched_on_and_done_once_from_the_tools_menu() {
     let mut harness = focused_on_a();
     in_files_menu(&mut harness);
-    harness.get_by_label("Write details into JPEG and PNG photos").click();
+    harness.get_by_label("Write details into the photos too").click();
     harness.run();
     assert!(harness.state().app.library.write_back.in_photos());
     if harness.query_by_label("Write into the chosen photos now").is_none() {

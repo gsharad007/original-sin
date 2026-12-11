@@ -36,6 +36,7 @@ walkdir = "2"
 zune-heic = "0.5.1"
 
 [dev-dependencies]
+proptest = "1"
 sin-raw = { path = "../sin-raw", features = ["fixture"] }
 tempfile = "3"
 
