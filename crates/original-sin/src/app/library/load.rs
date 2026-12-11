@@ -7,6 +7,7 @@ use sin_catalog::places::Gazetteer;
 use sin_engine::Progress;
 use sin_library::Opened;
 
+use super::things::Words;
 use super::{Cmd, Library, Status};
 use crate::app::tasks::Kind;
 
@@ -143,13 +144,13 @@ impl Library {
         self.points = points;
         self.by_description &= !self.points.is_empty();
         self.folders = opened.folders;
+        self.faces.index = faces;
         self.adopt(opened.catalog, gazetteer);
         if let Some(before) = self.arriving.take() {
             self.arrived(before);
         } else if unreadable > 0 {
             self.notice = Some(format!("{unreadable} files could not be read and are not shown."));
         }
-        self.faces.index = faces;
         let mut commands = self.regroup();
         commands.extend(self.thumbnails_ahead());
         commands.extend(self.watch());
@@ -179,7 +180,8 @@ impl Library {
         if let Some(gazetteer) = &gazetteer {
             catalog.name_places(gazetteer);
         }
-        catalog.see(|content| self.things.words(content));
+        let words = Words { things: &self.things, points: &self.points, faces: &self.faces.index };
+        catalog.see(|content| words.of(content));
         catalog.read(|content| self.writing.words(content));
         catalog.judge(|content| self.qualities.get(content));
         self.catalog = catalog;

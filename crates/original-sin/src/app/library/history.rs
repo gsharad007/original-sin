@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 
 use sin_catalog::{Albums, Area, Meta};
 use sin_core::ContentHash;
-use sin_things::Seen;
 
 use super::{Cmd, Library};
 
@@ -17,8 +16,8 @@ pub const DEPTH: usize = 200;
 /// A model's guess the user put right, as it was before.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Guess {
-    /// The words a photo shows.
-    Words(ContentHash, Vec<Seen>),
+    /// The words taken off a photo.
+    Words(ContentHash, Vec<String>),
     /// Whether a face in a photo was out of the groups.
     Apart(ContentHash, Area, bool),
 }
@@ -135,8 +134,8 @@ impl Library {
     /// Puts a guess back as it was, and returns it as it is now.
     fn restore_guess(&mut self, guess: Guess) -> Option<Guess> {
         match guess {
-            Guess::Words(content, seen) => {
-                Some(Guess::Words(content, self.things.put(content, seen)))
+            Guess::Words(content, off) => {
+                Some(Guess::Words(content, self.things.put_off(content, off)))
             }
             Guess::Apart(content, area, apart) => {
                 let was = self.faces.index.set_apart(content, area, apart)?;

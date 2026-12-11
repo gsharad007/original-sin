@@ -78,10 +78,11 @@ impl Library {
                 self.points = points;
                 self.catalog.forget_likeness();
                 self.notice = Some(
-                    "Photos can be found by description: turn on Describe beside the search box."
+                    "Photos can be found by description: turn on Describe beside the search box. \
+                     Birthdays, sunsets, screenshots and more are now under Things."
                         .to_owned(),
                 );
-                self.reselect();
+                self.see_things();
             }
             Err(why) => self.notice = Some(why),
         }

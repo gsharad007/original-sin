@@ -4,6 +4,9 @@
 //! remembered by content hash in the cache, so a moved or renamed photo is
 //! not named again. Nothing goes into the sidecars: the words are the
 //! model's guesses, not the user's.
+//!
+//! Words the user took off a photo are kept here too, whichever model
+//! gave them, so they stay off.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -20,10 +23,12 @@ use sin_things::{Namer, Seen};
 use crate::files::replace;
 use crate::picture::thumbnail;
 
-/// Every photo named so far, with its words, surest first.
+/// Every photo named so far, with its words, surest first, and the words
+/// taken off photos.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Things {
     known: HashMap<ContentHash, Vec<Seen>>,
+    off: HashMap<ContentHash, Vec<String>>,
 }
 
 fn file(cache: &Path) -> PathBuf {
@@ -32,10 +37,16 @@ fn file(cache: &Path) -> PathBuf {
 
 impl Things {
     /// One line per photo: its content hash, then a `word=percent` field
-    /// for each word. A photo the model was unsure of has no fields.
+    /// for each word. A photo the model was unsure of has no fields. A
+    /// line for the words taken off a photo starts with `-`, then the
+    /// hash, then a field for each word.
     pub fn load(cache: &Path) -> Self {
         let text = fs::read_to_string(file(cache)).unwrap_or_default();
-        Self { known: text.lines().filter_map(parse_line).collect() }
+        let (off, known): (Vec<&str>, Vec<&str>) = text.lines().partition(|l| l.starts_with('-'));
+        Self {
+            known: known.into_iter().filter_map(parse_line).collect(),
+            off: off.into_iter().filter_map(parse_off).collect(),
+        }
     }
 
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
@@ -47,6 +58,9 @@ impl Things {
             }
             text.push('\n');
         }
+        for (content, words) in &self.off {
+            let _ = writeln!(text, "-{content}\t{}", words.join("\t"));
+        }
         replace(&file(cache), text.as_bytes())
     }
 
@@ -54,10 +68,29 @@ impl Things {
         self.known.get(&content).map(Vec::as_slice)
     }
 
-    /// The words for a photo, surest first; none if it was never named.
+    /// The words for a photo, surest first, less those taken off; none if
+    /// it was never named.
     pub fn words(&self, content: ContentHash) -> Vec<String> {
-        let seen = self.get(content).unwrap_or_default();
-        seen.iter().map(|seen| seen.word.clone()).collect()
+        self.words_and(content, [])
+    }
+
+    /// The words for a photo, then those `also` gives it, each once, less
+    /// those taken off.
+    pub fn words_and<'a>(
+        &self,
+        content: ContentHash,
+        also: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<String> {
+        let off = self.off.get(&content).map(Vec::as_slice).unwrap_or_default();
+        let mut words: Vec<String> = Vec::new();
+        let mut keep = |word: &str| {
+            if !off.iter().any(|gone| gone == word) && !words.iter().any(|kept| kept == word) {
+                words.push(word.to_owned());
+            }
+        };
+        self.get(content).unwrap_or_default().iter().for_each(|seen| keep(&seen.word));
+        also.into_iter().for_each(keep);
+        words
     }
 
     pub fn needs(&self, content: ContentHash) -> bool {
@@ -68,25 +101,31 @@ impl Things {
         self.known.extend(named);
     }
 
-    /// Takes `word` off a photo the model got wrong. Returns its words as
-    /// they were, if the word was there.
-    pub fn forget(&mut self, content: ContentHash, word: &str) -> Option<Vec<Seen>> {
-        let seen = self.known.get_mut(&content)?;
-        let before = seen.clone();
-        seen.retain(|seen| seen.word != word);
-        (seen.len() != before.len()).then_some(before)
+    /// Takes `word` off a photo a model got wrong, for good. Returns the
+    /// words taken off it before, if this one was not among them.
+    pub fn forget(&mut self, content: ContentHash, word: &str) -> Option<Vec<String>> {
+        let off = self.off.entry(content).or_default();
+        let before = off.clone();
+        let fresh = !off.iter().any(|gone| gone == word);
+        fresh.then(|| {
+            off.push(word.to_owned());
+            before
+        })
     }
 
-    /// Puts back a photo's words as they were.
-    pub fn put(&mut self, content: ContentHash, seen: Vec<Seen>) -> Vec<Seen> {
-        self.known.insert(content, seen).unwrap_or_default()
+    /// Puts back the words taken off a photo as they were, and returns
+    /// them as they are.
+    pub fn put_off(&mut self, content: ContentHash, off: Vec<String>) -> Vec<String> {
+        let now =
+            if off.is_empty() { self.off.remove(&content) } else { self.off.insert(content, off) };
+        now.unwrap_or_default()
     }
 
     /// Takes the photos a newer search named, keeping what is known here,
     /// words taken off included. Returns whether the two differed on a
-    /// photo both know, so this is saved again.
+    /// photo both know, or on the words taken off, so this is saved again.
     pub fn take(&mut self, newer: Self) -> bool {
-        let mut differed = false;
+        let mut differed = self.off != newer.off;
         for (content, seen) in newer.known {
             match self.known.get(&content) {
                 Some(known) => differed |= *known != seen,
@@ -110,6 +149,13 @@ fn parse_line(line: &str) -> Option<(ContentHash, Vec<Seen>)> {
     let content = ContentHash::parse_hex(fields.next()?)?;
     let seen = fields.map(parse_seen).collect::<Option<Vec<_>>>()?;
     Some((content, seen))
+}
+
+fn parse_off(line: &str) -> Option<(ContentHash, Vec<String>)> {
+    let mut fields = line.strip_prefix('-')?.split('\t');
+    let content = ContentHash::parse_hex(fields.next()?)?;
+    let words: Vec<String> = fields.filter(|word| !word.is_empty()).map(str::to_owned).collect();
+    (!words.is_empty()).then_some((content, words))
 }
 
 fn parse_seen(field: &str) -> Option<Seen> {
@@ -163,12 +209,13 @@ mod tests {
         assert!(things.is_empty() && things.needs(dog));
         things
             .extend([(dog, vec![seen("dog", 91), seen("golden retriever", 80)]), (blank, vec![])]);
+        assert!(things.forget(blank, "sunset").is_some());
         things.save(cache.path()).expect("saved");
         let loaded = Things::load(cache.path());
         assert_eq!(loaded, things);
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.words(dog), ["dog", "golden retriever"]);
-        assert!(loaded.words(blank).is_empty() && !loaded.needs(blank));
+        assert!(loaded.words_and(blank, ["sunset"]).is_empty() && !loaded.needs(blank));
         assert_eq!(loaded.words(ContentHash::from_bytes([3; 32])), [] as [String; 0]);
     }
 
@@ -178,19 +225,37 @@ mod tests {
         let mut things = Things::default();
         things.extend([(dog, vec![seen("dog", 91), seen("sofa", 40)])]);
         let newer = things.clone();
-        let before = things.forget(dog, "sofa").expect("it was there");
-        assert_eq!((before.len(), things.words(dog)), (2, vec!["dog".to_owned()]));
-        assert!(things.forget(dog, "sofa").is_none() && things.forget(cat, "dog").is_none());
+        let before = things.forget(dog, "sofa").expect("it was not off");
+        assert_eq!((before.len(), things.words(dog)), (0, vec!["dog".to_owned()]));
+        assert!(things.forget(dog, "sofa").is_none(), "already off");
+        assert!(things.needs(cat) && things.forget(cat, "baby").is_some());
+        assert!(things.needs(cat), "taking a word off is not naming");
         let mut newer = newer;
-        newer.extend([(cat, vec![seen("cat", 90)])]);
-        assert!(things.take(newer), "the newer search still had the word");
+        newer.extend([(cat, vec![seen("cat", 90), seen("baby", 50)])]);
+        assert!(things.take(newer), "the newer search had the words still on");
         assert_eq!(
             (things.words(dog), things.words(cat)),
             (vec!["dog".to_owned()], vec!["cat".to_owned()])
         );
-        assert_eq!(things.put(dog, before).len(), 1);
+        assert_eq!(things.put_off(dog, before), ["sofa"]);
         assert_eq!(things.words(dog), ["dog", "sofa"]);
         assert!(!things.clone().take(things.clone()));
+    }
+
+    #[test]
+    fn words_from_elsewhere_come_after_the_models_once_each_and_can_be_taken_off() {
+        let dog = ContentHash::from_bytes([1; 32]);
+        let mut things = Things::default();
+        things.extend([(dog, vec![seen("dog", 91), seen("snow", 40)])]);
+        assert_eq!(things.words_and(dog, ["snow", "people", "snow"]), ["dog", "snow", "people"]);
+        drop(things.forget(dog, "people"));
+        assert_eq!(things.words_and(dog, ["people", "sunset"]), ["dog", "snow", "sunset"]);
+        assert_eq!(things.put_off(dog, Vec::new()), ["people"]);
+        assert_eq!(things, {
+            let mut fresh = Things::default();
+            fresh.extend([(dog, vec![seen("dog", 91), seen("snow", 40)])]);
+            fresh
+        });
     }
 
     #[test]
@@ -199,6 +264,9 @@ mod tests {
         assert!(lines.iter().all(|line| parse_line(line).is_none()));
         assert!(parse_seen("=40").is_none() && parse_seen("dog").is_none());
         assert_eq!(parse_seen("a=b=7"), Some(seen("a=b", 7)));
+        let blank = ContentHash::from_bytes([1; 32]);
+        assert!(parse_off("nothex\tdog").is_none() && parse_off(&format!("-{blank}")).is_none());
+        assert_eq!(parse_off(&format!("-{blank}\tsofa")), Some((blank, vec!["sofa".into()])));
     }
 
     /// With the real model, when `SIN_THINGS_MODEL` names its file.
