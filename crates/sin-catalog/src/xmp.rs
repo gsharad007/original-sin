@@ -8,6 +8,10 @@ use crate::Entry;
 use crate::meta::{Area, Face, Flag, Label, Meta, Rating, Rotation, Tag, tidy};
 use crate::xml::{self, Document, Element, Node, escaped};
 
+mod said;
+
+pub use said::said;
+
 pub(crate) const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const X: &str = "adobe:ns:meta/";
 const XMP: &str = "http://ns.adobe.com/xap/1.0/";
@@ -307,15 +311,13 @@ pub fn read(text: &str) -> Meta {
     found.finish()
 }
 
-/// The XMP packet embedded in a JPEG, PNG or TIFF, if any.
+/// The first XMP packet embedded in a photo, if any: a JPEG's, PNG's,
+/// TIFF's, raw file's, HEIC's or WebP's.
 pub fn embedded(bytes: &[u8]) -> Option<&str> {
-    let start = find(bytes, b"<x:xmpmeta")?;
-    let end = start + find(&bytes[start..], b"</x:xmpmeta>")? + b"</x:xmpmeta>".len();
+    const END: &[u8] = b"</x:xmpmeta>";
+    let start = memchr::memmem::find(bytes, b"<x:xmpmeta")?;
+    let end = start + memchr::memmem::find(&bytes[start..], END)? + END.len();
     std::str::from_utf8(&bytes[start..end]).ok()
-}
-
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|window| window == needle)
 }
 
 /// Writes `meta` into `existing` (or a fresh packet), keeping every property it

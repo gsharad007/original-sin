@@ -11,7 +11,7 @@ use sin_catalog::{Catalog, Entry};
 use sin_engine::{Cancel, Cancelled, Index, Progress, Unreadable};
 
 use crate::looks::Looks;
-use crate::sidecar::{copies_in, load_albums, read_meta, read_meta_of};
+use crate::sidecar::{copies_in, load_albums, read_meta_of, read_meta_or};
 
 #[derive(Debug, Default)]
 pub struct Opened {
@@ -46,13 +46,14 @@ pub fn open(
     Ok(Opened { catalog, unreadable: index.unreadable, folders })
 }
 
-/// Each photo with what its sidecar says, then its virtual copies.
+/// Each photo with what its sidecar says, or with none what the photo
+/// says of itself, then its virtual copies.
 fn entries(root: &Path, facts: Vec<sin_core::Facts>, looks: &Looks) -> Vec<Entry> {
     let mut entries: Vec<Entry> = facts
         .into_par_iter()
         .map(|mut facts| {
             facts.visual = facts.visual.or_else(|| looks.get(facts.content));
-            let meta = read_meta(root, &facts.path);
+            let meta = read_meta_or(root, &facts.path, facts.said.as_deref());
             Entry::new(facts, meta)
         })
         .collect();

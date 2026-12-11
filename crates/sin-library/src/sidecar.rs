@@ -1,4 +1,6 @@
-//! Metadata lives in XMP sidecars next to each photo, never inside it.
+//! Metadata lives in XMP sidecars next to each photo, never inside it. A
+//! photo with no sidecar starts with what it says of itself; once it has
+//! one, the sidecar is the record.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -6,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use sin_catalog::{Albums, Meta, xmp};
+use sin_core::{MediaKind, Said};
 
 use crate::files::replace;
 
@@ -30,18 +33,41 @@ pub fn sidecar_of(root: &Path, relative: &Path) -> PathBuf {
 }
 
 pub fn read_meta(root: &Path, relative: &Path) -> Meta {
-    fs::read_to_string(sidecar_of(root, relative)).map(|text| xmp::read(&text)).unwrap_or_default()
+    read_meta_or(root, relative, None)
+}
+
+/// What the photo's sidecar holds or, if it has none, what the photo says.
+pub fn read_meta_or(root: &Path, relative: &Path, said: Option<&Said>) -> Meta {
+    fs::read_to_string(sidecar_of(root, relative))
+        .map_or_else(|_| said.map(Meta::told).unwrap_or_default(), |text| xmp::read(&text))
+}
+
+/// The largest photo read to see whether it says anything.
+const LARGEST: u64 = 256 << 20;
+
+/// Whether the photo itself says anything, so that taking the last of it
+/// off needs a sidecar to say so.
+fn says_anything(photo: &Path) -> bool {
+    let extension = photo.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    let small = fs::metadata(photo).is_ok_and(|m| m.len() <= LARGEST);
+    MediaKind::from_extension(extension) == Some(MediaKind::Photo)
+        && small
+        && fs::read(photo).is_ok_and(|bytes| sin_engine::said_in(&bytes).is_some())
 }
 
 /// Writes the metadata into the photo's sidecar, keeping whatever other tools
-/// stored there. A photo with nothing to say and no sidecar gets none.
+/// stored there.
+///
+/// A photo with nothing to say and no sidecar gets none, unless the photo
+/// itself says something that was taken off.
 pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
-    if !root.join(relative).is_file() {
+    let photo = root.join(relative);
+    if !photo.is_file() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the photo is gone"));
     }
     let target = sidecar_of(root, relative);
     let existing = fs::read_to_string(&target).ok();
-    if existing.is_none() && meta.is_empty() {
+    if existing.is_none() && meta.is_empty() && !says_anything(&photo) {
         return Ok(());
     }
     replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
@@ -144,6 +170,27 @@ mod tests {
         write_meta(root.path(), Path::new("b.cr2"), &Meta::default()).expect("clear");
         assert!(read_meta(root.path(), Path::new("b.cr2")).is_empty());
         assert!(!root.path().join("b.cr2.xmp").exists());
+    }
+
+    /// A JPEG header whose packet gives three stars and a tag.
+    fn saying() -> Vec<u8> {
+        let packet = xmp::write(None, &rated());
+        let payload = [&b"http://ns.adobe.com/xap/1.0/\0"[..], packet.as_bytes()].concat();
+        let length = u16::try_from(payload.len() + 2).expect("short").to_be_bytes();
+        [&[0xFF, 0xD8, 0xFF, 0xE1][..], &length, &payload, &[0xFF, 0xDA]].concat()
+    }
+
+    #[test]
+    fn a_photo_without_a_sidecar_says_what_it_holds_until_one_is_written() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("d.jpg"), saying()).expect("write");
+        let said = sin_engine::said_in(&saying()).expect("said");
+        let photo = Path::new("d.jpg");
+        assert_eq!(read_meta_or(root.path(), photo, Some(&said)), rated());
+        assert!(read_meta(root.path(), photo).is_empty(), "nothing said, nothing told");
+        write_meta(root.path(), photo, &Meta::default()).expect("taken off");
+        assert!(root.path().join("d.jpg.xmp").is_file(), "what was taken off stays off");
+        assert!(read_meta_or(root.path(), photo, Some(&said)).is_empty());
     }
 
     #[test]

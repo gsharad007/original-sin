@@ -4,6 +4,7 @@ use crate::camera::Camera;
 use crate::hash::{ContentHash, VisualHash};
 use crate::moment::{LocalSecond, UtcSecond};
 use crate::place::Place;
+use crate::said::Said;
 use crate::shape::Dimensions;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +47,8 @@ pub struct Facts {
     pub place: Option<Place>,
     pub caption: Option<String>,
     pub aliases: Vec<ContentHash>,
+    /// The stars, tags and people the file itself holds, if any.
+    pub said: Option<Box<Said>>,
 }
 
 impl Facts {
@@ -67,6 +70,7 @@ impl Facts {
             place: None,
             caption: None,
             aliases: Vec::new(),
+            said: None,
         }
     }
 

@@ -37,6 +37,33 @@ fn an_opened_library_carries_sidecars_albums_and_looks() {
     assert!(cache.path().join("scans").is_dir());
 }
 
+/// A JPEG whose own packet gives four stars and a tag, as Lightroom
+/// writes it.
+fn saying(root: &Path, relative: &str) {
+    let said = Edit::Rate(Rating::new(4).unwrap()).applied(&Meta::default());
+    let packet = sin_catalog::xmp::write(None, &said);
+    let payload = [&b"http://ns.adobe.com/xap/1.0/\0"[..], packet.as_bytes()].concat();
+    let length = u16::try_from(payload.len() + 2).unwrap().to_be_bytes();
+    let jpeg = encode_jpeg(&DynamicImage::ImageRgb8(RgbImage::new(20, 10)), 80);
+    let segment = [&[0xFF, 0xE1][..], &length, &payload].concat();
+    fs::write(root.join(relative), [&jpeg[..2], &segment, &jpeg[2..]].concat()).unwrap();
+}
+
+#[test]
+fn what_photos_say_of_themselves_counts_until_they_have_sidecars() {
+    let (root, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    saying(root.path(), "a.jpg");
+    saying(root.path(), "b.jpg");
+    write_meta(root.path(), Path::new("b.jpg"), &Meta::default()).unwrap();
+    for _ in 0..2 {
+        let opened = open(root.path(), Some(cache.path()), &Cancel::default(), &|_| {}).unwrap();
+        let catalog = opened.catalog;
+        let four = catalog.select(&Collection::All, &Query::parse("rating:4"), Sort::default());
+        let names: Vec<String> = four.iter().map(|&at| catalog.entries()[at].name()).collect();
+        assert_eq!(names, ["a.jpg"], "b's sidecar took its stars off; the second open is cached");
+    }
+}
+
 #[test]
 fn remembered_looks_are_attached_on_open() {
     let (root, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

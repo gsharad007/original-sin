@@ -38,6 +38,6 @@ pub use library::{Opened, open, scans};
 pub use looks::{Looks, analyse};
 pub use picasa::{PicasaImport, default_contacts, read_picasa};
 pub use sidecar::{
-    albums_file, copy_sidecar, load_albums, read_meta, read_meta_of, save_albums, sidecar_of,
-    write_meta, write_meta_of,
+    albums_file, copy_sidecar, load_albums, read_meta, read_meta_of, read_meta_or, save_albums,
+    sidecar_of, write_meta, write_meta_of,
 };
