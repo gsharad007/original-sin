@@ -6,6 +6,11 @@
 //! moved or renamed photo is not looked at again. A point is 512 numbers
 //! of length one, kept as bytes with one scale each: about half a
 //! kilobyte a photo.
+//!
+//! A point also earns the photo words such as "birthday" or "sunset",
+//! from [`labels`], worked out once as the point is made.
+
+mod labels;
 
 use std::collections::HashMap;
 use std::fs;
@@ -35,21 +40,53 @@ const BATCH: usize = 8;
 pub const NEAR_DUPLICATE: f32 = 0.92;
 
 /// A photo's point, as bytes and the scale that turns them back into
-/// numbers.
+/// numbers, with the labels it earns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Point {
     scale: f32,
     bytes: Vec<i8>,
+    /// One bit for each label earned.
+    labels: u32,
 }
 
 impl Point {
     /// The point for these numbers, each kept to within half a step of
     /// 127 between the largest and nothing.
     pub fn new(numbers: &[f32]) -> Self {
+        Self::labelled(Self::bare(numbers))
+    }
+
+    /// The point for these numbers, earning nothing.
+    fn bare(numbers: &[f32]) -> Self {
         let largest = numbers.iter().fold(0.0_f32, |top, n| top.max(n.abs()));
         let scale = if largest > 0.0 { largest / 127.0 } else { 1.0 };
         let bytes = numbers.iter().map(|n| byte(n / scale)).collect();
-        Self { scale, bytes }
+        Self { scale, bytes, labels: 0 }
+    }
+
+    /// The point with the labels it earns.
+    fn labelled(mut self) -> Self {
+        self.labels = labels::earned(&self);
+        self
+    }
+
+    /// The words for what the model sees in the photo, such as "sunset".
+    pub fn labels(&self) -> impl Iterator<Item = &'static str> + use<> {
+        labels::words(self.labels)
+    }
+
+    /// The point as kept: its scale, then its bytes.
+    fn record(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.scale.to_le_bytes());
+        out.extend(self.bytes.iter().map(|b| b.to_le_bytes()[0]));
+    }
+
+    /// The point kept as a scale and bytes, earning nothing.
+    fn parse(record: &[u8]) -> Option<Self> {
+        let (scale, bytes) = record.split_first_chunk::<4>()?;
+        let scale = f32::from_le_bytes(*scale);
+        let bytes = bytes.iter().map(|b| i8::from_le_bytes([*b])).collect();
+        (scale.is_finite() && scale > 0.0).then_some(Self { scale, bytes, labels: 0 })
     }
 
     /// How alike two photos are to the model: the cosine of the angle
@@ -96,13 +133,13 @@ fn file(cache: &Path) -> PathBuf {
 }
 
 impl Points {
-    /// The points kept in the cache; none if the file is missing or not
-    /// this app's.
+    /// The points kept in the cache, with the labels they earn; none if
+    /// the file is missing or not this app's.
     pub fn load(cache: &Path) -> Self {
         let bytes = fs::read(file(cache)).unwrap_or_default();
         let Some(records) = bytes.strip_prefix(MAGIC) else { return Self::default() };
         let known =
-            records.as_chunks::<RECORD>().0.iter().filter_map(|r| parse_record(r)).collect();
+            records.as_chunks::<RECORD>().0.par_iter().filter_map(|r| parse_record(r)).collect();
         Self { known }
     }
 
@@ -111,8 +148,7 @@ impl Points {
         bytes.extend_from_slice(MAGIC);
         for (content, point) in &self.known {
             bytes.extend_from_slice(content.as_bytes());
-            bytes.extend_from_slice(&point.scale.to_le_bytes());
-            bytes.extend(point.bytes.iter().map(|b| b.to_le_bytes()[0]));
+            point.record(&mut bytes);
         }
         replace(&file(cache), &bytes)
     }
@@ -140,11 +176,7 @@ impl Points {
 
 fn parse_record(record: &[u8]) -> Option<(ContentHash, Point)> {
     let (hash, rest) = record.split_first_chunk::<32>()?;
-    let (scale, bytes) = rest.split_first_chunk::<4>()?;
-    let scale = f32::from_le_bytes(*scale);
-    let bytes = bytes.iter().map(|b| i8::from_le_bytes([*b])).collect();
-    (scale.is_finite() && scale > 0.0)
-        .then(|| (ContentHash::from_bytes(*hash), Point { scale, bytes }))
+    Some((ContentHash::from_bytes(*hash), Point::parse(rest)?.labelled()))
 }
 
 /// Looks at each photo, from its thumbnail, made and kept in the cache if

@@ -1,9 +1,16 @@
 //! What photos show, named in the background by a model on this computer,
 //! to search by and browse under Things.
+//!
+//! A photo's words come from three places: the naming model, the
+//! description model's labels (such as "birthday" or "screenshot"), and
+//! "people" where faces were found. A word the user takes off stays off,
+//! whichever gave it.
 
 use std::path::PathBuf;
 
 use sin_core::ContentHash;
+use sin_library::faces::Faces;
+use sin_library::points::{Point, Points};
 use sin_library::things::Things;
 
 use super::history::{Guess, Step};
@@ -72,32 +79,53 @@ impl Library {
         }
     }
 
-    /// Takes a word the model got wrong off the chosen photos, for good:
-    /// they are not looked at again.
+    /// Takes a word a model got wrong off the chosen photos that show it,
+    /// for good.
     fn forget_word(&mut self, word: &str) -> Vec<Cmd> {
         let mut before = Vec::new();
         for at in self.targets() {
-            let Some(content) = self.catalog.get(at).map(|entry| entry.facts.content) else {
+            let Some(entry) = self.catalog.get(at) else { continue };
+            let content = entry.facts.content;
+            if !entry.things.iter().any(|shown| shown == word) {
                 continue;
-            };
-            if let Some(seen) = self.things.forget(content, word) {
-                before.push(Guess::Words(content, seen));
+            }
+            if let Some(off) = self.things.forget(content, word) {
+                before.push(Guess::Words(content, off));
             }
         }
         self.remember(Step::guesses(before))
     }
 
-    /// Gives each photo its words from the index, then counts them.
+    /// Gives each photo its words, then counts them.
     pub(crate) fn see_things(&mut self) {
-        self.catalog.see(|content| self.things.words(content));
+        let words = Words { things: &self.things, points: &self.points, faces: &self.faces.index };
+        self.catalog.see(|content| words.of(content));
         self.recount();
         self.reselect();
+    }
+}
+
+/// Where photos' words come from.
+pub(crate) struct Words<'a> {
+    pub(crate) things: &'a Things,
+    pub(crate) points: &'a Points,
+    pub(crate) faces: &'a Faces,
+}
+
+impl Words<'_> {
+    /// A photo's words: the naming model's, then "people" if faces were
+    /// found, then the description model's labels, less those taken off.
+    pub(crate) fn of(&self, content: ContentHash) -> Vec<String> {
+        let faced = self.faces.get(content).is_some_and(|found| !found.faces.is_empty());
+        let labels = self.points.get(content).into_iter().flat_map(Point::labels);
+        self.things.words_and(content, faced.then_some("people").into_iter().chain(labels))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use sin_catalog::Collection;
+    use sin_library::faces::{Searched, Spotted};
     use sin_things::Seen;
 
     use super::*;
@@ -164,6 +192,26 @@ mod tests {
         let commands = library.undo();
         assert!(commands.iter().any(|command| matches!(command, Cmd::SaveThings(_))));
         assert_eq!(words(&library), ["sofa"]);
+    }
+
+    #[test]
+    fn people_where_faces_were_found_join_the_words_and_come_off_like_them() {
+        let mut library = library(&["a.jpg", "b.jpg"]);
+        let first = library.catalog.entries()[0].facts.content;
+        let area = sin_catalog::Area { x: 10, y: 10, w: 20, h: 20 };
+        let face = Spotted { area, signature: None, apart: false };
+        library.faces.index.extend([(first, Searched { recognised: false, faces: vec![face] })]);
+        library.things = named(&library, "dog");
+        library.see_things();
+        assert_eq!(words(&library), ["dog", "people"]);
+        library.selected = library.shown.iter().copied().collect();
+        let commands = library.things(Msg::Forget("people".into()));
+        assert!(matches!(&commands[..], [Cmd::SaveThings(saved)] if *saved == library.things));
+        assert_eq!(words(&library), ["dog"]);
+        let second = library.catalog.entries()[1].facts.content;
+        assert!(library.things.clone().forget(second, "people").is_some(), "b.jpg showed none");
+        drop(library.undo());
+        assert_eq!(words(&library), ["dog", "people"]);
     }
 
     #[test]

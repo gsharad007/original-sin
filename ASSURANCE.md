@@ -393,6 +393,17 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   lean together while another photo does not (ADR 0046). The threshold
   was set on real photos altered by hand, not tested on real
   near-duplicates.
+- Labels from the description model: a point just like one of a label's
+  descriptions earns that label alone, a garden's or a point like
+  nothing earns none, the kept descriptions' points must match a
+  fingerprint of the descriptions, and with the real model, which CI
+  downloads, each label's first description is read again and matches.
+  Words from elsewhere come after the naming model's, once each, and stay
+  off once taken off; the words taken off are kept in the cache and
+  undone; "people" joins where faces are found and comes off like any
+  word (ADR 0047). No label fired on 16 real photos; the labels for
+  babies, birthdays, weddings, Christmas, fireworks, night and snow were
+  not tried on real photos of them.
 - Colour management: Display P3 and Adobe RGB colours come out deeper
   in sRGB, transparency and 16-bit pictures included; sRGB, broken and
   grey profiles and grey pictures are left alone; a camera's Adobe RGB

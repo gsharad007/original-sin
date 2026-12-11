@@ -157,7 +157,10 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   See `docs/adr/0026-search-by-description.md`. Once photos have been looked
   at, Copies and look-alikes also gathers a scene shot again within 15
   minutes, even cropped or lit differently (see
-  `docs/adr/0046-near-duplicates-by-description.md`).
+  `docs/adr/0046-near-duplicates-by-description.md`), and Things gains
+  baby, birthday, sunset, wedding, christmas, fireworks, night, snow,
+  screenshot and document, with people wherever faces were found (see
+  `docs/adr/0047-labels-from-the-description-model.md`).
 - **Text in photos**: Tools › Read text in photos reads the words written
   in each photo (shop signs, street names, race numbers, menus) with models
   on this computer. Search finds them, or `text:bakery` for only those; the

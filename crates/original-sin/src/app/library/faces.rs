@@ -99,24 +99,28 @@ impl Library {
     fn found_faces(&mut self, found: Result<Search, String>) -> Vec<Cmd> {
         self.tasks.finish(Kind::Faces);
         match found {
-            Ok(Search { index, note }) => {
-                let with = self.catalog.files().filter(|entry| {
-                    index.get(entry.facts.content).is_some_and(|found| !found.faces.is_empty())
-                });
-                let count = with.count();
-                let kept = self.faces.index.take(index);
-                let found = format!("Faces found in {count} photos.");
-                self.notice =
-                    Some(note.map_or_else(|| found.clone(), |note| format!("{found} {note}")));
-                let mut commands = self.regroup();
-                commands.extend(kept.then(|| Cmd::SaveFaces(self.faces.index.clone())));
-                commands
-            }
+            Ok(search) => self.take_faces(search),
             Err(error) => {
                 self.notice = Some(error);
                 Vec::new()
             }
         }
+    }
+
+    /// Keeps the faces found, which also makes their photos people, and
+    /// gathers them again.
+    fn take_faces(&mut self, Search { index, note }: Search) -> Vec<Cmd> {
+        let with = self.catalog.files().filter(|entry| {
+            index.get(entry.facts.content).is_some_and(|found| !found.faces.is_empty())
+        });
+        let count = with.count();
+        let kept = self.faces.index.take(index);
+        let found = format!("Faces found in {count} photos.");
+        self.notice = Some(note.map_or_else(|| found.clone(), |note| format!("{found} {note}")));
+        self.see_things();
+        let mut commands = self.regroup();
+        commands.extend(kept.then(|| Cmd::SaveFaces(self.faces.index.clone())));
+        commands
     }
 
     /// Asks for the unnamed faces to be gathered again.
@@ -295,15 +299,17 @@ mod tests {
     #[test]
     fn found_faces_are_kept_counted_and_grouped() {
         let mut library = library();
-        let index = library.faces.index.clone();
+        let index = std::mem::take(&mut library.faces.index);
         let search = || Search { index: index.clone(), note: Some("No model.".into()) };
         assert!(library.faces(Msg::Found(Ok(search()))).is_empty(), "no search was under way");
+        assert_eq!(library.overview.things, [], "no faces, no people");
         library.tasks.start(Kind::Faces, 0);
         let commands = library.faces(Msg::Found(Ok(search())));
         let [Cmd::GroupFaces(candidates)] = &commands[..] else { panic!("{commands:?}") };
         assert_eq!(candidates.len(), 2);
         assert!(candidates.iter().all(|c| c.name.is_none()));
         assert_eq!(library.notice.as_deref(), Some("Faces found in 2 photos. No model."));
+        assert_eq!(library.overview.things, [("people".to_owned(), 2)], "found faces are people");
         library.tasks.start(Kind::Faces, 0);
         assert_eq!(library.faces(Msg::Found(Err("Stopped.".into()))), [] as [Cmd; 0]);
         assert_eq!(library.notice.as_deref(), Some("Stopped."));
