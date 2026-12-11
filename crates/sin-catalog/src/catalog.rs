@@ -141,13 +141,15 @@ pub struct Catalog {
     entries: Vec<Entry>,
     by_path: HashMap<PathBuf, usize>,
     stacks: Stacks,
+    /// Photos a model judged near-duplicates, by content, as
+    /// [`Self::liken`] found them; nothing until it has been asked.
+    likened: Option<Vec<(ContentHash, ContentHash)>>,
     pub albums: Albums,
 }
 
 impl Catalog {
     pub fn new(entries: Vec<Entry>, albums: Albums) -> Self {
-        let mut catalog =
-            Self { entries, by_path: HashMap::new(), stacks: Stacks::default(), albums };
+        let mut catalog = Self { entries, albums, ..Self::default() };
         catalog.sort();
         catalog
     }
@@ -510,7 +512,63 @@ impl Catalog {
         let looks: Vec<_> = photos().filter_map(|(at, e)| Some((at, e.facts.visual?))).collect();
         let mut groups = duplicates::identical(&hashes);
         groups.extend(duplicates::alike(&looks));
+        groups.extend(self.likened_groups());
         groups
+    }
+
+    /// Notes which photos, each taken soon after another, a model finds
+    /// near-duplicates of each other, such as a scene shot again; they are
+    /// then among the copies and look-alikes. `point` gives what the model
+    /// made of a photo, if it has looked at it, and `alike` compares two.
+    /// Videos, virtual copies and files stacked together are not compared.
+    pub fn liken<P>(
+        &mut self,
+        point: impl Fn(ContentHash) -> Option<P>,
+        alike: impl Fn(&P, &P) -> bool,
+    ) {
+        let photos = self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy() && !e.is_video());
+        let mut seen: Vec<(usize, P)> = Vec::new();
+        let mut times: Vec<(i64, usize)> = Vec::new();
+        for (at, entry) in photos {
+            let Some((taken, made)) = entry.taken().zip(point(entry.facts.content)) else {
+                continue;
+            };
+            times.push((taken, seen.len()));
+            seen.push((at, made));
+        }
+        let cover = |at: usize| self.stacks.cover_of(at).unwrap_or(at);
+        let likened = duplicates::nearby(times).into_iter().filter_map(|(one, other)| {
+            let ((a, one), (b, other)) = (&seen[one], &seen[other]);
+            let (first, second) = (self.entries[*a].facts.content, self.entries[*b].facts.content);
+            let worth = cover(*a) != cover(*b) && first != second;
+            (worth && alike(one, other)).then_some((first, second))
+        });
+        self.likened = Some(likened.collect());
+    }
+
+    /// Whether [`Self::liken`] has been asked since the catalog was made
+    /// or [`Self::forget_likeness`] last called.
+    pub const fn is_likened(&self) -> bool {
+        self.likened.is_some()
+    }
+
+    /// Drops what [`Self::liken`] found, as when the model has looked at
+    /// more photos.
+    pub fn forget_likeness(&mut self) {
+        self.likened = None;
+    }
+
+    /// The groups [`Self::liken`] found, by position.
+    fn likened_groups(&self) -> Vec<Vec<usize>> {
+        let Some(likened) = self.likened.as_ref().filter(|pairs| !pairs.is_empty()) else {
+            return Vec::new();
+        };
+        let mut first: HashMap<ContentHash, usize> = HashMap::new();
+        for (at, entry) in self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy()) {
+            first.entry(entry.facts.content).or_insert(at);
+        }
+        let pairs = likened.iter().filter_map(|(a, b)| Some((*first.get(a)?, *first.get(b)?)));
+        duplicates::paired(self.entries.len(), pairs)
     }
 
     pub fn duplicates(&self) -> BTreeSet<usize> {
@@ -898,6 +956,43 @@ mod tests {
         );
         assert_eq!(found.len(), 3);
         assert!(!found.contains(&"333.jpg".to_owned()));
+    }
+
+    /// Two photos five minutes apart, one two hours later, a video, a raw
+    /// file and its JPEG, and a virtual copy.
+    fn shot_again() -> Catalog {
+        let at = |path: &str, when: &str| entry(path, Some(when), Meta::default());
+        let mut video = at("videos/clip.mp4", "2024:05:01 10:01:00");
+        video.facts.kind = MediaKind::Video;
+        let entries = vec![
+            at("a.jpg", "2024:05:01 10:00:00"),
+            at("bb.jpg", "2024:05:01 10:05:00"),
+            at("much-later.jpg", "2024:05:01 12:00:00"),
+            video,
+            at("s/IMG.CR2", "2024:05:01 13:00:00"),
+            at("s/IMG.JPEG", "2024:05:01 13:00:00"),
+        ];
+        let mut catalog = Catalog::new(entries, Albums::default());
+        catalog.add_copy(0).expect("a copy");
+        catalog
+    }
+
+    #[test]
+    fn photos_a_model_finds_alike_join_the_look_alikes_when_taken_soon_after() {
+        let mut catalog = shot_again();
+        let duplicates = |catalog: &Catalog| {
+            let all = catalog.select(&Collection::Duplicates, &Query::default(), Sort::default());
+            names(catalog, &all)
+        };
+        assert!(!catalog.is_likened());
+        catalog.liken(|_| Some(()), |(), ()| false);
+        assert_eq!(duplicates(&catalog), [] as [String; 0]);
+        catalog.liken(|_| None::<()>, |(), ()| true);
+        assert_eq!(duplicates(&catalog), [] as [String; 0], "nothing looked at");
+        catalog.liken(|_| Some(()), |(), ()| true);
+        assert_eq!(duplicates(&catalog), ["bb.jpg", "a.jpg"], "newest first");
+        catalog.forget_likeness();
+        assert!(!catalog.is_likened() && duplicates(&catalog).is_empty());
     }
 
     #[test]

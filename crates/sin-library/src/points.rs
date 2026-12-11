@@ -21,12 +21,18 @@ use sin_engine::Cancel;
 use crate::files::replace;
 use crate::picture::thumbnail;
 
-/// The numbers in a point.
+/// The numbers in a point; CLIP's points have length one.
 pub const WIDTH: usize = 512;
 const MAGIC: &[u8; 8] = b"SINPTS1\n";
 const RECORD: usize = 32 + 4 + WIDTH;
 /// Photos looked at together, which is quicker than one by one.
 const BATCH: usize = 8;
+/// How alike two photos must be to the model to be near-duplicates.
+///
+/// Copies of ten real photos cropped by a tenth or darkened all came out
+/// above it, mostly above 0.95; different photos, portraits of people
+/// among them, came out at 0.80 or below.
+pub const NEAR_DUPLICATE: f32 = 0.92;
 
 /// A photo's point, as bytes and the scale that turns them back into
 /// numbers.
@@ -46,11 +52,32 @@ impl Point {
         Self { scale, bytes }
     }
 
+    /// How alike two photos are to the model: the cosine of the angle
+    /// between their points.
+    pub fn alike(&self, other: &Self) -> f32 {
+        let sum: i32 =
+            self.bytes.iter().zip(&other.bytes).map(|(a, b)| i32::from(*a) * i32::from(*b)).sum();
+        exact(sum) * self.scale * other.scale
+    }
+
+    /// Whether the model sees the two photos as near-duplicates.
+    pub fn near_duplicate(&self, other: &Self) -> bool {
+        self.alike(other) >= NEAR_DUPLICATE
+    }
+
     /// How alike this photo is to a description's point.
     pub fn likeness(&self, description: &[f32]) -> f32 {
         let sum: f32 = self.bytes.iter().zip(description).map(|(b, d)| f32::from(*b) * d).sum();
         sum * self.scale
     }
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "512 products of bytes stay below 2^24, where every whole number is exact"
+)]
+const fn exact(sum: i32) -> f32 {
+    sum as f32
 }
 
 #[expect(clippy::cast_possible_truncation, reason = "clamped to the range of a byte first")]
@@ -189,6 +216,17 @@ mod tests {
         assert!((kept.likeness(&b) - exact).abs() < 0.01, "{} against {exact}", kept.likeness(&b));
         assert!((kept.likeness(&a) - 1.0).abs() < 0.01);
         assert_eq!(Point::new(&[0.0; 4]).likeness(&[1.0; 4]), 0.0);
+        assert!((kept.alike(&Point::new(&b)) - exact).abs() < 0.01);
+    }
+
+    #[test]
+    fn near_duplicates_are_points_close_together() {
+        let mut near = vec![1.0; WIDTH];
+        near[0] += 3.0;
+        let far: Vec<f32> = (0..WIDTH).map(|n| if n % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let [one, two, three] = [vec![1.0; WIDTH], near, far].map(|n| Point::new(&unit(&n)));
+        assert!(one.near_duplicate(&two) && two.near_duplicate(&one));
+        assert!(!one.near_duplicate(&three));
     }
 
     #[test]
