@@ -280,6 +280,18 @@ fn footer(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     if pressed != library.retouch.original {
         picked.push(send(edit::Msg::Original(pressed)));
     }
+    picked.extend(moving(library, recipe, ui));
+    picked.extend(copies(library, ui));
+    ui.label(muted("Edits live in the sidecar; the photo file never changes.").small());
+    if let Some(card) = &library.card {
+        ui.label(muted(format!("Drawn on {card} when that is faster.")).small());
+    }
+    picked
+}
+
+/// Copying edits to paste on other photos, or dropping them all.
+fn moving(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
     ui.horizontal_wrapped(|ui| {
         let copy = ui.add_enabled(!recipe.is_untouched(), Button::new("Copy edits"));
         picked.extend(copy.clicked().then(|| send(edit::Msg::Copy)));
@@ -288,11 +300,25 @@ fn footer(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
         let reset = ui.add_enabled(!recipe.is_untouched(), Button::new("Reset all"));
         picked.extend(reset.clicked().then(|| adjust(Adjust::All(Develop::default()))));
     });
-    ui.label(muted("Edits live in the sidecar; the photo file never changes.").small());
-    if let Some(card) = &library.card {
-        ui.label(muted(format!("Drawn on {card} when that is faster.")).small());
-    }
     picked
+}
+
+/// Another set of edits for the same file, or taking this one away.
+fn copies(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    use crate::app::library::organise::Msg as Organise;
+    ui.horizontal_wrapped(|ui| {
+        let make = ui.button("Make virtual copy").on_hover_text("Ctrl+'");
+        let mut picked: Vec<Msg> =
+            make.clicked().then(|| Organise::VirtualCopy.into()).into_iter().collect();
+        let viewed = library.current().and_then(|at| library.catalog.get(at));
+        if viewed.is_some_and(sin_catalog::Entry::is_copy)
+            && ui.button("Remove this copy…").clicked()
+        {
+            picked.push(Organise::Trash.into());
+        }
+        picked
+    })
+    .inner
 }
 
 /// A -100 to 100 slider.

@@ -91,6 +91,18 @@ fn edits(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
     ui.separator();
     picked.extend(moving(library, ui));
     picked.extend(presets(library, ui));
+    picked.extend(copies(library, ui));
+    picked
+}
+
+/// Another set of edits for the chosen photos' files, or taking virtual
+/// copies away.
+fn copies(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
+    ui.separator();
+    let mut picked = vec![item(ui, "Make virtual copy (Ctrl+')", organise::Msg::VirtualCopy)];
+    if library.only_copies() {
+        picked.push(item(ui, "Remove virtual copy…", organise::Msg::Trash));
+    }
     picked
 }
 

@@ -63,12 +63,13 @@ impl Library {
     }
 
     /// Asks for the details of those of `photos` that can hold them to be
-    /// written into them.
+    /// written into them. A virtual copy's stay in its own sidecar, as the
+    /// file is its photo's.
     pub(crate) fn write_into(&mut self, photos: &[usize]) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
         let entries = photos.iter().filter_map(|&at| self.catalog.get(at));
         let items: Items = entries
-            .filter(|entry| writable(entry.path()))
+            .filter(|entry| !entry.is_copy() && writable(entry.path()))
             .map(|entry| (entry.path().to_path_buf(), entry.facts.content, entry.meta.clone()))
             .collect();
         if items.is_empty() {

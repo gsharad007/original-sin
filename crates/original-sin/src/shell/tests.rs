@@ -114,12 +114,13 @@ fn edits_are_written_beside_the_photo_and_saved_is_reported() {
     shell.run(
         Cmd::Library(library::Cmd::Write {
             root: folder.path().into(),
-            items: vec![("a.jpg".into(), meta)],
+            items: vec![("a.jpg".into(), 0, meta.clone()), ("a.jpg".into(), 1, meta)],
         }),
         &ctx,
     );
-    assert_eq!(saved_result(&shell), Ok(1));
+    assert_eq!(saved_result(&shell), Ok(2));
     assert!(sin_library::read_meta(folder.path(), "a.jpg".as_ref()).favorite);
+    assert!(sin_library::read_meta_of(folder.path(), "a.jpg".as_ref(), 1).favorite);
     let albums = sin_catalog::Albums::default();
     shell.run(Cmd::Library(library::Cmd::SaveAlbums { root: folder.path().into(), albums }), &ctx);
     assert_eq!(saved_result(&shell), Ok(0));

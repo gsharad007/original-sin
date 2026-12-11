@@ -48,7 +48,7 @@ impl Stacks {
     /// The stacks among `entries`, by position.
     pub fn find(entries: &[Entry]) -> Self {
         let mut named: HashMap<(&Path, String), Vec<usize>> = HashMap::new();
-        for (at, entry) in entries.iter().enumerate() {
+        for (at, entry) in entries.iter().enumerate().filter(|(_, entry)| !entry.is_copy()) {
             if let Some(stem) = entry.path().file_stem() {
                 let key = (entry.folder(), stem.to_string_lossy().to_lowercase());
                 named.entry(key).or_default().push(at);

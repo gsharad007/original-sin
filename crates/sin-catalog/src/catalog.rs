@@ -164,12 +164,32 @@ impl Catalog {
         self.entries.is_empty()
     }
 
+    /// Each file once: the photos, without their virtual copies, for work
+    /// that reads the files.
+    pub fn files(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(|entry| !entry.is_copy())
+    }
+
     pub fn get(&self, at: usize) -> Option<&Entry> {
         self.entries.get(at)
     }
 
+    /// The photo at `path` itself, never one of its virtual copies.
     pub fn find(&self, path: &Path) -> Option<usize> {
         self.by_path.get(path).copied()
+    }
+
+    /// The photo at `path` or, for a `copy` above 0, that virtual copy of it.
+    pub fn find_copy(&self, path: &Path, copy: u16) -> Option<usize> {
+        if copy == 0 {
+            return self.find(path);
+        }
+        self.entries.iter().position(|e| e.copy == copy && e.path() == path)
+    }
+
+    /// The photo a virtual copy was made from, or the photo itself.
+    pub fn original_of(&self, at: usize) -> Option<usize> {
+        self.entries.get(at).and_then(|entry| self.find(entry.path()))
     }
 
     /// RAW+JPEG pairs and Live Photos, by position.
@@ -177,8 +197,8 @@ impl Catalog {
         &self.stacks
     }
 
-    /// Gives a photo its new path after a move or rename, in its albums
-    /// too. It keeps its place, so positions held elsewhere stay right.
+    /// Gives a photo its new path after a move or rename, in its albums and
+    /// its virtual copies too. It keeps its place, so positions held elsewhere stay right.
     /// Returns its position, or nothing when the old path is unknown or the
     /// new one taken.
     pub fn relocate(&mut self, from: &Path, to: PathBuf) -> Option<usize> {
@@ -187,7 +207,9 @@ impl Catalog {
         }
         let at = self.by_path.remove(from)?;
         self.albums.relocate(from, &to);
-        self.entries[at].facts.path.clone_from(&to);
+        for entry in self.entries.iter_mut().filter(|entry| entry.path() == from) {
+            entry.facts.path.clone_from(&to);
+        }
         self.by_path.insert(to, at);
         self.stacks = Stacks::find(&self.entries);
         Some(at)
@@ -205,6 +227,35 @@ impl Catalog {
         self.entries.push(entry);
         self.stacks = Stacks::find(&self.entries);
         Some(at)
+    }
+
+    /// Makes a virtual copy of the photo at `at`, with the same edits and
+    /// details, numbered after its file's other copies and added at the
+    /// end. Returns its position.
+    pub fn add_copy(&mut self, at: usize) -> Option<usize> {
+        let entry = self.entries.get(at)?;
+        let same_file = self.entries.iter().filter(|other| other.path() == entry.path());
+        let copy = same_file.map(|other| other.copy).max()?.checked_add(1)?;
+        let copied = entry.copied(copy, entry.meta.clone());
+        self.entries.push(copied);
+        Some(self.entries.len() - 1)
+    }
+
+    /// Takes virtual copies out, each named by its file and number, and
+    /// gives them back as [`Self::remove`] does. The photos themselves,
+    /// and their albums, stay.
+    pub fn remove_copies(&mut self, copies: &[(PathBuf, u16)]) -> Vec<(Entry, Vec<String>)> {
+        let gone: HashSet<(&Path, u16)> = copies
+            .iter()
+            .filter(|(_, copy)| *copy > 0)
+            .map(|(path, copy)| (path.as_path(), *copy))
+            .collect();
+        let (removed, kept): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut self.entries)
+            .into_iter()
+            .partition(|e| gone.contains(&(e.path(), e.copy)));
+        self.entries = kept;
+        self.reindex();
+        removed.into_iter().map(|entry| (entry, Vec::new())).collect()
     }
 
     /// Takes photos out of the catalog and their albums, as when they go to
@@ -237,16 +288,20 @@ impl Catalog {
         self.sort();
     }
 
-    /// Oldest first, then by path, as the catalog keeps them.
+    /// Oldest first, then by path, each photo before its virtual copies,
+    /// as the catalog keeps them.
     fn sort(&mut self) {
-        self.entries
-            .sort_by(|a, b| a.moment().cmp(&b.moment()).then_with(|| a.path().cmp(b.path())));
+        self.entries.sort_by(|a, b| {
+            let by_path = a.moment().cmp(&b.moment()).then_with(|| a.path().cmp(b.path()));
+            by_path.then(a.copy.cmp(&b.copy))
+        });
         self.reindex();
     }
 
+    /// Finds each photo by its path; virtual copies share their photo's.
     fn reindex(&mut self) {
-        self.by_path =
-            self.entries.iter().enumerate().map(|(at, e)| (e.facts.path.clone(), at)).collect();
+        let photos = self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy());
+        self.by_path = photos.map(|(at, e)| (e.facts.path.clone(), at)).collect();
         self.stacks = Stacks::find(&self.entries);
     }
 
@@ -447,16 +502,12 @@ impl Catalog {
         }
     }
 
-    /// Groups of identical files, then groups of look-alikes.
+    /// Groups of identical files, then groups of look-alikes; a virtual
+    /// copy is no duplicate of its photo.
     pub fn duplicate_groups(&self) -> Vec<Vec<usize>> {
-        let hashes: Vec<_> =
-            self.entries.iter().enumerate().map(|(at, e)| (at, e.facts.content)).collect();
-        let looks: Vec<_> = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter_map(|(at, e)| Some((at, e.facts.visual?)))
-            .collect();
+        let photos = || self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy());
+        let hashes: Vec<_> = photos().map(|(at, e)| (at, e.facts.content)).collect();
+        let looks: Vec<_> = photos().filter_map(|(at, e)| Some((at, e.facts.visual?))).collect();
         let mut groups = duplicates::identical(&hashes);
         groups.extend(duplicates::alike(&looks));
         groups
@@ -656,6 +707,53 @@ mod tests {
         let taken = catalog.relocate(Path::new("2019/old.jpg"), "trips/paris.jpg".into());
         assert_eq!(taken, None, "a path already in the catalog");
         assert!(catalog.find(Path::new("2019/old.jpg")).is_some());
+    }
+
+    fn paths_of(catalog: &Catalog, path: &str) -> Vec<u16> {
+        let same = catalog.entries().iter().filter(|e| e.path() == Path::new(path));
+        same.map(|e| e.copy).collect()
+    }
+
+    #[test]
+    fn virtual_copies_are_numbered_and_found_through_their_photo() {
+        let mut catalog = catalog();
+        let paris = catalog.find(Path::new("2023/paris.jpg")).expect("paris");
+        let first = catalog.add_copy(paris).expect("copy");
+        catalog.entries[first].meta.favorite = false;
+        let second = catalog.add_copy(first).expect("copy of the copy");
+        assert_eq!(names(&catalog, &[first, second]), ["paris.jpg (copy 1)", "paris.jpg (copy 2)"]);
+        assert!(!catalog.entries()[second].meta.favorite, "a copy of a copy keeps its edits");
+        let path = Path::new("2023/paris.jpg");
+        let found = [catalog.find(path), catalog.find_copy(path, 2), catalog.find_copy(path, 3)];
+        assert_eq!(found, [Some(paris), Some(second), None]);
+        let originals = [catalog.original_of(second), catalog.original_of(paris)];
+        assert_eq!(originals, [Some(paris); 2]);
+        assert_eq!(catalog.duplicates(), BTreeSet::new(), "a copy is no duplicate");
+        assert_eq!(catalog.add_copy(99), None);
+        let shown = catalog.select(&Collection::Favorites, &Query::default(), Sort::default());
+        assert_eq!(names(&catalog, &shown), ["paris.jpg"]);
+    }
+
+    #[test]
+    fn virtual_copies_move_with_their_photo_and_go_alone() {
+        let mut catalog = catalog();
+        let paris = catalog.find(Path::new("2023/paris.jpg")).expect("paris");
+        let first = catalog.add_copy(paris).expect("copy");
+        catalog.add_copy(first).expect("second copy");
+        catalog.relocate(Path::new("2023/paris.jpg"), "trips/paris.jpg".into());
+        assert_eq!(paths_of(&catalog, "trips/paris.jpg"), [0, 1, 2]);
+        let removed =
+            catalog.remove_copies(&[("trips/paris.jpg".into(), 1), ("trips/paris.jpg".into(), 0)]);
+        assert_eq!(
+            removed.iter().map(|(e, albums)| (e.copy, albums.len())).collect::<Vec<_>>(),
+            [(1, 0)]
+        );
+        assert_eq!(paths_of(&catalog, "trips/paris.jpg"), [0, 2]);
+        assert!(catalog.albums.contains("Trip", Path::new("trips/paris.jpg")));
+        catalog.restore(removed);
+        assert_eq!(paths_of(&catalog, "trips/paris.jpg"), [0, 1, 2], "each after its photo");
+        let binned = catalog.remove(&["trips/paris.jpg".into()]);
+        assert_eq!((binned.len(), catalog.len()), (3, 3));
     }
 
     #[test]

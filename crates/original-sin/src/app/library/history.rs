@@ -186,7 +186,8 @@ impl Library {
     fn save(&mut self, step: &Step) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
         let entries = step.metas.iter().filter_map(|&(at, _)| self.catalog.get(at));
-        let items: Vec<_> = entries.map(|e| (e.path().to_path_buf(), e.meta.clone())).collect();
+        let items: Vec<_> =
+            entries.map(|e| (e.path().to_path_buf(), e.copy, e.meta.clone())).collect();
         self.tasks.add(crate::app::tasks::Kind::Save, items.len());
         let mut commands = Vec::new();
         if !items.is_empty() {

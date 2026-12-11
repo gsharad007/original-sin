@@ -131,3 +131,23 @@ fn a_long_rename_shows_the_first_few_names() {
     harness.get_by_label("Rename 6 photos");
     harness.get_by_label_contains("and 2 more");
 }
+
+#[test]
+fn a_virtual_copy_is_made_from_the_menu_and_removed_from_the_edit_panel() {
+    let mut harness = focused_on_a();
+    right_click(&mut harness, "a.jpg");
+    harness.get_by_label("Edits").hover();
+    harness.run();
+    press(&mut harness, "Make virtual copy (Ctrl+')");
+    assert_eq!(harness.state().app.library.catalog.len(), 4);
+    harness.get_by_role_and_label(Role::Button, "a.jpg (copy 1)");
+    let mut harness = super::retouch::editing_a();
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Quote);
+    harness.run();
+    super::retouch::press(&mut harness, "Remove this copy…");
+    harness.get_by_label("Remove a.jpg (copy 1)?");
+    harness.state_mut().app.library.tasks.finish(crate::app::tasks::Kind::Export);
+    press(&mut harness, "Remove");
+    assert_eq!(job(&harness), Some(Job::Forget(vec![("a.jpg".into(), vec![1])])));
+    assert_eq!(harness.state().app.library.catalog.len(), 3);
+}

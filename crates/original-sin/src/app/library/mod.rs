@@ -261,9 +261,10 @@ pub enum Cmd {
     Open {
         root: PathBuf,
     },
+    /// Write each photo's sidecar, or a virtual copy's by its number.
     Write {
         root: PathBuf,
-        items: Vec<(PathBuf, Meta)>,
+        items: Vec<(PathBuf, u16, Meta)>,
     },
     /// Write the details into the photos themselves, after their sidecars.
     WriteInto {

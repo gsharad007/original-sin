@@ -248,6 +248,18 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   name and a look, replaces one of the same name, and giving one from the
   panel or the grid's menu, and forgetting one, are driven headlessly; the
   presets are kept between runs (ADR 0044).
+- Virtual copies: a copy shares its photo's file and keeps its own
+  details; copies are numbered after their file's others, are found
+  through their photo, move with it, are never duplicates, bursts or
+  stacks, and are named apart on export. A copy's sidecar is written even
+  when empty and refused when the photo is gone; only sidecars named for
+  a copy count, and one without its photo is passed over on opening.
+  Moving a photo carries its copies' sidecars, binning it bins them, and
+  binning copies alone bins only their sidecars, inside the library. In
+  the app, a copy is made, shown, edited apart from its photo, moved or
+  renamed as its file once, and removed or put back when the trash
+  refuses; the menu, the panel and Ctrl+' are driven headlessly (ADR
+  0045).
 - Edits on the graphics card: on Mesa's software renderer, which CI
   installs, an untouched photo comes back exactly. Nine recipes drawn by
   the card match the CPU within a mean of a quarter of a level at full
