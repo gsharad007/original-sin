@@ -1,6 +1,7 @@
 # 0041: Edits are worked at 16 bits a channel
 
-Status: accepted
+Status: accepted; 10-bit HEIC photos are decoded at 16 bits and deep photos go onto the
+graphics card at their depth since ADR 0054
 
 ## Context
 

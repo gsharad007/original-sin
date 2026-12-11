@@ -506,6 +506,31 @@ mod tests {
         }
     }
 
+    /// A photo of 16 bits a channel, dark and finely stepped, as a raw
+    /// file or a 10-bit HEIC is.
+    fn deep(width: u32, height: u32) -> DynamicImage {
+        let pixels = Deep::from_fn(width, height, |x, y| {
+            let level = |v: u32| u16::try_from(v.min(65_535)).unwrap_or(u16::MAX);
+            Rgba([level(x * 97 + 900), level(y * 131 + 1500), level(6000 - x * 31), u16::MAX])
+        });
+        DynamicImage::ImageRgba16(pixels)
+    }
+
+    #[test]
+    fn the_graphics_card_draws_a_deep_photo_as_the_cpu_does() {
+        let Some(gpu) = card() else { return };
+        let image = deep(96, 64);
+        let photo = gpu.upload_picture(&image).expect("uploaded");
+        assert_eq!(photo.bytes(), 96 * 64 * 8, "at its depth");
+        for adjusts in recipes() {
+            let develop = recipe(&[adjusts.as_slice(), &[Adjust::Exposure(60)]].concat());
+            let cpu = developed(&image, &develop, None);
+            let drawn = developed_on(&gpu, &photo, &image, &develop, None).expect("drawn");
+            let (mean, most) = compared(&cpu, &drawn);
+            assert!(mean < 0.25 && most <= 4, "{adjusts:?}: mean {mean}, most {most}");
+        }
+    }
+
     #[test]
     fn the_graphics_card_shrinks_as_the_cpu_does() {
         let Some(gpu) = card() else { return };

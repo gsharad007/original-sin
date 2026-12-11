@@ -2,14 +2,17 @@
 //!
 //! They are decoded in Rust with no C library. zune-heic goes first: it
 //! matches libheif pixel for pixel. heic-rs takes what zune-heic refuses,
-//! chiefly 10-bit pictures from cameras and some Android phones.
+//! chiefly 10-bit pictures from cameras and some Android phones, which it
+//! decodes at 16 bits a channel so edits keep every step they were coded
+//! with.
 //!
 //! Both decoders apply the rotation, mirroring and crop the file stores, so
 //! the Exif orientation a HEIC file also carries must not be applied again.
-//! The colour profile phones store, Display P3 on iPhones, is turned into
-//! sRGB.
+//! The colours phones store, a Display P3 profile on iPhones or H.273 code
+//! points on others, are turned into sRGB.
 
-use image::{DynamicImage, GrayAlphaImage, GrayImage, RgbImage, RgbaImage};
+use heic_rs::PixelLayout;
+use image::{DynamicImage, GrayAlphaImage, GrayImage, ImageBuffer, Rgb, RgbImage, Rgba, RgbaImage};
 use zune_heic::HeifDecoder;
 use zune_heic::zune_core::bytestream::ZCursor;
 use zune_heic::zune_core::colorspace::ColorSpace;
@@ -86,10 +89,56 @@ fn picture(
     }
 }
 
+/// What zune-heic refuses: at 16 bits a channel when it was coded deeper
+/// than 8, in sRGB.
 fn fallback(bytes: &[u8]) -> Option<DynamicImage> {
-    let image = heic_rs::decode(bytes, &heic_rs::DecodeOptions::default()).ok()?;
-    (image.layout == heic_rs::PixelLayout::Rgb8).then_some(())?;
-    RgbImage::from_raw(image.width, image.height, image.data).map(DynamicImage::from)
+    let info = heic_rs::probe(bytes).ok()?;
+    let layout = match (info.bit_depth > 8, info.has_alpha) {
+        (true, false) => PixelLayout::Rgb16,
+        (true, true) => PixelLayout::Rgba16,
+        (false, false) => PixelLayout::Rgb8,
+        (false, true) => PixelLayout::Rgba8,
+    };
+    let options = heic_rs::DecodeOptions::default().with_layout(layout);
+    let picture = pixels(heic_rs::decode(bytes, &options).ok()?)?;
+    Some(colour::into_srgb(picture, colours(bytes).as_ref()))
+}
+
+/// The decoded pixels as a picture of their depth.
+fn pixels(image: heic_rs::Image) -> Option<DynamicImage> {
+    let (width, height) = (image.width, image.height);
+    let deep = |data: &[u8]| -> Vec<u16> {
+        data.as_chunks::<2>().0.iter().map(|&pair| u16::from_ne_bytes(pair)).collect()
+    };
+    match image.layout {
+        PixelLayout::Rgb8 => RgbImage::from_raw(width, height, image.data).map(DynamicImage::from),
+        PixelLayout::Rgba8 => {
+            RgbaImage::from_raw(width, height, image.data).map(DynamicImage::from)
+        }
+        PixelLayout::Rgb16 => {
+            ImageBuffer::<Rgb<u16>, _>::from_raw(width, height, deep(&image.data))
+                .map(DynamicImage::from)
+        }
+        PixelLayout::Rgba16 => {
+            ImageBuffer::<Rgba<u16>, _>::from_raw(width, height, deep(&image.data))
+                .map(DynamicImage::from)
+        }
+        _ => None,
+    }
+}
+
+/// The colours a HEIF file declares for its picture, on it or on its
+/// tiles: a profile, else H.273 code points.
+fn colours(bytes: &[u8]) -> Option<colour::Source> {
+    let context = heic_rs::context::Context::open(bytes).ok()?;
+    let primary = context.meta.primary;
+    if let Some(profile) = context.declared_icc(primary).ok().flatten() {
+        return Some(colour::Source::Profile(profile.to_vec()));
+    }
+    let nclx = context.declared_nclx(primary).ok().flatten()?;
+    let (primaries, transfer) =
+        (u8::try_from(nclx.primaries).ok()?, u8::try_from(nclx.transfer).ok()?);
+    Some(colour::Source::Cicp { primaries, transfer })
 }
 
 /// Every core the machine has, for the tiles of a phone photo.
@@ -141,6 +190,48 @@ mod tests {
         broken.truncate(TURNED.len() / 2);
         assert!(decode(&broken).is_none());
         assert!(decode(b"not a picture").is_none());
+    }
+
+    #[test]
+    fn ten_bit_photos_keep_their_finer_steps() {
+        let image = decode(DEEP).expect("decoded");
+        assert_eq!(image.color(), image::ColorType::Rgb16);
+        let levels =
+            |values: &[u16]| values.iter().collect::<std::collections::BTreeSet<_>>().len();
+        let deep = image.to_rgb16().into_raw();
+        let cut: Vec<u16> =
+            image.to_rgb8().into_raw().into_iter().map(|v| u16::from(v) * 257).collect();
+        assert!(
+            levels(&deep) > levels(&cut),
+            "{} levels, {} at 8 bits",
+            levels(&deep),
+            levels(&cut)
+        );
+        let options = heic_rs::DecodeOptions::default().with_layout(PixelLayout::Rgb8);
+        let eight = heic_rs::decode(DEEP, &options).expect("8 bits").data;
+        let near = deep.iter().zip(&eight).all(|(&d, &e)| d.abs_diff(u16::from(e) * 257) <= 128);
+        assert!(near, "within half a step of the same decoder at 8 bits");
+    }
+
+    #[test]
+    fn pixels_of_each_layout_become_a_picture_of_their_depth() {
+        let of = |layout: PixelLayout, data: Vec<u8>| {
+            pixels(heic_rs::Image { data, width: 1, height: 1, layout }).map(|p| p.color())
+        };
+        let white = u16::MAX.to_ne_bytes();
+        assert_eq!(of(PixelLayout::Rgb8, vec![1, 2, 3]), Some(image::ColorType::Rgb8));
+        assert_eq!(of(PixelLayout::Rgba8, vec![1, 2, 3, 4]), Some(image::ColorType::Rgba8));
+        assert_eq!(of(PixelLayout::Rgb16, white.repeat(3)), Some(image::ColorType::Rgb16));
+        assert_eq!(of(PixelLayout::Rgba16, white.repeat(4)), Some(image::ColorType::Rgba16));
+        assert_eq!(of(PixelLayout::Bgr8, vec![1, 2, 3]), None, "not asked for");
+        assert_eq!(of(PixelLayout::Rgb16, vec![0; 5]), None, "short");
+    }
+
+    #[test]
+    fn the_colours_a_file_declares_are_read() {
+        let srgb = Some(colour::Source::Cicp { primaries: 1, transfer: 13 });
+        assert_eq!(colours(DEEP), srgb, "code points");
+        assert_eq!(colours(b"not a picture"), None);
     }
 
     #[test]

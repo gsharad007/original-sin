@@ -1,6 +1,6 @@
 # 0021: The graphics card draws edits where it is faster
 
-Status: accepted
+Status: accepted; deep photos go onto the card at their depth since ADR 0054
 
 ## Context
 

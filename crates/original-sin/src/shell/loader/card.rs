@@ -20,6 +20,9 @@ use sin_library::develop;
 
 /// How many photos stay on the card: as many as stay decoded.
 const KEPT: usize = 3;
+/// The most of the card's memory photos kept on it take, past the one in
+/// view: a card built into the processor shares the computer's memory.
+const KEPT_BYTES: u64 = 768 << 20;
 
 type Kept = ((PathBuf, ContentHash), Arc<Photo>);
 
@@ -112,10 +115,11 @@ impl Card {
         if kept.is_some() {
             return kept;
         }
-        let photo = Arc::new(gpu.upload(&base.to_rgba8())?);
+        let photo = Arc::new(gpu.upload_picture(base)?);
         let mut photos = self.photos();
         photos.push_back((name, Arc::clone(&photo)));
-        if photos.len() > KEPT {
+        let taken = |photos: &VecDeque<Kept>| photos.iter().map(|(_, p)| p.bytes()).sum::<u64>();
+        while too_many(photos.len(), taken(&photos)) {
             photos.pop_front();
         }
         Some(photo)
@@ -149,9 +153,22 @@ fn timed<T>(work: impl FnOnce() -> T) -> (T, Duration) {
     (done, start.elapsed())
 }
 
+/// Whether photos on the card, so many taking so much, are more than are
+/// kept. The one in view is kept however much it takes.
+const fn too_many(count: usize, bytes: u64) -> bool {
+    count > KEPT || (count > 1 && bytes > KEPT_BYTES)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn photos_are_kept_on_the_card_by_count_and_by_size() {
+        assert!(!too_many(KEPT, KEPT_BYTES) && too_many(KEPT + 1, 0));
+        assert!(too_many(2, KEPT_BYTES + 1), "two deep photos from a large sensor");
+        assert!(!too_many(1, u64::MAX), "the one in view stays");
+    }
 
     fn named(n: u8) -> (&'static Path, ContentHash) {
         (Path::new("a.jpg"), ContentHash::from_bytes([n; 32]))

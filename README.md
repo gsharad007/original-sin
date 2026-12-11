@@ -332,7 +332,9 @@ disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen
   side by side (see `docs/adr/0020-background-work-in-one-place.md`).
 - With a graphics card, edits are drawn on it where it is faster. The
   first edit of each kind is timed both ways, and the faster way draws from
-  then on. `SIN_GPU=off` turns the card off; `SIN_GPU=any` lets software
+  then on. Photos of 16 bits a channel, from raw files, 10-bit HEIC and
+  AVIF photos and deep PNG and TIFF files, are drawn there at their depth
+  (see `docs/adr/0054-deep-photos-stay-deep.md`). `SIN_GPU=off` turns the card off; `SIN_GPU=any` lets software
   renderers draw too (see `docs/adr/0021-edits-drawn-on-the-graphics-card.md`).
 - Nothing is redrawn while nothing changes, so an idle window uses no CPU.
 

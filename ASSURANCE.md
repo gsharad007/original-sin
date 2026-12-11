@@ -281,6 +281,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   renamed as its file once, and removed or put back when the trash
   refuses; the menu, the panel and Ctrl+' are driven headlessly (ADR
   0045).
+- Deep photos: a 10-bit HEIC is decoded at 16 bits, with more levels than
+  8 bits keep and within half an 8-bit step of the same decoder at 8
+  bits, and its declared colours are read; 16-bit photos go onto the card
+  at their depth, exactly or widened to half floats on the card: an
+  untouched deep photo rounds as the CPU does, a brightened dark ramp
+  keeps nearly three times the levels it keeps at 8 bits, nine recipes
+  on a deep photo match the CPU, and photos kept on the card are held to
+  a size as well as a count (ADR 0054).
 - Edits on the graphics card: on Mesa's software renderer, which CI
   installs, an untouched photo comes back exactly. Nine recipes drawn by
   the card match the CPU within a mean of a quarter of a level at full
@@ -521,11 +529,11 @@ the main untested code.
   database: distortion, vignetting and fringes are corrected by eye, and
   the finer tools have not been compared with other programs' on real
   photos (ADR 0043). Edits work at 16 bits a
-  channel on the CPU, but the graphics card is sent the photo at 8 bits,
-  so a deep photo's preview drawn there has only 8 bits behind it (its
-  export does not). HEIC is decoded to 8 bits, so it gains only the
-  rounding done once; raw files read only through their embedded preview
-  are edited at its 8 bits (ADR 0041).
+  channel on the CPU and on the card; 8-bit HEIC photos gain only the
+  rounding done once, and raw files read only through their embedded
+  preview are edited at its 8 bits (ADR 0041, ADR 0054). The deep upload
+  was tried on Mesa's software renderer only, with the half-float path
+  forced, not on a real graphics card.
 - Nothing here has talked to the real Google, OpenStreetMap or GeoNames
   servers; those paths are tested only against recorded-shape responses.
 - Phone detection was checked against folder layouts, not real phones.
