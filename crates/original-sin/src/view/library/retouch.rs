@@ -111,7 +111,8 @@ fn basics(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
 fn brushes(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal_wrapped(|ui| {
         let crop = ui.button("✂ Crop…").on_hover_text("Drag a box on the photo");
-        let eyes = ui.button("👁 Red-eye…").on_hover_text("Click each red pupil");
+        let eyes =
+            ui.button("👁 Red-eye…").on_hover_text("Fixes the red eyes it finds; click any others");
         let heal = ui.button("✚ Heal…").on_hover_text("Click each blemish to hide it");
         let clone = ui.button("⎘ Clone…").on_hover_text("Cover a spot with another part");
         let mut picked = Vec::new();
@@ -148,13 +149,15 @@ fn cropping(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn red_eye(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label(muted("Click the centre of each red pupil."));
+    ui.label(muted("Red eyes found are fixed at once. Click the centre of any other red pupil."));
     let mut size = library.retouch.spot;
     let mut picked = Vec::new();
     if ui.add(Slider::new(&mut size, 1..=10).text("Size")).changed() {
         picked.push(send(edit::Msg::SpotSize(size)));
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        let find = ui.button("Find red eyes").on_hover_text("Look for red pupils again");
+        picked.extend(find.clicked().then(|| send(edit::Msg::FindRedEyes)));
         let fixes = recipe.red_eye.len();
         let clear = ui.add_enabled(fixes > 0, Button::new(format!("Undo all ({fixes})")));
         picked.extend(clear.clicked().then(|| adjust(Adjust::ClearRedEye)));

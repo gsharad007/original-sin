@@ -183,6 +183,22 @@ fn a_colour_is_sampled_from_the_photo_for_its_white_balance() {
     assert!((blue - 40.0).abs() < 1.0);
 }
 
+#[test]
+fn red_eyes_are_looked_for_in_the_background() {
+    let root = tempfile::tempdir().expect("temp");
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    let ask = Cmd::FindRedEyes { root: root.path().into(), path: "a.png".into(), turns: 1 };
+    run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
+    let (path, found) = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Retouch(
+            crate::app::library::retouch::Msg::RedEyes { path, found },
+        )) => Some((path, found)),
+        _ => None,
+    });
+    assert_eq!((path.to_str(), found), (Some("a.png"), Ok(vec![])), "no faces, no red eyes");
+}
+
 fn faces_message(inbox: &std::sync::mpsc::Receiver<Msg>) -> faces::Msg {
     wait_for(inbox, |msg| match msg {
         Msg::Library(crate::app::library::Msg::Faces(found)) => Some(found),

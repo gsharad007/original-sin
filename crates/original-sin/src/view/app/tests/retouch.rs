@@ -7,7 +7,8 @@ use egui_kittest::kittest::Queryable;
 use sin_catalog::develop::{Crop, Develop, Finish, Part};
 
 use super::{State, a_meta, harness, library_app};
-use crate::app::library::{self as lib, Brush};
+use crate::app::Cmd;
+use crate::app::library::{self as lib, Brush, Cmd as LibraryCmd};
 use crate::gallery::Key as Picture;
 
 /// The first photo open in the viewer, with a 400 × 300 picture loaded.
@@ -146,11 +147,20 @@ fn the_crop_shape_is_chosen_and_a_crop_can_be_removed() {
     assert_eq!(recipe(&harness).crop, None);
 }
 
+/// How many times red eyes were looked for.
+fn looks(harness: &Harness<'static, State>) -> usize {
+    let sent = &harness.state().sent;
+    sent.iter().filter(|c| matches!(c, Cmd::Library(LibraryCmd::FindRedEyes { .. }))).count()
+}
+
 #[test]
 fn red_eye_clicks_add_fixes_until_done() {
     let mut harness = editing_a();
     harness.get_by_label("👁 Red-eye…").click();
     harness.run();
+    assert_eq!(looks(&harness), 1, "taking up the brush looks for red eyes");
+    press(&mut harness, "Find red eyes");
+    assert_eq!(looks(&harness), 2);
     let at = middle(&harness);
     harness.hover_at(at);
     harness.run();

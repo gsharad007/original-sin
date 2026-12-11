@@ -17,6 +17,7 @@ use super::history::Step;
 use super::{Cmd, Library};
 
 mod presets;
+mod red_eyes;
 
 /// What a press on the photo in the viewer does while editing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +182,14 @@ pub enum Msg {
         path: PathBuf,
         colour: Option<[f64; 3]>,
     },
+    /// Looks for the red eyes of the photo shown.
+    FindRedEyes,
+    /// The red-eye fixes found for the photo at `path`, or why none could
+    /// be looked for.
+    RedEyes {
+        path: PathBuf,
+        found: Result<Vec<Spot>, String>,
+    },
     /// Shows the sliders of one local adjustment, or none.
     Choose(Option<usize>),
     SpotSize(u8),
@@ -206,6 +215,12 @@ impl Library {
             Msg::Paste => self.paste_edits(),
             Msg::ApplyPreset(at) => self.apply_preset(at),
             Msg::Sampled { path, colour } => self.balance(&path, colour),
+            Msg::Brush(Some(Brush::RedEye)) => {
+                self.choose_brush(Some(Brush::RedEye));
+                self.first_red_eyes()
+            }
+            Msg::FindRedEyes => self.find_red_eyes(),
+            Msg::RedEyes { path, found } => self.red_eyes_found(&path, found),
             other => {
                 self.settle(other);
                 Vec::new()

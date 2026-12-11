@@ -310,6 +310,13 @@ pub enum Cmd {
         path: PathBuf,
         point: (f64, f64),
     },
+    /// Red pupils in a photo, its faces looked for upright after the
+    /// user's quarter turns.
+    FindRedEyes {
+        root: PathBuf,
+        path: PathBuf,
+        turns: u8,
+    },
     OpenPath(PathBuf),
     FindFaces(faces::Hunt),
     GroupFaces(Vec<Candidate>),
