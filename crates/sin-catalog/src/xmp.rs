@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use sin_core::Place;
 
 use crate::Entry;
+use crate::develop::lightroom::{self, CRS};
 use crate::meta::{Area, Face, Flag, Label, Meta, Rating, Rotation, Tag, tidy};
 use crate::xml::{self, Document, Element, Node, escaped};
 
@@ -24,8 +25,9 @@ const MWG_RS: &str = "http://www.metadataworkinggroup.com/schemas/regions/";
 const ST_AREA: &str = "http://ns.adobe.com/xmp/sType/Area#";
 const SIN: &str = "https://github.com/gsharad007/original-sin/ns/1.0/";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
+const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
 
-const MANAGED: [(&str, &str); 20] = [
+const MANAGED: [(&str, &str); 21] = [
     (XMP, "Rating"),
     (XMP, "Label"),
     (XMP_RIGHTS, "Marked"),
@@ -46,6 +48,7 @@ const MANAGED: [(&str, &str); 20] = [
     (SIN, "Flag"),
     (SIN, "Rotation"),
     (SIN, "People"),
+    (SIN, "Recipe"),
 ];
 
 const PREFIXES: [(&str, &str); 10] = [
@@ -145,6 +148,11 @@ struct Found {
     longitude: Option<f64>,
     altitude: Option<f64>,
     below_sea: bool,
+    /// Lightroom's edit settings, by name.
+    lightroom: Vec<(String, String)>,
+    /// Whether the packet holds this app's own recipe, which Lightroom's
+    /// settings then give way to.
+    own_recipe: bool,
 }
 
 impl Found {
@@ -161,7 +169,20 @@ impl Found {
             (MWG_RS, "Regions") => self.regions(value),
             (SIN, _) => self.ours(&name.local, value),
             (EXIF, _) => self.gps(&name.local, &value.text()),
+            (CRS | TIFF, local) => self.lightroom(ns, local, value),
             _ => {}
+        }
+    }
+
+    /// Lightroom's settings, and the turn it wrote beside them.
+    fn lightroom(&mut self, ns: &str, local: &str, value: &Value<'_>) {
+        let text = || match local {
+            "ToneCurvePV2012" => value.items().join(";"),
+            _ => value.text(),
+        };
+        let read = if ns == TIFF { local == "Orientation" } else { lightroom::is_read(local) };
+        if read {
+            self.lightroom.push((local.to_owned(), text()));
         }
     }
 
@@ -186,7 +207,8 @@ impl Found {
                 self.meta.rotation = degrees.unwrap_or_default();
             }
             "People" => value.items().iter().for_each(|name| self.person(name, None)),
-            _ => drop(crate::develop::take(&mut self.meta.develop, local, &text)),
+            "Recipe" => self.own_recipe = true,
+            _ => self.own_recipe |= crate::develop::take(&mut self.meta.develop, local, &text),
         }
     }
 
@@ -242,6 +264,8 @@ impl Found {
             .latitude
             .zip(self.longitude)
             .and_then(|(lat, lon)| Place::try_new(lat, lon, altitude));
+        let theirs = (!self.own_recipe).then(|| lightroom::recipe(&self.lightroom)).flatten();
+        self.meta.develop = theirs.unwrap_or(self.meta.develop);
         self.meta
     }
 }
@@ -328,10 +352,18 @@ pub fn write(existing: Option<&str>, meta: &Meta) -> String {
         .filter(|d| d.root().is_some_and(|r| r.name.is(X, "xmpmeta") || r.name.is(RDF, "RDF")))
         .or_else(|| xml::parse(SKELETON))
         .unwrap_or_default();
+    let lightroom = has_lightroom(&document);
     if let Some(rdf) = document.root_mut().and_then(|root| root.find_mut(RDF, "RDF")) {
-        replace_ours(rdf, meta);
+        replace_ours(rdf, meta, lightroom);
     }
     document.render()
+}
+
+/// Whether a packet holds Lightroom's edit settings.
+fn has_lightroom(document: &Document) -> bool {
+    descriptions(document)
+        .into_iter()
+        .any(|d| fields(d).iter().any(|(name, _)| name.ns.as_deref() == Some(CRS)))
 }
 
 /// The packet a copy of a photo carries, or none if there is nothing to
@@ -356,7 +388,10 @@ pub fn for_copy(entry: &Entry, place: bool) -> Option<String> {
     (!meta.is_empty()).then(|| write(None, &meta))
 }
 
-fn replace_ours(rdf: &mut Element, meta: &Meta) {
+/// Puts `meta` in place of what this app wrote before. Beside Lightroom's
+/// settings, `sin:Recipe` says this app's recipe is now the one, so that
+/// a recipe set back to nothing stays so.
+fn replace_ours(rdf: &mut Element, meta: &Meta, lightroom: bool) {
     for node in &mut rdf.children {
         if let Node::Element(description) = node {
             strip_managed(description);
@@ -366,8 +401,8 @@ fn replace_ours(rdf: &mut Element, meta: &Meta) {
     while matches!(rdf.children.last(), Some(Node::Text(t)) if t.trim().is_empty()) {
         rdf.children.pop();
     }
-    if !meta.is_empty() {
-        rdf.children.push(Node::Element(description_of(meta)));
+    if !meta.is_empty() || lightroom {
+        rdf.children.push(Node::Element(description_of(meta, lightroom)));
     }
     rdf.children.push(Node::Text("\n ".to_owned()));
 }
@@ -400,7 +435,7 @@ fn is_bare(description: &Element) -> bool {
     only_about && description.elements().next().is_none()
 }
 
-fn description_of(meta: &Meta) -> Element {
+fn description_of(meta: &Meta, own_recipe: bool) -> Element {
     let mut attrs: Vec<(String, String)> = PREFIXES
         .iter()
         .filter(|(prefix, _)| *prefix != "rdf")
@@ -408,6 +443,9 @@ fn description_of(meta: &Meta) -> Element {
         .collect();
     attrs.insert(0, ("rdf:about".to_owned(), String::new()));
     attrs.extend(simple_properties(meta));
+    if own_recipe {
+        attrs.push(("sin:Recipe".to_owned(), "own".to_owned()));
+    }
     let mut description = Element::new("rdf:Description", RDF, attrs);
     for child in complex_properties(meta) {
         description = description.with(Node::Text("\n   ".to_owned())).with(Node::Element(child));

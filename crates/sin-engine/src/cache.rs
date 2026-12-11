@@ -46,6 +46,7 @@ struct SaidRecord {
     people: Vec<(String, Option<[u16; 4]>)>,
     creator: Option<String>,
     copyright: Option<String>,
+    edits: Vec<(String, String)>,
 }
 
 impl SaidRecord {
@@ -60,6 +61,7 @@ impl SaidRecord {
             people,
             creator: said.creator.clone(),
             copyright: said.copyright.clone(),
+            edits: said.edits.clone(),
         }
     }
 
@@ -75,6 +77,7 @@ impl SaidRecord {
             people: self.people.iter().map(person).collect(),
             creator: self.creator.clone(),
             copyright: self.copyright.clone(),
+            edits: self.edits.clone(),
         }
     }
 }

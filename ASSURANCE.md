@@ -413,6 +413,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   photos again and keeps its videos; a photo with a sidecar is told by the
   sidecar alone, and taking off the last thing a photo said writes an empty
   one (ADR 0049).
+- Lightroom's edits: a typical edit's settings come to the recipe they
+  should, slider by slider; settings already applied, settings that change
+  nothing, and sliders past this app's ends are tested; a crop is left out
+  when tilted, turned or whole; a Lightroom sidecar is shown until this
+  app's recipe is written, after which its own recipe, marked, is believed
+  and Lightroom's settings stay in the sidecar; settings inside a photo are
+  said for it. No file written by Lightroom was on hand, and the scales
+  were not compared picture to picture (ADR 0050).
 - Red eyes found automatically: no red pupil is found on the four real
   portraits on hand; red pupils painted on them, with a glint, are all
   found near where they were painted and covered by their fixes; red

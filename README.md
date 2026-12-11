@@ -202,6 +202,13 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   creator and copyright that Lightroom, Windows Photos, Picasa or Photoshop
   wrote into photos are read when the library opens, for every photo that
   has no sidecar yet. See `docs/adr/0049-details-photos-say-of-themselves.md`.
+- **Lightroom's edits**: exposure, contrast, highlights, shadows, whites,
+  blacks, clarity, dehaze, saturation and vibrance, warmth, noise
+  reduction, black and white, the colour bands, the point curve and an
+  upright crop that Lightroom or Camera Raw left in a sidecar or photo are
+  shown as near as this app's sliders go, until you edit the photo here.
+  Lightroom's settings stay for Lightroom. See
+  `docs/adr/0050-lightroom-edits.md`.
 - **Search**: words plus filters, all of which must match:
   `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`,
   `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,

@@ -6,6 +6,7 @@
 use sin_core::{Person, Said};
 
 use super::{Found, RDF, Value, descriptions, fields};
+use crate::develop::lightroom;
 use crate::meta::{Area, Flag, Meta};
 use crate::xml;
 
@@ -27,8 +28,12 @@ pub fn said(text: &str) -> Said {
             }
         }
     }
+    let edits = found.lightroom.clone();
     let mut said = of(&found.finish());
     said.fill(Said { people: windows, ..Said::default() });
+    if lightroom::recipe(&edits).is_some() {
+        said.edits = edits;
+    }
     said
 }
 
@@ -48,6 +53,7 @@ fn of(meta: &Meta) -> Said {
             .collect(),
         creator: meta.creator.clone(),
         copyright: meta.copyright.clone(),
+        edits: Vec::new(),
     }
 }
 
