@@ -95,9 +95,11 @@ mod tests {
         let look = recipe.look();
         assert!(look.crop.is_none() && look.straighten == 0 && look.local.is_empty());
         assert!(look.red_eye.is_empty() && look.patches.is_empty() && look.effects.focal.is_none());
+        assert!(recipe.optics.profile.is_some() && look.optics.profile.is_none());
+        let unprofiled = Optics { profile: None, ..recipe.optics };
         assert_eq!(
             (look.exposure, look.bands, &look.optics),
-            (recipe.exposure, recipe.bands, &recipe.optics)
+            (recipe.exposure, recipe.bands, &unprofiled)
         );
         assert_eq!(look.look(), look, "a look of a look is itself");
     }
