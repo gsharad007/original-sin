@@ -17,7 +17,7 @@ use sin_library::organise::{self, Job};
 use sin_library::quality::Qualities;
 use sin_library::sheet::{self, Layout, SheetItem};
 use sin_library::writing::Writing;
-use sin_library::{Looks, picture, write_meta};
+use sin_library::{Looks, picture, write_meta_of};
 use sin_things::Namer;
 
 use super::system::{open_path, pick_folder, pick_gpx, pick_profile};
@@ -351,7 +351,7 @@ enum Write {
 }
 
 enum Save {
-    Meta(PathBuf, Vec<(PathBuf, Meta)>),
+    Meta(PathBuf, Vec<(PathBuf, u16, Meta)>),
     Albums(PathBuf, Albums),
     Cache(Option<PathBuf>, Kept),
     /// Details to write into photos, and the scan cache to keep their new
@@ -401,7 +401,7 @@ impl Writer {
         drop(self.jobs.send(Write::Files(root, job)));
     }
 
-    pub(super) fn write(&self, root: PathBuf, items: Vec<(PathBuf, Meta)>) {
+    pub(super) fn write(&self, root: PathBuf, items: Vec<(PathBuf, u16, Meta)>) {
         drop(self.jobs.send(Write::Save(Save::Meta(root, items))));
     }
 
@@ -448,8 +448,8 @@ fn write_into(
 fn save(job: Save) -> Result<usize, String> {
     match job {
         Save::Meta(root, items) => {
-            for (relative, meta) in &items {
-                write_meta(&root, relative, meta)
+            for (relative, copy, meta) in &items {
+                write_meta_of(&root, relative, *copy, meta)
                     .map_err(|e| format!("{}: {e}", relative.display()))?;
             }
             Ok(items.len())

@@ -3,6 +3,7 @@
 //! Photos in folders added to the library from elsewhere are known by their
 //! full path.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
@@ -10,7 +11,7 @@ use sin_catalog::{Catalog, Entry};
 use sin_engine::{Cancel, Cancelled, Index, Progress, Unreadable};
 
 use crate::looks::Looks;
-use crate::sidecar::{load_albums, read_meta};
+use crate::sidecar::{copies_in, load_albums, read_meta, read_meta_of};
 
 #[derive(Debug, Default)]
 pub struct Opened {
@@ -41,8 +42,13 @@ pub fn open(
         take_in(&mut index, more, folder);
     }
     let looks = cache.map(Looks::load).unwrap_or_default();
-    let entries = index
-        .facts
+    let catalog = Catalog::new(entries(root, index.facts, &looks), load_albums(root));
+    Ok(Opened { catalog, unreadable: index.unreadable, folders })
+}
+
+/// Each photo with what its sidecar says, then its virtual copies.
+fn entries(root: &Path, facts: Vec<sin_core::Facts>, looks: &Looks) -> Vec<Entry> {
+    let mut entries: Vec<Entry> = facts
         .into_par_iter()
         .map(|mut facts| {
             facts.visual = facts.visual.or_else(|| looks.get(facts.content));
@@ -50,8 +56,27 @@ pub fn open(
             Entry::new(facts, meta)
         })
         .collect();
-    let catalog = Catalog::new(entries, load_albums(root));
-    Ok(Opened { catalog, unreadable: index.unreadable, folders })
+    let copies = copies_of(root, &entries);
+    entries.extend(copies);
+    entries
+}
+
+/// The virtual copies kept beside the photos, each with its own sidecar
+/// read. Each folder is read once, whatever number of photos it holds.
+fn copies_of(root: &Path, photos: &[Entry]) -> Vec<Entry> {
+    let folders: HashSet<&Path> = photos.iter().map(Entry::folder).collect();
+    let kept: Vec<(PathBuf, u16)> =
+        folders.into_par_iter().flat_map_iter(|folder| copies_in(root, folder)).collect();
+    let mut found: HashMap<PathBuf, Vec<u16>> = HashMap::new();
+    for (photo, copy) in kept {
+        found.entry(photo).or_default().push(copy);
+    }
+    let copied = photos.par_iter().filter_map(|photo| Some((photo, found.get(photo.path())?)));
+    copied
+        .flat_map_iter(|(photo, copies)| {
+            copies.iter().map(|&copy| photo.copied(copy, read_meta_of(root, photo.path(), copy)))
+        })
+        .collect()
 }
 
 /// Adds what was found in an added folder, under its full path.

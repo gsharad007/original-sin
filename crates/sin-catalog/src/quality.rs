@@ -47,7 +47,9 @@ impl Quality {
 /// group in the order taken, the groups in the order of their first photo.
 pub fn bursts(entries: &[Entry]) -> Vec<Vec<usize>> {
     let mut by_camera: BTreeMap<&str, Vec<(i64, usize)>> = BTreeMap::new();
-    for (at, entry) in entries.iter().enumerate().filter(|(_, entry)| !entry.is_video()) {
+    let shots =
+        entries.iter().enumerate().filter(|(_, entry)| !entry.is_video() && !entry.is_copy());
+    for (at, entry) in shots {
         if let (Some(camera), Some(taken)) = (entry.camera(), entry.taken()) {
             by_camera.entry(camera).or_default().push((taken, at));
         }
@@ -119,6 +121,13 @@ mod tests {
         let mut undated = shot("u.jpg", "pixel", 21);
         undated.facts.local = None;
         assert_eq!(bursts(&[shot("f.jpg", "pixel", 20), video, undated]), [] as [Vec<usize>; 0]);
+    }
+
+    #[test]
+    fn a_virtual_copy_is_no_second_shot() {
+        let photo = shot("a.jpg", "pixel", 0);
+        let copy = photo.copied(1, Meta::default());
+        assert_eq!(bursts(&[photo, copy]), [] as [Vec<usize>; 0]);
     }
 
     #[test]

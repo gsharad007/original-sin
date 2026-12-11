@@ -40,7 +40,9 @@ enum Running {
         /// Moves the catalog turned down: something is already there.
         refused: Vec<(PathBuf, String)>,
     },
-    Trash(Vec<(Entry, Vec<String>)>),
+    /// Photos binned, or virtual copies removed, to come back if the
+    /// trash refuses them; with the words for the report.
+    Trash(Vec<(Entry, Vec<String>)>, Said),
 }
 
 #[derive(Debug, Default)]
@@ -64,13 +66,16 @@ pub enum Msg {
     Rename,
     Template(String),
     Trash,
+    /// Make a virtual copy of each chosen photo.
+    VirtualCopy,
     Confirm,
     Cancel,
     Done(Vec<Outcome>),
 }
 
 const SIDECARS: &str = "Their sidecars go with them. Nothing already there is replaced.";
-const TRASH: &str = "Their sidecars go too. You can put them back from the system's trash.";
+const TRASH: &str =
+    "Their sidecars and virtual copies go too. You can put them back from the system's trash.";
 
 impl Library {
     pub(super) fn organise(&mut self, msg: Msg) -> Vec<Cmd> {
@@ -85,6 +90,7 @@ impl Library {
                 }
             }),
             Msg::Trash => self.no_command(Self::ask_trash),
+            Msg::VirtualCopy => self.make_copies(),
             Msg::Confirm => self.confirm(),
             Msg::Cancel => self.no_command(|library| {
                 library.organising.ask = None;
@@ -118,6 +124,13 @@ impl Library {
         entries.map(|entry| entry.path().to_path_buf()).collect()
     }
 
+    /// The photos' files: a virtual copy's photo in its place, each once.
+    fn files_of(&self, photos: &[usize]) -> Vec<usize> {
+        let mut seen = HashSet::new();
+        let files = photos.iter().filter_map(|&at| self.catalog.original_of(at));
+        files.filter(|&at| seen.insert(at)).collect()
+    }
+
     /// "beach.jpg" for one photo, "3 photos" for more.
     fn counted(&self, photos: &[usize]) -> String {
         match photos {
@@ -134,7 +147,7 @@ impl Library {
             self.notice = Some("Choose a folder inside the library or one added to it.".to_owned());
             return;
         };
-        let photos = self.in_order();
+        let photos = self.files_of(&self.in_order());
         let moves = self.moves_into(&photos, &inside);
         if moves.is_empty() {
             self.notice = Some("They are in that folder already.".to_owned());
@@ -166,7 +179,14 @@ impl Library {
         if !self.ready() {
             return;
         }
-        let photos = self.in_order();
+        let (copies, photos): (Vec<usize>, Vec<usize>) = self
+            .in_order()
+            .iter()
+            .partition(|&&at| self.catalog.get(at).is_some_and(Entry::is_copy));
+        if photos.is_empty() {
+            self.ask_forget(&copies);
+            return;
+        }
         let question = format!("Move {} to the trash?", self.counted(&photos));
         let job = Job::Trash(self.paths(&photos));
         self.organising.ask = Some(Ask { job, question, detail: TRASH, action: "Move to trash" });
@@ -176,7 +196,7 @@ impl Library {
         if !self.ready() {
             return;
         }
-        let photos = self.in_order();
+        let photos = self.files_of(&self.in_order());
         let template = match photos[..] {
             [one] => self.catalog.get(one).and_then(|e| e.path().file_stem()),
             _ => None,
@@ -250,30 +270,51 @@ impl Library {
         self.tasks.start_named(Kind::Organise, job_name(&job, verb), 0);
         let albums = self.catalog.albums.clone();
         let job = match job {
-            Job::Relocate(moves) => {
-                let (moves, refused): (Vec<_>, Vec<_>) = moves
-                    .into_iter()
-                    .partition(|(from, to)| self.catalog.relocate(from, to.clone()).is_some());
-                let refused = refused.into_iter().map(|(from, to)| (from, taken(&to))).collect();
-                let running = Running::Relocate { moves: moves.clone(), verb, refused };
-                self.organising.running = Some(running);
-                Job::Relocate(moves)
-            }
+            Job::Relocate(moves) => Job::Relocate(self.relocate_now(moves, verb)),
             Job::Trash(photos) => {
                 let removed = self.forget_photos(&photos);
-                self.organising.running = Some(Running::Trash(removed));
+                self.organising.running = Some(Running::Trash(removed, ("Moved", " to the trash")));
                 Job::Trash(photos)
+            }
+            Job::Forget(copies) => {
+                let removed = self.forget_copies(&copies);
+                let said = ("Removed the virtual copies of", "");
+                self.organising.running = Some(Running::Trash(removed, said));
+                Job::Forget(copies)
             }
         };
         self.after_files(&albums, vec![Cmd::Organise { root, job }])
     }
 
+    /// Moves photos in the catalog at once, setting aside the moves it
+    /// refuses as something is already there.
+    fn relocate_now(
+        &mut self,
+        moves: Vec<(PathBuf, PathBuf)>,
+        verb: &'static str,
+    ) -> Vec<(PathBuf, PathBuf)> {
+        let (moves, refused): (Vec<_>, Vec<_>) = moves
+            .into_iter()
+            .partition(|(from, to)| self.catalog.relocate(from, to.clone()).is_some());
+        let refused = refused.into_iter().map(|(from, to)| (from, taken(&to))).collect();
+        self.organising.running = Some(Running::Relocate { moves: moves.clone(), verb, refused });
+        moves
+    }
+
     /// Takes binned photos out, keeping the focus and viewer on a photo
     /// that stays. Positions change, so undo starts afresh.
     fn forget_photos(&mut self, photos: &[PathBuf]) -> Vec<(Entry, Vec<String>)> {
-        let next = self.next_staying(photos);
+        let gone: HashSet<&PathBuf> = photos.iter().collect();
+        let next = self.next_staying(|entry| gone.contains(&entry.facts.path));
         let removed = self.catalog.remove(photos);
-        let next = next.and_then(|path| self.catalog.find(&path));
+        self.moved_on(next);
+        removed
+    }
+
+    /// Focuses and views `next`, a photo or copy that stayed, after others
+    /// went.
+    fn moved_on(&mut self, next: Option<Identity>) {
+        let next = next.and_then(|(path, copy)| self.catalog.find_copy(&path, copy));
         self.history.clear();
         self.selected.clear();
         self.focus = next;
@@ -282,19 +323,21 @@ impl Library {
         self.retouch.leave_photo();
         self.faces.picked = None;
         self.view_at(next);
-        removed
     }
 
     /// The shown photo after the current one that is not going, or else the
     /// nearest one before it.
-    fn next_staying(&self, going: &[PathBuf]) -> Option<PathBuf> {
-        let gone: HashSet<&PathBuf> = going.iter().collect();
-        let staying =
-            |at: &&usize| self.catalog.get(**at).is_some_and(|e| !gone.contains(&e.facts.path));
+    fn next_staying(&self, going: impl Fn(&Entry) -> bool) -> Option<Identity> {
+        let staying = |at: &&usize| self.catalog.get(**at).is_some_and(|e| !going(e));
         let from = self.current().and_then(|at| self.shown.iter().position(|&s| s == at));
         let (before, after) = self.shown.split_at(from.unwrap_or(0));
         let next = after.iter().find(staying).or_else(|| before.iter().rev().find(staying));
-        next.and_then(|&at| self.catalog.get(at)).map(|e| e.path().to_path_buf())
+        next.and_then(|&at| self.identity(at))
+    }
+
+    /// What finds the photo or copy at `at` again once positions change.
+    fn identity(&self, at: usize) -> Option<Identity> {
+        self.catalog.get(at).map(|entry| (entry.path().to_path_buf(), entry.copy))
     }
 
     fn after_files(&mut self, albums: &sin_catalog::Albums, mut commands: Vec<Cmd>) -> Vec<Cmd> {
@@ -335,10 +378,10 @@ impl Library {
                 failed.extend(refused);
                 (verb, "")
             }
-            Some(Running::Trash(removed)) => {
+            Some(Running::Trash(removed, said)) => {
                 let back = removed.into_iter().filter(|(entry, _)| failed_on(entry.path(), failed));
                 self.put_back(back.collect());
-                ("Moved", " to the trash")
+                said
             }
             None => ("Finished with", ""),
         }
@@ -349,15 +392,15 @@ impl Library {
         if back.is_empty() {
             return;
         }
-        let focus = self.focus.and_then(|at| self.catalog.get(at)).map(|e| e.path().to_path_buf());
-        let viewing = self.viewer.as_ref().and_then(|v| self.catalog.get(v.at));
-        let viewing = viewing.map(|e| e.path().to_path_buf());
+        let focus = self.focus.and_then(|at| self.identity(at));
+        let viewing = self.viewer.as_ref().and_then(|v| self.identity(v.at));
         self.catalog.restore(back);
         self.selected.clear();
-        self.focus = focus.and_then(|path| self.catalog.find(&path));
+        let find = |(path, copy): Identity| self.catalog.find_copy(&path, copy);
+        self.focus = focus.and_then(find);
         self.anchor = self.focus;
         if self.viewer.is_some() {
-            self.view_at(viewing.and_then(|path| self.catalog.find(&path)));
+            self.view_at(viewing.and_then(find));
         }
     }
 
@@ -377,6 +420,9 @@ impl Library {
 
 /// The words before and after the count: "Moved" 3 photos " to the trash".
 type Said = (&'static str, &'static str);
+
+/// A photo's path, with which virtual copy of it, or 0 for the photo.
+type Identity = (PathBuf, u16);
 
 /// "Moved 3 photos." with the first failure, if any.
 fn report((verb, tail): Said, done: usize, failed: &[(PathBuf, String)]) -> String {
@@ -414,10 +460,12 @@ fn hidden(folder: &Path) -> bool {
 fn job_name(job: &Job, verb: &str) -> &'static str {
     match job {
         Job::Trash(_) => "Moving to the trash",
+        Job::Forget(_) => "Removing virtual copies",
         Job::Relocate(_) if verb == "Renamed" => "Renaming files",
         Job::Relocate(_) => Kind::Organise.name(),
     }
 }
 
+mod copies;
 #[cfg(test)]
 mod tests;

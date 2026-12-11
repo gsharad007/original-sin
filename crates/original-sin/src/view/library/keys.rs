@@ -2,8 +2,8 @@
 //! 0-5 stars, P pick, X reject, U unflag, 6-9 colour labels, F favourite,
 //! R and L turn, arrows move, Enter views, Esc goes back, Space plays,
 //! Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. E opens the photo with
-//! the edit panel. F2 renames, Delete asks to move to the trash and Ctrl+P
-//! prints.
+//! the edit panel. F2 renames, Delete asks to move to the trash, Ctrl+'
+//! makes a virtual copy and Ctrl+P prints.
 
 use eframe::egui::{self, Key, Modifiers};
 use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
@@ -53,11 +53,15 @@ pub(super) fn edits(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked
 }
 
-/// F2 renames; Delete asks to move to the trash; Ctrl+P prints.
+/// F2 renames; Delete asks to move to the trash; Ctrl+' makes a virtual
+/// copy; Ctrl+P prints.
 fn files(ui: &egui::Ui) -> Option<Msg> {
     use crate::app::library::organise::Msg as Organise;
     if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::P)) {
         return Some(crate::app::library::print::Msg::Open.into());
+    }
+    if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::Quote)) {
+        return Some(Organise::VirtualCopy.into());
     }
     if pressed(ui, Key::F2) {
         return Some(Organise::Rename.into());

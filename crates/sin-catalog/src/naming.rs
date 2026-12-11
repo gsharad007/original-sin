@@ -29,9 +29,12 @@ fn clock(entry: &Entry) -> String {
 }
 
 /// The export file name for `entry`, numbered `sequence` within its batch.
+/// A virtual copy's `{name}` says which copy it is, so it never takes its
+/// photo's name.
 pub fn file_name(template: &str, entry: &Entry, sequence: usize, extension: &str) -> String {
     let stem =
         entry.path().file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = if entry.is_copy() { format!("{stem} (copy {})", entry.copy) } else { stem };
     let filled = template
         .replace("{name}", &stem)
         .replace("{date}", &entry.iso_date().unwrap_or_else(|| "undated".to_owned()))
@@ -84,5 +87,12 @@ mod tests {
         assert_eq!(file_name("a/b:c {date}", &entry, 1, "jpg"), "a_b_c undated.jpg");
         assert_eq!(file_name("...", &entry, 1, "jpg"), "IMG_7.jpg");
         assert_eq!(file_name("{time}", &entry, 1, "jpg"), "IMG_7.jpg");
+    }
+
+    #[test]
+    fn a_virtual_copy_is_named_apart_from_its_photo() {
+        let copy = entry(None).copied(2, Meta::default());
+        assert_eq!(file_name("{name}", &copy, 1, "jpg"), "IMG_7 (copy 2).jpg");
+        assert_eq!(file_name("{time}", &copy, 1, "jpg"), "IMG_7 (copy 2).jpg");
     }
 }

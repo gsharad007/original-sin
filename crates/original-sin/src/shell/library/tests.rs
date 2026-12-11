@@ -136,7 +136,7 @@ fn tracks_are_read_from_gpx_files() {
 fn a_failed_sidecar_write_names_the_photo() {
     let folder = tempfile::tempdir().expect("temp");
     std::fs::create_dir(folder.path().join("a.jpg.xmp")).expect("blocker");
-    let result = save(Save::Meta(folder.path().into(), vec![("a.jpg".into(), Meta::default())]));
+    let result = save(Save::Meta(folder.path().into(), vec![("a.jpg".into(), 0, Meta::default())]));
     assert!(result.is_err_and(|why| why.contains("a.jpg")));
     std::fs::write(folder.path().join("file"), b"x").expect("file");
     let albums = save(Save::Albums(folder.path().join("file"), Albums::default()));
@@ -249,7 +249,7 @@ fn the_writer_moves_photos_with_their_sidecars_in_turn() {
     let (post, inbox) = post();
     let writer = Writer::start(post);
     let meta = Meta { favorite: true, ..Meta::default() };
-    writer.write(root.path().into(), vec![("a.png".into(), meta)]);
+    writer.write(root.path().into(), vec![("a.png".into(), 0, meta)]);
     writer.organise(root.path().into(), Job::Relocate(vec![("a.png".into(), "trip/a.png".into())]));
     assert_eq!(organised(&inbox), [("a.png".into(), Ok(()))]);
     assert!(root.path().join("trip/a.png").is_file());

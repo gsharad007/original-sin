@@ -7,7 +7,7 @@ use image::{DynamicImage, RgbImage};
 use sin_catalog::{Collection, Edit, Meta, Query, Rating, Sort};
 use sin_engine::Cancel;
 use sin_library::picture::encode_jpeg;
-use sin_library::{Looks, open, save_albums, write_meta};
+use sin_library::{Looks, open, save_albums, write_meta, write_meta_of};
 
 fn photo(root: &Path, relative: &str) {
     let path = root.join(relative);
@@ -80,4 +80,27 @@ fn photos_in_added_folders_are_opened_by_their_full_path() {
     assert!(paths.contains(&Path::new("a.jpg").to_path_buf()) && paths.contains(&old));
     let four = opened.catalog.select(&Collection::All, &Query::parse("rating:4"), Sort::default());
     assert_eq!(opened.catalog.entries()[four[0]].path(), old);
+}
+
+#[test]
+fn virtual_copies_come_back_from_their_sidecars_after_their_photo() {
+    let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    photo(root.path(), "2024/a.jpg");
+    photo(other.path(), "b.jpg");
+    let rated = Edit::Rate(Rating::new(2).unwrap()).applied(&Meta::default());
+    write_meta_of(root.path(), Path::new("2024/a.jpg"), 3, &rated).unwrap();
+    write_meta_of(root.path(), Path::new("2024/a.jpg"), 1, &Meta::default()).unwrap();
+    let elsewhere = other.path().join("b.jpg");
+    write_meta_of(root.path(), &elsewhere, 1, &rated).unwrap();
+    fs::write(root.path().join("2024/gone.jpg.copy1.xmp"), "").unwrap();
+    sin_library::folders::add(root.path(), other.path()).unwrap();
+    let opened = open(root.path(), None, &Cancel::default(), &|_| {}).unwrap();
+    let found: Vec<(String, u8)> =
+        opened.catalog.entries().iter().map(|e| (e.name(), e.meta.rating.stars())).collect();
+    let a = [("a.jpg".into(), 0), ("a.jpg (copy 1)".into(), 0), ("a.jpg (copy 3)".into(), 2)];
+    assert!(found.windows(3).any(|three| three == a), "{found:?}");
+    assert!(found.contains(&("b.jpg (copy 1)".into(), 2)), "{found:?}");
+    assert_eq!(found.len(), 5, "no copy without its photo: {found:?}");
+    let at = opened.catalog.find(Path::new("2024/a.jpg")).unwrap();
+    assert_eq!(opened.catalog.entries()[at].copy, 0);
 }

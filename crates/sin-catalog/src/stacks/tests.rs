@@ -42,6 +42,16 @@ fn raw_and_jpeg_pairs_and_live_photos_are_stacked_under_the_picture() {
 }
 
 #[test]
+fn a_virtual_copy_stands_alone_beside_its_stack() {
+    let jpeg = file("trip/IMG_0001.JPG", 8 << 20, Some(100));
+    let copy = jpeg.copied(1, Meta::default());
+    let entries = [file("trip/IMG_0001.CR3", 30 << 20, Some(100)), jpeg, copy];
+    let stacks = Stacks::find(&entries);
+    assert_eq!((stacks.len(), stacks.partners(1), stacks.cover_of(2)), (1, &[0][..], None));
+    assert_eq!(stacks.members(2), [2]);
+}
+
+#[test]
 fn names_shared_by_chance_make_no_stack() {
     let entries = [
         file("a/IMG_0001.JPG", 1, Some(0)),

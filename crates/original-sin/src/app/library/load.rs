@@ -168,6 +168,7 @@ impl Library {
             .copied()
             .chain(0..entries.len())
             .filter(|&at| listed.get_mut(at).is_some_and(|seen| !std::mem::replace(seen, true)))
+            .filter(|&at| !entries[at].is_copy())
             .map(|at| (entries[at].path().to_path_buf(), entries[at].facts.content))
             .collect();
         Some(Cmd::MakeThumbnails { root, photos, limit: self.thumb_limit })

@@ -87,7 +87,7 @@ impl Library {
 
     fn find_faces(&mut self) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
-        let entries = self.catalog.entries().iter().filter(|entry| !entry.is_video());
+        let entries = self.catalog.files().filter(|entry| !entry.is_video());
         let photos: Vec<_> = entries.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
         if photos.is_empty() {
             return Vec::new();
@@ -100,7 +100,7 @@ impl Library {
         self.tasks.finish(Kind::Faces);
         match found {
             Ok(Search { index, note }) => {
-                let with = self.catalog.entries().iter().filter(|entry| {
+                let with = self.catalog.files().filter(|entry| {
                     index.get(entry.facts.content).is_some_and(|found| !found.faces.is_empty())
                 });
                 let count = with.count();
@@ -130,10 +130,11 @@ impl Library {
         vec![Cmd::GroupFaces(candidates)]
     }
 
-    /// Every face with a signature, named where a sidecar names it.
+    /// Every face with a signature, named where a sidecar names it; a
+    /// virtual copy's faces are its photo's.
     fn candidates(&self) -> Vec<Candidate> {
         let mut candidates = Vec::new();
-        for entry in self.catalog.entries() {
+        for entry in self.catalog.files() {
             let Some(searched) = self.faces.index.get(entry.facts.content) else { continue };
             for spotted in &searched.faces {
                 let Some(signature) = spotted.signature.clone() else { continue };

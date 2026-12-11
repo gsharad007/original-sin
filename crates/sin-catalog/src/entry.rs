@@ -37,6 +37,10 @@ pub struct Entry {
     /// How sharp the photo is and whether eyes in it are shut, as judged
     /// on this computer; never written anywhere but the cache.
     pub quality: Option<Quality>,
+    /// Which virtual copy of its file this is: 0 for the photo itself, 1
+    /// and up for copies that keep edits of their own in a sidecar of
+    /// their own.
+    pub copy: u16,
 }
 
 impl Entry {
@@ -48,15 +52,31 @@ impl Entry {
             things: Vec::new(),
             writing: Vec::new(),
             quality: None,
+            copy: 0,
         }
+    }
+
+    /// A virtual copy of the photo, numbered `copy`, with `meta` of its
+    /// own; what was found in the file it shares.
+    #[must_use]
+    pub fn copied(&self, copy: u16, meta: Meta) -> Self {
+        Self { meta, copy, ..self.clone() }
+    }
+
+    /// Whether this is a virtual copy rather than the photo itself.
+    pub const fn is_copy(&self) -> bool {
+        self.copy > 0
     }
 
     pub fn path(&self) -> &Path {
         &self.facts.path
     }
 
+    /// The file's name, and which copy for a virtual copy.
     pub fn name(&self) -> String {
-        self.facts.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        let name = self.facts.path.file_name().map(|n| n.to_string_lossy().into_owned());
+        let name = name.unwrap_or_default();
+        if self.is_copy() { format!("{name} (copy {})", self.copy) } else { name }
     }
 
     pub fn folder(&self) -> &Path {
@@ -173,6 +193,15 @@ mod tests {
         assert_eq!(entry.folder(), Path::new("2024"));
         assert!(!entry.is_video());
         assert_eq!(entry.camera(), Some("pixel 8"));
+    }
+
+    #[test]
+    fn a_virtual_copy_shares_the_file_and_keeps_its_own_details() {
+        let photo = entry();
+        let copy = photo.copied(2, Meta { favorite: true, ..Meta::default() });
+        assert_eq!(copy.name(), "beach.jpg (copy 2)");
+        assert_eq!((copy.path(), copy.facts.content), (photo.path(), photo.facts.content));
+        assert!(copy.is_copy() && copy.meta.favorite && !photo.is_copy() && !photo.meta.favorite);
     }
 
     #[test]

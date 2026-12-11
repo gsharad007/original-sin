@@ -39,7 +39,7 @@ impl Library {
 
     fn find_things(&mut self) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
-        let entries = self.catalog.entries().iter();
+        let entries = self.catalog.files();
         let wanted = entries.filter(|entry| self.things.needs(entry.facts.content));
         let photos: Vec<_> = wanted.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
         if photos.is_empty() {

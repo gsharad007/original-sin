@@ -111,7 +111,7 @@ impl Library {
         self.jump(next);
     }
 
-    fn jump(&mut self, next: Option<usize>) {
+    pub(super) fn jump(&mut self, next: Option<usize>) {
         if let (Some(viewer), Some(next)) = (&mut self.viewer, next) {
             self.retouch.leave_photo();
             self.faces.picked = None;

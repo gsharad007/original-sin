@@ -37,7 +37,7 @@ impl Library {
 
     fn read_writing(&mut self) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
-        let entries = self.catalog.entries().iter().filter(|entry| !entry.is_video());
+        let entries = self.catalog.files().filter(|entry| !entry.is_video());
         let wanted = entries.filter(|entry| self.writing.needs(entry.facts.content));
         let photos: Vec<_> = wanted.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
         if photos.is_empty() {

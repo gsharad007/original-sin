@@ -1,6 +1,6 @@
 //! Metadata lives in XMP sidecars next to each photo, never inside it.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -44,6 +44,57 @@ pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
     if existing.is_none() && meta.is_empty() {
         return Ok(());
     }
+    replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
+}
+
+/// The sidecar of a photo's virtual copy, which holds all the copy is:
+/// `IMG_1.JPG.copy2.xmp` for copy 2 of `IMG_1.JPG`.
+pub fn copy_sidecar(root: &Path, relative: &Path, copy: u16) -> PathBuf {
+    appended(&root.join(relative), &format!("copy{copy}.xmp"))
+}
+
+/// The photo's name and copy number a sidecar's name gives, if it names a
+/// virtual copy's.
+pub(crate) fn copy_named(name: &OsStr) -> Option<(&str, u16)> {
+    let (photo, number) = name.to_str()?.strip_suffix(".xmp")?.rsplit_once(".copy")?;
+    let digits = !number.starts_with('0') && number.bytes().all(|b| b.is_ascii_digit());
+    let copy = number.parse().ok().filter(|&copy| digits && copy > 0 && !photo.is_empty())?;
+    Some((photo, copy))
+}
+
+/// The virtual copies kept in one folder: each photo's path, as `folder`
+/// is given, with a copy's number. A copy whose photo is gone is left out.
+pub(crate) fn copies_in(root: &Path, folder: &Path) -> Vec<(PathBuf, u16)> {
+    let Ok(listing) = fs::read_dir(root.join(folder)) else { return Vec::new() };
+    let named = listing.filter_map(Result::ok).filter_map(|found| {
+        let name = found.file_name();
+        let (photo, copy) = copy_named(&name)?;
+        Some((folder.join(photo), copy))
+    });
+    named.filter(|(photo, _)| root.join(photo).is_file()).collect()
+}
+
+/// What the photo's sidecar holds, or for a virtual copy its own.
+pub fn read_meta_of(root: &Path, relative: &Path, copy: u16) -> Meta {
+    if copy == 0 {
+        return read_meta(root, relative);
+    }
+    let text = fs::read_to_string(copy_sidecar(root, relative, copy));
+    text.map(|text| xmp::read(&text)).unwrap_or_default()
+}
+
+/// Writes the metadata of a photo, or of one of its virtual copies. A
+/// copy's sidecar is written even when it says nothing, as it is what
+/// keeps the copy.
+pub fn write_meta_of(root: &Path, relative: &Path, copy: u16, meta: &Meta) -> io::Result<()> {
+    if copy == 0 {
+        return write_meta(root, relative, meta);
+    }
+    if !root.join(relative).is_file() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "the photo is gone"));
+    }
+    let target = copy_sidecar(root, relative, copy);
+    let existing = fs::read_to_string(&target).ok();
     replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
 }
 
@@ -103,6 +154,41 @@ mod tests {
         assert!(!root.path().join("c.jpg.xmp").exists());
         assert!(write_meta(root.path(), Path::new("gone.jpg"), &rated()).is_err());
         assert!(read_meta(root.path(), Path::new("gone.jpg")).is_empty());
+    }
+
+    #[test]
+    fn a_virtual_copy_keeps_its_own_sidecar_even_when_it_says_nothing() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::create_dir(root.path().join("trip")).expect("folder");
+        fs::write(root.path().join("trip/a.jpg"), b"photo").expect("write");
+        let photo = Path::new("trip/a.jpg");
+        write_meta_of(root.path(), photo, 2, &Meta::default()).expect("empty copy");
+        write_meta_of(root.path(), photo, 3, &rated()).expect("rated copy");
+        write_meta_of(root.path(), photo, 0, &Meta::default()).expect("the photo");
+        assert!(root.path().join("trip/a.jpg.copy2.xmp").is_file());
+        assert!(!root.path().join("trip/a.jpg.xmp").exists());
+        assert_eq!(read_meta_of(root.path(), photo, 3), rated());
+        assert!(read_meta_of(root.path(), photo, 0).is_empty());
+        let mut found = copies_in(root.path(), Path::new("trip"));
+        found.sort();
+        assert_eq!(found, [(photo.to_path_buf(), 2), (photo.to_path_buf(), 3)]);
+        assert!(write_meta_of(root.path(), Path::new("gone.jpg"), 1, &rated()).is_err());
+    }
+
+    #[test]
+    fn only_a_copy_sidecar_names_a_copy() {
+        let named = |name: &'static str| copy_named(OsStr::new(name));
+        assert_eq!(named("IMG_1.JPG.copy12.xmp"), Some(("IMG_1.JPG", 12)));
+        for not in ["a.jpg.xmp", "a.jpg.copy0.xmp", "a.jpg.copy02.xmp", "a.jpg.copy.xmp"] {
+            assert_eq!(named(not), None, "{not}");
+        }
+        for not in ["a.jpg.copy+2.xmp", ".copy2.xmp", "a.jpg.copy2.XMP", "a.jpg.copy99999.xmp"] {
+            assert_eq!(named(not), None, "{not}");
+        }
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("gone.jpg.copy1.xmp"), b"").expect("orphan");
+        assert_eq!(copies_in(root.path(), Path::new("")), []);
+        assert_eq!(copies_in(root.path(), Path::new("missing")), []);
     }
 
     #[test]

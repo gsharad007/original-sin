@@ -5,6 +5,8 @@
 //! system's trash, where it can be put back. A sidecar named for the stem
 //! (`IMG_1.xmp`) that another file shares, as a raw and a JPEG of one shot
 //! do, is copied rather than moved, and left behind when the photo is binned.
+//! The sidecars of a photo's virtual copies (`IMG_1.JPG.copy2.xmp`) go
+//! wherever it goes, and a copy alone is binned by binning its sidecar.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -21,6 +23,9 @@ pub enum Job {
     Relocate(Vec<(PathBuf, PathBuf)>),
     /// Each photo to the system's trash.
     Trash(Vec<PathBuf>),
+    /// Virtual copies of each photo, by number, to the system's trash: only
+    /// their sidecars, as the photo stays.
+    Forget(Vec<(PathBuf, Vec<u16>)>),
 }
 
 /// How one photo fared, by its path before the job.
@@ -48,6 +53,10 @@ pub fn carry_out(root: &Path, job: &Job, bin: Bin<'_>) -> Vec<Outcome> {
         Job::Trash(photos) => {
             photos.iter().map(|photo| (photo.clone(), throw_away(places, photo, bin))).collect()
         }
+        Job::Forget(copies) => copies
+            .iter()
+            .map(|(photo, numbers)| (photo.clone(), forget(places, photo, numbers, bin)))
+            .collect(),
     }
 }
 
@@ -125,6 +134,15 @@ fn throw_away(places: Places<'_>, photo: &Path, bin: Bin<'_>) -> Result<(), Stri
     bin(&files)
 }
 
+/// Bins the sidecars of a photo's virtual copies; one never written, or
+/// gone already, needs nothing.
+fn forget(places: Places<'_>, photo: &Path, copies: &[u16], bin: Bin<'_>) -> Result<(), String> {
+    places.inside(photo)?;
+    let sidecars =
+        copies.iter().map(|&copy| crate::sidecar::copy_sidecar(places.root, photo, copy));
+    bin(&sidecars.filter(|sidecar| sidecar.is_file()).collect::<Vec<_>>())
+}
+
 /// A path that stays in the library: no root, no `..`, and a name.
 fn shown(root: &Path, path: &Path) -> String {
     path.strip_prefix(root).unwrap_or(path).display().to_string()
@@ -135,8 +153,9 @@ struct Sidecar {
     name: OsString,
     /// Named for the photo's stem (`IMG_1.xmp`) rather than its whole name.
     stem: bool,
-    /// `xmp` or `XMP`, as found.
-    extension: &'static str,
+    /// What follows the photo's name or stem and a dot: `xmp` or `XMP` as
+    /// found, or `copy2.xmp` for a virtual copy's.
+    ending: String,
 }
 
 /// The photo's sidecars, and whether another file shares its stem.
@@ -174,8 +193,14 @@ fn beside(photo: &Path) -> io::Result<Beside> {
     Ok(found)
 }
 
-/// The file as a sidecar of the photo `name`, if it is one.
+/// The file as a sidecar of the photo `name`, if it is one: its own, or
+/// one of its virtual copies'.
 fn sidecar_named(other: &OsStr, name: &OsStr, stem: &OsStr) -> Option<Sidecar> {
+    let copy = crate::sidecar::copy_named(other).filter(|(photo, _)| OsStr::new(photo) == name);
+    if let Some((_, copy)) = copy {
+        let ending = format!("copy{copy}.xmp");
+        return Some(Sidecar { name: other.to_os_string(), stem: false, ending });
+    }
     ["xmp", "XMP"].into_iter().find_map(|extension| {
         let stem_style = if other == dotted(name, extension) {
             false
@@ -184,7 +209,7 @@ fn sidecar_named(other: &OsStr, name: &OsStr, stem: &OsStr) -> Option<Sidecar> {
         } else {
             return None;
         };
-        Some(Sidecar { name: other.to_os_string(), stem: stem_style, extension })
+        Some(Sidecar { name: other.to_os_string(), stem: stem_style, ending: extension.into() })
     })
 }
 
@@ -205,7 +230,7 @@ impl Beside {
             let base = if sidecar.stem { target.file_stem() } else { target.file_name() };
             Carried {
                 from: here.join(&sidecar.name),
-                to: there.join(dotted(base.unwrap_or_default(), sidecar.extension)),
+                to: there.join(dotted(base.unwrap_or_default(), &sidecar.ending)),
                 copy: sidecar.stem && self.shared,
             }
         };
@@ -349,6 +374,36 @@ mod tests {
         assert_eq!(outcomes[0].1, Ok(()));
         assert_eq!(outcomes[1].1, Err("the trash is full".to_owned()));
         assert_eq!(*binned.borrow(), [3, 1]);
+    }
+
+    #[test]
+    fn virtual_copies_go_with_their_photo() {
+        let root = library(&["a.jpg", "a.jpg.copy1.xmp", "a.jpg.copy12.xmp", "a.jpg.copy.xmp"]);
+        assert_eq!(relocation(&root, "a.jpg", "trip/b.jpg"), Ok(()));
+        assert!(there(&root, "trip/b.jpg.copy1.xmp") && there(&root, "trip/b.jpg.copy12.xmp"));
+        assert!(there(&root, "a.jpg.copy.xmp"), "not a copy's sidecar");
+    }
+
+    #[test]
+    fn virtual_copies_are_binned_alone_or_with_their_photo() {
+        let root = library(&["trip/b.jpg", "trip/b.jpg.copy1.xmp", "trip/b.jpg.copy12.xmp"]);
+        let binned = RefCell::new(Vec::new());
+        let bin = |files: &[PathBuf]| {
+            binned
+                .borrow_mut()
+                .extend(files.iter().map(|f| f.strip_prefix(root.path()).map(Path::to_path_buf)));
+            Ok(())
+        };
+        let job =
+            Job::Forget(vec![("trip/b.jpg".into(), vec![12, 7]), ("../b.jpg".into(), vec![1])]);
+        let outcomes = carry_out(root.path(), &job, &bin);
+        assert_eq!(outcomes[0], ("trip/b.jpg".into(), Ok(())));
+        assert!(outcomes[1].1.is_err(), "outside the library");
+        assert_eq!(*binned.borrow(), [Ok(PathBuf::from("trip/b.jpg.copy12.xmp"))]);
+        binned.borrow_mut().clear();
+        let photo = Job::Trash(vec!["trip/b.jpg".into()]);
+        assert_eq!(carry_out(root.path(), &photo, &bin)[0].1, Ok(()));
+        assert_eq!(binned.borrow().len(), 3, "the photo and both copies' sidecars");
     }
 
     #[test]
