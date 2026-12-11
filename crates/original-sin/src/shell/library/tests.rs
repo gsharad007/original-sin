@@ -420,3 +420,21 @@ fn judging_runs_in_the_background() {
     });
     assert!(heard.is_ok());
 }
+
+#[test]
+fn lens_profiles_are_looked_for_in_the_background() {
+    let root = tempfile::tempdir().expect("temp");
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    let ask = Cmd::FindLensProfiles { root: root.path().into(), photos: vec![("a.png".into(), 2)] };
+    run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
+    let found = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Retouch(
+            crate::app::library::retouch::Msg::LensProfiles(found),
+        )) => Some(found),
+        _ => None,
+    });
+    let [((path, copy), found)] = &found[..] else { panic!("{found:?}") };
+    assert_eq!((path.to_str(), *copy), (Some("a.png"), 2));
+    assert!(found.is_err(), "a picture with no camera details has no profile");
+}

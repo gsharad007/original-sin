@@ -76,11 +76,31 @@ pub(super) fn finer(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
 /// Makes one lens or perspective correction of an amount.
 type Correction = fn(i8) -> Optic;
 
+/// A button to correct the chosen photos as their lenses were measured,
+/// and one to take a photo's profile off.
+fn profile(profiled: bool, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = Vec::new();
+    ui.horizontal_wrapped(|ui| {
+        let find = ui.button("Use lens profile").on_hover_text(
+            "Correct distortion, colour fringes and dark corners as measured for the lens. \
+             Uses the lens profiles darktable, RawTherapee or lensfun install.",
+        );
+        picked.extend(find.clicked().then(|| send(edit::Msg::FindLensProfiles)));
+        if profiled && ui.button("Remove profile").clicked() {
+            picked.push(adjust(Adjust::Optic(Optic::Profile(None))));
+        }
+    });
+    if profiled {
+        ui.label(muted("The lens's profile is applied; the dials below add to it."));
+    }
+    picked
+}
+
 /// The corrections for the lens and for a camera tilted up, down or
 /// sideways.
 pub(super) fn lens(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     tucked("Lens and perspective", ui, |ui| {
-        let optics = recipe.optics;
+        let optics = &recipe.optics;
         let dials: [(&str, i8, Correction); 6] = [
             ("Distortion", optics.distortion, Optic::Distortion),
             ("Upright", optics.vertical, Optic::Vertical),
@@ -89,10 +109,10 @@ pub(super) fn lens(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
             ("Red fringe", optics.red_fringe, Optic::RedFringe),
             ("Blue fringe", optics.blue_fringe, Optic::BlueFringe),
         ];
+        let mut picked = profile(optics.profile.is_some(), ui);
         ui.label(muted(
             "Distortion straightens bowed lines; upright and sideways square a tilted camera.",
         ));
-        let mut picked = Vec::new();
         for (label, value, optic) in dials {
             let dial = Dial::new(label, f64::from(value), -100.0..=100.0);
             picked.extend(tuned(ui, dial, |value| Adjust::Optic(optic(signed(value)))));

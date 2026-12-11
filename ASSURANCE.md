@@ -257,7 +257,15 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   CPU does; colour by hue changes colours and leaves greys; each lens and
   perspective correction moves pixels while keeping the picture's size,
   every edge is read from inside the photo and enlarged no more than it
-  needs, and each mapping is undone to within a millionth. The white
+  needs, and each mapping is undone to within a millionth. Lens profiles
+  follow each of lensfun's models and come back through them, are scaled
+  to the sensor the lens was measured on, are found by every word of the
+  lens's name on a mount the camera takes, chosen by crop factor when a
+  lens was measured on two sensors, interpolated between focal lengths
+  along lensfun's spline and between apertures by its weighting, kept
+  whole in the sidecar, set on every chosen photo in one undoable step,
+  and kept out of presets and pasted edits; the newest whole copy of the
+  database is read (ADR 0055). The white
   balance brush asks for the colour once, drops an answer for another
   photo, and says why a colour too dark or too bright is refused; the
   colour is averaged from the photo by the shell. The sliders are driven
@@ -525,10 +533,13 @@ the main untested code.
 - Edits are this app's own: Lightroom, darktable and digiKam keep the `sin:`
   fields but do not draw them, and this app does not draw theirs. Red-eye is
   found only in faces the face finder sees; others are fixed where
-  clicked (ADR 0048). There is no lens profile
-  database: distortion, vignetting and fringes are corrected by eye, and
-  the finer tools have not been compared with other programs' on real
-  photos (ADR 0043). Edits work at 16 bits a
+  clicked (ADR 0048). Lens profiles matched lensfun 0.3.4's own library on
+  five real lenses at five points each (positions within 0.044 pixels,
+  fringes within 0.0005, light within 0.07 %), but were not tried on real
+  photos, nor on Windows, where the database is looked for in darktable's
+  and RawTherapee's folders; fisheyes are not made rectilinear (ADR 0055).
+  The finer tools set by eye have not been compared with other programs'
+  on real photos (ADR 0043). Edits work at 16 bits a
   channel on the CPU and on the card; 8-bit HEIC photos gain only the
   rounding done once, and raw files read only through their embedded
   preview are edited at its 8 bits (ADR 0041, ADR 0054). The deep upload

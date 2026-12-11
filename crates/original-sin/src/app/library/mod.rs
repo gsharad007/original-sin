@@ -317,6 +317,11 @@ pub enum Cmd {
         path: PathBuf,
         turns: u8,
     },
+    /// The profiles of the lenses that took the photos.
+    FindLensProfiles {
+        root: PathBuf,
+        photos: Vec<retouch::Photo>,
+    },
     OpenPath(PathBuf),
     FindFaces(faces::Hunt),
     GroupFaces(Vec<Candidate>),

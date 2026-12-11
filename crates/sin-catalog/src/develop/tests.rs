@@ -207,7 +207,10 @@ fn tooled() -> Develop {
     let mut bands = Bands::default();
     bands.set(2, Part::Hue, -40);
     bands.set(5, Part::Lightness, 25);
-    let optics = Optics { distortion: 20, vertical: -35, red_fringe: 5, ..Optics::default() };
+    let profile = Profile::read("ptlens 0.01 -0.02 0.03;linear 1.001 0.999;pa -0.3 0.1 0;1 1.5")
+        .map(Box::new);
+    let optics =
+        Optics { distortion: 20, vertical: -35, red_fringe: 5, profile, ..Optics::default() };
     let neutral = Some(Neutral::new(1250, 830));
     Develop { neutral, bands, noise: 35, clarity: -20, dehaze: 45, optics, ..toned() }
 }

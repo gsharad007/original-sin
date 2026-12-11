@@ -2,10 +2,14 @@
 //! the picture is bent so that straight lines come out straight and
 //! parallel ones parallel, and enlarged just enough that no empty edge
 //! shows. The lens's dark corners and coloured fringes are put right as
-//! the picture is read.
+//! the picture is read. A lens's measured profile, when one is chosen,
+//! is undone nearest the camera picture, beneath the user's own
+//! corrections.
+
+use super::profile::{Fitted, Profile};
 
 /// Each correction from -100 to 100, nought leaving the picture be.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Optics {
     /// Barrel distortion straightened above nought, pincushion below.
     pub distortion: i8,
@@ -21,10 +25,13 @@ pub struct Optics {
     pub red_fringe: i8,
     /// Blue likewise, for blue and yellow fringes.
     pub blue_fringe: i8,
+    /// The lens's own measured faults, worked out for this photo. Boxed,
+    /// since few photos have one and every recipe carries the room.
+    pub profile: Option<Box<Profile>>,
 }
 
 /// One correction set on every chosen photo alike.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Optic {
     Distortion(i8),
     Vertical(i8),
@@ -32,11 +39,17 @@ pub enum Optic {
     Vignetting(i8),
     RedFringe(i8),
     BlueFringe(i8),
+    /// A lens profile worked out for the photo, or none.
+    Profile(Option<Box<Profile>>),
 }
 
 impl Optic {
-    pub fn apply(self, optics: &mut Optics) {
-        let (slot, value) = match self {
+    pub fn apply(&self, optics: &mut Optics) {
+        let (slot, value) = match *self {
+            Self::Profile(ref profile) => {
+                optics.profile.clone_from(profile);
+                return;
+            }
             Self::Distortion(v) => (&mut optics.distortion, v),
             Self::Vertical(v) => (&mut optics.vertical, v),
             Self::Horizontal(v) => (&mut optics.horizontal, v),
@@ -64,29 +77,68 @@ impl Optics {
 
     /// The bend for a picture of `width` by `height`, when there is one.
     pub fn warp(&self, width: f64, height: f64) -> Option<Warp> {
+        let profiled = self.profile.as_ref().is_some_and(|profile| profile.bend.is_some());
         let bends = self.distortion != 0 || self.vertical != 0 || self.horizontal != 0;
-        (bends && width > 0.0 && height > 0.0).then(|| Warp::new(*self, width, height))
+        ((bends || profiled) && width > 0.0 && height > 0.0).then(|| Warp::new(self, width, height))
     }
 
     /// How a point of the camera picture of `width` by `height`, in
     /// pixels, is read: what its light is multiplied by, and how far red
     /// and blue are read from the middle, as multiples of its distance.
-    pub fn lens(&self, (x, y): (f64, f64), (width, height): (f64, f64)) -> Lens {
-        let unit = width.hypot(height) / 2.0;
-        let (dx, dy) = ((x - width / 2.0) / unit, (y - height / 2.0) / unit);
-        let reach = dx.mul_add(dx, dy * dy);
+    pub fn lens(&self, point: (f64, f64), size: (f64, f64)) -> Lens {
+        self.reading(size).lens(point)
+    }
+
+    /// The reading of a camera picture of `width` by `height`, worked out
+    /// once for all its points.
+    pub fn reading(&self, (width, height): (f64, f64)) -> Reading {
         let part = |amount: i8, most: f64| f64::from(amount) / 100.0 * most;
-        Lens {
-            light: part(self.vignetting, MOST_VIGNETTING).mul_add(reach, 1.0).max(0.0),
-            red: part(self.red_fringe, MOST_FRINGE).mul_add(-reach, 1.0),
-            blue: part(self.blue_fringe, MOST_FRINGE).mul_add(-reach, 1.0),
+        Reading {
+            centre: (width / 2.0, height / 2.0),
+            unit: width.hypot(height) / 2.0,
+            light: part(self.vignetting, MOST_VIGNETTING),
+            red: part(self.red_fringe, MOST_FRINGE),
+            blue: part(self.blue_fringe, MOST_FRINGE),
+            profile: self.profile.as_ref().map(|profile| profile.fitted((width, height))),
         }
     }
 
     /// Whether reading a point needs [`Self::lens`]: its light or colours
     /// change across the picture.
     pub const fn reads_apart(&self) -> bool {
-        self.vignetting != 0 || self.red_fringe != 0 || self.blue_fringe != 0
+        let profiled = match &self.profile {
+            Some(profile) => profile.reads_apart(),
+            None => false,
+        };
+        self.vignetting != 0 || self.red_fringe != 0 || self.blue_fringe != 0 || profiled
+    }
+}
+
+/// How the points of one camera picture are read: the corrections set by
+/// hand, as fractions at the corners, and the lens's profile over it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reading {
+    centre: (f64, f64),
+    unit: f64,
+    light: f64,
+    red: f64,
+    blue: f64,
+    profile: Option<Fitted>,
+}
+
+impl Reading {
+    /// How a point of the camera picture, in pixels, is read: what its
+    /// light is multiplied by, and how far red and blue are read from the
+    /// middle, as multiples of its distance.
+    pub fn lens(&self, (x, y): (f64, f64)) -> Lens {
+        let (dx, dy) = ((x - self.centre.0) / self.unit, (y - self.centre.1) / self.unit);
+        let reach = dx.mul_add(dx, dy * dy);
+        let (light, red, blue) = self.profile.map_or((1.0, 1.0, 1.0), |p| p.read((x, y)));
+        Lens {
+            light: self.light.mul_add(reach, 1.0).max(0.0) * light,
+            red: self.red.mul_add(-reach, 1.0) * red,
+            blue: self.blue.mul_add(-reach, 1.0) * blue,
+        }
     }
 }
 
@@ -113,6 +165,7 @@ pub struct Warp {
     horizontal: f64,
     distortion: f64,
     zoom: f64,
+    profile: Option<Fitted>,
 }
 
 /// Points tried along each edge to find how far to enlarge.
@@ -121,7 +174,7 @@ const EDGE_POINTS: u32 = 48;
 const LEAST_STRETCH: f64 = 0.05;
 
 impl Warp {
-    fn new(optics: Optics, width: f64, height: f64) -> Self {
+    fn new(optics: &Optics, width: f64, height: f64) -> Self {
         let part = |amount: i8, most: f64| f64::from(amount) / 100.0 * most;
         let unit = width.hypot(height) / 2.0;
         // The keystone narrows the far edge by its share of the distance
@@ -134,6 +187,7 @@ impl Warp {
             horizontal: part(optics.horizontal, MOST_KEYSTONE) / side,
             distortion: -part(optics.distortion, MOST_DISTORTION),
             zoom: 1.0,
+            profile: optics.profile.as_ref().map(|profile| profile.fitted((width, height))),
         };
         warp.zoom = warp.filling();
         warp
@@ -147,12 +201,14 @@ impl Warp {
         let down = self.vertical.mul_add(-v, self.horizontal.mul_add(u, 1.0));
         let (u, v) = (u / down, v / down);
         let stretch = self.distortion.mul_add(u.mul_add(u, v * v), 1.0).max(LEAST_STRETCH);
-        self.pixels((u * stretch, v * stretch))
+        let point = self.pixels((u * stretch, v * stretch));
+        self.profile.map_or(point, |profile| profile.source(point))
     }
 
     /// The point of the corrected picture, in pixels, over a camera
     /// position in pixels: the way back from [`Self::source`].
-    pub fn place(&self, (x, y): (f64, f64)) -> (f64, f64) {
+    pub fn place(&self, point: (f64, f64)) -> (f64, f64) {
+        let (x, y) = self.profile.map_or(point, |profile| profile.place(point));
         let (su, sv) = ((x - self.centre.0) / self.unit, (y - self.centre.1) / self.unit);
         let reach = su.hypot(sv);
         let unstretched = self.unstretched(reach);
@@ -221,7 +277,7 @@ impl Warp {
 mod tests {
     use super::*;
 
-    fn optics(change: Optic) -> Optics {
+    fn optics(change: &Optic) -> Optics {
         let mut optics = Optics::default();
         change.apply(&mut optics);
         optics
@@ -233,11 +289,11 @@ mod tests {
 
     #[test]
     fn corrections_clamp_and_nothing_set_bends_nothing() {
-        assert_eq!(optics(Optic::Vertical(-128)).vertical, -100);
+        assert_eq!(optics(&Optic::Vertical(-128)).vertical, -100);
         assert!(Optics::default().is_none() && Optics::default().warp(400.0, 300.0).is_none());
-        let light = optics(Optic::Vignetting(50));
+        let light = optics(&Optic::Vignetting(50));
         assert!(light.warp(400.0, 300.0).is_none() && light.reads_apart());
-        assert!(!optics(Optic::Distortion(10)).reads_apart());
+        assert!(!optics(&Optic::Distortion(10)).reads_apart());
     }
 
     #[test]
@@ -249,7 +305,7 @@ mod tests {
             Optic::Horizontal(-60),
         ];
         for change in changes {
-            let warp = optics(change).warp(600.0, 400.0).expect("bends");
+            let warp = optics(&change).warp(600.0, 400.0).expect("bends");
             for point in [(0.0, 0.0), (600.0, 400.0), (300.0, 200.0), (17.0, 389.0)] {
                 assert!(close(warp.place(warp.source(point)), point), "{change:?} {point:?}");
             }
@@ -258,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_keystone_reads_the_top_narrower_and_keeps_lines_straight() {
-        let warp = optics(Optic::Vertical(50)).warp(600.0, 400.0).expect("bends");
+        let warp = optics(&Optic::Vertical(50)).warp(600.0, 400.0).expect("bends");
         let width = |y: f64| warp.source((600.0, y)).0 - warp.source((0.0, y)).0;
         assert!(width(0.0) < width(400.0), "the top is read from less of the picture");
         // Three points on an upright line of the corrected picture lie on
@@ -266,18 +322,18 @@ mod tests {
         let [a, b, c] = [0.0, 200.0, 400.0].map(|y| warp.source((150.0, y)));
         let cross = (b.0 - a.0).mul_add(c.1 - a.1, -((b.1 - a.1) * (c.0 - a.0)));
         assert!(cross.abs() < 1e-6, "{cross}");
-        let level = optics(Optic::Horizontal(50)).warp(600.0, 400.0).expect("bends");
+        let level = optics(&Optic::Horizontal(50)).warp(600.0, 400.0).expect("bends");
         let height = |x: f64| level.source((x, 400.0)).1 - level.source((x, 0.0)).1;
         assert!(height(600.0) < height(0.0), "the right is read from less");
     }
 
     #[test]
     fn straightened_barrels_read_the_middles_of_edges_further_in() {
-        let warp = optics(Optic::Distortion(100)).warp(600.0, 400.0).expect("bends");
+        let warp = optics(&Optic::Distortion(100)).warp(600.0, 400.0).expect("bends");
         let (middle_of_top, corner) = (warp.source((300.0, 0.0)), warp.source((0.0, 0.0)));
         assert!(middle_of_top.1 < corner.1, "the top edge is read from a line bowed out");
         assert!(warp.zoom() < 1.0, "pulling in the edges leaves room to show more");
-        let cushion = optics(Optic::Distortion(-100)).warp(600.0, 400.0).expect("bends");
+        let cushion = optics(&Optic::Distortion(-100)).warp(600.0, 400.0).expect("bends");
         assert!(cushion.zoom() > 1.0, "pushing out the corners is enlarged to fill");
         assert!(close(cushion.source((300.0, 200.0)), (300.0, 200.0)), "the middle stays");
     }
@@ -285,7 +341,7 @@ mod tests {
     #[test]
     fn every_edge_is_read_from_inside_the_picture() {
         for change in [Optic::Vertical(100), Optic::Horizontal(-100), Optic::Distortion(-100)] {
-            let warp = optics(change).warp(300.0, 500.0).expect("bends");
+            let warp = optics(&change).warp(300.0, 500.0).expect("bends");
             assert!(warp.edges_inside(), "{change:?}");
             let tighter = Warp { zoom: warp.zoom() * 0.95, ..warp };
             assert!(!tighter.edges_inside(), "{change:?} is enlarged no more than it needs");
@@ -294,13 +350,13 @@ mod tests {
 
     #[test]
     fn the_lens_lightens_corners_and_moves_fringes() {
-        let lens = optics(Optic::Vignetting(100));
+        let lens = optics(&Optic::Vignetting(100));
         let size = (400.0, 300.0);
         assert!((lens.lens((200.0, 150.0), size).light - 1.0).abs() < 1e-9, "not the middle");
         assert!((lens.lens((0.0, 0.0), size).light - 2.0).abs() < 1e-9, "doubled at a corner");
-        let darker = optics(Optic::Vignetting(-100)).lens((0.0, 0.0), size);
+        let darker = optics(&Optic::Vignetting(-100)).lens((0.0, 0.0), size);
         assert!(darker.light.abs() < 1e-9);
-        let fringe = optics(Optic::RedFringe(100)).lens((400.0, 300.0), size);
+        let fringe = optics(&Optic::RedFringe(100)).lens((400.0, 300.0), size);
         assert!(fringe.red < 1.0 && (fringe.blue - 1.0).abs() < 1e-12);
     }
 }

@@ -82,6 +82,9 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::FindRedEyes { root, path, turns } => {
             detach(move || red_eyes(&root, path, turns, &post));
         }
+        Cmd::FindLensProfiles { root, photos } => {
+            detach(move || lens_profiles(&root, photos, &post));
+        }
         Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
@@ -249,6 +252,17 @@ fn sample(root: &Path, path: PathBuf, point: (f64, f64), post: &Post) {
 fn red_eyes(root: &Path, path: PathBuf, turns: u8, post: &Post) {
     let found = sin_library::red_eye::find_red_eyes(root, &path, turns);
     post.send(retouch::Msg::RedEyes { path, found });
+}
+
+/// The profile of each photo's lens, from lensfun's database, read once
+/// on the first worker that needs it.
+fn lens_profiles(root: &Path, photos: Vec<retouch::Photo>, post: &Post) {
+    let lenses = sin_library::lenses::installed();
+    let found = photos.into_iter().map(|photo| {
+        let found = sin_library::lenses::profile_for(root, &photo.0, lenses);
+        (photo, found)
+    });
+    post.send(retouch::Msg::LensProfiles(found.collect()));
 }
 
 fn pick(purpose: Purpose, post: &Post) {

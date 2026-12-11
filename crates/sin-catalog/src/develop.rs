@@ -16,6 +16,7 @@ mod local;
 mod mend;
 mod optics;
 mod preset;
+mod profile;
 mod written;
 
 pub use curve::{Curve, Line};
@@ -23,8 +24,9 @@ pub use effects::{Effect, Effects, Tint, hue_colour};
 pub use hues::{BANDS, Bands, Neutral, Part};
 pub use local::{Area, Local};
 pub use mend::{Mend, Patch, Point};
-pub use optics::{Lens, Optic, Optics, Warp};
+pub use optics::{Lens, Optic, Optics, Reading, Warp};
 pub use preset::Preset;
+pub use profile::{Bend, Fitted, Fringe, Profile, Term};
 pub(crate) use written::{NAMES, properties, take};
 
 /// Fractions are kept in ten-thousandths, so recipes compare and hash.

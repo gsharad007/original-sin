@@ -125,7 +125,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   lightness for each of eight bands of colour; noise reduction, clarity
   and dehazing; and lens and perspective corrections for distortion,
   converging lines, dark corners and colour fringes (see
-  `docs/adr/0043-finer-editing-tools.md`).
+  `docs/adr/0043-finer-editing-tools.md`). **Use lens profile** corrects
+  the chosen photos as their lenses were measured, from the lensfun
+  database that darktable, RawTherapee or the system's packages install;
+  it is not shipped with the app (see
+  `docs/adr/0055-lens-profiles-from-lensfun.md`).
   Sliders show their effect as they move; hold a button to see the original; copy one photo's edits and paste
   them on others, or apply a one-click fix to every chosen photo. Keep a
   photo's look as a named preset and give it to others in one click, each

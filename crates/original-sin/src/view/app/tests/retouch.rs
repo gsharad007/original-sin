@@ -205,6 +205,25 @@ fn the_detail_lens_and_hue_sliders_save_what_the_keys_set() {
     assert!(recipe(&harness).bands.is_none());
 }
 
+#[test]
+fn a_lens_profile_is_asked_for_and_can_be_taken_off() {
+    let mut harness = editing_a();
+    press(&mut harness, "Lens and perspective");
+    press(&mut harness, "Use lens profile");
+    let asked = harness.state().sent.iter().any(|c| {
+        matches!(c, Cmd::Library(LibraryCmd::FindLensProfiles { photos, .. }) if photos.len() == 1)
+    });
+    assert!(asked, "the photo shown is looked up");
+    let profile = sin_catalog::develop::Profile::read("poly3 -0.02;-;-;1 1.5").expect("profile");
+    let found = sin_catalog::lenses::Found { lens: "Lens A".to_owned(), profile };
+    let msg = lib::retouch::Msg::LensProfiles(vec![(("a.jpg".into(), 0), Ok(found))]);
+    drop(harness.state_mut().app.step(msg.into()));
+    harness.run();
+    assert!(recipe(&harness).optics.profile.is_some());
+    press(&mut harness, "Remove profile");
+    assert_eq!(recipe(&harness).optics.profile, None);
+}
+
 /// A click in the middle of the photo.
 fn click_middle(harness: &mut Harness<'static, State>) {
     let at = middle(harness);

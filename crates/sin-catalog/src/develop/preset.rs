@@ -1,7 +1,7 @@
 //! Looks kept to apply to other photos: a recipe less what is placed on
 //! its own picture.
 
-use super::{Develop, Effects, properties, take};
+use super::{Develop, Effects, Optics, properties, take};
 
 /// A named look.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -13,11 +13,14 @@ pub struct Preset {
 impl Develop {
     /// The settings that suit any photo: this recipe less what is placed
     /// on its own picture, which is the crop, the straightening, red-eye
-    /// fixes, patches, local areas and the focal circle.
+    /// fixes, patches, local areas, the focal circle and the lens profile
+    /// worked out for it.
     #[must_use]
     pub fn look(&self) -> Self {
         let effects = Effects { focal: None, ..self.effects };
+        let optics = Optics { profile: None, ..self.optics.clone() };
         Self {
+            optics,
             crop: None,
             straighten: 0,
             red_eye: Vec::new(),
@@ -33,7 +36,9 @@ impl Develop {
     #[must_use]
     pub fn with_look(&self, look: &Self) -> Self {
         let effects = Effects { focal: self.effects.focal, ..look.effects };
+        let optics = Optics { profile: self.optics.profile.clone(), ..look.optics.clone() };
         Self {
+            optics,
             crop: self.crop,
             straighten: self.straighten,
             red_eye: self.red_eye.clone(),
@@ -91,8 +96,8 @@ mod tests {
         assert!(look.crop.is_none() && look.straighten == 0 && look.local.is_empty());
         assert!(look.red_eye.is_empty() && look.patches.is_empty() && look.effects.focal.is_none());
         assert_eq!(
-            (look.exposure, look.bands, look.optics),
-            (recipe.exposure, recipe.bands, recipe.optics)
+            (look.exposure, look.bands, &look.optics),
+            (recipe.exposure, recipe.bands, &recipe.optics)
         );
         assert_eq!(look.look(), look, "a look of a look is itself");
     }
