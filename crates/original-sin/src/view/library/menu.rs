@@ -194,10 +194,10 @@ fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn in_files(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut on = library.write_back.in_photos();
     let hover = "Also writes stars, labels, tags, captions, people, places, dates, creator \
-                 and copyright into JPEG and PNG photos, where other programs see them. The \
-                 picture itself is never changed, and sidecars are still written. Other \
-                 kinds of photo keep their details in sidecars only.";
-    let toggle = ui.checkbox(&mut on, "Write details into JPEG and PNG photos");
+                 and copyright into JPEG, PNG, WebP, TIFF, HEIC and AVIF photos, where other \
+                 programs see them. The picture itself is never changed, and sidecars are \
+                 still written. Raw files and videos keep their details in sidecars only.";
+    let toggle = ui.checkbox(&mut on, "Write details into the photos too");
     let mut picked: Vec<Msg> = toggle
         .on_hover_text(hover)
         .changed()
@@ -427,11 +427,11 @@ fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-/// What JPEG and PNG copies say about the photo.
+/// What copies say about the photo.
 fn copy_details(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let hint = "The creator, copyright, caption, tags, stars and date go in each JPEG and \
-                PNG copy, where other apps and websites read them. An original file is \
-                copied as it is.";
+    let hint = "The creator, copyright, caption, tags, stars and date go in each JPEG, PNG, \
+                WebP, TIFF and AVIF copy, where other apps and websites read them. An \
+                original file is copied as it is.";
     ui.label("What copies say about the photo").on_hover_text(hint);
     CopyDetails::ALL
         .into_iter()

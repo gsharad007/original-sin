@@ -5065,6 +5065,7 @@ dependencies = [
  "kamadak-exif",
  "moxcms",
  "pdf-writer",
+ "proptest",
  "rayon",
  "sin-avif",
  "sin-catalog",

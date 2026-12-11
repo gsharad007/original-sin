@@ -2,8 +2,8 @@
 //! copyright, caption, tags and date wherever it goes.
 //!
 //! JPEG keeps the packet in an `APP1` segment and PNG in an `iTXt` chunk,
-//! where Windows, Lightroom, digiKam and the web read it. Other formats are
-//! left as they are.
+//! where Windows, Lightroom, digiKam and the web read it. WebP, TIFF and
+//! AVIF copies take it as details are written into such photos.
 
 const JPEG_XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -12,7 +12,7 @@ const PNG_XMP: &[u8] = b"XML:com.adobe.xmp";
 const PNG_HEAD: usize = 8 + 4 + 4 + 13 + 4;
 
 /// The picture with the packet in it, or as it was if there is no packet,
-/// it is neither JPEG nor PNG, or the packet does not fit.
+/// it is of a kind that holds none, or the packet does not fit.
 pub fn embed(bytes: Vec<u8>, packet: Option<&str>) -> Vec<u8> {
     let Some(packet) = packet else { return bytes };
     if bytes.starts_with(&[0xFF, 0xD8]) {
@@ -20,7 +20,7 @@ pub fn embed(bytes: Vec<u8>, packet: Option<&str>) -> Vec<u8> {
     } else if bytes.starts_with(PNG_SIGNATURE) {
         png(bytes, packet)
     } else {
-        bytes
+        crate::writeback::put(&bytes, packet).unwrap_or(bytes)
     }
 }
 
@@ -93,8 +93,9 @@ mod tests {
     }
 
     #[test]
-    fn jpeg_and_png_copies_carry_the_packet_and_still_open() {
-        for format in [Format::Jpeg { quality: 90 }, Format::Png] {
+    fn copies_carry_the_packet_and_still_open() {
+        let formats = [Format::Jpeg { quality: 90 }, Format::Png, Format::WebP, Format::Tiff];
+        for format in formats {
             let with = embed(picture(format), Some(PACKET));
             let found = xmp::embedded(&with).map(xmp::read).expect("a packet");
             assert_eq!(found.copyright.as_deref(), Some("© Ann"), "{format:?}");
@@ -111,8 +112,8 @@ mod tests {
             assert_eq!(with.get(2..4), Some(&[0xFF, 0xE0][..]));
         }
         assert_eq!(embed(jpeg.clone(), None), jpeg);
-        let webp = picture(Format::WebP);
-        assert_eq!(embed(webp.clone(), Some(PACKET)), webp);
+        let gif = b"GIF89a".to_vec();
+        assert_eq!(embed(gif.clone(), Some(PACKET)), gif);
         let huge = "x".repeat(70_000);
         assert_eq!(embed(jpeg.clone(), Some(&huge)), jpeg, "too big for one segment");
         assert_eq!(embed(b"\x89PNG\r\n\x1a\nxxxxjunk".to_vec(), Some(PACKET)).len(), 16);

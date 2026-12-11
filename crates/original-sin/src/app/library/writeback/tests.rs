@@ -29,9 +29,9 @@ fn rate(library: &mut Library, stars: u8) -> Vec<Cmd> {
 }
 
 #[test]
-fn edits_write_into_jpeg_and_png_only_once_switched_on() {
-    let mut library = library(&["a.jpg", "b.PNG", "c.heic", "d.mov"]);
-    choose(&mut library, &["a.jpg", "b.PNG", "c.heic", "d.mov"]);
+fn edits_write_into_photos_but_not_raw_files_or_videos_once_switched_on() {
+    let mut library = library(&["a.jpg", "b.PNG", "c.cr2", "d.mov"]);
+    choose(&mut library, &["a.jpg", "b.PNG", "c.cr2", "d.mov"]);
     assert_eq!(written(&rate(&mut library, 1)), [] as [PathBuf; 0], "off by default");
     drop(library.on(Msg::from(writeback::Msg::Switch(true))));
     assert!(library.write_back.in_photos());
@@ -62,21 +62,24 @@ fn turning_a_photo_still_writes_its_details_when_switched_on() {
 
 #[test]
 fn the_chosen_photos_are_written_into_on_request() {
-    let mut library = library(&["a.jpg", "b.heic"]);
-    choose(&mut library, &["a.jpg", "b.heic"]);
+    let mut library = library(&["a.jpg", "b.heic", "c.nef"]);
+    choose(&mut library, &["a.jpg", "b.heic", "c.nef"]);
     let commands = library.on(writeback::Msg::Chosen.into());
-    assert_eq!(written(&commands), [PathBuf::from("a.jpg")]);
+    let mut names = written(&commands);
+    names.sort();
+    assert_eq!(names, [PathBuf::from("a.jpg"), PathBuf::from("b.heic")]);
     assert_eq!(library.notice, None);
     assert_eq!(library.write_back, Details::InSidecars, "once, without switching it on");
 }
 
 #[test]
 fn asking_to_write_into_photos_that_cannot_hold_details_says_so() {
-    let mut library = library(&["b.heic", "c.mov"]);
-    choose(&mut library, &["b.heic", "c.mov"]);
+    let mut library = library(&["b.dng", "c.mov"]);
+    choose(&mut library, &["b.dng", "c.mov"]);
     let commands = library.on(writeback::Msg::Chosen.into());
     assert_eq!(written(&commands), [] as [PathBuf; 0]);
-    assert_eq!(library.notice.as_deref(), Some("Only JPEG and PNG photos can hold their details."));
+    let said = library.notice.as_deref();
+    assert_eq!(said, Some("Raw files and videos keep their details in sidecars only."));
 }
 
 #[test]
