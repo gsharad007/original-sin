@@ -8,7 +8,7 @@ use sin_core::ContentHash;
 use sin_library::quality::Qualities;
 
 use super::history::Step;
-use super::{Cmd, Library};
+use super::{Cmd, Library, plural};
 use crate::app::tasks::Kind;
 
 /// Photos to judge, skipping those judged before.
@@ -100,10 +100,6 @@ impl Library {
         self.reselect();
         self.remember(Step::metas(changed))
     }
-}
-
-fn plural(count: usize, one: &str, many: &str) -> String {
-    format!("{count} {}", if count == 1 { one } else { many })
 }
 
 #[cfg(test)]

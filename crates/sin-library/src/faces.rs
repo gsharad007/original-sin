@@ -367,6 +367,29 @@ mod tests {
         assert!(find_faces(root.path(), &photos, None, &cancel, &|_, _| {}).is_err());
     }
 
+    /// With the real ffmpeg, when this machine has one: a video of the
+    /// astronaut is searched on the frame its thumbnail shows, and her face
+    /// is where it is in the photo.
+    #[test]
+    fn videos_are_searched_on_their_thumbnail_frame() {
+        let Some(ffmpeg) = crate::video::ffmpeg() else { return };
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("astronaut.jpg"), ASTRONAUT).expect("write");
+        let made = std::process::Command::new(ffmpeg)
+            .args(["-nostdin", "-v", "error", "-loop", "1", "-i", "astronaut.jpg", "-t", "2"])
+            .args(["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "clip.mp4"])
+            .current_dir(root.path())
+            .status()
+            .is_ok_and(|status| status.success());
+        assert!(made, "ffmpeg made the clip");
+        let files = ["astronaut.jpg", "clip.mp4"].map(|name| (PathBuf::from(name), hash(1)));
+        let found =
+            find_faces(root.path(), &files, None, &Cancel::default(), &|_, _| {}).expect("ran");
+        let [(_, photo), (_, video)] = &found[..] else { panic!("{found:?}") };
+        let [photo, video] = [photo, video].map(|searched| searched.faces[0].area);
+        assert!(same_face(photo, video), "{photo:?} {video:?}");
+    }
+
     /// With the real model, when `SIN_FACE_MODEL` names its file.
     #[test]
     fn recognised_faces_carry_signatures() {
