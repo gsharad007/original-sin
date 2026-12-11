@@ -404,6 +404,15 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   word (ADR 0047). No label fired on 16 real photos; the labels for
   babies, birthdays, weddings, Christmas, fireworks, night and snow were
   not tried on real photos of them.
+- Details photos hold: a JPEG's packet is believed before its IPTC and
+  Windows' EXIF tags, which fill the gaps; keywords come once each; a phone's
+  gain map, a TIFF's packet outside tag 700 and stand-in credits are
+  ignored; Latin-1 and UTF-8 IPTC, Windows Photo Gallery's people and
+  broken headers are tested, and random bytes after a JPEG's start never
+  break the reading. The scan cache keeps what photos say, reads version 3
+  photos again and keeps its videos; a photo with a sidecar is told by the
+  sidecar alone, and taking off the last thing a photo said writes an empty
+  one (ADR 0049).
 - Red eyes found automatically: no red pupil is found on the four real
   portraits on hand; red pupils painted on them, with a glint, are all
   found near where they were painted and covered by their fixes; red
@@ -539,8 +548,11 @@ the main untested code.
 - Details written into photos were read back by ExifTool only, not by
   Windows Explorer, Google Photos or a phone, and were tried on made-up
   photos rather than files straight from cameras. Only JPEG and PNG are
-  written. Details other programs put in a photo are not read back; the
-  sidecar stays the record. A date fixed in the app goes in as XMP only and
+  written. Details other programs put in a photo are read only while it
+  has no sidecar; after that the sidecar is the record (ADR 0049). No
+  photo written by Lightroom, Windows, Picasa or a phone was tried; their
+  packets, IPTC records and EXIF tags were made to the specifications. A
+  date fixed in the app goes in as XMP only and
   the EXIF date is left as it was. Clearing the app's cache forgets which
   hashes were rewritten, so those photos are scanned as new content. A
   rewrite that keeps the file's size is not noticed by the scan cache (see

@@ -4961,6 +4961,7 @@ dependencies = [
 name = "sin-catalog"
 version = "0.1.0"
 dependencies = [
+ "memchr",
  "proptest",
  "quick-xml 0.42.0",
  "serde",
@@ -5024,6 +5025,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "sin-catalog",
  "sin-core",
  "tempfile",
  "thiserror 2.0.21",

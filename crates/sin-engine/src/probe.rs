@@ -64,24 +64,25 @@ pub(crate) fn describe(
 ) -> Facts {
     let exif = bytes.and_then(read_exif);
     let length = bytes.map_or(item.bytes, |kept| kept.len() as u64);
-    let said = moov.map(|moov| video::said(moov, video::here())).unwrap_or_default();
+    let video = moov.map(|moov| video::said(moov, video::here())).unwrap_or_default();
     Facts {
         bytes: length,
-        local: exif
-            .as_ref()
-            .and_then(|e| ascii(e, Tag::DateTimeOriginal))
-            .and_then(|t| LocalSecond::parse_exif(&t))
-            .or(said.local),
-        utc: said.utc,
+        local: exif.as_ref().and_then(taken).or(video.local),
+        utc: video.utc,
         shape: bytes.and_then(dimensions),
-        camera: exif
-            .as_ref()
-            .and_then(|e| ascii(e, Tag::Model))
-            .and_then(|m| Camera::parse(&m))
-            .or(said.camera),
-        place: exif.as_ref().and_then(place).or(said.place),
+        camera: exif.as_ref().and_then(camera).or(video.camera),
+        place: exif.as_ref().and_then(place).or(video.place),
+        said: bytes.and_then(|bytes| crate::said::said(bytes, exif.as_ref())),
         ..Facts::bare(item.relative.clone(), item.kind, content)
     }
+}
+
+fn taken(exif: &exif::Exif) -> Option<LocalSecond> {
+    ascii(exif, Tag::DateTimeOriginal).and_then(|text| LocalSecond::parse_exif(&text))
+}
+
+fn camera(exif: &exif::Exif) -> Option<Camera> {
+    ascii(exif, Tag::Model).and_then(|model| Camera::parse(&model))
 }
 
 pub(crate) fn has_readable_exif(bytes: &[u8]) -> bool {
@@ -97,8 +98,14 @@ fn dimensions(bytes: &[u8]) -> Option<Dimensions> {
     Dimensions::try_new(u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?)
 }
 
-fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
-    exif::Reader::new().read_from_container(&mut Cursor::new(bytes)).ok()
+/// A photo's EXIF. A JPEG's is looked for in its header only: the library
+/// would otherwise read a JPEG without EXIF to its end.
+pub(crate) fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
+    let reader = exif::Reader::new();
+    match crate::jpeg::header(bytes) {
+        Some(header) => reader.read_raw(crate::jpeg::exif(header)?.to_vec()).ok(),
+        None => reader.read_from_container(&mut Cursor::new(bytes)).ok(),
+    }
 }
 
 fn place(exif: &exif::Exif) -> Option<Place> {

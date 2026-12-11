@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use sin_core::{LocalSecond, Place};
+use sin_core::{LocalSecond, Place, Said};
 
 use crate::develop::{Adjust, Develop};
 
@@ -200,6 +200,26 @@ impl Meta {
     pub fn has_person(&self, name: &str) -> bool {
         self.people.iter().any(|face| face.name.eq_ignore_ascii_case(name))
     }
+
+    /// What a photo with no sidecar starts with: what the file says.
+    pub fn told(said: &Said) -> Self {
+        let area = |[x, y, w, h]: [u16; 4]| Area { x, y, w, h };
+        Self {
+            rating: Rating::new(said.stars.min(Rating::MAX)).unwrap_or_default(),
+            flag: if said.rejected { Flag::Rejected } else { Flag::Unflagged },
+            label: said.label.as_deref().and_then(Label::parse),
+            tags: said.tags.iter().filter_map(|tag| Tag::parse(tag)).collect(),
+            caption: tidy(said.caption.as_deref()),
+            people: said
+                .people
+                .iter()
+                .map(|person| Face { name: person.name.clone(), area: person.area.map(area) })
+                .collect(),
+            creator: tidy(said.creator.as_deref()),
+            copyright: tidy(said.copyright.as_deref()),
+            ..Self::default()
+        }
+    }
 }
 
 /// One change the user makes to one or many photos at once.
@@ -271,7 +291,32 @@ pub(crate) fn tidy(text: Option<&str>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use sin_core::Person;
+
     use super::*;
+
+    #[test]
+    fn a_photo_without_a_sidecar_starts_with_what_it_says() {
+        let said = Said {
+            stars: 9,
+            rejected: true,
+            label: Some("green".to_owned()),
+            tags: vec!["Places|Paris".to_owned(), " ".to_owned()],
+            caption: Some("  At the tower ".to_owned()),
+            people: vec![Person { name: "Ann".to_owned(), area: Some([1, 2, 3, 4]) }],
+            creator: Some(String::new()),
+            copyright: Some("© Ann".to_owned()),
+        };
+        let meta = Meta::told(&said);
+        assert_eq!(meta.rating.stars(), 5, "more stars than five are five");
+        assert_eq!((meta.flag, meta.label), (Flag::Rejected, Some(Label::Green)));
+        assert_eq!(meta.tags.iter().map(Tag::as_str).collect::<Vec<_>>(), ["Places/Paris"]);
+        assert_eq!(meta.caption.as_deref(), Some("At the tower"));
+        let ann = Face { name: "Ann".to_owned(), area: Some(Area { x: 1, y: 2, w: 3, h: 4 }) };
+        assert_eq!(meta.people, [ann]);
+        assert_eq!((meta.creator, meta.copyright.as_deref()), (None, Some("© Ann")));
+        assert!(Meta::told(&Said::default()).is_empty());
+    }
 
     #[test]
     fn ratings_stop_at_five() {

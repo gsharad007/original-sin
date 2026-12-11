@@ -19,6 +19,7 @@ postcard = { version = "1.2.0", features = ["use-std"] }
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sin-catalog = { path = "../sin-catalog" }
 sin-core = { path = "../sin-core" }
 thiserror = "2"
 walkdir = "2"

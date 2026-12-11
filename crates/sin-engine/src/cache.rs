@@ -4,14 +4,16 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sin_core::{
-    Camera, ContentHash, Dimensions, Facts, LocalSecond, MediaKind, Place, UtcSecond, VisualHash,
+    Camera, ContentHash, Dimensions, Facts, LocalSecond, MediaKind, Person, Place, Said, UtcSecond,
+    VisualHash,
 };
 
 use crate::listing::Item;
 use crate::rewritten::Rewritten;
 
-/// 3 added the universal time videos give.
-const VERSION: u32 = 3;
+/// 3 added the universal time videos give; 4 what photos say of
+/// themselves.
+const VERSION: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -30,6 +32,51 @@ struct Record {
     visual: Option<u64>,
     place: Option<(f64, f64, Option<f64>)>,
     utc: Option<i64>,
+    said: Option<SaidRecord>,
+}
+
+/// What a photo says of itself, as the scan keeps it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct SaidRecord {
+    stars: u8,
+    rejected: bool,
+    label: Option<String>,
+    tags: Vec<String>,
+    caption: Option<String>,
+    people: Vec<(String, Option<[u16; 4]>)>,
+    creator: Option<String>,
+    copyright: Option<String>,
+}
+
+impl SaidRecord {
+    fn of(said: &Said) -> Self {
+        let people = said.people.iter().map(|p| (p.name.clone(), p.area)).collect();
+        Self {
+            stars: said.stars,
+            rejected: said.rejected,
+            label: said.label.clone(),
+            tags: said.tags.clone(),
+            caption: said.caption.clone(),
+            people,
+            creator: said.creator.clone(),
+            copyright: said.copyright.clone(),
+        }
+    }
+
+    fn said(&self) -> Said {
+        let person =
+            |(name, area): &(String, Option<[u16; 4]>)| Person { name: name.clone(), area: *area };
+        Said {
+            stars: self.stars,
+            rejected: self.rejected,
+            label: self.label.clone(),
+            tags: self.tags.clone(),
+            caption: self.caption.clone(),
+            people: self.people.iter().map(person).collect(),
+            creator: self.creator.clone(),
+            copyright: self.copyright.clone(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -38,31 +85,32 @@ struct Stored {
     entries: Vec<(Key, Record)>,
 }
 
-/// A record as version 2 kept it, before videos had dates.
+/// A record as version 3 kept it, before photos said anything.
 #[derive(Deserialize)]
-struct RecordTwo {
+struct RecordThree {
     content: [u8; 32],
     local: Option<i64>,
     shape: Option<(u32, u32)>,
     camera: Option<String>,
     visual: Option<u64>,
     place: Option<(f64, f64, Option<f64>)>,
+    utc: Option<i64>,
 }
 
-/// A version 2 scan's photos, which read the same now; its videos are
-/// read again for their dates.
-fn from_two(bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
+/// A version 3 scan's videos, which read the same now; its photos are
+/// read again for what they say.
+fn from_three(bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
     let (_, entries) = postcard::take_from_bytes::<u32>(bytes).ok()?;
-    let entries = postcard::from_bytes::<Vec<(Key, RecordTwo)>>(entries).ok()?;
-    let is_photo = |key: &Key| {
+    let entries = postcard::from_bytes::<Vec<(Key, RecordThree)>>(entries).ok()?;
+    let is_video = |key: &Key| {
         let extension = Path::new(&key.path).extension().and_then(|e| e.to_str());
-        extension.and_then(MediaKind::from_extension) == Some(MediaKind::Photo)
+        extension.and_then(MediaKind::from_extension) == Some(MediaKind::Video)
     };
-    let kept = entries.into_iter().filter(|(key, _)| is_photo(key));
+    let kept = entries.into_iter().filter(|(key, _)| is_video(key));
     Some(
         kept.map(|(key, old)| {
-            let RecordTwo { content, local, shape, camera, visual, place } = old;
-            (key, Record { content, local, shape, camera, visual, place, utc: None })
+            let RecordThree { content, local, shape, camera, visual, place, utc } = old;
+            (key, Record { content, local, shape, camera, visual, place, utc, said: None })
         })
         .collect(),
     )
@@ -94,7 +142,7 @@ impl Cache {
         let bytes = file.and_then(|path| fs::read(path).ok()).unwrap_or_default();
         let entries = match postcard::take_from_bytes::<u32>(&bytes) {
             Ok((VERSION, _)) => postcard::from_bytes::<Stored>(&bytes).ok().map(|s| s.entries),
-            Ok((2, _)) => from_two(&bytes),
+            Ok((3, _)) => from_three(&bytes),
             _ => None,
         };
         let rewritten = file.and_then(Path::parent).map(Rewritten::load).unwrap_or_default();
@@ -116,6 +164,7 @@ impl Cache {
             visual: record.visual.map(VisualHash::from_bits),
             place: record.place.and_then(|(lat, lon, alt)| Place::try_new(lat, lon, alt)),
             utc: record.utc.map(UtcSecond::from_unix),
+            said: record.said.as_ref().map(|said| Box::new(said.said())),
             ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(record.content))
         })
     }
@@ -152,6 +201,7 @@ fn record_of(facts: &Facts) -> Record {
         visual: facts.visual.map(VisualHash::bits),
         place: facts.place.map(|p| (p.latitude(), p.longitude(), p.altitude())),
         utc: facts.utc.map(UtcSecond::unix),
+        said: facts.said.as_deref().map(SaidRecord::of),
     }
 }
 
@@ -179,6 +229,12 @@ mod tests {
             visual: Some(VisualHash::from_bits(0xABCD)),
             place: Place::try_new(51.5, -0.12, Some(35.0)),
             utc: Some(UtcSecond::from_unix(1_710_498_030)),
+            said: Some(Box::new(Said {
+                stars: 3,
+                tags: vec!["Paris".to_owned()],
+                people: vec![Person { name: "Ann".to_owned(), area: Some([1, 2, 3, 4]) }],
+                ..Said::default()
+            })),
             ..Facts::bare(PathBuf::from(name), MediaKind::Photo, ContentHash::from_bytes([5; 32]))
         }
     }
@@ -203,6 +259,7 @@ mod tests {
         assert_eq!(found.visual, wanted.visual);
         assert_eq!(found.place, wanted.place);
         assert_eq!((found.utc, found.path), (wanted.utc, wanted.path));
+        assert_eq!(found.said, wanted.said);
     }
 
     #[test]
@@ -239,7 +296,7 @@ mod tests {
         assert!(Cache::load(Some(&file)).lookup(&item("a.jpg", 4321)).is_none());
     }
 
-    /// A version 2 record, as postcard wrote it: the fields in order.
+    /// A version 3 record, as postcard wrote it: the fields in order.
     #[derive(Serialize)]
     struct OldRecord {
         content: [u8; 32],
@@ -248,31 +305,36 @@ mod tests {
         camera: Option<String>,
         visual: Option<u64>,
         place: Option<(f64, f64, Option<f64>)>,
+        utc: Option<i64>,
     }
 
-    /// A version 2 scan keeps its photos; its videos are read again.
-    #[test]
-    fn a_version_two_scan_keeps_its_photos_and_forgets_its_videos() {
-        let folder = tempfile::tempdir().expect("temp");
-        let file = folder.path().join("two");
-        let old = |name: &str| {
-            let record = OldRecord {
-                content: [5; 32],
-                local: Some(9),
-                shape: None,
-                camera: None,
-                visual: None,
-                place: None,
-            };
-            (key_of(&item(name, 1)), record)
+    /// A version 3 scan of a photo and a video.
+    fn version_three(folder: &Path) -> PathBuf {
+        let file = folder.join("three");
+        let record = || OldRecord {
+            content: [5; 32],
+            local: Some(9),
+            shape: None,
+            camera: None,
+            visual: None,
+            place: None,
+            utc: Some(7),
         };
-        let entries = vec![old("a.jpg"), old("clip.mp4")];
-        let bytes = postcard::to_stdvec(&(2u32, entries)).expect("encode");
-        fs::write(&file, bytes).expect("write");
-        let cache = Cache::load(Some(&file));
-        let photo = cache.lookup(&item("a.jpg", 1)).expect("kept");
-        assert_eq!((photo.local, photo.utc), (Some(LocalSecond::from_unix(9)), None));
-        assert!(cache.lookup(&item("clip.mp4", 1)).is_none());
+        let entries =
+            vec![(key_of(&item("a.jpg", 1)), record()), (key_of(&item("clip.mp4", 1)), record())];
+        fs::write(&file, postcard::to_stdvec(&(3u32, entries)).expect("encode")).expect("write");
+        file
+    }
+
+    /// A version 3 scan keeps its videos; its photos are read again.
+    #[test]
+    fn a_version_three_scan_keeps_its_videos_and_forgets_its_photos() {
+        let folder = tempfile::tempdir().expect("temp");
+        let cache = Cache::load(Some(&version_three(folder.path())));
+        let video = cache.lookup(&item("clip.mp4", 1)).expect("kept");
+        let when = (Some(LocalSecond::from_unix(9)), Some(UtcSecond::from_unix(7)));
+        assert_eq!((video.local, video.utc), when);
+        assert!(cache.lookup(&item("a.jpg", 1)).is_none());
     }
 
     #[test]

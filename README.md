@@ -198,6 +198,10 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   does it once. Only the XMP packet is rewritten; the picture is checked to
   be unchanged and the file keeps its times. See
   `docs/adr/0039-writing-details-into-photos.md`.
+- **Details already in photos**: stars, keywords, captions, named people,
+  creator and copyright that Lightroom, Windows Photos, Picasa or Photoshop
+  wrote into photos are read when the library opens, for every photo that
+  has no sidecar yet. See `docs/adr/0049-details-photos-say-of-themselves.md`.
 - **Search**: words plus filters, all of which must match:
   `beach #sunset @ada rating>=3 label:red is:fav camera:pixel year:2023`,
   `date:2023-05 after:2023-01-01 before:2024-01-01 in:holidays album:best`,
