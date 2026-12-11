@@ -2,7 +2,9 @@
 //!
 //! A camera's raw file and the JPEG it made at the same moment, and an
 //! iPhone's Live Photo with its few seconds of video, share a folder and a
-//! name, and differ only in extension.
+//! name, and differ only in extension. A Live Photo's picture and video
+//! also carry one identifier, which pairs them whatever their names and
+//! keeps a video that only shares a name from being paired.
 //!
 //! The JPEG or HEIC is the stack's cover, the photo shown for it; the
 //! others are its partners. A name shared by two JPEGs, or a partner
@@ -10,7 +12,10 @@
 //! went round), makes no stack.
 
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::path::Path;
+
+use sin_core::LiveId;
 
 use crate::Entry;
 
@@ -25,9 +30,6 @@ pub enum Part {
     Live,
 }
 
-/// The most a Live Photo's video weighs: three seconds even in 4K are a
-/// fraction of this, while a real video of its own is usually more.
-const LIVE_BYTES: u64 = 50 << 20;
 /// How far apart, at most, a cover and its partner were taken.
 const SAME_MOMENT: i64 = 86_400;
 
@@ -45,40 +47,44 @@ pub struct Stacks {
 }
 
 impl Stacks {
-    /// The stacks among `entries`, by position.
+    /// The stacks among `entries`, by position: first the files of a
+    /// folder sharing a Live Photo identifier, then those sharing a name.
     pub fn find(entries: &[Entry]) -> Self {
-        let mut named: HashMap<(&Path, String), Vec<usize>> = HashMap::new();
-        for (at, entry) in entries.iter().enumerate().filter(|(_, entry)| !entry.is_copy()) {
-            if let Some(stem) = entry.path().file_stem() {
-                let key = (entry.folder(), stem.to_string_lossy().to_lowercase());
-                named.entry(key).or_default().push(at);
-            }
-        }
         let mut stacks = Self::default();
-        for members in named.values().filter(|members| members.len() > 1) {
-            stacks.take(entries, members);
+        let live = |entry: &Entry| entry.facts.live;
+        for members in groups(entries, live) {
+            stacks.take(entries, &members);
+        }
+        let named =
+            |entry: &Entry| Some(entry.path().file_stem()?.to_string_lossy().to_lowercase());
+        for members in groups(entries, named) {
+            stacks.take(entries, &members);
         }
         stacks
     }
 
-    /// Makes a stack of files sharing a name, if they make one.
+    /// Makes a stack of files sharing a name or an identifier, if they
+    /// make one, of those not already in one.
     fn take(&mut self, entries: &[Entry], members: &[usize]) {
         let covers: Vec<usize> =
             members.iter().copied().filter(|&at| part(&entries[at]) == Some(Part::Cover)).collect();
         let [cover] = covers[..] else { return };
-        let mut partners: Vec<usize> = members
+        let fresh = |at: &usize| *at != cover && !self.covers.contains_key(at);
+        let partners: Vec<usize> = members
             .iter()
             .copied()
-            .filter(|&at| at != cover && fits(&entries[cover], &entries[at]))
+            .filter(fresh)
+            .filter(|&at| fits(&entries[cover], &entries[at]))
             .collect();
         if partners.is_empty() {
             return;
         }
-        partners.sort_unstable();
         for &partner in &partners {
             self.covers.insert(partner, cover);
         }
-        self.partners.insert(cover, partners);
+        let kept = self.partners.entry(cover).or_default();
+        kept.extend(partners);
+        kept.sort_unstable();
     }
 
     pub fn is_empty(&self) -> bool {
@@ -126,7 +132,7 @@ pub fn part(entry: &Entry) -> Option<Part> {
         Some(Part::Cover)
     } else if is_in(RAWS) {
         Some(Part::Raw)
-    } else if is_in(LIVES) && entry.facts.bytes <= LIVE_BYTES {
+    } else if is_in(LIVES) && entry.facts.bytes <= LiveId::MOST_VIDEO_BYTES {
         Some(Part::Live)
     } else {
         None
@@ -134,13 +140,27 @@ pub fn part(entry: &Entry) -> Option<Part> {
 }
 
 /// Whether `partner` belongs with `cover`: a raw file or a Live Photo's
-/// video, taken within a day of it when both say when.
+/// video, taken within a day of it when both say when, and not saying it
+/// is another photo's.
 fn fits(cover: &Entry, partner: &Entry) -> bool {
     let close = match (cover.local(), partner.local()) {
         (Some(a), Some(b)) => (a.unix() - b.unix()).abs() <= SAME_MOMENT,
         _ => true,
     };
-    matches!(part(partner), Some(Part::Raw | Part::Live)) && close
+    let agree = !matches!((cover.facts.live, partner.facts.live), (Some(a), Some(b)) if a != b);
+    matches!(part(partner), Some(Part::Raw | Part::Live)) && close && agree
+}
+
+/// The files of each folder, but virtual copies, that share a `key`, where
+/// more than one does.
+fn groups<K: Hash + Eq>(entries: &[Entry], key: impl Fn(&Entry) -> Option<K>) -> Vec<Vec<usize>> {
+    let mut groups: HashMap<(&Path, K), Vec<usize>> = HashMap::new();
+    for (at, entry) in entries.iter().enumerate().filter(|(_, entry)| !entry.is_copy()) {
+        if let Some(key) = key(entry) {
+            groups.entry((entry.folder(), key)).or_default().push(at);
+        }
+    }
+    groups.into_values().filter(|members| members.len() > 1).collect()
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::fmt::temporal::{Pieces, PiecesOffset};
 use jiff::tz::TimeZone;
-use sin_core::{Camera, LocalSecond, Place, UtcSecond};
+use sin_core::{Camera, LiveId, LocalSecond, Place, UtcSecond};
 
 /// The most a `moov` box may hold to be read: a long video's tables take a
 /// few megabytes.
@@ -128,6 +128,8 @@ pub(crate) struct Said {
     pub utc: Option<UtcSecond>,
     pub place: Option<Place>,
     pub camera: Option<Camera>,
+    /// The identifier a Live Photo's video shares with its picture.
+    pub live: Option<LiveId>,
 }
 
 /// This computer's time zone, looked up once.
@@ -157,6 +159,7 @@ pub(crate) fn said(moov: &[u8]) -> Said {
         utc,
         place: point.as_deref().and_then(iso6709).or_else(located),
         camera: camera.as_deref().and_then(Camera::parse),
+        live: key("content.identifier").and_then(LiveId::parse),
     }
 }
 

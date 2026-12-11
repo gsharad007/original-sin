@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod absolve;
+mod apple;
 mod cache;
 mod cancel;
 mod clock;

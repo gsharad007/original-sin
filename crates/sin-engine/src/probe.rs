@@ -74,6 +74,7 @@ pub(crate) fn describe(
         shape: bytes.and_then(dimensions),
         camera: exif.as_ref().and_then(camera).or(video.camera),
         place: exif.as_ref().and_then(place).or(video.place),
+        live: exif.as_ref().and_then(crate::apple::live_id).or(video.live),
         said: bytes.and_then(|bytes| crate::said::said(bytes, exif.as_ref())),
         ..Facts::bare(item.relative.clone(), item.kind, content)
     }
@@ -262,6 +263,15 @@ mod tests {
         for wrong in ["+15:00", "+09:60", "09:00", "+0900", "", "+aa:bb", "   :  "] {
             assert_eq!(offset_seconds(wrong), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn an_iphone_photo_gives_its_live_photo_identifier() {
+        use crate::apple::tests::{ID, jpeg_with, note};
+        let bytes = jpeg_with(&note(ID, true));
+        let content = ContentHash::from_bytes([4; 32]);
+        let facts = describe(&item(MediaKind::Photo, 1), content, Some(&bytes), None);
+        assert_eq!(facts.live, sin_core::LiveId::parse(ID));
     }
 
     #[test]

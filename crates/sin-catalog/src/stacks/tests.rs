@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
+use sin_core::{ContentHash, Facts, LiveId, LocalSecond, MediaKind};
 
 use super::*;
 use crate::Meta;
@@ -85,7 +85,57 @@ fn what_each_file_can_be() {
     assert_eq!(part(&file("a.hif", 1, None)), Some(Part::Cover));
     assert_eq!(part(&file("a.dng", 1, None)), Some(Part::Raw));
     assert_eq!(part(&file("a.mp4", 1, None)), Some(Part::Live));
-    assert_eq!(part(&file("a.mp4", LIVE_BYTES + 1, None)), None);
+    assert_eq!(part(&file("a.mp4", LiveId::MOST_VIDEO_BYTES + 1, None)), None);
     assert_eq!(part(&file("a.gif", 1, None)), None);
     assert_eq!(part(&file("noextension", 1, None)), None);
+}
+
+/// A file of a Live Photo carrying the identifier `id`.
+fn live(path: &str, id: u8) -> Entry {
+    let mut entry = file(path, 2 << 20, Some(100));
+    entry.facts.live = Some(LiveId::from_bytes([id; 16]));
+    entry
+}
+
+#[test]
+fn a_live_photos_halves_are_paired_by_their_identifier_whatever_their_names() {
+    let entries = [
+        live("trip/IMG_0007.HEIC", 1),
+        live("trip/IMG_0007 (1).MOV", 1),
+        file("trip/IMG_0007.DNG", 30 << 20, Some(100)),
+        live("elsewhere/IMG_0007.MOV", 1),
+    ];
+    let stacks = Stacks::find(&entries);
+    assert_eq!((stacks.len(), stacks.partners(0)), (1, &[1, 2][..]), "by identifier, then name");
+    assert_eq!(stacks.cover_of(3), None, "the identifier pairs only within a folder");
+}
+
+#[test]
+fn a_video_named_like_a_photo_but_another_photos_is_not_paired_with_it() {
+    let entries = [
+        live("a/IMG_0001.HEIC", 1),
+        live("a/IMG_0001.MOV", 2),
+        live("b/IMG_0002.HEIC", 3),
+        file("b/IMG_0002.MOV", 2 << 20, Some(100)),
+        file("c/IMG_0003.JPG", 1, Some(100)),
+        live("c/IMG_0003.MOV", 4),
+    ];
+    let stacks = Stacks::find(&entries);
+    assert_eq!(stacks.cover_of(1), None, "the identifiers differ");
+    assert_eq!((stacks.cover_of(3), stacks.cover_of(5)), (Some(2), Some(4)), "one half says none");
+}
+
+#[test]
+fn two_pictures_with_one_identifier_are_paired_by_name_or_not_at_all() {
+    let entries = [
+        live("a/IMG_0001.HEIC", 1),
+        live("a/IMG_0001.JPG", 1),
+        live("a/IMG_0001.MOV", 1),
+        live("a/IMG_E0002.JPG", 2),
+        live("a/IMG_0002.HEIC", 2),
+        live("a/IMG_0002.MOV", 2),
+    ];
+    let stacks = Stacks::find(&entries);
+    assert_eq!(stacks.cover_of(2), None, "a HEIC and a JPEG of one name");
+    assert_eq!(stacks.cover_of(5), Some(4), "the edited copy is named otherwise");
 }
