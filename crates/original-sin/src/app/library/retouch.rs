@@ -1,12 +1,17 @@
 //! Editing photos: crop, straighten, red-eye, healing and cloning, tone,
-//! colour, local adjustments and effects.
+//! colour and white balance, detail, lens corrections, local adjustments
+//! and effects.
 //!
 //! These are Picasa's basic fixes, tuning and effects, with a tone curve.
 //! Edits are a recipe kept in the sidecar and drawn each time the photo is
 //! shown or exported; the file never changes.
 
+use std::path::{Path, PathBuf};
+
 use sin_catalog::Edit;
-use sin_catalog::develop::{Adjust, Area, Crop, Develop, Effect, Local, Patch, Point, Spot};
+use sin_catalog::develop::{
+    Adjust, Area, Crop, Develop, Effect, Local, Neutral, Patch, Point, Spot,
+};
 
 use super::history::Step;
 use super::{Cmd, Library};
@@ -26,6 +31,9 @@ pub enum Brush {
     Radial,
     /// A drag draws a change fading from where it starts to where it ends.
     Graduated,
+    /// A press on a part that should be grey or white balances the colours
+    /// to it.
+    Neutral,
 }
 
 /// How big focal black and white's circle starts, as a fraction of the
@@ -159,6 +167,12 @@ pub enum Msg {
         to: (f64, f64),
         shown: (f64, f64),
     },
+    /// The colour of the photo at `path` where the white balance was
+    /// picked, from 0 to 255, if the point was on it.
+    Sampled {
+        path: PathBuf,
+        colour: Option<[f64; 3]>,
+    },
     /// Shows the sliders of one local adjustment, or none.
     Choose(Option<usize>),
     SpotSize(u8),
@@ -175,6 +189,7 @@ impl Library {
             Msg::Press { point, shown } => self.press(point, shown),
             Msg::Drawn { from, to, shown } => self.drawn(from, to, shown),
             Msg::Paste => self.paste_edits(),
+            Msg::Sampled { path, colour } => self.balance(&path, colour),
             other => {
                 self.settle(other);
                 Vec::new()
@@ -256,6 +271,9 @@ impl Library {
         let Some(recipe) = self.current_develop() else { return Vec::new() };
         let camera = camera(&recipe, shown);
         let (x, y) = recipe.source_point(point, camera);
+        if self.retouch.brush == Some(Brush::Neutral) {
+            return self.pick_neutral((x, y));
+        }
         let seen = shown.0.min(shown.1) / recipe.mapping(camera.0, camera.1).zoom();
         let radius = f64::from(self.retouch.spot) / 100.0 * seen / camera.0.min(camera.1);
         let adjust = self.pressed((x, y), radius, &recipe);
@@ -282,8 +300,35 @@ impl Library {
                 let radius = recipe.effects.focal.map_or(FOCAL_SIZE, |spot| spot.parts()[2]);
                 Spot::new(x, y, radius).map(|spot| Adjust::Effect(Effect::Focal(Some(spot))))
             }
-            Brush::Crop | Brush::Radial | Brush::Graduated => None,
+            Brush::Crop | Brush::Radial | Brush::Graduated | Brush::Neutral => None,
         }
+    }
+
+    /// Asks for the photo's colour at `point` on the camera picture, to
+    /// balance the white to; one press, and the brush is put down.
+    fn pick_neutral(&mut self, point: (f64, f64)) -> Vec<Cmd> {
+        self.retouch.brush = None;
+        let entry = self.current().and_then(|at| self.catalog.get(at));
+        let (Some(root), Some(entry)) = (self.root.clone(), entry) else { return Vec::new() };
+        vec![Cmd::Sample { root, path: entry.path().to_path_buf(), point }]
+    }
+
+    /// Balances the white of the photo still shown to the colour picked on
+    /// it, or says why it cannot.
+    fn balance(&mut self, path: &Path, colour: Option<[f64; 3]>) -> Vec<Cmd> {
+        let entry = self.current().and_then(|at| self.catalog.get(at));
+        if entry.is_none_or(|entry| entry.path() != path) {
+            return Vec::new();
+        }
+        let Some(neutral) = colour.and_then(Neutral::picked) else {
+            self.notice = Some(
+                "That part is too dark or too bright to balance the colours to. Pick a grey or \
+                 white part with some light in it."
+                    .to_owned(),
+            );
+            return Vec::new();
+        };
+        self.adjust(Adjust::Neutral(Some(neutral)))
     }
 
     /// A drag with the radial or graduated brush adds a local adjustment
@@ -496,5 +541,27 @@ mod tests {
             Aspect::ALL.iter().all(|a| !a.name().is_empty())
                 && Aspect::Free.ratio((1.0, 1.0)).is_none()
         );
+    }
+
+    #[test]
+    fn a_white_balance_press_asks_for_the_colour_and_its_answer_balances() {
+        let mut library = viewing(&["a.jpg", "b.jpg"]);
+        drop(library.retouch(Msg::Brush(Some(Brush::Neutral))));
+        let asked = library.retouch(Msg::Press { point: (0.25, 0.5), shown: (400.0, 200.0) });
+        let [Cmd::Sample { path, point, .. }] = &asked[..] else { panic!("{asked:?}") };
+        assert!((point.0 - 0.25).abs() < 1e-3 && (point.1 - 0.5).abs() < 1e-3);
+        assert_eq!(library.retouch.brush, None, "one press, then the brush is put down");
+        let path = path.clone();
+        let late = Msg::Sampled { path: "/lib/b.jpg".into(), colour: Some([200.0, 150.0, 100.0]) };
+        assert!(library.retouch(late).is_empty(), "another photo's answer is dropped");
+        for colour in [Some([255.0; 3]), Some([2.0, 90.0, 90.0]), None] {
+            library.notice = None;
+            drop(library.retouch(Msg::Sampled { path: path.clone(), colour }));
+            assert!(recipe(&library, 0).neutral.is_none(), "{colour:?}");
+            assert!(library.notice.as_deref().is_some_and(|n| n.contains("too dark")));
+        }
+        drop(library.retouch(Msg::Sampled { path, colour: Some([200.0, 150.0, 100.0]) }));
+        let (red, blue) = recipe(&library, 0).neutral.expect("balanced").parts();
+        assert!(red < 1000 && blue > 1000, "warm light cooled: {red} {blue}");
     }
 }

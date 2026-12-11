@@ -27,11 +27,15 @@ use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
 use crate::app::library::{
-    Cmd, Details, backup, colours, edit, judging, organise as organising, things, tools,
+    Cmd, Details, backup, colours, edit, judging, organise as organising, retouch, things, tools,
 };
 use crate::app::tasks::{self, Kind};
 
 const SHEET_ROWS: usize = 6;
+/// The side of the copy a white balance is picked on, and how many of its
+/// pixels either side of the point are averaged, to see past noise.
+const SAMPLE_SIDE: u32 = 1024;
+const SAMPLE_REACH: u32 = 3;
 
 pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     match command {
@@ -48,6 +52,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::Details { root, path, content, develop } => {
             detach(move || details(&root, (path, develop), content, &post));
         }
+        Cmd::Sample { root, path, point } => detach(move || sample(&root, path, point, &post)),
         Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         other => learn(other, post, cancel, web),
     }
@@ -227,6 +232,14 @@ fn details(root: &Path, (path, develop): (PathBuf, Develop), content: ContentHas
     let thumbnail = picture::developed_thumbnail(root, &path, content, cache.as_deref(), &develop);
     let histogram = thumbnail.as_ref().map(picture::histogram);
     post.send(tools::Msg::Details(Box::new(Details { path, develop, fields, histogram })));
+}
+
+/// The colour of a photo around a point, from a copy small enough to
+/// decode quickly, for its white balance.
+fn sample(root: &Path, path: PathBuf, point: (f64, f64), post: &Post) {
+    let base = picture::base(root, &path, SAMPLE_SIDE);
+    let colour = base.and_then(|picture| picture::colour_at(&picture, point, SAMPLE_REACH));
+    post.send(retouch::Msg::Sampled { path, colour });
 }
 
 fn pick(purpose: Purpose, post: &Post) {

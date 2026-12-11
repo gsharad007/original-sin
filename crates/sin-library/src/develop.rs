@@ -1,14 +1,17 @@
 //! Applies an edit recipe to pixels.
 //!
-//! Red-eye and patches first, then straightening and the crop, then tone
-//! and colour, then local adjustments, the effects and sharpening. The CPU
+//! Red-eye and patches first, then straightening, the crop and the lens
+//! corrections, then noise reduction and dehazing, tone and colour,
+//! clarity, local adjustments, the effects and sharpening. The CPU
 //! works at 16 bits a channel throughout, whatever the photo's depth, and
 //! rounds once at the end, so edits on edits do not band, and a photo of
 //! more than 8 bits can keep them. The recipe itself is pure and lives in
 //! the catalog; the photo's file is only ever read. A graphics card can
 //! draw the same at 8 bits for the screen, but red-eye, patches, local
-//! adjustments and the effects, from a copy of the photo kept on it.
+//! adjustments, the effects and the detail and lens tools, from a copy of
+//! the photo kept on it.
 
+mod detail;
 mod effects;
 mod local;
 mod mend;
@@ -16,7 +19,7 @@ mod mend;
 use image::imageops;
 use image::{DynamicImage, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
 use rayon::prelude::*;
-use sin_catalog::develop::{Develop, Grade, Levels, Spot};
+use sin_catalog::develop::{Bands, Develop, Grade, Lens, Levels, Spot};
 use sin_gpu::{Gpu, Photo, Plan};
 
 /// Pixels of 16 bits a channel, as the CPU edits them.
@@ -80,8 +83,18 @@ pub fn developed_deep(image: &DynamicImage, recipe: &Develop, side: Option<u32>)
     for patch in &recipe.patches {
         mend::mend(&mut pixels, *patch);
     }
-    let mut pixels = fit(reshaped(pixels, recipe), side);
+    let pixels = fit(reshaped(pixels, recipe), side);
+    let scale = shrunk_by(image, recipe, &pixels);
+    finished(pixels, recipe, scale)
+}
+
+/// The reshaped picture, `scale` times its full size, toned, adjusted and
+/// finished.
+fn finished(mut pixels: Deep, recipe: &Develop, scale: f64) -> Deep {
+    detail::denoise(&mut pixels, recipe.noise, scale);
+    detail::dehaze(&mut pixels, recipe.dehaze);
     tone(&mut pixels, recipe);
+    detail::clarify(&mut pixels, recipe.clarity);
     local::apply(&mut pixels, recipe);
     effects::apply(&mut pixels, recipe);
     let mut pixels = sharpened(pixels, recipe.sharpen);
@@ -137,6 +150,12 @@ fn prescaled(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> Optio
     crate::scale::fitted(image, whole(width.max(height) * factor))
 }
 
+/// How much smaller `pixels` are than the developed photo at full size.
+fn shrunk_by(image: &DynamicImage, recipe: &Develop, pixels: &Deep) -> f64 {
+    let (full, _) = recipe.shape(f64::from(image.width()), f64::from(image.height()));
+    if full < 1.0 { 1.0 } else { (f64::from(pixels.width()) / full).min(1.0) }
+}
+
 fn fit(pixels: Deep, side: Option<u32>) -> Deep {
     match side {
         Some(side) => crate::picture::fitted(DynamicImage::ImageRgba16(pixels), side).into_rgba16(),
@@ -144,30 +163,58 @@ fn fit(pixels: Deep, side: Option<u32>) -> Deep {
     }
 }
 
-/// Straightened and cropped: each output pixel is looked up on the camera
-/// picture and blended from its four neighbours. The picture is given back
-/// as it is when neither is asked for.
+/// Straightened, cropped and corrected for the lens: each output pixel is
+/// looked up on the camera picture and blended from its four neighbours.
+/// The picture is given back as it is, or only cropped, when nothing more
+/// is asked for.
 fn reshaped(pixels: Deep, recipe: &Develop) -> Deep {
     let (width, height) = (f64::from(pixels.width()), f64::from(pixels.height()));
     let mapping = recipe.mapping(width, height);
     let (out_width, out_height) = recipe.shape(width, height);
     let (out_width, out_height) = (whole(out_width), whole(out_height));
-    if mapping.is_level() {
+    let optics = recipe.optics;
+    if mapping.is_plain() && !optics.reads_apart() {
         let [left, top, ..] = mapping.crop();
         let (x, y) = (whole(left.mul_add(width, 1.0)) - 1, whole(top.mul_add(height, 1.0)) - 1);
         return cropped(pixels, (x, y), (out_width, out_height));
     }
-    let mut out = Deep::new(out_width, out_height);
-    out.par_chunks_mut(4 * usize::try_from(out_width).unwrap_or(1)).enumerate().for_each(
+    resampled((out_width, out_height), |point| {
+        let (sx, sy) = mapping.source(point);
+        if optics.reads_apart() {
+            lensed(&pixels, optics.lens((sx, sy), (width, height)), (sx, sy))
+        } else {
+            bilinear(&pixels, sx - 0.5, sy - 0.5).map(u16::of)
+        }
+    })
+}
+
+/// A picture of `size` whose every pixel is `read` at its middle, given
+/// as fractions.
+fn resampled(size: (u32, u32), read: impl Fn((f64, f64)) -> [u16; 4] + Sync) -> Deep {
+    let mut out = Deep::new(size.0, size.1);
+    out.par_chunks_mut(4 * usize::try_from(size.0).unwrap_or(1)).enumerate().for_each(
         |(row, line)| {
-            let y = centre(row, out_height);
+            let y = centre(row, size.1);
             for (column, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                let (sx, sy) = mapping.source((centre(column, out_width), y));
-                *pixel = bilinear(&pixels, sx - 0.5, sy - 0.5).map(u16::of);
+                *pixel = read((centre(column, size.0), y));
             }
         },
     );
     out
+}
+
+/// A point of the camera picture read through the lens corrections: red
+/// and blue from nearer the middle or further out than green, to close
+/// colour fringes, and all lightened or darkened against vignetting.
+fn lensed(pixels: &Deep, lens: Lens, (x, y): (f64, f64)) -> [u16; 4] {
+    let (cx, cy) = (f64::from(pixels.width()) / 2.0, f64::from(pixels.height()) / 2.0);
+    let at = |scale: f64| {
+        bilinear(pixels, (x - cx).mul_add(scale, cx) - 0.5, (y - cy).mul_add(scale, cy) - 0.5)
+    };
+    let middle = at(1.0);
+    let (red, blue) = (at(lens.red)[0], at(lens.blue)[2]);
+    let light = lens.light;
+    [red * light, middle[1] * light, blue * light, middle[3]].map(u16::of)
 }
 
 /// The part of the picture `size` across from `corner`: the picture itself
@@ -242,12 +289,20 @@ fn tone(pixels: &mut Deep, recipe: &Develop) {
     let tables = recipe.deep_tables(&levels(pixels));
     let grade = recipe.grade();
     let neutral = grade.is_neutral();
+    let bands = (!recipe.bands.is_none()).then_some(&recipe.bands);
     pixels.par_chunks_mut(BATCH).for_each(|batch| {
         for pixel in batch.as_chunks_mut::<4>().0 {
             let toned: [u16; 3] = std::array::from_fn(|c| tables[c][usize::from(pixel[c])]);
-            pixel[..3].copy_from_slice(&if neutral { toned } else { graded(&grade, toned) });
+            let toned = if neutral { toned } else { graded(&grade, toned) };
+            pixel[..3].copy_from_slice(&bands.map_or(toned, |bands| banded(bands, toned)));
         }
     });
+}
+
+/// Each colour moved as its band of hues says.
+#[expect(clippy::cast_possible_truncation, reason = "levels from 0 to 255 fit in an f32")]
+fn banded(bands: &Bands, rgb: [u16; 3]) -> [u16; 3] {
+    bands.apply(rgb.map(|value| value.level() as f32)).map(|level| u16::of(f64::from(level)))
 }
 
 /// Saturation, warmth and the finish, on 16-bit levels.
@@ -371,7 +426,7 @@ fn whole(value: f64) -> u32 {
 #[cfg(test)]
 mod tests {
     use image::{Rgba, RgbaImage};
-    use sin_catalog::develop::{Adjust, Crop, Curve, Effect, Finish};
+    use sin_catalog::develop::{Adjust, Crop, Curve, Effect, Finish, Neutral, Optic, Part};
 
     use super::*;
 
@@ -423,6 +478,7 @@ mod tests {
             vec![Adjust::Sharpen(60)],
             vec![Adjust::Straighten(-40), crop, Adjust::Exposure(20), Adjust::Sharpen(30)],
             vec![Adjust::Curve(Curve::new([[64, 40], [192, 220]])), Adjust::Contrast(-20)],
+            vec![Adjust::Neutral(Some(Neutral::new(1300, 800))), Adjust::Exposure(10)],
         ]
     }
 
@@ -578,5 +634,80 @@ mod tests {
         assert_eq!(soft(&Deep::new(0, 3)).dimensions(), (0, 3));
         let line = Deep::from_pixel(1, 1, Rgba([7, 8, 9, 10]));
         assert_eq!(soft(&line).get_pixel(0, 0).0, [7, 8, 9, 10], "one pixel blurs to itself");
+    }
+
+    fn flat(level: u8) -> DynamicImage {
+        DynamicImage::ImageRgba8(RgbaImage::from_pixel(80, 60, Rgba([level, level, level, 255])))
+    }
+
+    #[test]
+    fn lens_corrections_bend_and_lighten_the_picture() {
+        let photo = detailed(80, 60);
+        let plain = developed(&photo, &Develop::default(), None);
+        for optic in [Optic::Distortion(60), Optic::Vertical(-50), Optic::Horizontal(40)] {
+            let bent = developed(&photo, &recipe(&[Adjust::Optic(optic)]), None);
+            assert_eq!(bent.dimensions(), plain.dimensions(), "{optic:?}");
+            assert!(compared(&bent, &plain).0 > 1.0, "{optic:?}");
+        }
+        let lighter = developed(&flat(100), &recipe(&[Adjust::Optic(Optic::Vignetting(80))]), None);
+        assert!(lighter.get_pixel(0, 0).0[0] > 130, "the corners lightened");
+        assert!(lighter.get_pixel(40, 30).0[0] <= 101, "the middle as it was");
+        assert_eq!(lighter.get_pixel(0, 0).0[3], 255);
+    }
+
+    #[test]
+    fn fringe_corrections_move_red_and_blue_against_green() {
+        // A sharp upright edge near the right side, big enough that the
+        // fringe, a fraction of a pixel, shows.
+        let edge = DynamicImage::ImageRgba8(RgbaImage::from_fn(800, 600, |x, _| {
+            let level = if x < 700 { 40 } else { 220 };
+            Rgba([level, level, level, 255])
+        }));
+        let fixed = developed(&edge, &recipe(&[Adjust::Optic(Optic::RedFringe(100))]), None);
+        let row: Vec<[u8; 4]> = (690..710).map(|x| fixed.get_pixel(x, 300).0).collect();
+        assert!(row.iter().any(|p| p[0].abs_diff(p[1]) > 20), "red no longer lines up");
+        assert!(row.iter().all(|p| p[1] == p[2]), "blue left with green");
+    }
+
+    #[test]
+    fn colour_bands_white_balance_and_detail_tools_draw_on_the_cpu() {
+        let photo = detailed(80, 60);
+        let plain = developed(&photo, &Develop::default(), None);
+        let tools = [
+            vec![Adjust::Band(0, Part::Hue, 80), Adjust::Band(5, Part::Saturation, -100)],
+            vec![Adjust::Neutral(Neutral::picked([200.0, 160.0, 120.0]))],
+            vec![Adjust::Noise(80)],
+            vec![Adjust::Clarity(80)],
+            vec![Adjust::Dehaze(60)],
+        ];
+        for adjusts in tools {
+            let drawn = developed(&photo, &recipe(&adjusts), None);
+            assert!(compared(&drawn, &plain).0 > 0.5, "{adjusts:?}");
+        }
+    }
+
+    #[test]
+    fn a_picked_colour_is_made_grey() {
+        let warm =
+            DynamicImage::ImageRgba8(RgbaImage::from_pixel(8, 8, Rgba([200, 160, 120, 255])));
+        let balanced = recipe(&[Adjust::Neutral(Neutral::picked([200.0, 160.0, 120.0]))]);
+        let [r, g, b, _] = developed(&warm, &balanced, None).get_pixel(4, 4).0;
+        assert!(r.abs_diff(g) <= 2 && g.abs_diff(b) <= 2, "{r} {g} {b}");
+    }
+
+    #[test]
+    fn noise_is_reduced_less_on_a_small_preview() {
+        let photo = detailed(200, 150);
+        let denoised = recipe(&[Adjust::Noise(100)]);
+        let full = developed(&photo, &denoised, None);
+        let small = developed(&photo, &denoised, Some(50));
+        assert_eq!(small.dimensions(), (50, 38));
+        assert!(
+            full.width() == 200
+                && compared(&full, &developed(&photo, &Develop::default(), None)).0 > 1.0
+        );
+        let scale = shrunk_by(&photo, &denoised, &Deep::new(50, 38));
+        assert!((scale - 0.25).abs() < 1e-9);
+        assert!((shrunk_by(&photo, &denoised, &Deep::new(400, 300)) - 1.0).abs() < 1e-9);
     }
 }

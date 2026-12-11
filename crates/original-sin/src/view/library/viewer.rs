@@ -259,6 +259,9 @@ fn brushed(
         Brush::Radial | Brush::Graduated => {
             drawing(brush, response, (drawn, rect), ui).into_iter().collect()
         }
+        Brush::Neutral => {
+            pressed(library, brush, response, (drawn, rect), ui).into_iter().collect()
+        }
     }
 }
 
@@ -298,6 +301,8 @@ fn pressed(
             .current()
             .and_then(|at| library.catalog.get(at)?.meta.develop.effects.focal)
             .map_or(retouch::FOCAL_SIZE, |spot| spot.parts()[2]),
+        // A small ring, as the colour is read from a few pixels.
+        Brush::Neutral => 0.01,
         _ => f64::from(library.retouch.spot) / 100.0,
     };
     let radius = fraction(size) * rect.width().min(rect.height());

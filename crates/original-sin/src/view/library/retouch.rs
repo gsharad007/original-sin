@@ -1,11 +1,12 @@
 //! The edit panel beside the viewer, laid out like Picasa's: basic fixes
-//! first, then light, colour and detail, with the curve and the effects
-//! tucked away below. Sliders show their effect while they move and save
+//! first, then light, colour and detail, with colour by hue, the lens
+//! corrections, the curve and the effects tucked away below. Sliders show their effect while they move and save
 //! when let go; nothing is written into the photo.
 
 mod curve;
 mod effects;
 mod local;
+mod tools;
 
 use std::ops::RangeInclusive;
 
@@ -50,7 +51,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         picked.extend(basics(library, &recipe, ui));
         picked.extend(light(&recipe, ui));
-        picked.extend(colour(&recipe, ui));
+        picked.extend(colour(library, &recipe, ui));
         picked.extend(detail(&recipe, ui));
         picked.extend(curve::show(&recipe, ui));
         picked.extend(local::show(library, &recipe, ui));
@@ -96,7 +97,9 @@ fn basics(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
             Some(Brush::Crop) => cropping(library, ui),
             Some(Brush::RedEye) => red_eye(library, recipe, ui),
             Some(brush @ (Brush::Heal | Brush::Clone)) => mending(library, recipe, brush, ui),
-            Some(Brush::Focal | Brush::Radial | Brush::Graduated) | None => brushes(recipe, ui),
+            Some(Brush::Focal | Brush::Radial | Brush::Graduated | Brush::Neutral) | None => {
+                brushes(recipe, ui)
+            }
         };
         picked.extend(straighten(recipe, ui));
         picked.extend(automatic(recipe, ui));
@@ -239,9 +242,10 @@ const fn level(value: f64) -> u8 {
     value.round().clamp(0.0, 255.0) as u8
 }
 
-fn colour(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
+fn colour(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     section("Colour", ui, |ui| {
-        let mut picked = amount(ui, "Saturation", recipe.saturation, Adjust::Saturation);
+        let mut picked = tools::white_balance(library, recipe, ui);
+        picked.extend(amount(ui, "Saturation", recipe.saturation, Adjust::Saturation));
         picked.extend(amount(ui, "Warmth", recipe.warmth, Adjust::Warmth));
         ui.horizontal_wrapped(|ui| {
             for finish in Finish::ALL {
@@ -250,15 +254,21 @@ fn colour(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
                 }
             }
         });
+        picked.extend(tools::hues(recipe, ui));
         picked
     })
 }
 
+/// Detail, and below it the lens corrections tucked away.
 fn detail(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    section("Detail", ui, |ui| {
+    let mut picked = section("Detail", ui, |ui| {
         let dial = Dial::new("Sharpen", f64::from(recipe.sharpen), 0.0..=100.0);
-        tuned(ui, dial, |value| Adjust::Sharpen(level(value).min(100)))
-    })
+        let mut picked = tuned(ui, dial, |value| Adjust::Sharpen(level(value).min(100)));
+        picked.extend(tools::finer(recipe, ui));
+        picked
+    });
+    picked.extend(tools::lens(recipe, ui));
+    picked
 }
 
 fn footer(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {

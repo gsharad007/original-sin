@@ -302,6 +302,13 @@ pub enum Cmd {
         develop: Develop,
     },
     Places,
+    /// The colour of a photo at a point of its camera picture, given as
+    /// fractions, to balance its white to.
+    Sample {
+        root: PathBuf,
+        path: PathBuf,
+        point: (f64, f64),
+    },
     OpenPath(PathBuf),
     FindFaces(faces::Hunt),
     GroupFaces(Vec<Candidate>),

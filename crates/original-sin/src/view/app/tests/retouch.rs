@@ -4,7 +4,7 @@ use eframe::egui::{self, Key};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use sin_catalog::develop::{Crop, Develop, Finish};
+use sin_catalog::develop::{Crop, Develop, Finish, Part};
 
 use super::{State, a_meta, harness, library_app};
 use crate::app::library::{self as lib, Brush};
@@ -25,8 +25,11 @@ pub(super) fn editing_a() -> Harness<'static, State> {
     harness
 }
 
-/// Click the widget with this label and let the frame settle.
+/// Click the widget with this label, scrolled into view, and let the
+/// frame settle.
 pub(super) fn press(harness: &mut Harness<'static, State>, label: &str) {
+    harness.get_by_label(label).scroll_to_me();
+    harness.run();
     harness.get_by_label(label).click();
     harness.run();
 }
@@ -160,6 +163,72 @@ fn red_eye_clicks_add_fixes_until_done() {
     harness.run();
     let library = &harness.state().app.library;
     assert!(library.retouch.brush.is_none() && library.viewer.is_some(), "Esc drops the brush");
+}
+
+/// Nudge the slider with this label one step with this key.
+fn nudge(harness: &mut Harness<'static, State>, label: &str, key: Key) {
+    harness.get_by_role_and_label(Role::Slider, label).focus();
+    harness.run();
+    harness.key_press(key);
+    harness.run();
+}
+
+#[test]
+fn the_detail_lens_and_hue_sliders_save_what_the_keys_set() {
+    let mut harness = editing_a();
+    nudge(&mut harness, "Noise reduction", Key::ArrowRight);
+    nudge(&mut harness, "Clarity", Key::ArrowLeft);
+    nudge(&mut harness, "Dehaze", Key::ArrowRight);
+    press(&mut harness, "Lens and perspective");
+    nudge(&mut harness, "Upright", Key::ArrowRight);
+    nudge(&mut harness, "Red fringe", Key::ArrowLeft);
+    let done = recipe(&harness);
+    assert_eq!((done.noise, done.clarity, done.dehaze), (1, -1, 1));
+    assert_eq!((done.optics.vertical, done.optics.red_fringe), (1, -1));
+    press(&mut harness, "Colour by hue");
+    press(&mut harness, "Saturation by hue");
+    nudge(&mut harness, "Blue", Key::ArrowLeft);
+    assert_eq!(recipe(&harness).bands.get(5, Part::Saturation), -1);
+    press(&mut harness, "Reset colour by hue");
+    assert!(recipe(&harness).bands.is_none());
+}
+
+/// A click in the middle of the photo.
+fn click_middle(harness: &mut Harness<'static, State>) {
+    let at = middle(harness);
+    harness.hover_at(at);
+    harness.run();
+    harness.drag_at(at);
+    harness.drop_at(at);
+    harness.run();
+}
+
+/// The photo and point whose colour the app asked the shell for.
+fn sample_asked(harness: &Harness<'static, State>) -> Option<(std::path::PathBuf, (f64, f64))> {
+    harness.state().sent.iter().find_map(|command| match command {
+        crate::app::Cmd::Library(lib::Cmd::Sample { path, point, .. }) => {
+            Some((path.clone(), *point))
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn white_balance_is_picked_with_one_click_on_the_photo() {
+    let mut harness = editing_a();
+    press(&mut harness, "Pick white balance…");
+    assert_eq!(harness.state().app.library.retouch.brush, Some(Brush::Neutral));
+    harness.get_by_label("Click a part that should be grey or white.");
+    click_middle(&mut harness);
+    assert!(harness.state().app.library.retouch.brush.is_none(), "one pick, then put down");
+    let (path, point) = sample_asked(&harness).expect("the colour is asked for");
+    assert!(path.ends_with("a.jpg") && (0.0..=1.0).contains(&point.0), "{point:?}");
+    let sampled = lib::retouch::Msg::Sampled { path, colour: Some([90.0; 3]) };
+    drop(harness.state_mut().app.step(lib::Msg::from(sampled).into()));
+    harness.run();
+    assert!(recipe(&harness).neutral.is_some());
+    press(&mut harness, "Reset white balance");
+    assert!(recipe(&harness).neutral.is_none());
 }
 
 #[test]

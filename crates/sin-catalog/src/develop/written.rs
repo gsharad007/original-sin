@@ -1,12 +1,12 @@
 //! How a recipe is written to XMP and read back, as `sin:` properties.
 
 use super::{
-    Adjust, Crop, Curve, Develop, Effect, Effects, Finish, Local, MOST_TILT, Patch, Spot, Tint,
-    levels,
+    Adjust, Bands, Crop, Curve, Develop, Effect, Effects, Finish, Local, MOST_TILT, Neutral,
+    Optics, Patch, Spot, Tint, levels,
 };
 
 /// The `sin:` properties a recipe is written as.
-pub(crate) const NAMES: [&str; 25] = [
+pub(crate) const NAMES: [&str; 31] = [
     "Crop",
     "Straighten",
     "RedEye",
@@ -32,6 +32,12 @@ pub(crate) const NAMES: [&str; 25] = [
     "Tint",
     "Filter",
     "Focal",
+    "Neutral",
+    "Bands",
+    "Noise",
+    "Clarity",
+    "Dehaze",
+    "Optics",
 ];
 
 type Property = Option<(&'static str, String)>;
@@ -39,7 +45,36 @@ type Property = Option<(&'static str, String)>;
 /// How a recipe is written to XMP, as `sin:` properties.
 pub(crate) fn properties(develop: &Develop) -> Vec<(&'static str, String)> {
     let tone = tone_properties(develop).into_iter().chain(effect_properties(develop));
+    let tone = tone.chain(detail_properties(develop));
     geometry_properties(develop).into_iter().chain(tone).flatten().collect()
+}
+
+fn detail_properties(develop: &Develop) -> [Property; 6] {
+    let number = |name: &'static str, value: i8| (value != 0).then(|| (name, value.to_string()));
+    let Optics { distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe } =
+        develop.optics;
+    let optics = [distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe];
+    [
+        develop.neutral.map(|neutral| {
+            let (red, blue) = neutral.parts();
+            ("sin:Neutral", format!("{red},{blue}"))
+        }),
+        (!develop.bands.is_none()).then(|| ("sin:Bands", bands(&develop.bands))),
+        (develop.noise > 0).then(|| ("sin:Noise", develop.noise.to_string())),
+        number("sin:Clarity", develop.clarity),
+        number("sin:Dehaze", develop.dehaze),
+        (!develop.optics.is_none()).then(|| ("sin:Optics", joined(&optics, ","))),
+    ]
+}
+
+fn joined(values: &[i8], between: &str) -> String {
+    values.iter().map(ToString::to_string).collect::<Vec<_>>().join(between)
+}
+
+/// Each band's hue, saturation and lightness, band after band.
+fn bands(bands: &Bands) -> String {
+    let band = |at: usize| joined(&[bands.hue[at], bands.saturation[at], bands.lightness[at]], ",");
+    (0..8).map(band).collect::<Vec<_>>().join(";")
 }
 
 fn fractions(spot: Spot) -> String {
@@ -141,6 +176,9 @@ fn lists(develop: &mut Develop, local: &str, text: &str) -> Option<bool> {
         "Patches" => develop.patches.extend(parts.filter_map(Patch::read)),
         "Local" => develop.local.extend(parts.filter_map(Local::read)),
         "Levels" => return Some(levels_of(develop, text)),
+        "Bands" => develop.bands = bands_of(text),
+        "Neutral" => develop.neutral = neutral_of(text),
+        "Optics" => develop.optics = optics_of(text),
         _ => return None,
     }
     Some(true)
@@ -160,6 +198,8 @@ fn slider_of(local: &str, amount: i16) -> Option<Adjust> {
         "Highlights" => Adjust::Highlights,
         "Saturation" => Adjust::Saturation,
         "Warmth" => Adjust::Warmth,
+        "Clarity" => Adjust::Clarity,
+        "Dehaze" => Adjust::Dehaze,
         _ => return None,
     };
     Some(adjust(amount))
@@ -171,6 +211,7 @@ fn effect_of(local: &str, text: &str, whole: Option<i16>) -> Option<Adjust> {
     let hue = whole.and_then(|v| u16::try_from(v).ok());
     let effect = match local {
         "Curve" => return Some(Adjust::Curve(curve_of(text))),
+        "Noise" => return Some(Adjust::Noise(amount)),
         "Vignette" => Effect::Vignette(i8::try_from(whole.unwrap_or(0).clamp(-100, 100)).ok()?),
         "Grain" => Effect::Grain(amount),
         "Glow" => Effect::Glow(amount),
@@ -181,6 +222,45 @@ fn effect_of(local: &str, text: &str, whole: Option<i16>) -> Option<Adjust> {
         _ => return None,
     };
     Some(Adjust::Effect(effect))
+}
+
+fn neutral_of(text: &str) -> Option<Neutral> {
+    let [red, blue] = numbers(text)[..] else { return None };
+    Some(Neutral::new(gain(red)?, gain(blue)?))
+}
+
+/// A gain in thousandths, as a whole number no bigger than a u16 holds.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
+fn gain(value: f64) -> Option<u16> {
+    value.is_finite().then(|| value.round().clamp(0.0, f64::from(u16::MAX)) as u16)
+}
+
+/// Up to eight bands of three numbers each; what is missing or broken
+/// stays untouched.
+fn bands_of(text: &str) -> Bands {
+    let mut bands = Bands::default();
+    for (at, band) in text.split(';').take(8).enumerate() {
+        if let [hue, saturation, lightness] = small_numbers(band)[..] {
+            (bands.hue[at], bands.saturation[at], bands.lightness[at]) =
+                (hue, saturation, lightness);
+        }
+    }
+    bands
+}
+
+fn optics_of(text: &str) -> Optics {
+    let [distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe] =
+        small_numbers(text)[..]
+    else {
+        return Optics::default();
+    };
+    Optics { distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe }
+}
+
+/// Numbers from -100 to 100, each clamped.
+fn small_numbers(text: &str) -> Vec<i8> {
+    let small = |v: f64| i8::try_from(whole_number(v).clamp(-100, 100)).unwrap_or(0);
+    numbers(text).into_iter().map(small).collect()
 }
 
 fn tint_of(text: &str) -> Option<Tint> {

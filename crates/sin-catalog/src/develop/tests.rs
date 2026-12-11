@@ -199,7 +199,72 @@ fn everything() -> Develop {
     let curve = Curve::new([[0, 12], [70, 50], [190, 210]]);
     let spot = Spot::new(0.5, 0.5, 0.3).expect("spot");
     let local = vec![Local::new(Area::Radial { spot, outside: true })];
-    Develop { curve, local, effects, finish: Finish::Sepia, ..toned() }
+    Develop { curve, local, effects, finish: Finish::Sepia, ..tooled() }
+}
+
+/// A recipe with every tool of the detail, colour-by-hue and lens kinds.
+fn tooled() -> Develop {
+    let mut bands = Bands::default();
+    bands.set(2, Part::Hue, -40);
+    bands.set(5, Part::Lightness, 25);
+    let optics = Optics { distortion: 20, vertical: -35, red_fringe: 5, ..Optics::default() };
+    let neutral = Some(Neutral::new(1250, 830));
+    Develop { neutral, bands, noise: 35, clarity: -20, dehaze: 45, optics, ..toned() }
+}
+
+#[test]
+fn the_new_tools_are_drawn_by_the_cpu_and_white_balance_by_the_tables() {
+    let tools = [
+        Adjust::Band(3, Part::Saturation, 20),
+        Adjust::Noise(30),
+        Adjust::Clarity(-10),
+        Adjust::Dehaze(40),
+        Adjust::Optic(Optic::Vignetting(30)),
+    ];
+    for tool in tools {
+        let mut develop = Develop::default();
+        tool.apply(&mut develop);
+        assert!(develop.needs_the_cpu() && !develop.is_untouched(), "{tool:?}");
+    }
+    let detailed = Develop { noise: 50, clarity: 30, ..Develop::default() };
+    assert!(detailed.tone_is_untouched(), "detail is not tone");
+    let mut clamped = Develop::default();
+    for adjust in [Adjust::Noise(200), Adjust::Clarity(-128), Adjust::Dehaze(127)] {
+        adjust.apply(&mut clamped);
+    }
+    assert_eq!((clamped.noise, clamped.clarity, clamped.dehaze), (100, -100, 100));
+}
+
+#[test]
+fn a_picked_white_balance_goes_into_each_channels_table() {
+    let mut balanced = Develop::default();
+    Adjust::Neutral(Neutral::picked([200.0, 150.0, 100.0])).apply(&mut balanced);
+    assert!(!balanced.needs_the_cpu() && !balanced.tone_is_untouched());
+    let tables = balanced.tables(&flat());
+    assert!(tables[0][150] < 150 && tables[2][150] > 150, "red down, blue up");
+    let deep = balanced.deep_tables(&flat());
+    assert!(deep[0][150 * 257] < deep[1][150 * 257] && deep[2][150 * 257] > deep[1][150 * 257]);
+    Adjust::Neutral(None).apply(&mut balanced);
+    assert!(balanced.is_untouched());
+}
+
+#[test]
+fn corrections_bend_the_mapping_both_ways() {
+    let optics = Optics { distortion: -60, vertical: 40, ..Optics::default() };
+    let develop = Develop {
+        optics,
+        straighten: 30,
+        crop: Crop::new(0.1, 0.1, 0.9, 0.8),
+        ..Develop::default()
+    };
+    let mapping = develop.mapping(600.0, 400.0);
+    assert!(!mapping.is_plain() && mapping.is_level() == develop.straighten.eq(&0));
+    assert!(mapping.zoom() > 1.0);
+    for point in [(0.0, 0.0), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
+        let back = mapping.place(mapping.source(point));
+        assert!((back.0 - point.0).abs() < 1e-6 && (back.1 - point.1).abs() < 1e-6, "{point:?}");
+    }
+    assert!(Develop::default().mapping(10.0, 10.0).is_plain());
 }
 
 #[test]
@@ -235,6 +300,27 @@ fn odd_effect_properties_are_read_safely() {
     assert_eq!((effects.vignette, effects.grain, effects.tint), (0, 100, None));
     assert_eq!((effects.filter, effects.focal), (None, None));
     assert_eq!(read.curve.points(), [[10, 20]]);
+}
+
+#[test]
+fn odd_tool_properties_are_read_safely() {
+    let mut read = Develop::default();
+    for (name, value) in [
+        ("Neutral", "5000"),
+        ("Bands", "1,2,3;x;400,-400,0"),
+        ("Optics", "1,2,3"),
+        ("Noise", "300"),
+        ("Dehaze", "-250"),
+    ] {
+        assert!(take(&mut read, name, value), "{name}");
+    }
+    assert_eq!(read.neutral, None);
+    assert_eq!((read.bands.hue[0], read.bands.lightness[0], read.bands.hue[1]), (1, 3, 0));
+    assert_eq!((read.bands.hue[2], read.bands.saturation[2]), (100, -100));
+    assert!(read.optics.is_none());
+    assert_eq!((read.noise, read.dehaze), (100, -100));
+    assert!(take(&mut read, "Neutral", "9999,-4"));
+    assert_eq!(read.neutral.map(Neutral::parts), Some((4000, 250)));
 }
 
 #[test]
@@ -292,5 +378,15 @@ fn local_adjustments_are_added_changed_and_removed() {
     assert_eq!((develop.local.len(), develop.local[0].warmth), (1, 30));
     Adjust::RemoveLocal(3).apply(&mut develop);
     Adjust::RemoveLocal(0).apply(&mut develop);
+    assert!(develop.is_untouched());
+}
+
+#[test]
+fn colour_bands_are_cleared_together() {
+    let mut develop = Develop::default();
+    Adjust::Band(3, Part::Saturation, 40).apply(&mut develop);
+    Adjust::Band(9, Part::Hue, 40).apply(&mut develop);
+    assert_eq!(develop.bands.get(3, Part::Saturation), 40);
+    Adjust::ClearBands.apply(&mut develop);
     assert!(develop.is_untouched());
 }
