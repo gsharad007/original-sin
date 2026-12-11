@@ -76,3 +76,54 @@ fn what_the_card_cannot_take_is_refused() {
 fn difference(a: Rgba<u8>, b: Rgba<u8>) -> u8 {
     a.0.iter().zip(b.0).map(|(x, y)| x.abs_diff(y)).max().unwrap_or(0)
 }
+
+/// A dark ramp across 16-bit levels: 256 steps within the bottom eighth,
+/// where 8 bits keep only 32 of them.
+fn dark_ramp() -> Deep {
+    Deep::from_fn(256, 4, |x, _| {
+        let level = u16::try_from(x * 32).unwrap_or(u16::MAX);
+        Rgba([level, level, level, u16::MAX])
+    })
+}
+
+/// How many levels the red channel of a picture takes.
+fn levels(picture: &RgbaImage) -> usize {
+    picture.pixels().map(|p| p[0]).collect::<std::collections::BTreeSet<_>>().len()
+}
+
+fn developed_deep(gpu: &Gpu, image: &Deep, recipe: &Develop) -> RgbaImage {
+    let photo = gpu.upload_deep(image).expect("uploaded");
+    let plan = Plan::new(recipe, photo.size(), None, &FLAT).expect("planned");
+    gpu.develop(&photo, &plan).expect("developed")
+}
+
+#[test]
+fn deep_photos_keep_their_steps_on_the_card_both_ways() {
+    let Some(mut gpu) = card() else { return };
+    let image = dark_ramp();
+    let eight = DynamicImage::ImageRgba16(image.clone()).to_rgba8();
+    let brighter = Develop { exposure: 100, ..Develop::default() };
+    let from_eight = developed(&gpu, &eight, &brighter);
+    for deep in [gpu.deep, HALF] {
+        gpu.deep = deep;
+        let untouched = developed_deep(&gpu, &image, &Develop::default());
+        let most = eight.pixels().zip(untouched.pixels()).map(|(a, b)| difference(*a, *b)).max();
+        assert_eq!(most, Some(0), "{deep:?}: untouched, it rounds as the CPU does");
+        let from_deep = developed_deep(&gpu, &image, &brighter);
+        let (fine, coarse) = (levels(&from_deep), levels(&from_eight));
+        assert!(fine > coarse + coarse / 2, "{deep:?}: {fine} levels against {coarse}");
+    }
+}
+
+#[test]
+fn each_photo_goes_up_at_its_depth_and_says_what_it_takes() {
+    let Some(mut gpu) = card() else { return };
+    let shallow = gpu.upload_picture(&DynamicImage::ImageRgb8(image::RgbImage::new(8, 2)));
+    assert_eq!(shallow.map(|photo| photo.bytes()), Some(8 * 2 * 4));
+    let deep = DynamicImage::ImageRgb16(ImageBuffer::new(8, 2));
+    assert_eq!(gpu.upload_picture(&deep).map(|photo| photo.bytes()), Some(8 * 2 * 8));
+    gpu.deep = HALF;
+    assert_eq!(gpu.upload_picture(&deep).map(|photo| photo.bytes()), Some(8 * 2 * 8));
+    assert!(gpu.upload_deep(&Deep::new(0, 0)).is_none());
+    assert!(gpu.upload_deep(&Deep::new(gpu.largest + 1, 1)).is_none());
+}

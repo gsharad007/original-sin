@@ -9,6 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+bytemuck = "1"
 image = { version = "0.25", default-features = false }
 pollster = "1"
 sin-catalog = { path = "../sin-catalog" }
