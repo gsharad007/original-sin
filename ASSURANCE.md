@@ -358,6 +358,23 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   shown, never videos), the collage joining the library with the focus on
   it, and the dialog's choices, Cancel and Enter are tested too, the dialog
   headlessly.
+- HDR merge (ADR 0057): on a made-up scene of 512 × 384 taken at 1/8, 1
+  and 8 times its light, the middle exposure is found as the reference,
+  shifts of (3, −2) and (−5, 4) are found exactly, and the result is cut to
+  the 504 × 378 that all three cover; the same bracket saved as 16-bit
+  PNGs in a library merges to that size with its progress reported in
+  order, and turned a quarter it merges turned. Three identical photos
+  fuse into themselves within 2 levels; on bright sky over deep shade the
+  fused sky keeps the darkest photo's texture and the shade is lifted near
+  the brightest photo's. One photo, photos of different sizes, an unreadable
+  file and stopping each give their own message. The saved TIFF reads
+  back as the same 16-bit picture, keeps the camera, lens, date and place
+  but not the artist, carries the tags and caption that a rescan then
+  finds, takes a new name beside an earlier merge and saves when its
+  origin is gone. Which photos are merged (chosen, in the order shown,
+  never videos), the count refused outside two to nine, and the result
+  joining the library in focus are tested in the app, and the shell runs
+  the merge in the background.
 - Events: where runs split, the 8-hour gap itself, the five-photo
   minimum, photos with only a file date or only a universal time, the town
   an event is named after and how its days are written are unit tested;
@@ -611,6 +628,9 @@ the main untested code.
   on made-up ramps, not against photos or another program (ADR 0056). The
   decoder (re_rav1d, a 2024 fork of rav1d built without assembly) leaks 48
   bytes a decoded picture and is slower than dav1d (ADR 0040).
+- HDR merge was tested on made-up scenes, not on brackets from cameras.
+  Nothing that moves between frames is removed, so it shows as a faint
+  double, and turns between frames are not lined up (ADR 0057).
 - Video frames need an `ffmpeg` program on the PATH or beside the app; it is
   run with a 20-second limit, a 64 MiB output cap and the path passed as a
   `file:` URL. Without it videos show a play mark and play in the system's

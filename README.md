@@ -241,6 +241,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   prints, at 3:2, 2:3, 4:3, square or 16:9, on white or black. The collage is
   saved as a new photo in the library's Collages folder. See
   `docs/adr/0016-collages.md`.
+- **HDR merge**: Tools › Merge exposures (HDR) lines up two to nine
+  photos of a bracket, taken by hand or on a tripod, and blends the best
+  exposed parts of each into one 16-bit TIFF beside them, keeping the
+  camera, date, place, tags and caption of the middle exposure. See
+  `docs/adr/0057-bracketed-exposures-merged.md`.
 - **Tools**: export copies (edited and resized JPEG, AVIF, PNG, lossless
   WebP or TIFF with an optional
   text watermark in a chosen corner, or the original file untouched, with

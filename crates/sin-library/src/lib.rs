@@ -16,6 +16,8 @@ pub mod heif;
 pub mod lenses;
 mod library;
 mod looks;
+pub mod made;
+pub mod merge;
 pub mod organise;
 mod picasa;
 pub mod picture;

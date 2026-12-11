@@ -13,7 +13,7 @@ use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::rights::{self, CopyDetails};
 use crate::app::library::{
     Field, Library, THUMB_LIMITS, Tool, backup, collage, colours, describe, edit, faces, folders,
-    judging, load, organise, print, things, tools, writeback, writing,
+    judging, load, merge, organise, print, things, tools, writeback, writing,
 };
 use crate::text;
 
@@ -148,13 +148,8 @@ fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
 
 /// The batch tools, with their few settings.
 pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let made = making(ui);
     let picked = vec![
-        item(ui, "Export copies…", tools::Msg::Run(Tool::Export)),
-        item(ui, "Print… (Ctrl+P)", print::Msg::Open),
-        item(ui, "Make a collage…", collage::Msg::Open),
-        item(ui, "Contact sheet…", tools::Msg::Run(Tool::ContactSheet)),
-        web_gallery(ui),
-        upload(ui),
         item(ui, "Geotag from a GPX track…", tools::Msg::Run(Tool::Geotag)),
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
@@ -167,7 +162,21 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Reload library", load::Msg::Reload),
     ];
     ui.separator();
-    picked.into_iter().flatten().chain(submenus(library, ui)).collect()
+    made.into_iter().chain(picked).flatten().chain(submenus(library, ui)).collect()
+}
+
+/// The tools that make something of the photos: copies, pages, pictures
+/// and galleries.
+fn making(ui: &mut egui::Ui) -> [Option<Msg>; 7] {
+    [
+        item(ui, "Export copies…", tools::Msg::Run(Tool::Export)),
+        item(ui, "Print… (Ctrl+P)", print::Msg::Open),
+        item(ui, "Make a collage…", collage::Msg::Open),
+        item(ui, "Merge exposures (HDR)", merge::Msg::Start),
+        item(ui, "Contact sheet…", tools::Msg::Run(Tool::ContactSheet)),
+        web_gallery(ui),
+        upload(ui),
+    ]
 }
 
 /// The tools' settings, and backing up, each in a menu of its own.

@@ -22,6 +22,7 @@ pub enum Kind {
     Learn,
     Print,
     Collage,
+    Merge,
     Organise,
     Compare,
     Import,
@@ -53,6 +54,7 @@ impl Kind {
             Self::Learn => "Looking at photos to search by description",
             Self::Print => "Making pages",
             Self::Collage => "Making a collage",
+            Self::Merge => "Merging exposures",
             Self::Organise => "Moving files",
             Self::Compare => "Comparing with the library",
             Self::Import => "Importing",
@@ -87,6 +89,7 @@ impl Kind {
                 | Self::Learn
                 | Self::Print
                 | Self::Collage
+                | Self::Merge
                 | Self::Backup
                 | Self::Gallery
                 | Self::Upload

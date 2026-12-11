@@ -1,0 +1,128 @@
+use std::fs;
+use std::io::Cursor;
+
+use exif::experimental::Writer;
+use exif::{Field, In, Reader, Tag, Value};
+use image::{DynamicImage, RgbImage};
+use sin_catalog::Meta;
+use sin_catalog::Tag as Keyword;
+use sin_engine::Cancel;
+
+use super::*;
+
+/// The camera, lens and artist a JPEG names.
+fn camera() -> [Field; 4] {
+    let text = |tag, value: &str| Field {
+        tag,
+        ifd_num: In::PRIMARY,
+        value: Value::Ascii(vec![value.as_bytes().to_vec()]),
+    };
+    [
+        text(Tag::Make, "Fujifilm"),
+        text(Tag::Model, "X-T5"),
+        text(Tag::LensModel, "XF16-55mm"),
+        text(Tag::Artist, "Not kept"),
+    ]
+}
+
+/// A JPEG whose EXIF names its camera and lens.
+fn camera_jpeg() -> Vec<u8> {
+    let fields = camera();
+    let mut writer = Writer::new();
+    for field in &fields {
+        writer.push_field(field);
+    }
+    let mut tiff = Cursor::new(Vec::new());
+    writer.write(&mut tiff, true).expect("exif");
+    let tiff = tiff.into_inner();
+    let length = u16::try_from(2 + 6 + tiff.len()).expect("small");
+    let app1 = [&[0xFF, 0xE1], length.to_be_bytes().as_slice(), b"Exif\0\0", &tiff].concat();
+    let jpeg = crate::picture::encode_jpeg(&DynamicImage::from(RgbImage::new(4, 4)), 90);
+    [&jpeg[..2], &app1, &jpeg[2..]].concat()
+}
+
+fn picture() -> Deep {
+    let small = |value: u32| u16::try_from(value).expect("small");
+    Deep::from_fn(40, 30, |x, y| Rgb([small(x) * 1600, small(y) * 2100, 65535 - small(x) * 7]))
+}
+
+fn origin() -> Origin {
+    let meta = Meta {
+        tags: [Keyword::parse("mountains").expect("tag")].into(),
+        caption: Some("Dawn".into()),
+        ..Meta::default()
+    };
+    Origin {
+        relative: "trip/a.jpg".into(),
+        taken: LocalSecond::parse_exif("2024:07:14 05:12:30"),
+        place: Place::try_new(46.5, 8.25, None),
+        camera: Camera::parse("X-T5"),
+        xmp: Some(sin_catalog::xmp::write(None, &meta)),
+    }
+}
+
+fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
+    let field = exif.get_field(tag, In::PRIMARY)?;
+    Some(field.display_value().to_string().trim_matches('"').to_owned())
+}
+
+#[test]
+fn a_made_photo_is_saved_beside_its_origin_with_its_details() {
+    let root = tempfile::tempdir().expect("tempdir");
+    fs::create_dir(root.path().join("trip")).expect("folder");
+    fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
+    let facts = save(root.path(), &picture(), &origin(), "HDR").expect("saved");
+    assert_eq!(facts.path, PathBuf::from("trip/a (HDR).tif"));
+    let bytes = fs::read(root.path().join(&facts.path)).expect("read");
+    let read = crate::picture::decode(&bytes, &facts.path).expect("decoded");
+    assert_eq!(read.into_rgb16(), picture(), "16 bits, kept exactly");
+    exif_kept(&bytes);
+    let said = facts.said.as_deref().expect("said");
+    let said = (said.tags.clone(), said.caption.as_deref());
+    assert_eq!(said, (vec!["mountains".to_owned()], Some("Dawn")));
+    let told = (facts.local, facts.place, facts.camera.clone(), facts.shape);
+    let wanted = (origin().taken, origin().place, origin().camera, Dimensions::try_new(40, 30));
+    assert_eq!(told, wanted);
+    assert_eq!(facts.content, ContentHash::from_bytes(*blake3::hash(&bytes).as_bytes()));
+}
+
+/// The camera, lens, date and place are in the made photo's EXIF, and
+/// nothing else of the origin's.
+fn exif_kept(bytes: &[u8]) {
+    let exif = Reader::new().read_from_container(&mut Cursor::new(bytes)).expect("exif");
+    let found = [Tag::Make, Tag::Model, Tag::LensModel, Tag::DateTimeOriginal, Tag::Artist]
+        .map(|tag| ascii(&exif, tag));
+    let wanted =
+        ["Fujifilm", "X-T5", "XF16-55mm", "2024-07-14 05:12:30"].map(|v| Some(v.to_owned()));
+    assert_eq!(found[..4], wanted, "the camera, lens and date are kept");
+    assert_eq!(found[4], None, "only the camera and lens are copied");
+    assert!(exif.get_field(Tag::GPSLatitude, In::PRIMARY).is_some(), "and the place");
+}
+
+#[test]
+fn a_second_merge_takes_a_new_name_and_a_missing_origin_still_saves() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let bare = Origin { relative: "b.png".into(), ..Origin::default() };
+    let first = save(root.path(), &picture(), &bare, "HDR").expect("first");
+    let second = save(root.path(), &picture(), &bare, "HDR").expect("second");
+    assert_eq!((first.path, second.path), ("b (HDR).tif".into(), "b (HDR) (2).tif".into()));
+    assert_eq!((second.local, second.camera, second.said), (None, None, None));
+}
+
+#[test]
+fn a_scan_finds_in_the_file_what_the_library_was_told() {
+    let root = tempfile::tempdir().expect("tempdir");
+    fs::create_dir(root.path().join("trip")).expect("folder");
+    fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
+    let told = save(root.path(), &picture(), &origin(), "HDR").expect("saved");
+    let index = sin_engine::index(root.path(), None, &Cancel::default(), &|_| {}).expect("index");
+    let found = index.facts.iter().find(|facts| facts.path == told.path).expect("scanned");
+    assert_eq!(
+        (found.local, found.camera.clone(), found.shape),
+        (told.local, told.camera, told.shape)
+    );
+    let (place, wanted) = (found.place.expect("place"), told.place.expect("place"));
+    assert!((place.latitude() - wanted.latitude()).abs() < 1e-4, "{place:?}");
+    assert!((place.longitude() - wanted.longitude()).abs() < 1e-4, "{place:?}");
+    assert_eq!(found.said.as_deref().map(|said| said.tags.clone()), Some(vec!["mountains".into()]));
+}
