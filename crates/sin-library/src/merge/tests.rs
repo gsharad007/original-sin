@@ -3,7 +3,10 @@ use std::path::PathBuf;
 
 use image::{DynamicImage, ImageFormat, Rgb};
 
+use sin_catalog::Rotation;
+
 use super::*;
+use crate::made::Origin;
 
 const WIDTH: u32 = 512;
 const HEIGHT: u32 = 384;
@@ -114,7 +117,7 @@ fn fusing_keeps_the_shadows_of_the_bright_photo_and_the_highlights_of_the_dark()
 }
 
 /// Writes the bracket into a library as 16-bit PNGs.
-fn library() -> (tempfile::TempDir, Vec<MergeItem>) {
+fn library() -> (tempfile::TempDir, Vec<Source>) {
     let root = tempfile::tempdir().expect("tempdir");
     let items = BRACKET
         .iter()
@@ -123,7 +126,7 @@ fn library() -> (tempfile::TempDir, Vec<MergeItem>) {
             let relative = PathBuf::from(format!("bracket-{at}.png"));
             let picture = DynamicImage::ImageRgb16(taken(exposure, shift));
             picture.save_with_format(root.path().join(&relative), ImageFormat::Png).expect("png");
-            MergeItem {
+            Source {
                 rotation: Rotation::default(),
                 origin: Origin { relative, ..Origin::default() },
             }
@@ -148,8 +151,7 @@ fn a_bracket_in_the_library_merges_cut_to_what_all_cover() {
 fn what_cannot_be_merged_says_why() {
     let (root, items) = library();
     let cancel = Cancel::default();
-    let run =
-        |items: &[MergeItem]| merge(root.path(), items, &cancel, &|_| {}).expect_err("refused");
+    let run = |items: &[Source]| merge(root.path(), items, &cancel, &|_| {}).expect_err("refused");
     assert_eq!(run(&items[..1]), "Choose two or more photos to merge.");
     let small = DynamicImage::ImageRgb16(Deep::new(20, 10));
     small.save_with_format(root.path().join("small.png"), ImageFormat::Png).expect("png");

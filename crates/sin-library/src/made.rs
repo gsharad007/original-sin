@@ -1,8 +1,10 @@
-//! Photos the app makes from others, such as merged exposures.
+//! Photos the app makes from others, such as merged exposures and
+//! panoramas.
 //!
-//! Each is saved as a 16-bit TIFF beside the photo it comes from, and
-//! keeps that photo's date, place, camera and lens in its EXIF and what is
-//! said of it in its XMP, so a later scan of the file finds the same.
+//! Each is saved beside the photo it comes from, as a 16-bit TIFF or a
+//! JPEG, and keeps that photo's date, place, camera and lens in its EXIF
+//! and what is said of it in its XMP, so a later scan of the file finds
+//! the same.
 
 use std::fs;
 use std::io::{self, Cursor, Write};
@@ -13,11 +15,14 @@ use exif::experimental::Writer;
 use exif::{Context, Field, In, Tag, Value};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
-use image::{ImageBuffer, Rgb};
+use image::codecs::jpeg::JpegEncoder;
+use image::{ImageBuffer, Rgb, RgbImage};
 use rayon::prelude::*;
+use sin_catalog::Rotation;
 use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, MediaKind, Place, UtcSecond};
 
 use crate::files::create_free;
+use crate::picture::{decode, rotated};
 
 /// A picture of 16 bits a channel, with no alpha.
 pub type Deep = ImageBuffer<Rgb<u16>, Vec<u16>>;
@@ -33,6 +38,10 @@ const HORIZONTAL: u16 = 2;
 /// Adobe's Deflate: each strip one zlib stream.
 const DEFLATE: u16 = 8;
 const RGB: u16 = 2;
+/// How finely a JPEG is kept.
+const QUALITY: u8 = 92;
+/// The segment of a JPEG that holds its EXIF.
+const APP1: u8 = 0xE1;
 /// The EXIF fields a made photo keeps from the photo it comes from.
 const KEPT: [Tag; 6] = [
     Tag::Make,
@@ -56,16 +65,40 @@ pub struct Origin {
     pub xmp: Option<String>,
 }
 
-/// Saves `picture` beside the photo it comes from as `name (what).tif`,
-/// never replacing a file, and gives back what the library needs to know
-/// about the new photo.
-pub fn save(root: &Path, picture: &Deep, origin: &Origin, what: &str) -> io::Result<Facts> {
+/// A photo a new one is made from: how it is turned, and what the new one
+/// keeps of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Source {
+    pub rotation: Rotation,
+    pub origin: Origin,
+}
+
+/// How a made photo is stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    /// A 16-bit TIFF, losslessly compressed, for a picture to edit further.
+    Tiff,
+    /// A JPEG, for a large picture to look at and share.
+    Jpeg,
+}
+
+/// Saves `picture` beside the photo it comes from as `name (what).tif` or
+/// `.jpg`, never replacing a file, and gives back what the library needs
+/// to know about the new photo.
+pub fn save(
+    root: &Path,
+    picture: &Deep,
+    origin: &Origin,
+    what: &str,
+    format: Format,
+) -> io::Result<Facts> {
     let source = root.join(&origin.relative);
     let folder = source.parent().unwrap_or(root);
     let stem = origin.relative.file_stem().and_then(|stem| stem.to_str()).unwrap_or("Photo");
     let kept = fs::read(&source).ok().map(|bytes| kept(&bytes)).unwrap_or_default();
-    let bytes = tiff(picture, &details(origin, kept))?;
-    let target = create_free(folder, &format!("{stem} ({what}).tif"), &bytes)?;
+    let (bytes, extension) =
+        encoded(picture, &details(origin, kept), origin.xmp.as_deref(), format)?;
+    let target = create_free(folder, &format!("{stem} ({what}).{extension}"), &bytes)?;
     let relative = target.strip_prefix(root).unwrap_or(&target).to_path_buf();
     let content = ContentHash::from_bytes(*blake3::hash(&bytes).as_bytes());
     Ok(Facts {
@@ -89,23 +122,87 @@ fn kept(bytes: &[u8]) -> Vec<Field> {
     found.map(|field| Field { ifd_num: In::PRIMARY, ..field.clone() }).collect()
 }
 
-/// What the new photo says of itself: the camera and lens kept, when it
-/// was taken, where, and the packet a copy carries.
+/// The file's bytes, and the extension its name takes.
+fn encoded(
+    picture: &Deep,
+    details: &[Field],
+    packet: Option<&str>,
+    format: Format,
+) -> io::Result<(Vec<u8>, &'static str)> {
+    Ok(match format {
+        Format::Tiff => (tiff(picture, details, packet)?, "tif"),
+        Format::Jpeg => (jpeg(picture, details, packet)?, "jpg"),
+    })
+}
+
+/// The photo turned as it is shown, at 16 bits a channel.
+///
+/// # Errors
+///
+/// When it cannot be read, saying which it is.
+pub fn read(root: &Path, source: &Source) -> Result<Deep, String> {
+    let relative = &source.origin.relative;
+    let unread = || format!("{} could not be read.", relative.display());
+    let path = root.join(relative);
+    let bytes = fs::read(&path).map_err(|_| unread())?;
+    let picture = decode(&bytes, &path).ok_or_else(unread)?;
+    Ok(rotated(picture, source.rotation).into_rgb16())
+}
+
+/// What the new photo says of itself in its EXIF: the camera and lens
+/// kept, when it was taken and where.
 fn details(origin: &Origin, kept: Vec<Field>) -> Vec<Field> {
     let field = |tag, value| Field { tag, ifd_num: In::PRIMARY, value };
     let stamp = origin.taken.and_then(|taken| UtcSecond::from_unix(taken.unix()).exif_text());
     let taken = stamp.map(|text| field(Tag::DateTimeOriginal, Value::Ascii(vec![text.into()])));
-    let packet = origin
-        .xmp
-        .as_ref()
-        .map(|xmp| field(Tag(Context::Tiff, XMP), Value::Byte(xmp.clone().into())));
     let place = origin.place.into_iter().flat_map(sin_engine::place_fields);
-    kept.into_iter().chain(taken).chain(place).chain(packet).collect()
+    kept.into_iter().chain(taken).chain(place).collect()
+}
+
+/// A JPEG of the picture, its EXIF holding the details and an XMP segment
+/// the packet.
+fn jpeg(picture: &Deep, details: &[Field], packet: Option<&str>) -> io::Result<Vec<u8>> {
+    let samples = picture.as_raw().par_iter().map(|&sample| eight_bit(sample)).collect();
+    let eight = RgbImage::from_raw(picture.width(), picture.height(), samples)
+        .ok_or_else(|| io::Error::other("the picture's size"))?;
+    let mut bytes = Vec::new();
+    JpegEncoder::new_with_quality(&mut bytes, QUALITY)
+        .encode_image(&eight)
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    let bytes = crate::embed::embed(bytes, packet);
+    if details.is_empty() {
+        return Ok(bytes);
+    }
+    let exif = exif_segment(details)?;
+    let jfif = match bytes.get(2..6) {
+        Some(&[0xFF, 0xE0, high, low]) => 2 + usize::from(u16::from_be_bytes([high, low])),
+        _ => 0,
+    };
+    let (start, rest) = bytes.split_at((2 + jfif).min(bytes.len()));
+    Ok([start, &exif, rest].concat())
+}
+
+/// A JPEG segment holding the details as EXIF.
+fn exif_segment(details: &[Field]) -> io::Result<Vec<u8>> {
+    let mut writer = Writer::new();
+    for field in details {
+        writer.push_field(field);
+    }
+    let mut tiff = Cursor::new(Vec::new());
+    writer.write(&mut tiff, false).map_err(|error| io::Error::other(error.to_string()))?;
+    let payload = [&b"Exif\0\0"[..], &tiff.into_inner()].concat();
+    let length = u16::try_from(payload.len() + 2).map_err(io::Error::other)?;
+    Ok([&[0xFF, APP1][..], &length.to_be_bytes(), &payload].concat())
+}
+
+/// A 16-bit sample at 8 bits, rounded.
+fn eight_bit(sample: u16) -> u8 {
+    u8::try_from((u32::from(sample) * 255 + 32_767) / 65_535).unwrap_or(u8::MAX)
 }
 
 /// A TIFF of the picture, its strips predicted and deflated, with the
-/// details in its directories.
-fn tiff(picture: &Deep, details: &[Field]) -> io::Result<Vec<u8>> {
+/// details and the packet in its directories.
+fn tiff(picture: &Deep, details: &[Field], packet: Option<&str>) -> io::Result<Vec<u8>> {
     let (width, height) = picture.dimensions();
     let row = usize::try_from(width).unwrap_or(usize::MAX).saturating_mul(3).max(1);
     let rows = usize::try_from(ROWS).unwrap_or(1);
@@ -116,14 +213,24 @@ fn tiff(picture: &Deep, details: &[Field]) -> io::Result<Vec<u8>> {
         .collect::<io::Result<_>>()?;
     let strips: Vec<&[u8]> = strips.iter().map(Vec::as_slice).collect();
     let layout = layout(width, height);
+    let packet = packet.map(xmp_field);
     let mut writer = Writer::new();
-    for field in layout.iter().chain(details) {
+    for field in layout.iter().chain(details).chain(&packet) {
         writer.push_field(field);
     }
     writer.set_strips(&strips, In::PRIMARY);
     let mut file = Cursor::new(Vec::new());
     writer.write(&mut file, true).map_err(|error| io::Error::other(error.to_string()))?;
     Ok(file.into_inner())
+}
+
+/// The TIFF field that holds an XMP packet.
+fn xmp_field(packet: &str) -> Field {
+    Field {
+        tag: Tag(Context::Tiff, XMP),
+        ifd_num: In::PRIMARY,
+        value: Value::Byte(packet.as_bytes().to_vec()),
+    }
 }
 
 /// How the pixels are laid out: 16-bit RGB, chunky, in strips of [`ROWS`].

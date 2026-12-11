@@ -9,16 +9,13 @@
 mod align;
 mod fuse;
 
-use std::fs;
 use std::path::Path;
 
 use image::{GrayImage, Luma};
 use rayon::prelude::*;
-use sin_catalog::Rotation;
 use sin_engine::Cancel;
 
-use crate::made::{Deep, Origin};
-use crate::picture::{decode, rotated};
+use crate::made::{self, Deep, Source};
 
 /// The fewest photos merged at once.
 pub const FEWEST: usize = 2;
@@ -28,15 +25,6 @@ pub const MOST: usize = 9;
 pub const WHAT: &str = "HDR";
 /// Photos read at once, so that memory holds no more of them than this.
 const AT_ONCE: usize = 3;
-
-/// A photo to merge.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MergeItem {
-    pub rotation: Rotation,
-    /// The photo, and what the merged photo keeps of it if it is the one
-    /// the others are lined up with.
-    pub origin: Origin,
-}
 
 /// The merged picture, and which photo the others were lined up with.
 #[derive(Debug)]
@@ -63,7 +51,7 @@ struct Window {
 /// What a merge is of, and whom it tells how far it has got.
 struct Run<'a> {
     root: &'a Path,
-    items: &'a [MergeItem],
+    items: &'a [Source],
     cancel: &'a Cancel,
     report: &'a (dyn Fn(usize) + Sync),
 }
@@ -73,7 +61,7 @@ struct Run<'a> {
 /// middle brightness is the one the others are lined up with.
 pub fn merge(
     root: &Path,
-    items: &[MergeItem],
+    items: &[Source],
     cancel: &Cancel,
     report: &(dyn Fn(usize) + Sync),
 ) -> Result<Merged, String> {
@@ -99,7 +87,7 @@ fn look(run: &Run<'_>) -> Result<Vec<Look>, String> {
         stopped(run.cancel)?;
         let read: Vec<Result<Look, String>> = chunk
             .par_iter()
-            .map(|item| read(run.root, item).map(|picture| seen(&picture)))
+            .map(|item| made::read(run.root, item).map(|picture| seen(&picture)))
             .collect();
         for look in read {
             looks.push(look?);
@@ -107,16 +95,6 @@ fn look(run: &Run<'_>) -> Result<Vec<Look>, String> {
         }
     }
     Ok(looks)
-}
-
-/// The photo, turned as it is shown, at 16 bits.
-fn read(root: &Path, item: &MergeItem) -> Result<Deep, String> {
-    let relative = &item.origin.relative;
-    let unread = || format!("{} could not be read.", relative.display());
-    let path = root.join(relative);
-    let bytes = fs::read(&path).map_err(|_| unread())?;
-    let picture = decode(&bytes, &path).ok_or_else(unread)?;
-    Ok(rotated(picture, item.rotation).into_rgb16())
 }
 
 /// The photo's grey, at 8 bits, and how bright it is on the whole.
@@ -170,7 +148,7 @@ fn fuse_all(run: &Run<'_>, shifts: &[(i32, i32)], window: Window) -> Result<Deep
     let mut blend = fuse::Blend::new(window.width, window.height);
     for (done, (item, &(dx, dy))) in run.items.iter().zip(shifts).enumerate() {
         stopped(run.cancel)?;
-        let picture = read(run.root, item)?;
+        let picture = made::read(run.root, item)?;
         let x = window.x.checked_add_signed(dx).ok_or("The photos are out of line.")?;
         let y = window.y.checked_add_signed(dy).ok_or("The photos are out of line.")?;
         blend.add(&picture, (x, y));

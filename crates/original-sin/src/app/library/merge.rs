@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use sin_catalog::{Entry, Meta};
 use sin_core::Facts;
-use sin_library::made::Origin;
-use sin_library::merge::{FEWEST, MOST, MergeItem};
+use sin_library::made::{Origin, Source};
+use sin_library::merge::{FEWEST, MOST};
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
@@ -22,7 +22,7 @@ pub enum Msg {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Merging {
     pub root: PathBuf,
-    pub items: Vec<MergeItem>,
+    pub items: Vec<Source>,
 }
 
 impl Library {
@@ -30,7 +30,7 @@ impl Library {
         match msg {
             Msg::Start => self.start_merge(),
             Msg::Merged(merged) => {
-                self.merged(*merged);
+                self.made(Kind::Merge, *merged, "merged photo");
                 Vec::new()
             }
         }
@@ -42,7 +42,7 @@ impl Library {
             self.notice = Some(why);
             return Vec::new();
         }
-        let items = self.to_merge();
+        let items = self.chosen_photos();
         if !(FEWEST..=MOST).contains(&items.len()) {
             self.notice = Some(format!(
                 "Choose {FEWEST} to {MOST} photos of one scene, each taken at a different exposure."
@@ -54,16 +54,17 @@ impl Library {
     }
 
     /// The chosen photos, in the order shown; never videos.
-    pub fn to_merge(&self) -> Vec<MergeItem> {
+    pub fn chosen_photos(&self) -> Vec<Source> {
         let chosen = self.shown.iter().filter(|at| self.selected.contains(at));
         let photos = chosen.filter_map(|&at| self.catalog.get(at)).filter(|e| !e.is_video());
-        photos.map(merge_item).collect()
+        photos.map(source).collect()
     }
 
-    /// Adds the merged photo to the library and puts the focus on it.
-    fn merged(&mut self, merged: Result<Facts, String>) {
-        self.tasks.finish(Kind::Merge);
-        let facts = match merged {
+    /// Adds a photo made from others to the library and puts the focus on
+    /// it, or says why it was not made.
+    pub(super) fn made(&mut self, kind: Kind, made: Result<Facts, String>, what: &str) {
+        self.tasks.finish(kind);
+        let facts = match made {
             Ok(facts) => facts,
             Err(why) => {
                 self.notice = Some(why);
@@ -78,13 +79,13 @@ impl Library {
             self.selected.clear();
             self.focus = self.shown.contains(&at).then_some(at);
         }
-        self.notice = Some(format!("Saved the merged photo as {name}."));
+        self.notice = Some(format!("Saved the {what} as {name}."));
     }
 }
 
-/// The photo as shown, and what a merged photo keeps of it: when and
-/// where it was taken, by what camera, and what a copy of it carries.
-fn merge_item(entry: &Entry) -> MergeItem {
+/// The photo as shown, and what a photo made from it keeps of it: when
+/// and where it was taken, by what camera, and what a copy of it carries.
+fn source(entry: &Entry) -> Source {
     let origin = Origin {
         relative: entry.path().to_path_buf(),
         taken: entry.local(),
@@ -92,7 +93,7 @@ fn merge_item(entry: &Entry) -> MergeItem {
         camera: entry.facts.camera.clone(),
         xmp: sin_catalog::xmp::for_copy(entry, true),
     };
-    MergeItem { rotation: entry.meta.rotation, origin }
+    Source { rotation: entry.meta.rotation, origin }
 }
 
 #[cfg(test)]
@@ -110,7 +111,7 @@ mod tests {
         let at = |name: &str| library.catalog.find(Path::new(name)).expect("found");
         library.selected = [at("c.jpg"), at("a.jpg"), at("d.mp4")].into();
         let names: Vec<PathBuf> =
-            library.to_merge().into_iter().map(|item| item.origin.relative).collect();
+            library.chosen_photos().into_iter().map(|item| item.origin.relative).collect();
         assert_eq!(names, [PathBuf::from("c.jpg"), PathBuf::from("a.jpg")]);
         let commands = library.merge(Msg::Start);
         assert!(matches!(&commands[..], [Cmd::Merge(merging)] if merging.items.len() == 2));
