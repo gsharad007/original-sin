@@ -1,7 +1,7 @@
 use std::io::{self, Cursor, Read};
 
 use exif::{In, Tag, Value};
-use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place};
+use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place, UtcSecond};
 
 use crate::listing::Item;
 use crate::video::{self, Sniffer};
@@ -64,11 +64,13 @@ pub(crate) fn describe(
 ) -> Facts {
     let exif = bytes.and_then(read_exif);
     let length = bytes.map_or(item.bytes, |kept| kept.len() as u64);
-    let video = moov.map(|moov| video::said(moov, video::here())).unwrap_or_default();
+    let video = moov.map(video::said).unwrap_or_default();
+    let local = exif.as_ref().and_then(taken);
+    let universal = exif.as_ref().zip(local).and_then(|(exif, local)| universal(exif, local));
     Facts {
         bytes: length,
-        local: exif.as_ref().and_then(taken).or(video.local),
-        utc: video.utc,
+        local: local.or(video.local),
+        utc: video.utc.or(universal),
         shape: bytes.and_then(dimensions),
         camera: exif.as_ref().and_then(camera).or(video.camera),
         place: exif.as_ref().and_then(place).or(video.place),
@@ -79,6 +81,26 @@ pub(crate) fn describe(
 
 fn taken(exif: &exif::Exif) -> Option<LocalSecond> {
     ascii(exif, Tag::DateTimeOriginal).and_then(|text| LocalSecond::parse_exif(&text))
+}
+
+/// The universal time of a photo whose Exif says its clock's offset, as
+/// phones since about 2018 do (`+09:00`).
+fn universal(exif: &exif::Exif, local: LocalSecond) -> Option<UtcSecond> {
+    let text = ascii(exif, Tag::OffsetTimeOriginal).or_else(|| ascii(exif, Tag::OffsetTime))?;
+    Some(UtcSecond::from_unix(local.unix() - offset_seconds(&text)?))
+}
+
+/// `+09:00` or `-05:30` in seconds.
+fn offset_seconds(text: &str) -> Option<i64> {
+    let text = text.trim().trim_end_matches('\0');
+    let (sign, rest) = match text.as_bytes().first()? {
+        b'+' => (1, &text[1..]),
+        b'-' => (-1, &text[1..]),
+        _ => return None,
+    };
+    let (hours, minutes) = rest.split_once(':')?;
+    let (hours, minutes) = (hours.parse::<i64>().ok()?, minutes.parse::<i64>().ok()?);
+    (hours <= 14 && minutes < 60).then_some(sign * (hours * 3600 + minutes * 60))
 }
 
 fn camera(exif: &exif::Exif) -> Option<Camera> {
@@ -192,6 +214,54 @@ mod tests {
         let facts = describe(&item(MediaKind::Video, 1234), content, None, None);
         assert_eq!(facts.bytes, 1234);
         assert!(facts.shape.is_none() && facts.camera.is_none() && facts.local.is_none());
+    }
+
+    /// A JPEG header holding these Exif texts.
+    fn saying(texts: &[(Tag, &str)]) -> Vec<u8> {
+        let mut writer = exif::experimental::Writer::new();
+        let fields: Vec<exif::Field> = texts
+            .iter()
+            .map(|&(tag, text)| exif::Field {
+                tag,
+                ifd_num: In::PRIMARY,
+                value: Value::Ascii(vec![text.as_bytes().to_vec()]),
+            })
+            .collect();
+        for field in &fields {
+            writer.push_field(field);
+        }
+        let mut tiff = Cursor::new(Vec::new());
+        writer.write(&mut tiff, false).expect("exif");
+        let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
+        let length = u16::try_from(payload.len() + 2).expect("small").to_be_bytes();
+        [&[0xFF, 0xD8, 0xFF, 0xE1][..], &length, &payload, &[0xFF, 0xD9]].concat()
+    }
+
+    #[test]
+    fn a_photo_saying_its_clocks_offset_gives_its_universal_time() {
+        let taken = (Tag::DateTimeOriginal, "2024:03:15 10:20:30");
+        let local = LocalSecond::parse_exif(taken.1).expect("a time").unix();
+        let content = ContentHash::from_bytes([3; 32]);
+        let utc_of = |texts: &[(Tag, &str)]| {
+            let bytes = saying(texts);
+            describe(&item(MediaKind::Photo, 1), content, Some(&bytes), None).utc
+        };
+        let tokyo = utc_of(&[taken, (Tag::OffsetTimeOriginal, "+09:00")]);
+        assert_eq!(tokyo, Some(UtcSecond::from_unix(local - 9 * 3600)));
+        let saved = utc_of(&[taken, (Tag::OffsetTime, "-05:30")]);
+        assert_eq!(saved, Some(UtcSecond::from_unix(local + 5 * 3600 + 1800)), "when it was saved");
+        assert_eq!(utc_of(&[taken]), None, "no offset");
+        assert_eq!(utc_of(&[(Tag::OffsetTimeOriginal, "+09:00")]), None, "no time");
+    }
+
+    #[test]
+    fn offsets_are_read_only_when_they_could_be_real() {
+        assert_eq!(offset_seconds("+09:00"), Some(9 * 3600));
+        assert_eq!(offset_seconds(" -03:30\0"), Some(-(3 * 3600 + 1800)));
+        assert_eq!(offset_seconds("+14:00"), Some(14 * 3600));
+        for wrong in ["+15:00", "+09:60", "09:00", "+0900", "", "+aa:bb", "   :  "] {
+            assert_eq!(offset_seconds(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

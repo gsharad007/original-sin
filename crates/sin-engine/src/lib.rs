@@ -4,6 +4,7 @@ mod absolve;
 mod cache;
 mod cancel;
 mod clock;
+mod clocks;
 mod deepen;
 mod index;
 mod jpeg;

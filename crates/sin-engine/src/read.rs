@@ -94,10 +94,14 @@ impl Source<'_> {
     }
 }
 
+/// The files read and those that could not be, with each video that gave
+/// only universal time put on a clock.
 fn sorted(results: Vec<Result<Facts, Unreadable>>) -> Read {
-    let (facts, unreadable) = results.into_iter().fold((vec![], vec![]), |(mut ok, mut bad), r| {
-        r.map_or_else(|e| bad.push(e), |f| ok.push(f));
-        (ok, bad)
-    });
+    let (mut facts, unreadable) =
+        results.into_iter().fold((vec![], vec![]), |(mut ok, mut bad), r| {
+            r.map_or_else(|e| bad.push(e), |f| ok.push(f));
+            (ok, bad)
+        });
+    crate::clocks::settle(&mut facts, crate::video::here());
     Read { facts, unreadable }
 }

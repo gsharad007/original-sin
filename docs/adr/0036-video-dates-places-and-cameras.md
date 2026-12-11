@@ -1,6 +1,7 @@
 # 0036: Videos are dated, placed and named by what they say of themselves
 
-Status: accepted
+Status: accepted; the clock of videos giving only universal time is
+worked out from the photos beside them since ADR 0052
 
 ## Context
 

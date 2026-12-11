@@ -13,7 +13,7 @@ use crate::rewritten::Rewritten;
 
 /// 3 added the universal time videos give; 4 what photos say of
 /// themselves.
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -100,23 +100,37 @@ struct RecordThree {
     utc: Option<i64>,
 }
 
-/// A version 3 scan's videos, which read the same now; its photos are
-/// read again for what they say.
+/// A version 3 scan's records, before photos said anything.
 fn from_three(bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
     let (_, entries) = postcard::take_from_bytes::<u32>(bytes).ok()?;
     let entries = postcard::from_bytes::<Vec<(Key, RecordThree)>>(entries).ok()?;
+    let record = |old: RecordThree| {
+        let RecordThree { content, local, shape, camera, visual, place, utc } = old;
+        Record { content, local, shape, camera, visual, place, utc, said: None }
+    };
+    Some(entries.into_iter().map(|(key, old)| (key, record(old))).collect())
+}
+
+/// An older scan's videos, which read the same now but for the clock of
+/// those giving only universal time: one put on this computer's clock then
+/// is put on a clock again. Its photos are read again for what they say
+/// and their clocks' offsets.
+fn older(entries: Vec<(Key, Record)>) -> Vec<(Key, Record)> {
     let is_video = |key: &Key| {
         let extension = Path::new(&key.path).extension().and_then(|e| e.to_str());
         extension.and_then(MediaKind::from_extension) == Some(MediaKind::Video)
     };
+    let guessed = |record: &Record| {
+        let utc = record.utc.map(UtcSecond::from_unix);
+        let here = utc.and_then(|utc| crate::video::offset_then(utc, crate::video::here()));
+        record.local.zip(record.utc).zip(here).is_some_and(|((l, u), here)| l - u == here)
+    };
     let kept = entries.into_iter().filter(|(key, _)| is_video(key));
-    Some(
-        kept.map(|(key, old)| {
-            let RecordThree { content, local, shape, camera, visual, place, utc } = old;
-            (key, Record { content, local, shape, camera, visual, place, utc, said: None })
-        })
-        .collect(),
-    )
+    kept.map(|(key, record)| {
+        let local = record.local.filter(|_| !guessed(&record));
+        (key, Record { local, ..record })
+    })
+    .collect()
 }
 
 #[derive(Debug, Default)]
@@ -145,7 +159,8 @@ impl Cache {
         let bytes = file.and_then(|path| fs::read(path).ok()).unwrap_or_default();
         let entries = match postcard::take_from_bytes::<u32>(&bytes) {
             Ok((VERSION, _)) => postcard::from_bytes::<Stored>(&bytes).ok().map(|s| s.entries),
-            Ok((3, _)) => from_three(&bytes),
+            Ok((4, _)) => postcard::from_bytes::<Stored>(&bytes).ok().map(|s| older(s.entries)),
+            Ok((3, _)) => from_three(&bytes).map(older),
             _ => None,
         };
         let rewritten = file.and_then(Path::parent).map(Rewritten::load).unwrap_or_default();
@@ -198,7 +213,7 @@ impl Cache {
 fn record_of(facts: &Facts) -> Record {
     Record {
         content: *facts.content.as_bytes(),
-        local: facts.local.map(LocalSecond::unix),
+        local: facts.local.filter(|_| !facts.clock_guessed).map(LocalSecond::unix),
         shape: facts.shape.map(|s| (s.width(), s.height())),
         camera: facts.camera.as_ref().map(|c| c.as_str().to_owned()),
         visual: facts.visual.map(VisualHash::bits),
@@ -338,6 +353,45 @@ mod tests {
         let when = (Some(LocalSecond::from_unix(9)), Some(UtcSecond::from_unix(7)));
         assert_eq!((video.local, video.utc), when);
         assert!(cache.lookup(&item("a.jpg", 1)).is_none());
+    }
+
+    /// The cache as `version` stored these entries.
+    fn stored_by(version: u32, entries: Vec<(Key, Record)>, file: &Path) -> Cache {
+        let stored = Stored { version, entries };
+        fs::write(file, postcard::to_stdvec(&stored).expect("encode")).expect("write");
+        Cache::load(Some(file))
+    }
+
+    /// A version 4 scan kept a video given only in universal time on this
+    /// computer's clock; that clock is worked out again now.
+    #[test]
+    fn a_version_four_scan_forgets_the_clocks_it_guessed() {
+        let folder = tempfile::tempdir().expect("temp");
+        let file = folder.path().join("four");
+        let utc = UtcSecond::from_unix(1_700_000_000);
+        let here = crate::video::offset_then(utc, crate::video::here()).expect("an offset");
+        let video = |local: i64| Record {
+            local: Some(utc.unix() + local),
+            utc: Some(utc.unix()),
+            ..record_of(&known("x"))
+        };
+        let entries = vec![
+            (key_of(&item("guessed.mp4", 1)), video(here)),
+            (key_of(&item("iphone.mov", 1)), video(here + 1800)),
+            (key_of(&item("a.jpg", 1)), video(here)),
+        ];
+        let cache = stored_by(4, entries, &file);
+        assert_eq!(cache.lookup(&item("guessed.mp4", 1)).expect("kept").local, None);
+        let iphone = cache.lookup(&item("iphone.mov", 1)).expect("kept");
+        assert_eq!(iphone.local, Some(LocalSecond::from_unix(utc.unix() + here + 1800)));
+        assert!(cache.lookup(&item("a.jpg", 1)).is_none(), "photos are read again");
+    }
+
+    #[test]
+    fn a_guessed_clock_is_not_remembered() {
+        let guessed = Facts { clock_guessed: true, ..known("clip.mp4") };
+        assert_eq!(record_of(&guessed).local, None);
+        assert_eq!(record_of(&known("clip.mp4")).local, Some(1_710_498_030));
     }
 
     #[test]

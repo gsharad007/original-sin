@@ -49,6 +49,10 @@ pub struct Facts {
     pub aliases: Vec<ContentHash>,
     /// The stars, tags and people the file itself holds, if any.
     pub said: Option<Box<Said>>,
+    /// Whether `local` was worked out from `utc` and the clock of the
+    /// photos taken nearest, or this computer's, rather than said by the
+    /// file: a video that gives only universal time.
+    pub clock_guessed: bool,
 }
 
 impl Facts {
@@ -71,6 +75,7 @@ impl Facts {
             caption: None,
             aliases: Vec::new(),
             said: None,
+            clock_guessed: false,
         }
     }
 

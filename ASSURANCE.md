@@ -139,6 +139,17 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   given clock, ISO 6709 points in three forms, `©xyz`, `loci` and model
   names are read, end to end through the scan and its cache; a version 2
   cache keeps its photos and forgets its videos (ADR 0036).
+- A video giving only universal time is put on the clock of the nearest
+  file within twelve hours that says both its clock and universal time,
+  one from the same phone first, else on this computer's: tested at the
+  twelve-hour edge, with guessed clocks and offsets past fourteen hours
+  ignored, offsets rounded to the quarter hour, iPhone videos left
+  alone, and by a property test that every settled clock is within
+  fourteen hours of universal time and that settling again changes
+  nothing. Exif offsets are read from `OffsetTimeOriginal` or
+  `OffsetTime` and refused when malformed; a guessed clock is not kept
+  in the scan cache, and a version 4 cache forgets the clocks it guessed
+  (ADR 0052).
 - Stacks are found only for files of one folder and name with a single
   JPEG or HEIC cover and raw or Live Photo partners within a day of it;
   two covers, other folders, days apart, a large video and a PNG make
@@ -550,8 +561,10 @@ the main untested code.
   tried on a real graphics card, and no test plays sound aloud (ADR 0035).
   Video dates, places and cameras are read from MP4, MOV, M4V and 3GP
   files only, and were checked on boxes built in the tests and a clip
-  ffmpeg made, not on files from real phones; a video from a phone other
-  than an iPhone is put on this computer's clock (ADR 0036).
+  ffmpeg made, not on files from real phones. A video from a phone other
+  than an iPhone with no photo stating its clock within twelve hours is
+  put on this computer's clock; the clocks of the others were worked out
+  only on files built in the tests (ADR 0036, ADR 0052).
 - Stacks were checked on catalogs built in the tests, not on a real camera
   card or iPhone export. A Live Photo is known by its name and size, not
   by the identifier Apple writes in both files, so a short video named

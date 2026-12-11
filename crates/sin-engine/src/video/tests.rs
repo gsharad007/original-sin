@@ -43,6 +43,20 @@ fn zone(hours: i8) -> TimeZone {
     TimeZone::fixed(Offset::constant(hours))
 }
 
+#[test]
+fn a_zones_offset_is_the_one_it_had_then() {
+    let utc = UtcSecond::from_unix(1_700_000_000);
+    assert_eq!(offset_then(utc, &zone(9)), Some(9 * 3600));
+    assert_eq!(offset_then(utc, &zone(-7)), Some(-7 * 3600));
+    let paris = TimeZone::posix("CET-1CEST,M3.5.0,M10.5.0/3").expect("a zone");
+    let (winter, summer) =
+        (UtcSecond::from_unix(1_700_000_000), UtcSecond::from_unix(1_690_000_000));
+    assert_eq!(
+        (offset_then(winter, &paris), offset_then(summer, &paris)),
+        (Some(3600), Some(7200))
+    );
+}
+
 /// Feeds `file` through a sniffer `step` bytes at a time.
 fn sniffed(file: &[u8], step: usize) -> Option<Vec<u8>> {
     let mut sniffer = Sniffer::default();
@@ -85,7 +99,7 @@ fn an_iphone_video_says_its_own_clock_place_and_model() {
         ("com.apple.quicktime.model", "iPhone 14 Pro"),
     ];
     let moov = [mvhd(1_684_084_830), apple(&keys, false)].concat();
-    let said = said(&moov, &zone(9));
+    let said = said(&moov);
     let clock = UtcSecond::from_civil(2023, 5, 14, (10, 20, 30)).expect("date").unix();
     assert_eq!(said.local, Some(LocalSecond::from_unix(clock)), "its own clock, not this one");
     assert_eq!(said.utc, Some(UtcSecond::from_unix(clock + 7 * 3600)));
@@ -94,15 +108,15 @@ fn an_iphone_video_says_its_own_clock_place_and_model() {
 }
 
 #[test]
-fn other_phones_give_universal_time_put_on_this_computers_clock() {
+fn other_phones_give_only_universal_time() {
     let user = boxed(
         b"udta",
         &[text(b"\xa9xyz", "+48.8584+002.2945/"), text(b"\xa9mod", "Pixel 8")].concat(),
     );
     let moov = [mvhd(1_700_000_000), user].concat();
-    let said = said(&moov, &zone(2));
+    let said = said(&moov);
     assert_eq!(said.utc, Some(UtcSecond::from_unix(1_700_000_000)));
-    assert_eq!(said.local, Some(LocalSecond::from_unix(1_700_000_000 + 7200)));
+    assert_eq!(said.local, None, "its clock is worked out from the photos around it");
     assert_eq!(said.place, Place::try_new(48.8584, 2.2945, None));
     assert_eq!(said.camera, Camera::parse("Pixel 8"));
 }
@@ -111,7 +125,7 @@ fn other_phones_give_universal_time_put_on_this_computers_clock() {
 fn a_creation_date_without_an_offset_keeps_the_universal_time_from_mvhd() {
     let keys = [("com.apple.quicktime.creationdate", "2023-05-14T10:20:30")];
     let mp4_meta = boxed(b"udta", &apple(&keys, true));
-    let said = said(&[mvhd(1_700_000_000), mp4_meta].concat(), &zone(0));
+    let said = said(&[mvhd(1_700_000_000), mp4_meta].concat());
     let clock = UtcSecond::from_civil(2023, 5, 14, (10, 20, 30)).expect("date").unix();
     assert_eq!(said.local, Some(LocalSecond::from_unix(clock)));
     assert_eq!(said.utc, Some(UtcSecond::from_unix(1_700_000_000)));
@@ -122,10 +136,10 @@ fn a_creation_date_without_an_offset_keeps_the_universal_time_from_mvhd() {
 
 #[test]
 fn unset_and_long_mvhd_times() {
-    assert_eq!(said(&mvhd(0), &zone(0)), Said::default(), "a clock never set");
+    assert_eq!(said(&mvhd(0)), Said::default(), "a clock never set");
     let made = 1_700_000_000u64 + u64::try_from(FROM_1904).expect("positive");
     let long = boxed(b"mvhd", &[&[1u8, 0, 0, 0][..], &made.to_be_bytes()].concat());
-    assert_eq!(said(&long, &zone(0)).utc, Some(UtcSecond::from_unix(1_700_000_000)));
+    assert_eq!(said(&long).utc, Some(UtcSecond::from_unix(1_700_000_000)));
     assert_eq!(recorded(&[2, 0, 0, 0, 1, 2, 3, 4]), None, "an unknown version");
 }
 
@@ -163,10 +177,9 @@ fn ffmpeg_clip(folder: &std::path::Path) -> Option<Vec<u8>> {
 fn a_real_mp4_from_ffmpeg_says_when_and_where() {
     let folder = tempfile::tempdir().expect("folder");
     let Some(bytes) = ffmpeg_clip(folder.path()) else { return };
-    let said = said(&sniffed(&bytes, 65_536).expect("moov"), &zone(-7));
+    let said = said(&sniffed(&bytes, 65_536).expect("moov"));
     let utc = UtcSecond::from_civil(2023, 5, 14, (17, 20, 30)).expect("date");
-    let local = LocalSecond::from_unix(utc.unix() - 7 * 3600);
-    assert_eq!((said.utc, said.local), (Some(utc), Some(local)));
+    assert_eq!((said.utc, said.local), (Some(utc), None));
     let place = said.place.expect("a place");
     let near = (place.latitude() - 37.7858).abs() < 1e-4;
     assert!(near && (place.longitude() + 122.4064).abs() < 1e-4);
@@ -181,7 +194,7 @@ fn a_3gpp_location_box_gives_the_place() {
     };
     let body = [&[0u8; 6][..], b"Home\0", &[0], &fixed(-0.1276), &fixed(51.5072), &fixed(35.0)];
     let user = boxed(b"udta", &boxed(b"loci", &body.concat()));
-    let place = said(&user, &zone(0)).place.expect("a place");
+    let place = said(&user).place.expect("a place");
     assert!((place.latitude() - 51.5072).abs() < 1e-4 && (place.longitude() + 0.1276).abs() < 1e-4);
     assert_eq!(loci(&[0, 0, 0, 0, 0, 0, b'x']), None, "no end to its name");
 }

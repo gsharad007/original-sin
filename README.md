@@ -83,6 +83,10 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 - **Videos**: phone and camera videos (MP4, MOV, M4V, 3GP) are dated,
   placed and named by what they say of themselves, so they sit with the
   photos taken beside them (see `docs/adr/0036-video-dates-places-and-cameras.md`).
+  A video from an Android phone or a camera, which gives only universal
+  time, is put on the clock of the photos taken nearest to it, so one
+  taken abroad shows at the time there
+  (see `docs/adr/0052-videos-on-the-clock-of-the-photos-beside-them.md`).
   With [ffmpeg](https://ffmpeg.org) installed, videos show a
   frame in the grid and play in the viewer with their sound, decoded on the
   graphics card where it can. Mark the part to keep and save it as a new
