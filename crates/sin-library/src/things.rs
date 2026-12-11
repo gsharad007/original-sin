@@ -277,10 +277,9 @@ mod tests {
         let (root, cache) =
             (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
         fs::write(root.path().join("a.jpg"), ASTRONAUT).expect("photo");
-        let content = ContentHash::from_bytes([7; 32]);
         // The missing photo has its own hash, or the thumbnail cached for the
         // other could stand in for it, depending on which is read first.
-        let gone = ContentHash::from_bytes([8; 32]);
+        let (content, gone) = (ContentHash::from_bytes([7; 32]), ContentHash::from_bytes([8; 32]));
         let photos = vec![("a.jpg".into(), content), ("gone.jpg".into(), gone)];
         let found = find_things(
             root.path(),
