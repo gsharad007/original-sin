@@ -172,16 +172,17 @@ fn reshaped(pixels: Deep, recipe: &Develop) -> Deep {
     let mapping = recipe.mapping(width, height);
     let (out_width, out_height) = recipe.shape(width, height);
     let (out_width, out_height) = (whole(out_width), whole(out_height));
-    let optics = recipe.optics;
-    if mapping.is_plain() && !optics.reads_apart() {
+    let apart = recipe.optics.reads_apart();
+    if mapping.is_plain() && !apart {
         let [left, top, ..] = mapping.crop();
         let (x, y) = (whole(left.mul_add(width, 1.0)) - 1, whole(top.mul_add(height, 1.0)) - 1);
         return cropped(pixels, (x, y), (out_width, out_height));
     }
+    let reading = recipe.optics.reading((width, height));
     resampled((out_width, out_height), |point| {
         let (sx, sy) = mapping.source(point);
-        if optics.reads_apart() {
-            lensed(&pixels, optics.lens((sx, sy), (width, height)), (sx, sy))
+        if apart {
+            lensed(&pixels, reading.lens((sx, sy)), (sx, sy))
         } else {
             bilinear(&pixels, sx - 0.5, sy - 0.5).map(u16::of)
         }
@@ -670,7 +671,7 @@ mod tests {
         let photo = detailed(80, 60);
         let plain = developed(&photo, &Develop::default(), None);
         for optic in [Optic::Distortion(60), Optic::Vertical(-50), Optic::Horizontal(40)] {
-            let bent = developed(&photo, &recipe(&[Adjust::Optic(optic)]), None);
+            let bent = developed(&photo, &recipe(&[Adjust::Optic(optic.clone())]), None);
             assert_eq!(bent.dimensions(), plain.dimensions(), "{optic:?}");
             assert!(compared(&bent, &plain).0 > 1.0, "{optic:?}");
         }

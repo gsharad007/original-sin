@@ -16,8 +16,11 @@ use sin_catalog::develop::{
 use super::history::Step;
 use super::{Cmd, Library};
 
+mod lens_profiles;
 mod presets;
 mod red_eyes;
+
+pub use lens_profiles::Photo;
 
 /// What a press on the photo in the viewer does while editing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,6 +193,10 @@ pub enum Msg {
         path: PathBuf,
         found: Result<Vec<Spot>, String>,
     },
+    /// Looks for the profiles of the chosen photos' lenses.
+    FindLensProfiles,
+    /// The profile found for each photo, or why none was.
+    LensProfiles(Vec<(Photo, Result<sin_catalog::lenses::Found, String>)>),
     /// Shows the sliders of one local adjustment, or none.
     Choose(Option<usize>),
     SpotSize(u8),
@@ -219,8 +226,18 @@ impl Library {
                 self.choose_brush(Some(Brush::RedEye));
                 self.first_red_eyes()
             }
+            other => self.looked_for(other),
+        }
+    }
+
+    /// What is looked for on a worker, red eyes and lens profiles, asked
+    /// for and found; anything else is settled at once.
+    fn looked_for(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
             Msg::FindRedEyes => self.find_red_eyes(),
             Msg::RedEyes { path, found } => self.red_eyes_found(&path, found),
+            Msg::FindLensProfiles => self.find_lens_profiles(),
+            Msg::LensProfiles(found) => self.lens_profiles_found(found),
             other => {
                 self.settle(other);
                 Vec::new()
@@ -400,8 +417,20 @@ impl Library {
         self.retouch.copied = copied.filter(|recipe| !recipe.is_untouched());
     }
 
+    /// Gives the copied edits to the chosen photos, each keeping its own
+    /// lens profile, in one step.
     fn paste_edits(&mut self) -> Vec<Cmd> {
-        self.retouch.copied.clone().map_or_else(Vec::new, |copied| self.adjust(Adjust::All(copied)))
+        let Some(copied) = self.retouch.copied.clone() else { return Vec::new() };
+        self.retouch.draft = None;
+        self.retouch.original = false;
+        let mut before = Vec::new();
+        for at in self.targets() {
+            let own = self.catalog.get(at).and_then(|e| e.meta.develop.optics.profile.clone());
+            let mut recipe = copied.clone();
+            recipe.optics.profile = own;
+            before.extend(self.catalog.apply(&[at], &Edit::Develop(Adjust::All(recipe))));
+        }
+        self.remember(Step::metas(before))
     }
 }
 

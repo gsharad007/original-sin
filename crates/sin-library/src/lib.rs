@@ -13,6 +13,7 @@ mod files;
 pub mod folders;
 pub mod gallery;
 pub mod heif;
+pub mod lenses;
 mod library;
 mod looks;
 pub mod organise;

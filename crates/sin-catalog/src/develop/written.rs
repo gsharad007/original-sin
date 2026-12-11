@@ -2,11 +2,11 @@
 
 use super::{
     Adjust, Bands, Crop, Curve, Develop, Effect, Effects, Finish, Local, MOST_TILT, Neutral,
-    Optics, Patch, Spot, Tint, levels,
+    Optics, Patch, Profile, Spot, Tint, levels,
 };
 
 /// The `sin:` properties a recipe is written as.
-pub(crate) const NAMES: [&str; 31] = [
+pub(crate) const NAMES: [&str; 32] = [
     "Crop",
     "Straighten",
     "RedEye",
@@ -38,6 +38,7 @@ pub(crate) const NAMES: [&str; 31] = [
     "Clarity",
     "Dehaze",
     "Optics",
+    "LensProfile",
 ];
 
 type Property = Option<(&'static str, String)>;
@@ -49,11 +50,9 @@ pub(crate) fn properties(develop: &Develop) -> Vec<(&'static str, String)> {
     geometry_properties(develop).into_iter().chain(tone).flatten().collect()
 }
 
-fn detail_properties(develop: &Develop) -> [Property; 6] {
+fn detail_properties(develop: &Develop) -> [Property; 7] {
     let number = |name: &'static str, value: i8| (value != 0).then(|| (name, value.to_string()));
-    let Optics { distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe } =
-        develop.optics;
-    let optics = [distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe];
+    let [optics, profile] = optic_properties(&develop.optics);
     [
         develop.neutral.map(|neutral| {
             let (red, blue) = neutral.parts();
@@ -63,7 +62,26 @@ fn detail_properties(develop: &Develop) -> [Property; 6] {
         (develop.noise > 0).then(|| ("sin:Noise", develop.noise.to_string())),
         number("sin:Clarity", develop.clarity),
         number("sin:Dehaze", develop.dehaze),
-        (!develop.optics.is_none()).then(|| ("sin:Optics", joined(&optics, ","))),
+        optics,
+        profile,
+    ]
+}
+
+/// The lens corrections set by hand, then the lens's profile.
+fn optic_properties(optics: &Optics) -> [Property; 2] {
+    let Optics {
+        distortion,
+        vertical,
+        horizontal,
+        vignetting,
+        red_fringe,
+        blue_fringe,
+        ref profile,
+    } = *optics;
+    let set = [distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe];
+    [
+        set.iter().any(|&v| v != 0).then(|| ("sin:Optics", joined(&set, ","))),
+        profile.as_ref().map(|profile| ("sin:LensProfile", profile.written())),
     ]
 }
 
@@ -178,7 +196,11 @@ fn lists(develop: &mut Develop, local: &str, text: &str) -> Option<bool> {
         "Levels" => return Some(levels_of(develop, text)),
         "Bands" => develop.bands = bands_of(text),
         "Neutral" => develop.neutral = neutral_of(text),
-        "Optics" => develop.optics = optics_of(text),
+        "Optics" => {
+            let profile = develop.optics.profile.take();
+            develop.optics = Optics { profile, ..optics_of(text) };
+        }
+        "LensProfile" => develop.optics.profile = Profile::read(text).map(Box::new),
         _ => return None,
     }
     Some(true)
@@ -254,7 +276,7 @@ fn optics_of(text: &str) -> Optics {
     else {
         return Optics::default();
     };
-    Optics { distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe }
+    Optics { distortion, vertical, horizontal, vignetting, red_fringe, blue_fringe, profile: None }
 }
 
 /// Numbers from -100 to 100, each clamped.
