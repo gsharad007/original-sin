@@ -27,7 +27,9 @@ fn listener() -> (Tell, std::sync::mpsc::Receiver<Told>) {
 }
 
 fn settle(loader: &mut Loader, gallery: &mut Gallery, ctx: &egui::Context, want: usize) {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    // Generous, as a software card shared by tests running together can be slow;
+    // the wait ends as soon as the photo comes.
+    let deadline = Instant::now() + Duration::from_secs(90);
     while !loader.pending.is_empty() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
         loader.deliver(gallery, ctx);
@@ -176,7 +178,9 @@ fn until(
     ctx: &egui::Context,
     done: impl Fn(&Gallery) -> bool,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    // Generous, as a software card shared by tests running together can be slow;
+    // the wait ends as soon as the photo comes.
+    let deadline = Instant::now() + Duration::from_secs(90);
     while !done(gallery) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
         loader.deliver(gallery, ctx);
