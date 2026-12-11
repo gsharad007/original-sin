@@ -570,7 +570,9 @@ the main untested code.
   not on a family collection. It suggests only; nothing is named without the
   user. Children, faces turned away, faces under about 40 pixels across at
   the 1600-pixel working size, and people rare in the model's training
-  photos are told apart less reliably. Videos are not searched. A face
+  photos are told apart less reliably. A video is searched on the frame
+  its thumbnail shows: a clip ffmpeg made of a portrait has the face where
+  the portrait has it, and faces coming in later are not found. A face
   taken out of a group is grouped with no one, so a second person mixed
   into a group is named one face at a time (ADR 0038). The
   model download was checked with curl from here; the app's own HTTP client

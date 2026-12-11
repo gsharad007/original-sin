@@ -518,6 +518,11 @@ into_library!(
     writeback => Writeback
 );
 
+/// A count and its noun, `one` for a single one and `many` otherwise.
+fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
 #[cfg(test)]
 pub(crate) mod testing {
     use sin_catalog::{Albums, Catalog, Entry, Meta};

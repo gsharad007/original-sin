@@ -131,8 +131,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   do not band, and DNGs and 16-bit PNG and TIFF photos keep their depth
   in PNG and TIFF copies (see `docs/adr/0041-edits-at-16-bits.md`).
   See `docs/adr/0009-non-destructive-editing.md`.
-- **Faces**: Tools › Find and group faces finds the faces in every photo on
-  this computer and gathers unnamed look-alikes under Unnamed faces. Name a
+- **Faces**: Tools › Find and group faces finds the faces in every photo,
+  and in the frame each video's thumbnail shows, on this computer and
+  gathers unnamed look-alikes under Unnamed faces. Name a
   group in one go, or take the offered guess when it looks like someone
   already named. "Not this person" takes the chosen photos' faces out of a
   group the model got wrong, before it is named. In the viewer, N or the

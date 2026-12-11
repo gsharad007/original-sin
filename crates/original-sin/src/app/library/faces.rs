@@ -9,7 +9,7 @@ use sin_core::ContentHash;
 use sin_library::faces::{Candidate, Faces as Index, Group, same_face};
 
 use super::history::{Guess, Step};
-use super::{Cmd, Library};
+use super::{Cmd, Library, plural};
 use crate::app::tasks::Kind;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -87,7 +87,7 @@ impl Library {
 
     fn find_faces(&mut self) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
-        let entries = self.catalog.files().filter(|entry| !entry.is_video());
+        let entries = self.catalog.files();
         let photos: Vec<_> = entries.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
         if photos.is_empty() {
             return Vec::new();
@@ -113,9 +113,16 @@ impl Library {
         let with = self.catalog.files().filter(|entry| {
             index.get(entry.facts.content).is_some_and(|found| !found.faces.is_empty())
         });
-        let count = with.count();
+        let (videos, photos): (Vec<_>, Vec<_>) = with.partition(|entry| entry.is_video());
         let kept = self.faces.index.take(index);
-        let found = format!("Faces found in {count} photos.");
+        let found = match videos.len() {
+            0 => format!("Faces found in {}.", plural(photos.len(), "photo", "photos")),
+            videos => format!(
+                "Faces found in {} and {}.",
+                plural(photos.len(), "photo", "photos"),
+                plural(videos, "video", "videos")
+            ),
+        };
         self.notice = Some(note.map_or_else(|| found.clone(), |note| format!("{found} {note}")));
         self.see_things();
         let mut commands = self.regroup();
@@ -264,9 +271,14 @@ mod tests {
 
     /// Two photos with one face each, searched, in an open library.
     fn library() -> Library {
+        library_of(["a.jpg", "b.jpg"])
+    }
+
+    /// Photos or videos with one face each, searched, in an open library.
+    fn library_of(names: [&str; 2]) -> Library {
         let mut library = Library { root: Some("/lib".into()), ..Library::default() };
         let entries =
-            vec![entry("a.jpg", "2024:01:01 10:00:00"), entry("b.jpg", "2024:01:02 10:00:00")];
+            vec![entry(names[0], "2024:01:01 10:00:00"), entry(names[1], "2024:01:02 10:00:00")];
         let found: Vec<_> = entries
             .iter()
             .map(|e| {
@@ -294,6 +306,17 @@ mod tests {
         assert_eq!(known.len(), 2);
         assert!(library.tasks.is_running(Kind::Faces));
         assert!(library.faces(Msg::Find).is_empty(), "not while a search runs");
+    }
+
+    #[test]
+    fn videos_are_searched_and_counted_apart_from_photos() {
+        let mut library = library_of(["a.jpg", "clip.mp4"]);
+        let index = std::mem::take(&mut library.faces.index);
+        let commands = library.faces(Msg::Find);
+        let [Cmd::FindFaces(Hunt { photos, .. })] = &commands[..] else { panic!("{commands:?}") };
+        assert!(photos.iter().any(|(path, _)| path.ends_with("clip.mp4")), "{photos:?}");
+        drop(library.faces(Msg::Found(Ok(Search { index, note: None }))));
+        assert_eq!(library.notice.as_deref(), Some("Faces found in 1 photo and 1 video."));
     }
 
     #[test]

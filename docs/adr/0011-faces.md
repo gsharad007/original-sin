@@ -61,6 +61,12 @@ and a much harder build on Windows.
   strangers is hidden by taking all its faces out (ADR 0038).
 - Faces under about 40 pixels across at the working size are outlined but
   not described, so they are never grouped.
-- Videos are not searched.
+- Videos are searched on one frame, the one their thumbnail shows, a
+  second in (the first, for shorter clips), taken by ffmpeg at the same
+  working size. Their faces are grouped and named like photos' faces, and
+  the names go into the video's sidecar. A face that comes into a video
+  only later is not found: searching more frames would find it, but its
+  box would belong to a frame the user never sees beside it. Videos are
+  skipped, and tried again next time, where ffmpeg is missing.
 - The YuNet licence travels with the app. SFace's Apache-2.0 licence covers
   a file the user's own copy downloads; it is not redistributed by builds.
