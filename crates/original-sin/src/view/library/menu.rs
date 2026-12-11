@@ -90,7 +90,23 @@ fn edits(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
     ]);
     ui.separator();
     picked.extend(moving(library, ui));
+    picked.extend(presets(library, ui));
     picked
+}
+
+/// Each preset, to give to every chosen photo.
+fn presets(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
+    let kept = &library.retouch.presets;
+    let menu = ui.add_enabled_ui(!kept.is_empty(), |ui| {
+        ui.menu_button("Apply preset", |ui| {
+            let given = kept
+                .iter()
+                .enumerate()
+                .map(|(at, preset)| item(ui, &preset.name, Retouch::ApplyPreset(at)));
+            given.collect::<Vec<_>>()
+        })
+    });
+    menu.inner.inner.unwrap_or_default()
 }
 
 fn fix(ui: &mut egui::Ui, label: &str, change: Adjust) -> Option<Msg> {

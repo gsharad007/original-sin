@@ -6,6 +6,7 @@
 mod curve;
 mod effects;
 mod local;
+mod presets;
 mod tools;
 
 use std::ops::RangeInclusive;
@@ -272,8 +273,8 @@ fn detail(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn footer(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = presets::show(library, recipe, ui);
     ui.separator();
-    let mut picked = Vec::new();
     let button = ui.add_enabled(!recipe.is_untouched(), Button::new("Hold to see the original"));
     let pressed = button.is_pointer_button_down_on();
     if pressed != library.retouch.original {
