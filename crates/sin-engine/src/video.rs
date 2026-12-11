@@ -9,8 +9,8 @@
 //! iPhones write the moment with its offset from universal time
 //! (`com.apple.quicktime.creationdate`), so the video's own clock is known
 //! exactly. Other phones and cameras give only the universal time
-//! (`mvhd`); that is turned into the time on this computer's clock then,
-//! which is where most videos are taken and how other apps show them.
+//! (`mvhd`); which clock that is put on is worked out once every file has
+//! been read, from the photos taken nearest to it (see `clocks`).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -136,9 +136,9 @@ pub(crate) fn here() -> &'static TimeZone {
     ZONE.get_or_init(TimeZone::system)
 }
 
-/// What the `moov` box says, with times given only universally put on
-/// the clock of `zone`.
-pub(crate) fn said(moov: &[u8], zone: &TimeZone) -> Said {
+/// What the `moov` box says. A time given only universally has no clock
+/// time yet.
+pub(crate) fn said(moov: &[u8]) -> Said {
     let user = child(moov, b"udta");
     let keys = apple_keys(moov);
     let key = |name: &str| keys.get(&format!("com.apple.quicktime.{name}")).map(String::as_str);
@@ -146,7 +146,7 @@ pub(crate) fn said(moov: &[u8], zone: &TimeZone) -> Said {
     let (local, utc) = match key("creationdate").and_then(civil) {
         Some((local, Some(utc))) => (Some(local), Some(utc)),
         Some((local, None)) => (Some(local), recorded),
-        None => (recorded.and_then(|utc| on_clock(utc, zone)), recorded),
+        None => (None, recorded),
     };
     let text = |kind: &[u8]| user.and_then(|user| child(user, kind)).and_then(user_text);
     let point = key("location.ISO6709").map(str::to_owned).or_else(|| text(b"\xa9xyz"));
@@ -192,10 +192,11 @@ fn recorded(mvhd: &[u8]) -> Option<UtcSecond> {
     (unix > EARLIEST).then(|| UtcSecond::from_unix(unix))
 }
 
-/// A universal time as this zone's clocks showed it then.
-fn on_clock(utc: UtcSecond, zone: &TimeZone) -> Option<LocalSecond> {
+/// How far ahead of universal time this zone's clocks were then, in
+/// seconds.
+pub(crate) fn offset_then(utc: UtcSecond, zone: &TimeZone) -> Option<i64> {
     let offset = zone.to_offset(Timestamp::from_second(utc.unix()).ok()?);
-    Some(LocalSecond::from_unix(utc.unix() + i64::from(offset.seconds())))
+    Some(i64::from(offset.seconds()))
 }
 
 /// `2023-05-14T10:20:30-0700`: the clock's time, and the universal time

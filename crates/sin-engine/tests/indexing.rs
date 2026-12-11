@@ -7,7 +7,7 @@ use sin_engine::{Cancel, index, visual_hash_of};
 use tempfile::TempDir;
 
 mod support;
-use support::{TAKEN, gradient, jpeg, put, quiet, with_exif, with_gps, zip_of};
+use support::{TAKEN, gradient, jpeg, put, quiet, with_exif, with_gps, with_offset, zip_of};
 
 fn indexed(root: &Path, cache: Option<&Path>) -> sin_engine::Index {
     index(root, cache, &Cancel::default(), &quiet).unwrap()
@@ -108,5 +108,30 @@ fn a_video_gives_its_own_time_place_and_camera_and_keeps_them_in_the_cache() {
         let place = video.place.expect("place");
         assert!((place.latitude() - 37.7858).abs() < 1e-6, "{}", place.latitude());
         assert_eq!(video.camera.as_ref().map(sin_core::Camera::as_str), Some("iphone 14 pro"));
+    }
+}
+
+/// An MP4 file as Android phones write one: universal time in `mvhd` and
+/// the phone's model, nothing of its clock.
+fn android_video(unix: i64) -> Vec<u8> {
+    let made = u32::try_from(unix + 2_082_844_800).unwrap().to_be_bytes();
+    let mvhd = boxed(b"mvhd", &[&[0u8; 4][..], &made, &made, &[0, 0, 3, 232, 0, 0, 0, 9]].concat());
+    let model = boxed(b"\xa9mod", &[&[0, 7, 0x15, 0xc7][..], b"Pixel 8"].concat());
+    let ftyp = boxed(b"ftyp", b"isom\0\0\x02\0");
+    [ftyp, boxed(b"moov", &[mvhd, boxed(b"udta", &model)].concat())].concat()
+}
+
+#[test]
+fn a_video_giving_only_universal_time_is_put_on_the_clock_of_the_photos_beside_it() {
+    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    put(library.path(), "PXL_1.jpg", &with_offset(&jpeg(16, 8, 10), TAKEN, "+09:00"));
+    let tokyo = sin_core::LocalSecond::parse_exif(TAKEN).unwrap().unix() - 9 * 3600;
+    put(library.path(), "PXL_2.mp4", &android_video(tokyo + 600));
+    for _ in 0..2 {
+        let found = indexed(library.path(), Some(cache.path()));
+        let video = found.facts.iter().find(|f| f.path.ends_with("PXL_2.mp4")).expect("video");
+        let shown = video.local.map(|local| local.to_string());
+        assert_eq!(shown.as_deref(), Some("2024-03-15 10:30:30"), "ten minutes after the photo");
+        assert!(video.clock_guessed);
     }
 }

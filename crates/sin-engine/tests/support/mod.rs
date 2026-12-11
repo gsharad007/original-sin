@@ -25,10 +25,21 @@ fn field(tag: Tag, text: &str) -> Field {
 }
 
 pub fn with_exif(jpeg: &[u8], taken: &str) -> Vec<u8> {
-    let (time, model) = (field(Tag::DateTimeOriginal, taken), field(Tag::Model, "TestCam"));
+    with_fields(jpeg, &[field(Tag::DateTimeOriginal, taken), field(Tag::Model, "TestCam")])
+}
+
+/// A photo taken at `taken` on a clock `offset` (`+09:00`) from universal
+/// time, as phones say.
+pub fn with_offset(jpeg: &[u8], taken: &str, offset: &str) -> Vec<u8> {
+    let time = field(Tag::DateTimeOriginal, taken);
+    with_fields(jpeg, &[time, field(Tag::OffsetTimeOriginal, offset), field(Tag::Model, "Pixel 8")])
+}
+
+fn with_fields(jpeg: &[u8], fields: &[Field]) -> Vec<u8> {
     let mut writer = exif::experimental::Writer::new();
-    writer.push_field(&time);
-    writer.push_field(&model);
+    for field in fields {
+        writer.push_field(field);
+    }
     let mut tiff = Cursor::new(Vec::new());
     writer.write(&mut tiff, false).expect("exif");
     let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
