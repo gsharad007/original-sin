@@ -61,8 +61,10 @@ pub(crate) fn post() -> (Post, Receiver<Msg>) {
     (Post { outbox, ctx: egui::Context::default() }, inbox)
 }
 
+/// The first message `pick` takes. Each wait is generous, as tests run
+/// together, and under coverage, can be slow; it ends as soon as one comes.
 pub(crate) fn wait_for<T>(inbox: &Receiver<Msg>, pick: impl Fn(Msg) -> Option<T>) -> T {
-    std::iter::from_fn(|| inbox.recv_timeout(Duration::from_secs(20)).ok())
+    std::iter::from_fn(|| inbox.recv_timeout(Duration::from_secs(90)).ok())
         .find_map(pick)
         .expect("message")
 }

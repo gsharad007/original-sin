@@ -72,7 +72,7 @@ fn photos_in(root: &Path) -> Vec<(PathBuf, ContentHash)> {
 /// they are made.
 fn heard_until_made(heard: &std::sync::mpsc::Receiver<Told>) -> Vec<Told> {
     let mut all = Vec::new();
-    while let Ok(news) = heard.recv_timeout(Duration::from_secs(20)) {
+    while let Ok(news) = heard.recv_timeout(Duration::from_secs(90)) {
         all.push(news);
         if all.len() > 1 && matches!(news, Told::Usage(_)) {
             break;
@@ -109,9 +109,9 @@ fn no_more_are_made_ahead_than_the_cache_has_room_for() {
     let loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
     let (tell, heard) = listener();
     loader.make_ahead(root.path().into(), photos, 0, tell);
-    let first = heard.recv_timeout(Duration::from_secs(20)).expect("usage");
+    let first = heard.recv_timeout(Duration::from_secs(90)).expect("usage");
     assert_eq!(first, Told::Usage(thumbs::Usage::default()));
-    assert_eq!(heard.recv_timeout(Duration::from_secs(20)), Ok(Told::Progress(0, 0)));
+    assert_eq!(heard.recv_timeout(Duration::from_secs(90)), Ok(Told::Progress(0, 0)));
     assert_eq!(loader.ahead(), None, "no room, so nothing to make");
     assert_eq!(thumbs::usage(cache.path()).files, 0);
 }
