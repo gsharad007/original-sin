@@ -454,7 +454,7 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 
 ## Coverage
 
-Line coverage is 97.2% (`coverage-baseline`). CI fails if it falls, and fails
+Line coverage is 97.5% (`coverage-baseline`). CI fails if it falls, and fails
 if it rises until the baseline is raised, so gains are kept. The native file
 dialogs, the folder and browser opener, `main`, and the real HTTP client are
 the main untested code.
@@ -472,11 +472,14 @@ the main untested code.
 - The scan cache trusts size and modification time (and the CRC for zip
   entries). A file edited without changing either is read stale.
 - Look-alike matching is a 64-bit difference hash: it handles resizing,
-  recompression and rotation, not crops or heavy edits. It hashes the file
-  as it is, not as edited.
+  recompression and rotation, not crops or heavy edits. Once the
+  description model has looked at the photos, a scene shot again within 15
+  minutes is gathered too, cropped or lit differently (ADR 0046). It
+  hashes the file as it is, not as edited.
 - Edits are this app's own: Lightroom, darktable and digiKam keep the `sin:`
   fields but do not draw them, and this app does not draw theirs. Red-eye is
-  fixed where clicked, not found automatically. There is no lens profile
+  found only in faces the face finder sees; others are fixed where
+  clicked (ADR 0048). There is no lens profile
   database: distortion, vignetting and fringes are corrected by eye, and
   the finer tools have not been compared with other programs' on real
   photos (ADR 0043). Edits work at 16 bits a
@@ -555,8 +558,8 @@ the main untested code.
   only as a failure, which the app reported and searched without grouping.
 - Naming what photos show was checked in the real app on 13 photos (a
   baboon showed as "animal, baboon, monkey"), not on a family collection.
-  ImageNet has no person, baby, birthday or sunset, so those are not found
-  this way. The model is wrong about one photo in five on ImageNet's own
+  ImageNet has no person, baby, birthday or sunset; those come from the
+  faces found and the description model instead (ADR 0047). The model is wrong about one photo in five on ImageNet's own
   test photos and more often on everyday ones; a wrong word is taken off by
   hand, and comes back if the cache is cleared (ADR 0038). The model
   download was checked with curl, as the
