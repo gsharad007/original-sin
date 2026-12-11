@@ -71,7 +71,7 @@ fn a_made_photo_is_saved_beside_its_origin_with_its_details() {
     let root = tempfile::tempdir().expect("tempdir");
     fs::create_dir(root.path().join("trip")).expect("folder");
     fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
-    let facts = save(root.path(), &picture(), &origin(), "HDR").expect("saved");
+    let facts = save(root.path(), &picture(), &origin(), "HDR", Format::Tiff).expect("saved");
     assert_eq!(facts.path, PathBuf::from("trip/a (HDR).tif"));
     let bytes = fs::read(root.path().join(&facts.path)).expect("read");
     let read = crate::picture::decode(&bytes, &facts.path).expect("decoded");
@@ -100,13 +100,34 @@ fn exif_kept(bytes: &[u8]) {
 }
 
 #[test]
+fn a_large_made_photo_is_saved_as_a_jpeg_with_its_details() {
+    let root = tempfile::tempdir().expect("tempdir");
+    fs::create_dir(root.path().join("trip")).expect("folder");
+    fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
+    let facts = save(root.path(), &picture(), &origin(), "Panorama", Format::Jpeg).expect("saved");
+    assert_eq!(facts.path, PathBuf::from("trip/a (Panorama).jpg"));
+    let bytes = fs::read(root.path().join(&facts.path)).expect("read");
+    let read = crate::picture::decode(&bytes, &facts.path).expect("decoded").into_rgb16();
+    let worst = read.as_raw().iter().zip(picture().as_raw()).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(worst < Some(2500), "{worst:?}");
+    exif_kept(&bytes);
+    let said = facts.said.as_deref().expect("said");
+    assert_eq!(
+        (said.tags.clone(), said.caption.as_deref()),
+        (vec!["mountains".to_owned()], Some("Dawn"))
+    );
+}
+
+#[test]
 fn a_second_merge_takes_a_new_name_and_a_missing_origin_still_saves() {
     let root = tempfile::tempdir().expect("tempdir");
     let bare = Origin { relative: "b.png".into(), ..Origin::default() };
-    let first = save(root.path(), &picture(), &bare, "HDR").expect("first");
-    let second = save(root.path(), &picture(), &bare, "HDR").expect("second");
+    let first = save(root.path(), &picture(), &bare, "HDR", Format::Tiff).expect("first");
+    let second = save(root.path(), &picture(), &bare, "HDR", Format::Tiff).expect("second");
     assert_eq!((first.path, second.path), ("b (HDR).tif".into(), "b (HDR) (2).tif".into()));
     assert_eq!((second.local, second.camera, second.said), (None, None, None));
+    let jpeg = save(root.path(), &picture(), &bare, "Panorama", Format::Jpeg).expect("jpeg");
+    assert_eq!(jpeg.path, PathBuf::from("b (Panorama).jpg"), "with nothing to say");
 }
 
 #[test]
@@ -114,7 +135,7 @@ fn a_scan_finds_in_the_file_what_the_library_was_told() {
     let root = tempfile::tempdir().expect("tempdir");
     fs::create_dir(root.path().join("trip")).expect("folder");
     fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
-    let told = save(root.path(), &picture(), &origin(), "HDR").expect("saved");
+    let told = save(root.path(), &picture(), &origin(), "HDR", Format::Tiff).expect("saved");
     let index = sin_engine::index(root.path(), None, &Cancel::default(), &|_| {}).expect("index");
     let found = index.facts.iter().find(|facts| facts.path == told.path).expect("scanned");
     assert_eq!(

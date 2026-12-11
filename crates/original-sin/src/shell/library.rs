@@ -75,7 +75,7 @@ fn learn(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     }
 }
 
-/// Pages to print, collages, merged exposures, backups, red eyes to fix
+/// Pages to print, collages, merged exposures, panoramas, backups, red eyes to fix
 /// and changes to
 /// the library's folders, each on a worker thread.
 fn make(command: Cmd, cancel: Cancel, post: Post) {
@@ -89,6 +89,7 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
         Cmd::Merge(merging) => detach(move || printing::merge(&merging, &cancel, &post)),
+        Cmd::Stitch(stitching) => detach(move || printing::stitch(&stitching, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
         Cmd::Gallery(making) => detach(move || sharing::gallery(&making, &cancel, &post)),
         Cmd::Trim(job) => detach(move || trimming::trim(&job, &cancel, &post)),

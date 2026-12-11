@@ -375,6 +375,24 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   never videos), the count refused outside two to nine, and the result
   joining the library in focus are tested in the app, and the shell runs
   the merge in the background.
+- Panoramas (ADR 0058): photos made up by a camera at a 28 mm equivalent
+  turned 35° apart are placed within a pixel of where it turned, with no
+  turn or scale to speak of, in any order and with the middle photo as
+  the anchor (also of five); a photo leaning 3° is found within 0.3°; a
+  photo let in 60 % of the light is brightened to match within 3 %; the
+  panorama of three differs from the scene by under 1 % on average and
+  by less than half as much as the scene a pixel off; photos taken tilting
+  up make a tall panorama; one photo, a photo overlapping none of the
+  others (named), a missing file and stopping each say why; progress is
+  told in order; the largest covered rectangle is found on a drawn grid;
+  similarities undo and follow each other; and the focal length comes from
+  the 35 mm equivalent, else from the focal length and the sensor's pixels
+  to the inch, else from nothing. Saved as JPEG, a made photo keeps its
+  camera, lens, date and place in its EXIF and its tags and caption in its
+  XMP, and one with nothing to say still saves. The app tests which photos
+  are stitched, the one at a time rule, the refusal of one photo and the
+  panorama joining the library in focus; the shell runs the stitch in the
+  background.
 - Events: where runs split, the 8-hour gap itself, the five-photo
   minimum, photos with only a file date or only a universal time, the town
   an event is named after and how its days are written are unit tested;
@@ -631,6 +649,12 @@ the main untested code.
 - HDR merge was tested on made-up scenes, not on brackets from cameras.
   Nothing that moves between frames is removed, so it shows as a faint
   double, and turns between frames are not lined up (ADR 0057).
+- Panoramas were checked on made-up photos and on two sets of OpenCV's
+  test photos (six of a river, six of a flat map), judged by eye, not on a
+  collection of phone and camera panoramas or against another stitcher.
+  Moving subjects, parallax, lens distortion and vignetting are not
+  handled, a full circle is not closed, fisheyes are not supported, and the
+  result is an 8-bit JPEG of at most 40 megapixels (ADR 0058).
 - Video frames need an `ffmpeg` program on the PATH or beside the app; it is
   run with a 20-second limit, a 64 MiB output cap and the path passed as a
   `file:` URL. Without it videos show a play mark and play in the system's

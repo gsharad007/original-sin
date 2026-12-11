@@ -1,6 +1,7 @@
 //! Making pages to print, drawn on a worker thread, saved as a PDF, and
 //! opened in the system's PDF viewer or left in the folder the user chose;
-//! and making collages and merged exposures, saved in the library.
+//! and making collages, merged exposures and panoramas, saved in the
+//! library.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,13 +9,14 @@ use std::time::Duration;
 
 use sin_engine::Cancel;
 use sin_library::print::{self, Printed};
-use sin_library::{collage, made, merge};
+use sin_library::{collage, made, merge, panorama};
 
 use super::super::system::try_open;
 use super::super::{Post, cache_folder};
 use crate::app::library::collage::{Making, Msg as collage_msg};
 use crate::app::library::merge::{Merging, Msg as merge_msg};
 use crate::app::library::print::{Destination, Msg, Pages};
+use crate::app::library::stitch::{Msg as stitch_msg, Stitching};
 use crate::app::tasks::{self, Kind};
 
 /// Pages made for printing are kept this long, for the PDF viewer to read.
@@ -61,10 +63,24 @@ pub(super) fn merge(merging: &Merging, cancel: &Cancel, post: &Post) {
     let merged = merge::merge(&merging.root, &merging.items, cancel, &report);
     let saved = merged.and_then(|merged| {
         let origin = &merging.items[merged.reference].origin;
-        made::save(&merging.root, &merged.picture, origin, merge::WHAT)
+        made::save(&merging.root, &merged.picture, origin, merge::WHAT, made::Format::Tiff)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
     post.send(merge_msg::Merged(Box::new(saved)));
+}
+
+/// Stitches the panorama and saves it beside the photo the others were
+/// placed against.
+pub(super) fn stitch(stitching: &Stitching, cancel: &Cancel, post: &Post) {
+    let total = 2 * stitching.items.len();
+    let report = |done| post.send(tasks::Msg::Progress(Kind::Stitch, done, total));
+    let stitched = panorama::stitch(&stitching.root, &stitching.items, cancel, &report);
+    let saved = stitched.and_then(|stitched| {
+        let origin = &stitching.items[stitched.reference].origin;
+        made::save(&stitching.root, &stitched.picture, origin, panorama::WHAT, made::Format::Jpeg)
+            .map_err(|error| format!("{}: {error}", origin.relative.display()))
+    });
+    post.send(stitch_msg::Stitched(Box::new(saved)));
 }
 
 /// Draws the pages and saves them in `folder`, after clearing out old

@@ -246,6 +246,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   exposed parts of each into one 16-bit TIFF beside them, keeping the
   camera, date, place, tags and caption of the middle exposure. See
   `docs/adr/0057-bracketed-exposures-merged.md`.
+- **Panoramas**: Tools › Stitch a panorama finds where two to sixteen
+  photos overlap, in any order, lines them up on a cylinder, evens out
+  their light and blends them without seams into a JPEG beside them, cut
+  to the rectangle they all cover. Rows and columns both work. See
+  `docs/adr/0058-panoramas-stitched.md`.
 - **Tools**: export copies (edited and resized JPEG, AVIF, PNG, lossless
   WebP or TIFF with an optional
   text watermark in a chosen corner, or the original file untouched, with

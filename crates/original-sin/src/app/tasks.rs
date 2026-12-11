@@ -23,6 +23,7 @@ pub enum Kind {
     Print,
     Collage,
     Merge,
+    Stitch,
     Organise,
     Compare,
     Import,
@@ -55,6 +56,7 @@ impl Kind {
             Self::Print => "Making pages",
             Self::Collage => "Making a collage",
             Self::Merge => "Merging exposures",
+            Self::Stitch => "Stitching a panorama",
             Self::Organise => "Moving files",
             Self::Compare => "Comparing with the library",
             Self::Import => "Importing",
@@ -75,25 +77,34 @@ impl Kind {
 
     /// Whether the work reads the library's photos by where they are.
     const fn reads_files(self) -> bool {
+        self.makes_from_photos()
+            || matches!(
+                self,
+                Self::Open
+                    | Self::LookAlikes
+                    | Self::Picasa
+                    | Self::Faces
+                    | Self::Things
+                    | Self::Writing
+                    | Self::Judging
+                    | Self::Learn
+                    | Self::Backup
+                    | Self::Upload
+                    | Self::Trim
+            )
+    }
+
+    /// Whether the work makes something new of the library's photos.
+    const fn makes_from_photos(self) -> bool {
         matches!(
             self,
-            Self::Open
-                | Self::Export
+            Self::Export
                 | Self::Sheet
-                | Self::LookAlikes
-                | Self::Picasa
-                | Self::Faces
-                | Self::Things
-                | Self::Writing
-                | Self::Judging
-                | Self::Learn
                 | Self::Print
                 | Self::Collage
                 | Self::Merge
-                | Self::Backup
+                | Self::Stitch
                 | Self::Gallery
-                | Self::Upload
-                | Self::Trim
         )
     }
 

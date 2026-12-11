@@ -226,7 +226,7 @@ fn sheets_and_picasa_albums_are_made_in_the_background() {
 }
 
 #[test]
-fn pages_collages_merges_and_place_names_are_made_in_the_background() {
+fn pages_collages_and_place_names_are_made_in_the_background() {
     let folder = tempfile::tempdir().expect("temp");
     let root = folder.path().to_path_buf();
     let mut shell = shell();
@@ -236,14 +236,28 @@ fn pages_collages_merges_and_place_names_are_made_in_the_background() {
     let pages = library::print::Pages { root: root.clone(), items: Vec::new(), options, to };
     ran(&mut shell, library::Cmd::Print(pages), |m| matches!(m, library::Msg::Print(_)));
     let options = sin_library::collage::CollageOptions::default();
-    let making = library::collage::Making { root: root.clone(), items: Vec::new(), options };
+    let making = library::collage::Making { root, items: Vec::new(), options };
     let making = library::Cmd::Collage(making);
     ran(&mut shell, making, |m| matches!(m, library::Msg::Collage(library::collage::Msg::Made(_))));
-    let merging = library::Cmd::Merge(library::merge::Merging { root, items: Vec::new() });
-    ran(&mut shell, merging, |m| matches!(m, library::Msg::Merge(library::merge::Msg::Merged(_))));
     ran(&mut shell, library::Cmd::Places, |m| matches!(m, Tool(library::tools::Msg::Places(_))));
-    let kinds = [Kind::Print, Kind::Collage, Kind::Merge, Kind::Places];
+    let kinds = [Kind::Print, Kind::Collage, Kind::Places];
     assert!(kinds.iter().all(|k| shell.stops.contains_key(k)));
+}
+
+#[test]
+fn merges_and_panoramas_are_made_in_the_background() {
+    let folder = tempfile::tempdir().expect("temp");
+    let root = folder.path().to_path_buf();
+    let mut shell = shell();
+    let merging = library::merge::Merging { root: root.clone(), items: Vec::new() };
+    let merged =
+        |m: &library::Msg| matches!(m, library::Msg::Merge(library::merge::Msg::Merged(_)));
+    ran(&mut shell, library::Cmd::Merge(merging), merged);
+    let stitching = library::stitch::Stitching { root, items: Vec::new() };
+    let stitched =
+        |m: &library::Msg| matches!(m, library::Msg::Stitch(library::stitch::Msg::Stitched(_)));
+    ran(&mut shell, library::Cmd::Stitch(stitching), stitched);
+    assert!([Kind::Merge, Kind::Stitch].iter().all(|k| shell.stops.contains_key(k)));
 }
 
 #[test]

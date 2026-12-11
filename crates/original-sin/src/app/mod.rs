@@ -428,6 +428,7 @@ into_library!(
     library::print::Msg,
     library::collage::Msg,
     library::merge::Msg,
+    library::stitch::Msg,
     library::backup::Msg,
     library::share::Msg,
     library::upload::Msg,
