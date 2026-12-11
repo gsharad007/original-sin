@@ -42,9 +42,10 @@ struct Job {
     root: Option<PathBuf>,
 }
 
-/// What a worker does next.
+/// What a worker does next. A job holds a whole recipe, so it is boxed to
+/// keep the other kind small.
 enum Task {
-    Asked(Job),
+    Asked(Box<Job>),
     Ahead(ahead::Photo),
 }
 
@@ -335,7 +336,7 @@ fn next(shared: &Shared) -> Task {
     let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
     loop {
         if let Some(job) = queue.asked.pop() {
-            return Task::Asked(job);
+            return Task::Asked(Box::new(job));
         }
         if let Some(photo) = queue.ahead.take(shared.spare) {
             return Task::Ahead(photo);
