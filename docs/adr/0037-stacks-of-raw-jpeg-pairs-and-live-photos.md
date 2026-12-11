@@ -1,6 +1,7 @@
 # 0037: RAW+JPEG pairs and Live Photos are shown as one photo
 
-Status: accepted
+Status: accepted; Live Photos are paired by their identifier first since
+ADR 0053
 
 ## Context
 

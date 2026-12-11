@@ -97,6 +97,7 @@ fn an_iphone_video_says_its_own_clock_place_and_model() {
         ("com.apple.quicktime.creationdate", "2023-05-14T10:20:30-0700"),
         ("com.apple.quicktime.location.ISO6709", "+37.7858-122.4064+010.000/"),
         ("com.apple.quicktime.model", "iPhone 14 Pro"),
+        ("com.apple.quicktime.content.identifier", "8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F"),
     ];
     let moov = [mvhd(1_684_084_830), apple(&keys, false)].concat();
     let said = said(&moov);
@@ -105,6 +106,7 @@ fn an_iphone_video_says_its_own_clock_place_and_model() {
     assert_eq!(said.utc, Some(UtcSecond::from_unix(clock + 7 * 3600)));
     assert_eq!(said.place, Place::try_new(37.7858, -122.4064, Some(10.0)));
     assert_eq!(said.camera, Camera::parse("iPhone 14 Pro"));
+    assert_eq!(said.live, LiveId::parse("8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F"), "a Live Photo's");
 }
 
 #[test]
@@ -197,4 +199,25 @@ fn a_3gpp_location_box_gives_the_place() {
     let place = said(&user).place.expect("a place");
     assert!((place.latitude() - 51.5072).abs() < 1e-4 && (place.longitude() + 0.1276).abs() < 1e-4);
     assert_eq!(loci(&[0, 0, 0, 0, 0, 0, b'x']), None, "no end to its name");
+}
+
+/// A MOV the real ffmpeg wrote with Apple's keys, as a Live Photo's video
+/// carries them.
+#[test]
+fn a_real_mov_from_ffmpeg_gives_its_live_photo_identifier() {
+    let folder = tempfile::tempdir().expect("folder");
+    let clip = folder.path().join("live.mov");
+    let id = "8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F";
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=32x32"])
+        .args(["-movflags", "use_metadata_tags", "-pix_fmt", "yuv420p"])
+        .args(["-metadata", &format!("com.apple.quicktime.content.identifier={id}")])
+        .arg(&clip)
+        .status()
+        .is_ok_and(|status| status.success());
+    if !made {
+        return;
+    }
+    let bytes = std::fs::read(&clip).expect("clip");
+    assert_eq!(said(&sniffed(&bytes, 4096).expect("moov")).live, LiveId::parse(id));
 }

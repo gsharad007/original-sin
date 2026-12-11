@@ -79,7 +79,10 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   photo, marked RAW, LIVE or RAW+LIVE. Stars, tags, places, dates, moves,
   renames and the trash reach every file of it; the viewer switches to the
   raw file or plays the Live Photo in place. "Stack pairs" shows them apart
-  (see `docs/adr/0037-stacks-of-raw-jpeg-pairs-and-live-photos.md`).
+  (see `docs/adr/0037-stacks-of-raw-jpeg-pairs-and-live-photos.md`). A Live
+  Photo's halves are paired by the identifier Apple writes in both, so
+  they stay together when renamed apart, and a video that only shares a
+  name is left alone (see `docs/adr/0053-live-photos-paired-by-their-identifier.md`).
 - **Videos**: phone and camera videos (MP4, MOV, M4V, 3GP) are dated,
   placed and named by what they say of themselves, so they sit with the
   photos taken beside them (see `docs/adr/0036-video-dates-places-and-cameras.md`).

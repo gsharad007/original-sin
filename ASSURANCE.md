@@ -153,7 +153,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - Stacks are found only for files of one folder and name with a single
   JPEG or HEIC cover and raw or Live Photo partners within a day of it;
   two covers, other folders, days apart, a large video and a PNG make
-  none. Stars, turns (not on the video), date shifts, renames and the
+  none. Files of one folder sharing Apple's Live Photo identifier are
+  stacked first whatever their names; a video whose identifier differs
+  from its cover's is not stacked by name, one half without an
+  identifier still is, and two covers with one identifier make no stack
+  by it (ADR 0053). The identifier is read from Apple maker notes in both
+  byte orders, which ExifTool reads the same, refused from broken,
+  foreign or non-UUID ones, read from a HEIC and a JPEG, from a MOV the
+  real ffmpeg wrote, and kept through the index's cache. Stars, turns (not on the video), date shifts, renames and the
   trash reach the whole stack, edits to the picture do not, shown apart
   nothing is shared, and undo takes a step back at once. The viewer shows
   a partner in place and steps, compares, plays slides and closes from
@@ -566,9 +573,10 @@ the main untested code.
   put on this computer's clock; the clocks of the others were worked out
   only on files built in the tests (ADR 0036, ADR 0052).
 - Stacks were checked on catalogs built in the tests, not on a real camera
-  card or iPhone export. A Live Photo is known by its name and size, not
-  by the identifier Apple writes in both files, so a short video named
-  like a photo beside it is stacked with it (ADR 0037).
+  card or iPhone export. Live Photo identifiers were read from maker
+  notes and videos built in the tests, not from a real iPhone's files; a
+  Live Photo whose halves carry no identifier, or are in two folders, is
+  paired by name only (ADR 0037, ADR 0053).
 - Details written into photos were read back by ExifTool only, not by
   Windows Explorer, Google Photos or a phone, and were tried on made-up
   photos rather than files straight from cameras: WebP and TIFF files

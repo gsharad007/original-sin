@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::camera::Camera;
 use crate::hash::{ContentHash, VisualHash};
+use crate::live::LiveId;
 use crate::moment::{LocalSecond, UtcSecond};
 use crate::place::Place;
 use crate::said::Said;
@@ -53,6 +54,8 @@ pub struct Facts {
     /// photos taken nearest, or this computer's, rather than said by the
     /// file: a video that gives only universal time.
     pub clock_guessed: bool,
+    /// The identifier Apple writes into both halves of a Live Photo.
+    pub live: Option<LiveId>,
 }
 
 impl Facts {
@@ -76,6 +79,7 @@ impl Facts {
             aliases: Vec::new(),
             said: None,
             clock_guessed: false,
+            live: None,
         }
     }
 
