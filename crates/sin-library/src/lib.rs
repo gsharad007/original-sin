@@ -21,6 +21,7 @@ pub mod picture;
 pub mod points;
 pub mod print;
 pub mod quality;
+pub mod red_eye;
 pub mod scale;
 pub mod sheet;
 mod sidecar;

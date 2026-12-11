@@ -75,10 +75,13 @@ fn learn(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     }
 }
 
-/// Pages to print, collages, backups and changes to the library's
-/// folders, each on a worker thread.
+/// Pages to print, collages, backups, red eyes to fix and changes to
+/// the library's folders, each on a worker thread.
 fn make(command: Cmd, cancel: Cancel, post: Post) {
     match command {
+        Cmd::FindRedEyes { root, path, turns } => {
+            detach(move || red_eyes(&root, path, turns, &post));
+        }
         Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
@@ -240,6 +243,12 @@ fn sample(root: &Path, path: PathBuf, point: (f64, f64), post: &Post) {
     let base = picture::base(root, &path, SAMPLE_SIDE);
     let colour = base.and_then(|picture| picture::colour_at(&picture, point, SAMPLE_REACH));
     post.send(retouch::Msg::Sampled { path, colour });
+}
+
+/// The red eyes of a photo, as fixes to add.
+fn red_eyes(root: &Path, path: PathBuf, turns: u8, post: &Post) {
+    let found = sin_library::red_eye::find_red_eyes(root, &path, turns);
+    post.send(retouch::Msg::RedEyes { path, found });
 }
 
 fn pick(purpose: Purpose, post: &Post) {

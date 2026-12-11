@@ -104,10 +104,12 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
 - **Judge**: 0-5 stars, pick and reject flags, colour labels, favourites and
   lossless rotation, on one photo or every chosen photo at once.
 - **Edit**: Picasa's basic fixes and tuning without touching the file: crop
-  (any shape or 1:1, 4:3, 3:2, 16:9, 5:4), straighten, red-eye, I'm feeling
-  lucky, auto contrast and auto colour, exposure, contrast, shadows,
-  midtones, highlights, black and white points, saturation, warmth,
-  sharpening, black and white, and sepia. Healing and cloning for
+  (any shape or 1:1, 4:3, 3:2, 16:9, 5:4), straighten, red-eye (the red
+  pupils of the faces found are fixed when the tool is chosen; see
+  `docs/adr/0048-automatic-red-eye.md`), I'm feeling lucky, auto contrast
+  and auto colour, exposure, contrast, shadows, midtones, highlights,
+  black and white points, saturation, warmth, sharpening, black and white,
+  and sepia. Healing and cloning for
   blemishes; radial and graduated areas with their own exposure,
   saturation and warmth; a tone curve to drag points on; and Picasa's
   effects: vignette, glow, soft focus, film grain, tint, filtered black and

@@ -404,6 +404,13 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   word (ADR 0047). No label fired on 16 real photos; the labels for
   babies, birthdays, weddings, Christmas, fireworks, night and snow were
   not tried on real photos of them.
+- Red eyes found automatically: no red pupil is found on the four real
+  portraits on hand; red pupils painted on them, with a glint, are all
+  found near where they were painted and covered by their fixes; red
+  light, big red things, red lines and faces too small are none. The
+  fixes land on the camera picture whichever way the photo was turned,
+  pupils already fixed are not fixed twice, and what is found is undone
+  in one step (ADR 0048). Real photos with red-eye were not tried.
 - Colour management: Display P3 and Adobe RGB colours come out deeper
   in sRGB, transparency and 16-bit pictures included; sRGB, broken and
   grey profiles and grey pictures are left alone; a camera's Adobe RGB
