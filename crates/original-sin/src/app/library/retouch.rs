@@ -10,11 +10,13 @@ use std::path::{Path, PathBuf};
 
 use sin_catalog::Edit;
 use sin_catalog::develop::{
-    Adjust, Area, Crop, Develop, Effect, Local, Neutral, Patch, Point, Spot,
+    Adjust, Area, Crop, Develop, Effect, Local, Neutral, Patch, Point, Preset, Spot,
 };
 
 use super::history::Step;
 use super::{Cmd, Library};
+
+mod presets;
 
 /// What a press on the photo in the viewer does while editing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +115,10 @@ pub struct Retouch {
     pub chosen: Option<usize>,
     /// Edits copied from one photo to paste on others.
     pub copied: Option<Develop>,
+    /// Looks kept by name, kept between runs.
+    pub presets: Vec<Preset>,
+    /// The name being typed for a new preset.
+    pub preset_name: String,
 }
 
 impl Default for Retouch {
@@ -128,6 +134,8 @@ impl Default for Retouch {
             source: None,
             chosen: None,
             copied: None,
+            presets: Vec::new(),
+            preset_name: String::new(),
         }
     }
 }
@@ -179,6 +187,13 @@ pub enum Msg {
     Original(bool),
     Copy,
     Paste,
+    /// The name typed for a new preset.
+    PresetName(String),
+    /// Keeps the current photo's look under the name typed.
+    SavePreset,
+    /// Gives a preset's look to the chosen photos.
+    ApplyPreset(usize),
+    ForgetPreset(usize),
 }
 
 impl Library {
@@ -189,6 +204,7 @@ impl Library {
             Msg::Press { point, shown } => self.press(point, shown),
             Msg::Drawn { from, to, shown } => self.drawn(from, to, shown),
             Msg::Paste => self.paste_edits(),
+            Msg::ApplyPreset(at) => self.apply_preset(at),
             Msg::Sampled { path, colour } => self.balance(&path, colour),
             other => {
                 self.settle(other);
@@ -211,6 +227,9 @@ impl Library {
             Msg::Choose(chosen) => self.retouch.chosen = chosen,
             Msg::Original(on) => self.retouch.original = on,
             Msg::Copy => self.copy_edits(),
+            Msg::PresetName(name) => self.retouch.preset_name = name,
+            Msg::SavePreset => self.save_preset(),
+            Msg::ForgetPreset(at) => self.forget_preset(at),
             _ => {}
         }
     }
@@ -386,14 +405,14 @@ mod tests {
     use crate::app::library::testing::library;
     use crate::app::library::viewer;
 
-    fn viewing(names: &[&str]) -> Library {
+    pub(super) fn viewing(names: &[&str]) -> Library {
         let mut library = library(names);
         library.view(viewer::Msg::Open(0));
         drop(library.retouch(Msg::Panel(true)));
         library
     }
 
-    fn recipe(library: &Library, at: usize) -> Develop {
+    pub(super) fn recipe(library: &Library, at: usize) -> Develop {
         library.catalog.get(at).expect("entry").meta.develop.clone()
     }
 

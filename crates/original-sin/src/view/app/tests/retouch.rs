@@ -97,6 +97,8 @@ fn holding_the_button_shows_the_original() {
     harness.state_mut().app.library.card = Some("A card".into());
     harness.run();
     harness.get_by_label("Drawn on A card when that is faster.");
+    harness.get_by_label("Hold to see the original").scroll_to_me();
+    harness.run();
     let button = harness.get_by_label("Hold to see the original").rect().center();
     harness.hover_at(button);
     harness.drag_at(button);
@@ -229,6 +231,56 @@ fn white_balance_is_picked_with_one_click_on_the_photo() {
     assert!(recipe(&harness).neutral.is_some());
     press(&mut harness, "Reset white balance");
     assert!(recipe(&harness).neutral.is_none());
+}
+
+/// Types `text` into the only text field showing.
+fn type_in(harness: &mut Harness<'static, State>, text: &str) {
+    harness.get_by_role(Role::TextInput).scroll_to_me();
+    harness.run();
+    harness.get_by_role(Role::TextInput).click();
+    harness.run();
+    harness.get_by_role(Role::TextInput).type_text(text);
+    harness.run();
+}
+
+#[test]
+fn a_look_is_kept_as_a_preset_and_given_from_the_panel() {
+    let mut harness = editing_a();
+    press(&mut harness, "Sepia");
+    press(&mut harness, "Presets");
+    harness.get_by_label("No presets yet.");
+    type_in(&mut harness, "Old photo");
+    press(&mut harness, "Save as preset");
+    let presets = &harness.state().app.library.retouch.presets;
+    assert_eq!((presets.len(), presets[0].name.as_str()), (1, "Old photo"));
+    press(&mut harness, "Reset all");
+    assert!(recipe(&harness).is_untouched());
+    press(&mut harness, "Old photo");
+    assert_eq!(recipe(&harness).finish, Finish::Sepia);
+    // The forget button on the preset's own row; the task list has one too.
+    let row = harness.get_by_label("Old photo").rect().center().y;
+    let forget =
+        harness.get_all_by_label("✖").find(|node| (node.rect().center().y - row).abs() < 4.0);
+    forget.expect("on the preset's row").click();
+    harness.run();
+    assert_eq!(harness.state().app.library.retouch.presets, []);
+}
+
+#[test]
+fn the_grid_menu_gives_a_preset_to_the_chosen_photos() {
+    let mut harness = super::focused_on_a();
+    let look = Develop { finish: Finish::BlackWhite, ..Develop::default() };
+    let preset = sin_catalog::develop::Preset { name: "Mono".into(), look };
+    harness.state_mut().app.library.retouch.presets.push(preset);
+    harness.get_by_role_and_label(Role::Button, "a.jpg").click_secondary();
+    harness.run();
+    harness.get_by_label("Edits").hover();
+    harness.run();
+    harness.get_by_label("Apply preset").hover();
+    harness.run();
+    harness.get_by_label("Mono").click();
+    harness.run();
+    assert_eq!(recipe(&harness).finish, Finish::BlackWhite);
 }
 
 #[test]

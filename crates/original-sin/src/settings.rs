@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use sin_catalog::develop::Preset;
 use sin_core::Layout;
 use sin_engine::Thoroughness;
 
@@ -50,6 +51,7 @@ const COPY_DETAILS: &str = "copy-details";
 const TEMPLATES: &str = "rights-templates";
 const PAIRS: &str = "stack-pairs";
 const INTO_FILES: &str = "write-into-files";
+const PRESETS: &str = "edit-presets";
 
 /// The whole app as it was left: the import setup, the Drive client, the
 /// map server and the thumbnail size.
@@ -78,6 +80,14 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
     library.copy_details =
         get(COPY_DETAILS).map(|key| CopyDetails::from_key(&key)).unwrap_or_default();
     library.templates = get(TEMPLATES).map(|text| templates(&text)).unwrap_or_default();
+    library.retouch.presets = get(PRESETS)
+        .map(|text| text.lines().filter_map(Preset::from_line).collect())
+        .unwrap_or_default();
+}
+
+/// The edit presets, one a line.
+fn presets_text(presets: &[Preset]) -> String {
+    presets.iter().map(|preset| preset.to_line() + "\n").collect()
 }
 
 /// The saved creators and copyrights, one per line: name, creator and
@@ -154,6 +164,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (SCREEN, colours_text(&app.library.screen)),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
         (TEMPLATES, templates_text(&app.library.templates)),
+        (PRESETS, presets_text(&app.library.retouch.presets)),
     ]);
     pairs
 }
@@ -257,6 +268,22 @@ mod tests {
         assert_eq!(back.templates, flattened);
         assert_eq!(templates("no tabs\n"), [] as [Template; 0]);
         assert_eq!(CopyDetails::from_key("odd"), CopyDetails::WithoutPlace);
+    }
+
+    #[test]
+    fn edit_presets_are_kept_between_runs() {
+        let mut app = restore_app(|_| None);
+        let look = sin_catalog::Develop { exposure: 25, ..sin_catalog::Develop::default() };
+        let presets = vec![
+            Preset { name: "Bright".into(), look },
+            Preset { name: "Plain".into(), look: sin_catalog::Develop::default() },
+        ];
+        app.library.retouch.presets.clone_from(&presets);
+        let stored: std::collections::HashMap<_, _> = app_pairs(&app).into_iter().collect();
+        let back = restore_app(|key| stored.get(key).cloned()).library;
+        assert_eq!(back.retouch.presets, presets);
+        let odd = restore_app(|key| (key == PRESETS).then(|| "\tExposure=3\nKept\n".to_owned()));
+        assert_eq!(odd.library.retouch.presets.len(), 1, "a line with no name is passed over");
     }
 
     #[test]

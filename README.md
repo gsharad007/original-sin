@@ -118,7 +118,9 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   converging lines, dark corners and colour fringes (see
   `docs/adr/0043-finer-editing-tools.md`).
   Sliders show their effect as they move; hold a button to see the original; copy one photo's edits and paste
-  them on others, or apply a one-click fix to every chosen photo. Thumbnails,
+  them on others, or apply a one-click fix to every chosen photo. Keep a
+  photo's look as a named preset and give it to others in one click, each
+  keeping its own crop (see `docs/adr/0044-edit-presets.md`). Thumbnails,
   the viewer, the histogram, contact sheets and exports all show the edits.
   Edits are worked at 16 bits a channel and rounded once, so strong ones
   do not band, and DNGs and 16-bit PNG and TIFF photos keep their depth

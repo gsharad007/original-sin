@@ -14,6 +14,7 @@ mod hues;
 mod local;
 mod mend;
 mod optics;
+mod preset;
 mod written;
 
 pub use curve::{Curve, Line};
@@ -22,6 +23,7 @@ pub use hues::{BANDS, Bands, Neutral, Part};
 pub use local::{Area, Local};
 pub use mend::{Mend, Patch, Point};
 pub use optics::{Lens, Optic, Optics, Warp};
+pub use preset::Preset;
 pub(crate) use written::{NAMES, properties, take};
 
 /// Fractions are kept in ten-thousandths, so recipes compare and hash.
@@ -253,6 +255,9 @@ pub enum Adjust {
     Optic(Optic),
     /// Replaces the whole recipe: pasting, or resetting with the default.
     All(Develop),
+    /// Gives a preset's look, keeping each photo's crop, straightening and
+    /// what is placed on its picture.
+    Look(Develop),
 }
 
 fn slider(value: i8) -> i8 {
@@ -276,6 +281,7 @@ impl Adjust {
             Self::Effect(effect) => effect.apply(&mut develop.effects),
             Self::Optic(optic) => optic.apply(&mut develop.optics),
             Self::All(all) => develop.clone_from(all),
+            Self::Look(look) => *develop = develop.with_look(look),
             tone => tone.apply_tone(develop),
         }
     }

@@ -241,6 +241,13 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   photo, and says why a colour too dark or too bright is refused; the
   colour is averaged from the photo by the shell. The sliders are driven
   headlessly (ADR 0043).
+- Presets: a look leaves out the crop, straightening, red-eye, patches,
+  local areas and focal circle, and giving it keeps the photo's own; a
+  preset goes through its line of text and back, unknown settings and
+  nameless lines passed over and nothing placed read back. Saving needs a
+  name and a look, replaces one of the same name, and giving one from the
+  panel or the grid's menu, and forgetting one, are driven headlessly; the
+  presets are kept between runs (ADR 0044).
 - Edits on the graphics card: on Mesa's software renderer, which CI
   installs, an untouched photo comes back exactly. Nine recipes drawn by
   the card match the CPU within a mean of a quarter of a level at full
