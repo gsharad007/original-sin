@@ -9,7 +9,6 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
-avif-parse = "2.1"
 image = { version = "0.25", default-features = false }
 rayon = "1"
 # The AV1 decoder, with its safe API and without assembly, so building

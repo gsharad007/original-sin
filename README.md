@@ -67,7 +67,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   viewer with zoom, pan, slideshow, and compare of up to four photos zoomed
   and panned together; the photos either side load ahead. Phone HEIC,
   camera HEIF (`.HIF`) and AVIF photos are decoded in Rust, with no C
-  library. DNG
+  library: AVIFs stored as grids of tiles show whole, an animated AVIF
+  shows its first frame, and photos of high dynamic range (PQ or HLG) are
+  brought down to the screen's range rather than clipped, while gain-map
+  photos show their ordinary picture
+  (`docs/adr/0056-avif-items-and-high-dynamic-range.md`). DNG
   raw files (from phones, Leica, Pentax, or any camera through Adobe's free
   DNG Converter) are developed from what the sensor recorded, in Rust,
   with the camera's own colours and white balance. Canon CR2, Nikon NEF

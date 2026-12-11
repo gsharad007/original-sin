@@ -1,6 +1,6 @@
 use image::{ColorType, DynamicImage, GenericImageView};
 
-use super::boxes::{Axis, Cicp, Properties, boxes, brands, fits, index_of};
+use super::boxes::{Axis, Cicp, Clean, Properties, boxes, brands, fits, index_of};
 use super::sound::sound;
 use super::*;
 
@@ -17,6 +17,23 @@ const GREY: &[u8] = include_bytes!("../tests/fixtures/grey.avif");
 /// From ffmpeg with libaom: 10 bits, 4:2:2, video levels, BT.709 matrix and
 /// Display P3 primaries.
 const DEEP: &[u8] = include_bytes!("../tests/fixtures/deep.avif");
+// The next three were saved by avifenc 1.0.4 from 192 × 128 and 100 × 70
+// gradients with the same red and blue blocks.
+/// A grid of 3 × 2 tiles of 64 × 64, its size then cut to 180 × 120 so the
+/// last column and row overhang it.
+const GRID: &[u8] = include_bytes!("../tests/fixtures/grid.avif");
+/// A grid of 2 × 2 tiles, 4:4:4, the right half at half alpha in a grid of
+/// its own.
+const GRID_ALPHA: &[u8] = include_bytes!("../tests/fixtures/grid_alpha.avif");
+/// 100 × 70, with a clean aperture of 80 × 50 at its centre.
+const CLEAN: &[u8] = include_bytes!("../tests/fixtures/clean.avif");
+/// Five frames from Pillow 13 (libavif 1.4), the first kept as a still
+/// picture too, as libavif keeps it.
+const ANIMATED: &[u8] = include_bytes!("../tests/fixtures/animated.avif");
+/// From avifenc: 10 bits, BT.2020 primaries and the PQ transfer, eight
+/// grey bands from half a nit to 1000 nits and an orange patch, saying it
+/// holds light up to 2000 nits (`clli`).
+const PQ: &[u8] = include_bytes!("../tests/fixtures/pq.avif");
 
 /// Whether the pixel at `x`, `y` is within `within` levels of `wanted`, as
 /// libavif decoded it.
@@ -32,7 +49,7 @@ fn picture(file: &[u8]) -> DynamicImage {
 
 #[test]
 fn avif_files_are_known_by_their_brands_and_named_heif_too() {
-    for file in [TURNED, FLIPPED, ALPHA, GREY, DEEP] {
+    for file in [TURNED, FLIPPED, ALPHA, GREY, DEEP, GRID, GRID_ALPHA, CLEAN, ANIMATED, PQ] {
         assert!(is_avif(file), "avif");
     }
     let named: Vec<&[u8; 4]> = brands(TURNED).collect();
@@ -81,6 +98,15 @@ fn grey_and_ten_bit_pictures_are_read() {
     assert!(near(&deep, (60, 44), [27, 48, 218, 255], 1));
     let colours = decode(DEEP).expect("decodes").colours;
     assert_eq!(colours, Some(Colours::Cicp { primaries: 12, transfer: 13 }));
+}
+
+#[test]
+fn high_dynamic_range_pictures_say_how_bright_they_are() {
+    let pq = decode(PQ).expect("decodes");
+    assert_eq!((pq.picture.dimensions(), pq.picture.color()), ((64, 16), ColorType::Rgb16));
+    assert_eq!(pq.colours, Some(Colours::Cicp { primaries: 9, transfer: 16 }));
+    assert_eq!(pq.brightest, Some(2000));
+    assert_eq!(decode(DEEP).expect("decodes").brightest, None);
 }
 
 #[test]
@@ -148,6 +174,33 @@ fn profiles_mirrors_and_wide_indices_are_read() {
 }
 
 #[test]
+fn sizes_and_alpha_planes_are_read() {
+    let ispe = [&[0; 4][..], &100_u32.to_be_bytes(), &70_u32.to_be_bytes()].concat();
+    let alpha = [&[0; 4][..], b"urn:mpeg:mpegB:cicp:systems:auxiliary:alpha\0"].concat();
+    let gain = [&[0; 4][..], b"urn:com:apple:photo:2020:aux:hdrgainmap\0"].concat();
+    let ipco = [boxed(*b"ispe", &ispe), boxed(*b"auxC", &alpha), boxed(*b"auxC", &gain)].concat();
+    let found =
+        |indices| Properties::of(&[boxed(*b"ftyp", b"avif"), meta(&ipco, indices)].concat());
+    assert_eq!((found(&[1, 2]).size, found(&[1, 2]).alpha), (Some((100, 70)), true));
+    assert!(!found(&[3]).alpha, "a gain map is not an alpha plane");
+}
+
+#[test]
+fn light_levels_are_read() {
+    let mdcv = [&[0; 16][..], &10_000_000_u32.to_be_bytes(), &50_u32.to_be_bytes()].concat();
+    let clli = |nits: u16| [&nits.to_be_bytes()[..], &200_u16.to_be_bytes()].concat();
+    let ipco = [boxed(*b"mdcv", &mdcv), boxed(*b"clli", &clli(600)), boxed(*b"clli", &clli(0))];
+    let found = |indices| {
+        let file = [boxed(*b"ftyp", b"avif"), meta(&ipco.concat(), indices)].concat();
+        Properties::of(&file).brightest
+    };
+    assert_eq!(found(&[1]), Some(1000), "the mastering display's, in ten-thousandths");
+    assert_eq!(found(&[1, 2]), Some(600), "the content's light before the display's");
+    assert_eq!(found(&[2, 1]), Some(600));
+    assert_eq!(found(&[1, 3]), Some(1000), "nought is not known");
+}
+
+#[test]
 fn boxes_are_walked_to_the_end_and_no_further() {
     let rest = boxed(*b"free", b"xy");
     let whole = [&[0, 0, 0, 0][..], b"mdat", b"to the end"].concat();
@@ -190,5 +243,79 @@ fn files_that_would_have_the_parser_ask_for_too_much_are_refused() {
     let empty = [&[0, 0, 0, 0, 0, 0, 0, 1][..], &[0, 1, 0, 0, 255, 255]].concat();
     assert!(refused(&holding(&boxed(*b"iloc", &empty))), "pieces of no bytes at all");
     assert!(sound(&holding(&to_the_end(4))) && refused(&holding(&to_the_end(5))));
-    assert!([TURNED, FLIPPED, ALPHA, GREY, DEEP].into_iter().all(sound));
+    let all = [TURNED, FLIPPED, ALPHA, GREY, DEEP, GRID, GRID_ALPHA, CLEAN, ANIMATED, PQ];
+    assert!(all.into_iter().all(sound));
 }
+
+/// Pixels of the grid as libavif 1.4 decodes it, across the seams between
+/// tiles.
+const GRID_PIXELS: [((u32, u32), [u8; 4]); 7] = [
+    ((5, 5), [229, 20, 21, 255]),
+    ((63, 40), [84, 79, 119, 255]),
+    ((64, 40), [86, 79, 120, 255]),
+    ((127, 64), [170, 127, 120, 255]),
+    ((128, 64), [172, 129, 122, 255]),
+    ((100, 100), [133, 200, 122, 255]),
+    ((179, 119), [18, 30, 219, 255]),
+];
+
+/// Pixels of the grid with alpha as libavif decodes them.
+const GRID_ALPHA_PIXELS: [((u32, u32), [u8; 4]); 5] = [
+    ((5, 5), [232, 19, 19, 255]),
+    ((95, 64), [126, 129, 122, 255]),
+    ((96, 64), [129, 129, 121, 128]),
+    ((150, 100), [201, 200, 120, 128]),
+    ((183, 120), [21, 30, 220, 255]),
+];
+
+#[test]
+fn grids_are_put_together_and_cut_to_their_size() {
+    let grid = picture(GRID);
+    assert_eq!((grid.dimensions(), grid.color()), ((180, 120), ColorType::Rgb8));
+    for (at, wanted) in GRID_PIXELS {
+        assert!(near(&grid, at, wanted, 2), "{at:?}");
+    }
+    let alpha = picture(GRID_ALPHA);
+    assert_eq!((alpha.dimensions(), alpha.color()), ((192, 128), ColorType::Rgba8));
+    for (at, wanted) in GRID_ALPHA_PIXELS {
+        assert!(near(&alpha, at, wanted, 1), "{at:?}");
+    }
+}
+
+#[test]
+fn the_clean_aperture_is_what_shows() {
+    let clean = picture(CLEAN);
+    assert_eq!(clean.dimensions(), (80, 50));
+    // libavif's whole picture at 10, 10 and 89, 59.
+    assert!(near(&clean, (0, 0), [231, 20, 21, 255], 1), "the red block's corner");
+    assert!(near(&clean, (79, 49), [21, 30, 220, 255], 1), "the blue block's");
+    assert!(near(&clean, (40, 25), [128, 129, 121, 255], 1));
+    let file = Properties::of(CLEAN).clean.expect("a clean aperture");
+    assert_eq!(
+        (file.width, file.height, file.across, file.down),
+        ((80, 1), (50, 1), (0, 1), (0, 1))
+    );
+    let off = |across, under| Clean { across: (across, under), ..file }.within(100, 70);
+    assert_eq!(off(-4, 1), Some((6, 10, 80, 50)), "its centre four pixels left");
+    assert_eq!(off(1, 2), None, "half a pixel off is not a whole pixel");
+    assert_eq!(off(i32::MIN, u32::MAX), None, "far off, and no overflow");
+    let wide = Clean { width: (u32::MAX, 1), ..file };
+    assert_eq!(wide.within(100, 70), None, "wider than the picture");
+}
+
+#[test]
+fn an_animated_avif_shows_its_first_frame() {
+    let first = picture(ANIMATED);
+    assert_eq!(first.dimensions(), (64, 48));
+    // libavif's first frame: the red block at the left, on dark blue.
+    assert!(
+        near(&first, (8, 8), [229, 20, 21, 255], 2) && near(&first, (40, 30), [19, 1, 198, 255], 2)
+    );
+    // Without its still picture, the first frame is read from its track.
+    let mut tracked = ANIMATED.to_vec();
+    let meta = tracked.windows(4).position(|kind| kind == b"meta").expect("a meta box");
+    tracked[meta..meta + 4].copy_from_slice(b"free");
+    assert_eq!(picture(&tracked).as_bytes(), first.as_bytes());
+}
+
+mod built;

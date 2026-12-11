@@ -1,6 +1,7 @@
 # 0054: Deep photos stay deep from HEIC files and on the graphics card
 
-Status: accepted
+Status: accepted; PQ and HLG photos are brought down to an ordinary
+screen's range since ADR 0056
 
 ## Context
 

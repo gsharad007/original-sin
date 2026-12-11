@@ -56,7 +56,7 @@ fn decode_avif(bytes: &[u8]) -> Option<DynamicImage> {
     let source = avif.colours.map(|colours| match colours {
         sin_avif::Colours::Profile(profile) => colour::Source::Profile(profile),
         sin_avif::Colours::Cicp { primaries, transfer } => {
-            colour::Source::Cicp { primaries, transfer }
+            colour::Source::Cicp { primaries, transfer, brightest: avif.brightest }
         }
     });
     Some(colour::into_srgb(avif.picture, source.as_ref()))
@@ -489,6 +489,29 @@ mod tests {
         let small = decode_at(turned, Path::new("turned.AVIF"), 16).expect("decoded");
         assert_eq!((small.width(), small.height()), (48, 64), "whole and upright");
         assert!(decode(&turned[..200], Path::new("cut.avif")).is_none());
+    }
+
+    #[test]
+    fn high_dynamic_range_photos_are_brought_down_not_clipped() {
+        let pq = include_bytes!("../../sin-avif/tests/fixtures/pq.avif");
+        let shown = decode(pq, Path::new("pq.avif")).expect("decoded").into_rgb16();
+        // Eight grey bands, from half a nit to 1000, in a file that holds
+        // light up to 2000 nits: each brighter than the last, none white.
+        // The spline flattens as it nears the brightest, so the top bands
+        // come closer together.
+        let bands: Vec<u16> = (0..8).map(|band| shown.get_pixel(band * 8 + 4, 10).0[1]).collect();
+        assert!(bands.windows(2).all(|two| two[0] + 300 < two[1]), "{bands:?}");
+        assert!(bands[7] < 65_500, "{bands:?}");
+        let [r, g, b] = shown.get_pixel(52, 2).0;
+        assert!(r > g && g > b, "{r} {g} {b}: the orange patch stays orange");
+        // A 10-bit HEIC from libheif in HLG, of signals from 0 to 1: three
+        // quarters is paper white, which shows a little under the screen's
+        // white, and the whole signal is white.
+        let hlg = include_bytes!("../tests/fixtures/hlg.heic");
+        let shown = decode(hlg, Path::new("hlg.heic")).expect("decoded").into_rgb16();
+        let bands: Vec<u16> = (0..8).map(|band| shown.get_pixel(band * 8 + 4, 8).0[1]).collect();
+        assert!(bands.windows(2).all(|two| two[0] < two[1]) && bands[7] == 65_535, "{bands:?}");
+        assert!((55_000..61_000).contains(&bands[4]), "{bands:?}");
     }
 
     #[test]

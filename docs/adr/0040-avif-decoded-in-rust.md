@@ -1,6 +1,8 @@
 # 0040: AVIF is decoded in Rust, by rav1d without assembly
 
-Status: accepted
+Status: accepted; the file is read item by item without avif-parse, and
+grids, animated files, the clean aperture and high dynamic range are
+handled, since ADR 0056
 
 ## Context
 

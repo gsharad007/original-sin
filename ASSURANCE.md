@@ -393,8 +393,38 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   box claimed exabytes, which had avif-parse ask for that much memory;
   boxes that claim more than holds them, counts with no room behind them
   and item pieces adding up to more than four times the file are now
-  refused before avif-parse reads the file, and a test builds each. Ten
+  refused before the file's items are read, and a test builds each. Ten
   minutes more of it, 270,000 runs, found nothing (ADR 0040).
+- AVIF items, grids, animation and high dynamic range (ADR 0056): with
+  avif-parse replaced by the app's own item reader, the five fixtures
+  above decode byte for byte as before. A 3 × 2 grid from avifenc 1.0.4
+  cut to 180 × 120 decodes within 2 levels of libavif 1.4 across its
+  seams, a 2 × 2 grid with an alpha grid within 1, a clean aperture within
+  1 of libavif's picture cut the same way, and the first frame of animated
+  AVIFs from Pillow 13 and ffmpeg 6.1 within 2 and 3; read from its track
+  instead, the first frame is the same. Files built item by item check
+  items kept in `idat`, a gain map's tone-mapped item as the primary one
+  (its base shows), and grids a tile short, not covering their size, with
+  a tile of no stated size, of no size or of an unknown version, all
+  refused. Sizes, alpha planes (not gain maps) and light levels (`clli`
+  before `mdcv`, nought not known) are read. Bringing PQ and HLG down is
+  tested by what it must do, there being no one right answer: grey steps
+  stay distinct and grey, the brightest held comes to white, dim light is
+  kept, a file's own brightest is believed, HLG's three-quarter signal
+  matches PQ's 203 nits, bright orange keeps its proportions, BT.2020's
+  green comes in whole, and the spline has no jump at its knee; a 10-bit
+  PQ AVIF from avifenc and a 10-bit HLG HEIC from libheif go through the
+  whole decoding. Fuzzing with debug assertions found the decoder given
+  empty data, which re_rav1d aborts on; it is refused. Ten minutes more on
+  three processes, 157,000 runs, and every input of the corpus once again
+  found nothing else, the slowest input taking 0.7 s. All 31 inputs those
+  runs stopped on were re_rav1d's debug check of its shared buffers
+  failing in its CDEF filter, now and then, as its threads race: 30 do
+  so again when replayed, the last did not in 240 tries. The slice it
+  checks starts two pixels left of a block at the picture's edge, which
+  it never reads. Release builds and CI's fuzzing (no debug assertions)
+  do not check. With `RUST_BACKTRACE` set, that check takes a backtrace
+  at every borrow and a fuzzing run crawls.
 - Details written into photos: a JPEG gains its XMP segment after Exif or
   has its own replaced, a PNG gains an `iTXt` chunk after `IHDR`, and both
   keep their picture, other packet properties (a panorama's) and a single
@@ -574,10 +604,13 @@ the main untested code.
   HEIF goes through a fallback decoder that differs slightly from libheif.
   See ADR 0010. AVIF was checked against libavif 1.4 (through Pillow) on
   five made-up 64 × 48 pictures, not on photos from phones or cameras or
-  on the AV1 conformance streams. AVIF grids, animated AVIFs, the
-  clean-aperture crop and HDR tone mapping are not handled, and the decoder (re_rav1d, a 2024 fork of rav1d built without
-  assembly) leaks 48 bytes a decoded picture and is slower than dav1d
-  (ADR 0040).
+  on the AV1 conformance streams. Animated AVIFs show their first frame
+  and do not play; a gain map is not applied, so a photo whose base is of
+  high dynamic range shows the app's tone mapping, not its author's; HDR
+  screens are not used; and the tone mapping was judged by its properties
+  on made-up ramps, not against photos or another program (ADR 0056). The
+  decoder (re_rav1d, a 2024 fork of rav1d built without assembly) leaks 48
+  bytes a decoded picture and is slower than dav1d (ADR 0040).
 - Video frames need an `ffmpeg` program on the PATH or beside the app; it is
   run with a 20-second limit, a 64 MiB output cap and the path passed as a
   `file:` URL. Without it videos show a play mark and play in the system's
