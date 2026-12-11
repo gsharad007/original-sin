@@ -217,6 +217,7 @@ impl Meta {
                 .collect(),
             creator: tidy(said.creator.as_deref()),
             copyright: tidy(said.copyright.as_deref()),
+            develop: crate::develop::lightroom::recipe(&said.edits).unwrap_or_default(),
             ..Self::default()
         }
     }
@@ -306,6 +307,7 @@ mod tests {
             people: vec![Person { name: "Ann".to_owned(), area: Some([1, 2, 3, 4]) }],
             creator: Some(String::new()),
             copyright: Some("© Ann".to_owned()),
+            edits: vec![("Exposure2012".to_owned(), "+1.00".to_owned())],
         };
         let meta = Meta::told(&said);
         assert_eq!(meta.rating.stars(), 5, "more stars than five are five");
@@ -315,6 +317,11 @@ mod tests {
         let ann = Face { name: "Ann".to_owned(), area: Some(Area { x: 1, y: 2, w: 3, h: 4 }) };
         assert_eq!(meta.people, [ann]);
         assert_eq!((meta.creator, meta.copyright.as_deref()), (None, Some("© Ann")));
+        assert_eq!(meta.develop.exposure, 66, "Lightroom's stop of exposure");
+    }
+
+    #[test]
+    fn a_photo_saying_nothing_starts_with_nothing() {
         assert!(Meta::told(&Said::default()).is_empty());
     }
 

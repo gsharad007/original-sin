@@ -16,6 +16,9 @@ pub struct Said {
     pub people: Vec<Person>,
     pub creator: Option<String>,
     pub copyright: Option<String>,
+    /// Lightroom's or Camera Raw's edits, each setting by its name with its
+    /// value as written.
+    pub edits: Vec<(String, String)>,
 }
 
 /// A person a photo names, and where their face is, if it says.
@@ -42,15 +45,21 @@ impl Said {
         fill(&mut self.caption, other.caption);
         fill(&mut self.creator, other.creator);
         fill(&mut self.copyright, other.copyright);
-        for tag in other.tags {
-            if !self.tags.iter().any(|kept| kept.eq_ignore_ascii_case(&tag)) {
-                self.tags.push(tag);
-            }
+        if self.edits.is_empty() {
+            self.edits = other.edits;
         }
-        for person in other.people {
-            if !self.people.iter().any(|kept| kept.name.eq_ignore_ascii_case(&person.name)) {
-                self.people.push(person);
-            }
+        add(&mut self.tags, other.tags, |kept, tag| kept.eq_ignore_ascii_case(tag));
+        add(&mut self.people, other.people, |kept, person| {
+            kept.name.eq_ignore_ascii_case(&person.name)
+        });
+    }
+}
+
+/// Adds each of `more` that is not the `same` as one already kept.
+fn add<T>(kept: &mut Vec<T>, more: Vec<T>, same: impl Fn(&T, &T) -> bool) {
+    for one in more {
+        if !kept.iter().any(|k| same(k, &one)) {
+            kept.push(one);
         }
     }
 }

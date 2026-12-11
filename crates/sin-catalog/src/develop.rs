@@ -11,6 +11,7 @@
 mod curve;
 mod effects;
 mod hues;
+pub mod lightroom;
 mod local;
 mod mend;
 mod optics;
