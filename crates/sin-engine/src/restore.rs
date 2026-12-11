@@ -46,7 +46,9 @@ const fn field(tag: Tag, value: Value) -> Field {
     Field { tag, ifd_num: In::PRIMARY, value }
 }
 
-fn place_fields(place: Place) -> Vec<Field> {
+/// The EXIF GPS fields that say where `place` is: latitude, longitude
+/// and, when known, altitude.
+pub fn place_fields(place: Place) -> Vec<Field> {
     let (latitude, longitude) = (place.latitude(), place.longitude());
     let reference = |tag, text: &str| field(tag, Value::Ascii(vec![text.as_bytes().to_vec()]));
     let base = vec![

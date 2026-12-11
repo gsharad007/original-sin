@@ -33,6 +33,7 @@ pub use index::{Index, index};
 pub use preview::read_takeout_file;
 pub use progress::{Phase, Progress};
 pub use report::write_report;
+pub use restore::place_fields;
 pub use rewritten::{Rewritten, hash_of};
 pub use roots::{RootsFailure, choose_roots};
 pub use said::said_in;

@@ -8,12 +8,11 @@ mod pile;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::SystemTime;
 
 use image::imageops;
 use image::{DynamicImage, Rgba, RgbaImage};
 use rayon::prelude::*;
-use sin_core::{ContentHash, Dimensions, Facts, MediaKind, UtcSecond};
+use sin_core::{ContentHash, Dimensions, Facts, MediaKind};
 use sin_engine::Cancel;
 
 pub use self::arrange::{Cell, grid, mosaic};
@@ -175,14 +174,9 @@ pub fn save(root: &Path, collage: &RgbaImage) -> std::io::Result<Facts> {
     Ok(Facts {
         bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
         shape: Dimensions::try_new(collage.width(), collage.height()),
-        modified: now(),
+        modified: crate::made::now(),
         ..Facts::bare(relative, MediaKind::Photo, content)
     })
-}
-
-fn now() -> Option<UtcSecond> {
-    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).ok()?;
-    Some(UtcSecond::from_unix(i64::try_from(since.as_secs()).ok()?))
 }
 
 fn narrow(value: u64) -> u32 {

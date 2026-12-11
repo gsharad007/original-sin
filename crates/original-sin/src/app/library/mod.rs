@@ -13,6 +13,7 @@ pub mod folders;
 pub mod history;
 pub mod judging;
 pub mod load;
+pub mod merge;
 pub mod organise;
 pub mod print;
 pub mod retouch;
@@ -245,6 +246,7 @@ pub enum Msg {
     Colours(colours::Msg),
     Print(print::Msg),
     Collage(collage::Msg),
+    Merge(merge::Msg),
     Backup(backup::Msg),
     Share(share::Msg),
     Upload(upload::Msg),
@@ -338,6 +340,8 @@ pub enum Cmd {
     Print(print::Pages),
     /// Make a collage and save it in the library.
     Collage(collage::Making),
+    /// Merge bracketed exposures and save the result in the library.
+    Merge(merge::Merging),
     /// Move, rename or bin files, in turn with sidecar writes.
     Organise {
         root: PathBuf,
@@ -414,6 +418,7 @@ impl Cmd {
             Self::Judge(_) => Some(Kind::Judging),
             Self::Print(_) => Some(Kind::Print),
             Self::Collage(_) => Some(Kind::Collage),
+            Self::Merge(_) => Some(Kind::Merge),
             Self::Organise { .. } => Some(Kind::Organise),
             Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
             Self::Backup { .. } => Some(Kind::Backup),
@@ -453,6 +458,7 @@ impl Library {
             Msg::Colours(msg) => self.colours(msg),
             Msg::Print(msg) => self.print(msg),
             Msg::Collage(msg) => self.collage(msg),
+            Msg::Merge(msg) => self.merge(msg),
             Msg::Backup(msg) => self.backup(msg),
             Msg::Share(msg) => self.share(msg),
             Msg::Upload(msg) => self.upload(msg),
@@ -513,6 +519,7 @@ into_library!(
     colours => Colours,
     print => Print,
     collage => Collage,
+    merge => Merge,
     backup => Backup,
     share => Share,
     upload => Upload,
