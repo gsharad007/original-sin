@@ -164,6 +164,25 @@ fn details_read_the_file_and_a_histogram_of_its_thumbnail() {
     assert_eq!(histogram.red, histogram.blue, "drawn from the edited, grey thumbnail");
 }
 
+#[test]
+fn a_colour_is_sampled_from_the_photo_for_its_white_balance() {
+    let root = tempfile::tempdir().expect("temp");
+    photo(root.path(), "a.png");
+    let (post, inbox) = post();
+    let ask = Cmd::Sample { root: root.path().into(), path: "a.png".into(), point: (0.5, 0.5) };
+    run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
+    let (path, colour) = wait_for(&inbox, |msg| match msg {
+        Msg::Library(crate::app::library::Msg::Retouch(
+            crate::app::library::retouch::Msg::Sampled { path, colour },
+        )) => Some((path, colour)),
+        _ => None,
+    });
+    let [red, green, blue] = colour.expect("on the photo");
+    assert_eq!(path, std::path::Path::new("a.png"));
+    assert!((red - 112.0).abs() < 8.0 && (green - 108.0).abs() < 8.0, "{red} {green}");
+    assert!((blue - 40.0).abs() < 1.0);
+}
+
 fn faces_message(inbox: &std::sync::mpsc::Receiver<Msg>) -> faces::Msg {
     wait_for(inbox, |msg| match msg {
         Msg::Library(crate::app::library::Msg::Faces(found)) => Some(found),

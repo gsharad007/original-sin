@@ -226,6 +226,21 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   the end. A 16-bit PNG makes 16-bit PNG and TIFF copies, watermarked, and a
   JPEG an 8-bit one. A DNG's tone table keeps its darkest 256 steps apart
   (ADR 0041).
+- The finer tools: noise reduction smooths noise and keeps an edge sharp,
+  smooths colour noise more than brightness, and reaches less on a smaller
+  copy; clarity widens a step between tones and leaves flat parts alone;
+  dehazing raises a hazy part's contrast by half again or more and finds a
+  bluish sky, and its opposite veils; box means and the dark channel's
+  minimum reach the picture's edges; a picked warm colour is made grey
+  within two levels, and the graphics card draws a white balance as the
+  CPU does; colour by hue changes colours and leaves greys; each lens and
+  perspective correction moves pixels while keeping the picture's size,
+  every edge is read from inside the photo and enlarged no more than it
+  needs, and each mapping is undone to within a millionth. The white
+  balance brush asks for the colour once, drops an answer for another
+  photo, and says why a colour too dark or too bright is refused; the
+  colour is averaged from the photo by the shell. The sliders are driven
+  headlessly (ADR 0043).
 - Edits on the graphics card: on Mesa's software renderer, which CI
   installs, an untouched photo comes back exactly. Nine recipes drawn by
   the card match the CPU within a mean of a quarter of a level at full
@@ -416,7 +431,10 @@ the main untested code.
   as it is, not as edited.
 - Edits are this app's own: Lightroom, darktable and digiKam keep the `sin:`
   fields but do not draw them, and this app does not draw theirs. Red-eye is
-  fixed where clicked, not found automatically. Edits work at 16 bits a
+  fixed where clicked, not found automatically. There is no lens profile
+  database: distortion, vignetting and fringes are corrected by eye, and
+  the finer tools have not been compared with other programs' on real
+  photos (ADR 0043). Edits work at 16 bits a
   channel on the CPU, but the graphics card is sent the photo at 8 bits,
   so a deep photo's preview drawn there has only 8 bits behind it (its
   export does not). HEIC is decoded to 8 bits, so it gains only the

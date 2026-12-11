@@ -112,6 +112,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   saturation and warmth; a tone curve to drag points on; and Picasa's
   effects: vignette, glow, soft focus, film grain, tint, filtered black and
   white and focal black and white (see `docs/adr/0030-more-editing.md`).
+  White balance picked by clicking something grey; hue, saturation and
+  lightness for each of eight bands of colour; noise reduction, clarity
+  and dehazing; and lens and perspective corrections for distortion,
+  converging lines, dark corners and colour fringes (see
+  `docs/adr/0043-finer-editing-tools.md`).
   Sliders show their effect as they move; hold a button to see the original; copy one photo's edits and paste
   them on others, or apply a one-click fix to every chosen photo. Thumbnails,
   the viewer, the histogram, contact sheets and exports all show the edits.

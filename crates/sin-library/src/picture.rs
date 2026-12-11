@@ -292,6 +292,31 @@ pub fn histogram(image: &RgbaImage) -> Histogram {
     found
 }
 
+/// The average colour of the square `reach` pixels either side of a point
+/// given as fractions of the picture, on the scale of 0 to 255.
+pub fn colour_at(image: &DynamicImage, (x, y): (f64, f64), reach: u32) -> Option<[f64; 3]> {
+    let pixels = image.to_rgba16();
+    let (width, height) = pixels.dimensions();
+    let inside = (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y) && width * height > 0;
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "inside")]
+    let at = |fraction: f64, size: u32| ((fraction * f64::from(size)) as u32).min(size - 1);
+    let (column, row) = inside.then(|| (at(x, width), at(y, height)))?;
+    let span =
+        |middle: u32, size: u32| middle.saturating_sub(reach)..=(middle + reach).min(size - 1);
+    let mut sum = [0.0; 3];
+    let mut count = 0.0;
+    for row in span(row, height) {
+        for column in span(column, width) {
+            let pixel = pixels.get_pixel(column, row).0;
+            for (total, value) in sum.iter_mut().zip(pixel) {
+                *total += f64::from(value) / 257.0;
+            }
+            count += 1.0;
+        }
+    }
+    Some(sum.map(|total| total / count))
+}
+
 /// Rec. 601 brightness of a colour.
 pub fn luma(r: u8, g: u8, b: u8) -> u8 {
     let weighted = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114;
@@ -561,5 +586,19 @@ mod tests {
         assert_eq!((found.red[255], found.green[0], found.green[255]), (2, 1, 1));
         assert_eq!((found.luma[76], found.luma[255]), (1, 1));
         assert_eq!(found.blue.iter().sum::<u32>(), 2);
+    }
+
+    #[test]
+    fn a_colour_is_averaged_around_a_point_and_only_inside() {
+        let image =
+            RgbImage::from_fn(10, 10, |x, _| if x < 5 { Rgb([200, 100, 50]) } else { Rgb([0; 3]) });
+        let image = DynamicImage::ImageRgb8(image);
+        let sampled = colour_at(&image, (0.15, 0.5), 1).expect("inside");
+        assert!(sampled.iter().zip([200.0, 100.0, 50.0]).all(|(a, b)| (a - b).abs() < 1e-9));
+        let edge = colour_at(&image, (0.45, 0.0), 1).expect("at the edge");
+        assert!((edge[0] - 200.0 * 2.0 / 3.0).abs() < 1e-9, "{edge:?}");
+        assert_eq!(colour_at(&image, (1.0, 1.0), 0), Some([0.0; 3]));
+        assert_eq!(colour_at(&image, (1.2, 0.5), 1), None);
+        assert_eq!(colour_at(&DynamicImage::new_rgb8(0, 0), (0.5, 0.5), 1), None);
     }
 }

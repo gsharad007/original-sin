@@ -2,21 +2,26 @@
 //! the photo is shown or exported. The file itself never changes.
 //!
 //! Geometry works on the photo as it comes from the camera, before the
-//! user's quarter turns: red-eye fixes and patches first, then
-//! straightening, then the crop. Tone and colour follow, with the curve
-//! last among them, then the local adjustments, the effects and
-//! sharpening.
+//! user's quarter turns: red-eye fixes and patches first, then the lens
+//! and perspective corrections, straightening, and the crop. Noise
+//! reduction and dehazing follow, then tone and colour, with the white
+//! balance first and the curve and the colour by hue last among them,
+//! then clarity, the local adjustments, the effects and sharpening.
 
 mod curve;
 mod effects;
+mod hues;
 mod local;
 mod mend;
+mod optics;
 mod written;
 
 pub use curve::{Curve, Line};
 pub use effects::{Effect, Effects, Tint, hue_colour};
+pub use hues::{BANDS, Bands, Neutral, Part};
 pub use local::{Area, Local};
 pub use mend::{Mend, Patch, Point};
+pub use optics::{Lens, Optic, Optics, Warp};
 pub(crate) use written::{NAMES, properties, take};
 
 /// Fractions are kept in ten-thousandths, so recipes compare and hash.
@@ -157,6 +162,18 @@ pub struct Develop {
     /// Light and colour changed in parts of the photo, in order.
     pub local: Vec<Local>,
     pub effects: Effects,
+    /// White balance picked from something that should be grey.
+    pub neutral: Option<Neutral>,
+    /// Colour changed by hue.
+    pub bands: Bands,
+    /// Noise smoothed away, from 0 to 100.
+    pub noise: u8,
+    /// Contrast of the middle-sized detail, from -100 to 100.
+    pub clarity: i8,
+    /// Haze taken away above nought, added below, from -100 to 100.
+    pub dehaze: i8,
+    /// Corrections for the lens and for the camera's tilt.
+    pub optics: Optics,
 }
 
 impl Default for Develop {
@@ -183,6 +200,12 @@ impl Default for Develop {
             curve: Curve::default(),
             local: Vec::new(),
             effects: Effects::default(),
+            neutral: None,
+            bands: Bands::default(),
+            noise: 0,
+            clarity: 0,
+            dehaze: 0,
+            optics: Optics::default(),
         }
     }
 }
@@ -218,6 +241,16 @@ pub enum Adjust {
     SetLocal(usize, Local),
     RemoveLocal(usize),
     Effect(Effect),
+    /// White balance from a picked colour, or none for the camera's own.
+    Neutral(Option<Neutral>),
+    /// One band's hue, saturation or lightness.
+    Band(usize, Part, i8),
+    /// Every band of hues back as the camera gave it.
+    ClearBands,
+    Noise(u8),
+    Clarity(i8),
+    Dehaze(i8),
+    Optic(Optic),
     /// Replaces the whole recipe: pasting, or resetting with the default.
     All(Develop),
 }
@@ -241,6 +274,7 @@ impl Adjust {
             Self::SetLocal(at, local) => set_local(develop, *at, *local),
             Self::RemoveLocal(at) => remove_local(develop, *at),
             Self::Effect(effect) => effect.apply(&mut develop.effects),
+            Self::Optic(optic) => optic.apply(&mut develop.optics),
             Self::All(all) => develop.clone_from(all),
             tone => tone.apply_tone(develop),
         }
@@ -261,6 +295,18 @@ impl Adjust {
             Self::Levels(black, white) => levels(develop, *black, *white),
             Self::Sharpen(v) => develop.sharpen = (*v).min(100),
             Self::Finish(finish) => develop.finish = *finish,
+            other => other.apply_detail(develop),
+        }
+    }
+
+    fn apply_detail(&self, develop: &mut Develop) {
+        match self {
+            Self::Neutral(neutral) => develop.neutral = *neutral,
+            Self::Band(band, part, v) => develop.bands.set(*band, *part, *v),
+            Self::ClearBands => develop.bands = Bands::default(),
+            Self::Noise(v) => develop.noise = (*v).min(100),
+            Self::Clarity(v) => develop.clarity = slider(*v),
+            Self::Dehaze(v) => develop.dehaze = slider(*v),
             _ => {}
         }
     }
@@ -332,6 +378,7 @@ impl Develop {
             crop: self.crop.map_or([0.0, 0.0, 1.0, 1.0], Crop::edges),
             turn: Straighten::new(self.tilt_degrees(), width, height),
             size: (width, height),
+            warp: self.optics.warp(width, height),
         }
     }
 
@@ -345,17 +392,24 @@ impl Develop {
             sharpen: 0,
             local: Vec::new(),
             effects: Effects::default(),
+            noise: 0,
+            clarity: 0,
+            dehaze: 0,
+            optics: Optics::default(),
             ..self.clone()
         };
         tone.is_untouched()
     }
 
     /// Whether drawing needs steps only the CPU takes: red-eye, patches,
-    /// local adjustments and the effects. Otherwise a graphics card can
-    /// draw the whole recipe.
+    /// local adjustments, the effects, colour by hue, the detail tools and
+    /// the lens corrections. Otherwise a graphics card can draw the whole
+    /// recipe.
     pub fn needs_the_cpu(&self) -> bool {
         let local = !self.patches.is_empty() || !self.local.is_empty();
-        !self.red_eye.is_empty() || local || !self.effects.is_none()
+        let detail = self.noise > 0 || self.clarity != 0 || self.dehaze != 0;
+        let colour = !self.bands.is_none() || !self.optics.is_none();
+        !self.red_eye.is_empty() || local || !self.effects.is_none() || detail || colour
     }
 
     /// Where a circle on the camera picture, its centre and radius as
@@ -371,18 +425,26 @@ impl Develop {
 }
 
 /// Where each point of the developed picture comes from on the camera
-/// picture: back through the crop, then back through the straightening.
+/// picture: back through the crop, the straightening and the lens and
+/// perspective corrections.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mapping {
     crop: [f64; 4],
     turn: Straighten,
     size: (f64, f64),
+    warp: Option<Warp>,
 }
 
 impl Mapping {
     /// The camera-picture position, in pixels, under a point of the
     /// developed picture given as fractions.
-    pub fn source(&self, (x, y): (f64, f64)) -> (f64, f64) {
+    pub fn source(&self, point: (f64, f64)) -> (f64, f64) {
+        let straight = self.straight(point);
+        self.warp.map_or(straight, |warp| warp.source(straight))
+    }
+
+    /// The position on the corrected picture, before its bend is undone.
+    fn straight(&self, (x, y): (f64, f64)) -> (f64, f64) {
         let [left, top, right, bottom] = self.crop;
         let x = x.mul_add(right - left, left) * self.size.0;
         let y = y.mul_add(bottom - top, top) * self.size.1;
@@ -390,12 +452,14 @@ impl Mapping {
     }
 
     /// The point of the developed picture, as fractions, over a camera
-    /// position in pixels. Cropping and straightening are both a turn, a
-    /// stretch and a shift, so three points of [`Self::source`] undo them.
-    pub fn place(&self, (x, y): (f64, f64)) -> (f64, f64) {
-        let origin = self.source((0.0, 0.0));
-        let across = self.source((1.0, 0.0));
-        let down = self.source((0.0, 1.0));
+    /// position in pixels. The bend is undone first; cropping and
+    /// straightening are both a turn, a stretch and a shift, so three
+    /// points of [`Self::straight`] undo them.
+    pub fn place(&self, point: (f64, f64)) -> (f64, f64) {
+        let (x, y) = self.warp.map_or(point, |warp| warp.place(point));
+        let origin = self.straight((0.0, 0.0));
+        let across = self.straight((1.0, 0.0));
+        let down = self.straight((0.0, 1.0));
         let (ax, ay) = (across.0 - origin.0, across.1 - origin.1);
         let (dx, dy) = (down.0 - origin.0, down.1 - origin.1);
         let (px, py) = (x - origin.0, y - origin.1);
@@ -410,9 +474,14 @@ impl Mapping {
         self.turn.is_level()
     }
 
-    /// How much straightening enlarges the picture.
-    pub const fn zoom(&self) -> f64 {
-        self.turn.scale
+    /// Whether the picture is only cropped: neither turned nor bent.
+    pub fn is_plain(&self) -> bool {
+        self.turn.is_level() && self.warp.is_none()
+    }
+
+    /// How much straightening and the corrections enlarge the picture.
+    pub fn zoom(&self) -> f64 {
+        self.turn.scale * self.warp.map_or(1.0, |warp| warp.zoom())
     }
 
     /// The crop's edges as fractions: left, top, right, bottom.
@@ -500,7 +569,7 @@ impl Develop {
         let ends = self.ends(levels);
         std::array::from_fn(|channel| {
             std::array::from_fn(|level| {
-                (toning.at(level_fraction(level), ends[channel]) * 255.0) as f32
+                (toning.at(level_fraction(level), channel, ends[channel]) * 255.0) as f32
             })
         })
     }
@@ -510,14 +579,15 @@ impl Develop {
     pub fn deep_tables(&self, levels: &Levels) -> [Vec<u16>; 3] {
         let toning = Toning::new(self);
         let ends = self.ends(levels);
-        let table = |ends: Option<(u8, u8)>| -> Vec<u16> {
-            (0..=u16::MAX).map(|level| deep_level(toning.at(deep_fraction(level), ends))).collect()
+        let table = |channel: usize| -> Vec<u16> {
+            let at = |level| toning.at(deep_fraction(level), channel, ends[channel]);
+            (0..=u16::MAX).map(|level| deep_level(at(level))).collect()
         };
-        if ends[0] == ends[1] && ends[1] == ends[2] {
-            let one = table(ends[0]);
+        if ends[0] == ends[1] && ends[1] == ends[2] && self.neutral.is_none() {
+            let one = table(0);
             [one.clone(), one.clone(), one]
         } else {
-            ends.map(table)
+            [table(0), table(1), table(2)]
         }
     }
 
@@ -545,6 +615,8 @@ impl Develop {
 /// The tone adjustments, made ready to be worked out at many levels.
 struct Toning<'a> {
     develop: &'a Develop,
+    /// Each channel's white balance.
+    gains: [f64; 3],
     /// The exposure as a factor.
     gain: f64,
     /// The contrast as a slope through the middle.
@@ -556,16 +628,19 @@ impl<'a> Toning<'a> {
     fn new(develop: &'a Develop) -> Self {
         Self {
             develop,
+            gains: develop.neutral.map_or([1.0; 3], Neutral::gains),
             gain: (f64::from(develop.exposure) / 66.0).exp2(),
             slope: 1.0 + f64::from(develop.contrast) / 100.0,
             line: develop.curve.line(),
         }
     }
 
-    /// The level that `value` becomes, both from 0 to 1, stretched first
-    /// from `auto` when an automatic fix is on.
-    fn at(&self, value: f64, auto: Option<(u8, u8)>) -> f64 {
+    /// The level that `value` of `channel` becomes, both from 0 to 1,
+    /// balanced first, then stretched from `auto` when an automatic fix is
+    /// on.
+    fn at(&self, value: f64, channel: usize, auto: Option<(u8, u8)>) -> f64 {
         let develop = self.develop;
+        let value = (value * self.gains[channel]).min(1.0);
         let value = auto.map_or(value, |ends| stretch(value, ends));
         let value = stretch(value, (develop.black, develop.white));
         let value = (value * self.gain).min(1.0);
