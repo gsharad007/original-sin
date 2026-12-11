@@ -1,4 +1,5 @@
-//! Finds groups of identical files and of photos that look alike.
+//! Finds groups of identical files and of photos that look alike, and the
+//! photos worth comparing for near-duplicates: a scene shot again.
 
 use std::collections::HashMap;
 
@@ -7,6 +8,13 @@ use sin_core::{ContentHash, VisualHash};
 /// Splits 64 bits into more chunks than the look-alike distance allows, so two
 /// hashes that are close must agree on at least one whole chunk.
 const CHUNKS: u32 = VisualHash::LOOKALIKE_MAX_DISTANCE + 1;
+
+/// How long after a photo, at most, one taken of the same scene again is
+/// looked for.
+pub(crate) const RESHOT: i64 = 15 * 60;
+/// The most photos taken after each one it is compared with, so a run of
+/// thousands stamped with one second stays quick.
+const NEXT: usize = 50;
 
 struct Groups {
     parent: Vec<usize>,
@@ -64,6 +72,31 @@ pub(crate) fn identical(items: &[(usize, ContentHash)]) -> Vec<Vec<usize>> {
     groups.into_sets(&items.iter().map(|(id, _)| *id).collect::<Vec<_>>())
 }
 
+/// Each pair of `(seconds, id)` taken no more than [`RESHOT`] apart, each
+/// with at most the next [`NEXT`] after it.
+pub(crate) fn nearby(mut times: Vec<(i64, usize)>) -> Vec<(usize, usize)> {
+    times.sort_unstable();
+    let mut pairs = Vec::new();
+    for (at, &(taken, id)) in times.iter().enumerate() {
+        let after = times[at + 1..].iter().take(NEXT);
+        let soon = after.take_while(|(then, _)| then - taken <= RESHOT);
+        pairs.extend(soon.map(|&(_, other)| (id, other)));
+    }
+    pairs
+}
+
+/// Groups of positions among `size`, joined pair by pair.
+pub(crate) fn paired(
+    size: usize,
+    pairs: impl IntoIterator<Item = (usize, usize)>,
+) -> Vec<Vec<usize>> {
+    let mut groups = Groups::new(size);
+    for (a, b) in pairs {
+        groups.join(a, b);
+    }
+    groups.into_sets(&(0..size).collect::<Vec<_>>())
+}
+
 /// Groups ids whose visual hashes are within the look-alike distance.
 pub(crate) fn alike(items: &[(usize, VisualHash)]) -> Vec<Vec<usize>> {
     let mut groups = Groups::new(items.len());
@@ -90,6 +123,18 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn only_photos_taken_soon_after_each_other_are_compared() {
+        let times = vec![(1000, 7), (0, 3), (10, 4), (RESHOT, 5), (RESHOT + 11, 6)];
+        assert_eq!(nearby(times), [(3, 4), (3, 5), (4, 5), (5, 6), (5, 7), (6, 7)]);
+        let crowd: Vec<(i64, usize)> = (0..200).map(|id| (0, id)).collect();
+        assert_eq!(
+            nearby(crowd).len(),
+            (0..200).map(|at: usize| (199 - at).min(NEXT)).sum::<usize>()
+        );
+        assert_eq!(paired(5, [(0, 3), (3, 4)]), [vec![0, 3, 4]]);
+    }
 
     #[test]
     fn identical_hashes_form_groups() {

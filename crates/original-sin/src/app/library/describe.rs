@@ -76,6 +76,7 @@ impl Library {
         match learnt {
             Ok(points) => {
                 self.points = points;
+                self.catalog.forget_likeness();
                 self.notice = Some(
                     "Photos can be found by description: turn on Describe beside the search box."
                         .to_owned(),

@@ -327,8 +327,12 @@ impl Library {
                 self.catalog.learn_looks(&map);
                 self.collection = Collection::Duplicates;
                 self.reselect();
-                self.notice =
-                    Some(format!("{} photos are copies or look-alikes.", self.shown.len()));
+                let found = format!("{} photos are copies or look-alikes.", self.shown.len());
+                self.notice = Some(if self.points.is_empty() {
+                    format!("{found} Learn to search by description to find scenes shot twice too.")
+                } else {
+                    found
+                });
             }
             Err(why) => self.notice = Some(why),
         }

@@ -113,3 +113,25 @@ fn a_description_that_cannot_be_read_turns_describe_off() {
     assert_eq!(library.notice.as_deref(), Some("the model is missing"));
     assert_eq!(names(&library), ["beach.jpg"], "back to words");
 }
+
+#[test]
+fn a_scene_shot_again_is_among_the_copies_and_look_alikes_once_looked_at() {
+    let shots = [("beach.jpg", "10:00:00"), ("beach-2.jpg", "10:03:00"), ("city.jpg", "10:05:00")];
+    let entries = shots.map(|(name, time)| {
+        crate::app::library::testing::entry(name, &format!("2024:03:01 {time}"))
+    });
+    let mut library = Library { root: Some("/lib".into()), ..Library::default() };
+    let catalog = sin_catalog::Catalog::new(entries.into(), sin_catalog::Albums::default());
+    library.adopt(catalog, None);
+    library.collection = sin_catalog::Collection::Duplicates;
+    library.reselect();
+    assert_eq!(names(&library), [] as [String; 0], "nothing looked at yet");
+    let leans = [(0, 0.9), (0, 0.88), (1, 0.9)];
+    let mut points = Points::default();
+    let entries = library.catalog.entries();
+    points.extend(entries.iter().zip(leans).map(|(entry, (direction, lean))| {
+        (entry.facts.content, Point::new(&towards(direction, lean)))
+    }));
+    drop(library.describe(Msg::Learnt(Ok(points))));
+    assert_eq!(names(&library), ["beach-2.jpg", "beach.jpg"]);
+}

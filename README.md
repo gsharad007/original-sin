@@ -154,7 +154,10 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   `kids on a beach at sunset`: the photos most like it come first, and
   filters such as `year:2023` still apply. The first run downloads a 607 MB
   model from the OpenCLIP project on GitHub; no photo leaves the computer.
-  See `docs/adr/0026-search-by-description.md`.
+  See `docs/adr/0026-search-by-description.md`. Once photos have been looked
+  at, Copies and look-alikes also gathers a scene shot again within 15
+  minutes, even cropped or lit differently (see
+  `docs/adr/0046-near-duplicates-by-description.md`).
 - **Text in photos**: Tools › Read text in photos reads the words written
   in each photo (shop signs, street names, race numbers, menus) with models
   on this computer. Search finds them, or `text:bakery` for only those; the

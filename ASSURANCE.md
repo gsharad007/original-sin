@@ -385,6 +385,14 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   waiting for the description's point, looking at each photo once and
   turning Describe off when the model is gone are tested in the app's
   model; the switch and the Tools entry are driven headlessly.
+- Near-duplicates by description: only photos taken within 15 minutes of
+  each other are paired, at most 50 after each; videos, virtual copies,
+  stacked files, photos not looked at and identical files are never
+  compared; the pairs join the copies and look-alikes, are found again
+  once the model has looked at more photos, and two shots of a scene
+  lean together while another photo does not (ADR 0046). The threshold
+  was set on real photos altered by hand, not tested on real
+  near-duplicates.
 - Colour management: Display P3 and Adobe RGB colours come out deeper
   in sRGB, transparency and 16-bit pictures included; sRGB, broken and
   grey profiles and grey pictures are left alone; a camera's Adobe RGB
