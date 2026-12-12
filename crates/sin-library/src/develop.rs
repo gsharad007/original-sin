@@ -19,7 +19,7 @@ mod mend;
 use image::imageops;
 use image::{DynamicImage, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
 use rayon::prelude::*;
-use sin_catalog::develop::{Bands, Develop, Grade, Lens, Levels, Spot};
+use sin_catalog::develop::{Bands, Develop, Grade, Lens, Levels, Mapping, Spot};
 use sin_gpu::{Gpu, Photo, Plan};
 
 /// Pixels of 16 bits a channel, as the CPU edits them.
@@ -178,15 +178,50 @@ fn reshaped(pixels: Deep, recipe: &Develop) -> Deep {
         let (x, y) = (whole(left.mul_add(width, 1.0)) - 1, whole(top.mul_add(height, 1.0)) - 1);
         return cropped(pixels, (x, y), (out_width, out_height));
     }
-    let reading = recipe.optics.reading((width, height));
-    resampled((out_width, out_height), |point| {
+    if !apart && mapping.is_unbent() {
+        return turned(&pixels, &mapping, (out_width, out_height));
+    }
+    bent(&pixels, recipe, &mapping, (out_width, out_height))
+}
+
+/// [`reshaped`] for a picture bent by the lens or perspective corrections,
+/// each pixel looked up afresh.
+fn bent(pixels: &Deep, recipe: &Develop, mapping: &Mapping, size: (u32, u32)) -> Deep {
+    let apart = recipe.optics.reads_apart();
+    let reading = recipe.optics.reading((f64::from(pixels.width()), f64::from(pixels.height())));
+    resampled(size, |point| {
         let (sx, sy) = mapping.source(point);
         if apart {
-            lensed(&pixels, reading.lens((sx, sy)), (sx, sy))
+            lensed(pixels, reading.lens((sx, sy)), (sx, sy))
         } else {
-            bilinear(&pixels, sx - 0.5, sy - 0.5).map(u16::of)
+            blended(pixels, sx - 0.5, sy - 0.5)
         }
     })
+}
+
+/// [`reshaped`] for a picture only turned and cropped. Where each pixel is
+/// read from then moves by the same step along a row, so it is stepped
+/// rather than worked out afresh for every pixel.
+fn turned(pixels: &Deep, mapping: &Mapping, size: (u32, u32)) -> Deep {
+    let origin = mapping.source((0.0, 0.0));
+    let towards = |point| {
+        let (x, y) = mapping.source(point);
+        (x - origin.0, y - origin.1)
+    };
+    let (across, down) = (towards((1.0, 0.0)), towards((0.0, 1.0)));
+    let step = (across.0 / f64::from(size.0), across.1 / f64::from(size.0));
+    let mut out = Deep::new(size.0, size.1);
+    out.par_chunks_mut(4 * usize::try_from(size.0).unwrap_or(1)).enumerate().for_each(
+        |(row, line)| {
+            let y = centre(row, size.1);
+            let first = (down.0.mul_add(y, origin.0) - 0.5, down.1.mul_add(y, origin.1) - 0.5);
+            for (pixel, column) in line.as_chunks_mut::<4>().0.iter_mut().zip(0_u32..) {
+                let x = f64::from(column) + 0.5;
+                *pixel = blended(pixels, step.0.mul_add(x, first.0), step.1.mul_add(x, first.1));
+            }
+        },
+    );
+    out
 }
 
 /// A picture of `size` whose every pixel is `read` at its middle, given
@@ -254,6 +289,34 @@ where
     })
 }
 
+/// As [`bilinear`], on 16-bit pixels read straight from their buffer.
+#[inline]
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
+fn blended(pixels: &Deep, x: f64, y: f64) -> [u16; 4] {
+    let (last_x, last_y) = (pixels.width() - 1, pixels.height() - 1);
+    let (x, y) = (x.clamp(0.0, f64::from(last_x)), y.clamp(0.0, f64::from(last_y)));
+    let (x0, y0) = (x as usize, y as usize);
+    let (fx, fy) = (x.fract(), y.fract());
+    let (x1, y1) = ((x0 + 1).min(last_x as usize), (y0 + 1).min(last_y as usize));
+    let width = last_x as usize + 1;
+    let all = pixels.as_raw().as_chunks::<4>().0;
+    let at = |column: usize, row: usize| all[row * width + column].map(f64::from);
+    let (top_left, top_right, bottom_left, bottom_right) =
+        (at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1));
+    std::array::from_fn(|channel| {
+        let upper = (top_right[channel] - top_left[channel]).mul_add(fx, top_left[channel]);
+        let lower =
+            (bottom_right[channel] - bottom_left[channel]).mul_add(fx, bottom_left[channel]);
+        clamped((lower - upper).mul_add(fy, upper))
+    })
+}
+
+/// A value on the 16-bit scale, clamped and rounded.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
+const fn clamped(value: f64) -> u16 {
+    value.clamp(0.0, 65_535.0).round() as u16
+}
+
 /// Takes the red out of the pupils inside one spot, fading out at its rim.
 fn fix_red_eye(pixels: &mut Deep, spot: Spot) {
     let (width, height) = (f64::from(pixels.width()), f64::from(pixels.height()));
@@ -287,7 +350,8 @@ fn tone(pixels: &mut Deep, recipe: &Develop) {
     if recipe.tone_is_untouched() {
         return;
     }
-    let tables = recipe.deep_tables(&levels(pixels));
+    let automatic = recipe.auto_contrast || recipe.auto_colour;
+    let tables = recipe.deep_tables(&if automatic { levels(pixels) } else { [[0; 256]; 3] });
     let grade = recipe.grade();
     let neutral = grade.is_neutral();
     let bands = (!recipe.bands.is_none()).then_some(&recipe.bands);
@@ -315,13 +379,24 @@ fn graded(grade: &Grade, rgb: [u16; 3]) -> [u16; 3] {
 
 /// How many pixels sit at each 8-bit level of red, green and blue.
 pub fn levels(pixels: &Deep) -> Levels {
-    let mut found = [[0; 256]; 3];
-    for pixel in pixels.pixels() {
-        for (channel, &level) in found.iter_mut().zip(&pixel.0[..3]) {
-            channel[usize::from(level / 257)] += 1;
+    let counted = pixels.par_chunks(BATCH).map(|batch| {
+        let mut found = [[0; 256]; 3];
+        for pixel in batch.as_chunks::<4>().0 {
+            for (channel, &level) in found.iter_mut().zip(&pixel[..3]) {
+                channel[usize::from(level / 257)] += 1;
+            }
         }
-    }
-    found
+        found
+    });
+    counted.reduce(
+        || [[0; 256]; 3],
+        |mut all, some| {
+            for (total, part) in all.as_flattened_mut().iter_mut().zip(some.as_flattened()) {
+                *total += part;
+            }
+            all
+        },
+    )
 }
 
 /// An unsharp mask: each pixel pushed away from its blurred surroundings.
@@ -335,8 +410,8 @@ fn sharpened(mut pixels: Deep, amount: u8) -> Deep {
         for (pixel, around) in batch.as_chunks_mut::<4>().0.iter_mut().zip(soft.as_chunks::<4>().0)
         {
             for (value, &blur) in pixel[..3].iter_mut().zip(&around[..3]) {
-                let level = value.level();
-                *value = u16::of((level - blur.level()).mul_add(strength, level));
+                let level = f64::from(*value);
+                *value = clamped((level - f64::from(blur)).mul_add(strength, level));
             }
         }
     });
@@ -347,38 +422,46 @@ fn sharpened(mut pixels: Deep, amount: u8) -> Deep {
 const SOFT: [u32; 7] = [4, 21, 60, 86, 60, 21, 4];
 
 /// The pixels blurred a little: across each row, then down each column,
-/// many rows at a time. Alpha is kept.
+/// a whole row at a time so that the work runs in order through memory.
+/// Alpha is blurred too; only the colour is used.
 fn soft(pixels: &Deep) -> Deep {
     let (width, height) = (pixels.width(), pixels.height());
     if width == 0 || height == 0 {
         return pixels.clone();
     }
-    let across = pass(pixels, |x, y, k| (x.saturating_add(k).saturating_sub(3).min(width - 1), y));
-    pass(&across, |x, y, k| (x, y.saturating_add(k).saturating_sub(3).min(height - 1)))
+    let row = 4 * usize::try_from(width).unwrap_or(1);
+    let mut across = pixels.clone();
+    across.par_chunks_mut(row).zip(pixels.par_chunks(row)).for_each(|(out, line)| {
+        let padded = padded(line);
+        weighed((0..SOFT.len()).map(|tap| &padded[4 * tap..]), out);
+    });
+    let rows = usize::try_from(height).unwrap_or(1);
+    let (mut down, source) = (across.clone(), across.as_raw());
+    down.par_chunks_mut(row).enumerate().for_each(|(y, out)| {
+        let line = |tap: usize| (y + tap).saturating_sub(3).min(rows - 1);
+        weighed((0..SOFT.len()).map(|tap| &source[line(tap) * row..][..row]), out);
+    });
+    down
 }
 
-/// One pass of [`SOFT`], with `from` saying where tap `k` of pixel `(x, y)`
-/// reads.
-fn pass(pixels: &Deep, from: impl Fn(u32, u32, u32) -> (u32, u32) + Sync) -> Deep {
-    let mut out = pixels.clone();
-    let row = 4 * usize::try_from(pixels.width()).unwrap_or(1);
-    out.par_chunks_mut(row.max(1)).enumerate().for_each(|(y, line)| {
-        let y = u32::try_from(y).unwrap_or(u32::MAX);
-        for (pixel, x) in line.as_chunks_mut::<4>().0.iter_mut().zip(0_u32..) {
-            let mut sums = [0_u32; 3];
-            for (k, weight) in (0_u32..).zip(SOFT) {
-                let (sx, sy) = from(x, y, k);
-                let tap = pixels.get_pixel(sx, sy).0;
-                for (sum, level) in sums.iter_mut().zip(tap) {
-                    *sum += weight * u32::from(level);
-                }
-            }
-            for (value, sum) in pixel.iter_mut().zip(sums) {
-                *value = u16::try_from((sum + 128) / 256).unwrap_or(u16::MAX);
-            }
+/// A row of pixels with its first and last repeated three times beyond its
+/// ends, so that every tap of [`SOFT`] reads a pixel.
+fn padded(line: &[u16]) -> Vec<u16> {
+    let (first, last) = (&line[..4], &line[line.len() - 4..]);
+    [first, first, first, line, last, last, last].concat()
+}
+
+/// [`SOFT`] laid over seven lines of values, one a tap, into `out`.
+fn weighed<'a>(lines: impl Iterator<Item = &'a [u16]>, out: &mut [u16]) {
+    let mut sums = vec![0_u32; out.len()];
+    for (line, weight) in lines.zip(SOFT) {
+        for (sum, &level) in sums.iter_mut().zip(line) {
+            *sum += weight * u32::from(level);
         }
-    });
-    out
+    }
+    for (value, sum) in out.iter_mut().zip(sums) {
+        *value = u16::try_from((sum + 128) / 256).unwrap_or(u16::MAX);
+    }
 }
 
 #[expect(
@@ -612,6 +695,20 @@ mod tests {
         assert!(turned.pixels().all(|p| p.0 == [90; 4]), "no empty corners");
         let both = recipe(&[Adjust::Straighten(-30), Adjust::Crop(Crop::new(0.1, 0.1, 0.6, 0.9))]);
         assert_eq!(developed(&gradient(200, 100), &both, None).dimensions(), (100, 80));
+    }
+
+    #[test]
+    fn a_turned_picture_steps_to_the_pixels_each_would_be_looked_up_at() {
+        let both = recipe(&[Adjust::Straighten(-55), Adjust::Crop(Crop::new(0.1, 0.05, 0.8, 0.9))]);
+        let pixels = gradient(97, 61).into_rgba16();
+        let mapping = both.mapping(97.0, 61.0);
+        let size = both.shape(97.0, 61.0);
+        let size = (whole(size.0), whole(size.1));
+        let stepped = turned(&pixels, &mapping, size);
+        let looked_up = bent(&pixels, &both, &mapping, size);
+        assert_eq!(stepped.dimensions(), looked_up.dimensions());
+        let apart = stepped.as_raw().iter().zip(looked_up.as_raw()).map(|(a, b)| a.abs_diff(*b));
+        assert!(apart.max().is_some_and(|most| most <= 1), "the same to rounding");
     }
 
     #[test]

@@ -337,24 +337,40 @@ fn product(one: &[f32], other: &[f32]) -> Vec<f32> {
     one.par_iter().zip(other).map(|(a, b)| a * b).collect()
 }
 
-/// Each row's running mean over `radius` either side.
-#[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss, reason = "a mean")]
+/// Rows worked side by side in [`rows_boxed`].
+const LANES: usize = 8;
+
+/// Each row's running mean over `radius` either side. Eight rows are
+/// summed side by side, so that each sum need not wait on the last.
 fn rows_boxed(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
     let mut out = vec![0.0; plane.len()];
-    out.par_chunks_mut(width).zip(plane.par_chunks(width)).for_each(|(out, row)| {
-        let mut sum: f64 = row[..=radius.min(width - 1)].iter().map(|&v| f64::from(v)).sum();
-        for (x, slot) in out.iter_mut().enumerate() {
-            let (low, high) = (x.saturating_sub(radius), (x + radius).min(width - 1));
-            *slot = (sum / (high - low + 1) as f64) as f32;
+    let pairs = out.par_chunks_mut(width * LANES).zip(plane.par_chunks(width * LANES));
+    pairs.for_each(|(out, rows)| rows_together(rows, width, radius, out));
+    out
+}
+
+/// Up to [`LANES`] rows of [`rows_boxed`].
+#[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss, reason = "a mean")]
+fn rows_together(rows: &[f32], width: usize, radius: usize, out: &mut [f32]) {
+    let count = rows.len() / width;
+    let mut sums = [0.0_f64; LANES];
+    for (lane, sum) in sums.iter_mut().enumerate().take(count) {
+        *sum = rows[lane * width..][..=radius.min(width - 1)].iter().map(|&v| f64::from(v)).sum();
+    }
+    for x in 0..width {
+        let (low, high) = (x.saturating_sub(radius), (x + radius).min(width - 1));
+        let size = (high - low + 1) as f64;
+        for (lane, sum) in sums.iter_mut().enumerate().take(count) {
+            let row = &rows[lane * width..][..width];
+            out[lane * width + x] = (*sum / size) as f32;
             if let Some(&entering) = row.get(x + radius + 1) {
-                sum += f64::from(entering);
+                *sum += f64::from(entering);
             }
             if x >= radius {
-                sum -= f64::from(row[x - radius]);
+                *sum -= f64::from(row[x - radius]);
             }
         }
-    });
-    out
+    }
 }
 
 /// Each column's running mean over `radius` above and below. Whole rows
