@@ -87,13 +87,13 @@ pub(super) fn denoise(pixels: &mut Deep, amount: u8, scale: f64) {
     let window = |reach_at_full: f64| Window::new(planes.size(), reach(reach_at_full * scale));
     #[expect(clippy::cast_possible_truncation, reason = "a small factor")]
     let noise = MOST_NOISE * strength * scale.min(1.0) as f32;
-    let smooth = window(NOISE_REACH.0).guided(&luma, &luma, noise * noise);
+    let smooth = window(NOISE_REACH.0).guide(&luma).smoothed(noise * noise);
     // Colour is smoothed far more, as the eye sees its noise more and its
     // detail less, along the edges of the brightness.
-    let colour = window(NOISE_REACH.1);
+    let colour = window(NOISE_REACH.1).guide(&luma);
     let [red, blue] = [0, 2].map(|c| {
         let apart: Vec<f32> = planes.rgb[c].par_iter().zip(&luma).map(|(v, y)| v - y).collect();
-        colour.guided(&luma, &apart, 4e-4)
+        colour.filter(&apart, 4e-4)
     });
     planes.rgb = recombined(&planes, (&luma, &smooth), [&red, &blue], strength);
     planes.write(pixels);
@@ -131,7 +131,7 @@ pub(super) fn clarify(pixels: &mut Deep, amount: i8) {
     let strength = f32::from(amount.clamp(-100, 100)) / 100.0;
     let planes = Planes::of(pixels);
     let (size, luma) = (planes.size(), planes.brightness());
-    let smooth = Window::new(size, (size.0.max(size.1) / 60).max(2)).guided(&luma, &luma, 0.01);
+    let smooth = Window::new(size, (size.0.max(size.1) / 60).max(2)).guide(&luma).smoothed(0.01);
     pixels.par_chunks_mut(4).zip(luma.par_iter().zip(&smooth)).for_each(|(pixel, (&y, &base))| {
         // Most in the middle tones, so that the ends do not clip.
         let lift = strength * (y - base) * 4.0 * y * (1.0 - y);
@@ -177,7 +177,8 @@ fn transmission(planes: &Planes, small: &Planes, light: [f32; 3], strength: f32)
     let patch = least_around(&darkest, small.size(), HAZE_PATCH);
     let coarse: Vec<f32> = patch.iter().map(|d| strength.mul_add(-d, 1.0)).collect();
     let (size, spread) = (planes.size(), upscaled(&coarse, small.size(), planes.size()));
-    Window::new(size, (size.0.max(size.1) / 100).max(2)).guided(&planes.brightness(), &spread, 1e-3)
+    let luma = planes.brightness();
+    Window::new(size, (size.0.max(size.1) / 100).max(2)).guide(&luma).filter(&spread, 1e-3)
 }
 
 /// The light of the sky: the average colour of the haziest thousandth of
@@ -272,37 +273,68 @@ impl Window {
         Self { size, radius }
     }
 
-    /// The guided filter: `input` averaged over the window around each
-    /// pixel as far as `guide` is flat there; `eps` is the variance of the
-    /// guide below which it counts as flat.
-    fn guided(self, guide: &[f32], input: &[f32], eps: f32) -> Vec<f32> {
-        let product = |a: &[f32], b: &[f32]| -> Vec<f32> {
-            a.par_iter().zip(b).map(|(one, other)| one * other).collect()
-        };
-        let (mean_guide, mean_input) = (self.mean(guide), self.mean(input));
-        let (mean_product, squares) =
-            (self.mean(&product(guide, input)), self.mean(&product(guide, guide)));
-        let (slopes, offsets): (Vec<f32>, Vec<f32>) = (0..guide.len())
-            .into_par_iter()
-            .map(|i| {
-                let (mg, mi) = (mean_guide[i], mean_input[i]);
-                let variance = mg.mul_add(-mg, squares[i]).max(0.0);
-                let slope = mg.mul_add(-mi, mean_product[i]) / (variance + eps);
-                (slope, slope.mul_add(-mg, mi))
-            })
-            .unzip();
-        let (slopes, offsets) = (self.mean(&slopes), self.mean(&offsets));
-        (0..guide.len()).into_par_iter().map(|i| slopes[i].mul_add(guide[i], offsets[i])).collect()
+    /// The means of `guide` over this window, kept to filter one or more
+    /// planes along its edges.
+    fn guide(self, guide: &[f32]) -> Guide<'_> {
+        let mean = self.mean(guide);
+        let squares = self.mean(&product(guide, guide));
+        let variance =
+            mean.par_iter().zip(&squares).map(|(&m, &square)| m.mul_add(-m, square).max(0.0));
+        Guide { window: self, plane: guide, variance: variance.collect(), mean }
     }
 
     /// Each value the mean of the window around it, as much of it as lies
-    /// on the picture: rows, then columns by turning.
+    /// on the picture: along the rows, then down the columns.
     fn mean(self, plane: &[f32]) -> Vec<f32> {
-        let (width, height) = self.size;
-        let across = rows_boxed(plane, width, self.radius);
-        let down = rows_boxed(&transposed(&across, width, height), height, self.radius);
-        transposed(&down, height, width)
+        let width = self.size.0;
+        columns_boxed(&rows_boxed(plane, width, self.radius), width, self.radius)
     }
+}
+
+/// The guided filter: a plane averaged over the window around each pixel
+/// as far as the guide is flat there. `eps` is the variance of the guide
+/// below which it counts as flat.
+struct Guide<'a> {
+    window: Window,
+    plane: &'a [f32],
+    mean: Vec<f32>,
+    variance: Vec<f32>,
+}
+
+impl Guide<'_> {
+    /// `input` filtered along the guide's edges.
+    fn filter(&self, input: &[f32], eps: f32) -> Vec<f32> {
+        let mean_input = self.window.mean(input);
+        let mean_product = self.window.mean(&product(self.plane, input));
+        self.finished(|i| {
+            let (mg, mi) = (self.mean[i], mean_input[i]);
+            let slope = mg.mul_add(-mi, mean_product[i]) / (self.variance[i] + eps);
+            (slope, slope.mul_add(-mg, mi))
+        })
+    }
+
+    /// The guide filtered along its own edges, which needs no more means.
+    fn smoothed(&self, eps: f32) -> Vec<f32> {
+        self.finished(|i| {
+            let (mg, variance) = (self.mean[i], self.variance[i]);
+            let slope = variance / (variance + eps);
+            (slope, slope.mul_add(-mg, mg))
+        })
+    }
+
+    /// The slope and offset of each pixel, averaged, laid on the guide.
+    fn finished(&self, at: impl Fn(usize) -> (f32, f32) + Sync + Send) -> Vec<f32> {
+        let (slopes, offsets): (Vec<f32>, Vec<f32>) =
+            (0..self.plane.len()).into_par_iter().map(at).unzip();
+        let (slopes, offsets) = (self.window.mean(&slopes), self.window.mean(&offsets));
+        let laid = slopes.par_iter().zip(&offsets).zip(self.plane);
+        laid.map(|((slope, offset), guide)| slope.mul_add(*guide, *offset)).collect()
+    }
+}
+
+/// Two planes multiplied pixel by pixel.
+fn product(one: &[f32], other: &[f32]) -> Vec<f32> {
+    one.par_iter().zip(other).map(|(a, b)| a * b).collect()
 }
 
 /// Each row's running mean over `radius` either side.
@@ -325,15 +357,51 @@ fn rows_boxed(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
     out
 }
 
-/// Rows made columns.
-fn transposed(plane: &[f32], width: usize, height: usize) -> Vec<f32> {
+/// Each column's running mean over `radius` above and below. Whole rows
+/// are added and taken away, so the memory is read in order; bands of
+/// rows are worked at once, each starting its own sums.
+fn columns_boxed(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
+    let band = (plane.len() / width).div_ceil(4 * rayon::current_num_threads()).max(1);
     let mut out = vec![0.0; plane.len()];
-    out.par_chunks_mut(height).enumerate().for_each(|(x, column)| {
-        for (y, slot) in column.iter_mut().enumerate() {
-            *slot = plane[y * width + x];
-        }
+    out.par_chunks_mut(band * width).enumerate().for_each(|(index, out)| {
+        column_band(plane, width, radius, index * band, out);
     });
     out
+}
+
+/// The rows from `top` of [`columns_boxed`], as many as `out` holds.
+#[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss, reason = "a mean")]
+fn column_band(plane: &[f32], width: usize, radius: usize, top: usize, out: &mut [f32]) {
+    let height = plane.len() / width;
+    let row = |y: usize| &plane[y * width..][..width];
+    let mut sums = vec![0.0; width];
+    for y in top.saturating_sub(radius)..(top + radius + 1).min(height) {
+        moved(&mut sums, row(y), true);
+    }
+    for (y, line) in (top..).zip(out.chunks_mut(width)) {
+        let (low, high) = (y.saturating_sub(radius), (y + radius).min(height - 1));
+        let count = (high - low + 1) as f64;
+        for (slot, sum) in line.iter_mut().zip(&sums) {
+            *slot = (sum / count) as f32;
+        }
+        if y + radius + 1 < height {
+            moved(&mut sums, row(y + radius + 1), true);
+        }
+        if y >= radius {
+            moved(&mut sums, row(y - radius), false);
+        }
+    }
+}
+
+/// A row added to running sums, or taken from them.
+fn moved(sums: &mut [f64], row: &[f32], add: bool) {
+    for (sum, &value) in sums.iter_mut().zip(row) {
+        if add {
+            *sum += f64::from(value);
+        } else {
+            *sum -= f64::from(value);
+        }
+    }
 }
 
 /// Whether a picture is too thin to filter.
