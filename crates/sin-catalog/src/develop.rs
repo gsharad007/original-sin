@@ -483,6 +483,12 @@ impl Mapping {
         self.turn.is_level()
     }
 
+    /// Whether the picture is only cropped and turned, not bent: where a
+    /// point is read from then moves evenly with the point.
+    pub const fn is_unbent(&self) -> bool {
+        self.warp.is_none()
+    }
+
     /// Whether the picture is only cropped: neither turned nor bent.
     pub fn is_plain(&self) -> bool {
         self.turn.is_level() && self.warp.is_none()
