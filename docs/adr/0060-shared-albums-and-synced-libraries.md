@@ -114,6 +114,10 @@ changed on two computers at once: they keep both, one of them renamed as a
   already told, binning a copy whose photo left the album, sending a new
   photo and taking in one family added. It was not run against the real
   Drive from the computer it was written on.
+- Looking for conflict copies walks the library's folders each time it is
+  opened: in a library of 20,000 photos (22,001 files) it took about 35 ms,
+  beside about 200 ms to open the library with its scans cached, in a
+  release build on four cores.
 - Conflict copies are recognised by name only. OneDrive (`name-COMPUTER.ext`),
   iCloud Drive (`name 2.ext`) and Google Drive for desktop name theirs in
   ways that cannot be told apart from a user's own files, so they are not
