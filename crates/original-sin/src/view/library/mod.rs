@@ -4,6 +4,7 @@ mod collage;
 mod crop;
 mod details;
 mod faces;
+mod family;
 mod grid;
 mod info;
 mod keys;
@@ -66,6 +67,7 @@ pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
             picked.extend(print::show(library, ui));
             picked.extend(collage::show(library, ui));
             picked.extend(movie::show(library, ui));
+            picked.extend(family::show(library, ui));
             picked
         }
     }

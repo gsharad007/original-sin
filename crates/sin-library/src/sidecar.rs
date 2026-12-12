@@ -7,13 +7,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use sin_catalog::{Albums, Meta, xmp};
+use sin_catalog::{Albums, Meta, Shares, xmp};
 use sin_core::{MediaKind, Said};
 
 use crate::files::replace;
 
 const FOLDER: &str = ".original-sin";
 const ALBUMS: &str = "albums.json";
+const SHARES: &str = "shared.json";
 
 fn appended(photo: &Path, extension: &str) -> PathBuf {
     let mut name = photo.file_name().map(OsString::from).unwrap_or_default();
@@ -136,6 +137,19 @@ pub fn save_albums(root: &Path, albums: &Albums) -> io::Result<()> {
     replace(&albums_file(root), albums.to_json().as_bytes())
 }
 
+/// Where the record of albums shared through Google Drive is kept.
+pub fn shares_file(root: &Path) -> PathBuf {
+    root.join(FOLDER).join(SHARES)
+}
+
+pub fn load_shares(root: &Path) -> Shares {
+    fs::read_to_string(shares_file(root)).map(|text| Shares::from_json(&text)).unwrap_or_default()
+}
+
+pub fn save_shares(root: &Path, shares: &Shares) -> io::Result<()> {
+    replace(&shares_file(root), shares.to_json().as_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use sin_catalog::{Rating, Tag};
@@ -247,5 +261,17 @@ mod tests {
         save_albums(root.path(), &albums).expect("save");
         assert_eq!(load_albums(root.path()), albums);
         assert!(albums_file(root.path()).starts_with(root.path().join(".original-sin")));
+    }
+
+    #[test]
+    fn shared_albums_are_kept_in_the_library_beside_the_albums() {
+        let root = tempfile::tempdir().expect("temp");
+        assert_eq!(load_shares(root.path()), Shares::default());
+        let mut shares = Shares::default();
+        let people = ["ann@example.com".to_owned()].into();
+        shares.set("Trip", sin_catalog::shares::Share::new(people, true));
+        save_shares(root.path(), &shares).expect("save");
+        assert_eq!(load_shares(root.path()), shares);
+        assert_eq!(shares_file(root.path()).parent(), albums_file(root.path()).parent());
     }
 }

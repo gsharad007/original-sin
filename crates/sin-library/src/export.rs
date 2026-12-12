@@ -147,6 +147,14 @@ fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Export
     create_free(&options.folder, &item.file_name, &output).map_err(|e| e.to_string())
 }
 
+/// How a copy of the photo would be made, as a short text that changes
+/// when its edits, turn, name, details or the copy's settings do.
+pub fn look_of(item: &ExportItem, options: &ExportOptions) -> String {
+    let settings = (options.longest_side, options.format, &options.watermark);
+    let said = format!("{item:?}|{settings:?}");
+    blake3::hash(said.as_bytes()).to_hex()[..32].to_owned()
+}
+
 /// A copy as the options make it, in memory: edited, sized, stamped and
 /// encoded, or the original file's bytes. The options' folder is not used.
 pub fn copy_of(root: &Path, item: &ExportItem, options: &ExportOptions) -> Result<Vec<u8>, String> {
@@ -208,6 +216,29 @@ mod tests {
 
     fn run(root: &Path, items: &[ExportItem], options: &ExportOptions) -> Vec<Exported> {
         export(root, items, options, &Cancel::default(), &|_| {})
+    }
+
+    #[test]
+    fn a_copy_looks_different_when_its_photo_or_settings_change() {
+        let options = |side| ExportOptions {
+            folder: PathBuf::from("anywhere"),
+            longest_side: side,
+            format: Format::Jpeg { quality: 80 },
+            watermark: None,
+        };
+        let plain = look_of(&item("x.jpg", 0), &options(None));
+        assert_eq!(plain.len(), 32);
+        assert_eq!(plain, look_of(&item("x.jpg", 0), &options(None)));
+        let moved = ExportOptions { folder: PathBuf::from("elsewhere"), ..options(None) };
+        assert_eq!(plain, look_of(&item("x.jpg", 0), &moved), "the folder is not used");
+        let captioned = ExportItem { xmp: Some("<x/>".into()), ..item("x.jpg", 0) };
+        let changes = [
+            look_of(&item("x.jpg", 1), &options(None)),
+            look_of(&item("y.jpg", 0), &options(None)),
+            look_of(&item("x.jpg", 0), &options(Some(100))),
+            look_of(&captioned, &options(None)),
+        ];
+        assert!(changes.iter().all(|look| *look != plain));
     }
 
     #[test]

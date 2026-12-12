@@ -253,3 +253,22 @@ fn choosing_a_library_from_the_library_tab_opens_it() {
     app.tab = Tab::Import;
     assert!(app.step(merge::Msg::Picked(Side::Library, "/other".into()).into()).is_empty());
 }
+
+#[test]
+fn updating_shared_albums_takes_the_drive_sign_in_or_says_to_set_it_up() {
+    let mut app = App { library: library(&["a.jpg"]), ..App::default() };
+    app.library.catalog.albums.add("Trip", [std::path::Path::new("a.jpg")]);
+    let people = std::collections::BTreeSet::from(["ann@example.com".to_owned()]);
+    app.library.shares.set("Trip", sin_catalog::shares::Share::new(people, false));
+    let update = || library::family::Msg::Update.into();
+    assert!(app.step(update()).is_empty());
+    assert_eq!(app.library.notice.as_deref(), Some(text::DRIVE_FIRST));
+    assert!(!app.library.tasks.is_running(Kind::Family));
+    app.drive.client.id = "client".into();
+    let commands = app.step(update());
+    let [Cmd::Library(library::Cmd::Family(updating))] = commands.as_slice() else {
+        panic!("{commands:?}")
+    };
+    assert_eq!(updating.signing.client.id, "client");
+    assert!(app.library.tasks.is_running(Kind::Family));
+}

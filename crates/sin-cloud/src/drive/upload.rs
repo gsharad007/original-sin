@@ -46,14 +46,14 @@ impl Drive<'_> {
     }
 
     /// Sends a file into `folder`, then checks that Drive's copy is the
-    /// same. A dropped connection or a busy server is tried again, after
-    /// `pause` has been told which try failed.
+    /// same, and gives the new file's id. A dropped connection or a busy
+    /// server is tried again, after `pause` has been told which try failed.
     pub fn upload(
         &mut self,
         folder: &str,
         file: &Upload,
         pause: &dyn Fn(u32),
-    ) -> Result<(), Failure> {
+    ) -> Result<String, Failure> {
         let sent = md5_of(&file.content)?;
         let metadata = serde_json::json!({ "name": file.name, "parents": [folder] }).to_string();
         let request = Request::related(UPLOAD, metadata, mime_of(&file.name), file.content.clone());
@@ -68,14 +68,17 @@ impl Drive<'_> {
             }
         };
         match made.md5_checksum {
-            Some(theirs) if theirs.eq_ignore_ascii_case(&sent) => Ok(()),
+            Some(theirs) if theirs.eq_ignore_ascii_case(&sent) => Ok(made.id),
             _ => Err(Failure::Format("Drive's copy is not the same as the file sent".to_owned())),
         }
     }
 
     /// The JSON answer to a request, in a sentence of its own when the
     /// sign-in does not allow adding files.
-    fn answer<T: for<'de> Deserialize<'de>>(&mut self, request: &Request) -> Result<T, Failure> {
+    pub(super) fn answer<T: for<'de> Deserialize<'de>>(
+        &mut self,
+        request: &Request,
+    ) -> Result<T, Failure> {
         let body = self.send(request).map_err(|failure| match failure {
             Failure::Status(403, body) if body.to_ascii_lowercase().contains("insufficient") => {
                 Failure::Status(403, NOT_ALLOWED.to_owned())

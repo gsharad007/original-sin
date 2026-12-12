@@ -6,7 +6,7 @@ use eframe::egui::{self, CollapsingHeader, ScrollArea};
 use sin_catalog::{Collection, Country, Event, Overview, Year};
 
 use crate::app::Msg;
-use crate::app::library::{Library, browse, edit, judging};
+use crate::app::library::{Library, browse, edit, family, judging};
 use crate::text;
 
 const MONTHS: [&str; 12] = [
@@ -46,7 +46,7 @@ fn with_action(
     ui: &mut egui::Ui,
     (text, hover): (&str, Option<&str>),
     collection: Collection,
-    (action, msg): (&str, Msg),
+    actions: Vec<(&str, Msg)>,
 ) -> Vec<Msg> {
     let mut row = ui.selectable_label(library.collection == collection, text);
     if let Some(hover) = hover {
@@ -54,7 +54,10 @@ fn with_action(
     }
     let mut picked: Vec<Msg> =
         row.clicked().then(|| browse::Msg::Show(collection).into()).into_iter().collect();
-    row.context_menu(|ui| picked.extend(ui.button(action).clicked().then_some(msg)));
+    row.context_menu(|ui| {
+        let clicked = actions.into_iter().filter(|(action, _)| ui.button(*action).clicked());
+        picked.extend(clicked.map(|(_, msg)| msg));
+    });
     picked
 }
 
@@ -127,12 +130,17 @@ fn to_review(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         .filter_map(|(label, count, collection)| entry(library, ui, label, count, collection))
         .collect();
     if shown(o.in_bursts, &Collection::Bursts) {
-        let text = format!("Bursts   {}", text::count(o.in_bursts));
-        let hover = "Photos taken one after another, each run together, its best marked.";
-        let keep = ("Keep the best of each burst", judging::Msg::KeepBest.into());
-        picked.extend(with_action(library, ui, (&text, Some(hover)), Collection::Bursts, keep));
+        picked.extend(bursts(library, ui));
     }
     picked
+}
+
+/// The bursts, with a way to keep only the best of each.
+fn bursts(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let text = format!("Bursts   {}", text::count(library.overview.in_bursts));
+    let hover = "Photos taken one after another, each run together, its best marked.";
+    let keep = ("Keep the best of each burst", judging::Msg::KeepBest.into());
+    with_action(library, ui, (&text, Some(hover)), Collection::Bursts, vec![keep])
 }
 
 fn albums(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -141,13 +149,32 @@ fn albums(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     section(ui, header.default_open(true), |ui| {
         let mut picked = Vec::new();
         for (name, count) in albums {
-            let text = format!("{name}   {count}");
-            let delete = ("Delete album", edit::Msg::DeleteAlbum(name.clone()).into());
+            let share = library.shares.get(name);
+            let text =
+                format!("{name}   {count}{}", if share.is_some() { "   shared" } else { "" });
+            let hover = share.map(|share| shared_with(&share.people));
             let album = Collection::Album(name.clone());
-            picked.extend(with_action(library, ui, (&text, None), album, delete));
+            let actions = album_actions(name, share.is_some());
+            picked.extend(with_action(library, ui, (&text, hover.as_deref()), album, actions));
         }
         picked
     })
+}
+
+/// Sharing the album with family, or no longer, and deleting it.
+fn album_actions(name: &str, shared: bool) -> Vec<(&'static str, Msg)> {
+    let share = if shared { "Share with more people…" } else { "Share with family…" };
+    let mut actions = vec![(share, family::Msg::Open(name.to_owned()).into())];
+    if shared {
+        actions.push(("Stop keeping it shared", family::Msg::Stop(name.to_owned()).into()));
+    }
+    actions.push(("Delete album", edit::Msg::DeleteAlbum(name.to_owned()).into()));
+    actions
+}
+
+fn shared_with(people: &std::collections::BTreeSet<String>) -> String {
+    let people: Vec<&str> = people.iter().map(String::as_str).collect();
+    format!("Shared in Google Drive with {}", people.join(", "))
 }
 
 fn searches(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -158,7 +185,7 @@ fn searches(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         for (name, query) in searches {
             let forget = ("Forget search", edit::Msg::ForgetSearch(name.clone()).into());
             let search = Collection::Search(name.clone());
-            picked.extend(with_action(library, ui, (name, Some(query)), search, forget));
+            picked.extend(with_action(library, ui, (name, Some(query)), search, vec![forget]));
         }
         picked
     })

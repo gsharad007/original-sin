@@ -4,6 +4,7 @@
 //! own MD5, and never touch a file that is already on disk. Uploads go
 //! into a new folder and are checked the same way.
 
+pub mod share;
 pub mod upload;
 
 use std::collections::BTreeSet;

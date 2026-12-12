@@ -29,8 +29,25 @@ impl Albums {
         serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_owned())
     }
 
+    /// How an album names a photo at this path in the library.
+    pub fn key(path: &Path) -> String {
+        key_of(path)
+    }
+
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.albums.keys().map(String::as_str)
+    }
+
+    /// Takes in another copy of the albums, such as one a sync service kept
+    /// when two computers changed them at once: every album has the photos
+    /// of both, and a saved search both have keeps this copy's words.
+    pub fn merge(&mut self, other: Self) {
+        for (name, members) in other.albums {
+            self.albums.entry(name).or_default().extend(members);
+        }
+        for (name, words) in other.searches {
+            self.searches.entry(name).or_insert(words);
+        }
     }
 
     pub fn count(&self, name: &str) -> usize {
@@ -132,6 +149,22 @@ impl Albums {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_copies_of_the_albums_merge_without_losing_either() {
+        let mut ours = Albums::default();
+        ours.add("Trip", [Path::new("a.jpg")]);
+        ours.save_search("Red", "red");
+        let mut theirs = Albums::default();
+        theirs.add("Trip", [Path::new("b.jpg")]);
+        theirs.add("Party", [Path::new("c.jpg")]);
+        theirs.save_search("Red", "crimson");
+        theirs.save_search("Blue", "blue");
+        ours.merge(theirs);
+        assert_eq!(ours.members("Trip"), [PathBuf::from("a.jpg"), PathBuf::from("b.jpg")]);
+        assert_eq!(ours.names().collect::<Vec<_>>(), ["Party", "Trip"]);
+        assert_eq!((ours.search("Red"), ours.search("Blue")), (Some("red"), Some("blue")));
+    }
 
     #[test]
     fn moved_and_binned_photos_follow_or_leave_their_albums() {

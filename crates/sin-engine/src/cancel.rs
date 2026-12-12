@@ -12,6 +12,11 @@ impl Cancel {
     pub fn is_requested(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
+
+    /// The flag itself, for work that watches one.
+    pub fn flag(&self) -> &AtomicBool {
+        &self.0
+    }
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

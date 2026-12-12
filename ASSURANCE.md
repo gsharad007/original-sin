@@ -407,6 +407,33 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   and leave nothing behind. The app tests the dialog's settings and which
   photos are used, drives the dialog headlessly, and the shell makes a
   slideshow in the background.
+- Shared albums (ADR 0060): the plan for a shared album is unit tested:
+  every photo of a new share is sent; an album in step with its folder
+  does nothing; a changed photo is sent again and its old copy binned, one
+  taken out of the album has its copy binned, and a copy gone from the
+  folder is sent again; photos family added are fetched once and never sent
+  back; each person is told once; and two copies of the record merge
+  without losing either. A copy's hash changes with its photo, edits,
+  details and settings, not with the export folder. Drive's sharing and
+  binning requests are checked, and a copy already gone from Drive counts
+  as binned. Against a scripted Drive the shell makes the folder, shares it
+  with the one person not yet told, bins the old copy, sends the new photo
+  and saves the family's photo in `Shared albums/Trip`, and a photo that
+  cannot be read is told while the rest is kept. The app tests the dialog
+  (addresses needed, those already shared shown), which photos and videos
+  go and how, that a deleted album is left alone, stopping, taking in what
+  family added with people added meanwhile kept, an answer for another
+  library ignored, the sign-in handed over or asked for, and the notice;
+  the dialog and the album's menu are driven headlessly.
+- Synced libraries (ADR 0060): conflict copies are recognised by the names
+  Dropbox, Nextcloud, ownCloud and Syncthing give them, and other names
+  are not. A sidecar changed on two computers keeps the newer stars and
+  the tags of both, and an older copy does not win; two copies of the
+  albums keep the photos of both; the added folders keep every line of
+  both; photos, other hidden folders and files the app does not keep are
+  left alone; a copy with no file takes its name; copies in added folders
+  are merged; and a bin that refuses is told while the merge stands.
+  Opening a library tells how many files were merged.
 - Events: where runs split, the 8-hour gap itself, the five-photo
   minimum, photos with only a file date or only a universal time, the town
   an event is named after and how its days are written are unit tested;
@@ -675,6 +702,14 @@ the main untested code.
   fallback for an ffmpeg without libx264 was not tried. The zoom always
   heads for the middle, there are no titles, and colour is 8-bit at
   standard dynamic range (ADR 0059).
+- Shared albums were not run against the real Google Drive from the
+  computer they were written on, only against a scripted one; family
+  members' changes to copies, their comments and photos they later remove
+  are not brought back, and updating is only on demand. Synced libraries
+  were not tried with a real sync service: conflict copies are known by
+  name only, and OneDrive's, iCloud Drive's and Google Drive for desktop's
+  are not recognised. Two computers changing one caption keep the newer
+  (ADR 0060).
 - Video frames need an `ffmpeg` program on the PATH or beside the app; it is
   run with a 20-second limit, a 64 MiB output cap and the path passed as a
   `file:` URL. Without it videos show a play mark and play in the system's

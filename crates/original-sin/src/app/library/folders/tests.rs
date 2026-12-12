@@ -20,6 +20,8 @@ fn read(library: &mut Library, names: &[&str], folders: &[&str]) -> Vec<Cmd> {
         writing: sin_library::writing::Writing::default(),
         qualities: sin_library::quality::Qualities::default(),
         points: sin_library::points::Points::default(),
+        merged: sin_library::conflicts::Merged::default(),
+        shares: sin_catalog::Shares::default(),
     };
     library.on(load::Msg::Done("/lib".into(), Box::new(Ok(found))).into())
 }

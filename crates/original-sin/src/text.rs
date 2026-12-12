@@ -38,8 +38,8 @@ pub(crate) const BACK: &str = "Start over";
 pub(crate) const OPEN_LIBRARY: &str = "Open library folder";
 pub(crate) const SCAN_AGAIN: &str = "Scan again";
 pub(crate) const STEPS: [&str; 4] = ["Choose", "Scan", "Judge", "Absolve"];
-pub(crate) const DRIVE_FIRST: &str = "To upload, first add your Google client under Import › Google \
-     Drive. You will be asked to sign in when the upload starts.";
+pub(crate) const DRIVE_FIRST: &str = "To upload or share albums, first add your Google client under \
+     Import › Google Drive. You will be asked to sign in when the work starts.";
 
 pub(crate) fn photos(count: usize) -> String {
     if count == 1 { "1 photo".to_owned() } else { format!("{} photos", self::count(count)) }

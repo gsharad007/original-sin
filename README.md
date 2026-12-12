@@ -256,6 +256,18 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   phones, 3 to 8 seconds each, fading into each other and slowly zooming,
   with music under them if you choose some. It needs ffmpeg and is saved in
   the library's Slideshows folder. See `docs/adr/0059-slideshow-videos.md`.
+- **Shared albums**: right-click an album › Share with family… shares it
+  with people by email address as a folder of copies in your Google Drive,
+  which they open in a browser or the Drive app, and may add photos to if
+  you let them. Tools › Update shared albums sends new and changed photos,
+  takes out those no longer in the album, and brings what family added
+  into the library's Shared albums folder and the album. See
+  `docs/adr/0060-shared-albums-and-synced-libraries.md`.
+- **One library on several computers**: keep the library folder in
+  OneDrive, Dropbox, iCloud Drive, Nextcloud, Syncthing or the like. When
+  two computers change one photo's details or the albums at once, the copy
+  Dropbox, Nextcloud, ownCloud or Syncthing keeps is merged in when the
+  library opens, keeping the tags and people of both, and put in the bin.
 - **Tools**: export copies (edited and resized JPEG, AVIF, PNG, lossless
   WebP or TIFF with an optional
   text watermark in a chosen corner, or the original file untouched, with
@@ -297,8 +309,10 @@ from Google through Drive or Takeout. To use Drive, create an OAuth client of
 type "Desktop app" in a Google Cloud project with the Drive API enabled, then
 paste its client ID and secret into the Import tab. The app reads your Drive,
 and can add files to it only through Tools › Upload to Google Drive, which
-puts copies in a new folder; it can change nothing else there. See
-`docs/adr/0008-network-sources.md` and `docs/adr/0033-sharing.md`.
+puts copies in a new folder, and through shared albums, whose folders it
+makes, fills and tidies; it can change nothing else there. See
+`docs/adr/0008-network-sources.md`, `docs/adr/0033-sharing.md` and
+`docs/adr/0060-shared-albums-and-synced-libraries.md`.
 
 ## How the merge decides
 

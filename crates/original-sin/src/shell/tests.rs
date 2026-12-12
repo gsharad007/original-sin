@@ -15,6 +15,8 @@ use crate::app::library::tools::Msg::{Finished, Picasa};
 use crate::app::{Tab, library};
 use crate::model::{self as merge, Side};
 
+mod family;
+
 /// A network that answers every request with the same bytes, or fails.
 pub(crate) struct Canned(pub(crate) Result<Vec<u8>, Failure>, pub(crate) Mutex<Vec<String>>);
 

@@ -222,19 +222,22 @@ impl Library {
         let photos = entries.filter(|e| self.format == Format::Original || !e.is_video());
         photos
             .enumerate()
-            .map(|(sequence, entry)| ExportItem {
-                relative: entry.path().to_path_buf(),
-                rotation: entry.meta.rotation,
-                develop: entry.meta.develop.clone(),
-                file_name: naming::file_name(
-                    template,
-                    entry,
-                    sequence + 1,
-                    self.format.extension(entry.path()),
-                ),
-                xmp: self.copy_xmp(entry),
+            .map(|(sequence, entry)| {
+                let extension = self.format.extension(entry.path());
+                self.export_item(entry, naming::file_name(template, entry, sequence + 1, extension))
             })
             .collect()
+    }
+
+    /// A copy of the photo to make, under this name.
+    pub(super) fn export_item(&self, entry: &sin_catalog::Entry, file_name: String) -> ExportItem {
+        ExportItem {
+            relative: entry.path().to_path_buf(),
+            rotation: entry.meta.rotation,
+            develop: entry.meta.develop.clone(),
+            file_name,
+            xmp: self.copy_xmp(entry),
+        }
     }
 
     pub(super) fn sheet_items(&self, batch: &[usize]) -> Vec<SheetItem> {
