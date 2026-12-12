@@ -68,6 +68,7 @@ fn sharing_needs_an_address_and_a_shared_album_opens_with_its_people() {
     );
     library.family(Msg::Close);
     assert_eq!(library.sharing.album, None);
+    assert_eq!(library.family(Msg::Share), [] as [Cmd; 0], "nothing to share");
 }
 
 #[test]
