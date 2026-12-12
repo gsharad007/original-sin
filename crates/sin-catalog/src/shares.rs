@@ -205,13 +205,27 @@ impl Share {
         self.people.extend(other.people);
         self.told.extend(other.told);
         self.can_add |= other.can_add;
-        for (key, sent) in other.sent {
-            self.sent.entry(key).or_insert(sent);
-        }
         for (id, key) in other.received {
             self.received.entry(id).or_insert(key);
         }
         self.stale.extend(other.stale);
+        self.take_copies(other.sent);
+    }
+
+    /// Takes in the copies another record names. Where both name a copy of
+    /// the same photo, as when two computers each sent one, this one's is
+    /// kept and the other's is stale, to be binned and never fetched; a
+    /// copy this record still names is never stale.
+    fn take_copies(&mut self, sent: BTreeMap<String, Sent>) {
+        for (key, theirs) in sent {
+            match self.sent.get(&key) {
+                Some(ours) if ours.id != theirs.id => drop(self.stale.insert(theirs.id)),
+                Some(_) => {}
+                None => drop(self.sent.insert(key, theirs)),
+            }
+        }
+        let live: BTreeSet<&str> = self.sent.values().map(|sent| sent.id.as_str()).collect();
+        self.stale.retain(|id| !live.contains(id.as_str()));
     }
 }
 
