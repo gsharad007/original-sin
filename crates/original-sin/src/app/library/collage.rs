@@ -75,11 +75,17 @@ impl Library {
     /// shown, or every one shown when fewer than two are chosen; never
     /// videos, and no more than [`MOST`].
     pub fn collage_photos(&self) -> Vec<usize> {
+        self.shown_or_chosen(MOST)
+    }
+
+    /// The chosen photos in the order shown, or every one shown when fewer
+    /// than two are chosen; never videos, and no more than `most`.
+    pub(super) fn shown_or_chosen(&self, most: usize) -> Vec<usize> {
         let everything = self.selected.len() < 2;
         let chosen =
             self.shown.iter().copied().filter(|at| everything || self.selected.contains(at));
         let photos = chosen.filter(|&at| self.catalog.get(at).is_some_and(|e| !e.is_video()));
-        photos.take(MOST).collect()
+        photos.take(most).collect()
     }
 
     pub fn to_collage(&self) -> Vec<SheetItem> {

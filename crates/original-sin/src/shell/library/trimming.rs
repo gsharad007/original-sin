@@ -1,13 +1,16 @@
-//! Trimming a video on a worker thread: the part kept is saved beside it
-//! under a name nothing has, with the video's own sidecar details.
+//! Making videos on a worker thread. A trim saves the part kept beside the
+//! video under a name nothing has, with the video's own sidecar details; a
+//! slideshow is saved in the library's Slideshows folder.
 
 use std::path::{Path, PathBuf};
 
 use sin_engine::Cancel;
+use sin_library::video::slideshow;
 use sin_library::video::trim::{self, trimmed_name};
 use sin_library::{read_meta, sidecar_of, write_meta};
 
 use super::super::Post;
+use crate::app::library::slideshow::{Msg as slideshow_msg, Showing};
 use crate::app::library::video::{Msg, Trimming, tenths};
 use crate::app::tasks::{self, Kind};
 
@@ -17,6 +20,14 @@ pub(super) fn trim(job: &Trimming, cancel: &Cancel, post: &Post) {
     let report =
         |done: f64| post.send(tasks::Msg::Progress(Kind::Trim, tenths(done).min(total), total));
     post.send(Msg::Trimmed(trimmed(job, cancel, &report)));
+}
+
+/// Makes the slideshow, counting the photos shown and then the music.
+pub(super) fn slideshow(showing: &Showing, cancel: &Cancel, post: &Post) {
+    let total = showing.items.len() + usize::from(showing.options.music.is_some());
+    let report = |done| post.send(tasks::Msg::Progress(Kind::Slideshow, done, total));
+    let made = slideshow::make(&showing.root, &showing.items, &showing.options, cancel, &report);
+    post.send(slideshow_msg::Made(made));
 }
 
 fn trimmed(

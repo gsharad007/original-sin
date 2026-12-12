@@ -102,7 +102,7 @@ fn cutting<'a>(
 }
 
 /// Runs ffmpeg to the end, passing on its progress, or stops it.
-fn run(
+pub(super) fn run(
     command: &mut Command,
     cancel: &Cancel,
     report: &(dyn Fn(f64) + Sync),
@@ -123,13 +123,13 @@ fn run(
         });
         let status = wait(&mut child, cancel)?;
         let said = said.join().unwrap_or_default();
-        let why = said.lines().last().unwrap_or("ffmpeg could not trim it").to_owned();
+        let why = said.lines().last().unwrap_or("ffmpeg stopped without saying why").to_owned();
         if status.success() { Ok(()) } else { Err(why) }
     })
 }
 
 /// Waits for ffmpeg to finish, or ends it when asked to stop.
-fn wait(child: &mut Child, cancel: &Cancel) -> Result<ExitStatus, String> {
+pub(super) fn wait(child: &mut Child, cancel: &Cancel) -> Result<ExitStatus, String> {
     loop {
         if cancel.is_requested() {
             drop(child.kill());

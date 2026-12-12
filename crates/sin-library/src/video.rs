@@ -6,6 +6,7 @@
 //! in the system's own player.
 
 pub mod play;
+pub mod slideshow;
 pub mod trim;
 
 use std::ffi::OsString;

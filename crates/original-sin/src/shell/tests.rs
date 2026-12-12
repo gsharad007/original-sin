@@ -7,6 +7,7 @@ use eframe::Storage as _;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_cloud::http::{Failure, Request};
+use sin_library::video::slideshow::SlideshowOptions;
 
 use super::*;
 use crate::app::library::Msg::Tool;
@@ -258,6 +259,23 @@ fn merges_and_panoramas_are_made_in_the_background() {
         |m: &library::Msg| matches!(m, library::Msg::Stitch(library::stitch::Msg::Stitched(_)));
     ran(&mut shell, library::Cmd::Stitch(stitching), stitched);
     assert!([Kind::Merge, Kind::Stitch].iter().all(|k| shell.stops.contains_key(k)));
+}
+
+#[test]
+fn slideshows_are_made_in_the_background() {
+    let folder = tempfile::tempdir().expect("temp");
+    let root = folder.path().to_path_buf();
+    let mut shell = shell();
+    let showing = library::slideshow::Showing {
+        root,
+        items: Vec::new(),
+        options: SlideshowOptions::default(),
+    };
+    let shown = |m: &library::Msg| {
+        matches!(m, library::Msg::Slideshow(library::slideshow::Msg::Made(Err(_))))
+    };
+    ran(&mut shell, library::Cmd::Slideshow(showing), shown);
+    assert!(shell.stops.contains_key(&Kind::Slideshow));
 }
 
 #[test]
