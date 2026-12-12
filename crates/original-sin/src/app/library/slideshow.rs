@@ -150,7 +150,7 @@ mod tests {
         let mut library = library(&["a.jpg", "b.jpg"]);
         library.tasks.start(Kind::Slideshow, 2);
         let root = library.root.clone().expect("a library");
-        let path = root.join("Slideshows/Slideshow.mp4");
+        let path = root.join("Slideshows").join("Slideshow.mp4");
         let commands = library.slideshow(Msg::Made(Ok(path)));
         assert!(matches!(&commands[..], [Cmd::Open { root: read }] if *read == root));
         let told = Path::new("Slideshows").join("Slideshow.mp4").display().to_string();
