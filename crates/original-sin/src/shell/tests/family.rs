@@ -18,9 +18,11 @@ impl Transport for Script {
     fn fetch(&self, request: &Request) -> Result<Vec<u8>, Failure> {
         self.1.lock().expect("lock").push(request.url.clone());
         let answer = self.0.iter().find(|(needle, _)| request.url.contains(needle));
-        answer
-            .map(|(_, body)| body.clone())
-            .ok_or_else(|| Failure::Status(404, request.url.clone()))
+        match answer.map(|(_, body)| body.as_slice()) {
+            Some(b"!refused") => Err(Failure::Status(403, "refused".into())),
+            Some(body) => Ok(body.to_vec()),
+            None => Err(Failure::Status(404, request.url.clone())),
+        }
     }
 
     fn stream(&self, request: &Request, sink: &mut dyn std::io::Write) -> Result<u64, Failure> {
@@ -58,6 +60,16 @@ fn a_photo() -> Photo {
         xmp: None,
     };
     Photo { key: "a.jpg".into(), item, look: "look a".into(), whole: true }
+}
+
+/// A Drive that lists the same folder but refuses to share it, to bin and
+/// to hand over the family's photo.
+fn refusing() -> Arc<Script> {
+    let mut answers = Arc::try_unwrap(drive()).ok().expect("one owner").0;
+    let refuse = ["/permissions", "files/OLD?", "files/THEIRS?alt=media"];
+    answers.retain(|(needle, _)| !refuse.contains(needle));
+    answers.splice(0..0, refuse.map(|needle| (needle, b"!refused".to_vec())));
+    Arc::new(Script(answers, Mutex::new(Vec::new())))
 }
 
 /// The album "Trip" holding only a.jpg, shared with Ann already and now
@@ -124,4 +136,33 @@ fn a_new_share_gets_a_folder_and_a_failure_is_told_not_lost() {
     assert!(!update.share.sent.contains_key("a.jpg"));
     let gone: BTreeSet<&String> = update.share.sent.keys().collect();
     assert!(gone.is_empty(), "b.jpg's copy was binned");
+}
+
+#[test]
+fn what_drive_refuses_is_told_and_the_rest_still_done() {
+    let root = tempfile::tempdir().expect("temp");
+    std::fs::write(root.path().join("a.jpg"), b"photo").expect("a photo");
+    let mut shell = shell();
+    shell.web = refusing();
+    let (_, done) = updated(&mut shell, trip(root.path(), "F1"));
+    let [update] = &done.expect("updated")[..] else { panic!("one album") };
+    assert_eq!((update.sent, update.removed, update.received.len()), (1, 0, 0));
+    assert_eq!(update.failed.len(), 3, "{:?}", update.failed);
+    assert!(update.failed[0].starts_with("sharing with bob@example.com: "));
+    assert!(update.failed[1].starts_with("Trip: "), "the old copy stays");
+    assert!(update.failed[2].starts_with("beach.jpg: "));
+    let share = &update.share;
+    assert_eq!((share.untold().len(), share.sent.len(), share.received.len()), (1, 2, 0));
+}
+
+#[test]
+fn the_shared_albums_record_is_saved_in_the_library() {
+    let root = tempfile::tempdir().expect("temp");
+    let mut shares = sin_catalog::Shares::default();
+    shares.set("Trip", Share::new(BTreeSet::from(["ann@example.com".to_owned()]), false));
+    let mut shell = shell();
+    let save = library::Cmd::SaveShares { root: root.path().into(), shares: shares.clone() };
+    shell.run(Cmd::Library(save), &egui::Context::default());
+    assert_eq!(super::saved_result(&shell), Ok(0));
+    assert_eq!(sin_library::load_shares(root.path()), shares);
 }

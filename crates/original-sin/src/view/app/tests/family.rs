@@ -71,3 +71,14 @@ fn a_shared_album_says_so_and_can_stop_being_kept_shared() {
     let notice = harness.state().app.library.notice.clone();
     assert_eq!(notice.as_deref(), Some("No albums are shared yet."));
 }
+
+#[test]
+fn the_dialog_can_be_left_without_sharing() {
+    let mut harness = harness(library_app());
+    harness.get_by_label("Trip   1").click_secondary();
+    harness.run();
+    press(&mut harness, "Share with family…");
+    press(&mut harness, "Cancel");
+    assert_eq!(harness.state().app.library.sharing.album, None);
+    assert!(harness.state().app.library.shares.is_empty());
+}

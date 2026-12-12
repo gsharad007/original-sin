@@ -127,3 +127,31 @@ fn copies_in_added_folders_are_merged_and_a_refusing_bin_is_told() {
     assert!(merged.failed[0].ends_with("merged, but could not be put in the bin: no bin here"));
     assert_eq!(stars_and_tags(&original), (2, vec!["one".to_owned(), "two".to_owned()]));
 }
+
+/// The shared albums, as kept: "Trip" shared with one person.
+fn shared(who: &str) -> String {
+    let mut shares = sin_catalog::Shares::default();
+    let people = std::collections::BTreeSet::from([who.to_owned()]);
+    shares.set("Trip", sin_catalog::shares::Share::new(people, false));
+    shares.to_json()
+}
+
+#[test]
+fn the_shared_albums_and_the_import_list_merge_and_an_unreadable_copy_is_told() {
+    let root = tempfile::tempdir().expect("temp");
+    let ours = root.path().join(".original-sin");
+    fs::create_dir_all(&ours).expect("ours");
+    fs::write(ours.join("shared.json"), shared("ann@example.com")).expect("shared");
+    fs::write(ours.join("shared (conflicted copy).json"), shared("bob@example.com")).expect("copy");
+    fs::write(ours.join("imported.tsv"), "a\n").expect("list");
+    fs::write(ours.join("imported.sync-conflict-1-X.tsv"), "b\n").expect("copy");
+    let broken = root.path().join("d.jpg (conflicted copy).xmp");
+    fs::write(root.path().join("d.jpg.xmp"), "<x/>").expect("sidecar");
+    fs::write(&broken, [0xff, 0xfe, 0xfd]).expect("not text");
+    let (merged, _) = merge(root.path());
+    assert_eq!((merged.files.len(), merged.failed.len()), (2, 1));
+    assert!(merged.failed[0].starts_with(&broken.display().to_string()));
+    let trip = crate::load_shares(root.path()).get("Trip").map(|share| share.people.len());
+    assert_eq!(trip, Some(2));
+    assert_eq!(fs::read_to_string(ours.join("imported.tsv")).expect("list").lines().count(), 2);
+}
