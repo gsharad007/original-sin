@@ -251,6 +251,11 @@ setting stays as it was (see `docs/adr/0023-opening-a-photo-from-outside.md`).
   their light and blends them without seams into a JPEG beside them, cut
   to the rectangle they all cover. Rows and columns both work. See
   `docs/adr/0058-panoramas-stitched.md`.
+- **Slideshow videos**: Tools › Make a slideshow video… makes an MP4 of the
+  chosen photos, with their edits, at 1080p, 720p, square or tall for
+  phones, 3 to 8 seconds each, fading into each other and slowly zooming,
+  with music under them if you choose some. It needs ffmpeg and is saved in
+  the library's Slideshows folder. See `docs/adr/0059-slideshow-videos.md`.
 - **Tools**: export copies (edited and resized JPEG, AVIF, PNG, lossless
   WebP or TIFF with an optional
   text watermark in a chosen corner, or the original file untouched, with

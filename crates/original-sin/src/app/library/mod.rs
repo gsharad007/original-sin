@@ -19,6 +19,7 @@ pub mod print;
 pub mod retouch;
 pub mod rights;
 pub mod share;
+pub mod slideshow;
 mod stacking;
 pub mod stitch;
 pub mod things;
@@ -165,6 +166,7 @@ pub struct Library {
     pub noticed: bool,
     pub printing: Printing,
     pub collaging: Collaging,
+    pub slideshowing: slideshow::Slideshowing,
     /// What copies made for others say about themselves.
     pub copy_details: rights::CopyDetails,
     /// Creators and copyrights saved by name, in name order.
@@ -224,6 +226,7 @@ impl Default for Library {
             noticed: false,
             printing: Printing::default(),
             collaging: Collaging::default(),
+            slideshowing: slideshow::Slideshowing::default(),
             copy_details: rights::CopyDetails::default(),
             templates: Vec::new(),
             video: video::Video::default(),
@@ -249,6 +252,7 @@ pub enum Msg {
     Collage(collage::Msg),
     Merge(merge::Msg),
     Stitch(stitch::Msg),
+    Slideshow(slideshow::Msg),
     Backup(backup::Msg),
     Share(share::Msg),
     Upload(upload::Msg),
@@ -281,6 +285,8 @@ pub enum Cmd {
     },
     PickFolder(Purpose),
     PickGpx,
+    /// Ask for music for a slideshow.
+    PickMusic,
     /// Ask for the screen's colour profile file.
     PickProfile,
     Export {
@@ -346,6 +352,8 @@ pub enum Cmd {
     Merge(merge::Merging),
     /// Stitch a panorama and save it in the library.
     Stitch(stitch::Stitching),
+    /// Make a slideshow video and save it in the library.
+    Slideshow(slideshow::Showing),
     /// Move, rename or bin files, in turn with sidecar writes.
     Organise {
         root: PathBuf,
@@ -424,6 +432,7 @@ impl Cmd {
             Self::Collage(_) => Some(Kind::Collage),
             Self::Merge(_) => Some(Kind::Merge),
             Self::Stitch(_) => Some(Kind::Stitch),
+            Self::Slideshow(_) => Some(Kind::Slideshow),
             Self::Organise { .. } => Some(Kind::Organise),
             Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
             Self::Backup { .. } => Some(Kind::Backup),
@@ -465,6 +474,7 @@ impl Library {
             Msg::Collage(msg) => self.collage(msg),
             Msg::Merge(msg) => self.merge(msg),
             Msg::Stitch(msg) => self.stitch(msg),
+            Msg::Slideshow(msg) => self.slideshow(msg),
             Msg::Backup(msg) => self.backup(msg),
             Msg::Share(msg) => self.share(msg),
             Msg::Upload(msg) => self.upload(msg),
@@ -527,6 +537,7 @@ into_library!(
     collage => Collage,
     merge => Merge,
     stitch => Stitch,
+    slideshow => Slideshow,
     backup => Backup,
     share => Share,
     upload => Upload,

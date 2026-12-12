@@ -393,6 +393,20 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   are stitched, the one at a time rule, the refusal of one photo and the
   panorama joining the library in focus; the shell runs the stitch in the
   background.
+- Slideshow videos (ADR 0059): when each photo is on screen, how far
+  through its zoom it is, the shares of a fade (adding up to one) and the
+  fades from and to black are unit tested; a card holds the whole photo
+  centred over a dim copy of itself; zooms go from the whole card to its
+  middle, in and out in turn; and fades mix in whole numbers. With the real
+  ffmpeg, a slideshow of three photos of solid colours (with an unreadable
+  one passed over) lasts nine seconds at the size asked for, shows each
+  photo's colour in the middle of its turn and counts the photos done; a
+  second takes the next name; music shorter than the video is heard again
+  near its end and fades out, and no file without sound is left; stopping,
+  photos none of which can be read, and music without sound each say why
+  and leave nothing behind. The app tests the dialog's settings and which
+  photos are used, drives the dialog headlessly, and the shell makes a
+  slideshow in the background.
 - Events: where runs split, the 8-hour gap itself, the five-photo
   minimum, photos with only a file date or only a universal time, the town
   an event is named after and how its days are written are unit tested;
@@ -655,6 +669,12 @@ the main untested code.
   Moving subjects, parallax, lens distortion and vignetting are not
   handled, a full circle is not closed, fisheyes are not supported, and the
   result is an 8-bit JPEG of at most 40 megapixels (ADR 0058).
+- Slideshow videos were checked with ffmpeg 6.1 and libx264 on Linux, with
+  tests at 64 × 48 and one 1080p video of twelve photos looked at by eye.
+  They were not played on phones or televisions, and the MPEG-4 Part 2
+  fallback for an ffmpeg without libx264 was not tried. The zoom always
+  heads for the middle, there are no titles, and colour is 8-bit at
+  standard dynamic range (ADR 0059).
 - Video frames need an `ffmpeg` program on the PATH or beside the app; it is
   run with a 20-second limit, a 64 MiB output cap and the path passed as a
   `file:` URL. Without it videos show a play mark and play in the system's

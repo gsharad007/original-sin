@@ -20,7 +20,7 @@ use sin_library::writing::Writing;
 use sin_library::{Looks, picture, write_meta_of};
 use sin_things::Namer;
 
-use super::system::{open_path, pick_folder, pick_gpx, pick_profile};
+use super::system::{open_path, pick_folder, pick_gpx, pick_music, pick_profile};
 use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::judging::Judging;
@@ -40,9 +40,7 @@ const SAMPLE_REACH: u32 = 3;
 pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     match command {
         Cmd::Open { root } => detach(move || open(&root, &cancel, &post)),
-        Cmd::PickFolder(_) | Cmd::PickGpx | Cmd::PickProfile | Cmd::OpenPath(_) => {
-            system(command, post);
-        }
+        command if asks_the_system(&command) => system(command, post),
         Cmd::Export { root, items, options } => {
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
@@ -75,9 +73,8 @@ fn learn(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     }
 }
 
-/// Pages to print, collages, merged exposures, panoramas, backups, red eyes to fix
-/// and changes to
-/// the library's folders, each on a worker thread.
+/// Pages to print, collages, merged exposures, panoramas, backups and red
+/// eyes to fix, each on a worker thread.
 fn make(command: Cmd, cancel: Cancel, post: Post) {
     match command {
         Cmd::FindRedEyes { root, path, turns } => {
@@ -92,7 +89,18 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Stitch(stitching) => detach(move || printing::stitch(&stitching, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
         Cmd::Gallery(making) => detach(move || sharing::gallery(&making, &cancel, &post)),
+        other => videos_and_folders(other, cancel, post),
+    }
+}
+
+/// Trims and slideshows, and changes to the library's folders, each on a
+/// worker thread.
+fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
+    match command {
         Cmd::Trim(job) => detach(move || trimming::trim(&job, &cancel, &post)),
+        Cmd::Slideshow(showing) => {
+            detach(move || trimming::slideshow(&showing, &cancel, &post));
+        }
         Cmd::AddFolder { root, folder } => detach(move || watching::add(&root, &folder, &post)),
         Cmd::RemoveFolder { root, folder } => {
             detach(move || watching::remove(&root, &folder, &post));
@@ -120,11 +128,21 @@ fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: 
     post.send(backup::Msg::Done(Box::new(backup::Report { library, folder, when, result })));
 }
 
-/// Asking the system for a folder or a track, or to open a file.
+/// Whether the command asks the system for a file or folder, or to open
+/// one.
+const fn asks_the_system(command: &Cmd) -> bool {
+    matches!(
+        command,
+        Cmd::PickFolder(_) | Cmd::PickGpx | Cmd::PickMusic | Cmd::PickProfile | Cmd::OpenPath(_)
+    )
+}
+
+/// Asking the system for a folder, a track or music, or to open a file.
 fn system(command: Cmd, post: Post) {
     match command {
         Cmd::PickFolder(purpose) => detach(move || pick(purpose, &post)),
         Cmd::PickGpx => detach(move || pick_track(&post)),
+        Cmd::PickMusic => detach(move || pick_song(&post)),
         Cmd::PickProfile => detach(move || pick_screen_profile(&post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
         _ => {}
@@ -271,6 +289,12 @@ fn lens_profiles(root: &Path, photos: Vec<retouch::Photo>, post: &Post) {
 fn pick(purpose: Purpose, post: &Post) {
     if let Some(folder) = pick_folder() {
         post.send(tools::Msg::Picked(purpose, folder));
+    }
+}
+
+fn pick_song(post: &Post) {
+    if let Some(file) = pick_music() {
+        post.send(crate::app::library::slideshow::Msg::Music(Some(file)));
     }
 }
 

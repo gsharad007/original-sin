@@ -15,6 +15,11 @@ pub(super) fn pick_gpx() -> Option<PathBuf> {
     rfd::FileDialog::new().add_filter("GPS track", &["gpx"]).pick_file()
 }
 
+pub(super) fn pick_music() -> Option<PathBuf> {
+    let kinds = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "aiff", "aif"];
+    rfd::FileDialog::new().add_filter("Music", &kinds).pick_file()
+}
+
 pub(super) fn pick_profile() -> Option<PathBuf> {
     rfd::FileDialog::new().add_filter("Colour profile", &["icc", "icm"]).pick_file()
 }

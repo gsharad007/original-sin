@@ -8,6 +8,7 @@ mod grid;
 mod info;
 mod keys;
 mod menu;
+mod movie;
 mod organise;
 mod picture;
 mod print;
@@ -64,6 +65,7 @@ pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
             picked.extend(organise::show(library, ui));
             picked.extend(print::show(library, ui));
             picked.extend(collage::show(library, ui));
+            picked.extend(movie::show(library, ui));
             picked
         }
     }
