@@ -1,5 +1,5 @@
 name = "original_sin"
-defaultTargets = ["OriginalSin", "vectors"]
+defaultTargets = ["OriginalSin", "vectors", "shares"]
 
 [[lean_lib]]
 name = "OriginalSin"
@@ -7,3 +7,7 @@ name = "OriginalSin"
 [[lean_exe]]
 name = "vectors"
 root = "Vectors"
+
+[[lean_exe]]
+name = "shares"
+root = "ShareVectors"

@@ -128,3 +128,21 @@ fn a_replaced_copy_that_could_not_be_binned_is_binned_later_and_never_fetched() 
     share.sent_copy("a.jpg", "5", "edited");
     assert_eq!(share.stale, BTreeSet::new(), "sending the same copy again replaces nothing");
 }
+
+#[test]
+fn copies_two_computers_each_sent_are_never_fetched_as_family_photos() {
+    let (mut here, mut there) = (shared(), shared());
+    here.sent_copy("a.jpg", "5", "edited here");
+    there.sent_copy("a.jpg", "6", "edited there");
+    let (mut shares, mut other) = (Shares::default(), Shares::default());
+    shares.set("Trip", here);
+    other.set("Trip", there);
+    shares.merge(other);
+    let trip = shares.get("Trip").expect("kept");
+    assert_eq!(trip.sent["a.jpg"].id, "5", "this computer's copy is kept");
+    assert_eq!(trip.stale, ids(&["1", "6"]), "the copies replaced on either are stale");
+    let members = [member("a.jpg", "edited here"), member("b.jpg", "look b")];
+    let plan = trip.plan(&members, &ids(&["1", "2", "5", "6", "9"]));
+    assert_eq!(plan.remove, ["1", "6"]);
+    assert_eq!((plan.send.len(), plan.fetch.len()), (0, 0), "nothing of ours is fetched");
+}

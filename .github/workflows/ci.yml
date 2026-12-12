@@ -263,6 +263,8 @@ jobs:
           lake-package-directory: proofs
       - run: lake exe vectors > vectors.fresh && diff vectors.txt vectors.fresh
         working-directory: proofs
+      - run: lake exe shares > shares.fresh && diff shares.txt shares.fresh
+        working-directory: proofs
 
   fuzz:
     runs-on: ubuntu-26.04
