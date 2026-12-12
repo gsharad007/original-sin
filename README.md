@@ -348,11 +348,14 @@ sidecar; see `docs/adr/0005-restore-metadata-and-ledger.md`.
 ## Speed
 
 Measured on four cores with 12-megapixel JPEGs, a 20,000-photo library on
-disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen.md`):
+disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen.md`
+and `docs/adr/0061-speed-measured-again-and-shared-albums-proven.md`):
 
 - A 12-megapixel photo is ready for the viewer about 0.1 s after it is
-  opened, and the two either side are made ready meanwhile. An edit
-  redraws in 0.05 to 0.11 s.
+  opened, and the two either side are made ready meanwhile. Without a
+  graphics card an edit redraws in about 0.04 s, 0.1 s with sharpening or
+  straightening, and 0.1 to 0.2 s with clarity, dehazing or noise
+  reduction.
 - Thumbnails are made at about 200 a second from camera photos, 1,200 a
   second from small ones, and read back from the cache in 0.3 ms each.
   Once a library opens, those not yet made are made in spare time on half
@@ -361,7 +364,7 @@ disk and 100,000 photos in memory (see `docs/adr/0017-speed-and-a-quieter-screen
   limit, 2 GB unless changed in Tools › Thumbnail cache, dropping
   thumbnails of photos no longer in the library first, then those least
   recently used.
-- 20,000 photos open in 0.2 s; searching 100,000 takes 3 to 14 ms a key.
+- 20,000 photos open in 0.2 s; searching 100,000 takes 6 to 15 ms a key.
 - Long work runs in the background while you carry on: reading the
   library again, saving, thumbnails, exports, searches, imports and Drive
   downloads. The status line at the bottom shows each one with how far it
@@ -433,9 +436,9 @@ binaries. Run the core checks locally:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cd proofs && lake build && lake exe vectors | diff vectors.txt -
+cd proofs && lake build && lake exe vectors | diff vectors.txt - && lake exe shares | diff shares.txt -
 ```
 
 Behaviour is written as Gherkin in `features/` next to each crate. The Rust
-judge replays every scenario Lean generates, so model and code cannot drift
-silently. `ASSURANCE.md` says what is and is not covered.
+judge, and the plan and merge of shared albums, replay every scenario Lean
+generates, so model and code cannot drift silently. `ASSURANCE.md` says what is and is not covered.

@@ -87,7 +87,10 @@ changed on two computers at once: they keep both, one of them renamed as a
   - the albums keep every photo of both, and a saved search both have keeps
     the newer one's words;
   - the shared albums keep every person, copy sent and file received of
-    both, the newer one's where both name a copy;
+    both. Where both name a different copy of one photo, as when each
+    computer sent one, the newer record's is kept and the other's is put
+    in the bin at the next update, never fetched as a photo family added
+    (ADR 0061);
   - the added folders and the list of what was imported keep every line of
     both.
 - The merged file is written in place (to a new file, then renamed over),

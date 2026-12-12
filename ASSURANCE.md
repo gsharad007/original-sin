@@ -59,12 +59,19 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
   downloads of its two models, checked the same way. The words it reads
   stay in the app's cache and are never written to a sidecar or a photo.
 
-## Proven in Lean (model of the judge)
+## Proven in Lean (model of the judge and of shared albums)
 
 - An item with an identical original is never copied.
 - Running the import twice imports nothing the second time.
 - At the moment tier, one library photo is claimed by at most one Takeout photo.
 - A richer verdict waits for a decision and always names a strictly smaller original.
+- Shared albums (ADR 0061): a photo that came from an album's Drive folder is
+  never sent back to it; only files in the folder are put in the bin, and
+  only our own copies; nothing is both fetched and binned; a copy that is as
+  it would be made now is neither sent again nor binned. After two copies of
+  the record merge, every copy either computer sent is still known as ours,
+  none is both live and stale, and so none is fetched as a photo someone
+  else added.
 
 ## Checked by tests
 
@@ -72,6 +79,11 @@ Level: careful personal tool. Not audited. Pull requests and main run the fast c
 - Property tests on hashing, shapes and plans.
 - 3000 Lean-generated vectors replayed against the Rust judge (aspect tolerance
   boundaries, camera compatibility, richer rule at pixel level).
+- 2000 Lean-generated shared-album scenarios replayed through `Share::plan`
+  and `Shares::merge`: what is sent, binned and fetched, before and after
+  two records merge, matches the model. They include records that break
+  the model's assumptions (a copy both live and stale), which neither side
+  proves anything about but both must still agree on.
 - Property tests that parsers (sidecar JSON, EXIF text, hashes, sidecar names,
   archive paths) never panic and round-trip their own output.
 - Mutation testing of `sin-core` with cargo-mutants: 210 mutants, every viable
@@ -623,6 +635,9 @@ the main untested code.
 
 - The proofs cover the Lean model, not the Rust source. The model leaves out
   the byte-size half of the richer rule, path ranking and ledger aliases.
+  The shared-album model leaves out the people, who is told, the folder and
+  the Drive calls; the vectors tie it to the Rust only on the cases they
+  draw, small records of up to four photos.
 - Minimum system is Ubuntu 26.04, Windows 10 and x86-64-v3. Local runs use a
   different Linux; the 26.04 and Windows runners are only exercised in CI.
 - Windows runtime is untested here; CI lints, builds and tests it.
