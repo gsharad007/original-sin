@@ -44,8 +44,8 @@ pub(super) fn upload(job: Uploading, web: &dyn Transport, cancel: &Cancel, post:
                 done.stopped = true;
                 break;
             }
-            match send(&mut drive, &folder, (&root, item), &options) {
-                Ok(()) => done.sent += 1,
+            match send(&mut drive, &folder, (&root, item), &options, false) {
+                Ok(_) => done.sent += 1,
                 Err(why) => done.failed.push(format!("{}: {why}", item.file_name)),
             }
             post.send(tasks::Msg::Progress(Kind::Upload, at + 1, items.len()));
@@ -57,7 +57,11 @@ pub(super) fn upload(job: Uploading, web: &dyn Transport, cancel: &Cancel, post:
 
 /// The session kept for Drive, or a new one from signing in through the
 /// browser, which the Import tab then shows too.
-fn signed_in(web: &dyn Transport, signing: Signing, post: &Post) -> Result<Session, String> {
+pub(super) fn signed_in(
+    web: &dyn Transport,
+    signing: Signing,
+    post: &Post,
+) -> Result<Session, String> {
     if let Some(session) = signing.session {
         return Ok(session);
     }
@@ -67,14 +71,16 @@ fn signed_in(web: &dyn Transport, signing: Signing, post: &Post) -> Result<Sessi
 }
 
 /// Makes one copy as the export settings say, or takes the original file
-/// as it is, and sends it.
-fn send(
+/// as it is when they say so or it is `whole`, and sends it; gives the new
+/// file's id.
+pub(super) fn send(
     drive: &mut Drive<'_>,
     folder: &str,
     (root, item): (&Path, &ExportItem),
     options: &ExportOptions,
-) -> Result<(), String> {
-    let content = if options.format == Format::Original {
+    whole: bool,
+) -> Result<String, String> {
+    let content = if whole || options.format == Format::Original {
         Content::File(root.join(&item.relative))
     } else {
         Content::Bytes(Arc::from(export::copy_of(root, item, options)?))

@@ -18,6 +18,7 @@ mod describe;
 mod effects;
 mod events;
 mod faces;
+mod family;
 mod folders;
 mod judging;
 mod organise;

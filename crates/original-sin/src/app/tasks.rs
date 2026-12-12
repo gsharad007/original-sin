@@ -33,6 +33,7 @@ pub enum Kind {
     Backup,
     Gallery,
     Upload,
+    Family,
     Trim,
 }
 
@@ -67,6 +68,7 @@ impl Kind {
             Self::Backup => "Backing up the library",
             Self::Gallery => "Making a web gallery",
             Self::Upload => "Uploading to Google Drive",
+            Self::Family => "Updating shared albums",
             Self::Trim => "Trimming a video",
         }
     }
@@ -92,6 +94,7 @@ impl Kind {
                     | Self::Learn
                     | Self::Backup
                     | Self::Upload
+                    | Self::Family
                     | Self::Trim
             )
     }
@@ -132,6 +135,7 @@ impl Kind {
                 | Self::Writing
                 | Self::Judging
                 | Self::Learn
+                | Self::Family
         )
     }
 

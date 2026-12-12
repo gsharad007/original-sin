@@ -131,22 +131,23 @@ impl App {
         }
     }
 
-    /// Hands an upload the Google sign-in kept for Drive, or stops it with
-    /// word of what to set up first.
+    /// Hands an upload, or an update of shared albums, the Google sign-in
+    /// kept for Drive, or stops it with word of what to set up first.
     fn signed(&mut self, command: library::Cmd) -> Option<Cmd> {
-        let library::Cmd::Upload(mut uploading) = command else {
-            return Some(Cmd::Library(command));
+        let kind = match &command {
+            library::Cmd::Upload(_) | library::Cmd::Family(_) => command.kind()?,
+            _ => return Some(Cmd::Library(command)),
         };
         if !self.drive.client.is_set() {
-            self.library.tasks.finish(tasks::Kind::Upload);
+            self.library.tasks.finish(kind);
             self.library.notice = Some(text::DRIVE_FIRST.to_owned());
             return None;
         }
-        uploading.signing = library::upload::Signing {
+        let signing = library::upload::Signing {
             client: self.drive.client.clone(),
             session: self.drive.session.clone(),
         };
-        Some(Cmd::Library(library::Cmd::Upload(uploading)))
+        Some(Cmd::Library(with_signing(command, signing)))
     }
 
     fn switch(&mut self, tab: Tab) -> Vec<Cmd> {
@@ -433,11 +434,27 @@ into_library!(
     library::backup::Msg,
     library::share::Msg,
     library::upload::Msg,
+    library::family::Msg,
     library::folders::Msg,
     library::rights::Msg,
     library::video::Msg,
     library::writeback::Msg
 );
+
+/// The command, signed in to Google Drive if it uses it.
+fn with_signing(command: library::Cmd, signing: library::upload::Signing) -> library::Cmd {
+    match command {
+        library::Cmd::Upload(mut uploading) => {
+            uploading.signing = signing;
+            library::Cmd::Upload(uploading)
+        }
+        library::Cmd::Family(mut updating) => {
+            updating.signing = signing;
+            library::Cmd::Family(updating)
+        }
+        other => other,
+    }
+}
 
 /// " {count} {words}", or nothing when the count is nought.
 fn unless_none(count: usize, words: &str) -> String {

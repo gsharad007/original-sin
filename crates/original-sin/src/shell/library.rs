@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 
 use sin_catalog::gpx::Track;
-use sin_catalog::{Albums, Develop, Meta};
+use sin_catalog::{Albums, Develop, Meta, Shares};
 use sin_cloud::http::Transport;
 use sin_core::ContentHash;
 use sin_engine::Cancel;
@@ -69,6 +69,7 @@ fn learn(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
         }
         Cmd::Judge(judging) => detach(move || judge(judging, &cancel, &post)),
         Cmd::Upload(job) => detach(move || sharing::upload(*job, web.as_ref(), &cancel, &post)),
+        Cmd::Family(job) => detach(move || family::update(*job, web.as_ref(), &cancel, &post)),
         other => make(other, cancel, post),
     }
 }
@@ -155,12 +156,17 @@ fn pick_screen_profile(post: &Post) {
     }
 }
 
+/// Merges what a sync service kept of files two computers changed at once,
+/// then reads the library.
 fn open(root: &Path, cancel: &Cancel, post: &Post) {
     let cache = cache_folder();
+    let merged = sin_library::conflicts::merge_conflicts(root, &organise::system_trash);
     let report = |progress| post.send(load::Msg::Progress(progress));
     let found = sin_library::open(root, cache.as_deref(), cancel, &report)
         .map(|opened| Found {
             opened,
+            merged,
+            shares: sin_library::load_shares(root),
             gazetteer: cache.as_deref().and_then(sin_cloud::places::load),
             faces: cache.as_deref().map(sin_library::faces::Faces::load).unwrap_or_default(),
             things: cache.as_deref().map(sin_library::things::Things::load).unwrap_or_default(),
@@ -403,6 +409,7 @@ enum Write {
 enum Save {
     Meta(PathBuf, Vec<(PathBuf, u16, Meta)>),
     Albums(PathBuf, Albums),
+    Shares(PathBuf, Shares),
     Cache(Option<PathBuf>, Kept),
     /// Details to write into photos, and the scan cache to keep their new
     /// hashes in.
@@ -459,6 +466,10 @@ impl Writer {
         drop(self.jobs.send(Write::Save(Save::Albums(root, albums))));
     }
 
+    pub(super) fn shares(&self, root: PathBuf, shares: Shares) {
+        drop(self.jobs.send(Write::Save(Save::Shares(root, shares))));
+    }
+
     /// Writes details into the photos themselves.
     pub(super) fn write_into(
         &self,
@@ -495,6 +506,16 @@ fn write_into(
     }
 }
 
+/// Saves the albums, or the shared albums, in the library.
+fn save_record(job: Save) -> Result<usize, String> {
+    let saved = match job {
+        Save::Albums(root, albums) => sin_library::save_albums(&root, &albums),
+        Save::Shares(root, shares) => sin_library::save_shares(&root, &shares),
+        _ => Ok(()),
+    };
+    saved.map(|()| 0).map_err(|e| format!("albums: {e}"))
+}
+
 fn save(job: Save) -> Result<usize, String> {
     match job {
         Save::Meta(root, items) => {
@@ -504,9 +525,7 @@ fn save(job: Save) -> Result<usize, String> {
             }
             Ok(items.len())
         }
-        Save::Albums(root, albums) => {
-            sin_library::save_albums(&root, &albums).map(|()| 0).map_err(|e| format!("albums: {e}"))
-        }
+        records @ (Save::Albums(..) | Save::Shares(..)) => save_record(records),
         Save::Into(root, items, scans) => write_into(&root, &items, scans.as_deref()),
         Save::Cache(None, _) => Ok(0),
         Save::Cache(Some(cache), Kept::Things(things)) => {
@@ -519,6 +538,7 @@ fn save(job: Save) -> Result<usize, String> {
 }
 
 pub(super) mod describing;
+mod family;
 mod printing;
 mod reading;
 mod sharing;

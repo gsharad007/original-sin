@@ -25,6 +25,11 @@ pub struct Found {
     pub qualities: sin_library::quality::Qualities,
     /// Where photos looked at in earlier runs sit, from the cache.
     pub points: sin_library::points::Points,
+    /// The copies a sync service kept of files two computers changed at
+    /// once, merged before reading.
+    pub merged: sin_library::conflicts::Merged,
+    /// The albums shared with family.
+    pub shares: sin_catalog::Shares,
 }
 
 #[derive(Debug)]
@@ -136,8 +141,10 @@ impl Library {
     /// Shows what was read; what was said before stays unless something
     /// could not be read.
     fn take_in(&mut self, found: Found) -> Vec<Cmd> {
-        let Found { opened, gazetteer, faces, things, writing, qualities, points } = found;
+        let Found { opened, gazetteer, faces, things, writing, qualities, points, merged, shares } =
+            found;
         let unreadable = opened.unreadable.len();
+        self.shares = shares;
         self.things = things;
         self.writing = writing;
         self.qualities = qualities;
@@ -146,16 +153,23 @@ impl Library {
         self.folders = opened.folders;
         self.faces.index = faces;
         self.adopt(opened.catalog, gazetteer);
-        if let Some(before) = self.arriving.take() {
-            self.arrived(before);
-        } else if unreadable > 0 {
-            self.notice = Some(format!("{unreadable} files could not be read and are not shown."));
-        }
+        self.tell_opened(unreadable, &merged);
         let mut commands = self.regroup();
         commands.extend(self.thumbnails_ahead());
         commands.extend(self.watch());
         commands.extend(self.picked_up_late());
         commands
+    }
+
+    /// Says what came or went, or what could not be read, unless copies
+    /// were merged, which is said first.
+    fn tell_opened(&mut self, unreadable: usize, merged: &sin_library::conflicts::Merged) {
+        if let Some(before) = self.arriving.take() {
+            self.arrived(before);
+        } else if unreadable > 0 {
+            self.notice = Some(format!("{unreadable} files could not be read and are not shown."));
+        }
+        self.notice = merged_told(merged).or_else(|| self.notice.take());
     }
 
     /// Every photo, those shown first, so their thumbnails are made ahead.
@@ -197,6 +211,26 @@ impl Library {
     }
 }
 
+/// What to say of the copies merged, if there were any.
+fn merged_told(merged: &sin_library::conflicts::Merged) -> Option<String> {
+    let files = merged.files.len();
+    let said = (files > 0).then(|| {
+        let files = if files == 1 { "1 file".to_owned() } else { format!("{files} files") };
+        format!(
+            "Merged {files} that two computers changed at once; the copies the sync service \
+             kept are in the bin."
+        )
+    });
+    match (said, merged.failed.first()) {
+        (said, None) => said,
+        (said, Some(first)) => Some(format!(
+            "{}Could not merge {} of the copies a sync service kept, the first: {first}",
+            said.map(|said| said + " ").unwrap_or_default(),
+            merged.failed.len()
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use sin_catalog::Albums;
@@ -223,6 +257,8 @@ mod tests {
             writing: sin_library::writing::Writing::default(),
             qualities: sin_library::quality::Qualities::default(),
             points: sin_library::points::Points::default(),
+            merged: sin_library::conflicts::Merged::default(),
+            shares: sin_catalog::Shares::default(),
         }))
     }
 
@@ -334,5 +370,38 @@ mod tests {
         drop(library.load(Msg::Done("/other".into(), found(&["b.jpg"]))));
         assert!(!library.by_description, "this one was never looked at");
         assert_eq!(library.card.as_deref(), Some("A card"), "the same card draws");
+    }
+
+    #[test]
+    fn merged_copies_are_told_with_what_could_not_be_merged() {
+        use sin_library::conflicts::Merged;
+        assert_eq!(merged_told(&Merged::default()), None);
+        let one = Merged { files: vec!["a.jpg.xmp".into()], failed: vec![] };
+        let said = merged_told(&one).expect("told");
+        assert!(said.starts_with("Merged 1 file that two computers changed at once"), "{said}");
+        let both = Merged { files: vec!["a".into(), "b".into()], failed: vec!["c: busy".into()] };
+        let said = merged_told(&both).expect("told");
+        assert!(said.starts_with("Merged 2 files"), "{said}");
+        assert!(
+            said.ends_with(
+                "Could not merge 1 of the copies a sync service kept, the first: c: busy"
+            )
+        );
+    }
+
+    #[test]
+    fn opening_tells_of_merged_copies() {
+        let one =
+            sin_library::conflicts::Merged { files: vec!["a.jpg.xmp".into()], failed: vec![] };
+        let mut library = Library::default();
+        drop(library.load(Msg::Open("/lib".into())));
+        let mut found = found(&["a.jpg"]);
+        if let Ok(found) = found.as_mut() {
+            found.merged = one;
+        }
+        drop(library.load(Msg::Done("/lib".into(), found)));
+        assert!(
+            library.notice.as_deref().is_some_and(|notice| notice.starts_with("Merged 1 file"))
+        );
     }
 }

@@ -193,6 +193,18 @@ impl Meta {
         *self == Self::default()
     }
 
+    /// Two records of one photo changed apart, as on two computers at
+    /// once: this newer one's stars, caption, edits and the rest, with the
+    /// tags and people of both.
+    #[must_use]
+    pub fn merged(mut self, older: &Self) -> Self {
+        self.tags.extend(older.tags.iter().cloned());
+        let more: Vec<Face> =
+            older.people.iter().filter(|face| !self.has_person(&face.name)).cloned().collect();
+        self.people.extend(more);
+        self
+    }
+
     pub fn names(&self) -> BTreeSet<&str> {
         self.people.iter().map(|face| face.name.as_str()).collect()
     }
@@ -295,6 +307,30 @@ mod tests {
     use sin_core::Person;
 
     use super::*;
+
+    #[test]
+    fn a_newer_record_keeps_its_own_stars_and_takes_in_tags_and_people() {
+        let face = |name: &str| Face { name: name.to_owned(), area: None };
+        let tags = |names: &[&str]| names.iter().filter_map(|name| Tag::parse(name)).collect();
+        let newer = Meta {
+            rating: Rating::new(4).expect("stars"),
+            caption: Some("New".to_owned()),
+            tags: tags(&["Trip"]),
+            people: vec![face("Ann")],
+            ..Meta::default()
+        };
+        let older = Meta {
+            rating: Rating::new(1).expect("stars"),
+            caption: Some("Old".to_owned()),
+            tags: tags(&["Beach", "Trip"]),
+            people: vec![face("ann"), face("Bob")],
+            ..Meta::default()
+        };
+        let merged = newer.merged(&older);
+        assert_eq!((merged.rating.stars(), merged.caption.as_deref()), (4, Some("New")));
+        assert_eq!(merged.tags, tags(&["Beach", "Trip"]));
+        assert_eq!(merged.people, [face("Ann"), face("Bob")]);
+    }
 
     #[test]
     fn a_photo_without_a_sidecar_starts_with_what_it_says() {

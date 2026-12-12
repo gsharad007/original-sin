@@ -9,6 +9,7 @@ pub mod describe;
 pub mod details;
 pub mod edit;
 pub mod faces;
+pub mod family;
 pub mod folders;
 pub mod history;
 pub mod judging;
@@ -35,7 +36,7 @@ use std::path::PathBuf;
 
 use sin_catalog::gpx::Track;
 use sin_catalog::places::Gazetteer;
-use sin_catalog::{Albums, Catalog, Collection, Develop, Meta, Overview, Sort};
+use sin_catalog::{Albums, Catalog, Collection, Develop, Meta, Overview, Shares, Sort};
 use sin_core::ContentHash;
 use sin_library::export::{ExportItem, ExportOptions, Format};
 use sin_library::faces::Candidate;
@@ -167,6 +168,10 @@ pub struct Library {
     pub printing: Printing,
     pub collaging: Collaging,
     pub slideshowing: slideshow::Slideshowing,
+    /// The albums shared with family, as the library keeps them.
+    pub shares: Shares,
+    /// The dialog for sharing an album.
+    pub sharing: family::Asking,
     /// What copies made for others say about themselves.
     pub copy_details: rights::CopyDetails,
     /// Creators and copyrights saved by name, in name order.
@@ -227,6 +232,8 @@ impl Default for Library {
             printing: Printing::default(),
             collaging: Collaging::default(),
             slideshowing: slideshow::Slideshowing::default(),
+            shares: Shares::default(),
+            sharing: family::Asking::default(),
             copy_details: rights::CopyDetails::default(),
             templates: Vec::new(),
             video: video::Video::default(),
@@ -256,6 +263,7 @@ pub enum Msg {
     Backup(backup::Msg),
     Share(share::Msg),
     Upload(upload::Msg),
+    Family(family::Msg),
     Describe(describe::Msg),
     Folders(folders::Msg),
     Rights(rights::Msg),
@@ -282,6 +290,11 @@ pub enum Cmd {
     SaveAlbums {
         root: PathBuf,
         albums: Albums,
+    },
+    /// Keep the record of the shared albums in the library.
+    SaveShares {
+        root: PathBuf,
+        shares: Shares,
     },
     PickFolder(Purpose),
     PickGpx,
@@ -378,6 +391,8 @@ pub enum Cmd {
     Gallery(share::Making),
     /// Upload copies of photos to a new Google Drive folder.
     Upload(Box<upload::Uploading>),
+    /// Bring shared albums up to date with their Drive folders.
+    Family(Box<family::Updating>),
     /// Look at photos to search them by description.
     Look(describe::Look),
     /// Work out a description's point; none lets go of the model.
@@ -438,6 +453,7 @@ impl Cmd {
             Self::Backup { .. } => Some(Kind::Backup),
             Self::Gallery(_) => Some(Kind::Gallery),
             Self::Upload(_) => Some(Kind::Upload),
+            Self::Family(_) => Some(Kind::Family),
             Self::Look(_) => Some(Kind::Learn),
             Self::Trim(_) => Some(Kind::Trim),
             _ => None,
@@ -476,13 +492,21 @@ impl Library {
             Msg::Stitch(msg) => self.stitch(msg),
             Msg::Slideshow(msg) => self.slideshow(msg),
             Msg::Backup(msg) => self.backup(msg),
-            Msg::Share(msg) => self.share(msg),
-            Msg::Upload(msg) => self.upload(msg),
             Msg::Describe(msg) => self.describe(msg),
             Msg::Folders(msg) => self.folders(msg),
             Msg::Rights(msg) => self.rights(msg),
             Msg::Video(msg) => self.video(msg),
             Msg::Writeback(msg) => self.writeback(msg),
+            other => self.on_sharing(other),
+        }
+    }
+
+    /// What galleries, uploads and shared albums say.
+    fn on_sharing(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Share(msg) => self.share(msg),
+            Msg::Upload(msg) => self.upload(msg),
+            Msg::Family(msg) => self.family(msg),
             _ => Vec::new(),
         }
     }
@@ -541,6 +565,7 @@ into_library!(
     backup => Backup,
     share => Share,
     upload => Upload,
+    family => Family,
     describe => Describe,
     folders => Folders,
     rights => Rights,

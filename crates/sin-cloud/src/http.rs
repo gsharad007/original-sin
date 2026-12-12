@@ -22,6 +22,8 @@ pub enum Body {
     Form(Vec<(String, String)>),
     /// JSON, sent with a POST.
     Json(String),
+    /// JSON, sent with a PATCH to change what is there.
+    Patch(String),
     /// A file's description in JSON, then the file, sent with a POST as one
     /// `multipart/related` body.
     Related {
@@ -82,6 +84,10 @@ impl Request {
 
     pub fn json(url: impl Into<String>, json: String) -> Self {
         Self { url: url.into(), bearer: None, body: Body::Json(json) }
+    }
+
+    pub fn patch(url: impl Into<String>, json: String) -> Self {
+        Self { url: url.into(), bearer: None, body: Body::Patch(json) }
     }
 
     pub fn related(url: impl Into<String>, metadata: String, mime: &str, content: Content) -> Self {
@@ -181,7 +187,11 @@ impl Web {
             };
             return call.call().map_err(network);
         }
-        let call = self.agent.post(&request.url);
+        let call = if matches!(request.body, Body::Patch(_)) {
+            self.agent.patch(&request.url)
+        } else {
+            self.agent.post(&request.url)
+        };
         let call = match bearer {
             Some(value) => call.header("Authorization", value),
             None => call,
@@ -207,7 +217,7 @@ fn post(call: ureq::RequestBuilder<ureq::typestate::WithBody>, body: &Body) -> A
         Body::Form(fields) => {
             call.send_form(fields.iter().map(|(k, v)| (k.as_str(), v.as_str()))).map_err(network)
         }
-        Body::Json(json) => call
+        Body::Json(json) | Body::Patch(json) => call
             .header("Content-Type", "application/json; charset=UTF-8")
             .send(json.as_str())
             .map_err(network),

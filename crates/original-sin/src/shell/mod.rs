@@ -173,6 +173,7 @@ impl Shell {
         match command {
             command @ (Library::Write { .. }
             | Library::SaveAlbums { .. }
+            | Library::SaveShares { .. }
             | Library::WriteInto { .. }
             | Library::SaveThings(_)
             | Library::SaveFaces(_)
@@ -220,6 +221,7 @@ impl Shell {
         match command {
             Library::Write { root, items } => self.writer.write(root, items),
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
+            Library::SaveShares { root, shares } => self.writer.shares(root, shares),
             Library::WriteInto { root, items } => {
                 self.writer.write_into(root, items, cache_folder().map(|c| sin_library::scans(&c)));
             }

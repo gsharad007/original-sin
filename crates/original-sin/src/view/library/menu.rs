@@ -12,8 +12,9 @@ use crate::app::library::colours::Colours;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::rights::{self, CopyDetails};
 use crate::app::library::{
-    Field, Library, THUMB_LIMITS, Tool, backup, collage, colours, describe, edit, faces, folders,
-    judging, load, merge, organise, print, slideshow, stitch, things, tools, writeback, writing,
+    Field, Library, THUMB_LIMITS, Tool, backup, collage, colours, describe, edit, faces, family,
+    folders, judging, load, merge, organise, print, slideshow, stitch, things, tools, writeback,
+    writing,
 };
 use crate::text;
 
@@ -167,7 +168,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// The tools that make something of the photos: copies, pages, pictures,
 /// videos and galleries.
-fn making(ui: &mut egui::Ui) -> [Option<Msg>; 9] {
+fn making(ui: &mut egui::Ui) -> [Option<Msg>; 10] {
     [
         item(ui, "Export copies…", tools::Msg::Run(Tool::Export)),
         item(ui, "Print… (Ctrl+P)", print::Msg::Open),
@@ -178,6 +179,7 @@ fn making(ui: &mut egui::Ui) -> [Option<Msg>; 9] {
         item(ui, "Contact sheet…", tools::Msg::Run(Tool::ContactSheet)),
         web_gallery(ui),
         upload(ui),
+        update_shared(ui),
     ]
 }
 
@@ -465,6 +467,15 @@ fn upload(ui: &mut egui::Ui) -> Option<Msg> {
                 Drive. Set up Google Drive under Import first.";
     let sent = ui.button("Upload to Google Drive…").on_hover_text(hint).clicked();
     sent.then(|| tools::Msg::Run(Tool::Upload).into())
+}
+
+/// Albums shared with family, brought up to date both ways.
+fn update_shared(ui: &mut egui::Ui) -> Option<Msg> {
+    let hint = "Sends the shared albums' new and changed photos to their Drive folders, takes \
+                out those no longer in them, and brings in what family added. Right-click \
+                an album to share it.";
+    let update = ui.button("Update shared albums").on_hover_text(hint).clicked();
+    update.then(|| family::Msg::Update.into())
 }
 
 /// The title of galleries and Drive folders; the rest follows the export
