@@ -12,14 +12,12 @@ use std::io::Cursor;
 
 use exif::{In, Tag, Value};
 use image::ImageReader;
-use sin_core::Verdict;
-use sin_engine::{Cancel, ScanOptions, Thoroughness, absolve, scan};
-use tempfile::TempDir;
+use sin_core::{Roots, Verdict};
+use sin_engine::fixture::{with_app1, with_empty_exif};
+use sin_engine::{Cancel, Outcome, ScanOptions, Thoroughness, absolve, scan};
 
 mod support;
-use support::{
-    TAKEN, jobs_of, jpeg, put, quiet, roots, run_quick, sidecar, with_empty_exif, with_exif,
-};
+use support::{TAKEN, World, jobs_of, jpeg, put, quiet, roots, run_quick, sidecar, with_exif};
 
 const GEO: &str = r#","geoData":{"latitude":48.8584,"longitude":-2.2945,"altitude":35.5},"description":"  Tower  ""#;
 
@@ -43,13 +41,8 @@ fn text(exif: &exif::Exif, tag: Tag) -> String {
     }
 }
 
-struct World {
-    library: TempDir,
-    takeout: TempDir,
-}
-
 fn world(media: &[u8]) -> World {
-    let world = World { library: TempDir::new().unwrap(), takeout: TempDir::new().unwrap() };
+    let world = support::world();
     put(world.takeout.path(), "Takeout/Photos from 2024/C.jpg", media);
     put(
         world.takeout.path(),
@@ -59,6 +52,15 @@ fn world(media: &[u8]) -> World {
     world
 }
 
+/// The Takeout holding `media` as `C.jpg`, with a sidecar, copied into the
+/// library: the folders, their roots and how each copy went.
+fn restored(media: &[u8]) -> (World, Roots, Vec<Outcome>) {
+    let world = world(media);
+    let roots = roots(world.library.path(), world.takeout.path());
+    let outcomes = absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet);
+    (world, roots, outcomes)
+}
+
 fn landed(world: &World) -> Vec<u8> {
     fs::read(world.library.path().join("2024/2024-03-09/C.jpg")).unwrap()
 }
@@ -66,9 +68,7 @@ fn landed(world: &World) -> Vec<u8> {
 #[test]
 fn a_photo_stripped_of_metadata_gets_its_time_place_and_caption_back() {
     let plain = jpeg(120, 90, 77);
-    let world = world(&plain);
-    let roots = roots(world.library.path(), world.takeout.path());
-    let outcomes = absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet);
+    let (world, _, outcomes) = restored(&plain);
     assert!(outcomes[0].result.as_ref().is_ok_and(|done| done.metadata_restored));
     let bytes = landed(&world);
     assert_eq!(pixels(&bytes), pixels(&plain));
@@ -90,9 +90,7 @@ fn a_photo_stripped_of_metadata_gets_its_time_place_and_caption_back() {
 #[test]
 fn an_empty_exif_block_does_not_stop_the_restoration() {
     let hollow = with_empty_exif(&jpeg(120, 90, 77));
-    let world = world(&hollow);
-    let roots = roots(world.library.path(), world.takeout.path());
-    let outcomes = absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet);
+    let (world, _, outcomes) = restored(&hollow);
     assert!(outcomes[0].result.as_ref().is_ok_and(|done| done.metadata_restored));
     let exif = exif_of(&landed(&world));
     assert_eq!(text(&exif, Tag::DateTimeOriginal), "2024:03:09 16:00:00");
@@ -101,14 +99,8 @@ fn an_empty_exif_block_does_not_stop_the_restoration() {
 #[test]
 fn an_unreadable_exif_block_is_never_thrown_away() {
     let plain = jpeg(120, 90, 77);
-    let payload = b"Exif\0\0not a tiff header at all";
-    let length = u16::try_from(payload.len() + 2).unwrap();
-    let damaged =
-        [&plain[..2], &[0xFF, 0xE1], &length.to_be_bytes(), payload.as_slice(), &plain[2..]]
-            .concat();
-    let world = world(&damaged);
-    let roots = roots(world.library.path(), world.takeout.path());
-    let outcomes = absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet);
+    let damaged = with_app1(&plain, b"Exif\0\0not a tiff header at all");
+    let (world, _, outcomes) = restored(&damaged);
     assert!(outcomes[0].result.as_ref().is_ok_and(|done| !done.metadata_restored));
     assert_eq!(landed(&world), damaged);
 }
@@ -116,9 +108,7 @@ fn an_unreadable_exif_block_is_never_thrown_away() {
 #[test]
 fn a_photo_that_already_has_exif_is_copied_byte_for_byte() {
     let original = with_exif(&jpeg(120, 90, 77), TAKEN);
-    let world = world(&original);
-    let roots = roots(world.library.path(), world.takeout.path());
-    let outcomes = absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet);
+    let (world, _, outcomes) = restored(&original);
     assert!(outcomes[0].result.as_ref().is_ok_and(|done| !done.metadata_restored));
     let landed = fs::read(world.library.path().join("2024/2024-03-15/C.jpg")).unwrap();
     assert_eq!(landed, original);
@@ -126,9 +116,7 @@ fn a_photo_that_already_has_exif_is_copied_byte_for_byte() {
 
 #[test]
 fn a_restored_photo_still_counts_as_imported_on_the_next_scan() {
-    let world = world(&jpeg(120, 90, 77));
-    let roots = roots(world.library.path(), world.takeout.path());
-    drop(absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet));
+    let (world, roots, _) = restored(&jpeg(120, 90, 77));
     assert!(world.library.path().join(".original-sin/imported.tsv").exists());
     let again = run_quick(&roots);
     assert!(matches!(
@@ -139,18 +127,14 @@ fn a_restored_photo_still_counts_as_imported_on_the_next_scan() {
 
 #[test]
 fn deleting_the_restored_copy_makes_the_takeout_photo_importable_again() {
-    let world = world(&jpeg(120, 90, 77));
-    let roots = roots(world.library.path(), world.takeout.path());
-    drop(absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet));
+    let (world, roots, _) = restored(&jpeg(120, 90, 77));
     fs::remove_file(world.library.path().join("2024/2024-03-09/C.jpg")).unwrap();
     assert_eq!(run_quick(&roots).judgements[0].verdict, Verdict::Import);
 }
 
 #[test]
 fn deep_scans_agree_after_restoration() {
-    let world = world(&jpeg(120, 90, 77));
-    let roots = roots(world.library.path(), world.takeout.path());
-    drop(absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet));
+    let (_world, roots, _) = restored(&jpeg(120, 90, 77));
     let options = ScanOptions::new(Thoroughness::Deep);
     let found = scan(&roots, &options, &Cancel::default(), &quiet).unwrap();
     assert!(matches!(found.judgements[0].verdict, Verdict::Covered { .. }));

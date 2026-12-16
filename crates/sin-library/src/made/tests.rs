@@ -1,7 +1,6 @@
 use std::fs;
 use std::io::Cursor;
 
-use exif::experimental::Writer;
 use exif::{Field, In, Reader, Tag, Value};
 use image::{DynamicImage, RgbImage};
 use sin_catalog::Meta;
@@ -28,17 +27,8 @@ fn camera() -> [Field; 4] {
 /// A JPEG whose EXIF names its camera and lens.
 fn camera_jpeg() -> Vec<u8> {
     let fields = camera();
-    let mut writer = Writer::new();
-    for field in &fields {
-        writer.push_field(field);
-    }
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, true).expect("exif");
-    let tiff = tiff.into_inner();
-    let length = u16::try_from(2 + 6 + tiff.len()).expect("small");
-    let app1 = [&[0xFF, 0xE1], length.to_be_bytes().as_slice(), b"Exif\0\0", &tiff].concat();
     let jpeg = crate::picture::encode_jpeg(&DynamicImage::from(RgbImage::new(4, 4)), 90);
-    [&jpeg[..2], &app1, &jpeg[2..]].concat()
+    sin_engine::fixture::with_exif(&jpeg, &fields)
 }
 
 fn picture() -> Deep {

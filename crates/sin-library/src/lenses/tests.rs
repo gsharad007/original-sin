@@ -2,6 +2,7 @@ use std::fs;
 
 use exif::Field;
 use sin_catalog::develop::Bend;
+use sin_engine::fixture::text as ascii;
 
 use super::*;
 
@@ -21,26 +22,14 @@ const DATABASE: &str = r#"<lensdatabase version="1">
     </lens>
 </lensdatabase>"#;
 
-fn ascii(tag: Tag, text: &str) -> Field {
-    Field { tag, ifd_num: In::PRIMARY, value: Value::Ascii(vec![text.as_bytes().to_vec()]) }
-}
-
 fn rational(tag: Tag, num: u32, denom: u32) -> Field {
     Field { tag, ifd_num: In::PRIMARY, value: Value::Rational(vec![exif::Rational { num, denom }]) }
 }
 
 /// A small JPEG whose details carry `fields`.
 fn photo(fields: &[Field]) -> Vec<u8> {
-    let mut writer = exif::experimental::Writer::new();
-    for field in fields {
-        writer.push_field(field);
-    }
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, false).expect("exif");
     let jpeg = crate::picture::encode_jpeg(&image::DynamicImage::new_rgb8(12, 8), 80);
-    let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-    let length = u16::try_from(payload.len() + 2).expect("small");
-    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
+    sin_engine::fixture::with_exif(&jpeg, fields)
 }
 
 fn taken(lens: &str) -> Vec<Field> {

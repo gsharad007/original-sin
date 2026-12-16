@@ -84,14 +84,24 @@ fn ratio(scaled: f64, denom: u32) -> Rational {
     Rational { num: u32::saturating_from(scaled.round()), denom }
 }
 
-fn app1_segment(fields: &[Field]) -> Option<Vec<u8>> {
+/// The fields as a TIFF directory, in either byte order.
+pub(crate) fn tiff_of(fields: &[Field], little_endian: bool) -> Option<Vec<u8>> {
     let mut writer = Writer::new();
     for field in fields {
         writer.push_field(field);
     }
     let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, false).ok()?;
-    let payload = [EXIF_HEADER, &tiff.into_inner()].concat();
+    writer.write(&mut tiff, little_endian).ok()?;
+    Some(tiff.into_inner())
+}
+
+/// What a JPEG's details segment holds for these fields.
+pub(crate) fn exif_payload(fields: &[Field]) -> Option<Vec<u8>> {
+    Some([EXIF_HEADER, &tiff_of(fields, false)?].concat())
+}
+
+fn app1_segment(fields: &[Field]) -> Option<Vec<u8>> {
+    let payload = exif_payload(fields)?;
     let length = u16::try_from(payload.len() + 2).ok()?;
     Some([&[0xFF, APP1][..], &length.to_be_bytes(), &payload].concat())
 }
@@ -152,6 +162,7 @@ mod tests {
     use sin_core::{ContentHash, Place};
 
     use super::*;
+    use crate::fixture;
 
     fn jpeg(shade: u8) -> Vec<u8> {
         let image = RgbImage::from_fn(64, 48, |x, y| {
@@ -160,12 +171,6 @@ mod tests {
         let mut bytes = Cursor::new(Vec::new());
         image.write_to(&mut bytes, ImageFormat::Jpeg).expect("encode");
         bytes.into_inner()
-    }
-
-    fn hollow(jpeg: &[u8]) -> Vec<u8> {
-        let payload = b"Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0";
-        let length = u16::try_from(payload.len() + 2).expect("small");
-        [&jpeg[..2], &[0xFF, APP1], &length.to_be_bytes(), payload.as_slice(), &jpeg[2..]].concat()
     }
 
     fn job(taken: Option<UtcSecond>, place: Option<Place>, caption: Option<&str>) -> CopyJob {
@@ -222,7 +227,7 @@ mod tests {
 
     #[test]
     fn the_new_block_follows_the_jfif_header_and_replaces_an_empty_one() {
-        let source = hollow(&jpeg(40));
+        let source = fixture::with_empty_exif(&jpeg(40));
         assert_eq!(occurrences(&source), 1);
         let patched = patched(&source, &job(Some(moment()), None, None)).expect("patched");
         assert_eq!(&patched[..4], &[0xFF, 0xD8, 0xFF, APP0]);
@@ -234,11 +239,7 @@ mod tests {
     #[test]
     fn an_unreadable_exif_block_blocks_patching() {
         let plain = jpeg(40);
-        let payload = b"Exif\0\0garbage";
-        let length = u16::try_from(payload.len() + 2).expect("small");
-        let damaged =
-            [&plain[..2], &[0xFF, APP1], &length.to_be_bytes(), payload.as_slice(), &plain[2..]]
-                .concat();
+        let damaged = fixture::with_app1(&plain, b"Exif\0\0garbage");
         assert!(patched(&damaged, &job(Some(moment()), None, None)).is_none());
     }
 
@@ -254,10 +255,7 @@ mod tests {
     fn other_application_segments_survive_the_patch() {
         let plain = jpeg(40);
         let payload = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>";
-        let length = u16::try_from(payload.len() + 2).expect("small");
-        let with_xmp =
-            [&plain[..2], &[0xFF, APP1], &length.to_be_bytes(), payload.as_slice(), &plain[2..]]
-                .concat();
+        let with_xmp = fixture::with_app1(&plain, payload);
         let patched = patched(&with_xmp, &job(Some(moment()), None, None)).expect("patched");
         assert!(patched.windows(payload.len()).any(|window| window == payload.as_slice()));
         assert!(has_any_exif(&patched));

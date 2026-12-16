@@ -14,9 +14,44 @@ use std::path::Path;
 use exif::{Field, In, Tag, Value};
 use image::{Rgb, RgbImage};
 use sin_core::{Action, CopyJob, Decisions, Layout, Plan, Roots};
+use sin_engine::fixture::{text as field, with_exif as with_fields};
 use sin_engine::{Cancel, Scan, ScanOptions, Thoroughness, choose_roots, scan};
+use tempfile::TempDir;
 
 pub const TAKEN: &str = "2024:03:15 10:20:30";
+
+/// A library and a Takeout, each in a folder of its own that goes when
+/// the test ends.
+pub struct World {
+    pub library: TempDir,
+    pub takeout: TempDir,
+}
+
+/// Two empty folders.
+pub fn world() -> World {
+    World { library: TempDir::new().unwrap(), takeout: TempDir::new().unwrap() }
+}
+
+/// The photo most tests copy, taken at [`TAKEN`].
+pub fn original() -> Vec<u8> {
+    with_exif(&jpeg(400, 300, 10), TAKEN)
+}
+
+/// The library and the Takeout each holding the [`original`] as `A.jpg`.
+pub fn same_in_both(world: &World) {
+    let original = original();
+    put(world.library.path(), "2024/A.jpg", &original);
+    put(world.takeout.path(), "Photos from 2024/A.jpg", &original);
+}
+
+/// That the Takeout's `C.jpg` landed in the library under the day its
+/// sidecar gives, the file dated then.
+pub fn landed_on_its_day(library: &Path) {
+    let landed = library.join("2024/2024-03-09/C.jpg");
+    let mtime = landed.metadata().unwrap().modified().unwrap();
+    let seconds = mtime.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    assert_eq!(seconds, 1_710_000_000, "dated as the sidecar says");
+}
 
 pub fn jpeg(width: u32, height: u32, shade: u8) -> Vec<u8> {
     let image = RgbImage::from_fn(width, height, |x, y| {
@@ -25,10 +60,6 @@ pub fn jpeg(width: u32, height: u32, shade: u8) -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
     image.write_to(&mut bytes, image::ImageFormat::Jpeg).expect("encode");
     bytes.into_inner()
-}
-
-fn field(tag: Tag, text: &str) -> Field {
-    Field { tag, ifd_num: In::PRIMARY, value: Value::Ascii(vec![text.as_bytes().to_vec()]) }
 }
 
 pub fn with_exif(jpeg: &[u8], taken: &str) -> Vec<u8> {
@@ -40,18 +71,6 @@ pub fn with_exif(jpeg: &[u8], taken: &str) -> Vec<u8> {
 pub fn with_offset(jpeg: &[u8], taken: &str, offset: &str) -> Vec<u8> {
     let time = field(Tag::DateTimeOriginal, taken);
     with_fields(jpeg, &[time, field(Tag::OffsetTimeOriginal, offset), field(Tag::Model, "Pixel 8")])
-}
-
-fn with_fields(jpeg: &[u8], fields: &[Field]) -> Vec<u8> {
-    let mut writer = exif::experimental::Writer::new();
-    for field in fields {
-        writer.push_field(field);
-    }
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, false).expect("exif");
-    let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-    let length = u16::try_from(payload.len() + 2).expect("small");
-    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
 }
 
 pub fn put(root: &Path, relative: &str, bytes: &[u8]) {
@@ -112,25 +131,13 @@ pub fn encode(image: &RgbImage) -> Vec<u8> {
     bytes.into_inner()
 }
 
-pub fn with_empty_exif(jpeg: &[u8]) -> Vec<u8> {
-    let payload = b"Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0";
-    let length = u16::try_from(payload.len() + 2).expect("small");
-    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), payload.as_slice(), &jpeg[2..]].concat()
-}
-
 pub fn with_orientation(jpeg: &[u8], orientation: u16) -> Vec<u8> {
     let field = Field {
         tag: Tag::Orientation,
         ifd_num: In::PRIMARY,
         value: Value::Short(vec![orientation]),
     };
-    let mut writer = exif::experimental::Writer::new();
-    writer.push_field(&field);
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, false).expect("exif");
-    let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-    let length = u16::try_from(payload.len() + 2).expect("small");
-    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
+    with_fields(jpeg, &[field])
 }
 
 fn rationals(parts: &[(u32, u32)]) -> Value {
@@ -148,13 +155,5 @@ pub fn with_gps(jpeg: &[u8]) -> Vec<u8> {
         gps(Tag::GPSAltitudeRef, Value::Byte(vec![1])),
         gps(Tag::GPSAltitude, rationals(&[(35, 1)])),
     ];
-    let mut writer = exif::experimental::Writer::new();
-    for field in &fields {
-        writer.push_field(field);
-    }
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, false).expect("exif");
-    let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-    let length = u16::try_from(payload.len() + 2).expect("small");
-    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
+    with_fields(jpeg, &fields)
 }

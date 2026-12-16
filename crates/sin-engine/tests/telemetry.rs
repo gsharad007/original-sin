@@ -14,16 +14,10 @@ use sin_engine::{Cancel, Phase, Progress, ScanOptions, Thoroughness, absolve, ch
 use tempfile::TempDir;
 
 mod support;
-use support::{TAKEN, encode, gradient, jobs_of, jpeg, put, quiet, roots, run_quick, with_exif};
-
-struct World {
-    library: TempDir,
-    takeout: TempDir,
-}
-
-fn world() -> World {
-    World { library: TempDir::new().unwrap(), takeout: TempDir::new().unwrap() }
-}
+use support::{
+    TAKEN, World, encode, gradient, jobs_of, jpeg, put, quiet, roots, run_quick, same_in_both,
+    with_exif, world,
+};
 
 fn seen(log: &Mutex<Vec<Progress>>, phase: Phase) -> (BTreeSet<usize>, BTreeSet<usize>) {
     let log = log.lock().unwrap();
@@ -84,9 +78,7 @@ fn copying_counts_up_from_one() {
 #[test]
 fn deep_mode_only_looks_at_takeout_photos_that_are_still_undecided() {
     let world = world();
-    let original = with_exif(&jpeg(400, 300, 10), TAKEN);
-    put(world.library.path(), "2024/A.jpg", &original);
-    put(world.takeout.path(), "Photos from 2024/A.jpg", &original);
+    same_in_both(&world);
     put(world.takeout.path(), "Photos from 2024/N.jpg", &encode(&gradient(300, 200)));
     let (found, _) = scan_logged(&world, Thoroughness::Deep);
     let visual_of = |name: &str| {

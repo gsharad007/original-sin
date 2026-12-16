@@ -1,5 +1,3 @@
-use std::io::Cursor;
-
 use exif::Field;
 
 use super::*;
@@ -28,18 +26,10 @@ pub(crate) fn note(id: &str, big: bool) -> Vec<u8> {
 
 /// A JPEG whose Exif holds this maker note.
 pub(crate) fn jpeg_with(note: &[u8]) -> Vec<u8> {
-    let ascii = |text: &str| Value::Ascii(vec![text.as_bytes().to_vec()]);
-    let make = Field { tag: Tag::Make, ifd_num: In::PRIMARY, value: ascii("Apple") };
     let undefined = Value::Undefined(note.to_vec(), 0);
     let maker = Field { tag: Tag::MakerNote, ifd_num: In::PRIMARY, value: undefined };
-    let mut writer = exif::experimental::Writer::new();
-    writer.push_field(&make);
-    writer.push_field(&maker);
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, false).expect("exif");
-    let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-    let length = u16::try_from(payload.len() + 2).expect("small").to_be_bytes();
-    [&[0xFF, 0xD8, 0xFF, 0xE1][..], &length, &payload, &[0xFF, 0xD9]].concat()
+    let make = crate::fixture::text(Tag::Make, "Apple");
+    crate::fixture::with_exif(&[0xFF, 0xD8, 0xFF, 0xD9], &[make, maker])
 }
 
 #[test]

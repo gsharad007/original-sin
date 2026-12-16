@@ -10,6 +10,8 @@ mod cancel;
 mod clock;
 mod clocks;
 mod deepen;
+#[cfg(any(test, feature = "fixture"))]
+pub mod fixture;
 mod index;
 mod jpeg;
 mod ledger;

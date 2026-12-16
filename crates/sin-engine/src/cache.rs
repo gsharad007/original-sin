@@ -24,8 +24,10 @@ struct Key {
     crc: u32,
 }
 
+/// What every scan since version 3 keeps of a file, first in each record;
+/// a whole record in version 3.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct Record {
+struct Basics {
     content: [u8; 32],
     local: Option<i64>,
     shape: Option<(u32, u32)>,
@@ -33,6 +35,11 @@ struct Record {
     visual: Option<u64>,
     place: Option<(f64, f64, Option<f64>)>,
     utc: Option<i64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Record {
+    basics: Basics,
     said: Option<SaidRecord>,
     live: Option<[u8; 16]>,
 }
@@ -90,23 +97,9 @@ struct Stored {
     entries: Vec<(Key, Record)>,
 }
 
-/// A record as version 3 kept it, before photos said anything.
-#[derive(Deserialize)]
-#[cfg_attr(test, derive(Serialize))]
-struct RecordThree {
-    content: [u8; 32],
-    local: Option<i64>,
-    shape: Option<(u32, u32)>,
-    camera: Option<String>,
-    visual: Option<u64>,
-    place: Option<(f64, f64, Option<f64>)>,
-    utc: Option<i64>,
-}
-
-impl From<RecordThree> for Record {
-    fn from(old: RecordThree) -> Self {
-        let RecordThree { content, local, shape, camera, visual, place, utc } = old;
-        Self { content, local, shape, camera, visual, place, utc, said: None, live: None }
+impl From<Basics> for Record {
+    fn from(basics: Basics) -> Self {
+        Self { basics, said: None, live: None }
     }
 }
 
@@ -114,20 +107,13 @@ impl From<RecordThree> for Record {
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
 struct RecordFive {
-    content: [u8; 32],
-    local: Option<i64>,
-    shape: Option<(u32, u32)>,
-    camera: Option<String>,
-    visual: Option<u64>,
-    place: Option<(f64, f64, Option<f64>)>,
-    utc: Option<i64>,
+    basics: Basics,
     said: Option<SaidRecord>,
 }
 
 impl From<RecordFive> for Record {
-    fn from(old: RecordFive) -> Self {
-        let RecordFive { content, local, shape, camera, visual, place, utc, said } = old;
-        Self { content, local, shape, camera, visual, place, utc, said, live: None }
+    fn from(RecordFive { basics, said }: RecordFive) -> Self {
+        Self { basics, said, live: None }
     }
 }
 
@@ -145,7 +131,7 @@ fn entries_of<R: serde::de::DeserializeOwned>(bytes: &[u8]) -> Option<Vec<(Key, 
 /// computer's clock; it is put on a clock again.
 fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
     let records: Vec<(Key, Record)> = match version {
-        3 => entries_of::<RecordThree>(bytes)?.into_iter().map(|(k, r)| (k, r.into())).collect(),
+        3 => entries_of::<Basics>(bytes)?.into_iter().map(|(k, r)| (k, r.into())).collect(),
         4 | 5 => entries_of::<RecordFive>(bytes)?.into_iter().map(|(k, r)| (k, r.into())).collect(),
         _ => return None,
     };
@@ -164,11 +150,15 @@ fn is_long_video(key: &Key) -> bool {
 /// A record without the clock time it was given if that is exactly this
 /// computer's clock then: what an older scan put a video on that gave
 /// only universal time.
-fn unguessed(record: Record, zone: &jiff::tz::TimeZone) -> Record {
-    let utc = record.utc.map(UtcSecond::from_unix);
+fn unguessed(mut record: Record, zone: &jiff::tz::TimeZone) -> Record {
+    let basics = &mut record.basics;
+    let utc = basics.utc.map(UtcSecond::from_unix);
     let here = utc.and_then(|utc| crate::video::offset_then(utc, zone));
-    let guessed = record.local.zip(record.utc).zip(here).is_some_and(|((l, u), h)| l - u == h);
-    Record { local: record.local.filter(|_| !guessed), ..record }
+    let guessed = basics.local.zip(basics.utc).zip(here).is_some_and(|((l, u), h)| l - u == h);
+    if guessed {
+        basics.local = None;
+    }
+    record
 }
 
 #[derive(Debug, Default)]
@@ -211,18 +201,18 @@ impl Cache {
     }
 
     pub(crate) fn lookup(&self, item: &Item) -> Option<Facts> {
-        let record = self.entries.get(&key_of(item))?;
+        let Record { basics, said, live } = self.entries.get(&key_of(item))?;
         Some(Facts {
             bytes: item.bytes,
-            local: record.local.map(LocalSecond::from_unix),
-            shape: record.shape.and_then(|(w, h)| Dimensions::try_new(w, h)),
-            camera: record.camera.as_deref().and_then(Camera::parse),
-            visual: record.visual.map(VisualHash::from_bits),
-            place: record.place.and_then(|(lat, lon, alt)| Place::try_new(lat, lon, alt)),
-            utc: record.utc.map(UtcSecond::from_unix),
-            said: record.said.as_ref().map(|said| Box::new(said.said())),
-            live: record.live.map(LiveId::from_bytes),
-            ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(record.content))
+            local: basics.local.map(LocalSecond::from_unix),
+            shape: basics.shape.and_then(|(w, h)| Dimensions::try_new(w, h)),
+            camera: basics.camera.as_deref().and_then(Camera::parse),
+            visual: basics.visual.map(VisualHash::from_bits),
+            place: basics.place.and_then(|(lat, lon, alt)| Place::try_new(lat, lon, alt)),
+            utc: basics.utc.map(UtcSecond::from_unix),
+            said: said.as_ref().map(|said| Box::new(said.said())),
+            live: live.map(LiveId::from_bytes),
+            ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(basics.content))
         })
     }
 
@@ -250,7 +240,7 @@ impl Cache {
 }
 
 fn record_of(facts: &Facts) -> Record {
-    Record {
+    let basics = Basics {
         content: *facts.content.as_bytes(),
         local: facts.local.filter(|_| !facts.clock_guessed).map(LocalSecond::unix),
         shape: facts.shape.map(|s| (s.width(), s.height())),
@@ -258,6 +248,9 @@ fn record_of(facts: &Facts) -> Record {
         visual: facts.visual.map(VisualHash::bits),
         place: facts.place.map(|p| (p.latitude(), p.longitude(), p.altitude())),
         utc: facts.utc.map(UtcSecond::unix),
+    };
+    Record {
+        basics,
         said: facts.said.as_deref().map(SaidRecord::of),
         live: facts.live.map(LiveId::to_bytes),
     }
@@ -368,7 +361,7 @@ mod tests {
     #[test]
     fn a_version_three_scan_keeps_only_its_long_videos() {
         let folder = tempfile::tempdir().expect("temp");
-        let record = || RecordThree {
+        let record = || Basics {
             content: [5; 32],
             local: Some(9),
             shape: None,
@@ -391,9 +384,9 @@ mod tests {
     /// clock `ahead` seconds from it.
     fn video_five(ahead: i64) -> RecordFive {
         let utc = 1_700_000_000;
-        let Record { content, shape, camera, visual, place, said, .. } = record_of(&known("x"));
+        let Record { basics, said, .. } = record_of(&known("x"));
         let (local, utc) = (Some(utc + ahead), Some(utc));
-        RecordFive { content, local, shape, camera, visual, place, utc, said }
+        RecordFive { basics: Basics { local, utc, ..basics }, said }
     }
 
     /// A version 4 scan kept a video given only in universal time on this
@@ -430,10 +423,18 @@ mod tests {
     }
 
     #[test]
+    fn a_record_is_stored_as_its_fields_one_after_another() {
+        let record = record_of(&known("a.jpg"));
+        let Basics { content, local, shape, camera, visual, place, utc } = record.basics.clone();
+        let flat = (content, local, shape, camera, visual, place, utc, &record.said, record.live);
+        assert_eq!(postcard::to_stdvec(&record).ok(), postcard::to_stdvec(&flat).ok());
+    }
+
+    #[test]
     fn a_guessed_clock_is_not_remembered() {
         let guessed = Facts { clock_guessed: true, ..known("clip.mp4") };
-        assert_eq!(record_of(&guessed).local, None);
-        assert_eq!(record_of(&known("clip.mp4")).local, Some(1_710_498_030));
+        assert_eq!(record_of(&guessed).basics.local, None);
+        assert_eq!(record_of(&known("clip.mp4")).basics.local, Some(1_710_498_030));
     }
 
     #[test]

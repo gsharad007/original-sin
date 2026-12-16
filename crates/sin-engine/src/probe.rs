@@ -217,23 +217,9 @@ mod tests {
 
     /// A JPEG header holding these Exif texts.
     fn saying(texts: &[(Tag, &str)]) -> Vec<u8> {
-        let mut writer = exif::experimental::Writer::new();
-        let fields: Vec<exif::Field> = texts
-            .iter()
-            .map(|&(tag, text)| exif::Field {
-                tag,
-                ifd_num: In::PRIMARY,
-                value: Value::Ascii(vec![text.as_bytes().to_vec()]),
-            })
-            .collect();
-        for field in &fields {
-            writer.push_field(field);
-        }
-        let mut tiff = Cursor::new(Vec::new());
-        writer.write(&mut tiff, false).expect("exif");
-        let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-        let length = u16::try_from(payload.len() + 2).expect("small").to_be_bytes();
-        [&[0xFF, 0xD8, 0xFF, 0xE1][..], &length, &payload, &[0xFF, 0xD9]].concat()
+        let fields: Vec<exif::Field> =
+            texts.iter().map(|&(tag, text)| crate::fixture::text(tag, text)).collect();
+        crate::fixture::with_exif(&[0xFF, 0xD8, 0xFF, 0xD9], &fields)
     }
 
     #[test]

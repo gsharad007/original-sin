@@ -48,23 +48,12 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use exif::{Field, Value};
+    use sin_engine::fixture;
 
     use super::*;
 
     fn with_model(jpeg: &[u8]) -> Vec<u8> {
-        let field = Field {
-            tag: Tag::Model,
-            ifd_num: In::PRIMARY,
-            value: Value::Ascii(vec![b"TestCam".to_vec()]),
-        };
-        let mut writer = exif::experimental::Writer::new();
-        writer.push_field(&field);
-        let mut tiff = Cursor::new(Vec::new());
-        writer.write(&mut tiff, false).expect("exif");
-        let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-        let length = u16::try_from(payload.len() + 2).expect("small");
-        [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
+        fixture::with_exif(jpeg, &[fixture::text(Tag::Model, "TestCam")])
     }
 
     #[test]

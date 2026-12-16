@@ -1,6 +1,5 @@
 use std::io::Cursor;
 
-use exif::experimental::Writer;
 use exif::{Field, Rational};
 use proptest::prelude::*;
 
@@ -39,13 +38,7 @@ fn photoshop_segment(record: &[u8]) -> Vec<u8> {
 }
 
 fn tiff(fields: &[Field]) -> Vec<u8> {
-    let mut writer = Writer::new();
-    for field in fields {
-        writer.push_field(field);
-    }
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, true).expect("written");
-    tiff.into_inner()
+    crate::restore::tiff_of(fields, true).expect("written")
 }
 
 fn exif_segment(fields: &[Field]) -> Vec<u8> {
