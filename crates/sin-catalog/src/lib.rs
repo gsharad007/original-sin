@@ -7,6 +7,7 @@ mod duplicates;
 mod entry;
 pub mod events;
 pub mod gpx;
+pub mod highlights;
 pub mod history;
 pub mod lenses;
 pub mod map;

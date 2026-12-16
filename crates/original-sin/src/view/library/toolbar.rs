@@ -37,7 +37,8 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         });
     });
     ui.horizontal(|ui| {
-        ui.label(muted(summary(library.shown.len(), library.selected.len())));
+        picked.extend(highlights(library, ui));
+        ui.label(muted(summary(library)));
         picked.extend(keep_best(library, ui));
         picked.extend(stacking(library, ui));
     });
@@ -68,9 +69,25 @@ fn keep_best(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     button.clicked().then(|| judging::Msg::KeepBest.into())
 }
 
-/// How many photos are shown, and how many of them are chosen, if any.
-fn summary(shown: usize, chosen: usize) -> String {
-    let photos = crate::text::photos(shown);
+/// Shows only the best and most varied photos of what is shown, or all.
+fn highlights(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let on = library.highlights.is_some();
+    let hover = "Shows only the best and most varied photos: those you love, then the \
+                 best of each stretch of time, one of each burst or set of look-alikes, \
+                 and no rejected, blurry or shut-eyed photos, screenshots or documents.";
+    let clicked = ui.selectable_label(on, "✨ Highlights").on_hover_text(hover).clicked();
+    clicked.then(|| browse::Msg::Highlights(!on).into())
+}
+
+/// How many photos are shown, of how many when only highlights are, and
+/// how many of them are chosen, if any.
+fn summary(library: &Library) -> String {
+    let (shown, chosen) = (library.shown.len(), library.selected.len());
+    let highlights = |all: usize| {
+        let noun = if shown == 1 { "highlight" } else { "highlights" };
+        format!("{} {noun} of {}", crate::text::count(shown), crate::text::photos(all))
+    };
+    let photos = library.highlights.map_or_else(|| crate::text::photos(shown), highlights);
     if chosen == 0 { photos } else { format!("{photos} · {} chosen", crate::text::count(chosen)) }
 }
 
@@ -144,8 +161,13 @@ mod tests {
 
     #[test]
     fn the_summary_mentions_chosen_photos_only_when_there_are_some() {
-        assert_eq!(summary(20_000, 0), "20,000 photos");
-        assert_eq!(summary(1, 1), "1 photo · 1 chosen");
+        let mut library = Library { shown: (0..20_000).collect(), ..Library::default() };
+        assert_eq!(summary(&library), "20,000 photos");
+        library.shown = vec![7];
+        library.selected = [7].into();
+        assert_eq!(summary(&library), "1 photo · 1 chosen");
+        library.highlights = Some(2_400);
+        assert_eq!(summary(&library), "1 highlight of 2,400 photos · 1 chosen");
     }
 
     #[test]

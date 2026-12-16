@@ -31,13 +31,20 @@ pub enum Msg {
     SelectNone,
     /// Shows RAW+JPEG pairs and Live Photos as separate files, or as one.
     SeparatePairs(bool),
+    /// Shows only the best and most varied of the photos, or all of them.
+    Highlights(bool),
 }
 
 /// Whether a message changes which photos are shown, or their order.
 const fn reshows(msg: &Msg) -> bool {
     matches!(
         msg,
-        Msg::Show(_) | Msg::Search(_) | Msg::SortBy(_) | Msg::Reverse | Msg::SeparatePairs(_)
+        Msg::Show(_)
+            | Msg::Search(_)
+            | Msg::SortBy(_)
+            | Msg::Reverse
+            | Msg::SeparatePairs(_)
+            | Msg::Highlights(_)
     )
 }
 
@@ -58,6 +65,7 @@ impl Library {
             Msg::SelectAll => self.selected = self.shown.iter().copied().collect(),
             Msg::SelectNone => self.selected.clear(),
             Msg::SeparatePairs(apart) => self.separate_pairs = apart,
+            Msg::Highlights(on) => self.highlights = on.then_some(0),
         }
         if reshow {
             self.reselect();
@@ -66,15 +74,7 @@ impl Library {
 
     /// Works out the shown photos again, keeping the selection that is still shown.
     pub(crate) fn reselect(&mut self) {
-        self.liken();
-        let query = Query::parse(&self.query);
-        self.shown = match self.describing() {
-            Some(words) => self.described(&query, &words),
-            None => self.catalog.select(&self.collection, &query, self.sort),
-        };
-        if !self.separate_pairs {
-            self.catalog.stacks().hide(&mut self.shown);
-        }
+        self.shown = self.worked_out_shown();
         let visible: HashSet<usize> = self.shown.iter().copied().collect();
         self.selected.retain(|at| visible.contains(at));
         if self.focus.is_none_or(|focus| !visible.contains(&focus)) {
@@ -84,6 +84,25 @@ impl Library {
         }
         let bursts = self.collection == Collection::Bursts;
         self.best_shots = if bursts { self.catalog.best_of_bursts() } else { BTreeSet::new() };
+    }
+
+    /// The photos to show: those of the collection that match the search
+    /// or description, stacks as one, and only the highlights if asked.
+    fn worked_out_shown(&mut self) -> Vec<usize> {
+        self.liken();
+        let query = Query::parse(&self.query);
+        let mut shown = match self.describing() {
+            Some(words) => self.described(&query, &words),
+            None => self.catalog.select(&self.collection, &query, self.sort),
+        };
+        if !self.separate_pairs {
+            self.catalog.stacks().hide(&mut shown);
+        }
+        if let Some(all) = &mut self.highlights {
+            *all = shown.len();
+            shown = self.catalog.highlights(&shown);
+        }
+        shown
     }
 
     /// Before copies and look-alikes are shown, finds the photos the
@@ -156,6 +175,22 @@ mod tests {
 
     use super::*;
     use crate::app::library::testing::library;
+
+    #[test]
+    fn highlights_show_the_best_of_what_is_shown_until_turned_off() {
+        let names: Vec<String> = (0..40).map(|n| format!("{n:02}.jpg")).collect();
+        let mut library = library(&names.iter().map(String::as_str).collect::<Vec<_>>());
+        drop(library.catalog.apply(&[7], &sin_catalog::Edit::Favorite(true)));
+        library.selected = (0..40).collect();
+        library.browse(Msg::Highlights(true));
+        assert_eq!((library.shown.len(), library.highlights), (19, Some(40)));
+        assert!(library.shown.contains(&7) && library.selected.len() == 19);
+        library.browse(Msg::Show(Collection::Favorites));
+        assert_eq!((library.shown.clone(), library.highlights), (vec![7], Some(1)));
+        library.browse(Msg::Show(Collection::All));
+        library.browse(Msg::Highlights(false));
+        assert_eq!(library.shown.len(), 40);
+    }
 
     #[test]
     fn clicks_select_toggle_and_extend() {

@@ -36,6 +36,18 @@ fn the_stack_pairs_switch_shows_a_stacks_files_apart_and_back() {
 }
 
 #[test]
+fn highlights_are_turned_on_and_off_above_the_grid() {
+    let mut harness = harness(stacked_app());
+    harness.get_by_label("✨ Highlights").click();
+    harness.run();
+    assert!(harness.state().app.library.highlights.is_some());
+    harness.get_by_label("2 highlights of 2 photos");
+    harness.get_by_label("✨ Highlights").click();
+    harness.run();
+    assert!(harness.state().app.library.highlights.is_none());
+}
+
+#[test]
 fn the_details_name_the_files_kept_with_a_photo() {
     let mut app = stacked_app();
     app.library.focus = Some(find(&app, "img_1.jpg"));

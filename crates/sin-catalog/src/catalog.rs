@@ -8,6 +8,7 @@ use crate::albums::Albums;
 use crate::duplicates;
 use crate::entry::Entry;
 use crate::events::{self, Event};
+use crate::highlights;
 use crate::meta::{Edit, Flag, Meta, Tag};
 use crate::places::Gazetteer;
 use crate::quality::{self, Quality};
@@ -608,6 +609,56 @@ impl Catalog {
         duplicates::paired(self.entries.len(), pairs)
     }
 
+    /// The best and most varied of `chosen`, in its order, one of each
+    /// burst or set of look-alikes: see [`highlights::pick`].
+    pub fn highlights(&self, chosen: &[usize]) -> Vec<usize> {
+        highlights::pick(&self.entries, chosen, &self.alike_among(chosen))
+    }
+
+    /// Sets of photos among `chosen` of which one will do: copies of one
+    /// file, and photos taken within a quarter of an hour of each other
+    /// that look alike, that the description model found near-duplicates,
+    /// or that one camera took in a burst. Comparing only photos taken
+    /// near each other keeps this quick for a whole library.
+    fn alike_among(&self, chosen: &[usize]) -> Vec<Vec<usize>> {
+        let photos: Vec<&Entry> = chosen.iter().map(|&at| &self.entries[at]).collect();
+        let photos: Vec<(usize, &Entry)> =
+            chosen.iter().copied().zip(photos).filter(|(_, entry)| !entry.is_copy()).collect();
+        let mut pairs = self.taken_alike(&photos);
+        let contents: Vec<(usize, ContentHash)> = photos
+            .iter()
+            .enumerate()
+            .map(|(local, (_, entry))| (local, entry.facts.content))
+            .collect();
+        let copies = duplicates::identical(&contents);
+        pairs.extend(copies.iter().flat_map(|set| set.windows(2).map(|two| (two[0], two[1]))));
+        let sets = duplicates::paired(photos.len(), pairs);
+        sets.into_iter().map(|set| set.into_iter().map(|local| photos[local].0).collect()).collect()
+    }
+
+    /// Pairs of `photos`, by their place in it, taken within a quarter of
+    /// an hour of each other that look alike, were found near-duplicates,
+    /// or were taken by one camera in a burst.
+    fn taken_alike(&self, photos: &[(usize, &Entry)]) -> Vec<(usize, usize)> {
+        let times =
+            photos.iter().enumerate().filter_map(|(local, (_, e))| Some((e.taken()?, local)));
+        let likened: HashSet<(ContentHash, ContentHash)> =
+            self.likened.iter().flatten().flat_map(|&(a, b)| [(a, b), (b, a)]).collect();
+        let same = |&(a, b): &(usize, usize)| {
+            let (one, other) = (photos[a].1, photos[b].1);
+            let looks =
+                one.facts.visual.zip(other.facts.visual).is_some_and(|(x, y)| x.looks_like(y));
+            let burst = one.camera().is_some()
+                && one.camera() == other.camera()
+                && one
+                    .taken()
+                    .zip(other.taken())
+                    .is_some_and(|(x, y)| (x - y).abs() <= quality::BURST_GAP);
+            looks || burst || likened.contains(&(one.facts.content, other.facts.content))
+        };
+        duplicates::nearby(times.collect()).into_iter().filter(same).collect()
+    }
+
     pub fn duplicates(&self) -> BTreeSet<usize> {
         self.duplicate_groups().into_iter().flatten().collect()
     }
@@ -828,6 +879,48 @@ mod tests {
         assert_eq!(catalog.trips(), [], "three photos are too few");
         catalog.restore(gone);
         assert_eq!(catalog.trips().len(), 1);
+    }
+
+    /// Two shots of a burst, two look-alikes ten minutes apart, two
+    /// look-alikes months apart, and two copies of one file.
+    const ALIKE: [(&str, &str); 8] = [
+        ("a1.jpg", "2024:01:01 10:00:00"),
+        ("a2.jpg", "2024:01:01 10:00:01"),
+        ("b1.jpg", "2024:01:01 11:00:00"),
+        ("b22.jpg", "2024:01:01 11:10:00"),
+        ("c1.jpg", "2024:01:01 12:00:00"),
+        ("c22.jpg", "2024:03:01 12:00:00"),
+        ("d1.jpg", "2024:01:02 09:00:00"),
+        ("d22.jpg", "2024:05:02 09:00:00"),
+    ];
+
+    fn alike_photos() -> Catalog {
+        let shot = |(n, (path, when)): (u8, (&str, &str))| {
+            let mut photo = entry(path, Some(when), Meta::default());
+            photo.facts.content = ContentHash::from_bytes([100 + n; 32]);
+            photo
+        };
+        let mut photos: Vec<Entry> = (0u8..).zip(ALIKE).map(shot).collect();
+        for photo in &mut photos[..2] {
+            photo.facts.camera = Camera::parse("Pixel");
+        }
+        photos[2].facts.visual = Some(VisualHash::from_bits(0b1111));
+        photos[3].facts.visual = Some(VisualHash::from_bits(0b1110));
+        photos[4].facts.visual = Some(VisualHash::from_bits(u64::MAX));
+        photos[5].facts.visual = Some(VisualHash::from_bits(u64::MAX));
+        photos[7].facts.content = photos[6].facts.content;
+        Catalog::new(photos, Albums::default())
+    }
+
+    #[test]
+    fn highlights_take_one_of_each_copy_burst_and_look_alike_taken_near_in_time() {
+        let catalog = alike_photos();
+        let all: Vec<usize> = (0..catalog.len()).collect();
+        let mut sets: Vec<Vec<String>> =
+            catalog.alike_among(&all).iter().map(|set| names(&catalog, set)).collect();
+        sets.sort();
+        assert_eq!(sets, [["a1.jpg", "a2.jpg"], ["b1.jpg", "b22.jpg"], ["d1.jpg", "d22.jpg"]]);
+        assert_eq!(catalog.highlights(&all).len(), 5);
     }
 
     #[test]

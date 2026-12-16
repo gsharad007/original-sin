@@ -105,6 +105,9 @@ pub struct Library {
     pub query: String,
     pub sort: Sort,
     pub shown: Vec<usize>,
+    /// While only the best and most varied photos are shown, how many
+    /// there were to show before they were picked.
+    pub highlights: Option<usize>,
     pub selected: BTreeSet<usize>,
     pub focus: Option<usize>,
     pub anchor: Option<usize>,
@@ -192,6 +195,7 @@ impl Default for Library {
             query: String::new(),
             sort: Sort::default(),
             shown: Vec::new(),
+            highlights: None,
             selected: BTreeSet::new(),
             focus: None,
             anchor: None,
