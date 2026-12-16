@@ -28,6 +28,7 @@ mod rights;
 mod slideshow;
 mod stacks;
 mod things;
+mod trips;
 mod video;
 mod writeback;
 mod writing;

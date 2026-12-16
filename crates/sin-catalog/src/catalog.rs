@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use sin_core::ContentHash;
 
@@ -12,6 +13,7 @@ use crate::places::Gazetteer;
 use crate::quality::{self, Quality};
 use crate::query::Query;
 use crate::stacks::Stacks;
+use crate::trips::{self, Trip};
 
 /// Map bounds in degrees: south, west, north, east.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,6 +129,8 @@ pub struct Overview {
     pub things: Vec<(String, usize)>,
     /// Runs of photos taken close together, oldest first.
     pub events: Vec<Event>,
+    /// Days away from home, oldest first.
+    pub trips: Vec<Trip>,
     pub countries: Vec<Country>,
     pub albums: Vec<(String, usize)>,
     pub searches: Vec<(String, String)>,
@@ -144,6 +148,9 @@ pub struct Catalog {
     /// Photos a model judged near-duplicates, by content, as
     /// [`Self::liken`] found them; nothing until it has been asked.
     likened: Option<Vec<(ContentHash, ContentHash)>>,
+    /// The trips found, kept until a photo's time or place changes: they
+    /// take longer to find than the rest of the overview together.
+    trips: OnceLock<Vec<Trip>>,
     pub albums: Albums,
 }
 
@@ -228,6 +235,7 @@ impl Catalog {
         self.by_path.insert(entry.facts.path.clone(), at);
         self.entries.push(entry);
         self.stacks = Stacks::find(&self.entries);
+        self.forget_trips();
         Some(at)
     }
 
@@ -270,6 +278,7 @@ impl Catalog {
             .partition(|e| gone.contains(&e.facts.path));
         self.entries = kept;
         self.reindex();
+        self.forget_trips();
         removed
             .into_iter()
             .map(|entry| {
@@ -288,6 +297,7 @@ impl Catalog {
             self.entries.push(entry);
         }
         self.sort();
+        self.forget_trips();
     }
 
     /// Oldest first, then by path, each photo before its virtual copies,
@@ -310,14 +320,18 @@ impl Catalog {
     /// Applies an edit and returns the entries whose metadata really changed,
     /// each with what it held before, so the change can be undone.
     pub fn apply(&mut self, chosen: &[usize], edit: &Edit) -> Vec<(usize, Meta)> {
-        chosen
+        let changed: Vec<(usize, Meta)> = chosen
             .iter()
             .filter_map(|&at| {
                 let entry = self.entries.get_mut(at)?;
                 let changed = edit.applied(&entry.meta);
                 (changed != entry.meta).then(|| (at, std::mem::replace(&mut entry.meta, changed)))
             })
-            .collect()
+            .collect();
+        if !changed.is_empty() && matches!(edit, Edit::Place(_) | Edit::Taken(_)) {
+            self.forget_trips();
+        }
+        changed
     }
 
     /// Moves the chosen photos' times by `seconds`, as when a camera clock was
@@ -337,7 +351,13 @@ impl Catalog {
 
     /// Puts `meta` in place and returns what was there.
     pub fn replace_meta(&mut self, at: usize, meta: Meta) -> Option<Meta> {
-        self.entries.get_mut(at).map(|entry| std::mem::replace(&mut entry.meta, meta))
+        let entry = self.entries.get_mut(at)?;
+        let moved = (entry.meta.place, entry.meta.taken) != (meta.place, meta.taken);
+        let was = std::mem::replace(&mut entry.meta, meta);
+        if moved {
+            self.forget_trips();
+        }
+        Some(was)
     }
 
     /// Remembers look-alike hashes worked out after opening; returns how many
@@ -387,9 +407,26 @@ impl Catalog {
     }
 
     pub fn name_places(&mut self, gazetteer: &Gazetteer) {
+        let mut renamed = false;
         for entry in &mut self.entries {
-            entry.place_name = entry.place().and_then(|p| gazetteer.name_of(p));
+            let name = entry.place().and_then(|p| gazetteer.name_of(p));
+            if entry.place_name != name {
+                entry.place_name = name;
+                renamed = true;
+            }
         }
+        if renamed {
+            self.forget_trips();
+        }
+    }
+
+    /// The trips among the photos, oldest first.
+    pub fn trips(&self) -> &[Trip] {
+        self.trips.get_or_init(|| trips::find(&self.entries))
+    }
+
+    fn forget_trips(&mut self) {
+        self.trips = OnceLock::new();
     }
 
     /// The entries in a collection that match the search, in the chosen order.
@@ -580,6 +617,7 @@ impl Catalog {
         self.entries.iter().for_each(|entry| counts.take(entry));
         let mut overview = counts.finish(&self.albums);
         overview.events = events::find(&self.entries);
+        overview.trips = self.trips().to_vec();
         overview.in_bursts = self.bursts().iter().map(Vec::len).sum();
         overview
     }
@@ -750,6 +788,59 @@ mod tests {
     fn pick(collection: &Collection) -> Vec<String> {
         let catalog = catalog();
         names(&catalog, &catalog.select(collection, &Query::default(), Sort::default()))
+    }
+
+    /// Twelve days of photos at home in London, then five unplaced ones.
+    fn home_then_away() -> Catalog {
+        let london = Meta { place: Place::try_new(51.5, -0.12, None), ..Meta::default() };
+        let mut photos: Vec<Entry> = (1..=12)
+            .map(|day| {
+                let when = format!("2023:03:{day:02} 12:00:00");
+                entry(&format!("home/{day:02}.jpg"), Some(&when), london.clone())
+            })
+            .collect();
+        photos.extend((1..=5).map(|n| {
+            entry(
+                &format!("away/{n}.jpg"),
+                Some(&format!("2023:04:20 1{n}:00:00")),
+                Meta::default(),
+            )
+        }));
+        Catalog::new(photos, Albums::default())
+    }
+
+    #[test]
+    fn trips_are_found_again_only_once_a_time_or_place_changes() {
+        let mut catalog = home_then_away();
+        assert_eq!(catalog.overview().trips, []);
+        let away: Vec<usize> = (12..17).collect();
+        let lisbon = Place::try_new(38.72, -9.14, None);
+        let before = catalog.apply(&away, &Edit::Place(lisbon));
+        assert_eq!(catalog.trips().len(), 1);
+        drop(catalog.apply(&away, &Edit::Rate(Rating::new(3).expect("rating"))));
+        assert_eq!(catalog.overview().trips.len(), 1);
+        for (at, meta) in before {
+            drop(catalog.replace_meta(at, meta));
+        }
+        assert_eq!(catalog.trips(), []);
+        drop(catalog.apply(&away, &Edit::Place(lisbon)));
+        let gone = catalog.remove(&[PathBuf::from("away/1.jpg"), PathBuf::from("away/2.jpg")]);
+        assert_eq!(catalog.trips(), [], "three photos are too few");
+        catalog.restore(gone);
+        assert_eq!(catalog.trips().len(), 1);
+    }
+
+    #[test]
+    fn trips_take_the_names_of_their_places_once_named() {
+        let mut catalog = home_then_away();
+        let away: Vec<usize> = (12..17).collect();
+        drop(catalog.apply(&away, &Edit::Place(Place::try_new(38.72, -9.14, None))));
+        assert_eq!(catalog.trips()[0].name, None);
+        let gazetteer = Gazetteer::from_text("London\tUK\t51.5\t-0.12\nLisbon\tPT\t38.72\t-9.14\n");
+        catalog.name_places(&gazetteer);
+        assert_eq!(catalog.trips()[0].name.as_deref(), Some("Lisbon"));
+        catalog.name_places(&gazetteer);
+        assert_eq!(catalog.overview().trips[0].name.as_deref(), Some("Lisbon"));
     }
 
     #[test]

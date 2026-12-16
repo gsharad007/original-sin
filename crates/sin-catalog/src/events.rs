@@ -39,28 +39,39 @@ impl Event {
     /// Its days without the year, unless it spans two: `3 May`, `3–5 May`,
     /// `30 Apr – 2 May`, `28 Dec 2023 – 2 Jan 2024`.
     pub fn days(&self) -> String {
-        let (start, end) = (day(self.first), day(self.last));
-        let short = |date: Date| format!("{} {}", date.day(), month(date));
-        let long = |date: Date| format!("{} {}", short(date), date.year());
-        if start == end {
-            short(start)
-        } else if start.year() != end.year() {
-            format!("{} – {}", long(start), long(end))
-        } else if start.month() == end.month() {
-            format!("{}–{}", start.day(), short(end))
-        } else {
-            format!("{} – {}", short(start), short(end))
-        }
+        days(self.first, self.last)
     }
 
     /// Its days with the year: `3–5 May 2023`.
     pub fn title(&self) -> String {
-        let days = self.days();
-        if day(self.first).year() == day(self.last).year() {
-            format!("{days} {}", self.year())
-        } else {
-            days
-        }
+        title(self.first, self.last)
+    }
+}
+
+/// The days from one second to another, as [`Event::days`] says them.
+pub(crate) fn days(first: i64, last: i64) -> String {
+    let (start, end) = (day(first), day(last));
+    let short = |date: Date| format!("{} {}", date.day(), month(date));
+    let long = |date: Date| format!("{} {}", short(date), date.year());
+    if start == end {
+        short(start)
+    } else if start.year() != end.year() {
+        format!("{} – {}", long(start), long(end))
+    } else if start.month() == end.month() {
+        format!("{}–{}", start.day(), short(end))
+    } else {
+        format!("{} – {}", short(start), short(end))
+    }
+}
+
+/// The days from one second to another with the year, as
+/// [`Event::title`] says them.
+pub(crate) fn title(first: i64, last: i64) -> String {
+    let days = days(first, last);
+    if day(first).year() == day(last).year() {
+        format!("{days} {}", day(first).year())
+    } else {
+        days
     }
 }
 
@@ -93,7 +104,7 @@ fn event(run: &[(i64, Option<&str>)]) -> Event {
     }
 }
 
-fn day(seconds: i64) -> Date {
+pub(crate) fn day(seconds: i64) -> Date {
     OffsetDateTime::from_unix_timestamp(seconds).map_or(Date::MIN, OffsetDateTime::date)
 }
 

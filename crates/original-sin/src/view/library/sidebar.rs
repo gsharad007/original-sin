@@ -3,7 +3,7 @@
 //! Only what has something in it is listed.
 
 use eframe::egui::{self, CollapsingHeader, ScrollArea};
-use sin_catalog::{Collection, Country, Event, Overview, Year};
+use sin_catalog::{Collection, Country, Event, Overview, Trip, Year};
 
 use crate::app::Msg;
 use crate::app::library::{Library, browse, edit, family, judging};
@@ -84,6 +84,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(albums(library, ui));
         picked.extend(searches(library, ui));
         picked.extend(dates(library, ui));
+        picked.extend(trips(library, ui));
         picked.extend(events(library, ui));
         picked.extend(grouped(library, ui));
         picked.extend(places(library, ui));
@@ -237,6 +238,37 @@ fn events_in(library: &Library, ui: &mut egui::Ui, events: &[&Event]) -> Vec<Msg
             let collection = Collection::Event(event.first, event.last);
             let row = ui.selectable_label(library.collection == collection, text);
             row.on_hover_text(event.title()).clicked().then(|| browse::Msg::Show(collection).into())
+        });
+        rows.flatten().collect()
+    })
+}
+
+/// Days away from home, newest first, under their years.
+fn trips(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let trips: Vec<&Trip> = library.overview.trips.iter().rev().collect();
+    let Some(header) = titled("Trips", trips.len()) else { return Vec::new() };
+    section(ui, header, |ui| {
+        let years = trips.chunk_by(|a, b| a.year() == b.year());
+        years.flat_map(|year| trips_in(library, ui, year)).collect()
+    })
+}
+
+fn trips_in(library: &Library, ui: &mut egui::Ui, trips: &[&Trip]) -> Vec<Msg> {
+    let year = trips.first().map_or(0, |trip| trip.year());
+    let header =
+        CollapsingHeader::new(format!("{year} ({})", trips.len())).id_salt(("trips", year));
+    section(ui, header, |ui| {
+        let rows = trips.iter().map(|trip| {
+            let name = trip.name.as_deref().unwrap_or("Away");
+            let text = format!("{name} · {}   {}", trip.days(), trip.count);
+            let far = format!(
+                "{} · {} km from home",
+                trip.title(),
+                text::count(trip.farthest_km as usize)
+            );
+            let collection = Collection::Event(trip.first, trip.last);
+            let row = ui.selectable_label(library.collection == collection, text);
+            row.on_hover_text(far).clicked().then(|| browse::Msg::Show(collection).into())
         });
         rows.flatten().collect()
     })
