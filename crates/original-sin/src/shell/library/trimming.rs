@@ -1,15 +1,17 @@
 //! Making videos on a worker thread. A trim saves the part kept beside the
 //! video under a name nothing has, with the video's own sidecar details; a
-//! slideshow is saved in the library's Slideshows folder.
+//! slideshow, and a video of one person growing up, are saved in the
+//! library's Slideshows folder.
 
 use std::path::{Path, PathBuf};
 
 use sin_engine::Cancel;
-use sin_library::video::slideshow;
 use sin_library::video::trim::{self, trimmed_name};
+use sin_library::video::{grow, slideshow};
 use sin_library::{read_meta, sidecar_of, write_meta};
 
 use super::super::Post;
+use crate::app::library::growing::{Making, Msg as growing_msg};
 use crate::app::library::slideshow::{Msg as slideshow_msg, Showing};
 use crate::app::library::video::{Msg, Trimming, tenths};
 use crate::app::tasks::{self, Kind};
@@ -28,6 +30,18 @@ pub(super) fn slideshow(showing: &Showing, cancel: &Cancel, post: &Post) {
     let report = |done| post.send(tasks::Msg::Progress(Kind::Slideshow, done, total));
     let made = slideshow::make(&showing.root, &showing.items, &showing.options, cancel, &report);
     post.send(slideshow_msg::Made(made));
+}
+
+/// Makes the growing-up video, counting the frames drawn and then the
+/// music.
+pub(super) fn grow(making: &Making, cancel: &Cancel, post: &Post) {
+    let total =
+        grow::steps(making.photos.len(), making.options.pace) + usize::from(making.music.is_some());
+    let report = |done| post.send(tasks::Msg::Progress(Kind::Grow, done, total));
+    let whose = (making.root.as_path(), making.person.as_str());
+    let how = (&making.options, making.music.as_deref());
+    let made = grow::make(whose, &making.photos, how, cancel, &report);
+    post.send(growing_msg::Made(made));
 }
 
 fn trimmed(

@@ -20,6 +20,7 @@ mod events;
 mod faces;
 mod family;
 mod folders;
+mod growing;
 mod judging;
 mod organise;
 mod print;

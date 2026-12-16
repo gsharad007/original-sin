@@ -281,6 +281,21 @@ fn slideshows_are_made_in_the_background() {
 }
 
 #[test]
+fn growing_up_videos_are_made_in_the_background() {
+    let folder = tempfile::tempdir().expect("temp");
+    let making = library::growing::Making {
+        root: folder.path().to_path_buf(),
+        person: "Ana".into(),
+        photos: Vec::new(),
+        options: sin_library::video::grow::GrowOptions::default(),
+        music: None,
+    };
+    let made =
+        |m: &library::Msg| matches!(m, library::Msg::Growing(library::growing::Msg::Made(Err(_))));
+    ran(&mut shell(), library::Cmd::Grow(Box::new(making)), made);
+}
+
+#[test]
 fn a_backup_runs_in_the_background_and_reports_what_it_copied() {
     let folder = tempfile::tempdir().expect("temp");
     let (root, to) = (folder.path().join("photos"), folder.path().join("backup"));

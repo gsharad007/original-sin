@@ -28,6 +28,7 @@ const FADE_OUT: f64 = 1.0;
 const CROSSFADE: f64 = 1.0;
 
 /// One photo, drawn ready to be shown.
+#[derive(Clone)]
 pub(super) struct Card {
     /// Red, green and blue bytes, row by row.
     pub pixels: Vec<u8>,
@@ -130,10 +131,11 @@ pub(super) fn layers(timing: Timing, at: f64, (before, after): (bool, bool)) -> 
 }
 
 /// How bright the frame is `at` seconds into a slide: the first comes out
-/// of black and the last goes back into it.
+/// of black and the last goes back into it, over the whole of a slide
+/// shorter than the fade.
 pub(super) fn brightness(timing: Timing, at: f64, (first, last): (bool, bool)) -> f64 {
-    let rising = if first { at / FADE_IN } else { 1.0 };
-    let falling = if last { (timing.seconds - at) / FADE_OUT } else { 1.0 };
+    let rising = if first { at / FADE_IN.min(timing.seconds) } else { 1.0 };
+    let falling = if last { (timing.seconds - at) / FADE_OUT.min(timing.seconds) } else { 1.0 };
     rising.min(falling).clamp(0.0, 1.0)
 }
 

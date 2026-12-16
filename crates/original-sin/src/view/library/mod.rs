@@ -6,6 +6,7 @@ mod details;
 mod faces;
 mod family;
 mod grid;
+mod growing;
 mod info;
 mod keys;
 mod menu;
@@ -77,6 +78,7 @@ fn dialogs(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked.extend(print::show(library, ui));
     picked.extend(collage::show(library, ui));
     picked.extend(movie::show(library, ui));
+    picked.extend(growing::show(library, ui));
     picked.extend(family::show(library, ui));
     picked
 }

@@ -46,7 +46,7 @@ fn dialog(count: usize, options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Ms
 }
 
 /// A row of choices; whichever is clicked.
-fn row<T: Copy + PartialEq>(
+pub(super) fn row<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     label: &str,
     (choices, now): (&[(String, T)], T),
@@ -80,7 +80,7 @@ fn settings(options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 /// The music chosen, with buttons to choose some or go without.
-fn music(options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
+pub(super) fn music(options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
         ui.label("Music");
         let name = options.music.as_ref().and_then(|music| music.file_name());

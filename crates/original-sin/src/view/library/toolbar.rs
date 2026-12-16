@@ -36,13 +36,19 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
             picked.extend(search(library, ui));
         });
     });
-    ui.horizontal(|ui| {
-        picked.extend(highlights(library, ui));
-        picked.extend(sort_through(library, ui));
-        ui.label(muted(summary(library)));
-        picked.extend(keep_best(library, ui));
-        picked.extend(stacking(library, ui));
-    });
+    ui.horizontal(|ui| picked.extend(second_row(library, ui)));
+    picked
+}
+
+/// Highlights, sorting through and watching someone grow, then how many
+/// photos are shown, and what bursts and pairs offer.
+fn second_row(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked: Vec<Msg> = highlights(library, ui).into_iter().collect();
+    picked.extend(sort_through(library, ui));
+    picked.extend(super::growing::button(library, ui));
+    ui.label(muted(summary(library)));
+    picked.extend(keep_best(library, ui));
+    picked.extend(stacking(library, ui));
     picked
 }
 

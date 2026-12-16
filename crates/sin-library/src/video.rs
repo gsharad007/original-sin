@@ -7,6 +7,7 @@
 
 pub mod play;
 pub mod slideshow;
+pub use slideshow::grow;
 pub mod trim;
 
 use std::ffi::OsString;

@@ -11,6 +11,7 @@ pub mod edit;
 pub mod faces;
 pub mod family;
 pub mod folders;
+pub mod growing;
 pub mod history;
 pub mod judging;
 pub mod load;
@@ -184,6 +185,8 @@ pub struct Library {
     pub video: video::Video,
     /// Sorting through photos one at a time, and what was sorted.
     pub sorting: Option<sorting::Sorting>,
+    /// The dialog for a video of one person growing up.
+    pub growing: growing::Growing,
 }
 
 impl Default for Library {
@@ -245,6 +248,7 @@ impl Default for Library {
             templates: Vec::new(),
             video: video::Video::default(),
             sorting: None,
+            growing: growing::Growing::default(),
         }
     }
 }
@@ -268,6 +272,7 @@ pub enum Msg {
     Merge(merge::Msg),
     Stitch(stitch::Msg),
     Slideshow(slideshow::Msg),
+    Growing(growing::Msg),
     Backup(backup::Msg),
     Share(share::Msg),
     Upload(upload::Msg),
@@ -376,6 +381,8 @@ pub enum Cmd {
     Stitch(stitch::Stitching),
     /// Make a slideshow video and save it in the library.
     Slideshow(slideshow::Showing),
+    /// Make a video of one person growing up and save it in the library.
+    Grow(Box<growing::Making>),
     /// Move, rename or bin files, in turn with sidecar writes.
     Organise {
         root: PathBuf,
@@ -457,6 +464,7 @@ impl Cmd {
             Self::Merge(_) => Some(Kind::Merge),
             Self::Stitch(_) => Some(Kind::Stitch),
             Self::Slideshow(_) => Some(Kind::Slideshow),
+            Self::Grow(_) => Some(Kind::Grow),
             Self::Organise { .. } => Some(Kind::Organise),
             Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
             Self::Backup { .. } => Some(Kind::Backup),
@@ -501,6 +509,7 @@ impl Library {
             Msg::Merge(msg) => self.merge(msg),
             Msg::Stitch(msg) => self.stitch(msg),
             Msg::Slideshow(msg) => self.slideshow(msg),
+            Msg::Growing(msg) => self.grow(msg),
             Msg::Backup(msg) => self.backup(msg),
             Msg::Describe(msg) => self.describe(msg),
             Msg::Folders(msg) => self.folders(msg),
@@ -572,6 +581,7 @@ into_library!(
     merge => Merge,
     stitch => Stitch,
     slideshow => Slideshow,
+    growing => Growing,
     backup => Backup,
     share => Share,
     upload => Upload,

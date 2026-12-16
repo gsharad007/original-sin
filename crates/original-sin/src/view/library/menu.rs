@@ -150,6 +150,7 @@ fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
 /// The batch tools, with their few settings.
 pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let made = making(ui);
+    let growing = super::growing::menu(library, ui);
     let picked = vec![
         item(ui, "Geotag from a track or location history…", tools::Msg::Run(Tool::Geotag)),
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
@@ -163,7 +164,8 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         item(ui, "Reload library", load::Msg::Reload),
     ];
     ui.separator();
-    made.into_iter().chain(picked).flatten().chain(submenus(library, ui)).collect()
+    let picked = made.into_iter().chain(picked).flatten().chain(growing);
+    picked.chain(submenus(library, ui)).collect()
 }
 
 /// The tools that make something of the photos: copies, pages, pictures,

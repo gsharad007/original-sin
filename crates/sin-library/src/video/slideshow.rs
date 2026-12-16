@@ -8,6 +8,7 @@
 //! video's length is known, since photos that cannot be read are left out.
 
 mod frames;
+pub mod grow;
 
 use std::borrow::Cow;
 use std::fs;
@@ -103,43 +104,74 @@ type Watch<'a> = (&'a Cancel, &'a (dyn Fn(usize) + Sync));
 
 fn make_with(
     program: &Path,
-    photos: Photos<'_>,
+    (root, items): Photos<'_>,
     options: &SlideshowOptions,
     watch: Watch<'_>,
 ) -> Result<PathBuf, String> {
-    if let Some(music) = &options.music {
+    let (width, height) = card_size(options.size.pixels(), options.zoom);
+    let draw = |at: usize| {
+        let photo = load(root, items.get(at)?, width.max(height))?;
+        let zoom = options.zoom.then_some(at.is_multiple_of(2));
+        Some(card(&photo, options.size.pixels(), zoom))
+    };
+    let plan = Plan {
+        size: options.size,
+        timing: Timing::new(options.seconds, options.fade),
+        music: options.music.as_deref(),
+        name: "Slideshow.mp4",
+        count: items.len(),
+        draw: &draw,
+    };
+    made(program, root, &plan, watch)
+}
+
+/// A video to make of photos shown one after another: its frame size,
+/// how long each shows, its music, the name it is saved under, how many
+/// photos it has, and how each is drawn, if it can be read.
+struct Plan<'a> {
+    size: Size,
+    timing: Timing,
+    music: Option<&'a Path>,
+    name: &'a str,
+    count: usize,
+    draw: &'a (dyn Fn(usize) -> Option<Card> + Sync),
+}
+
+/// Makes the video in the library's Slideshows folder, under a name no
+/// file there has, and gives its path. Failing leaves nothing behind.
+fn made(program: &Path, root: &Path, plan: &Plan<'_>, watch: Watch<'_>) -> Result<PathBuf, String> {
+    if let Some(music) = plan.music {
         heard(program, music)?;
     }
-    let folder = photos.0.join(FOLDER);
+    let folder = root.join(FOLDER);
     let target = fs::create_dir_all(&folder)
-        .and_then(|()| create_free(&folder, "Slideshow.mp4", &[]))
+        .and_then(|()| create_free(&folder, plan.name, &[]))
         .map_err(|error| format!("{FOLDER}: {error}"))?;
-    let made = written(program, &target, photos, options, watch);
+    let made = written(program, &target, plan, watch);
     if made.is_err() {
         drop(fs::remove_file(&target));
     }
     made.map(|()| target)
 }
 
-/// Writes the slideshow into `target`, through a file without sound first
+/// Writes the video into `target`, through a file without sound first
 /// when music is added.
 fn written(
     program: &Path,
     target: &Path,
-    photos: Photos<'_>,
-    options: &SlideshowOptions,
+    plan: &Plan<'_>,
     (cancel, report): Watch<'_>,
 ) -> Result<(), String> {
-    let Some(music) = &options.music else {
-        return encode(program, target, photos, options, (cancel, report)).map(drop);
+    let Some(music) = plan.music else {
+        return encode(program, target, plan, (cancel, report)).map(drop);
     };
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let silent = target.with_file_name(format!(".{name}.partial"));
-    let shown = encode(program, &silent, photos, options, (cancel, report));
+    let shown = encode(program, &silent, plan, (cancel, report));
     let made = shown.and_then(|count| {
-        let seconds = Timing::new(options.seconds, options.fade).seconds * whole(count);
+        let seconds = plan.timing.seconds * whole(count);
         add_music(program, (&silent, target), (music, seconds), cancel)?;
-        report(photos.1.len() + 1);
+        report(plan.count + 1);
         Ok(())
     });
     drop(fs::remove_file(&silent));
@@ -151,11 +183,10 @@ fn written(
 fn encode(
     program: &Path,
     to: &Path,
-    photos: Photos<'_>,
-    options: &SlideshowOptions,
+    plan: &Plan<'_>,
     (cancel, report): Watch<'_>,
 ) -> Result<usize, String> {
-    let mut command = encoding(program, options.size, to);
+    let mut command = encoding(program, plan.size, to);
     let mut child = quiet(&mut command)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -166,8 +197,8 @@ fn encode(
     thread::scope(|scope| {
         let said = scope.spawn(|| stderr.map(last_said).unwrap_or_default());
         let (sender, cards) = sync_channel(2);
-        scope.spawn(move || deal(photos, options, cancel, &sender));
-        let show = Show { timing: Timing::new(options.seconds, options.fade), size: options.size };
+        scope.spawn(move || deal(plan, cancel, &sender));
+        let show = Show { timing: plan.timing, size: plan.size };
         let shown = stdin.ok_or_else(|| GONE.to_owned()).and_then(|stdin| {
             show.all(cards, stdin, (cancel, report)) //
         });
@@ -267,20 +298,13 @@ fn add_music(
 /// Draws the cards on another thread, so the next photo is read while
 /// this one is shown. Each comes with how many photos are done by then;
 /// photos that cannot be read are passed over.
-fn deal(
-    (root, items): Photos<'_>,
-    options: &SlideshowOptions,
-    cancel: &Cancel,
-    cards: &SyncSender<(Card, usize)>,
-) {
-    let size = card_size(options.size.pixels(), options.zoom);
-    for (at, item) in items.iter().enumerate() {
+fn deal(plan: &Plan<'_>, cancel: &Cancel, cards: &SyncSender<(Card, usize)>) {
+    for at in 0..plan.count {
         if cancel.is_requested() {
             return;
         }
-        let Some(photo) = load(root, item, size.0.max(size.1)) else { continue };
-        let zoom = options.zoom.then_some(at % 2 == 0);
-        if cards.send((card(&photo, options.size.pixels(), zoom), at + 1)).is_err() {
+        let Some(card) = (plan.draw)(at) else { continue };
+        if cards.send((card, at + 1)).is_err() {
             return;
         }
     }

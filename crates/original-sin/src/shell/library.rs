@@ -94,7 +94,7 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
     }
 }
 
-/// Trims and slideshows, and changes to the library's folders, each on a
+/// Trims, slideshows and growing-up videos, and changes to the library's folders, each on a
 /// worker thread.
 fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
     match command {
@@ -102,6 +102,7 @@ fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Slideshow(showing) => {
             detach(move || trimming::slideshow(&showing, &cancel, &post));
         }
+        Cmd::Grow(making) => detach(move || trimming::grow(&making, &cancel, &post)),
         Cmd::AddFolder { root, folder } => detach(move || watching::add(&root, &folder, &post)),
         Cmd::RemoveFolder { root, folder } => {
             detach(move || watching::remove(&root, &folder, &post));

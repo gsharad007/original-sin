@@ -25,6 +25,7 @@ pub enum Kind {
     Merge,
     Stitch,
     Slideshow,
+    Grow,
     Organise,
     Compare,
     Import,
@@ -60,6 +61,7 @@ impl Kind {
             Self::Merge => "Merging exposures",
             Self::Stitch => "Stitching a panorama",
             Self::Slideshow => "Making a slideshow video",
+            Self::Grow => "Making a growing-up video",
             Self::Organise => "Moving files",
             Self::Compare => "Comparing with the library",
             Self::Import => "Importing",
@@ -110,6 +112,7 @@ impl Kind {
                 | Self::Merge
                 | Self::Stitch
                 | Self::Slideshow
+                | Self::Grow
                 | Self::Gallery
         )
     }

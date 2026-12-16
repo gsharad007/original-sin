@@ -431,6 +431,7 @@ into_library!(
     library::merge::Msg,
     library::stitch::Msg,
     library::slideshow::Msg,
+    library::growing::Msg,
     library::backup::Msg,
     library::share::Msg,
     library::upload::Msg,
