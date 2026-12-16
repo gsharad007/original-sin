@@ -17,7 +17,7 @@ pub use self::find::find;
 use self::find::{hull, smallest};
 use crate::channels::between;
 use crate::made::{self, Deep, Format, Source};
-use sin_cast::SaturatingFrom;
+use sin_cast::{SaturatingFrom, pixel_count};
 
 /// What each print's name says it is, with its number:
 /// `scan (print 2).jpg`.
@@ -71,7 +71,7 @@ pub fn split(root: &Path, source: &Source) -> Result<Vec<Facts>, String> {
 /// The print cut out of the scan and turned level.
 #[must_use]
 pub fn cut(scan: &Deep, print: &Print) -> Deep {
-    let (width, height) = (pixels(print.size.0), pixels(print.size.1));
+    let (width, height) = (pixel_count(print.size.0), pixel_count(print.size.1));
     let (half_w, half_h) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
     let (mut x, y) = print.centre;
     if print.angle == 0.0 {
@@ -110,11 +110,6 @@ fn sample(scan: &Deep, (x, y): (f64, f64)) -> [u16; 3] {
 /// The whole pixels below a point's place, never below none.
 fn floored(place: f64) -> u32 {
     u32::saturating_from(place.floor().clamp(0.0, f64::from(u32::MAX)))
-}
-
-/// A length in whole pixels, never below one.
-fn pixels(length: f64) -> u32 {
-    u32::saturating_from(length.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 /// A 16-bit level, rounded.

@@ -25,7 +25,12 @@ fn gradient(width: u32, height: u32) -> RgbaImage {
 }
 
 fn developed(gpu: &Gpu, image: &RgbaImage, recipe: &Develop) -> RgbaImage {
-    let photo = gpu.upload(image).expect("uploaded");
+    developed_from(gpu, gpu.upload(image), recipe)
+}
+
+/// The photo, once on the card, developed by the recipe and read back.
+fn developed_from(gpu: &Gpu, photo: Option<Photo>, recipe: &Develop) -> RgbaImage {
+    let photo = photo.expect("uploaded");
     let plan = Plan::new(recipe, photo.size(), None, &FLAT).expect("planned");
     gpu.develop(&photo, &plan).expect("developed")
 }
@@ -92,9 +97,7 @@ fn levels(picture: &RgbaImage) -> usize {
 }
 
 fn developed_deep(gpu: &Gpu, image: &Deep, recipe: &Develop) -> RgbaImage {
-    let photo = gpu.upload_deep(image).expect("uploaded");
-    let plan = Plan::new(recipe, photo.size(), None, &FLAT).expect("planned");
-    gpu.develop(&photo, &plan).expect("developed")
+    developed_from(gpu, gpu.upload_deep(image), recipe)
 }
 
 #[test]

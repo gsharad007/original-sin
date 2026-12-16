@@ -71,13 +71,19 @@ fn the_graphics_card_draws_what_the_cpu_draws() {
     let image = detailed(96, 64);
     let photo = gpu.upload(&image.to_rgba8()).expect("uploaded");
     for adjusts in recipes() {
-        let develop = recipe(&adjusts);
-        let cpu = developed(&image, &develop, None);
-        let drawn = developed_on(&gpu, &photo, &image, &develop, None).expect("drawn");
-        let (mean, most) = compared(&cpu, &drawn);
-        assert_eq!(cpu.dimensions(), drawn.dimensions(), "{adjusts:?}");
-        assert!(mean < 0.25 && most <= 4, "{adjusts:?}: mean {mean}, most {most}");
+        drawn_alike((&gpu, &photo), &image, &adjusts);
     }
+}
+
+/// That the card draws the photo developed by these adjustments as the
+/// CPU does, near enough.
+fn drawn_alike((gpu, photo): (&Gpu, &Photo), image: &DynamicImage, adjusts: &[Adjust]) {
+    let develop = recipe(adjusts);
+    let cpu = developed(image, &develop, None);
+    let drawn = developed_on(gpu, photo, image, &develop, None).expect("drawn");
+    let (mean, most) = compared(&cpu, &drawn);
+    assert_eq!(cpu.dimensions(), drawn.dimensions(), "{adjusts:?}");
+    assert!(mean < 0.25 && most <= 4, "{adjusts:?}: mean {mean}, most {most}");
 }
 
 /// A photo of 16 bits a channel, dark and finely stepped, as a raw
@@ -97,11 +103,11 @@ fn the_graphics_card_draws_a_deep_photo_as_the_cpu_does() {
     let photo = gpu.upload_picture(&image).expect("uploaded");
     assert_eq!(photo.bytes(), 96 * 64 * 8, "at its depth");
     for adjusts in recipes() {
-        let develop = recipe(&[adjusts.as_slice(), &[Adjust::Exposure(60)]].concat());
-        let cpu = developed(&image, &develop, None);
-        let drawn = developed_on(&gpu, &photo, &image, &develop, None).expect("drawn");
-        let (mean, most) = compared(&cpu, &drawn);
-        assert!(mean < 0.25 && most <= 4, "{adjusts:?}: mean {mean}, most {most}");
+        drawn_alike(
+            (&gpu, &photo),
+            &image,
+            &[adjusts.as_slice(), &[Adjust::Exposure(60)]].concat(),
+        );
     }
 }
 
@@ -193,7 +199,7 @@ fn a_turned_picture_steps_to_the_pixels_each_would_be_looked_up_at() {
     let pixels = gradient(97, 61).into_rgba16();
     let mapping = both.mapping(97.0, 61.0);
     let size = both.shape(97.0, 61.0);
-    let size = (whole(size.0), whole(size.1));
+    let size = (pixel_count(size.0), pixel_count(size.1));
     let stepped = turned(&pixels, &mapping, size);
     let looked_up = bent(&pixels, &both, &mapping, size);
     assert_eq!(stepped.dimensions(), looked_up.dimensions());

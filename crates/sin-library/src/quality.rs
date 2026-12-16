@@ -13,12 +13,10 @@ use image::imageops;
 use image::{DynamicImage, GrayImage};
 use sin_catalog::Quality;
 use sin_core::ContentHash;
-use sin_engine::{Cancel, Cancelled};
+use sin_engine::Cancel;
 use sin_faces::{Detector, eyes_open};
 
 use crate::Kept;
-use crate::kept::each_photo;
-use crate::picture::base;
 use sin_cast::SaturatingFrom;
 
 /// Photos are judged at this size: the size faces are found at.
@@ -106,11 +104,8 @@ pub fn judge(
     cancel: &Cancel,
     report: &(dyn Fn(usize, usize) + Sync),
 ) -> Result<Vec<(ContentHash, Quality)>, String> {
-    let detector = Detector::new().map_err(|error| error.to_string())?;
-    each_photo(photos, (cancel, report), |relative, _| {
-        base(root, relative, JUDGING_SIDE).map(|p| quality(&detector, &p))
-    })
-    .map_err(|Cancelled| "Stopped looking for blurry photos and shut eyes.".to_owned())
+    let stopped = "Stopped looking for blurry photos and shut eyes.";
+    crate::faces::detected((root, photos, JUDGING_SIDE), (cancel, report), (stopped, quality))
 }
 
 /// How sharp one photo is and how many faces in it have their eyes shut.

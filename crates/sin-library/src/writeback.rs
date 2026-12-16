@@ -356,13 +356,7 @@ fn png_chunk(packet: &str) -> Result<Vec<u8>, String> {
     // WHY: no compression, then no language and no translated keyword
     data.extend_from_slice(&[0, 0, 0, 0]);
     data.extend_from_slice(packet.as_bytes());
-    let length = u32::try_from(data.len()).map_err(|_| "there is too much to say")?;
-    let mut chunk = length.to_be_bytes().to_vec();
-    chunk.extend_from_slice(b"iTXt");
-    chunk.extend_from_slice(&data);
-    let crc = crc32(chunk.get(4..).unwrap_or_default());
-    chunk.extend_from_slice(&crc.to_be_bytes());
-    Ok(chunk)
+    Ok(crate::embed::png_chunk(*b"iTXt", &data).ok_or("there is too much to say")?)
 }
 
 fn is_xmp_chunk(bytes: &[u8], chunk: Chunk) -> bool {

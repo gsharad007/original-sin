@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use image::RgbImage;
+use image::{DynamicImage, RgbImage};
 use sin_catalog::Area;
 use sin_core::ContentHash;
 use sin_engine::{Cancel, Cancelled};
@@ -172,12 +172,29 @@ pub fn find_faces(
     cancel: &Cancel,
     report: &(dyn Fn(usize, usize) + Sync),
 ) -> Result<Vec<(ContentHash, Searched)>, String> {
+    let look = |detector: &Detector, picture: &DynamicImage| {
+        search(detector, recognizer, &picture.to_rgb8())
+    };
+    detected((root, photos, WORKING_SIDE), (cancel, report), ("Stopped looking for faces.", look))
+}
+
+/// What `look` makes of each photo the detector is given, scaled so its
+/// longer side is `side`; photos that cannot be read are left out.
+///
+/// # Errors
+///
+/// Fails when the face model cannot be loaded, or with `stopped` when the
+/// work is stopped.
+pub(crate) fn detected<T: Send, F: Fn(&Detector, &DynamicImage) -> T + Sync>(
+    (root, photos, side): (&Path, &[(PathBuf, ContentHash)], u32),
+    (cancel, report): (&Cancel, &(dyn Fn(usize, usize) + Sync)),
+    (stopped, look): (&str, F),
+) -> Result<Vec<(ContentHash, T)>, String> {
     let detector = Detector::new().map_err(|error| error.to_string())?;
     each_photo(photos, (cancel, report), |relative, _| {
-        base(root, relative, WORKING_SIDE)
-            .map(|picture| search(&detector, recognizer, &picture.to_rgb8()))
+        base(root, relative, side).map(|picture| look(&detector, &picture))
     })
-    .map_err(|Cancelled| "Stopped looking for faces.".to_owned())
+    .map_err(|Cancelled| stopped.to_owned())
 }
 
 fn search(detector: &Detector, recognizer: Option<&Recognizer>, picture: &RgbImage) -> Searched {

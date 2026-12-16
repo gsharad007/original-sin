@@ -28,7 +28,7 @@ use self::fit::Link;
 use self::lens::Lens;
 use self::render::{Drawing, Plan};
 use crate::made::{self, Deep, Source};
-use sin_cast::SaturatingFrom;
+use sin_cast::pixel_count;
 
 /// The fewest photos stitched at once.
 pub const FEWEST: usize = 2;
@@ -230,7 +230,7 @@ fn plan(arrangement: &Arrangement) -> Result<Plan, String> {
         crop::covered(&arrangement.laid).ok_or("The photos do not line up into a panorama.")?;
     let (width, height) = (f64::from(area.width), f64::from(area.height));
     let scale = arrangement.enlarged.min((MOST_PIXELS / (width * height)).sqrt());
-    let size = (pixels(width * scale), pixels(height * scale));
+    let size = (pixel_count(width * scale), pixel_count(height * scale));
     Ok(Plan { laid: arrangement.laid.clone(), gains, area, scale, size })
 }
 
@@ -249,11 +249,6 @@ fn draw(run: &Run<'_>, arrangement: &Arrangement, plan: &Plan) -> Result<Deep, S
 
 fn stopped(cancel: &Cancel) -> Result<(), String> {
     if cancel.is_requested() { Err("Stopped stitching the panorama.".to_owned()) } else { Ok(()) }
-}
-
-/// A side in whole pixels, at least one.
-fn pixels(side: f64) -> u32 {
-    u32::saturating_from(side.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]

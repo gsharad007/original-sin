@@ -8,7 +8,7 @@ use image::imageops;
 use sin_catalog::develop::{Mend, Patch};
 
 use super::effects::smoothstep;
-use super::{Deep, Level, bilinear, whole};
+use super::{Deep, Level, bilinear, each_in_circle, pixel_count};
 use crate::channels::paired;
 
 /// Places round a circle where light and colour are compared.
@@ -47,8 +47,8 @@ struct Taken {
 impl Taken {
     fn new(pixels: &Deep, (x, y): (f64, f64), reach: f64) -> Self {
         let edge = |middle: f64, limit: u32| {
-            let low = whole((middle - reach - 2.0).max(0.0) + 1.0) - 1;
-            (low.min(limit - 1), whole(middle + reach + 3.0).min(limit))
+            let low = pixel_count((middle - reach - 2.0).max(0.0) + 1.0) - 1;
+            (low.min(limit - 1), pixel_count(middle + reach + 3.0).min(limit))
         };
         let (left, right) = edge(x, pixels.width());
         let (top, bottom) = edge(y, pixels.height());
@@ -129,20 +129,10 @@ fn cover(
     taken: &Taken,
     shift: Option<&Ring>,
 ) {
-    let span = |middle: f64, limit: u32| {
-        let low = whole((middle - radius).max(0.0) + 1.0) - 1;
-        low..whole(middle + radius + 1.0).min(limit)
-    };
-    for py in span(cy, pixels.height()) {
-        for px in span(cx, pixels.width()) {
-            let offset = (f64::from(px) + 0.5 - cx, f64::from(py) + 0.5 - cy);
-            let distance = offset.0.hypot(offset.1) / radius;
-            if distance < 1.0 {
-                let weight = 1.0 - smoothstep(SOLID, 1.0, distance);
-                blend(&mut pixels.get_pixel_mut(px, py).0, covering(taken, shift, offset), weight);
-            }
-        }
-    }
+    each_in_circle(pixels, ((cx, cy), radius), |pixel, offset, distance| {
+        let weight = 1.0 - smoothstep(SOLID, 1.0, distance);
+        blend(pixel, covering(taken, shift, offset), weight);
+    });
 }
 
 /// What covers the point at `offset` from the spot's centre: the copy,

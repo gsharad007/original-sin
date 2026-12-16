@@ -1,5 +1,8 @@
 use image::{Rgb, RgbImage};
+use std::path::PathBuf;
+
 use sin_catalog::{Develop, Rotation};
+use sin_core::{ContentHash, Dimensions};
 
 use super::*;
 

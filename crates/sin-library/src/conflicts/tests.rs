@@ -136,12 +136,18 @@ fn shared(who: &str) -> String {
     shares.to_json()
 }
 
-#[test]
-fn the_shared_albums_and_the_import_list_merge_and_an_unreadable_copy_is_told() {
+/// A library whose records share "Trip" with Ann, and its records folder.
+fn sharing_with_ann() -> (tempfile::TempDir, std::path::PathBuf) {
     let root = tempfile::tempdir().expect("temp");
     let ours = root.path().join(".original-sin");
     fs::create_dir_all(&ours).expect("ours");
     fs::write(ours.join("shared.json"), shared("ann@example.com")).expect("shared");
+    (root, ours)
+}
+
+#[test]
+fn the_shared_albums_and_the_import_list_merge_and_an_unreadable_copy_is_told() {
+    let (root, ours) = sharing_with_ann();
     fs::write(ours.join("shared (conflicted copy).json"), shared("bob@example.com")).expect("copy");
     fs::write(ours.join("imported.tsv"), "a\n").expect("list");
     fs::write(ours.join("imported.sync-conflict-1-X.tsv"), "b\n").expect("copy");
@@ -158,10 +164,7 @@ fn the_shared_albums_and_the_import_list_merge_and_an_unreadable_copy_is_told() 
 
 #[test]
 fn a_copy_of_the_records_that_cannot_be_read_leaves_both_as_they_are() {
-    let root = tempfile::tempdir().expect("temp");
-    let ours = root.path().join(".original-sin");
-    fs::create_dir_all(&ours).expect("ours");
-    fs::write(ours.join("shared.json"), shared("ann@example.com")).expect("shared");
+    let (root, ours) = sharing_with_ann();
     let copy = ours.join("shared (conflicted copy).json");
     fs::write(&copy, "{\"albums\": {\"Trip\": {\"sent\": 7}}}").expect("not a record");
     fs::write(ours.join("albums.json"), "{ cut off").expect("not json");

@@ -107,17 +107,35 @@ pub fn save(
     let kept = fs::read(&source).ok().map(|bytes| kept(&bytes)).unwrap_or_default();
     let (bytes, extension) =
         encoded(picture, &details(origin, kept), origin.xmp.as_deref(), format)?;
-    let target = create_free(folder, &format!("{stem} ({what}).{extension}"), &bytes)?;
-    let relative = target.strip_prefix(root).unwrap_or(&target).to_path_buf();
-    let content = ContentHash::from_bytes(*blake3::hash(&bytes).as_bytes());
+    let name = format!("{stem} ({what}).{extension}");
+    let facts = written(root, (folder, &name), (&bytes, picture.dimensions()))?;
     Ok(Facts {
-        bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
-        shape: Dimensions::try_new(picture.width(), picture.height()),
-        modified: now(),
         local: origin.taken,
         camera: origin.camera.clone(),
         place: origin.place,
         said: sin_engine::said_in(&bytes).map(Box::new),
+        ..facts
+    })
+}
+
+/// Writes a new photo's bytes under a free name in the folder, and gives
+/// back what the library first knows of it: its size, shape and time.
+///
+/// # Errors
+///
+/// Fails when the file cannot be written.
+pub(crate) fn written(
+    root: &Path,
+    (folder, name): (&Path, &str),
+    (bytes, (width, height)): (&[u8], (u32, u32)),
+) -> io::Result<Facts> {
+    let target = create_free(folder, name, bytes)?;
+    let relative = target.strip_prefix(root).unwrap_or(&target).to_path_buf();
+    let content = ContentHash::from_bytes(*blake3::hash(bytes).as_bytes());
+    Ok(Facts {
+        bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+        shape: Dimensions::try_new(width, height),
+        modified: now(),
         ..Facts::bare(relative, MediaKind::Photo, content)
     })
 }
@@ -183,11 +201,7 @@ fn jpeg(picture: &Deep, details: &[Field], packet: Option<&str>) -> io::Result<V
         return Ok(bytes);
     }
     let exif = exif_segment(details)?;
-    let jfif = match bytes.get(2..6) {
-        Some(&[0xFF, 0xE0, high, low]) => 2 + usize::from(u16::from_be_bytes([high, low])),
-        _ => 0,
-    };
-    let (start, rest) = bytes.split_at((2 + jfif).min(bytes.len()));
+    let (start, rest) = bytes.split_at(crate::embed::after_jfif(&bytes).min(bytes.len()));
     Ok([start, &exif, rest].concat())
 }
 

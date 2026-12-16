@@ -41,21 +41,23 @@ fn text(exif: &exif::Exif, tag: Tag) -> String {
     }
 }
 
-fn world(media: &[u8]) -> World {
+/// A Takeout holding `media` as `C.jpg`, with this sidecar.
+fn world((media, json): (&[u8], &[u8])) -> World {
     let world = support::world();
     put(world.takeout.path(), "Takeout/Photos from 2024/C.jpg", media);
-    put(
-        world.takeout.path(),
-        "Takeout/Photos from 2024/C.jpg.supplemental-metadata.json",
-        sidecar(1_710_000_000, GEO).as_bytes(),
-    );
+    put(world.takeout.path(), "Takeout/Photos from 2024/C.jpg.supplemental-metadata.json", json);
     world
 }
 
 /// The Takeout holding `media` as `C.jpg`, with a sidecar, copied into the
 /// library: the folders, their roots and how each copy went.
 fn restored(media: &[u8]) -> (World, Roots, Vec<Outcome>) {
-    let world = world(media);
+    restored_with((media, sidecar(1_710_000_000, GEO).as_bytes()))
+}
+
+/// The same, with this sidecar.
+fn restored_with(takeout: (&[u8], &[u8])) -> (World, Roots, Vec<Outcome>) {
+    let world = world(takeout);
     let roots = roots(world.library.path(), world.takeout.path());
     let outcomes = absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet);
     (world, roots, outcomes)
@@ -145,9 +147,6 @@ fn a_jpeg_that_once_crashed_the_exif_writer_is_now_copied_safely() {
     const FOUND_BY_FUZZING: &[u8] = include_bytes!("fixtures/fuzz-found-jpeg.bin");
     let split = usize::from(u16::from_be_bytes([FOUND_BY_FUZZING[0], FOUND_BY_FUZZING[1]]));
     let (photo, json) = FOUND_BY_FUZZING[2..].split_at(split);
-    let world = world(photo);
-    put(world.takeout.path(), "Takeout/Photos from 2024/C.jpg.supplemental-metadata.json", json);
-    let roots = roots(world.library.path(), world.takeout.path());
-    let outcomes = absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet);
+    let (_world, _, outcomes) = restored_with((photo, json));
     assert!(outcomes.iter().all(|o| o.result.is_ok()), "{outcomes:?}");
 }

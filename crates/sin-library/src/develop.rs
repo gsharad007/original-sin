@@ -19,7 +19,7 @@ mod mend;
 use image::imageops;
 use image::{DynamicImage, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
 use rayon::prelude::*;
-use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_cast::{NearestFrom, SaturatingFrom, pixel_count};
 use sin_catalog::develop::{Bands, Develop, Grade, Lens, Levels, Mapping, Spot};
 use sin_gpu::{Gpu, Photo, Plan};
 
@@ -156,7 +156,7 @@ fn prescaled(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> Optio
     let shown = ((right - left) * width).max((bottom - top) * height);
     let factor = f64::from(side) * mapping.zoom() / shown;
     (factor < 1.0).then_some(())?;
-    crate::scale::fitted(image, whole(width.max(height) * factor))
+    crate::scale::fitted(image, pixel_count(width.max(height) * factor))
 }
 
 /// How much smaller `pixels` are than the developed photo at full size.
@@ -180,11 +180,12 @@ fn reshaped(pixels: Deep, recipe: &Develop) -> Deep {
     let (width, height) = (f64::from(pixels.width()), f64::from(pixels.height()));
     let mapping = recipe.mapping(width, height);
     let (out_width, out_height) = recipe.shape(width, height);
-    let (out_width, out_height) = (whole(out_width), whole(out_height));
+    let (out_width, out_height) = (pixel_count(out_width), pixel_count(out_height));
     let apart = recipe.optics.reads_apart();
     if mapping.is_plain() && !apart {
         let [left, top, ..] = mapping.crop();
-        let (x, y) = (whole(left.mul_add(width, 1.0)) - 1, whole(top.mul_add(height, 1.0)) - 1);
+        let (x, y) =
+            (pixel_count(left.mul_add(width, 1.0)) - 1, pixel_count(top.mul_add(height, 1.0)) - 1);
         return cropped(pixels, (x, y), (out_width, out_height));
     }
     if !apart && mapping.is_unbent() {
@@ -219,32 +220,32 @@ fn turned(pixels: &Deep, mapping: &Mapping, size: (u32, u32)) -> Deep {
     };
     let (across, down) = (towards((1.0, 0.0)), towards((0.0, 1.0)));
     let step = (across.0 / f64::from(size.0), across.1 / f64::from(size.0));
-    let mut out = Deep::new(size.0, size.1);
-    out.par_chunks_mut(4 * usize::try_from(size.0).unwrap_or(1)).enumerate().for_each(
-        |(row, line)| {
-            let y = centre(row, size.1);
-            let first = (down.0.mul_add(y, origin.0) - 0.5, down.1.mul_add(y, origin.1) - 0.5);
-            for (pixel, column) in line.as_chunks_mut::<4>().0.iter_mut().zip(0_u32..) {
-                let x = f64::from(column) + 0.5;
-                *pixel = blended(pixels, step.0.mul_add(x, first.0), step.1.mul_add(x, first.1));
-            }
-        },
-    );
-    out
+    by_rows(size, |y, line| {
+        let first = (down.0.mul_add(y, origin.0) - 0.5, down.1.mul_add(y, origin.1) - 0.5);
+        for (pixel, column) in line.iter_mut().zip(0_u32..) {
+            let x = f64::from(column) + 0.5;
+            *pixel = blended(pixels, step.0.mul_add(x, first.0), step.1.mul_add(x, first.1));
+        }
+    })
 }
 
 /// A picture of `size` whose every pixel is `read` at its middle, given
 /// as fractions.
 fn resampled(size: (u32, u32), read: impl Fn((f64, f64)) -> [u16; 4] + Sync) -> Deep {
+    by_rows(size, |y, line| {
+        for (column, pixel) in line.iter_mut().enumerate() {
+            *pixel = read((centre(column, size.0), y));
+        }
+    })
+}
+
+/// A picture of `size` whose rows are filled by `fill` on every core, each
+/// given the middle of its row as a fraction.
+fn by_rows(size: (u32, u32), fill: impl Fn(f64, &mut [[u16; 4]]) + Sync) -> Deep {
     let mut out = Deep::new(size.0, size.1);
-    out.par_chunks_mut(4 * usize::try_from(size.0).unwrap_or(1)).enumerate().for_each(
-        |(row, line)| {
-            let y = centre(row, size.1);
-            for (column, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                *pixel = read((centre(column, size.0), y));
-            }
-        },
-    );
+    out.par_chunks_mut(4 * usize::try_from(size.0).unwrap_or(1))
+        .enumerate()
+        .for_each(|(row, line)| fill(centre(row, size.1), line.as_chunks_mut::<4>().0));
     out
 }
 
@@ -282,24 +283,31 @@ pub(crate) fn bilinear<L: Level>(pixels: &ImageBuffer<Rgba<L>, Vec<L>>, x: f64, 
 where
     Rgba<L>: Pixel<Subpixel = L>,
 {
-    let (last_x, last_y) = (pixels.width() - 1, pixels.height() - 1);
-    let (x, y) = (x.clamp(0.0, f64::from(last_x)), y.clamp(0.0, f64::from(last_y)));
-    let (fx, fy) = (x.fract(), y.fract());
-    let (x0, y0) = (whole(x.floor() + 1.0) - 1, whole(y.floor() + 1.0) - 1);
+    let ((last_x, last_y), (x, y)) = held(pixels.dimensions(), (x, y));
+    let (x0, y0) = (pixel_count(x.floor() + 1.0) - 1, pixel_count(y.floor() + 1.0) - 1);
     let (x1, y1) = ((x0 + 1).min(last_x), (y0 + 1).min(last_y));
     let at = |column, row| pixels.get_pixel(column, row).0.map(Level::level);
-    let upper = between(at(x0, y0), at(x1, y0), fx);
-    let lower = between(at(x0, y1), at(x1, y1), fx);
-    between(upper, lower, fy)
+    mixed([[at(x0, y0), at(x1, y0)], [at(x0, y1), at(x1, y1)]], (x.fract(), y.fract()))
+}
+
+/// The last column and row of a picture of `size`, and the point held
+/// inside them.
+fn held((width, height): (u32, u32), (x, y): (f64, f64)) -> ((u32, u32), (f64, f64)) {
+    let last = (width - 1, height - 1);
+    (last, (x.clamp(0.0, f64::from(last.0)), y.clamp(0.0, f64::from(last.1))))
+}
+
+/// The four colours round a point, upper pair then lower, blended by how
+/// far across and down it is between them.
+fn mixed([upper, lower]: [[[f64; 4]; 2]; 2], (fx, fy): (f64, f64)) -> [f64; 4] {
+    between(between(upper[0], upper[1], fx), between(lower[0], lower[1], fx), fy)
 }
 
 /// As [`bilinear`], on 16-bit pixels read straight from their buffer.
 #[inline]
 fn blended(pixels: &Deep, x: f64, y: f64) -> [u16; 4] {
-    let (last_x, last_y) = (pixels.width() - 1, pixels.height() - 1);
-    let (x, y) = (x.clamp(0.0, f64::from(last_x)), y.clamp(0.0, f64::from(last_y)));
+    let ((last_x, last_y), (x, y)) = held(pixels.dimensions(), (x, y));
     let (x0, y0) = (usize::saturating_from(x), usize::saturating_from(y));
-    let (fx, fy) = (x.fract(), y.fract());
     let (x1, y1) = (
         (x0 + 1).min(usize::saturating_from(last_x)),
         (y0 + 1).min(usize::saturating_from(last_y)),
@@ -309,9 +317,7 @@ fn blended(pixels: &Deep, x: f64, y: f64) -> [u16; 4] {
     let at = |column: usize, row: usize| {
         all.get(row * width + column).copied().unwrap_or_default().map(f64::from)
     };
-    let upper = between(at(x0, y0), at(x1, y0), fx);
-    let lower = between(at(x0, y1), at(x1, y1), fx);
-    between(upper, lower, fy).map(clamped)
+    mixed([[at(x0, y0), at(x1, y0)], [at(x0, y1), at(x1, y1)]], (x.fract(), y.fract())).map(clamped)
 }
 
 /// A value on the 16-bit scale, clamped and rounded.
@@ -319,24 +325,37 @@ fn clamped(value: f64) -> u16 {
     u16::saturating_from(value.clamp(0.0, 65_535.0).round())
 }
 
+/// Hands `touch` each pixel whose middle is inside the circle, with its
+/// offset from the centre in pixels and its distance as a share of the
+/// radius.
+fn each_in_circle(
+    pixels: &mut Deep,
+    ((cx, cy), radius): ((f64, f64), f64),
+    mut touch: impl FnMut(&mut [u16; 4], (f64, f64), f64),
+) {
+    let span = |middle: f64, limit: u32| {
+        let low = pixel_count((middle - radius).max(0.0) + 1.0) - 1;
+        low..pixel_count(middle + radius + 1.0).min(limit)
+    };
+    for py in span(cy, pixels.height()) {
+        for px in span(cx, pixels.width()) {
+            let offset = (f64::from(px) + 0.5 - cx, f64::from(py) + 0.5 - cy);
+            let distance = offset.0.hypot(offset.1) / radius;
+            if distance < 1.0 {
+                touch(&mut pixels.get_pixel_mut(px, py).0, offset, distance);
+            }
+        }
+    }
+}
+
 /// Takes the red out of the pupils inside one spot, fading out at its rim.
 fn fix_red_eye(pixels: &mut Deep, spot: Spot) {
     let (width, height) = (f64::from(pixels.width()), f64::from(pixels.height()));
     let [x, y, radius] = spot.parts();
     let (cx, cy, radius) = (x * width, y * height, radius * width.min(height));
-    let span = |middle: f64, limit: u32| {
-        let low = whole((middle - radius).max(0.0) + 1.0) - 1;
-        low..whole(middle + radius + 1.0).min(limit)
-    };
-    for py in span(cy, pixels.height()) {
-        for px in span(cx, pixels.width()) {
-            let offset = (f64::from(px) + 0.5 - cx).hypot(f64::from(py) + 0.5 - cy) / radius;
-            if offset < 1.0 {
-                let pixel = pixels.get_pixel_mut(px, py);
-                pixel.0 = without_red(pixel.0, ((1.0 - offset) / 0.3).min(1.0));
-            }
-        }
-    }
+    each_in_circle(pixels, ((cx, cy), radius), |pixel, _, distance| {
+        *pixel = without_red(*pixel, ((1.0 - distance) / 0.3).min(1.0));
+    });
 }
 
 fn without_red([r, g, b, a]: [u16; 4], weight: f64) -> [u16; 4] {
@@ -427,11 +446,6 @@ fn on_bytes(pixels: &mut RgbaImage, step: impl FnOnce(&mut Deep)) {
     let mut deep = widened(pixels);
     step(&mut deep);
     *pixels = narrowed(&deep);
-}
-
-/// A count of pixels, at least one.
-fn whole(value: f64) -> u32 {
-    u32::saturating_from(value.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]

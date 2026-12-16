@@ -84,5 +84,12 @@ clamped!(i64: u64, usize);
 nearest!(f32: u32, u64, usize, i32, i64, f64);
 nearest!(f64: u64, usize, i64);
 
+/// A length in pixels rounded to a whole count of at least one, held to
+/// the range of `u32`; NaN, no length at all, gives zero.
+#[must_use]
+pub fn pixel_count(length: f64) -> u32 {
+    u32::saturating_from(length.round().clamp(1.0, f64::from(u32::MAX)))
+}
+
 #[cfg(test)]
 mod tests;

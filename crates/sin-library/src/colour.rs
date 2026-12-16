@@ -130,25 +130,25 @@ fn turned(
     to: &ColorProfile,
 ) -> Result<DynamicImage, DynamicImage> {
     let options = TransformOptions::default();
+    let eight = |layout| from.create_transform_8bit(layout, to, layout, options).ok();
+    let sixteen = |layout| from.create_transform_16bit(layout, to, layout, options).ok();
     match picture {
-        DynamicImage::ImageRgb8(image) => {
-            let turn = from.create_transform_8bit(Layout::Rgb, to, Layout::Rgb, options);
-            each_row(image, turn.ok().as_deref()).map(DynamicImage::from).map_err(Into::into)
-        }
-        DynamicImage::ImageRgba8(image) => {
-            let turn = from.create_transform_8bit(Layout::Rgba, to, Layout::Rgba, options);
-            each_row(image, turn.ok().as_deref()).map(DynamicImage::from).map_err(Into::into)
-        }
-        DynamicImage::ImageRgb16(image) => {
-            let turn = from.create_transform_16bit(Layout::Rgb, to, Layout::Rgb, options);
-            each_row(image, turn.ok().as_deref()).map(DynamicImage::from).map_err(Into::into)
-        }
+        DynamicImage::ImageRgb8(image) => either(each_row(image, eight(Layout::Rgb).as_deref())),
+        DynamicImage::ImageRgba8(image) => either(each_row(image, eight(Layout::Rgba).as_deref())),
+        DynamicImage::ImageRgb16(image) => either(each_row(image, sixteen(Layout::Rgb).as_deref())),
         DynamicImage::ImageRgba16(image) => {
-            let turn = from.create_transform_16bit(Layout::Rgba, to, Layout::Rgba, options);
-            each_row(image, turn.ok().as_deref()).map(DynamicImage::from).map_err(Into::into)
+            either(each_row(image, sixteen(Layout::Rgba).as_deref()))
         }
         other => Err(other),
     }
+}
+
+/// The picture turned or as it was, either way as a picture of any kind.
+fn either<P: Pixel>(result: Result<Buffer<P>, Buffer<P>>) -> Result<DynamicImage, DynamicImage>
+where
+    DynamicImage: From<Buffer<P>>,
+{
+    result.map(DynamicImage::from).map_err(DynamicImage::from)
 }
 
 type Buffer<P> = ImageBuffer<P, Vec<<P as Pixel>::Subpixel>>;

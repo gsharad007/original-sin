@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 
-use super::{NearestFrom, SaturatingFrom};
+use super::{NearestFrom, SaturatingFrom, pixel_count};
 
 #[test]
 fn floats_past_the_ends_give_the_ends_and_nan_gives_zero() {
@@ -37,4 +37,13 @@ proptest! {
     fn a_count_below_the_mantissa_is_exact(count in 0_u32..(1 << 24)) {
         prop_assert!((f64::from(f32::nearest_from(count)) - f64::from(count)).abs() < f64::EPSILON);
     }
+}
+
+#[test]
+fn lengths_become_pixel_counts_of_at_least_one() {
+    assert_eq!(pixel_count(2.5), 3, "rounded");
+    assert_eq!(pixel_count(0.2), 1, "never none");
+    assert_eq!(pixel_count(-7.0), 1, "never less than one");
+    assert_eq!(pixel_count(1e12), u32::MAX, "held to the range");
+    assert_eq!(pixel_count(f64::NAN), 0, "no length");
 }

@@ -10,7 +10,7 @@ use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use crate::develop::Level;
-use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_cast::{NearestFrom, pixel_count};
 
 /// Straight pieces each curve of a letter is drawn with.
 const STEPS: u8 = 8;
@@ -85,9 +85,9 @@ where
 {
     let size = (f64::from(image.width().min(image.height())) * 0.045).max(10.0);
     let Some(mask) = letters(watermark.text.trim(), f32::nearest_from(size)) else { return };
-    let margin = whole(size * 0.6);
+    let margin = pixel_count(size * 0.6);
     let (x, y) = place(image, &mask, watermark.corner, margin);
-    let edge = whole(size / 14.0).max(1);
+    let edge = pixel_count(size / 14.0).max(1);
     paint(image, &mask, (x + edge, y + edge), 0.0, 0.55);
     paint(image, &mask, (x, y), 255.0, 0.85);
 }
@@ -145,8 +145,8 @@ fn letters(text: &str, size: f32) -> Option<Mask> {
         outline.close();
         pen += advances.advance_width(glyph).unwrap_or(0.0);
     }
-    let width = whole(f64::from(pen).ceil());
-    let height = whole(f64::from(metrics.ascent - metrics.descent).ceil());
+    let width = pixel_count(f64::from(pen).ceil());
+    let height = pixel_count(f64::from(metrics.ascent - metrics.descent).ceil());
     (!outline.edges.is_empty()).then(|| outline.fill(width, height))
 }
 
@@ -264,18 +264,14 @@ fn row_of(row: usize) -> f32 {
 /// Adds `share` of each pixel's width that lies between `from` and `to`.
 fn add_span(line: &mut [f32], from: f32, to: f32, share: f32) {
     let last = line.len();
-    let first = whole(f64::from(from.max(0.0).floor()) + 1.0) - 1;
-    let end = whole(f64::from(to.max(0.0).ceil()) + 1.0) - 1;
+    let first = pixel_count(f64::from(from.max(0.0).floor()) + 1.0) - 1;
+    let end = pixel_count(f64::from(to.max(0.0).ceil()) + 1.0) - 1;
     let pixels = usize::try_from(first).unwrap_or(last)..usize::try_from(end).unwrap_or(last);
     for (index, value) in line.iter_mut().enumerate().take(pixels.end).skip(pixels.start) {
         let left = row_of(index);
         let inside = (to.min(left + 1.0) - from.max(left)).max(0.0);
         *value = inside.mul_add(share, *value).min(1.0);
     }
-}
-
-fn whole(value: f64) -> u32 {
-    u32::saturating_from(value.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]

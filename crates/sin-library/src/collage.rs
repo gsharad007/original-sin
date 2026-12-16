@@ -6,19 +6,18 @@ mod arrange;
 mod pile;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::imageops;
 use image::{DynamicImage, Rgba, RgbaImage};
 use rayon::prelude::*;
-use sin_core::{ContentHash, Dimensions, Facts, MediaKind};
+use sin_core::Facts;
 use sin_engine::Cancel;
 
 pub use self::arrange::{Cell, grid, mosaic};
 pub use self::pile::{Spot, spots};
 use crate::develop::developed;
-use crate::files::create_free;
 use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
 use sin_cast::SaturatingFrom;
@@ -188,15 +187,7 @@ pub fn save(root: &Path, collage: &RgbaImage) -> std::io::Result<Facts> {
     let folder = root.join(FOLDER);
     fs::create_dir_all(&folder)?;
     let bytes = encode_jpeg(&DynamicImage::ImageRgba8(collage.clone()), 92);
-    let target = create_free(&folder, "Collage.jpg", &bytes)?;
-    let relative: PathBuf = target.strip_prefix(root).unwrap_or(&target).to_path_buf();
-    let content = ContentHash::from_bytes(*blake3::hash(&bytes).as_bytes());
-    Ok(Facts {
-        bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
-        shape: Dimensions::try_new(collage.width(), collage.height()),
-        modified: crate::made::now(),
-        ..Facts::bare(relative, MediaKind::Photo, content)
-    })
+    crate::made::written(root, (&folder, "Collage.jpg"), (&bytes, collage.dimensions()))
 }
 
 fn narrow(value: u64) -> u32 {

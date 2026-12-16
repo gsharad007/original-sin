@@ -2,7 +2,7 @@
 //! developed picture lies on the photo, the tone tables, the colour step
 //! and the sharpening.
 
-use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_cast::{NearestFrom, pixel_count};
 use sin_catalog::develop::{Develop, Finish, Levels};
 
 /// How a recipe is drawn on the card.
@@ -113,7 +113,7 @@ fn corners(recipe: &Develop, (width, height): (f64, f64)) -> [[f32; 2]; 3] {
 /// The developed picture's size, scaled down into `side`.
 fn fitted((width, height): (f64, f64), side: Option<u32>) -> (u32, u32) {
     let factor = side.map_or(1.0, |side| (f64::from(side) / width.max(height)).min(1.0));
-    (whole(width * factor), whole(height * factor))
+    (pixel_count(width * factor), pixel_count(height * factor))
 }
 
 trait Pair<T> {
@@ -128,11 +128,6 @@ impl<T> Pair<T> for (T, T) {
 
 fn single(value: f64) -> f32 {
     f32::nearest_from(value)
-}
-
-/// A count of pixels, at least one.
-fn whole(value: f64) -> u32 {
-    u32::saturating_from(value.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]

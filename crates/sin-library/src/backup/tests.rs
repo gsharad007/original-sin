@@ -21,6 +21,13 @@ fn places() -> (tempfile::TempDir, PathBuf, PathBuf) {
     (top, library, backup)
 }
 
+/// A quick backup, and the files it could not copy.
+fn failing(library: &Path, backup: &Path) -> (Summary, Vec<PathBuf>) {
+    let summary = run(library, backup, false);
+    let failed = summary.failed.iter().map(|(path, _)| path.clone()).collect();
+    (summary, failed)
+}
+
 fn run(library: &Path, backup: &Path, deep: bool) -> Summary {
     let plan = Plan { library, backup, stamp: "2026-12-09 10-00", deep };
     back_up(plan, &[], &Cancel::default(), &|_, _| {}).expect("backed up")
@@ -104,8 +111,7 @@ fn stopping_ends_it_between_files_and_progress_is_told() {
 fn a_copy_that_cannot_be_made_is_listed_and_leaves_nothing_behind() {
     let (_top, library, backup) = places();
     write(&backup.join("2024"), b"a file where the folder should be");
-    let summary = run(&library, &backup, false);
-    let failed: Vec<_> = summary.failed.iter().map(|(path, _)| path.clone()).collect();
+    let (summary, failed) = failing(&library, &backup);
     assert_eq!(failed, [PathBuf::from("2024/a.jpg"), PathBuf::from("2024/a.jpg.xmp")]);
     assert_eq!(summary.added, 1);
     assert!(verify(&library.join("2024/a.jpg"), blake3::hash(b"other")).is_err());
@@ -117,8 +123,7 @@ fn a_copy_that_cannot_be_made_is_listed_and_leaves_nothing_behind() {
 fn a_copy_that_fails_part_way_keeps_nothing() {
     let (_top, library, backup) = places();
     fs::create_dir_all(backup.join("2024/a.jpg.partial-backup")).expect("in the way");
-    let summary = run(&library, &backup, false);
-    let failed: Vec<_> = summary.failed.iter().map(|(path, _)| path.clone()).collect();
+    let (_, failed) = failing(&library, &backup);
     assert_eq!(failed, [PathBuf::from("2024/a.jpg")]);
     assert!(!backup.join("2024/a.jpg").exists());
 }

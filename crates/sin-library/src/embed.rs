@@ -28,15 +28,12 @@ pub fn embed(bytes: Vec<u8>, packet: Option<&str>) -> Vec<u8> {
 /// After the start and any JFIF segment, which must come first.
 fn jpeg(bytes: Vec<u8>, packet: &str) -> Vec<u8> {
     let Ok(length) = u16::try_from(2 + JPEG_XMP.len() + packet.len()) else { return bytes };
-    let jfif = match bytes.get(2..6) {
-        Some(&[0xFF, 0xE0, high, low]) => 2 + usize::from(u16::from_be_bytes([high, low])),
-        _ => 0,
-    };
     let mut segment = vec![0xFF, 0xE1];
     segment.extend_from_slice(&length.to_be_bytes());
     segment.extend_from_slice(JPEG_XMP);
     segment.extend_from_slice(packet.as_bytes());
-    spliced(bytes, 2 + jfif, &segment)
+    let at = after_jfif(&bytes);
+    spliced(bytes, at, &segment)
 }
 
 /// Straight after the header chunk.
@@ -48,13 +45,29 @@ fn png(bytes: Vec<u8>, packet: &str) -> Vec<u8> {
     // WHY: the keyword's end, no compression, no language, no translated keyword, each ended
     data.extend_from_slice(&[0, 0, 0, 0, 0]);
     data.extend_from_slice(packet.as_bytes());
-    let Ok(length) = u32::try_from(data.len()) else { return bytes };
+    let Some(chunk) = png_chunk(*b"iTXt", &data) else { return bytes };
+    spliced(bytes, PNG_HEAD, &chunk)
+}
+
+/// Where a JPEG's first segment of its own may go: after its start and
+/// any JFIF segment, which must come first.
+pub(crate) fn after_jfif(bytes: &[u8]) -> usize {
+    match bytes.get(2..6) {
+        Some(&[0xFF, 0xE0, high, low]) => 4 + usize::from(u16::from_be_bytes([high, low])),
+        _ => 2,
+    }
+}
+
+/// A PNG chunk of this kind holding `data`, with its length and check;
+/// none if the data is too long for one.
+pub(crate) fn png_chunk(kind: [u8; 4], data: &[u8]) -> Option<Vec<u8>> {
+    let length = u32::try_from(data.len()).ok()?;
     let mut chunk = length.to_be_bytes().to_vec();
-    chunk.extend_from_slice(b"iTXt");
-    chunk.extend_from_slice(&data);
+    chunk.extend_from_slice(&kind);
+    chunk.extend_from_slice(data);
     let crc = crc32(chunk.get(4..).unwrap_or_default());
     chunk.extend_from_slice(&crc.to_be_bytes());
-    spliced(bytes, PNG_HEAD, &chunk)
+    Some(chunk)
 }
 
 fn spliced(bytes: Vec<u8>, at: usize, inserted: &[u8]) -> Vec<u8> {
