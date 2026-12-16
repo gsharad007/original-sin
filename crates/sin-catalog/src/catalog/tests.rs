@@ -332,7 +332,7 @@ fn things_seen_make_a_collection_and_a_count() {
     catalog.see(|content| {
         if content == rome_content { vec!["church".into(), "Bell cote".into()] } else { vec![] }
     });
-    assert_eq!(pick_in(&catalog, &Collection::Thing("church".into())), ["rome.jpg"]);
+    assert_eq!(pick_from(&catalog, &Collection::Thing("church".into())), ["rome.jpg"]);
     let overview = catalog.overview();
     assert_eq!(overview.things, [("Bell cote".to_owned(), 1), ("church".to_owned(), 1)]);
     let found = catalog.select(&Collection::All, &Query::parse("church"), Sort::default());
@@ -355,7 +355,7 @@ fn a_run_of_photos_makes_an_event_to_browse() {
     let events = catalog.overview().events;
     assert_eq!(events.len(), 1);
     let party = Collection::Event(events[0].first, events[0].last);
-    assert_eq!(pick_in(&catalog, &party), ["4.jpg", "3.jpg", "2.jpg", "1.jpg", "0.jpg"]);
+    assert_eq!(pick_from(&catalog, &party), ["4.jpg", "3.jpg", "2.jpg", "1.jpg", "0.jpg"]);
 }
 
 #[test]
@@ -368,10 +368,6 @@ fn a_new_photo_joins_at_the_end_once() {
     assert_eq!(catalog.find(Path::new("Collages/Collage.jpg")), Some(before));
     let found = catalog.select(&Collection::All, &Query::parse("collage"), Sort::default());
     assert_eq!(found, [before]);
-}
-
-fn pick_in(catalog: &Catalog, collection: &Collection) -> Vec<String> {
-    names(catalog, &catalog.select(collection, &Query::default(), Sort::default()))
 }
 
 #[test]

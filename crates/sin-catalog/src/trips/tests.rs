@@ -1,9 +1,5 @@
-use std::path::PathBuf;
-
-use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
-
 use super::*;
-use crate::meta::Meta;
+use crate::testing::taken_at;
 
 const HOUR: i64 = 3_600;
 /// 2023-01-02 12:00 by the camera's clock.
@@ -20,12 +16,8 @@ const PARIS: (f64, f64, &str, &str) = (48.8566, 2.3522, "Paris", "France");
 type Town = (f64, f64, &'static str, &'static str);
 
 fn photo(at: i64, town: Option<Town>, named: bool) -> Entry {
-    let facts = Facts {
-        local: Some(LocalSecond::from_unix(at)),
-        place: town.and_then(|(lat, lon, ..)| Place::try_new(lat, lon, None)),
-        ..Facts::bare(PathBuf::from("a.jpg"), MediaKind::Photo, ContentHash::from_bytes([0; 32]))
-    };
-    let mut entry = Entry::new(facts, Meta::default());
+    let mut entry = taken_at(at);
+    entry.facts.place = town.and_then(|(lat, lon, ..)| Place::try_new(lat, lon, None));
     entry.place_name = town
         .filter(|_| named)
         .map(|(_, _, city, country)| PlaceName { city: city.into(), country: country.into() });

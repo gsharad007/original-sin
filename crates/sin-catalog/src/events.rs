@@ -122,28 +122,19 @@ fn month(date: Date) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
-    use sin_core::{ContentHash, Facts, LocalSecond, MediaKind, UtcSecond};
+    use sin_core::UtcSecond;
 
     use super::*;
     use crate::entry::PlaceName;
-    use crate::meta::Meta;
+    use crate::testing::taken_at;
 
     const HOUR: i64 = 3_600;
     /// 2023-05-03 09:00 by the camera's clock.
     const MORNING: i64 = 1_683_104_400;
 
     fn photo(at: i64, town: Option<&str>) -> Entry {
-        let facts = Facts {
-            local: Some(LocalSecond::from_unix(at)),
-            ..Facts::bare(
-                PathBuf::from("a.jpg"),
-                MediaKind::Photo,
-                ContentHash::from_bytes([0; 32]),
-            )
-        };
-        let mut entry = Entry::new(facts, Meta::default());
+        let mut entry = taken_at(at);
         entry.place_name =
             town.map(|city| PlaceName { city: city.into(), country: "France".into() });
         entry

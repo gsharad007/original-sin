@@ -295,15 +295,12 @@ impl Warp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::develop::tests::close;
 
     fn optics(change: &Optic) -> Optics {
         let mut optics = Optics::default();
         change.apply(&mut optics);
         optics
-    }
-
-    fn close((ax, ay): (f64, f64), (bx, by): (f64, f64)) -> bool {
-        (ax - bx).abs() < 1e-6 && (ay - by).abs() < 1e-6
     }
 
     #[test]

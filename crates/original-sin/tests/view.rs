@@ -3,10 +3,12 @@
 
 mod common;
 
+use common::chosen;
+
 use eframe::egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use original_sin::model::{Finished, Model, Msg, ScanEnd, ScanRequest, Screen, Side};
+use original_sin::model::{Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen};
 use original_sin::view::view;
 use sin_core::{Action, ContentHash, CopyJob, Layout};
 use sin_engine::{Copied, CopyError, Outcome, Thoroughness};
@@ -22,6 +24,17 @@ fn harness(model: Model) -> Harness<'static, Model> {
     )
 }
 
+/// The findings, once what was asked is drawn and the preview has come.
+fn settled<'a>(harness: &'a mut Harness<'static, Model>) -> Option<&'a Findings> {
+    harness.run_steps(2);
+    settle(harness);
+    harness.run();
+    match &harness.state().screen {
+        Screen::Findings(findings) => Some(findings),
+        _ => None,
+    }
+}
+
 fn settle(harness: &mut Harness<'static, Model>) {
     let selected = match &harness.state().screen {
         Screen::Findings(findings) => findings.selected.clone(),
@@ -30,13 +43,6 @@ fn settle(harness: &mut Harness<'static, Model>) {
     if let Some(path) = selected {
         drop(harness.state_mut().step(Msg::PreviewReady(path, None)));
     }
-}
-
-fn chosen() -> Model {
-    let mut model = Model::default();
-    drop(model.step(Msg::Picked(Side::Library, "/photos".into())));
-    drop(model.step(Msg::Picked(Side::Takeout, "/takeout".into())));
-    model
 }
 
 fn judged(import: u8, covered: u8, doubtful: u8) -> Model {
@@ -81,10 +87,7 @@ fn the_k_key_keeps_the_original_in_the_confession_booth() {
     harness.run();
     harness.get_by_label("Keep my original (K)");
     harness.key_press(Key::K);
-    harness.run_steps(2);
-    settle(&mut harness);
-    harness.run();
-    let Screen::Findings(findings) = &harness.state().screen else { panic!("findings expected") };
+    let findings = settled(&mut harness).expect("findings");
     assert_eq!(findings.tally.undecided, 1);
 }
 
@@ -117,10 +120,7 @@ fn a_higher_quality_takeout_copy_is_flagged_and_can_be_imported_in_bulk() {
     harness.run();
     harness.get_by_label("Higher quality than your original");
     harness.get_by_label("Import the higher-quality Takeout copies (2)").click();
-    harness.run_steps(2);
-    settle(&mut harness);
-    harness.run();
-    let Screen::Findings(findings) = &harness.state().screen else { panic!("findings expected") };
+    let findings = settled(&mut harness).expect("findings");
     assert_eq!(findings.tally.undecided, 0);
     assert_eq!(findings.tally.copies, 2);
 }

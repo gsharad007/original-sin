@@ -1,20 +1,25 @@
 //! How each merge screen answers the messages it gets.
 mod common;
 
+use common::chosen;
+
 use std::path::Path;
 
-use original_sin::model::{Cmd, Model, Msg, Preview, ScanEnd, Screen, Side, is_previewable};
+use original_sin::model::{Cmd, Model, Msg, Preview, ScanEnd, Screen, is_previewable};
 use sin_engine::{Phase, Progress};
 
 const fn ticking() -> Progress {
     Progress { phase: Phase::Comparing, done: 2, total: 5 }
 }
 
-fn chosen() -> Model {
-    let mut model = Model::default();
-    drop(model.step(Msg::Picked(Side::Library, "/photos".into())));
-    drop(model.step(Msg::Picked(Side::Takeout, "/takeout".into())));
-    model
+/// Hears how far the work has got, then the user asking to stop twice;
+/// only the first ask stops the work.
+fn cancels_once(model: &mut Model) {
+    drop(model.step(Msg::Progress(ticking())));
+    let first = model.step(Msg::CancelRequested);
+    let second = model.step(Msg::CancelRequested);
+    assert!(matches!(first.as_slice(), [Cmd::Cancel]), "the first ask stops the work");
+    assert!(second.is_empty(), "the second ask does nothing more");
 }
 
 fn scanning() -> Model {
@@ -34,11 +39,7 @@ fn absolving() -> Model {
 #[test]
 fn scanning_remembers_progress_and_cancels_once() {
     let mut model = scanning();
-    drop(model.step(Msg::Progress(ticking())));
-    let first = model.step(Msg::CancelRequested);
-    let second = model.step(Msg::CancelRequested);
-    assert!(matches!(first.as_slice(), [Cmd::Cancel]));
-    assert!(second.is_empty());
+    cancels_once(&mut model);
     let Screen::Scanning(screen) = &model.screen else { panic!("still scanning") };
     assert_eq!(screen.under_way.progress, Some(ticking()));
     assert!(screen.under_way.cancelling);
@@ -57,11 +58,7 @@ fn a_cancelled_or_failed_scan_returns_to_setup() {
 #[test]
 fn absolving_remembers_progress_and_cancels_once() {
     let mut model = absolving();
-    drop(model.step(Msg::Progress(ticking())));
-    let first = model.step(Msg::CancelRequested);
-    let second = model.step(Msg::CancelRequested);
-    assert!(matches!(first.as_slice(), [Cmd::Cancel]));
-    assert!(second.is_empty());
+    cancels_once(&mut model);
     let Screen::Absolving(screen) = &model.screen else { panic!("still absolving") };
     assert_eq!(screen.under_way.progress, Some(ticking()));
     assert!(screen.under_way.cancelling);

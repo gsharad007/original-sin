@@ -53,8 +53,8 @@ impl Bend {
                 let r2 = r * r;
                 k2.get().mul_add(r2 * r2, k1.get().mul_add(r2, 1.0))
             }
-            Self::PtLens([a, b, c]) => {
-                let (a, b, c) = (a.get(), b.get(), c.get());
+            Self::PtLens(terms) => {
+                let [a, b, c] = terms.map(Term::get);
                 a.mul_add(r, b).mul_add(r, c).mul_add(r, 1.0 - a - b - c)
             }
         }
@@ -68,8 +68,8 @@ impl Bend {
                 let r2 = r * r;
                 (5.0 * k2.get()).mul_add(r2 * r2, (3.0 * k1.get()).mul_add(r2, 1.0))
             }
-            Self::PtLens([a, b, c]) => {
-                let (a, b, c) = (a.get(), b.get(), c.get());
+            Self::PtLens(terms) => {
+                let [a, b, c] = terms.map(Term::get);
                 let cubic = (4.0 * a).mul_add(r, 3.0 * b).mul_add(r, 2.0 * c);
                 cubic.mul_add(r, 1.0 - a - b - c)
             }
@@ -375,6 +375,7 @@ impl Fitted {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::develop::tests::close;
 
     fn term(value: f32) -> Term {
         Term::new(value).expect("finite")
@@ -382,10 +383,6 @@ mod tests {
 
     fn profile(bend: Option<Bend>) -> Profile {
         Profile { bend, fringe: None, shade: None, scale: Term::ONE, aspect: term(1.5) }
-    }
-
-    fn close((ax, ay): (f64, f64), (bx, by): (f64, f64)) -> bool {
-        (ax - bx).abs() < 1e-6 && (ay - by).abs() < 1e-6
     }
 
     #[test]

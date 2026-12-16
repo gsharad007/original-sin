@@ -23,6 +23,8 @@ pub mod quality;
 mod query;
 pub mod shares;
 pub mod stacks;
+#[cfg(test)]
+mod testing;
 pub mod trips;
 pub mod when;
 mod xml;

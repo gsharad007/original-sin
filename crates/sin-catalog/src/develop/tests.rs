@@ -1,6 +1,19 @@
 use super::*;
 use crate::develop::written::{NAMES, properties, take};
 
+/// Whether two points are the same, but for rounding.
+pub(super) fn close((ax, ay): (f64, f64), (bx, by): (f64, f64)) -> bool {
+    (ax - bx).abs() < 1e-6 && (ay - by).abs() < 1e-6
+}
+
+/// Levels with blue only in a narrow band, as under a colour cast.
+fn blue_cast() -> Levels {
+    let mut cast = flat();
+    cast[2] = [0; 256];
+    cast[2][100..=120].fill(10);
+    cast
+}
+
 fn flat() -> Levels {
     let mut levels = [[0; 256]; 3];
     for channel in &mut levels {
@@ -29,10 +42,7 @@ fn automatic_contrast_stretches_to_the_full_range() {
     assert!(tables[0][64] < 5 && tables[0][192] > 250);
     assert!(tables[0][100] < tables[0][150]);
     let colour = Develop { auto_colour: true, ..Develop::default() };
-    let mut cast = flat();
-    cast[2] = [0; 256];
-    cast[2][100..=120].fill(10);
-    let tables = colour.tables(&cast);
+    let tables = colour.tables(&blue_cast());
     assert!(tables[2][120] > 250 && tables[0][120] < 200);
 }
 
@@ -78,10 +88,7 @@ fn deep_tables_agree_with_the_byte_tables_and_keep_levels_apart() {
         deep[0][257 * 100..=257 * 108].iter().copied().collect();
     assert!(middle.len() > 1000, "eight middle levels spread over {}", middle.len());
     let colour = Develop { auto_colour: true, ..Develop::default() };
-    let mut cast = flat();
-    cast[2] = [0; 256];
-    cast[2][100..=120].fill(10);
-    let deep = colour.deep_tables(&cast);
+    let deep = colour.deep_tables(&blue_cast());
     assert!(deep[2][120 * 257] > 64_000 && deep[0][120 * 257] < 52_000, "each channel its own");
 }
 

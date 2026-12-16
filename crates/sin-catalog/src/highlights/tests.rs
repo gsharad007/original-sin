@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 
-use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
+use sin_core::{ContentHash, Facts, MediaKind};
 
 use super::*;
 use crate::meta::{Meta, Rating};
 use crate::quality::Quality;
+use crate::testing::taken_at;
 
 const HOUR: i64 = 3_600;
 const DAY: i64 = 24 * HOUR;
@@ -12,11 +13,7 @@ const DAY: i64 = 24 * HOUR;
 const JULY: i64 = 1_719_824_400;
 
 fn photo(at: i64) -> Entry {
-    let facts = Facts {
-        local: Some(LocalSecond::from_unix(at)),
-        ..Facts::bare(PathBuf::from("a.jpg"), MediaKind::Photo, ContentHash::from_bytes([0; 32]))
-    };
-    let mut entry = Entry::new(facts, Meta::default());
+    let mut entry = taken_at(at);
     entry.quality = Some(Quality { sharpness: 40, faces: 0, eyes_closed: 0 });
     entry
 }

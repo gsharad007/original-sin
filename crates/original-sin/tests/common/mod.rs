@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use original_sin::model::{Model, Msg, Side};
 use sin_core::{ContentHash, Dimensions, Facts, LocalSecond, MediaKind};
 use sin_engine::Scan;
 
@@ -43,4 +44,12 @@ pub(crate) fn scan_with(import: u8, covered: u8, doubtful: u8) -> Scan {
     }
     let judgements = sin_core::judge(&library, &takeout);
     Scan { library, takeout, judgements, unreadable: vec![] }
+}
+
+/// The merge with both folders chosen.
+pub(crate) fn chosen() -> Model {
+    let mut model = Model::default();
+    drop(model.step(Msg::Picked(Side::Library, "/photos".into())));
+    drop(model.step(Msg::Picked(Side::Takeout, "/takeout".into())));
+    model
 }

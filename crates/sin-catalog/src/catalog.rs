@@ -262,6 +262,15 @@ impl Catalog {
         Some(self.entries.len() - 1)
     }
 
+    /// Takes out the entries `gone` picks, keeping the rest in order.
+    fn take_out(&mut self, gone: impl Fn(&Entry) -> bool) -> Vec<Entry> {
+        let (removed, kept): (Vec<Entry>, Vec<Entry>) =
+            std::mem::take(&mut self.entries).into_iter().partition(|e| gone(e));
+        self.entries = kept;
+        self.reindex();
+        removed
+    }
+
     /// Takes virtual copies out, each named by its file and number, and
     /// gives them back as [`Self::remove`] does. The photos themselves,
     /// and their albums, stay.
@@ -271,11 +280,7 @@ impl Catalog {
             .filter(|(_, copy)| *copy > 0)
             .map(|(path, copy)| (path.as_path(), *copy))
             .collect();
-        let (removed, kept): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut self.entries)
-            .into_iter()
-            .partition(|e| gone.contains(&(e.path(), e.copy)));
-        self.entries = kept;
-        self.reindex();
+        let removed = self.take_out(|e| gone.contains(&(e.path(), e.copy)));
         removed.into_iter().map(|entry| (entry, Vec::new())).collect()
     }
 
@@ -284,11 +289,7 @@ impl Catalog {
     /// of the photos after them change.
     pub fn remove(&mut self, paths: &[PathBuf]) -> Vec<(Entry, Vec<String>)> {
         let gone: HashSet<&PathBuf> = paths.iter().collect();
-        let (removed, kept): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut self.entries)
-            .into_iter()
-            .partition(|e| gone.contains(&e.facts.path));
-        self.entries = kept;
-        self.reindex();
+        let removed = self.take_out(|e| gone.contains(&e.facts.path));
         self.forget_trips();
         removed
             .into_iter()
