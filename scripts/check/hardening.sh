@@ -20,7 +20,7 @@ for exe in "${exes[@]}"; do
   grep -q 'Type: *DYN' <<< "$header" || { echo "$exe: not a position-independent executable"; bad=1; }
   grep -q 'GNU_RELRO' <<< "$segments" || { echo "$exe: no RELRO segment"; bad=1; }
   grep -qE '\(FLAGS\).*BIND_NOW|\(FLAGS_1\).*NOW' <<< "$dynamic" || { echo "$exe: lazy binding, so RELRO is partial"; bad=1; }
-  grep -E 'GNU_STACK' <<< "$segments" | grep -qE ' RW +(0x)?[0-9a-f]+$' || { echo "$exe: executable or missing GNU_STACK"; bad=1; }
+  grep -E 'GNU_STACK' <<< "$segments" | grep -E ' RW +(0x)?[0-9a-f]+$' >/dev/null || { echo "$exe: executable or missing GNU_STACK"; bad=1; }
 done
 [ "$bad" = 0 ] || echo "a hardening flag above is off: remove the linker or rustc flag that turns it off"
 exit $bad

@@ -46,7 +46,7 @@ for c in $(git rev-list --branches --tags --no-merges); do
 done
 if [ -z "$sign" ]; then
   echo "unsigned (SIGN=0)"
-elif git log --branches --tags --format='%G?' | grep -qv '^G$'; then
+elif git log --branches --tags --format='%G?' | grep -v '^G$' >/dev/null; then
   echo "unsigned commits left"; fail=1
 fi
 [ $fail -eq 0 ] || { echo "verification failed; local only, nothing pushed. Roll back with the bundle."; exit 1; }

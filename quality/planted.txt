@@ -39,6 +39,7 @@ semgrep	src/planted.rs	static COUNT: std::sync::Mutex<u32> = std::sync::Mutex::n
 patterns	src/graph.rs	struct G {\n    next: Rc<RefCell<u32>>,\n}\n	shared mutable graph above
 scorecard	results.json	{"score": 2.5, "checks": [{"name": "Pinned-Dependencies", "score": 2, "reason": "planted", "details": ["Warn: planted unpinned action"]}]}\n	Pinned-Dependencies scored 2, below 10
 shell	.githooks/planted	#!/usr/bin/env bash\n# usage: .githooks/planted\necho hi\n	set -euo pipefail in the first four lines
+shell	planted.sh	#!/usr/bin/env bash\n# usage: planted.sh\nset -euo pipefail\nseq 9 | grep -q 1\n	planted.sh:4:seq 9 | grep -q 1
 purity	sh:	scripts/new-crate.sh planted > /dev/null && printf '\npub fn stamp() -> std::time::Instant {\n    std::time::Instant::now()\n}\n' >> crates/planted/src/lib.rs	use of a disallowed method `std::time::Instant::now`
 purity	sh:	scripts/new-crate.sh planted-core > /dev/null && scripts/new-crate.sh planted-shell > /dev/null && echo planted-shell >> quality/shell-crates.txt && printf '\n[dependencies]\nplanted-shell = { path = "../planted-shell" }\n' >> crates/planted-core/Cargo.toml && cargo metadata --format-version 1 > /dev/null	planted-core is core but builds on planted-shell
 test	sh:	scripts/new-crate.sh planted > /dev/null && printf '\n#[cfg(debug_assertions)]\n#[test]\nfn only_in_debug() {}\n' >> crates/planted/src/tests.rs	tests that run in one profile but not the other

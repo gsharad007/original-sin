@@ -32,7 +32,7 @@ take() {
     report "left #$n: it changes files an unattended update may not; take it by hand"; return
   fi
   git apply --index "$patch" || { report "left #$n: it does not apply on top of the updates before it"; return; }
-  if printf '%s\n' "${files[@]}" | grep -qE '^quality/(requirements\.(in|txt)|overrides\.txt)$'; then
+  if printf '%s\n' "${files[@]}" | grep -E '^quality/(requirements\.(in|txt)|overrides\.txt)$' >/dev/null; then
     files+=(quality/requirements.txt)
     scripts/lock-tools.sh || { git reset -q --hard "$before"; report "left #$n: its pins do not lock"; return; }
   fi

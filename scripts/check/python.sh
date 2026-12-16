@@ -11,7 +11,7 @@ bad=0
 for f in "${files[@]}"; do
   case $(basename "$f") in test_*) continue ;; esac
   [ "$(head -1 "$f")" = '#!/usr/bin/env python3' ] || { echo "$f: first line must be #!/usr/bin/env python3"; bad=1; }
-  sed -n 2p "$f" | grep -q '^# usage: ' || { echo "$f: second line must be # usage: ..."; bad=1; }
+  [[ "$(sed -n 2p "$f")" == '# usage: '* ]] || { echo "$f: second line must be # usage: ..."; bad=1; }
 done
 ruff format --check "${files[@]}" || bad=1
 ruff check "${files[@]}" || bad=1

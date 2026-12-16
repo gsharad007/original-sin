@@ -8,7 +8,7 @@ for script in scripts/check/*.sh; do
   [ "$name" = commits ] || grep -qE "^(fast|full|deep)=.*\b$name\b" scripts/verify.sh || { echo "$name: not in a group of scripts/verify.sh"; bad=1; }
   grep -q "scripts/check/$name.sh" .github/workflows/ci.yml || { echo "$name: not run by .github/workflows/ci.yml"; bad=1; }
   grep -qs "scripts/check/$name.sh" .claude/skills/*/SKILL.md || { echo "$name: no skill in .claude/skills names it"; bad=1; }
-  head -2 "$script" | grep -q '^# .*usage: scripts/check/' || { echo "$script: second line must say what it fails on and its usage"; bad=1; }
+  head -2 "$script" | grep '^# .*usage: scripts/check/' >/dev/null || { echo "$script: second line must say what it fails on and its usage"; bad=1; }
 done
 inline='\bpython3? +(-[A-Za-z]+ +)*-c +["\x27]'
 if grep -nP "$inline" .claude/skills/*/SKILL.md; then
