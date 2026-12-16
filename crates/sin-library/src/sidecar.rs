@@ -64,6 +64,10 @@ fn says_anything(photo: &Path) -> bool {
 ///
 /// A photo with nothing to say and no sidecar gets none, unless the photo
 /// itself says something that was taken off.
+///
+/// # Errors
+///
+/// Fails when the sidecar cannot be read or written.
 pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
     let photo = root.join(relative);
     if !photo.is_file() {
@@ -118,6 +122,10 @@ pub fn read_meta_of(root: &Path, relative: &Path, copy: u16) -> Meta {
 /// Writes the metadata of a photo, or of one of its virtual copies. A
 /// copy's sidecar is written even when it says nothing, as it is what
 /// keeps the copy.
+///
+/// # Errors
+///
+/// Fails when a sidecar cannot be read or written.
 pub fn write_meta_of(root: &Path, relative: &Path, copy: u16, meta: &Meta) -> io::Result<()> {
     if copy == 0 {
         return write_meta(root, relative, meta);
@@ -140,6 +148,11 @@ pub fn load_albums(root: &Path) -> Albums {
     fs::read_to_string(albums_file(root)).map(|text| Albums::from_json(&text)).unwrap_or_default()
 }
 
+/// Writes the albums into the library's albums file.
+///
+/// # Errors
+///
+/// Fails when the file cannot be written.
 pub fn save_albums(root: &Path, albums: &Albums) -> io::Result<()> {
     replace(&albums_file(root), albums.to_json().as_bytes())
 }
@@ -155,6 +168,11 @@ pub fn load_shares(root: &Path) -> Shares {
     fs::read_to_string(shares_file(root)).map(|text| Shares::from_json(&text)).unwrap_or_default()
 }
 
+/// Writes the shared albums into the library's shares file.
+///
+/// # Errors
+///
+/// Fails when the file cannot be written.
 pub fn save_shares(root: &Path, shares: &Shares) -> io::Result<()> {
     replace(&shares_file(root), shares.to_json().as_bytes())
 }

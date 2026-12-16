@@ -32,6 +32,10 @@ fn is_browsable(item: &Item) -> bool {
 /// Every photo and video under `root`, with what its bytes say. Zips and
 /// hidden folders are skipped: a library is browsed as plain files. Results are cached by size
 /// and modification time, like a scan.
+///
+/// # Errors
+///
+/// Fails only when the indexing is cancelled.
 pub fn index(
     root: &Path,
     cache_folder: Option<&Path>,

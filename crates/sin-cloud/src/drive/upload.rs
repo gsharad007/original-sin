@@ -40,6 +40,10 @@ pub fn folder_link(id: &str) -> String {
 
 impl Drive<'_> {
     /// Makes a folder at the top of My Drive and gives its id.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Drive refuses or cannot be reached.
     pub fn make_folder(&mut self, name: &str) -> Result<String, Failure> {
         let metadata = serde_json::json!({ "name": name, "mimeType": FOLDER });
         let made: Made = self.answer(&Request::json(CREATE, metadata.to_string()))?;
@@ -49,6 +53,10 @@ impl Drive<'_> {
     /// Sends a file into `folder`, then checks that Drive's copy is the
     /// same, and gives the new file's id. A dropped connection or a busy
     /// server is tried again, after `pause` has been told which try failed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read, Drive refuses it, or Drive's copy differs.
     pub fn upload(
         &mut self,
         folder: &str,

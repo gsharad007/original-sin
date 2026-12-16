@@ -87,6 +87,10 @@ impl Default for CollageOptions {
 
 /// Draws the collage: each photo with its edits and turn, in order.
 /// Photos that cannot be read are left out.
+///
+/// # Errors
+///
+/// Fails when the work is stopped or none of the photos could be read.
 pub fn render(
     root: &Path,
     items: &[SheetItem],
@@ -168,6 +172,10 @@ pub(crate) fn filled(photo: &RgbaImage, width: u32, height: u32) -> RgbaImage {
 
 /// Saves the collage in the library's Collages folder under a new name,
 /// and gives back what the library needs to know about the new photo.
+///
+/// # Errors
+///
+/// Fails when the folder or the file cannot be written.
 pub fn save(root: &Path, collage: &RgbaImage) -> std::io::Result<Facts> {
     let folder = root.join(FOLDER);
     fs::create_dir_all(&folder)?;

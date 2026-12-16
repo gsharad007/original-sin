@@ -76,6 +76,10 @@ impl Lenses {
     /// says how many lenses it held. A lens can be listed more than once,
     /// measured on sensors of different sizes; every listing is kept, and
     /// the camera's crop factor chooses between them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the text is not XML or not a lens database.
     pub fn add(&mut self, text: &str) -> Result<usize, String> {
         let document = xml::parse(text).ok_or("This is not readable XML.")?;
         let root = document.root().filter(|root| root.name.local == "lensdatabase");

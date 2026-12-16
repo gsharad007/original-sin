@@ -81,6 +81,10 @@ pub fn challenge(verifier: &str) -> String {
 
 impl Pending {
     /// Starts listening and returns the page the user must open in a browser.
+    ///
+    /// # Errors
+    ///
+    /// Fails when no local port can be listened on.
     pub fn begin(client: &Client, scope: &str) -> Result<(Self, String), Failure> {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let redirect = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
@@ -101,6 +105,10 @@ impl Pending {
     }
 
     /// Waits for the browser to come back, then swaps the code for tokens.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the browser does not come back in time, or Google refuses the code.
     pub fn finish(
         self,
         transport: &dyn Transport,
@@ -170,6 +178,10 @@ fn query_string(pairs: &[(&str, &str)]) -> String {
 }
 
 /// The code in `GET /?code=..&state=.. HTTP/1.1`, if the state is ours.
+///
+/// # Errors
+///
+/// Fails when the request is not one the sign-in sent, or carries no code.
 pub fn code_from_request(line: &str, state: &str) -> Result<String, Failure> {
     let target = line.split_whitespace().nth(1).unwrap_or_default();
     let query = target.split_once('?').map(|(_, q)| q).unwrap_or_default();
@@ -191,6 +203,11 @@ pub fn code_from_request(line: &str, state: &str) -> Result<String, Failure> {
     }
 }
 
+/// Swaps the refresh token for new tokens.
+///
+/// # Errors
+///
+/// Fails when Google refuses the token or cannot be reached.
 pub fn refresh(
     transport: &dyn Transport,
     client: &Client,
@@ -223,6 +240,11 @@ impl Session {
         Self { client, tokens, expires }
     }
 
+    /// A session from a refresh token saved before, refreshed now.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Google refuses the token or cannot be reached.
     pub fn resume(
         transport: &dyn Transport,
         client: Client,
@@ -238,6 +260,10 @@ impl Session {
     }
 
     /// A usable access token, refreshed first when it is about to expire.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the refresh fails.
     pub fn access(&mut self, transport: &dyn Transport) -> Result<String, Failure> {
         if crate::clock::instant() + Duration::from_mins(1) >= self.expires {
             self.renew(transport)?;
@@ -246,6 +272,10 @@ impl Session {
     }
 
     /// Refreshes now, as after a 401.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Google refuses the token or cannot be reached.
     pub fn renew(&mut self, transport: &dyn Transport) -> Result<(), Failure> {
         let Some(refresh_token) = self.tokens.refresh_token.clone() else {
             return Err(Failure::Status(401, "signed out: sign in to Google again".into()));

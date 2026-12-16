@@ -71,6 +71,11 @@ impl Faces {
         Self { known: text.lines().filter_map(parse_line).collect() }
     }
 
+    /// Writes the faces found so far into the cache folder.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the cache file cannot be written.
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
         let text = self.to_text().map_err(std::io::Error::other)?;
         replace(&file(cache), text.as_bytes())
@@ -162,6 +167,10 @@ fn parse_face(field: &str) -> Option<Spotted> {
 /// Searches the photos for faces, and describes each face when a
 /// recogniser is given. Photos that cannot be read are left out, so a
 /// later search tries them again.
+///
+/// # Errors
+///
+/// Fails when the face model cannot be loaded or the work is stopped.
 pub fn find_faces(
     root: &Path,
     photos: &[(PathBuf, ContentHash)],

@@ -55,11 +55,20 @@ pub struct Detector {
 }
 
 impl Detector {
+    /// The detector from the model file's bytes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model cannot be read.
     pub fn new() -> Result<Self, Error> {
         Ok(Self { plan: plan(MODEL)? })
     }
 
     /// Every face in the picture, surest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model cannot be run on the picture.
     pub fn find(&self, picture: &RgbImage) -> Result<Vec<Found>, Error> {
         let longest = picture.width().max(picture.height()).max(1);
         let scale = side() / pixels(longest);

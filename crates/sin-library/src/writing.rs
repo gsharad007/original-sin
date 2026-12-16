@@ -40,6 +40,11 @@ impl Writing {
         Self { known: text.lines().filter_map(parse_line).collect() }
     }
 
+    /// Writes the words found so far into the cache folder.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the cache file cannot be written.
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
         let lines = self.known.iter().map(|(content, words)| {
             std::iter::once(content.to_string()).chain(words.iter().cloned()).collect::<Vec<_>>()
@@ -82,6 +87,10 @@ fn parse_line(line: &str) -> Option<(ContentHash, Vec<String>)> {
 
 /// Reads the words written in each photo. Photos that cannot be opened
 /// are left out, so a later run tries them again.
+///
+/// # Errors
+///
+/// Fails when the work is stopped.
 pub fn read_writing(
     root: &Path,
     photos: &[(PathBuf, ContentHash)],

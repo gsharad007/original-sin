@@ -84,6 +84,10 @@ impl Default for SlideshowOptions {
 ///
 /// It tells how many photos are done as it goes, and one more once the
 /// music is added. Stopping it, or failing, leaves nothing behind.
+///
+/// # Errors
+///
+/// Fails when the photos cannot be read or `ffmpeg` cannot make the video.
 pub fn make(
     root: &Path,
     items: &[SheetItem],

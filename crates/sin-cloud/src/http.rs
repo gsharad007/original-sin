@@ -44,6 +44,10 @@ pub enum Content {
 
 impl Content {
     /// How long it is, and a reader of it from the start.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be opened.
     pub fn open(&self) -> io::Result<(u64, Box<dyn Read + Send>)> {
         match self {
             Self::Bytes(bytes) => {
@@ -139,7 +143,17 @@ impl From<io::Error> for Failure {
 /// Sends requests. `fetch` returns a whole small body; `stream` writes a
 /// possibly huge body into `sink`.
 pub trait Transport: Send + Sync {
+    /// The body of the answer to `request`, kept in memory.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server cannot be reached or answers with an error.
     fn fetch(&self, request: &Request) -> Result<Vec<u8>, Failure>;
+    /// Writes the body of the answer to `request` into `sink`, and says how long it was.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server cannot be reached, answers with an error, or the sink refuses it.
     fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure>;
 }
 

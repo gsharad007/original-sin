@@ -34,6 +34,10 @@ impl Process {
     /// Runs the program with `input`, handing `heard` each line it writes
     /// until `heard` says to stop, when the program is ended. Fails with
     /// what the program said when it could not start or ended badly.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the program cannot be started or ends with an error.
     pub fn run(&self, input: &str, heard: &mut dyn FnMut(&str) -> bool) -> Result<(), String> {
         let mut child = self.start()?;
         let writer = child.stdin.take().map(|mut stdin| {

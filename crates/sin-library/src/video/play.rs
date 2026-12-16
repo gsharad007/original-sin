@@ -32,6 +32,10 @@ const RATE: f64 = 30.0;
 const MOST_RATE: f64 = 60.0;
 
 /// What `ffprobe` says of the video at `path`.
+///
+/// # Errors
+///
+/// Fails when `ffprobe` cannot be run or does not describe a video.
 pub fn probe(path: &Path) -> Result<Clip, String> {
     let program = ffprobe().ok_or("Playing videos needs ffprobe, which comes with ffmpeg.")?;
     probe_with(program, path)
@@ -168,6 +172,10 @@ pub struct Pictures {
 
 impl Pictures {
     /// Pictures from `from` seconds in, at `size` (see [`fitted`]).
+    ///
+    /// # Errors
+    ///
+    /// Fails when `ffmpeg` cannot be started.
     pub fn start(path: &Path, clip: &Clip, from: f64, size: (u32, u32)) -> Result<Self, String> {
         let mut command = ffmpeg_from(from)?;
         Self::with(&mut command, path, clip, from, size)
@@ -210,6 +218,10 @@ pub struct Sound {
 impl Sound {
     /// Sound from `from` seconds in, at the speaker's own rate and
     /// channels.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `ffmpeg` cannot be started.
     pub fn start(path: &Path, from: f64, rate: u32, channels: u16) -> Result<Self, String> {
         let mut command = ffmpeg_from(from)?;
         Self::with(&mut command, path, rate, channels)

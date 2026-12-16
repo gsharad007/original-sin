@@ -45,6 +45,11 @@ pub enum RootsError {
 }
 
 impl Roots {
+    /// Checks that neither folder holds the other.
+    ///
+    /// # Errors
+    ///
+    /// Fails when one folder holds the other.
     pub fn try_new(library: PathBuf, takeout: PathBuf) -> Result<Self, RootsError> {
         let overlap = library.starts_with(&takeout) || takeout.starts_with(&library);
         if overlap {

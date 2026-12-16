@@ -197,6 +197,10 @@ impl<'t> Drive<'t> {
     }
 
     /// "Name (address)" of the signed-in account.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Drive refuses or cannot be reached.
     pub fn who(&mut self) -> Result<String, Failure> {
         let about: About = self.json(ABOUT)?;
         Ok(format!("{} ({})", about.user.display_name, about.user.email_address))
@@ -225,6 +229,10 @@ impl<'t> Drive<'t> {
     }
 
     /// Every photo and video below `folder`, walking its sub-folders.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Drive refuses or cannot be reached, or the walk is stopped.
     pub fn list_media(
         &mut self,
         folder: &str,

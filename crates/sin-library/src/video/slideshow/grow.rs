@@ -122,6 +122,10 @@ fn slides(photos: usize, pace: Pace) -> Vec<usize> {
 /// It tells how many steps are done as it goes (see [`steps`]), and one
 /// more once the music is added. Stopping it, or failing, leaves nothing
 /// behind.
+///
+/// # Errors
+///
+/// Fails when the photos cannot be read or `ffmpeg` cannot make the video.
 pub fn make(
     (root, person): (&Path, &str),
     photos: &[Grown],

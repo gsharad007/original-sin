@@ -60,6 +60,10 @@ struct Run<'a> {
 /// Merges the photos, reporting each step done of twice their number:
 /// each is read once to line them up and again to fuse it. The photo of
 /// middle brightness is the one the others are lined up with.
+///
+/// # Errors
+///
+/// Fails when the photos cannot be read, lined up or written.
 pub fn merge(
     root: &Path,
     items: &[Source],

@@ -37,6 +37,10 @@ fn save(root: &Path, folders: &[PathBuf]) -> io::Result<()> {
 
 /// Adds a folder to the library, if it is a folder that holds none of
 /// the library's folders and is held by none of them; gives back them all.
+///
+/// # Errors
+///
+/// Fails with the reason when the folder is refused.
 pub fn add(root: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
     let mut folders = load(root);
     check(root, &folders, folder)?;
@@ -47,6 +51,10 @@ pub fn add(root: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// Takes a folder out of the library, leaving its files where they are;
 /// gives back the rest.
+///
+/// # Errors
+///
+/// Fails when the library's list of folders cannot be saved.
 pub fn remove(root: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
     let mut folders = load(root);
     folders.retain(|kept| kept != folder);

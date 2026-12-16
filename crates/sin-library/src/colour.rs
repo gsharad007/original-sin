@@ -187,6 +187,10 @@ impl std::fmt::Debug for Screen {
 impl Screen {
     /// A screen described by an ICC profile, such as the one its maker or
     /// a calibration made for it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the profile cannot be read or turned into a transform.
     pub fn from_profile(bytes: &[u8]) -> Result<Self, String> {
         let profile = ColorProfile::new_from_slice(bytes)
             .map_err(|error| format!("the screen profile cannot be read ({error})"))?;
@@ -198,6 +202,10 @@ impl Screen {
 
     /// A wide-gamut screen that shows Display P3, as many laptops and
     /// newer monitors do.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the built-in profile cannot be turned into a transform.
     pub fn display_p3() -> Result<Self, String> {
         Self::of(&ColorProfile::new_display_p3())
     }

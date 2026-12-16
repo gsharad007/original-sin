@@ -55,6 +55,10 @@ pub struct Reader {
 impl Reader {
     /// The reader from the bytes of the model that finds text and the one
     /// that reads it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when either model cannot be read.
     pub fn from_bytes(finder: &[u8], reader: &[u8]) -> Result<Self, Error> {
         let finder = tract_onnx::onnx()
             .model_for_read(&mut &finder[..])?
@@ -72,6 +76,10 @@ impl Reader {
     }
 
     /// The words written in the picture, largest line first, each once.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a model cannot be run on the picture.
     pub fn read(&self, picture: &RgbImage) -> Result<Vec<String>, Error> {
         let grey = imageops::grayscale(picture);
         let mut found: Vec<String> = Vec::new();

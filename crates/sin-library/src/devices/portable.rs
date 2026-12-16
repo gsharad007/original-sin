@@ -79,6 +79,10 @@ impl Script {
 pub trait Shell {
     /// Runs `script` with `input`, handing `heard` each line it writes
     /// until `heard` says to stop.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the script cannot be started or ends with an error.
     fn run(
         &self,
         script: Script,
@@ -162,6 +166,10 @@ type Listed = (u64, String);
 
 /// Copies the photos on the device that are new into `into`, telling how
 /// many of how many are done as it goes.
+///
+/// # Errors
+///
+/// Fails when the device cannot be read or a copy cannot be written.
 pub fn stage(
     shell: &dyn Shell,
     portable: &Portable,
@@ -281,6 +289,10 @@ fn safe(relative: &str) -> Option<PathBuf> {
 
 /// Drops the copies in `into` after they were imported, remembering each
 /// so that it is not copied again. Returns how many were dropped.
+///
+/// # Errors
+///
+/// Fails when the list of copies already imported cannot be written.
 pub fn forget(into: &Path) -> io::Result<usize> {
     let files: Vec<(u64, String, PathBuf)> = walkdir::WalkDir::new(into)
         .into_iter()

@@ -52,6 +52,10 @@ pub struct Namer {
 
 impl Namer {
     /// The namer from the model file's bytes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model cannot be read.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         let side = usize::saturating_from(SIDE);
         let model = tract_onnx::onnx()
@@ -61,6 +65,10 @@ impl Namer {
     }
 
     /// The words for what the picture shows, surest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model cannot be run on the picture.
     pub fn name(&self, picture: &RgbImage) -> Result<Vec<Seen>, Error> {
         let outputs = self.plan.run(tvec!(blob(picture)?.into()))?;
         let scores = outputs.first().ok_or_else(|| Error("no output".into()))?;

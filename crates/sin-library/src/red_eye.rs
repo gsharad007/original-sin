@@ -21,6 +21,10 @@ const SIDE: u32 = 2048;
 
 /// The fixes for the red eyes in a photo the user turned `turns` quarter
 /// turns clockwise.
+///
+/// # Errors
+///
+/// Fails when the photo cannot be read or the face model cannot be run.
 pub fn find_red_eyes(root: &Path, relative: &Path, turns: u8) -> Result<Vec<Spot>, String> {
     let base = picture::base(root, relative, SIDE).ok_or("The photo could not be read.")?;
     let detector = Detector::new().map_err(|error| error.to_string())?;
@@ -29,6 +33,10 @@ pub fn find_red_eyes(root: &Path, relative: &Path, turns: u8) -> Result<Vec<Spot
 
 /// The fixes for the red eyes on a camera picture, its faces looked for
 /// upright.
+///
+/// # Errors
+///
+/// Fails when the face model cannot be run.
 pub fn red_eyes(detector: &Detector, camera: &RgbImage, turns: u8) -> Result<Vec<Spot>, String> {
     let upright = turned(camera, turns);
     let faces = detector.find(&upright).map_err(|error| error.to_string())?;

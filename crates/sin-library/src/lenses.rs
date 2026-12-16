@@ -105,6 +105,10 @@ fn windows_folders(
 
 /// The profile of the lens that took the photo at `relative`, worked out
 /// for it, or why there is none.
+///
+/// # Errors
+///
+/// Fails with the reason when no profile matches the photo's camera and lens.
 pub fn profile_for(root: &Path, relative: &Path, lenses: &Lenses) -> Result<Found, String> {
     if lenses.is_empty() {
         return Err(

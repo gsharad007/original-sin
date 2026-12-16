@@ -40,6 +40,11 @@ impl Looks {
         Self { known }
     }
 
+    /// Writes the hashes worked out so far into the cache folder.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the cache file cannot be written.
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
         let text = self
             .known
@@ -72,6 +77,10 @@ impl Looks {
 }
 
 /// Works out the hashes of photos that have none yet.
+///
+/// # Errors
+///
+/// Fails only when the work is cancelled.
 pub fn analyse(
     root: &Path,
     photos: &[(PathBuf, ContentHash)],

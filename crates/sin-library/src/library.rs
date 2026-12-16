@@ -28,6 +28,11 @@ pub fn scans(cache: &Path) -> PathBuf {
     cache.join("scans")
 }
 
+/// Opens the library at `root`: its catalog, edits and caches.
+///
+/// # Errors
+///
+/// Fails only when the opening is cancelled.
 pub fn open(
     root: &Path,
     cache: Option<&Path>,

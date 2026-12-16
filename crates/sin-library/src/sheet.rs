@@ -67,6 +67,10 @@ fn tile(root: &Path, item: &SheetItem, cell: u32, cache: Option<&Path>) -> Optio
 }
 
 /// Saves the sheet as a JPEG next to nothing it could overwrite.
+///
+/// # Errors
+///
+/// Fails when the sheet cannot be encoded or written.
 pub fn save(page: &RgbaImage, folder: &Path, file_name: &str) -> std::io::Result<PathBuf> {
     create_free(folder, file_name, &encode_jpeg(&DynamicImage::ImageRgba8(page.clone()), 90))
 }

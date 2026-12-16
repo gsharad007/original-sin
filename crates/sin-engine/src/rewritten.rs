@@ -46,6 +46,10 @@ impl Rewritten {
 
     /// Keeps that the photo first known as `first` now hashes to `now`, in
     /// the cache `folder`, before the photo is written.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the cache folder or its file cannot be written.
     pub fn remember(folder: &Path, now: ContentHash, first: ContentHash) -> std::io::Result<()> {
         let mut rewritten = Self::load(folder);
         let first = rewritten.first(first);

@@ -144,6 +144,11 @@ impl Points {
         Self { known }
     }
 
+    /// Writes the points of interest found so far into the cache folder.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the cache file cannot be written.
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
         let mut bytes = Vec::with_capacity(MAGIC.len() + self.known.len() * RECORD);
         bytes.extend_from_slice(MAGIC);
@@ -187,6 +192,10 @@ fn parse_record(record: &[u8]) -> Option<(ContentHash, Point)> {
 /// Looks at each photo, from its thumbnail, made and kept in the cache if
 /// it was not there. Photos that cannot be read are left out, so a later
 /// run tries them again.
+///
+/// # Errors
+///
+/// Fails when the work is stopped.
 pub fn find_points(
     root: &Path,
     photos: &[(PathBuf, ContentHash)],

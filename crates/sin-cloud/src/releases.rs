@@ -17,6 +17,10 @@ pub struct Release {
 /// Pre-releases and drafts are not counted, as GitHub leaves them out. The
 /// page is built from the tag rather than taken from the answer, so only a
 /// page of this project's releases can be opened.
+///
+/// # Errors
+///
+/// Fails when GitHub cannot be reached or its answer cannot be read.
 pub fn latest(transport: &dyn Transport, repo: &str) -> Result<Release, Failure> {
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
     let bytes = transport.fetch(&Request::get(url))?;

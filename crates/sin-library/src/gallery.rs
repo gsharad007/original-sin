@@ -69,6 +69,10 @@ struct Made {
 
 /// Makes the gallery in a new folder named after its title, numbered if
 /// that name is taken. Photos are made side by side.
+///
+/// # Errors
+///
+/// Fails when the folder or a page cannot be written.
 pub fn make(
     root: &Path,
     items: &[GalleryItem],

@@ -16,6 +16,10 @@ struct Answer {
 impl Drive<'_> {
     /// Shares the folder with someone by address, to look at or also to
     /// add photos to; Google tells them by email.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Drive refuses the share or cannot be reached.
     pub fn share_with(
         &mut self,
         folder: &str,
@@ -33,6 +37,10 @@ impl Drive<'_> {
 
     /// Puts a file the app made in Drive's bin, where it stays for 30 days.
     /// One already gone is no matter.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Drive refuses or cannot be reached.
     pub fn bin(&mut self, id: &str) -> Result<(), Failure> {
         let url = format!("{FILES}/{}?supportsAllDrives=true&fields=id", encode(id));
         let body = serde_json::json!({ "trashed": true });

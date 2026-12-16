@@ -36,6 +36,10 @@ pub type Bin<'a> = &'a dyn Fn(&[PathBuf]) -> Result<(), String>;
 
 /// The Recycle Bin on Windows, the freedesktop trash on Linux. With
 /// nothing to bin it does nothing, as the Recycle Bin fails on an empty list.
+///
+/// # Errors
+///
+/// Fails with the system's reason when a file cannot be moved to the bin.
 pub fn system_trash(files: &[PathBuf]) -> Result<(), String> {
     if files.is_empty() {
         return Ok(());

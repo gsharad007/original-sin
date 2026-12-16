@@ -55,6 +55,10 @@ impl Tiles {
     }
 
     /// The tile's image bytes, from disk if fetched before.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the tile cannot be downloaded or saved.
     pub fn fetch(&self, transport: &dyn Transport, key: TileKey) -> Result<Vec<u8>, Failure> {
         if let Some(bytes) = self.cached(key) {
             return Ok(bytes);

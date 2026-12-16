@@ -10,6 +10,11 @@ pub enum RootsFailure {
     Overlap(#[from] RootsError),
 }
 
+/// The library and the Takeout of a request, checked to be usable together.
+///
+/// # Errors
+///
+/// Fails when either folder is missing or one holds the other.
 pub fn choose_roots(library: &Path, takeout: &Path) -> Result<Roots, RootsFailure> {
     let open = |path: &Path| {
         path.canonicalize()

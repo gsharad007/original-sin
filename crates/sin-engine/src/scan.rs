@@ -58,6 +58,11 @@ impl Listed {
     }
 }
 
+/// Compares the Takeout with the library and says what to do with each file.
+///
+/// # Errors
+///
+/// Fails only when the scan is cancelled.
 pub fn scan(
     roots: &Roots,
     options: &ScanOptions,

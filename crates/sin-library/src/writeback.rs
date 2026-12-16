@@ -65,6 +65,10 @@ fn shared(meta: &Meta) -> Meta {
 /// Before the photo is
 /// replaced, its new hash is kept in the scan cache `scans` against
 /// `first`, the hash the library knows it by.
+///
+/// # Errors
+///
+/// Fails when the photo cannot be read or written.
 pub fn write_into(
     root: &Path,
     relative: &Path,
@@ -131,6 +135,10 @@ pub fn is_writable(path: &Path) -> bool {
 
 /// The picture with `meta` in its packet, or `None` if it is not a kind
 /// details are written into, or already says the same.
+///
+/// # Errors
+///
+/// Fails when the picture's packet cannot be rebuilt.
 pub fn rewrite(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
     if bytes.starts_with(&[0xFF, 0xD8]) {
         jpeg(bytes, meta)

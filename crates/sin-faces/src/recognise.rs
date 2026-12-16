@@ -23,11 +23,19 @@ pub struct Recognizer {
 
 impl Recognizer {
     /// The recogniser from the model file's bytes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model cannot be read.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         Ok(Self { plan: plan(bytes)? })
     }
 
     /// The signature of a face the detector found in this picture.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model cannot be run on the face.
     pub fn describe(&self, picture: &RgbImage, face: &Found) -> Result<Signature, Error> {
         let square = aligned(picture, &face.marks);
         let outputs = self.plan.run(tvec!(blob(&square)?.into()))?;

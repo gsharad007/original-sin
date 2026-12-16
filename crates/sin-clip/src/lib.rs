@@ -60,6 +60,10 @@ pub struct Seer {
 
 impl Seer {
     /// Reads only the picture half of the checkpoint.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the checkpoint cannot be read or lacks the picture half.
     pub fn open(checkpoint: &Path) -> Result<Self, Error> {
         let mut weights = weights::Weights::read(checkpoint, &|name| name.starts_with("visual."))?;
         Ok(Self { vision: model::Vision::load(&mut weights)? })
@@ -82,6 +86,10 @@ pub struct Reader {
 impl Reader {
     /// Reads only the text half of the checkpoint, and the gzipped
     /// vocabulary CLIP was published with.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the checkpoint or the vocabulary cannot be read.
     pub fn open(checkpoint: &Path, vocabulary: &[u8]) -> Result<Self, Error> {
         let mut weights = weights::Weights::read(checkpoint, &|name| !name.starts_with("visual."))?;
         Ok(Self { text: model::Text::load(&mut weights)?, bpe: bpe::Bpe::from_gzip(vocabulary)? })

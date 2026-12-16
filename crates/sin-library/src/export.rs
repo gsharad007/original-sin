@@ -61,6 +61,10 @@ impl Format {
 
 /// A picture in a format other than the original's. A picture with no
 /// see-through pixels is written without an alpha channel.
+///
+/// # Errors
+///
+/// Fails when the format cannot be encoded.
 pub fn encode(image: &DynamicImage, format: Format) -> Result<Vec<u8>, String> {
     let flat = without_alpha(image);
     let image = flat.as_ref().unwrap_or(image);
@@ -160,6 +164,10 @@ pub fn look_of(item: &ExportItem, options: &ExportOptions) -> String {
 
 /// A copy as the options make it, in memory: edited, sized, stamped and
 /// encoded, or the original file's bytes. The options' folder is not used.
+///
+/// # Errors
+///
+/// Fails when the photo cannot be read or the copy cannot be encoded.
 pub fn copy_of(root: &Path, item: &ExportItem, options: &ExportOptions) -> Result<Vec<u8>, String> {
     let source = root.join(&item.relative);
     let bytes = fs::read(&source).map_err(|e| format!("{}: {e}", source.display()))?;

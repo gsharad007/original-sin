@@ -26,6 +26,10 @@ pub fn load(cache: &Path) -> Option<Gazetteer> {
 }
 
 /// Downloads the towns and countries, saves a compact copy, returns it.
+///
+/// # Errors
+///
+/// Fails when the download fails or the copy cannot be saved.
 pub fn download(transport: &dyn Transport, cache: &Path) -> Result<Gazetteer, Failure> {
     let countries =
         String::from_utf8_lossy(&transport.fetch(&Request::get(COUNTRIES))?).into_owned();

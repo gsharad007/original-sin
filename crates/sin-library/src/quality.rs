@@ -50,6 +50,11 @@ impl Qualities {
         Self { known: text.lines().filter_map(parse_line).collect() }
     }
 
+    /// Writes the judgements made so far into the cache folder.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the cache file cannot be written.
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
         let lines = self.known.iter().map(|(content, quality)| {
             let Quality { sharpness, faces, eyes_closed } = quality;
@@ -94,6 +99,10 @@ fn parse_line(line: &str) -> Option<(ContentHash, Quality)> {
 
 /// Judges each photo. Photos that cannot be opened are left out, so a
 /// later run tries them again.
+///
+/// # Errors
+///
+/// Fails when the face model cannot be loaded or the work is stopped.
 pub fn judge(
     root: &Path,
     photos: &[(PathBuf, ContentHash)],

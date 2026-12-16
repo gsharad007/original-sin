@@ -117,6 +117,10 @@ const CRNN: Published<'static> = Published {
 
 /// The text finding and reading models' files, downloading each first if
 /// it is not here.
+///
+/// # Errors
+///
+/// Fails when a download fails or a file differs from the one published.
 pub fn fetch_text_models(
     transport: &dyn Transport,
     cache: &Path,
@@ -132,6 +136,10 @@ pub fn text_files(cache: &Path) -> (PathBuf, PathBuf) {
 
 /// The description model's checkpoint and vocabulary files, downloading
 /// each first if it is not here.
+///
+/// # Errors
+///
+/// Fails when a download fails or a file differs from the one published.
 pub fn fetch_clip(transport: &dyn Transport, cache: &Path) -> Result<(PathBuf, PathBuf), Failure> {
     Ok((CLIP.fetch(transport, cache)?, CLIP_WORDS.fetch(transport, cache)?))
 }
@@ -150,6 +158,10 @@ pub fn clip(cache: &Path) -> Option<(PathBuf, PathBuf)> {
 }
 
 /// The photo naming model's file, downloading it first if it is not here.
+///
+/// # Errors
+///
+/// Fails when the download fails or the file differs from the one published.
 pub fn fetch_things_model(transport: &dyn Transport, cache: &Path) -> Result<PathBuf, Failure> {
     PPRESNET.fetch(transport, cache)
 }
@@ -168,6 +180,10 @@ pub fn face_model(cache: &Path) -> Option<PathBuf> {
 }
 
 /// The model's file, downloading it first if it is not here.
+///
+/// # Errors
+///
+/// Fails when the download fails or the file differs from the one published.
 pub fn fetch_face_model(transport: &dyn Transport, cache: &Path) -> Result<PathBuf, Failure> {
     SFACE.fetch(transport, cache)
 }

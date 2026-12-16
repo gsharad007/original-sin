@@ -85,6 +85,10 @@ pub enum Format {
 /// Saves `picture` beside the photo it comes from as `name (what).tif` or
 /// `.jpg`, never replacing a file, and gives back what the library needs
 /// to know about the new photo.
+///
+/// # Errors
+///
+/// Fails when the picture cannot be encoded or written.
 pub fn save(
     root: &Path,
     picture: &Deep,

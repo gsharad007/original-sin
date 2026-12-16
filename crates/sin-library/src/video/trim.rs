@@ -49,6 +49,10 @@ pub fn trimmed_name(path: &Path) -> PathBuf {
 /// Writes the part of `path` from `span.0` to `span.1` seconds to `to`,
 /// telling how many seconds of it are done as it goes. Stopping removes
 /// what was written.
+///
+/// # Errors
+///
+/// Fails when `ffmpeg` cannot be run or ends with an error.
 pub fn trim(
     path: &Path,
     to: &Path,

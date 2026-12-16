@@ -65,6 +65,11 @@ pub struct Plan<'a> {
 /// Backs the library up, file by file, until done or stopped: its own
 /// folder, then the `others` added to it. One not there, such as a disk
 /// not plugged in, is named in the summary as not backed up.
+///
+/// # Errors
+///
+/// Fails with the reason when the backup folder is refused or a file cannot be copied or
+/// checked.
 pub fn back_up(
     plan: Plan<'_>,
     others: &[PathBuf],
@@ -146,6 +151,10 @@ pub fn place_of(backup: &Path, folder: &Path) -> PathBuf {
 
 /// Refuses a backup folder that is missing, or that is inside the library
 /// or holds it, which would copy the backup into itself.
+///
+/// # Errors
+///
+/// Fails with the reason when the folder is refused.
 pub fn check_places(library: &Path, backup: &Path) -> Result<(), String> {
     let library = library.canonicalize().map_err(|e| format!("The library cannot be read: {e}"))?;
     let backup =

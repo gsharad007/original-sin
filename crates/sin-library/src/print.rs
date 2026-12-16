@@ -98,6 +98,10 @@ pub struct Printed {
 
 /// Lays out and draws every photo at 300 dots an inch, with its edits and
 /// turn, and writes the pages.
+///
+/// # Errors
+///
+/// Fails when the work is stopped.
 pub fn render(
     root: &Path,
     items: &[SheetItem],
@@ -146,6 +150,10 @@ fn draw(root: &Path, item: &SheetItem, space: Area, fill: bool) -> Option<Placed
 }
 
 /// Saves the pages in `folder` without replacing anything there.
+///
+/// # Errors
+///
+/// Fails when the folder or a page cannot be written.
 pub fn save(pdf: &[u8], folder: &Path, file_name: &str) -> std::io::Result<PathBuf> {
     fs::create_dir_all(folder)?;
     create_free(folder, file_name, pdf)

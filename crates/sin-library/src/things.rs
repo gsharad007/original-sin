@@ -49,6 +49,11 @@ impl Things {
         }
     }
 
+    /// Writes the names found so far into the cache folder.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the cache file cannot be written.
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
         let text = self.to_text().map_err(std::io::Error::other)?;
         replace(&file(cache), text.as_bytes())
@@ -176,6 +181,10 @@ fn parse_seen(field: &str) -> Option<Seen> {
 /// Names what each photo shows, from its thumbnail, made and kept in the
 /// cache if it was not there. Photos that cannot be read are left out, so
 /// a later run tries them again.
+///
+/// # Errors
+///
+/// Fails when the work is stopped.
 pub fn find_things(
     root: &Path,
     photos: &[(PathBuf, ContentHash)],
