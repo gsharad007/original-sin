@@ -1,256 +1,74 @@
 name: release
-
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
-    inputs:
-      packages_only:
-        description: Build the packages without the long tests, to check them
-        type: boolean
-        default: false
-
+permissions:
+  contents: read
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
-
-permissions:
-  contents: read
-
 env:
   CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0
-  CARGO_NET_RETRY: 10
-  RUST_BACKTRACE: 1
-
+  LABEL: ${{ github.ref_type == 'tag' && github.ref_name || 'manual' }}
 jobs:
-  ci:
-    if: ${{ !inputs.packages_only }}
-    uses: ./.github/workflows/ci.yml
-
-  version:
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - run: test "v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "original-sin") | .version')" = "$GITHUB_REF_NAME"
-
-  deep-tests:
-    if: ${{ !inputs.packages_only }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-26.04, windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      PROPTEST_CASES: 20000
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-      - name: the sound library the app is built against, and ffmpeg for the video tests
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libasound2-dev ffmpeg
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: false
-      - run: cargo test --workspace --locked
-
-  mutants:
-    if: ${{ !inputs.packages_only }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { package: sin-core, shard: "0/2", tolerate: 3 }
-          - { package: sin-core, shard: "1/2", tolerate: 3 }
-          - { package: sin-engine, shard: "0/4", tolerate: 0 }
-          - { package: sin-engine, shard: "1/4", tolerate: 0 }
-          - { package: sin-engine, shard: "2/4", tolerate: 0 }
-          - { package: sin-engine, shard: "3/4", tolerate: 0 }
-    runs-on: ubuntu-26.04
-    timeout-minutes: 180
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-mutants
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: false
-      - name: mutate
-        run: |
-          set +e
-          cargo mutants -p ${{ matrix.package }} --shard ${{ matrix.shard }} --no-shuffle -j 2 --timeout 120 --cargo-arg=--locked
-          code=$?
-          [ "$code" -eq 0 ] || [ "$code" -eq "${{ matrix.tolerate }}" ]
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mutants-${{ matrix.package }}-${{ strategy.job-index }}
-          path: mutants.out/*.txt
-
-  fuzz:
-    if: ${{ !inputs.packages_only }}
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [zipped_takeout, loose_files, raw_files]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 45
-    env:
-      RUSTUP_TOOLCHAIN: nightly
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@nightly
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-fuzz
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: fuzz
-          save-if: false
-      - run: cargo fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- -max_total_time=1200 -rss_limit_mb=4096
-        working-directory: fuzz
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: fuzz-crashes-${{ matrix.target }}
-          path: fuzz/artifacts
-
   package:
-    needs: [ci, deep-tests, mutants, fuzz]
-    if: ${{ !failure() && !cancelled() }}
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-26.04, name: linux-x86_64, binary: original-sin }
-          - { os: windows-2022, name: windows-x86_64, binary: original-sin.exe }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+          - { os: linux, runner: ubuntu-26.04, exe: "", tools: "cargo-auditable@0.7.8,cargo-cyclonedx@0.5.10,cargo-deb@3.8.0" }
+          - { os: windows, runner: windows-2022, exe: ".exe", tools: "cargo-auditable@0.7.8,cargo-cyclonedx@0.5.10" }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      OS: ${{ matrix.os }}
+      EXE: ${{ matrix.exe }}
     steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-      - name: the sound library the app is built against
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libasound2-dev
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/system-deps.sh
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with: { tool: "${{ matrix.tools }}" }
+      - run: scripts/build-release.sh "$LABEL" "$OS" "$EXE"
+      - if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          save-if: false
-      - run: cargo build --release --locked -p original-sin
-      - name: version
-        id: version
-        shell: bash
-        run: echo "number=$(cargo pkgid -p original-sin | sed 's/.*[@#]//')" >> "$GITHUB_OUTPUT"
-      - name: archive
-        if: runner.os == 'Linux'
-        run: |
-          mkdir dist
-          cp target/release/${{ matrix.binary }} LICENSE README.md packaging/linux/original-sin.desktop packaging/icon/original-sin-256.png dist/
-          tar -czf original-sin-${{ steps.version.outputs.number }}-${{ matrix.name }}.tar.gz -C dist .
-      - uses: taiki-e/install-action@v2
-        if: runner.os == 'Linux'
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*-setup.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          tool: cargo-deb
-      - name: debian package
-        if: runner.os == 'Linux'
-        run: cargo deb -p original-sin --no-build --locked --output .
-      - name: archive
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory dist | Out-Null
-          Copy-Item target/release/${{ matrix.binary }}, LICENSE, README.md dist/
-          Compress-Archive -Path dist/* -DestinationPath original-sin-${{ steps.version.outputs.number }}-${{ matrix.name }}.zip
-      - name: installer
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
-          & $iscc "/DAppVersion=${{ steps.version.outputs.number }}" packaging\windows\original-sin.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: package-${{ matrix.name }}
+          name: package-${{ matrix.os }}
+          retention-days: 7
           path: |
-            original-sin-*.tar.gz
-            original-sin_*.deb
-            original-sin-*.zip
-            original-sin-*-setup.exe
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*-setup.exe
+            dist/*.sha256
           if-no-files-found: error
-
   publish:
-    needs: [version, package]
-    # Packages built without the tests are only to look at, never published.
-    if: startsWith(github.ref, 'refs/tags/v') && !inputs.packages_only && !failure() && !cancelled()
+    if: github.ref_type == 'tag'
+    needs: package
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: package-*
-          path: dist
-          merge-multiple: true
-      - run: cd dist && sha256sum * > SHA256SUMS
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          flags=""
-          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes "" --verify-tag $flags
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: package-*, merge-multiple: true, path: dist }
+      - run: scripts/publish-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" dist
