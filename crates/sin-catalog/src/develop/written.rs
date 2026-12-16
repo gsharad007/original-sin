@@ -92,8 +92,10 @@ fn joined(values: &[i8], between: &str) -> String {
 
 /// Each band's hue, saturation and lightness, band after band.
 fn bands(bands: &Bands) -> String {
-    let band = |at: usize| joined(&[bands.hue[at], bands.saturation[at], bands.lightness[at]], ",");
-    (0..8).map(band).collect::<Vec<_>>().join(";")
+    let each = bands.hue.iter().zip(&bands.saturation).zip(&bands.lightness);
+    each.map(|((&hue, &saturation), &lightness)| joined(&[hue, saturation, lightness], ","))
+        .collect::<Vec<_>>()
+        .join(";")
 }
 
 fn fractions(spot: Spot) -> String {
@@ -261,10 +263,11 @@ fn gain(value: f64) -> Option<u16> {
 /// stays untouched.
 fn bands_of(text: &str) -> Bands {
     let mut bands = Bands::default();
-    for (at, band) in text.split(';').take(8).enumerate() {
-        if let [hue, saturation, lightness] = small_numbers(band)[..] {
-            (bands.hue[at], bands.saturation[at], bands.lightness[at]) =
-                (hue, saturation, lightness);
+    let slots =
+        bands.hue.iter_mut().zip(bands.saturation.iter_mut()).zip(bands.lightness.iter_mut());
+    for (((hue, saturation), lightness), band) in slots.zip(text.split(';')) {
+        if let [h, s, l] = small_numbers(band)[..] {
+            (*hue, *saturation, *lightness) = (h, s, l);
         }
     }
     bands

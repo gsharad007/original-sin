@@ -84,7 +84,8 @@ fn averaged(scan: &Deep, (left, top): (u32, u32), factor: u32) -> [u8; 3] {
 /// than the background's own noise and at least [`LEAST`].
 fn marked(small: &RgbImage) -> Vec<bool> {
     let border = border(small);
-    let background: [u8; 3] = std::array::from_fn(|c| median(border.iter().map(|p| p.0[c])));
+    let channel = |pick: fn(&[u8; 3]) -> u8| median(border.iter().map(|p| pick(&p.0)));
+    let background = [channel(|p| p[0]), channel(|p| p[1]), channel(|p| p[2])];
     let off = |p: &Rgb<u8>| p.0.iter().zip(background).map(|(&a, b)| a.abs_diff(b)).max();
     let noise = median(border.iter().map(|p| off(p).unwrap_or(0)));
     let least = LEAST.max(noise.saturating_mul(3).saturating_add(12));
@@ -111,7 +112,9 @@ fn median(values: impl Iterator<Item = u8>) -> u8 {
     let mut counts = [0_usize; 256];
     let mut total = 0;
     for value in values {
-        counts[usize::from(value)] += 1;
+        if let Some(count) = counts.get_mut(usize::from(value)) {
+            *count += 1;
+        }
         total += 1;
     }
     let mut seen = 0;
@@ -131,7 +134,9 @@ fn luma([r, g, b]: [u8; 3]) -> u8 {
 fn edge(luma: &[u8], width: usize, at: usize) -> u8 {
     let (x, height) = (at % width, luma.len() / width);
     let y = at / width;
-    let step = |before: usize, after: usize| luma[after].abs_diff(luma[before]);
+    let step = |before: usize, after: usize| {
+        luma.get(after).zip(luma.get(before)).map_or(0, |(after, before)| after.abs_diff(*before))
+    };
     let across = step(if x > 0 { at - 1 } else { at }, if x + 1 < width { at + 1 } else { at });
     let down =
         step(if y > 0 { at - width } else { at }, if y + 1 < height { at + width } else { at });
@@ -144,6 +149,11 @@ struct Shape {
     height: usize,
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "every place is a pixel of the shape: masks hold width * height values, as asserted, \
+              and at, neighbours and corners keep inside it"
+)]
 impl Shape {
     /// The mask with `value` spread `reach` pixels each way, in a square:
     /// marks grown when true, and shrunk when false.
@@ -156,6 +166,7 @@ impl Shape {
     fn pass(&self, mask: &[bool], reach: usize, value: bool, rows: bool) -> Vec<bool> {
         let (lines, length) =
             if rows { (self.height, self.width) } else { (self.width, self.height) };
+        debug_assert_eq!(mask.len(), self.width * self.height, "a mask of the shape");
         let width = self.width;
         let at =
             move |line: usize, i: usize| if rows { line * width + i } else { i * width + line };
@@ -174,6 +185,7 @@ impl Shape {
     /// The marks with every hole in them filled: whatever the background
     /// around the edge of the scan cannot reach.
     fn filled(&self, mask: &[bool]) -> Vec<bool> {
+        debug_assert_eq!(mask.len(), self.width * self.height, "a mask of the shape");
         let mut outside = vec![false; mask.len()];
         let mut stack: Vec<usize> = self.border().filter(|&at| !mask[at]).collect();
         while let Some(at) = stack.pop() {
@@ -206,6 +218,7 @@ impl Shape {
 
     /// Each part of the marks that touches itself, as its pixels.
     fn regions(&self, mask: &[bool]) -> Vec<Vec<usize>> {
+        debug_assert_eq!(mask.len(), self.width * self.height, "a mask of the shape");
         let mut seen = vec![false; mask.len()];
         let mut regions = Vec::new();
         for start in 0..mask.len() {
@@ -300,8 +313,8 @@ fn chain(points: impl Iterator<Item = (i32, i32)>) -> Vec<(i32, i32)> {
 /// side of the hull, so each is tried.
 pub(super) fn smallest(hull: &[(i32, i32)]) -> Option<Print> {
     let points: Vec<(f64, f64)> = hull.iter().map(|&(x, y)| (f64::from(x), f64::from(y))).collect();
-    let fits = (0..points.len()).filter_map(|i| {
-        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+    let sides = points.iter().zip(points.iter().cycle().skip(1));
+    let fits = sides.filter_map(|(&a, &b)| {
         let length = (b.0 - a.0).hypot(b.1 - a.1);
         (length > 0.0).then(|| along(&points, ((b.0 - a.0) / length, (b.1 - a.1) / length)))
     });
@@ -342,6 +355,11 @@ fn full_size(print: Print, factor: u32) -> Print {
     Print { centre: (print.centre.0 * scale, print.centre.1 * scale), size, angle }
 }
 
+/// Whether `print` lies in the row that starts with `first`.
+fn near(first: &Print, print: &Print) -> bool {
+    print.centre.1 - first.centre.1 < first.size.1 / 2.0
+}
+
 /// The prints top to bottom, a row being those whose middles lie within
 /// half the first one's height of it, each row left to right.
 fn reading_order(mut prints: Vec<Print>) -> Vec<Print> {
@@ -349,7 +367,7 @@ fn reading_order(mut prints: Vec<Print>) -> Vec<Print> {
     let mut rows: Vec<Vec<Print>> = Vec::new();
     for print in prints {
         match rows.last_mut() {
-            Some(row) if print.centre.1 - row[0].centre.1 < row[0].size.1 / 2.0 => row.push(print),
+            Some(row) if row.first().is_some_and(|first| near(first, &print)) => row.push(print),
             _ => rows.push(vec![print]),
         }
     }

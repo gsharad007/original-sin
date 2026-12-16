@@ -29,11 +29,11 @@ struct Chunk {
 
 impl Chunk {
     fn data(self, bytes: &[u8]) -> &[u8] {
-        &bytes[self.start + 8..self.start + 8 + self.size]
+        bytes.get(self.start + 8..self.start + 8 + self.size).unwrap_or_default()
     }
 
     fn whole(self, bytes: &[u8]) -> &[u8] {
-        &bytes[self.start..self.end]
+        bytes.get(self.start..self.end).unwrap_or_default()
     }
 }
 
@@ -73,7 +73,8 @@ pub(super) fn rewrite(bytes: &[u8], make: Make<'_>) -> Result<Option<Vec<u8>>, S
     }
     let body = body(bytes, &found, (old, &packet))?;
     let size = u32::try_from(body.len() + 4).map_err(|_| "the file would be too big")?;
-    let out = [b"RIFF", &size.to_le_bytes()[..], b"WEBP", &body, &bytes[end..]].concat();
+    let tail = bytes.get(end..).ok_or(UNREADABLE)?;
+    let out = [b"RIFF", &size.to_le_bytes()[..], b"WEBP", &body, tail].concat();
     check(bytes, &out, &packet)?;
     Ok(Some(out))
 }
@@ -156,16 +157,17 @@ fn check(bytes: &[u8], out: &[u8], packet: &str) -> Result<(), String> {
     const DIFFERED: &str = "the new file's picture differed";
     let (old, old_end) = chunks(bytes).ok_or(DIFFERED)?;
     let (new, new_end) = chunks(out).ok_or(DIFFERED)?;
-    let written = header_of(&new, out).filter(|h| h.len() == 10 && h[0] & XMP_FLAG != 0);
-    let written = written.ok_or(DIFFERED)?;
-    let kept = header_of(&old, bytes)
-        .is_none_or(|old| old[0] | XMP_FLAG == written[0] && old[1..] == written[1..]);
+    let written = header_of(&new, out).filter(|h| h.len() == 10).and_then(<[u8]>::split_first);
+    let (flags, rest) = written.filter(|(flags, _)| *flags & XMP_FLAG != 0).ok_or(DIFFERED)?;
+    let kept = header_of(&old, bytes).is_none_or(|old| {
+        old.split_first().is_some_and(|(was, before)| was | XMP_FLAG == *flags && before == rest)
+    });
     let packets: Vec<&[u8]> =
         new.iter().filter(|c| &c.kind == b"XMP ").map(|c| c.data(out)).collect();
     let same = kept
         && others(&old, bytes).eq(others(&new, out))
         && packets == [packet.as_bytes()]
-        && bytes[old_end..] == out[new_end..];
+        && matches!((bytes.get(old_end..), out.get(new_end..)), (Some(a), Some(b)) if a == b);
     same.then_some(()).ok_or_else(|| DIFFERED.to_owned())
 }
 

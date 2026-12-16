@@ -39,14 +39,15 @@ pub(super) fn show(
     let response = ui.allocate_rect(area, Sense::click_and_drag());
     preload(library, view, gallery);
     let panes = panes(area, 1 + view.compare.len());
-    let main = draw(library, gallery, ui, (view.at, view), panes[0]);
-    for (&other, &pane) in view.compare.iter().zip(&panes[1..]) {
+    let Some((&first, others)) = panes.split_first() else { return picked };
+    let main = draw(library, gallery, ui, (view.at, view), first);
+    for (&other, &pane) in view.compare.iter().zip(others) {
         draw(library, gallery, ui, (other, view), pane);
     }
-    picked.extend(handled(library, view, (&response, &main, panes[0]), ui));
+    picked.extend(handled(library, view, (&response, &main, first), ui));
     picked.extend(outlines(library, view.at, &main, &response, ui));
     if library.catalog.get(view.at).is_some_and(Entry::is_video) {
-        picked.extend(super::video::controls(library, gallery, panes[0], ui));
+        picked.extend(super::video::controls(library, gallery, first, ui));
     }
     picked.extend(keys::viewer(library, main.fitted, ui));
     picked.extend(view.slideshow.and_then(|show| advance(show.next_at, ui)));

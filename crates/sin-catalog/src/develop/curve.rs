@@ -89,7 +89,12 @@ impl Line {
         }
         let value = value.clamp(0.0, 1.0);
         let k = knots.iter().rposition(|k| k[0] <= value).unwrap_or(0).min(knots.len() - 2);
-        let ([x0, y0], [x1, y1]) = (knots[k], knots[k + 1]);
+        let (Some(&[x0, y0]), Some(&[x1, y1])) = (knots.get(k), knots.get(k + 1)) else {
+            return value;
+        };
+        let (Some(&slope_0), Some(&slope_1)) = (self.slopes.get(k), self.slopes.get(k + 1)) else {
+            return value;
+        };
         let h = x1 - x0;
         let t = (value - x0) / h;
         let (t2, t3) = (t * t, t * t * t);
@@ -97,8 +102,7 @@ impl Line {
         let start_slope = t3 - 2.0f64.mul_add(t2, -t);
         let end = (-2.0f64).mul_add(t3, 3.0 * t2);
         let end_slope = t3 - t2;
-        let slopes = (self.slopes[k], self.slopes[k + 1]);
-        let tangents = (start_slope * slopes.0).mul_add(h, end_slope * h * slopes.1);
+        let tangents = (start_slope * slope_0).mul_add(h, end_slope * h * slope_1);
         start.mul_add(y0, end * y1) + tangents
     }
 }
@@ -106,20 +110,24 @@ impl Line {
 /// The slope at each knot, limited as Fritsch and Carlson do so that the
 /// line rises or falls between two knots only as they do.
 fn slopes(knots: &[[f64; 2]]) -> Vec<f64> {
-    let secants: Vec<f64> =
-        knots.windows(2).map(|w| (w[1][1] - w[0][1]) / (w[1][0] - w[0][0])).collect();
-    let last = secants.len() - 1;
-    let mut slopes: Vec<f64> = (0..knots.len())
-        .map(|k| match k {
-            0 => secants[0],
-            k if k > last => secants[last],
-            k if secants[k - 1] * secants[k] <= 0.0 => 0.0,
-            k => f64::midpoint(secants[k - 1], secants[k]),
-        })
+    let secants: Vec<f64> = (knots.iter().zip(knots.iter().skip(1)))
+        .map(|([x0, y0], [x1, y1])| (y1 - y0) / (x1 - x0))
         .collect();
-    for (k, &secant) in secants.iter().enumerate() {
-        (slopes[k], slopes[k + 1]) = limited(secant, (slopes[k], slopes[k + 1]));
+    let (Some(&first), Some(&last)) = (secants.first(), secants.last()) else {
+        return vec![0.0; knots.len()];
+    };
+    let inner = (secants.iter().zip(secants.iter().skip(1))).map(|(&before, &after)| {
+        if before * after <= 0.0 { 0.0 } else { f64::midpoint(before, after) }
+    });
+    let rough: Vec<f64> = std::iter::once(first).chain(inner).chain([last]).collect();
+    let mut slopes = Vec::with_capacity(rough.len());
+    let mut start = first;
+    for (&secant, &end) in secants.iter().zip(rough.iter().skip(1)) {
+        let (eased, next) = limited(secant, (start, end));
+        slopes.push(eased);
+        start = next;
     }
+    slopes.push(start);
     slopes
 }
 

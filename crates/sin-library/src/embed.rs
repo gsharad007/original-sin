@@ -52,19 +52,17 @@ fn png(bytes: Vec<u8>, packet: &str) -> Vec<u8> {
     let mut chunk = length.to_be_bytes().to_vec();
     chunk.extend_from_slice(b"iTXt");
     chunk.extend_from_slice(&data);
-    let crc = crc32(&chunk[4..]);
+    let crc = crc32(chunk.get(4..).unwrap_or_default());
     chunk.extend_from_slice(&crc.to_be_bytes());
     spliced(bytes, PNG_HEAD, &chunk)
 }
 
 fn spliced(bytes: Vec<u8>, at: usize, inserted: &[u8]) -> Vec<u8> {
-    if at > bytes.len() {
-        return bytes;
-    }
+    let Some((head, tail)) = bytes.split_at_checked(at) else { return bytes };
     let mut out = Vec::with_capacity(bytes.len() + inserted.len());
-    out.extend_from_slice(&bytes[..at]);
+    out.extend_from_slice(head);
     out.extend_from_slice(inserted);
-    out.extend_from_slice(&bytes[at..]);
+    out.extend_from_slice(tail);
     out
 }
 

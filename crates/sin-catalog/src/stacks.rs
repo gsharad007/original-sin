@@ -67,15 +67,19 @@ impl Stacks {
     /// Makes a stack of files sharing a name or an identifier, if they
     /// make one, of those not already in one.
     fn take(&mut self, entries: &[Entry], members: &[usize]) {
-        let covers: Vec<usize> =
-            members.iter().copied().filter(|&at| part(&entries[at]) == Some(Part::Cover)).collect();
+        let covers: Vec<usize> = members
+            .iter()
+            .copied()
+            .filter(|&at| entries.get(at).and_then(part) == Some(Part::Cover))
+            .collect();
         let [cover] = covers[..] else { return };
+        let Some(main) = entries.get(cover) else { return };
         let fresh = |at: &usize| *at != cover && !self.covers.contains_key(at);
         let partners: Vec<usize> = members
             .iter()
             .copied()
             .filter(fresh)
-            .filter(|&at| fits(&entries[cover], &entries[at]))
+            .filter(|&at| entries.get(at).is_some_and(|entry| fits(main, entry)))
             .collect();
         if partners.is_empty() {
             return;

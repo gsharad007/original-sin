@@ -126,12 +126,14 @@ pub fn find(shell: &dyn Shell, root: Option<&Path>) -> Vec<(String, Portable)> {
 
 fn named(routes: Vec<Vec<String>>, root: Option<&Path>) -> Vec<(String, Portable)> {
     let mut per_device: BTreeMap<String, usize> = BTreeMap::new();
-    for route in &routes {
-        *per_device.entry(route[0].clone()).or_default() += 1;
+    for device in routes.iter().filter_map(|route| route.first()) {
+        *per_device.entry(device.clone()).or_default() += 1;
     }
     let name = |route: &[String]| match route {
-        [device, card, _, ..] if per_device[device] > 1 => format!("{device} \u{2013} {card}"),
-        _ => route[0].clone(),
+        [device, card, _, ..] if per_device.get(device).is_some_and(|&n| n > 1) => {
+            format!("{device} \u{2013} {card}")
+        }
+        _ => route.first().cloned().unwrap_or_default(),
     };
     let root = root.map(Path::to_path_buf);
     routes.into_iter().map(|route| (name(&route), Portable::new(root.clone(), route))).collect()

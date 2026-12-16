@@ -248,7 +248,7 @@ struct Hashing {
 impl Write for Hashing {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let written = self.file.write(bytes)?;
-        self.sha.update(&bytes[..written]);
+        self.sha.update(bytes.get(..written).unwrap_or_default());
         Ok(written)
     }
 

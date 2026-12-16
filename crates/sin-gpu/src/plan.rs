@@ -82,8 +82,11 @@ impl Plan {
 
     /// The tables as a row of 256 RGBA pixels of 32-bit floats, in bytes.
     pub(crate) fn table_pixels(&self) -> Vec<u8> {
-        (0..256)
-            .flat_map(|level| [0, 1, 2].map(|c| self.tables[c][level]).into_iter().chain([255.0]))
+        let [red, green, blue] = &self.tables;
+        red.iter()
+            .zip(green)
+            .zip(blue)
+            .flat_map(|((&red, &green), &blue)| [red, green, blue, 255.0])
             .flat_map(f32::to_le_bytes)
             .collect()
     }

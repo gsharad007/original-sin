@@ -21,10 +21,8 @@ pub fn parse(text: &str) -> Option<LocalSecond> {
         return None;
     }
     parts.resize(3, "00");
-    let padded = format!(
-        "{year:0>4}:{month:0>2}:{day:0>2} {:0>2}:{:0>2}:{:0>2}",
-        parts[0], parts[1], parts[2]
-    );
+    let [hour, minute, second] = parts[..] else { return None };
+    let padded = format!("{year:0>4}:{month:0>2}:{day:0>2} {hour:0>2}:{minute:0>2}:{second:0>2}");
     LocalSecond::parse_exif(&padded)
 }
 

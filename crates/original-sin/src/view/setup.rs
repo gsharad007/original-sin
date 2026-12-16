@@ -13,9 +13,9 @@ pub(super) fn show(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
     ui.label(muted(text::TAGLINE));
     ui.add_space(8.0);
-    ui.columns(2, |columns| {
-        messages.extend(folder_card(&mut columns[0], Side::Library, setup.library.as_deref()));
-        messages.extend(folder_card(&mut columns[1], Side::Takeout, setup.takeout.as_deref()));
+    ui.columns_const(|[left, right]| {
+        messages.extend(folder_card(left, Side::Library, setup.library.as_deref()));
+        messages.extend(folder_card(right, Side::Takeout, setup.takeout.as_deref()));
     });
     messages.extend(options(setup, ui));
     messages.extend(footer(setup, ui));

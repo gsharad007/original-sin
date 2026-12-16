@@ -165,8 +165,7 @@ impl<'a> Ifd<'a> {
     /// A text tag, up to its first nought.
     pub(super) fn text(&self, tag: u16) -> Option<&'a str> {
         let entry = self.entries.get(&tag).filter(|entry| entry.kind == 2)?;
-        let end = entry.data.iter().position(|&byte| byte == 0).unwrap_or(entry.data.len());
-        std::str::from_utf8(&entry.data[..end]).ok()
+        std::str::from_utf8(entry.data.split(|&byte| byte == 0).next().unwrap_or_default()).ok()
     }
 }
 

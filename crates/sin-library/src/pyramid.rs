@@ -40,7 +40,7 @@ impl Blend {
     pub(crate) fn new(width: u32, height: u32, scales: usize) -> Self {
         let mut sizes = vec![(width, height)];
         while sizes.len() < scales.max(1) {
-            let (width, height) = sizes[sizes.len() - 1];
+            let Some(&(width, height)) = sizes.last() else { break };
             sizes.push((width.div_ceil(2), height.div_ceil(2)));
         }
         let blank: Vec<Plane> =
@@ -89,7 +89,9 @@ impl Blend {
         Deep::from_fn(self.width, self.height, |x, y| {
             let at =
                 usize::try_from(u64::from(y) * u64::from(self.width) + u64::from(x)).unwrap_or(0);
-            Rgb(channels.each_ref().map(|channel| sample(channel.values[at])))
+            Rgb(channels
+                .each_ref()
+                .map(|channel| sample(channel.values.get(at).copied().unwrap_or_default())))
         })
     }
 }
@@ -124,7 +126,8 @@ pub(crate) fn channels(
             let down = u32::try_from(down).unwrap_or(0);
             for (across, value) in (0..).zip(line.iter_mut()) {
                 let pixel = picture.get_pixel(x + across, y + down);
-                *value = f32::from(pixel.0[channel]) / f32::from(u16::MAX);
+                let level = pixel.0.get(channel).copied().unwrap_or_default();
+                *value = f32::from(level) / f32::from(u16::MAX);
             }
         });
     }
@@ -144,9 +147,8 @@ fn gaussian(plane: Plane, scales: usize) -> Vec<Plane> {
 /// The plane's detail at each scale, and what is left at the smallest.
 fn laplacian(plane: Plane, scales: usize) -> Vec<Plane> {
     let gaussian = gaussian(plane, scales);
-    let mut details: Vec<Plane> = gaussian
-        .windows(2)
-        .map(|pair| pair[0].less(&pair[1].expanded(pair[0].width, pair[0].height)))
+    let mut details: Vec<Plane> = (gaussian.iter().zip(gaussian.iter().skip(1)))
+        .map(|(fine, coarse)| fine.less(&coarse.expanded(fine.width, fine.height)))
         .collect();
     details.extend(gaussian.last().cloned());
     details
@@ -185,7 +187,7 @@ impl Plane {
         let x = x.clamp(0, i64::from(self.width) - 1);
         let y = y.clamp(0, i64::from(self.height) - 1);
         let at = usize::try_from(y * i64::from(self.width) + x).unwrap_or(0);
-        self.values[at]
+        self.values.get(at).copied().unwrap_or_default()
     }
 
     /// The column and row of the value at `at`.
@@ -254,7 +256,8 @@ impl Plane {
                 let weights =
                     weights.and_then(|weights| weights.values.chunks(weights.row()).nth(down));
                 for (at, (sum, value)) in line.iter_mut().zip(values).enumerate() {
-                    *sum += weights.map_or(*value, |weights| value * weights[at]);
+                    let weight = |weights: &[f32]| weights.get(at).copied().unwrap_or_default();
+                    *sum += weights.map_or(*value, |weights| value * weight(weights));
                 }
             },
         );

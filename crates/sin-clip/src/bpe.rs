@@ -55,7 +55,7 @@ impl Bpe {
         let mut tokens = vec![self.start];
         for piece in self.split.find_iter(&clean) {
             let chars: String =
-                piece.as_str().bytes().map(|b| self.bytes[usize::from(b)]).collect();
+                piece.as_str().bytes().filter_map(|b| self.bytes.get(usize::from(b))).collect();
             tokens.extend(self.merge(&chars).iter().filter_map(|part| self.ids.get(part)));
         }
         tokens.truncate(CONTEXT - 1);
@@ -72,8 +72,9 @@ impl Bpe {
         loop {
             let best = word
                 .windows(2)
-                .filter_map(|pair| {
-                    let pair = (pair[0].clone(), pair[1].clone());
+                .filter_map(|pair| pair.first().zip(pair.get(1)))
+                .filter_map(|(first, second)| {
+                    let pair = (first.clone(), second.clone());
                     self.ranks.get(&pair).map(|rank| (*rank, pair))
                 })
                 .min_by_key(|(rank, _)| *rank);
@@ -123,8 +124,8 @@ fn byte_chars() -> [char; 256] {
     let printable = |b: u8| matches!(b, b'!'..=b'~' | 0xa1..=0xac | 0xae..=0xff);
     let mut chars = ['\0'; 256];
     let mut next = 256_u32;
-    for b in 0..=255_u8 {
-        chars[usize::from(b)] = if printable(b) {
+    for (b, slot) in (0..=255_u8).zip(&mut chars) {
+        *slot = if printable(b) {
             char::from(b)
         } else {
             let stand_in = char::from_u32(next).unwrap_or('?');

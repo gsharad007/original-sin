@@ -21,13 +21,14 @@ impl Table {
     pub(super) fn new(counts: &[u8], symbols: &[u8]) -> Option<Self> {
         let mut table = Self { largest: [-1; 17], offset: [0; 17], symbols: symbols.to_vec() };
         let (mut code, mut index) = (0_i32, 0_i32);
-        for length in 1..=16 {
-            let count = i32::from(counts[length - 1]);
+        let lengths = table.offset.iter_mut().zip(table.largest.iter_mut()).skip(1);
+        for ((offset, largest), &count) in lengths.zip(counts) {
+            let count = i32::from(count);
             if count > 0 {
-                table.offset[length] = index - code;
+                *offset = index - code;
                 code += count;
                 index += count;
-                table.largest[length] = code - 1;
+                *largest = code - 1;
             }
             code <<= 1;
         }
@@ -36,10 +37,10 @@ impl Table {
 
     pub(super) fn decode(&self, bits: &mut Bits<'_>) -> Option<u8> {
         let mut code = 0_i32;
-        for length in 1..=16 {
+        for (&largest, &offset) in self.largest.iter().zip(&self.offset).skip(1) {
             code = (code << 1) | i32::from(bits.bit());
-            if code <= self.largest[length] {
-                let at = usize::try_from(code + self.offset[length]).ok()?;
+            if code <= largest {
+                let at = usize::try_from(code + offset).ok()?;
                 return self.symbols.get(at).copied();
             }
         }
@@ -98,7 +99,7 @@ impl<'a> Bits<'a> {
         self.left = 0;
         while let Some(pair) = self.data.get(self.at..self.at + 2) {
             self.at += 1;
-            if pair[0] == 0xFF && (0xD0..=0xD7).contains(&pair[1]) {
+            if matches!(pair, [0xFF, 0xD0..=0xD7]) {
                 self.at += 1;
                 return;
             }
@@ -209,7 +210,7 @@ fn huffman(mut body: &[u8], tables: &mut [Option<Table>; 4]) -> Option<()> {
         let total: usize = counts.iter().map(|&count| usize::from(count)).sum();
         let symbols = rest.get(16..16 + total)?;
         *tables.get_mut(usize::from(which & 3))? = Some(Table::new(counts, symbols)?);
-        body = &rest[16 + total..];
+        body = rest.get(16 + total..)?;
     }
     Some(())
 }
@@ -258,7 +259,7 @@ fn samples(frame: &Frame, chosen: &[&Table], data: &[u8]) -> Option<Decoded> {
         {
             let predicted = place.predict(&out, (x, y, c), first_line, initial);
             let value = predicted.wrapping_add(difference(table, &mut bits)?);
-            out[(y * width + x) * components + c] = u16::try_from(value & 0xFFFF).ok()?;
+            *out.get_mut((y * width + x) * components + c)? = u16::try_from(value & 0xFFFF).ok()?;
         }
     }
     Some(Decoded::of(frame, out))
@@ -295,7 +296,10 @@ impl Place {
         first_line: bool,
         initial: i32,
     ) -> i32 {
-        let at = |x: usize, y: usize| i32::from(out[(y * self.width + x) * self.components + c]);
+        let at = |x: usize, y: usize| {
+            out.get((y * self.width + x) * self.components + c)
+                .map_or(0, |&sample| i32::from(sample))
+        };
         match (first_line, x) {
             (true, 0) => initial,
             (true, _) => at(x - 1, y),

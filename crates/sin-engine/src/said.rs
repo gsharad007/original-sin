@@ -72,9 +72,8 @@ fn resource(mut resources: &[u8], wanted: u16) -> Option<&[u8]> {
         let id = u16::from_be_bytes([*rest.first()?, *rest.get(1)?]);
         let name = usize::from(*rest.get(2)?);
         let after_name = 2 + (1 + name).next_multiple_of(2);
-        let size = rest.get(after_name..after_name + 4)?;
-        let size =
-            usize::try_from(u32::from_be_bytes([size[0], size[1], size[2], size[3]])).ok()?;
+        let size: [u8; 4] = rest.get(after_name..after_name + 4)?.try_into().ok()?;
+        let size = usize::try_from(u32::from_be_bytes(size)).ok()?;
         let start = after_name + 4;
         let data = rest.get(start..start.checked_add(size)?)?;
         if id == wanted {

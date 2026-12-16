@@ -46,11 +46,11 @@ fn weigh([red, green, blue]: &[Plane; 3]) -> Plane {
         ..red.clone()
     };
     let contrast = contrast(&grey);
-    let values = (0..red.values.len())
-        .into_par_iter()
-        .map(|at| {
-            let rgb = [red.values[at], green.values[at], blue.values[at]];
-            (contrast.values[at] + FLOOR) * (saturation(rgb) + FLOOR) * exposed(rgb)
+    let values = (red.values.par_iter().zip(&green.values).zip(&blue.values))
+        .zip(&contrast.values)
+        .map(|(((&red, &green), &blue), &contrast)| {
+            let rgb = [red, green, blue];
+            (contrast + FLOOR) * (saturation(rgb) + FLOOR) * exposed(rgb)
         })
         .collect();
     Plane { values, ..grey }

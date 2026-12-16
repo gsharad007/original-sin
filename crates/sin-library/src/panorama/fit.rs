@@ -83,10 +83,11 @@ impl Similarity {
 pub(super) fn link(from: usize, to: usize, first: &[Feature], second: &[Feature]) -> Option<Link> {
     let pairs: Vec<(Point, Point)> = features::matches(first, second)
         .into_iter()
-        .map(|(a, b)| (first[a].at, second[b].at))
+        .filter_map(|(a, b)| Some((first.get(a)?.at, second.get(b)?.at)))
         .collect();
     let agreeing = agreeing(&pairs)?;
-    let kept: Vec<(Point, Point)> = agreeing.iter().map(|&at| pairs[at]).collect();
+    let kept: Vec<(Point, Point)> =
+        agreeing.iter().filter_map(|&at| pairs.get(at).copied()).collect();
     let enough = f64::from(u32::try_from(kept.len()).unwrap_or(u32::MAX))
         > 0.22_f64.mul_add(f64::from(u32::try_from(pairs.len()).unwrap_or(u32::MAX)), 6.0);
     let map = fitted(&kept)?;
@@ -104,16 +105,17 @@ fn agreeing(pairs: &[(Point, Point)]) -> Option<Vec<usize>> {
     let mut best: Vec<usize> = Vec::new();
     for _ in 0..TRIES {
         let (first, second) = (random.below(pairs.len())?, random.below(pairs.len())?);
-        let Some(map) = through(pairs[first], pairs[second]).filter(|map| plausible(*map)) else {
-            continue;
-        };
+        let ends = pairs.get(first).zip(pairs.get(second));
+        let found = ends.and_then(|(&one, &two)| through(one, two));
+        let Some(map) = found.filter(|map| plausible(*map)) else { continue };
         let found = within(pairs, map);
         if found.len() > best.len() {
             best = found;
         }
     }
     for _ in 0..2 {
-        let kept: Vec<(Point, Point)> = best.iter().map(|&at| pairs[at]).collect();
+        let kept: Vec<(Point, Point)> =
+            best.iter().filter_map(|&at| pairs.get(at).copied()).collect();
         best = within(pairs, fitted(&kept)?);
     }
     Some(best)

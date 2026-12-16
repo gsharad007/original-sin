@@ -89,7 +89,7 @@ pub fn back_up(
             summary.stopped = true;
             break;
         }
-        let (from, to) = &places[*at];
+        let Some((from, to)) = places.get(*at) else { continue };
         let outcome = back_up_one(Plan { library: from, backup: to, ..plan }, relative);
         let shown = if *at == 0 { relative.clone() } else { from.join(relative) };
         summary.count(shown, outcome);
@@ -269,8 +269,9 @@ fn write_copy(
         if count == 0 {
             break;
         }
-        hasher.update(&buffer[..count]);
-        output.write_all(&buffer[..count]).map_err(fail)?;
+        let read = buffer.get(..count).unwrap_or_default();
+        hasher.update(read);
+        output.write_all(read).map_err(fail)?;
     }
     if let Some(time) = time {
         output.set_modified(time).map_err(fail)?;

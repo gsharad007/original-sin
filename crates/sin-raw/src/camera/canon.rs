@@ -4,7 +4,7 @@
 //! black level.
 
 use super::super::ljpeg;
-use super::super::sensor::Readings;
+use super::super::sensor::{Readings, filter};
 use super::super::tiff::{self, Ifd};
 use super::{Camera, maker_note, strip};
 use sin_cast::NearestFrom;
@@ -27,7 +27,9 @@ pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     if decoded.components == 3 {
         return None;
     }
-    let slices = raw.numbers(SLICES).filter(|slices| slices.len() == 3 && slices[0] > 0);
+    let slices = raw
+        .numbers(SLICES)
+        .filter(|slices| slices.len() == 3 && slices.first().is_some_and(|&first| first > 0));
     let (width, samples) = unsliced(&decoded, slices.as_deref())?;
     let height = samples.len() / width;
     let readings = Readings::new((width, height), pattern(raw), samples)?;
@@ -51,11 +53,15 @@ fn unsliced(decoded: &ljpeg::Decoded, slices: Option<&[u64]>) -> Option<(usize, 
     if width == 0 || !samples.len().is_multiple_of(width) {
         return None;
     }
-    Some((width, filled(samples, (count, each, last), width)))
+    Some((width, filled(samples, (count, each, last), width)?))
 }
 
 /// The slices' samples, each taken in turn, put side by side.
-fn filled(samples: &[u16], (count, each, last): (usize, usize, usize), width: usize) -> Vec<u16> {
+fn filled(
+    samples: &[u16],
+    (count, each, last): (usize, usize, usize),
+    width: usize,
+) -> Option<Vec<u16>> {
     let height = samples.len() / width;
     let mut out = vec![0_u16; samples.len()];
     let mut taken = 0;
@@ -63,11 +69,11 @@ fn filled(samples: &[u16], (count, each, last): (usize, usize, usize), width: us
         let wide = if slice < count { each } else { last };
         for row in 0..height {
             let start = row * width + slice * each;
-            out[start..start + wide].copy_from_slice(&samples[taken..taken + wide]);
+            out.get_mut(start..start + wide)?.copy_from_slice(samples.get(taken..taken + wide)?);
             taken += wide;
         }
     }
-    out
+    Some(out)
 }
 
 /// The filter's pattern from Canon's own tag, red, green, green and blue
@@ -98,20 +104,21 @@ fn black(readings: &Readings, left: usize, (top, rows): (usize, usize)) -> ([f32
     if left < 8 {
         return ([0.0; 3], false);
     }
-    let (mut sums, mut counts) = ([0_u64; 3], [0_u64; 3]);
-    for y in top..(top + rows).min(readings.height) {
-        for x in left / 4..left * 3 / 4 {
-            let colour = usize::from(readings.pattern[y % 2][x % 2]);
-            sums[colour] += u64::from(readings.samples[y * readings.width + x]);
-            counts[colour] += 1;
-        }
+    let strip = (top..(top + rows).min(readings.height))
+        .flat_map(|y| (left / 4..left * 3 / 4).map(move |x| (x, y)));
+    let mut totals = [(0_u64, 0_u64); 3];
+    for (x, y) in strip {
+        let reading = readings.samples.get(y * readings.width + x).copied().unwrap_or_default();
+        let colour = usize::from(filter(readings.pattern, x, y));
+        totals.get_mut(colour).into_iter().for_each(|(sum, count)| {
+            (*sum, *count) = (*sum + u64::from(reading), *count + 1);
+        });
     }
-    if counts.contains(&0) {
+    if totals.iter().any(|&(_, count)| count == 0) {
         return ([0.0; 3], false);
     }
-    let black = std::array::from_fn(|c| {
-        f32::nearest_from(f64::nearest_from(sums[c]) / f64::nearest_from(counts[c]))
-    });
+    let black = totals
+        .map(|(sum, count)| f32::nearest_from(f64::nearest_from(sum) / f64::nearest_from(count)));
     (black, true)
 }
 

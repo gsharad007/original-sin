@@ -38,10 +38,11 @@ pub(super) fn gains(photos: &[Placed<'_>], anchor: usize, links: &[Link]) -> Vec
     let size = photos.len().saturating_sub(1);
     let logs = equations(photos, anchor, links)
         .map(|normal| normal.solve().unwrap_or_else(|| vec![0.0; size]));
-    let gain = |photo: usize, channel: usize| {
-        unknown(anchor, photo).map_or(1.0, |at| logs[channel][at].exp().clamp(1.0 / MOST, MOST))
+    let gain = |logs: &Vec<f64>, photo: usize| {
+        let log = unknown(anchor, photo).and_then(|at| logs.get(at));
+        log.map_or(1.0, |log| log.exp().clamp(1.0 / MOST, MOST))
     };
-    (0..photos.len()).map(|photo| [0, 1, 2].map(|channel| gain(photo, channel))).collect()
+    (0..photos.len()).map(|photo| logs.each_ref().map(|logs| gain(logs, photo))).collect()
 }
 
 /// Where a photo's gain is among the unknowns; the anchor's is not.
@@ -54,18 +55,19 @@ fn equations(photos: &[Placed<'_>], anchor: usize, links: &[Link]) -> Equations 
     let size = photos.len().saturating_sub(1);
     let mut equations = [0; 3].map(|_| Normal::new(size));
     for link in links {
-        let Some((first, second, count)) = means(&photos[link.from], &photos[link.to]) else {
+        let ends = photos.get(link.from).zip(photos.get(link.to));
+        let Some((first, second, count)) = ends.and_then(|(from, to)| means(from, to)) else {
             continue;
         };
         let weight = f64::from(count).sqrt();
         let mut row = vec![0.0; size];
         for (photo, sign) in [(link.from, 1.0), (link.to, -1.0)] {
-            if let Some(at) = unknown(anchor, photo) {
-                row[at] = sign * weight;
+            if let Some(slot) = unknown(anchor, photo).and_then(|at| row.get_mut(at)) {
+                *slot = sign * weight;
             }
         }
-        for (channel, normal) in equations.iter_mut().enumerate() {
-            normal.add(&row, weight * (second[channel].ln() - first[channel].ln()));
+        for ((normal, first), second) in equations.iter_mut().zip(first).zip(second) {
+            normal.add(&row, weight * (second.ln() - first.ln()));
         }
     }
     equations

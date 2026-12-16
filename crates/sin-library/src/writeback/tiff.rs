@@ -113,7 +113,9 @@ pub(super) fn rewrite(bytes: &[u8], make: Make<'_>) -> Result<Option<Vec<u8>>, S
         (Some(entry), Some(place)) if !entry.is_inline() && packet.len() <= place.len() => {
             let mut out = bytes.to_vec();
             let length = place.len();
-            out[place].copy_from_slice(&padded(&packet, length - packet.len()));
+            out.get_mut(place)
+                .ok_or(UNREADABLE)?
+                .copy_from_slice(&padded(&packet, length - packet.len()));
             out
         }
         _ => appended(bytes, order, (&directory, old), &packet)?,
@@ -146,8 +148,9 @@ fn appended(
     packet: &str,
 ) -> Result<Vec<u8>, String> {
     let mut out = bytes.to_vec();
-    if let Some(place) = old.filter(|entry| !entry.is_inline()).and_then(|e| e.place(order)) {
-        out[place].fill(b' ');
+    let place = old.filter(|entry| !entry.is_inline()).and_then(|e| e.place(order));
+    if let Some(was) = place.and_then(|place| out.get_mut(place)) {
+        was.fill(b' ');
     }
     let data = padded(packet, ROOM);
     let count = u32::try_from(data.len()).map_err(|_| "there is too much to say")?;
@@ -156,7 +159,9 @@ fn appended(
     let written = [&order.two(XMP_TAG)[..], &order.two(BYTE), &order.four(count), &order.four(at)];
     let written: [u8; ENTRY] = written.concat().try_into().map_err(|_| UNREADABLE)?;
     match old {
-        Some(entry) => out[entry.at..entry.at + ENTRY].copy_from_slice(&written),
+        Some(entry) => {
+            out.get_mut(entry.at..entry.at + ENTRY).ok_or(UNREADABLE)?.copy_from_slice(&written);
+        }
         None => add_directory(bytes, &mut out, order, (directory, written))?,
     }
     Ok(out)
@@ -170,8 +175,11 @@ fn add_directory(
     order: Order,
     (directory, written): (&Directory, [u8; ENTRY]),
 ) -> Result<(), String> {
-    let mut entries: Vec<&[u8]> =
-        directory.entries.iter().map(|e| &bytes[e.at..e.at + ENTRY]).collect();
+    let mut entries: Vec<&[u8]> = directory
+        .entries
+        .iter()
+        .map(|e| bytes.get(e.at..e.at + ENTRY).ok_or(UNREADABLE))
+        .collect::<Result<_, _>>()?;
     let before = directory.entries.iter().position(|e| e.tag > XMP_TAG).unwrap_or(entries.len());
     entries.insert(before, &written);
     let count = u16::try_from(entries.len()).map_err(|_| "it has too many tags")?;
@@ -179,7 +187,7 @@ fn add_directory(
     out.extend_from_slice(&order.two(count));
     out.extend(entries.concat());
     out.extend_from_slice(&directory.next);
-    out[4..8].copy_from_slice(&order.four(at));
+    out.get_mut(4..8).ok_or(UNREADABLE)?.copy_from_slice(&order.four(at));
     Ok(())
 }
 
@@ -215,8 +223,7 @@ fn check(
     let same = others(directory) == others(&new)
         && directory.next == new.next
         && text.map(unpadded) == Some(unpadded(packet))
-        && out.len() >= bytes.len()
-        && same_but(bytes, &out[..bytes.len()], &mut changeable);
+        && out.get(..bytes.len()).is_some_and(|head| same_but(bytes, head, &mut changeable));
     same.then_some(()).ok_or_else(|| DIFFERED.to_owned())
 }
 
@@ -226,12 +233,12 @@ fn same_but(a: &[u8], b: &[u8], changeable: &mut [Range<usize>]) -> bool {
     let mut at = 0;
     for range in changeable.iter() {
         let until = range.start.min(a.len());
-        if at < until && a[at..until] != b[at..until] {
+        if at < until && a.get(at..until) != b.get(at..until) {
             return false;
         }
         at = at.max(range.end.min(a.len()));
     }
-    a[at..] == b[at..]
+    a.get(at..) == b.get(at..)
 }
 
 #[cfg(test)]

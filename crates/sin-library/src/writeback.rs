@@ -178,7 +178,8 @@ fn padded(packet: &str, room: usize) -> Vec<u8> {
         *last = b'\n';
     }
     let at = packet.rfind("<?xpacket end").unwrap_or(packet.len());
-    [&packet.as_bytes()[..at], &spaces, &packet.as_bytes()[at..]].concat()
+    let (head, tail) = packet.as_bytes().split_at(at);
+    [head, &spaces, tail].concat()
 }
 
 /// The packet without the room left in it, to compare with another.
@@ -236,13 +237,17 @@ fn segment_at(bytes: &[u8], marker: u8, at: usize) -> Option<Segment> {
 }
 
 fn is_xmp(bytes: &[u8], segment: Segment) -> bool {
-    segment.marker == APP1 && bytes[segment.start + 4..segment.end].starts_with(JPEG_XMP)
+    segment.marker == APP1
+        && bytes.get(segment.start + 4..segment.end).is_some_and(|body| body.starts_with(JPEG_XMP))
 }
 
 fn jpeg(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
     let (found, image) = segments(bytes).ok_or("it is not a JPEG this app can read")?;
     let old = found.iter().copied().find(|&segment| is_xmp(bytes, segment));
-    let existing = old.map(|segment| &bytes[segment.start + 4 + JPEG_XMP.len()..segment.end]);
+    let existing = old
+        .map(|segment| bytes.get(segment.start + 4 + JPEG_XMP.len()..segment.end))
+        .map(|body| body.ok_or("its details are cut short"))
+        .transpose()?;
     let existing =
         existing.map(std::str::from_utf8).transpose().map_err(|_| "its details are not text")?;
     let packet = xmp::write(existing, meta);
@@ -250,12 +255,20 @@ fn jpeg(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
         return Ok(None);
     }
     let (from, to) = jpeg_place(&found, old);
-    let out = [&bytes[..from], &jpeg_segment(&packet)?, &bytes[to..]].concat();
+    let out = spliced(bytes, (from, to), &jpeg_segment(&packet)?)?;
     let (_, moved) = segments(&out).ok_or("the new file did not read back")?;
-    if out[moved..] != bytes[image..] {
+    if out.get(moved..) != bytes.get(image..) {
         return Err("the new file's picture differed".to_owned());
     }
     Ok(Some(out))
+}
+
+/// The file with the bytes from `from` up to `to` replaced by `put`.
+fn spliced(bytes: &[u8], (from, to): (usize, usize), put: &[u8]) -> Result<Vec<u8>, String> {
+    let (Some(head), Some(tail)) = (bytes.get(..from), bytes.get(to..)) else {
+        return Err("its parts are not where they say they are".to_owned());
+    };
+    Ok([head, put, tail].concat())
 }
 
 /// An `APP1` segment holding `packet`, if it fits in one.
@@ -303,7 +316,7 @@ fn chunks(bytes: &[u8]) -> Option<Vec<Chunk>> {
         if crc32(body) != crc {
             return None;
         }
-        found.push(Chunk { kind: body[..4].try_into().ok()?, start: at, end });
+        found.push(Chunk { kind: body.get(..4)?.try_into().ok()?, start: at, end });
         at = end;
     }
     Some(found)
@@ -315,14 +328,14 @@ fn png(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
         return Err("it is not a PNG this app can read".to_owned());
     }
     let old = found.iter().copied().find(|&chunk| is_xmp_chunk(bytes, chunk));
-    let existing =
-        old.map(|chunk| packet_of(&bytes[chunk.start + 8..chunk.end - 4])).transpose()?;
+    let existing = old.map(|chunk| packet_of(chunk_data(bytes, chunk))).transpose()?;
     let packet = xmp::write(existing, meta);
     if existing == Some(packet.as_str()) {
         return Ok(None);
     }
-    let (from, to) = old.map_or((found[0].end, found[0].end), |chunk| (chunk.start, chunk.end));
-    let out = [&bytes[..from], &png_chunk(&packet)?, &bytes[to..]].concat();
+    let header = found.first().map_or(PNG_SIGNATURE.len(), |chunk| chunk.end);
+    let (from, to) = old.map_or((header, header), |chunk| (chunk.start, chunk.end));
+    let out = spliced(bytes, (from, to), &png_chunk(&packet)?)?;
     let back = chunks(&out).ok_or("the new file did not read back")?;
     if others(&back, &out) != others(&found, bytes) {
         return Err("the new file's picture differed".to_owned());
@@ -340,26 +353,31 @@ fn png_chunk(packet: &str) -> Result<Vec<u8>, String> {
     let mut chunk = length.to_be_bytes().to_vec();
     chunk.extend_from_slice(b"iTXt");
     chunk.extend_from_slice(&data);
-    let crc = crc32(&chunk[4..]);
+    let crc = crc32(chunk.get(4..).unwrap_or_default());
     chunk.extend_from_slice(&crc.to_be_bytes());
     Ok(chunk)
 }
 
 fn is_xmp_chunk(bytes: &[u8], chunk: Chunk) -> bool {
-    &chunk.kind == b"iTXt" && bytes[chunk.start + 8..chunk.end - 4].starts_with(PNG_XMP)
+    &chunk.kind == b"iTXt" && chunk_data(bytes, chunk).starts_with(PNG_XMP)
+}
+
+/// A chunk's data, between its kind and its check; empty if the chunk
+/// does not lie within `bytes`.
+fn chunk_data(bytes: &[u8], chunk: Chunk) -> &[u8] {
+    chunk.end.checked_sub(4).and_then(|end| bytes.get(chunk.start + 8..end)).unwrap_or_default()
 }
 
 /// Every chunk but the XMP packet, as it is in the file.
 fn others<'a>(chunks: &[Chunk], bytes: &'a [u8]) -> Vec<&'a [u8]> {
     let kept = chunks.iter().filter(|&&chunk| !is_xmp_chunk(bytes, chunk));
-    kept.map(|chunk| &bytes[chunk.start..chunk.end]).collect()
+    kept.map(|chunk| bytes.get(chunk.start..chunk.end).unwrap_or_default()).collect()
 }
 
 /// The packet in an XMP `iTXt` chunk's data, which this app reads only
 /// when it is not compressed.
 fn packet_of(data: &[u8]) -> Result<&str, String> {
-    let rest = &data[PNG_XMP.len()..];
-    let [compressed, _method, rest @ ..] = rest else {
+    let Some([compressed, _method, rest @ ..]) = data.get(PNG_XMP.len()..) else {
         return Err("its details are cut short".into());
     };
     if *compressed != 0 {

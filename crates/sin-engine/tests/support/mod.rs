@@ -1,3 +1,4 @@
+#![allow(clippy::indexing_slicing, reason = "a test stops at the first broken expectation")]
 #![allow(
     dead_code,
     unreachable_pub,

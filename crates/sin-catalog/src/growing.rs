@@ -14,21 +14,6 @@ pub const MOST: usize = 600;
 /// Faces narrower than this share of their photo are left out.
 pub const SMALLEST: f64 = 0.04;
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-
 /// A photo of the person: where it is in the catalog, their face on it,
 /// and when it was taken, in seconds by its own clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +28,7 @@ impl Grown {
     #[must_use]
     pub fn when(&self) -> String {
         let date = day(self.taken);
-        format!("{} {}", MONTHS[usize::from(u8::from(date.month())) - 1], date.year())
+        format!("{} {}", date.month(), date.year())
     }
 }
 

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::{Action, Choice, CopyJob, Decisions, Doubt, Facts, Plan, Verdict};
+use sin_core::{Action, Choice, CopyJob, Decisions, Doubt, Facts, Judgement, Plan, Verdict};
 use sin_engine::Scan;
 
 use super::Screen;
@@ -62,10 +62,16 @@ impl Findings {
     }
 
     fn filtered(self, filter: Filter) -> Self {
-        let visible = (0..self.scan.judgements.len())
-            .filter(|&index| filter.admits(&self.scan.judgements[index]))
-            .collect();
+        let judgements = self.scan.judgements.iter().enumerate();
+        let visible =
+            judgements.filter(|(_, j)| filter.admits(j)).map(|(index, _)| index).collect();
         Self { filter, visible, ..self }
+    }
+
+    /// The judgement of the finding at `index` and what is to be done with it.
+    #[must_use]
+    pub fn row(&self, index: usize) -> Option<(&Judgement, &Action)> {
+        Some((self.scan.judgements.get(index)?, self.actions.get(index)?))
     }
 
     #[must_use]
@@ -94,8 +100,9 @@ impl Findings {
         let start = after.and_then(|path| self.position(path)).map_or(0, |index| index + 1);
         (0..count)
             .map(|offset| (start + offset) % count)
-            .find(|&index| matches!(self.actions[index], Action::Decide { .. }))
-            .map(|index| self.scan.judgements[index].takeout.clone())
+            .find(|&index| matches!(self.actions.get(index), Some(Action::Decide { .. })))
+            .and_then(|index| self.scan.judgements.get(index))
+            .map(|judgement| judgement.takeout.clone())
     }
 
     fn position(&self, path: &Path) -> Option<usize> {

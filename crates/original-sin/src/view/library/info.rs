@@ -307,9 +307,9 @@ fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
 fn coordinates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
     // WHY: two full-width fields in one row would push the panel wider every frame
-    ui.columns(2, |columns| {
-        picked.extend(field(library, &mut columns[0], Field::Latitude, "Latitude"));
-        picked.extend(field(library, &mut columns[1], Field::Longitude, "Longitude"));
+    ui.columns_const(|[left, right]| {
+        picked.extend(field(library, left, Field::Latitude, "Latitude"));
+        picked.extend(field(library, right, Field::Longitude, "Longitude"));
     });
     let set = ui.button("Set place").clicked();
     picked.extend(set.then(|| edit::Msg::Commit(Field::Latitude).into()));

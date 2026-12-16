@@ -282,8 +282,9 @@ impl Text {
     /// for the whole text, is the last row worked out.
     pub(crate) fn embed(&self, tokens: &[u32]) -> Vec<f32> {
         let count = tokens.len().min(self.position.nrows());
-        let ids: Vec<usize> = tokens[..count]
+        let ids: Vec<usize> = tokens
             .iter()
+            .take(count)
             .map(|&t| usize::saturating_from(t).min(self.tokens.nrows() - 1))
             .collect();
         let width = self.position.ncols();

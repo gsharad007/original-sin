@@ -369,7 +369,11 @@ fn mixed(corners: [[u8; 4]; 4], shares: [f64; 4]) -> Rgba<u8> {
     let mut mixed = [0, 0, 0, 255];
     for (channel, value) in mixed.iter_mut().enumerate().take(3) {
         let parts = corners.iter().zip(shares);
-        *value = byte(parts.map(|(corner, share)| f64::from(corner[channel]) * share).sum());
+        *value = byte(
+            parts
+                .map(|(corner, share)| corner.get(channel).copied().map_or(0.0, f64::from) * share)
+                .sum(),
+        );
     }
     Rgba(mixed)
 }

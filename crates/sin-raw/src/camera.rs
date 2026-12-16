@@ -57,9 +57,9 @@ fn maker_note<'a>(bytes: &'a [u8], main: &Ifd<'_>) -> Option<(usize, &'a [u8])> 
 /// A colour filter repeating every 2 by 2 pixels, from the TIFF tags.
 fn pattern(ifd: &Ifd<'_>) -> Option<[[u8; 2]; 2]> {
     let repeat = ifd.numbers(CFA_REPEAT).unwrap_or_else(|| vec![2, 2]);
-    let colours = ifd.bytes(CFA_PATTERN)?;
-    let fits = repeat == [2, 2] && colours.len() == 4 && colours.iter().all(|&colour| colour <= 2);
-    fits.then(|| [[colours[0], colours[1]], [colours[2], colours[3]]])
+    let &[a, b, c, d] = ifd.bytes(CFA_PATTERN)? else { return None };
+    let fits = repeat == [2, 2] && [a, b, c, d].iter().all(|&colour| colour <= 2);
+    fits.then_some([[a, b], [c, d]])
 }
 
 /// Black levels given red, green, green and blue: one for each colour.

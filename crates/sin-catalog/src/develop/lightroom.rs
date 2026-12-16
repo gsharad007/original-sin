@@ -105,12 +105,12 @@ impl Settings<'_> {
         if self.is_true("ConvertToGrayscale") {
             develop.finish = Finish::BlackWhite;
         }
-        for (band, (name, _)) in BANDS.iter().enumerate() {
-            develop.bands.hue[band] = slider(self.number(&format!("HueAdjustment{name}")));
-            let saturation = self.number(&format!("SaturationAdjustment{name}"));
-            develop.bands.saturation[band] = slider(saturation);
-            let lightness = self.number(&format!("LuminanceAdjustment{name}"));
-            develop.bands.lightness[band] = slider(lightness);
+        let bands = &mut develop.bands;
+        let slots = bands.hue.iter_mut().zip(&mut bands.saturation).zip(&mut bands.lightness);
+        for ((name, _), ((hue, saturation), lightness)) in BANDS.iter().zip(slots) {
+            *hue = slider(self.number(&format!("HueAdjustment{name}")));
+            *saturation = slider(self.number(&format!("SaturationAdjustment{name}")));
+            *lightness = slider(self.number(&format!("LuminanceAdjustment{name}")));
         }
     }
 

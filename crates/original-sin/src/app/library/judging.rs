@@ -84,7 +84,10 @@ impl Library {
             |at: &usize| !self.separate_pairs && self.catalog.stacks().cover_of(*at).is_some();
         let rest = self.catalog.bursts().into_iter().flatten();
         let rest = rest
-            .filter(|at| !best.contains(at) && entries[*at].meta.flag == Flag::Unflagged)
+            .filter(|at| {
+                !best.contains(at)
+                    && entries.get(*at).is_some_and(|e| e.meta.flag == Flag::Unflagged)
+            })
             .filter(|at| !partner(at));
         self.with_partners(rest.collect(), false)
     }

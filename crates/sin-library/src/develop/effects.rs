@@ -7,6 +7,7 @@ use rayon::prelude::*;
 use sin_catalog::develop::{Develop, Effects, Tint, hue_colour};
 
 use super::{Deep, Level, bilinear};
+use crate::channels::{between, paired};
 use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// How much red, green and blue count towards a grey.
@@ -149,7 +150,7 @@ impl Look {
     fn new(effects: &Effects, focal: Option<[f64; 3]>, size: (f64, f64)) -> Self {
         let filter = effects.filter.map(|hue| {
             let colour = hue_colour(hue);
-            std::array::from_fn(|c| LUMA[c] * (0.15 + colour[c]))
+            paired(LUMA, colour, |weight, colour| weight * (0.15 + colour))
         });
         Self {
             filter,
@@ -174,7 +175,7 @@ impl Look {
         }
         if let Some((colour, strength)) = self.tint {
             let tinted = tinted(grey(rgb, LUMA) / 255.0, colour);
-            rgb = std::array::from_fn(|c| (tinted[c] - rgb[c]).mul_add(strength, rgb[c]));
+            rgb = between(rgb, tinted, strength);
         }
         if let Some([cx, cy, radius]) = self.focal {
             let away = smoothstep(0.8 * radius, 1.2 * radius, (x - cx).hypot(y - cy));

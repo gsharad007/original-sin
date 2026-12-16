@@ -127,7 +127,7 @@ impl Library {
         let mut scored: Vec<(usize, f32)> = chosen
             .into_iter()
             .filter_map(|at| {
-                Some((at, self.points.get(entries[at].facts.content)?.likeness(point)))
+                Some((at, self.points.get(entries.get(at)?.facts.content)?.likeness(point)))
             })
             .collect();
         scored.sort_by(|a, b| b.1.total_cmp(&a.1));

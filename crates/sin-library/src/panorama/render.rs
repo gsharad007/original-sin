@@ -8,6 +8,7 @@ use rayon::prelude::*;
 use super::crop::{Area, Laid, bounds};
 use super::exposure::table;
 use super::fit::{Point, Similarity};
+use crate::channels::{between as mixed, paired};
 use crate::made::Deep;
 use crate::pyramid::{Blend, Plane, depth};
 use sin_cast::{NearestFrom, SaturatingFrom};
@@ -57,8 +58,9 @@ impl<'a> Drawing<'a> {
 
     /// Draws photo `photo` in, read at full size as `picture`.
     pub(super) fn add(&mut self, photo: usize, picture: &Deep) {
-        let Some(patch) = self.patches[photo] else { return };
-        let tables = self.plan.gains[photo].map(table);
+        let Some(&Some(patch)) = self.patches.get(photo) else { return };
+        let Some(gains) = self.plan.gains.get(photo) else { return };
+        let tables = gains.map(table);
         let mut planes = [0; 4].map(|_| Plane::zero(patch.width, patch.height));
         let row = usize::try_from(patch.width).unwrap_or(1).max(1);
         let [red, green, blue, weight] = &mut planes;
@@ -68,9 +70,9 @@ impl<'a> Drawing<'a> {
             .zip(weight.values.par_chunks_mut(row));
         rows.enumerate().for_each(|(down, (((red, green), blue), weight))| {
             let y = patch.y + u32::try_from(down).unwrap_or(0);
-            for (at, x) in (patch.x..patch.x + patch.width).enumerate() {
-                [red[at], green[at], blue[at], weight[at]] =
-                    self.pixel(photo, picture, &tables, (x, y));
+            let cells = red.iter_mut().zip(green.iter_mut()).zip(blue.iter_mut()).zip(weight);
+            for (x, (((red, green), blue), weight)) in (patch.x..patch.x + patch.width).zip(cells) {
+                [*red, *green, *blue, *weight] = self.pixel(photo, picture, &tables, (x, y));
             }
         });
         let [red, green, blue, weight] = planes;
@@ -115,8 +117,11 @@ impl<'a> Drawing<'a> {
         tables: &[Vec<u16>; 3],
         point: Point,
     ) -> ([f32; 3], bool) {
-        let laid = self.plan.laid[photo];
-        let small = laid.lens.back(self.inverse[photo].apply(point));
+        let (Some(&laid), Some(inverse)) = (self.plan.laid.get(photo), self.inverse.get(photo))
+        else {
+            return ([0.0; 3], false);
+        };
+        let small = laid.lens.back(inverse.apply(point));
         let ratio = (
             f64::from(picture.width()) / laid.lens.size().0,
             f64::from(picture.height()) / laid.lens.size().1,
@@ -129,8 +134,8 @@ impl<'a> Drawing<'a> {
     /// whose patch holds the pixel.
     fn nearest(&self, point: Point, (x, y): (u32, u32)) -> Option<usize> {
         let near = |photo: usize| {
-            let laid = self.plan.laid[photo];
-            let (u, v) = self.inverse[photo].apply(point);
+            let laid = self.plan.laid.get(photo)?;
+            let (u, v) = self.inverse.get(photo)?.apply(point);
             let (across, down) = laid.lens.reach();
             let inside = laid.lens.holds(laid.lens.back((u, v)));
             inside.then(|| (u.abs() / across).max(v.abs() / down))
@@ -173,15 +178,14 @@ fn between(picture: &Deep, tables: &[Vec<u16>; 3], (x, y): Point) -> [f32; 3] {
     let at = |dx: f64, dy: f64| {
         let pixel =
             picture.get_pixel(pixels((left + dx).min(width)), pixels((top + dy).min(height))).0;
-        [0, 1, 2].map(|channel| f64::from(tables[channel][usize::from(pixel[channel])]))
+        let [red, green, blue] = [pixel[0], pixel[1], pixel[2]];
+        paired(tables.each_ref(), [red, green, blue], |table, value| {
+            f64::from(table.get(usize::from(value)).copied().unwrap_or(value))
+        })
     };
-    let (above, above_right) = (at(0.0, 0.0), at(1.0, 0.0));
-    let (under, under_right) = (at(0.0, 1.0), at(1.0, 1.0));
-    [0, 1, 2].map(|channel| {
-        let upper = (above_right[channel] - above[channel]).mul_add(right, above[channel]);
-        let lower = (under_right[channel] - under[channel]).mul_add(right, under[channel]);
-        narrow((lower - upper).mul_add(below, upper) / 65535.0)
-    })
+    let upper = mixed(at(0.0, 0.0), at(1.0, 0.0), right);
+    let lower = mixed(at(0.0, 1.0), at(1.0, 1.0), right);
+    mixed(upper, lower, below).map(|light| narrow(light / 65535.0))
 }
 
 fn pixels(value: f64) -> u32 {

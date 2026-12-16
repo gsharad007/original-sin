@@ -43,25 +43,26 @@ impl Planes {
     fn of(pixels: &Deep) -> Self {
         let (width, height) =
             (usize::saturating_from(pixels.width()), usize::saturating_from(pixels.height()));
-        let plane = |c: usize| -> Vec<f32> {
-            pixels.as_raw().par_chunks(4).map(|p| f32::from(p[c]) / 65_535.0).collect()
+        let (quads, _) = pixels.as_raw().as_chunks::<4>();
+        let plane = |pick: fn(&[u16; 4]) -> u16| -> Vec<f32> {
+            quads.par_iter().map(|p| f32::from(pick(p)) / 65_535.0).collect()
         };
-        Self { width, height, rgb: [plane(0), plane(1), plane(2)] }
+        Self { width, height, rgb: [plane(|p| p[0]), plane(|p| p[1]), plane(|p| p[2])] }
     }
 
     fn brightness(&self) -> Vec<f32> {
         let [r, g, b] = &self.rgb;
-        (0..r.len())
-            .into_par_iter()
-            .map(|i| LUMA[2].mul_add(b[i], LUMA[0].mul_add(r[i], LUMA[1] * g[i])))
+        (r.par_iter().zip(g).zip(b))
+            .map(|((&r, &g), &b)| LUMA[2].mul_add(b, LUMA[0].mul_add(r, LUMA[1] * g)))
             .collect()
     }
 
     fn write(&self, pixels: &mut Deep) {
         let [r, g, b] = &self.rgb;
-        pixels.par_chunks_mut(4).enumerate().for_each(|(i, pixel)| {
-            for (value, plane) in pixel.iter_mut().zip([r, g, b]) {
-                *value = level(plane[i]);
+        let rgb = r.par_iter().zip(g).zip(b);
+        pixels.par_chunks_mut(4).zip(rgb).for_each(|(pixel, ((r, g), b))| {
+            for (value, &light) in pixel.iter_mut().zip([r, g, b]) {
+                *value = level(light);
             }
         });
     }
@@ -90,8 +91,9 @@ pub(super) fn denoise(pixels: &mut Deep, amount: u8, scale: f64) {
     let smooth = window(NOISE_REACH.0).guide(&luma).smoothed(noise * noise);
     // WHY: the eye sees colour noise more and colour detail less, so it is smoothed more
     let colour = window(NOISE_REACH.1).guide(&luma);
-    let [red, blue] = [0, 2].map(|c| {
-        let apart: Vec<f32> = planes.rgb[c].par_iter().zip(&luma).map(|(v, y)| v - y).collect();
+    let [r, _, b] = &planes.rgb;
+    let [red, blue] = [r, b].map(|plane| {
+        let apart: Vec<f32> = plane.par_iter().zip(&luma).map(|(v, y)| v - y).collect();
         colour.filter(&apart, 4e-4)
     });
     planes.rgb = recombined(&planes, (&luma, &smooth), [&red, &blue], strength);
@@ -100,6 +102,10 @@ pub(super) fn denoise(pixels: &mut Deep, amount: u8, scale: f64) {
 
 /// Red, green and blue again from the smoothed brightness and the colour
 /// smoothed by `strength`, green as what the brightness leaves.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "every plane holds one value a pixel, as asserted, and c runs below three"
+)]
 fn recombined(
     planes: &Planes,
     (luma, smooth): (&[f32], &[f32]),
@@ -107,7 +113,12 @@ fn recombined(
     strength: f32,
 ) -> [Vec<f32>; 3] {
     let [r, _, b] = &planes.rgb;
-    let rgb: Vec<[f32; 3]> = (0..luma.len())
+    let size = luma.len();
+    debug_assert!(
+        [smooth.len(), red.len(), blue.len(), r.len(), b.len()].iter().all(|&len| len == size),
+        "the planes are the same size"
+    );
+    let rgb: Vec<[f32; 3]> = (0..size)
         .into_par_iter()
         .map(|i| {
             let mixed = |was: f32, now: f32| (now - was).mul_add(strength, was);
@@ -134,7 +145,7 @@ pub(super) fn clarify(pixels: &mut Deep, amount: i8) {
     pixels.par_chunks_mut(4).zip(luma.par_iter().zip(&smooth)).for_each(|(pixel, (&y, &base))| {
         // WHY: most in the middle tones, so that the ends do not clip
         let lift = strength * (y - base) * 4.0 * y * (1.0 - y);
-        for value in &mut pixel[..3] {
+        for value in pixel.iter_mut().take(3) {
             *value = level(f32::from(*value) / 65_535.0 + lift);
         }
     });
@@ -169,9 +180,12 @@ pub(super) fn dehaze(pixels: &mut Deep, amount: i8) {
 /// colour of each patch of the small copy, each colour over the sky's,
 /// spread back to full size along the picture's edges.
 fn transmission(planes: &Planes, small: &Planes, light: [f32; 3], strength: f32) -> Vec<f32> {
-    let darkest: Vec<f32> = (0..small.rgb[0].len())
-        .map(|i| (0..3).map(|c| small.rgb[c][i] / light[c].max(1e-3)).fold(f32::MAX, f32::min))
-        .collect();
+    let [r, g, b] = &small.rgb;
+    let through = |rgb: [f32; 3]| {
+        rgb.iter().zip(light).map(|(v, sky)| v / sky.max(1e-3)).fold(f32::MAX, f32::min)
+    };
+    let darkest: Vec<f32> =
+        r.iter().zip(g).zip(b).map(|((&r, &g), &b)| through([r, g, b])).collect();
     let patch = least_around(&darkest, small.size(), HAZE_PATCH);
     let coarse: Vec<f32> = patch.iter().map(|d| strength.mul_add(-d, 1.0)).collect();
     let (size, spread) = (planes.size(), upscaled(&coarse, small.size(), planes.size()));
@@ -182,15 +196,20 @@ fn transmission(planes: &Planes, small: &Planes, light: [f32; 3], strength: f32)
 /// The light of the sky: the average colour of the haziest thousandth of
 /// the small copy, where its darkest colour is lightest.
 fn sky(small: &Planes) -> [f32; 3] {
-    let darkest: Vec<f32> = (0..small.rgb[0].len())
-        .map(|i| small.rgb.iter().map(|p| p[i]).fold(1.0, f32::min))
+    let [r, g, b] = &small.rgb;
+    let darkest: Vec<f32> = r
+        .iter()
+        .zip(g)
+        .zip(b)
+        .map(|((&r, &g), &b)| [r, g, b].into_iter().fold(1.0, f32::min))
         .collect();
     let patch = least_around(&darkest, small.size(), HAZE_PATCH);
-    let mut order: Vec<usize> = (0..patch.len()).collect();
-    order.sort_by(|&a, &b| patch[b].total_cmp(&patch[a]));
-    let haziest = &order[..(order.len() / 1000).max(1)];
+    let mut order: Vec<(usize, f32)> = patch.into_iter().enumerate().collect();
+    order.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let haziest: Vec<usize> =
+        order.iter().take((order.len() / 1000).max(1)).map(|&(i, _)| i).collect();
     let count = f32::nearest_from(haziest.len());
-    std::array::from_fn(|c| haziest.iter().map(|&i| small.rgb[c][i]).sum::<f32>() / count)
+    [r, g, b].map(|plane| haziest.iter().filter_map(|&i| plane.get(i)).sum::<f32>() / count)
 }
 
 /// A copy no more than [`HAZE_SIDE`] across, each pixel the average of
@@ -205,7 +224,8 @@ fn shrunk(planes: &Planes) -> Planes {
             .map(|index| {
                 let (left, top) = (index % columns * step, index / columns * step);
                 let (right, bottom) = ((left + step).min(width), (top + step).min(height));
-                let block = (top..bottom).flat_map(|row| &source[row * width..][left..right]);
+                let block = (top..bottom)
+                    .flat_map(|row| source.iter().skip(row * width + left).take(right - left));
                 let count = f32::nearest_from((right - left) * (bottom - top));
                 block.sum::<f32>() / count
             })
@@ -221,13 +241,15 @@ fn least_around(plane: &[f32], (width, height): (usize, usize), radius: usize) -
     let across: Vec<f32> = (0..plane.len())
         .map(|i| {
             let (x, y) = (i % width, i / width);
-            span(x, width).map(|k| plane[y * width + k]).fold(f32::MAX, f32::min)
+            span(x, width).filter_map(|k| plane.get(y * width + k)).fold(f32::MAX, |a, &b| a.min(b))
         })
         .collect();
     (0..plane.len())
         .map(|i| {
             let (x, y) = (i % width, i / width);
-            span(y, height).map(|k| across[k * width + x]).fold(f32::MAX, f32::min)
+            span(y, height)
+                .filter_map(|k| across.get(k * width + x))
+                .fold(f32::MAX, |a, &b| a.min(b))
         })
         .collect()
 }
@@ -235,8 +257,10 @@ fn least_around(plane: &[f32], (width, height): (usize, usize), radius: usize) -
 /// A small plane stretched to a bigger size, blending its four nearest
 /// values.
 fn upscaled(plane: &[f32], from: (usize, usize), to: (usize, usize)) -> Vec<f32> {
-    let at =
-        |column: usize, row: usize| plane[row.min(from.1 - 1) * from.0 + column.min(from.0 - 1)];
+    let at = |column: usize, row: usize| {
+        let at = row.min(from.1.saturating_sub(1)) * from.0 + column.min(from.0.saturating_sub(1));
+        plane.get(at).copied().unwrap_or_default()
+    };
     let on_small = |index: usize, small: usize, big: usize| {
         (f32::nearest_from(index) + 0.5)
             .mul_add(f32::nearest_from(small) / f32::nearest_from(big), -0.5)
@@ -302,26 +326,33 @@ impl Guide<'_> {
     fn filter(&self, input: &[f32], eps: f32) -> Vec<f32> {
         let mean_input = self.window.mean(input);
         let mean_product = self.window.mean(&product(self.plane, input));
-        self.finished(|i| {
-            let (mg, mi) = (self.mean[i], mean_input[i]);
-            let slope = mg.mul_add(-mi, mean_product[i]) / (self.variance[i] + eps);
-            (slope, slope.mul_add(-mg, mi))
-        })
+        let means = (self.mean.par_iter().zip(&self.variance))
+            .zip(mean_input.par_iter().zip(&mean_product));
+        self.finished(
+            means
+                .map(|((&mg, &variance), (&mi, &mp))| {
+                    let slope = mg.mul_add(-mi, mp) / (variance + eps);
+                    (slope, slope.mul_add(-mg, mi))
+                })
+                .unzip(),
+        )
     }
 
     /// The guide filtered along its own edges, which needs no more means.
     fn smoothed(&self, eps: f32) -> Vec<f32> {
-        self.finished(|i| {
-            let (mg, variance) = (self.mean[i], self.variance[i]);
-            let slope = variance / (variance + eps);
-            (slope, slope.mul_add(-mg, mg))
-        })
+        let means = self.mean.par_iter().zip(&self.variance);
+        self.finished(
+            means
+                .map(|(&mg, &variance)| {
+                    let slope = variance / (variance + eps);
+                    (slope, slope.mul_add(-mg, mg))
+                })
+                .unzip(),
+        )
     }
 
     /// The slope and offset of each pixel, averaged, laid on the guide.
-    fn finished(&self, at: impl Fn(usize) -> (f32, f32) + Sync + Send) -> Vec<f32> {
-        let (slopes, offsets): (Vec<f32>, Vec<f32>) =
-            (0..self.plane.len()).into_par_iter().map(at).unzip();
+    fn finished(&self, (slopes, offsets): (Vec<f32>, Vec<f32>)) -> Vec<f32> {
         let (slopes, offsets) = (self.window.mean(&slopes), self.window.mean(&offsets));
         let laid = slopes.par_iter().zip(&offsets).zip(self.plane);
         laid.map(|((slope, offset), guide)| slope.mul_add(*guide, *offset)).collect()
@@ -346,8 +377,17 @@ fn rows_boxed(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
 }
 
 /// Up to [`LANES`] rows of [`rows_boxed`].
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the hot box filter: rows and out hold count whole rows, as asserted, and each read \
+              is kept inside its row"
+)]
 fn rows_together(rows: &[f32], width: usize, radius: usize, out: &mut [f32]) {
     let count = rows.len() / width;
+    debug_assert!(
+        width > 0 && count <= LANES && rows.len() == count * width && out.len() == rows.len(),
+        "whole rows in and out"
+    );
     let mut sums = [0.0_f64; LANES];
     for (lane, sum) in sums.iter_mut().enumerate().take(count) {
         *sum = rows[lane * width..][..=radius.min(width - 1)].iter().map(|&v| f64::from(v)).sum();
@@ -383,13 +423,14 @@ fn columns_boxed(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
 /// The rows from `top` of [`columns_boxed`], as many as `out` holds.
 fn column_band(plane: &[f32], width: usize, radius: usize, top: usize, out: &mut [f32]) {
     let height = plane.len() / width;
-    let row = |y: usize| &plane[y * width..][..width];
+    let row =
+        |y: usize| plane.get(y * width..).and_then(|row| row.get(..width)).unwrap_or_default();
     let mut sums = vec![0.0; width];
     for y in top.saturating_sub(radius)..(top + radius + 1).min(height) {
         moved(&mut sums, row(y), true);
     }
     for (y, line) in (top..).zip(out.chunks_mut(width)) {
-        let (low, high) = (y.saturating_sub(radius), (y + radius).min(height - 1));
+        let (low, high) = (y.saturating_sub(radius), (y + radius).min(height.saturating_sub(1)));
         let count = f64::nearest_from(high - low + 1);
         for (slot, sum) in line.iter_mut().zip(&sums) {
             *slot = f32::nearest_from(sum / count);

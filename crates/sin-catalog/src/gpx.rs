@@ -214,7 +214,7 @@ impl Track {
 
     fn stay_at(&self, at: UtcSecond) -> Option<&Stay> {
         let started = self.stays.partition_point(|stay| stay.from <= at);
-        self.stays[..started].iter().rev().take(8).find(|stay| at <= stay.to)
+        self.stays.iter().take(started).rev().take(8).find(|stay| at <= stay.to)
     }
 }
 

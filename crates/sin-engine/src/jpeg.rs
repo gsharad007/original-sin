@@ -10,7 +10,7 @@ pub(crate) fn header(bytes: &[u8]) -> Option<&[u8]> {
     }
     let mut walk = Walk { bytes, at: 2 };
     while walk.next().is_some() {}
-    Some(&bytes[..walk.at.min(bytes.len())])
+    bytes.get(..walk.at.min(bytes.len()))
 }
 
 /// Each segment of a header, by its marker, with what it holds.

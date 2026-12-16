@@ -84,9 +84,9 @@ fn blob(picture: &RgbImage) -> Result<Tensor, Error> {
     let mut planes = vec![0.0_f32; 3 * side * side];
     for (x, y, pixel) in square.enumerate_pixels() {
         let at = usize::saturating_from(y) * side + usize::saturating_from(x);
-        for channel in 0..3 {
-            let value = f32::from(pixel[channel]) / 255.0;
-            planes[channel * side * side + at] = (value - MEAN[channel]) / SPREAD[channel];
+        let slots = planes.iter_mut().skip(at).step_by(side * side);
+        for (((slot, value), mean), spread) in slots.zip(pixel.0).zip(MEAN).zip(SPREAD) {
+            *slot = (f32::from(value) / 255.0 - mean) / spread;
         }
     }
     Ok(Tensor::from_shape(&[1, 3, side, side], &planes)?)

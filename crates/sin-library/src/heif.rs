@@ -42,8 +42,8 @@ pub fn is_heif(bytes: &[u8]) -> bool {
     if bytes.get(4..8) != Some(b"ftyp") || end < 16 {
         return false;
     }
-    let major = &bytes[8..12];
-    let compatible = bytes[16..end].as_chunks::<4>().0.iter().map(<[u8; 4]>::as_slice);
+    let (Some(major), Some(rest)) = (bytes.get(8..12), bytes.get(16..end)) else { return false };
+    let compatible = rest.as_chunks::<4>().0.iter().map(<[u8; 4]>::as_slice);
     std::iter::once(major).chain(compatible).any(|brand| BRANDS.iter().any(|b| b[..] == *brand))
 }
 

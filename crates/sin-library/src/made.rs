@@ -260,10 +260,9 @@ fn strip(samples: &[u16], row: usize) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(samples.len() * 2);
     for line in samples.chunks(row) {
         let mut left = [0_u16; 3];
-        for (at, &sample) in line.iter().enumerate() {
-            let channel = &mut left[at % 3];
-            bytes.extend_from_slice(&sample.wrapping_sub(*channel).to_le_bytes());
-            *channel = sample;
+        for (&sample, channel) in line.chunks(3).flat_map(|pixel| pixel.iter().zip(0..3)) {
+            let before = left.get_mut(channel).map_or(0, |was| std::mem::replace(was, sample));
+            bytes.extend_from_slice(&sample.wrapping_sub(before).to_le_bytes());
         }
     }
     let mut encoder = ZlibEncoder::new(Vec::with_capacity(bytes.len() / 2), Compression::new(6));

@@ -441,10 +441,11 @@ impl Catalog {
         let groups = self.groups(collection);
         let members: Option<BTreeSet<usize>> =
             groups.as_ref().map(|groups| groups.iter().flatten().copied().collect());
-        let mut chosen: Vec<usize> = (0..self.entries.len())
-            .filter(|&at| self.belongs(at, collection, members.as_ref()))
-            .filter(|&at| saved.as_ref().is_none_or(|q| q.matches(&self.entries[at], &self.albums)))
-            .filter(|&at| query.matches(&self.entries[at], &self.albums))
+        let mut chosen: Vec<usize> = (self.entries.iter().enumerate())
+            .filter(|&(at, entry)| self.belongs((at, entry), collection, members.as_ref()))
+            .filter(|(_, entry)| saved.as_ref().is_none_or(|q| q.matches(entry, &self.albums)))
+            .filter(|(_, entry)| query.matches(entry, &self.albums))
+            .map(|(at, _)| at)
             .collect();
         self.order(&mut chosen, sort);
         if let Some(groups) = groups {
@@ -464,11 +465,10 @@ impl Catalog {
 
     fn belongs(
         &self,
-        at: usize,
+        (at, entry): (usize, &Entry),
         collection: &Collection,
         members: Option<&BTreeSet<usize>>,
     ) -> bool {
-        let entry = &self.entries[at];
         match collection {
             Collection::All | Collection::Search(_) => true,
             Collection::Folder(folder) => entry.folder().starts_with(folder),
@@ -527,17 +527,17 @@ impl Catalog {
     }
 
     fn order(&self, chosen: &mut [usize], sort: Sort) {
-        let entries = &self.entries;
+        let entry = |at: usize| self.entries.get(at);
         match sort.key {
-            SortKey::Date => chosen.sort_by_key(|&at| (entries[at].moment(), at)),
+            SortKey::Date => chosen.sort_by_key(|&at| (entry(at).map(Entry::moment), at)),
             SortKey::Name => {
-                chosen.sort_by_cached_key(|&at| (entries[at].name().to_lowercase(), at));
+                chosen.sort_by_cached_key(|&at| (entry(at).map(|e| e.name().to_lowercase()), at));
             }
             SortKey::Rating => {
-                chosen.sort_by_key(|&at| (entries[at].meta.rating, entries[at].moment(), at));
+                chosen.sort_by_key(|&at| (entry(at).map(|e| (e.meta.rating, e.moment())), at));
             }
-            SortKey::Size => chosen.sort_by_key(|&at| (entries[at].facts.bytes, at)),
-            SortKey::Folder => chosen.sort_by(|&a, &b| entries[a].path().cmp(entries[b].path())),
+            SortKey::Size => chosen.sort_by_key(|&at| (entry(at).map(|e| e.facts.bytes), at)),
+            SortKey::Folder => chosen.sort_by_key(|&at| entry(at).map(Entry::path)),
         }
         if sort.descending {
             chosen.reverse();
@@ -578,8 +578,9 @@ impl Catalog {
         }
         let cover = |at: usize| self.stacks.cover_of(at).unwrap_or(at);
         let likened = duplicates::nearby(times).into_iter().filter_map(|(one, other)| {
-            let ((a, one), (b, other)) = (&seen[one], &seen[other]);
-            let (first, second) = (self.entries[*a].facts.content, self.entries[*b].facts.content);
+            let ((a, one), (b, other)) = (seen.get(one)?, seen.get(other)?);
+            let content = |at: usize| self.entries.get(at).map(|entry| entry.facts.content);
+            let (first, second) = (content(*a)?, content(*b)?);
             let worth = cover(*a) != cover(*b) && first != second;
             (worth && alike(one, other)).then_some((first, second))
         });
@@ -623,9 +624,10 @@ impl Catalog {
     /// or that one camera took in a burst. Comparing only photos taken
     /// near each other keeps this quick for a whole library.
     fn alike_among(&self, chosen: &[usize]) -> Vec<Vec<usize>> {
-        let photos: Vec<&Entry> = chosen.iter().map(|&at| &self.entries[at]).collect();
-        let photos: Vec<(usize, &Entry)> =
-            chosen.iter().copied().zip(photos).filter(|(_, entry)| !entry.is_copy()).collect();
+        let photos: Vec<(usize, &Entry)> = (chosen.iter())
+            .filter_map(|&at| Some((at, self.entries.get(at)?)))
+            .filter(|(_, entry)| !entry.is_copy())
+            .collect();
         let mut pairs = self.taken_alike(&photos);
         let contents: Vec<(usize, ContentHash)> = photos
             .iter()
@@ -633,9 +635,12 @@ impl Catalog {
             .map(|(local, (_, entry))| (local, entry.facts.content))
             .collect();
         let copies = duplicates::identical(&contents);
-        pairs.extend(copies.iter().flat_map(|set| set.windows(2).map(|two| (two[0], two[1]))));
+        pairs.extend(
+            copies.iter().flat_map(|set| set.iter().copied().zip(set.iter().copied().skip(1))),
+        );
         let sets = duplicates::paired(photos.len(), pairs);
-        sets.into_iter().map(|set| set.into_iter().map(|local| photos[local].0).collect()).collect()
+        let chosen = |local: usize| photos.get(local).map(|&(at, _)| at);
+        sets.into_iter().map(|set| set.into_iter().filter_map(chosen).collect()).collect()
     }
 
     /// Pairs of `photos`, by their place in it, taken within a quarter of
@@ -647,7 +652,9 @@ impl Catalog {
         let likened: HashSet<(ContentHash, ContentHash)> =
             self.likened.iter().flatten().flat_map(|&(a, b)| [(a, b), (b, a)]).collect();
         let same = |&(a, b): &(usize, usize)| {
-            let (one, other) = (photos[a].1, photos[b].1);
+            let (Some(&(_, one)), Some(&(_, other))) = (photos.get(a), photos.get(b)) else {
+                return false;
+            };
             let looks =
                 one.facts.visual.zip(other.facts.visual).is_some_and(|(x, y)| x.looks_like(y));
             let burst = one.camera().is_some()

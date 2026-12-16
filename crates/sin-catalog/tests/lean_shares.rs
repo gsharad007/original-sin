@@ -1,6 +1,11 @@
 //! Replays the shared-album vectors the Lean model writes (`proofs/shares.txt`)
 //! through `Share::plan` and `Shares::merge`.
 
+#![allow(
+    clippy::indexing_slicing,
+    reason = "a vector line that is too short stops the test, as a broken expectation does"
+)]
+
 use std::collections::BTreeSet;
 
 use sin_catalog::Shares;

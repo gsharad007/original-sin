@@ -93,12 +93,14 @@ pub(crate) fn sample(picture: &RgbImage, x: f32, y: f32) -> Rgb<u8> {
             [0.0; 3]
         }
     };
-    let [nw, ne, sw, se] = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
-    Rgb(std::array::from_fn(|i| {
-        let upper = (ne[i] - nw[i]).mul_add(fx, nw[i]);
-        let lower = (se[i] - sw[i]).mul_add(fx, sw[i]);
-        u8::saturating_from((lower - upper).mul_add(fy, upper).round().clamp(0.0, 255.0))
-    }))
+    let mix = |mut from: [f32; 3], to: [f32; 3], share: f32| {
+        from.iter_mut()
+            .zip(to)
+            .for_each(|(value, end)| *value = (end - *value).mul_add(share, *value));
+        from
+    };
+    let (upper, lower) = (mix(at(0, 0), at(1, 0), fx), mix(at(0, 1), at(1, 1), fx));
+    Rgb(mix(upper, lower, fy).map(|value| u8::saturating_from(value.round().clamp(0.0, 255.0))))
 }
 
 #[cfg(test)]

@@ -20,6 +20,8 @@ use crate::app::library::prints::{Msg as prints_msg, Scanned, Split, Splitting};
 use crate::app::library::stitch::{Msg as stitch_msg, Stitching};
 use crate::app::tasks::{self, Kind};
 
+const LOST: &str = "The photo the result was made from is no longer in the list.";
+
 /// Pages made for printing are kept this long, for the PDF viewer to read.
 const KEPT: Duration = Duration::from_hours(24);
 
@@ -63,7 +65,8 @@ pub(super) fn merge(merging: &Merging, cancel: &Cancel, post: &Post) {
     let report = |done| post.send(tasks::Msg::Progress(Kind::Merge, done, total));
     let merged = merge::merge(&merging.root, &merging.items, cancel, &report);
     let saved = merged.and_then(|merged| {
-        let origin = &merging.items[merged.reference].origin;
+        let item = merging.items.get(merged.reference).ok_or_else(|| LOST.to_owned())?;
+        let origin = &item.origin;
         made::save(&merging.root, &merged.picture, origin, merge::WHAT, made::Format::Tiff)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
@@ -94,7 +97,8 @@ pub(super) fn stitch(stitching: &Stitching, cancel: &Cancel, post: &Post) {
     let report = |done| post.send(tasks::Msg::Progress(Kind::Stitch, done, total));
     let stitched = panorama::stitch(&stitching.root, &stitching.items, cancel, &report);
     let saved = stitched.and_then(|stitched| {
-        let origin = &stitching.items[stitched.reference].origin;
+        let item = stitching.items.get(stitched.reference).ok_or_else(|| LOST.to_owned())?;
+        let origin = &item.origin;
         made::save(&stitching.root, &stitched.picture, origin, panorama::WHAT, made::Format::Jpeg)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });

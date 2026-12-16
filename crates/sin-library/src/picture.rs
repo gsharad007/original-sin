@@ -119,14 +119,14 @@ pub fn embedded_preview(bytes: &[u8]) -> Option<&[u8]> {
         bytes.windows(3).enumerate().filter(|(_, w)| *w == [0xFF, 0xD8, 0xFF]).map(|(at, _)| at);
     starts
         .take(MAX_PREVIEW_CANDIDATES)
-        .filter(|&at| !lossless(&bytes[at..]))
+        .filter(|&at| bytes.get(at..).is_some_and(|rest| !lossless(rest)))
         .filter_map(|at| {
-            let size = imagesize::blob_size(&bytes[at..]).ok()?;
+            let size = imagesize::blob_size(bytes.get(at..)?).ok()?;
             Some((size.width.saturating_mul(size.height), at))
         })
         .filter(|(pixels, _)| *pixels > 0)
         .max_by_key(|(pixels, at)| (*pixels, std::cmp::Reverse(*at)))
-        .map(|(_, at)| &bytes[at..])
+        .and_then(|(_, at)| bytes.get(at..))
 }
 
 /// Whether a JPEG's frame is lossless (process 14 or its kin), found by
@@ -293,15 +293,22 @@ pub struct Histogram {
     pub luma: [u32; 256],
 }
 
+/// One more pixel at `level`.
+fn counted(levels: &mut [u32; 256], level: u8) {
+    if let Some(count) = levels.get_mut(usize::from(level)) {
+        *count += 1;
+    }
+}
+
 #[must_use]
 pub fn histogram(image: &RgbaImage) -> Histogram {
     let mut found = Histogram { red: [0; 256], green: [0; 256], blue: [0; 256], luma: [0; 256] };
     for pixel in image.pixels() {
         let [r, g, b, _] = pixel.0;
-        found.red[usize::from(r)] += 1;
-        found.green[usize::from(g)] += 1;
-        found.blue[usize::from(b)] += 1;
-        found.luma[usize::from(luma(r, g, b))] += 1;
+        counted(&mut found.red, r);
+        counted(&mut found.green, g);
+        counted(&mut found.blue, b);
+        counted(&mut found.luma, luma(r, g, b));
     }
     found
 }

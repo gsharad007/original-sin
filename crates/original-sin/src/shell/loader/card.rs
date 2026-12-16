@@ -77,7 +77,7 @@ impl Card {
             develop::developed_on(gpu, &photo, base, recipe, Some(side))
         };
         let kind = usize::from(recipe.sharpen > 0);
-        let winner = self.winners()[kind];
+        let winner = self.winners().get(kind).copied().flatten();
         match winner {
             Some(true) => card().unwrap_or_else(cpu),
             Some(false) => cpu(),
@@ -99,7 +99,9 @@ impl Card {
         let (on_card, card_took) = timed(card);
         let (by_cpu, cpu_took) = timed(cpu);
         let faster = on_card.filter(|_| card_took < cpu_took);
-        self.winners()[kind] = Some(faster.is_some());
+        if let Some(winner) = self.winners().get_mut(kind) {
+            *winner = Some(faster.is_some());
+        }
         faster.unwrap_or(by_cpu)
     }
 

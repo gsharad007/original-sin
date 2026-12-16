@@ -5,7 +5,7 @@
 use image::{ImageBuffer, Rgb};
 use rayon::prelude::*;
 
-use super::sensor::{Layout, Sensor};
+use super::sensor::{Layout, Sensor, filter};
 use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// sRGB's primaries in XYZ, for daylight (D65).
@@ -62,11 +62,20 @@ impl Colour {
     }
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "from_fn and the range give i, j and k below three, over 3 by 3 arrays"
+)]
 fn multiply(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
     std::array::from_fn(|i| std::array::from_fn(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
 }
 
 /// The inverse of a 3 by 3 matrix, if it has one.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "minors take rows and columns from 0 to 2 and from_fn gives i and j below three, \
+              over 3 by 3 arrays"
+)]
 pub(super) fn invert(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     let minor = |r0: usize, r1: usize, c0: usize, c1: usize| {
         m[r0][c0].mul_add(m[r1][c1], -(m[r0][c1] * m[r1][c0]))
@@ -102,7 +111,8 @@ pub(super) fn demosaic(sensor: Sensor, balance: [f32; 3], half: bool) -> Planes 
         Layout::Bayer(pattern) => {
             light.par_chunks_mut(width).enumerate().for_each(|(y, row)| {
                 for (x, v) in row.iter_mut().enumerate() {
-                    *v = (*v * balance[usize::from(pattern[y % 2][x % 2])]).min(1.0);
+                    let by = balance.get(usize::from(filter(pattern, x, y))).copied();
+                    *v = (*v * by.unwrap_or(1.0)).min(1.0);
                 }
             });
             let mosaic = Mosaic { width, height, pattern, light: &light };
@@ -127,7 +137,7 @@ struct Mosaic<'a> {
 
 impl Mosaic<'_> {
     fn colour(&self, x: usize, y: usize) -> usize {
-        usize::from(self.pattern[y % 2][x % 2])
+        usize::from(filter(self.pattern, x, y))
     }
 
     /// The light at a place, mirrored back in at the edges, which keeps
@@ -144,7 +154,8 @@ impl Mosaic<'_> {
             };
             v.clamp(0, last).cast_unsigned()
         };
-        self.light[mirror(y, self.height) * self.width + mirror(x, self.width)]
+        let at = mirror(y, self.height) * self.width + mirror(x, self.width);
+        self.light.get(at).copied().unwrap_or_default()
     }
 
     /// Each 2 by 2 block as one pixel: its colours averaged.
@@ -154,13 +165,13 @@ impl Mosaic<'_> {
             .into_par_iter()
             .flat_map_iter(|at| {
                 let (bx, by) = (at % width * 2, at / width * 2);
-                let (mut sums, mut counts) = ([0.0_f32; 3], [0.0_f32; 3]);
-                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                    let colour = self.colour(bx + dx, by + dy);
-                    sums[colour] += self.light[(by + dy) * self.width + bx + dx];
-                    counts[colour] += 1.0;
-                }
-                std::array::from_fn::<f32, 3, _>(|c| sums[c] / counts[c].max(1.0))
+                let block = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| (bx + dx, by + dy));
+                let read = |(x, y): (usize, usize)| {
+                    let light = self.light.get(y * self.width + x).copied().unwrap_or_default();
+                    (self.colour(x, y), light)
+                };
+                let totals = block.into_iter().map(read).fold([(0.0_f32, 0.0_f32); 3], added);
+                totals.map(|(sum, count)| sum / count.max(1.0))
             })
             .collect();
         Planes { width, height, rgb }
@@ -181,16 +192,27 @@ impl Mosaic<'_> {
         let (sx, sy) = (x.cast_signed(), y.cast_signed());
         let near = |dx: isize, dy: isize| self.at(sx + dx, sy + dy);
         let mut out = [0.0_f32; 3];
-        out[own] = near(0, 0);
+        let mut put = |colour: usize, value: f32| {
+            out.get_mut(colour).into_iter().for_each(|slot| *slot = value);
+        };
+        put(own, near(0, 0));
         if own == 1 {
-            out[self.colour(x + 1, y)] = along(&near, false);
-            out[self.colour(x, y + 1)] = along(&near, true);
+            put(self.colour(x + 1, y), along(&near, false));
+            put(self.colour(x, y + 1), along(&near, true));
         } else {
-            out[1] = green(&near);
-            out[self.colour(x + 1, y + 1)] = across(&near);
+            put(1, green(&near));
+            put(self.colour(x + 1, y + 1), across(&near));
         }
         out.map(|v| v.clamp(0.0, 1.0))
     }
+}
+
+/// `totals` of light and count for each colour, with one more reading.
+fn added(mut totals: [(f32, f32); 3], (colour, light): (usize, f32)) -> [(f32, f32); 3] {
+    if let Some((sum, count)) = totals.get_mut(colour) {
+        (*sum, *count) = (*sum + light, *count + 1.0);
+    }
+    totals
 }
 
 /// Green at a red or blue pixel.
@@ -225,11 +247,12 @@ pub(super) fn rendered(planes: &Planes, colour: &Colour) -> Option<Picture> {
     let height = u32::try_from(planes.height).ok()?;
     let levels: Vec<u16> = planes
         .rgb
-        .par_chunks_exact(3)
-        .flat_map_iter(|camera| {
+        .as_chunks::<3>()
+        .0
+        .par_iter()
+        .flat_map_iter(|&[red, green, blue]| {
             colour.to_srgb.map(|row| {
-                let linear =
-                    row[0].mul_add(camera[0], row[1].mul_add(camera[1], row[2] * camera[2]));
+                let linear = row[0].mul_add(red, row[1].mul_add(green, row[2] * blue));
                 table.get(step(linear)).copied().unwrap_or(u16::MAX)
             })
         })

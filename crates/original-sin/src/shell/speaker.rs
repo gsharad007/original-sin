@@ -87,7 +87,7 @@ impl Shared {
             *slot = T::from_sample(sample * gain);
         }
         drop(queue);
-        out[taken..].fill(silence);
+        out.iter_mut().skip(taken).for_each(|slot| *slot = silence);
         self.played.fetch_add(u64::saturating_from(taken), Ordering::SeqCst);
     }
 

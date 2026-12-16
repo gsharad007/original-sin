@@ -340,8 +340,8 @@ fn md5_of(path: &Path) -> io::Result<String> {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
-        out.push(char::from(b"0123456789abcdef"[usize::from(byte >> 4)]));
-        out.push(char::from(b"0123456789abcdef"[usize::from(byte & 15)]));
+        out.extend(char::from_digit(u32::from(byte >> 4), 16));
+        out.extend(char::from_digit(u32::from(byte & 15), 16));
         out
     })
 }
@@ -367,7 +367,7 @@ struct Hashing {
 impl Write for Hashing {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
         let written = self.file.write(buffer)?;
-        self.md5.update(&buffer[..written]);
+        self.md5.update(buffer.get(..written).unwrap_or_default());
         self.bytes += u64::saturating_from(written);
         Ok(written)
     }

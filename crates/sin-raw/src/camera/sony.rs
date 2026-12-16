@@ -62,9 +62,14 @@ fn curve(points: Option<&[u64]>) -> Vec<u16> {
         }
     }
     let mut curve = vec![0_u16; 0x4001];
-    for piece in 0..5 {
-        for at in ends[piece] + 1..=ends[piece + 1].min(0x4000) {
-            curve[at] = curve[at - 1].saturating_add(1 << piece);
+    for (piece, pair) in ends.windows(2).enumerate() {
+        let (from, to) =
+            (pair.first().map_or(0, |&end| end + 1), pair.last().map_or(0, |&end| end));
+        let mut level =
+            from.checked_sub(1).and_then(|before| curve.get(before)).copied().unwrap_or(0);
+        for slot in curve.iter_mut().take(to.min(0x4000) + 1).skip(from) {
+            level = level.saturating_add(1 << piece);
+            *slot = level;
         }
     }
     curve
@@ -78,7 +83,7 @@ fn compressed(data: &[u8], (width, height): (usize, usize), curve: &[u16]) -> Op
     }
     let mut out = vec![0_u16; width * height];
     for (row, line) in data.chunks_exact(width).take(height).enumerate() {
-        let target = &mut out[row * width..(row + 1) * width];
+        let target = out.get_mut(row * width..(row + 1) * width)?;
         for (group, pair) in line.as_chunks::<32>().0.iter().enumerate() {
             for (side, block) in pair.as_chunks::<16>().0.iter().enumerate() {
                 put_block(target, group * 32 + side, block, curve);
@@ -94,7 +99,9 @@ fn compressed(data: &[u8], (width, height): (usize, usize), curve: &[u16]) -> Op
 fn put_block(target: &mut [u16], first: usize, block: &[u8; 16], curve: &[u16]) {
     for (index, value) in block_values(block).into_iter().enumerate() {
         let level = usize::from(value) << 1;
-        target[first + index * 2] = curve.get(level).copied().unwrap_or(u16::MAX) >> 2;
+        if let Some(slot) = target.get_mut(first + index * 2) {
+            *slot = curve.get(level).copied().unwrap_or(u16::MAX) >> 2;
+        }
     }
 }
 
@@ -157,8 +164,8 @@ fn place(
         let (x, y) = (left + at % decoded.width * 2, top + at / decoded.width * 2);
         for (k, &value) in block.iter().enumerate() {
             let (x, y) = (x + k % 2, y + k / 2);
-            if x < width && y < height {
-                out[y * width + x] = value;
+            if let Some(slot) = out.get_mut(y * width + x).filter(|_| x < width && y < height) {
+                *slot = value;
             }
         }
     }

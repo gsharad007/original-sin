@@ -144,7 +144,7 @@ impl Library {
         let position = |index: usize| self.shown.iter().position(|&shown| shown == index);
         let end = position(at).unwrap_or(0);
         let start = self.anchor.and_then(position).unwrap_or(end);
-        self.shown[start.min(end)..=start.max(end)].to_vec()
+        self.shown.get(start.min(end)..=start.max(end)).unwrap_or_default().to_vec()
     }
 
     /// The photo `steps` places from `at` in the shown order, stopping at the ends.

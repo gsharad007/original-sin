@@ -259,7 +259,7 @@ fn next_box(bytes: &[u8]) -> Option<(Found<'_>, &[u8])> {
         size => (8, usize::try_from(size).ok()?),
     };
     let body = bytes.get(header..size)?;
-    Some(((kind, body), &bytes[size..]))
+    Some(((kind, body), bytes.get(size..)?))
 }
 
 /// The first box of `kind` in `bytes`.

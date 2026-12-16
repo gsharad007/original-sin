@@ -70,12 +70,12 @@ pub fn pick(entries: &[Entry], chosen: &[usize], alike: &[Vec<usize>]) -> Vec<us
     let wanted = how_many(chosen.len());
     let candidates = one_of_each(entries, chosen, alike);
     let mut loved: Vec<usize> =
-        candidates.iter().copied().filter(|&at| loved(&entries[at])).collect();
-    loved.sort_by_key(|&at| std::cmp::Reverse((rank(&entries[at]), std::cmp::Reverse(at))));
+        candidates.iter().copied().filter(|&at| entries.get(at).is_some_and(loved)).collect();
+    loved.sort_by_key(|&at| std::cmp::Reverse((entries.get(at).map(rank), std::cmp::Reverse(at))));
     loved.truncate(wanted);
     let mut kept: BTreeSet<usize> = loved.into_iter().collect();
     let mut extra = best_of_each_stretch(entries, &candidates, wanted, &kept);
-    extra.sort_by_key(|&at| std::cmp::Reverse((rank(&entries[at]), std::cmp::Reverse(at))));
+    extra.sort_by_key(|&at| std::cmp::Reverse((entries.get(at).map(rank), std::cmp::Reverse(at))));
     extra.truncate(wanted.saturating_sub(kept.len()));
     kept.extend(extra);
     chosen.iter().copied().filter(|at| kept.contains(at)).collect()
@@ -89,13 +89,16 @@ fn one_of_each(entries: &[Entry], chosen: &[usize], alike: &[Vec<usize>]) -> Vec
         .enumerate()
         .flat_map(|(set, members)| members.iter().map(move |&member| (member, set)))
         .collect();
-    let open = chosen.iter().copied().filter(|&at| entries[at].meta.flag != Flag::Rejected);
+    let open = chosen
+        .iter()
+        .copied()
+        .filter(|&at| entries.get(at).is_some_and(|e| e.meta.flag != Flag::Rejected));
     let mut best: HashMap<usize, usize> = HashMap::new();
     for at in open.clone() {
         if let Some(&set) = set_of.get(&at) {
             let better = |was: &usize| {
-                (rank(&entries[at]), std::cmp::Reverse(at))
-                    > (rank(&entries[*was]), std::cmp::Reverse(*was))
+                (entries.get(at).map(rank), std::cmp::Reverse(at))
+                    > (entries.get(*was).map(rank), std::cmp::Reverse(*was))
             };
             if best.get(&set).is_none_or(better) {
                 best.insert(set, at);
@@ -115,16 +118,19 @@ fn best_of_each_stretch(
     kept: &BTreeSet<usize>,
 ) -> Vec<usize> {
     let mut by_time = candidates.to_vec();
-    by_time.sort_by_key(|&at| (entries[at].moment().is_none(), entries[at].moment(), at));
+    by_time.sort_by_key(|&at| (entries.get(at).map(|e| (e.moment().is_none(), e.moment())), at));
     let stretches = wanted.min(by_time.len());
     let bounds = |stretch: usize| stretch * by_time.len() / stretches.max(1);
     (0..stretches)
-        .map(|stretch| &by_time[bounds(stretch)..bounds(stretch + 1)])
+        .map(|stretch| by_time.get(bounds(stretch)..bounds(stretch + 1)).unwrap_or_default())
         .filter(|stretch| !stretch.iter().any(|at| kept.contains(at)))
         .filter_map(|stretch| {
-            stretch.iter().copied().max_by_key(|&at| (rank(&entries[at]), std::cmp::Reverse(at)))
+            stretch
+                .iter()
+                .copied()
+                .max_by_key(|&at| (entries.get(at).map(rank), std::cmp::Reverse(at)))
         })
-        .filter(|&at| score(&entries[at]) >= 0)
+        .filter(|&at| entries.get(at).is_some_and(|e| score(e) >= 0))
         .collect()
 }
 

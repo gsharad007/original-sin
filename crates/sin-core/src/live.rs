@@ -29,7 +29,7 @@ impl LiveId {
         let text = text.trim_end_matches('\0').trim();
         let digits: Vec<u8> = match text.len() {
             32 => text.bytes().collect(),
-            36 if [8, 13, 18, 23].iter().all(|&at| text.as_bytes()[at] == b'-') => {
+            36 if [8, 13, 18, 23].iter().all(|&at| text.as_bytes().get(at) == Some(&b'-')) => {
                 text.bytes().filter(|&byte| byte != b'-').collect()
             }
             _ => return None,

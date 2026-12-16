@@ -108,13 +108,14 @@ fn pictures(
     (cancel, report): (&Cancel, &(dyn Fn(usize) + Sync)),
 ) -> Vec<Result<Made, String>> {
     let done = AtomicUsize::new(0);
-    (0..items.len())
-        .into_par_iter()
-        .map(|at| {
+    items
+        .par_iter()
+        .enumerate()
+        .map(|(at, item)| {
             if cancel.is_requested() {
                 return Err(STOPPED.to_owned());
             }
-            let made = picture(root, &items[at], options, folder, at + 1);
+            let made = picture(root, item, options, folder, at + 1);
             report(done.fetch_add(1, Ordering::Relaxed) + 1);
             made
         })

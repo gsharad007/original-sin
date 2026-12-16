@@ -66,6 +66,14 @@ pub(super) struct Readings {
     pub samples: Vec<u16>,
 }
 
+/// The colour of the filter at `x`, `y`: the pattern repeats every two
+/// places across and down.
+pub(super) const fn filter(pattern: [[u8; 2]; 2], x: usize, y: usize) -> u8 {
+    let [even, odd] = pattern;
+    let [left, right] = if y.is_multiple_of(2) { even } else { odd };
+    if x.is_multiple_of(2) { left } else { right }
+}
+
 impl Readings {
     /// Readings of `width` by `height`, if there are that many and the
     /// sensor is no bigger than the largest read here.
@@ -100,10 +108,10 @@ impl Readings {
             return Some(self);
         }
         let pattern = std::array::from_fn(|y| {
-            std::array::from_fn(|x| self.pattern[(y + top) % 2][(x + left) % 2])
+            std::array::from_fn(|x| filter(self.pattern, x + left, y + top))
         });
         let samples = (top..top + height)
-            .flat_map(|y| self.samples[y * self.width + left..][..width].iter().copied())
+            .flat_map(|y| self.samples.iter().skip(y * self.width + left).take(width).copied())
             .collect();
         Some(Self { width, height, pattern, samples })
     }
@@ -117,7 +125,8 @@ impl Readings {
             .enumerate()
             .flat_map_iter(|(y, row)| {
                 row.iter().enumerate().map(move |(x, &value)| {
-                    let black = black[usize::from(pattern[y % 2][x % 2])];
+                    let colour = usize::from(filter(pattern, x, y));
+                    let black = black.get(colour).copied().unwrap_or_default();
                     ((f32::from(value) - black) / (white - black).max(1.0)).clamp(0.0, 1.0)
                 })
             })
@@ -136,12 +145,26 @@ impl Readings {
             let pixels: u64 = counts.iter().map(|&count| u64::from(count)).sum();
             let top = counts.iter().rposition(|&count| count >= 4)?;
             let window = |end: usize| -> u64 {
-                counts[end.saturating_sub(16)..=end].iter().map(|&count| u64::from(count)).sum()
+                let near = counts.get(end.saturating_sub(16)..=end).unwrap_or_default();
+                near.iter().map(|&count| u64::from(count)).sum()
             };
             let (pile, below) = (window(top), window(top.saturating_sub(17)));
             (pile >= 16 && pile * 10_000 >= pixels && pile >= below * 4).then_some(top)
         });
         piles.min().map_or_else(|| f32::nearest_from(full), f32::nearest_from)
+    }
+
+    /// `counts` with the readings of `rows` added, the first of them row `top`.
+    fn tallied(&self, mut counts: [Vec<u32>; 3], top: usize, rows: &[u16]) -> [Vec<u32>; 3] {
+        for (index, &value) in rows.iter().enumerate() {
+            let (x, y) = (index % self.width, top + index / self.width);
+            let colour = usize::from(filter(self.pattern, x, y));
+            let slot = counts.get_mut(colour).and_then(|c| c.get_mut(usize::from(value)));
+            if let Some(count) = slot {
+                *count += 1;
+            }
+        }
+        counts
     }
 
     /// How many readings of each colour there are at each value.
@@ -150,14 +173,7 @@ impl Readings {
         self.samples
             .par_chunks(self.width * 64)
             .enumerate()
-            .fold(empty, |mut counts: [Vec<u32>; 3], (block, rows)| {
-                for (index, &value) in rows.iter().enumerate() {
-                    let (x, y) = (index % self.width, block * 64 + index / self.width);
-                    let colour = usize::from(self.pattern[y % 2][x % 2]);
-                    counts[colour][usize::from(value)] += 1;
-                }
-                counts
-            })
+            .fold(empty, |counts, (block, rows)| self.tallied(counts, block * 64, rows))
             .reduce(empty, |mut a, b| {
                 for (a, b) in a.iter_mut().zip(b) {
                     a.iter_mut().zip(b).for_each(|(a, b)| *a += b);
@@ -280,7 +296,7 @@ fn uncompressed(order: Order, pieces: &[Piece<'_>], shape: &Shape) -> Vec<u16> {
         for y in 0..piece.long.min(shape.height.saturating_sub(piece.top)) {
             let Some(row) = piece.bytes.get(y * row_bytes..(y + 1) * row_bytes) else { break };
             let target = (piece.top + y) * shape.row() + piece.left * shape.samples;
-            for (index, slot) in out[target..target + count].iter_mut().enumerate() {
+            for (index, slot) in out.iter_mut().skip(target).take(count).enumerate() {
                 *slot = unpack(row, order, shape.bits, index);
             }
         }
@@ -318,7 +334,10 @@ fn lossless(pieces: &[Piece<'_>], shape: &Shape) -> Option<Vec<u16>> {
         {
             let target = (piece.top + y) * shape.row() + piece.left * shape.samples;
             let count = count.min(row.len());
-            out[target..target + count].copy_from_slice(&row[..count]);
+            if let (Some(to), Some(from)) = (out.get_mut(target..target + count), row.get(..count))
+            {
+                to.copy_from_slice(from);
+            }
         }
     }
     Some(out)
@@ -330,11 +349,11 @@ fn layout(ifd: &Ifd<'_>, samples: usize) -> Option<Layout> {
         return Some(Layout::Linear);
     }
     let repeat = ifd.numbers(CFA_REPEAT).unwrap_or_else(|| vec![2, 2]);
-    let pattern = ifd.bytes(CFA_PATTERN)?;
-    if repeat != [2, 2] || pattern.len() != 4 || pattern.iter().any(|&colour| colour > 2) {
+    let &[a, b, c, d] = ifd.bytes(CFA_PATTERN)? else { return None };
+    if repeat != [2, 2] || [a, b, c, d].iter().any(|&colour| colour > 2) {
         return None;
     }
-    Some(Layout::Bayer([[pattern[0], pattern[1]], [pattern[2], pattern[3]]]))
+    Some(Layout::Bayer([[a, b], [c, d]]))
 }
 
 /// What a sample of no light and of full light read, per place in the
@@ -387,7 +406,7 @@ impl Levels {
                 let cell = ((y % self.repeat.0) * self.repeat.1 + x % self.repeat.1)
                     * shape.samples
                     + sample;
-                let black = self.black[cell];
+                let black = self.black.get(cell).copied().unwrap_or_default();
                 ((f32::from(value) - black) / (self.white - black).max(1.0)).clamp(0.0, 1.0)
             })
             .collect()
@@ -396,12 +415,11 @@ impl Levels {
 
 /// The active area of the sensor: the pixels that saw light.
 fn active(ifd: &Ifd<'_>, samples: Vec<u16>, shape: Shape) -> (Vec<u16>, Shape) {
-    let Some(area) = ifd.numbers(ACTIVE_AREA).filter(|area| area.len() == 4) else {
-        return (samples, shape);
-    };
-    let edge = |at: usize, most: usize| usize::try_from(area[at]).unwrap_or(most).min(most);
-    let (top, left) = (edge(0, shape.height), edge(1, shape.width));
-    let (bottom, right) = (edge(2, shape.height), edge(3, shape.width));
+    let area = ifd.numbers(ACTIVE_AREA).and_then(|area| <[_; 4]>::try_from(area).ok());
+    let Some([top, left, bottom, right]) = area else { return (samples, shape) };
+    let edge = |value, most: usize| usize::try_from(value).unwrap_or(most).min(most);
+    let (top, left) = (edge(top, shape.height), edge(left, shape.width));
+    let (bottom, right) = (edge(bottom, shape.height), edge(right, shape.width));
     if bottom <= top
         || right <= left
         || (top, left, bottom, right) == (0, 0, shape.height, shape.width)
@@ -410,7 +428,7 @@ fn active(ifd: &Ifd<'_>, samples: Vec<u16>, shape: Shape) -> (Vec<u16>, Shape) {
     }
     let rows = (top..bottom).flat_map(|y| {
         let start = y * shape.row() + left * shape.samples;
-        samples[start..start + (right - left) * shape.samples].iter().copied()
+        samples.iter().skip(start).take((right - left) * shape.samples).copied()
     });
     (rows.collect(), Shape { width: right - left, height: bottom - top, ..shape })
 }

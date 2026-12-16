@@ -79,9 +79,9 @@ fn split_exact<'a>(
     });
     let (covered, rest): (Vec<_>, Vec<_>) =
         reps.into_iter().partition(|facts| index.contains_key(&facts.content));
-    verdicts.extend(covered.into_iter().map(|facts| {
-        let by = index[&facts.content].path.clone();
-        (facts.path(), Verdict::Covered { by, tier: Tier::Exact })
+    verdicts.extend(covered.into_iter().filter_map(|facts| {
+        let by = index.get(&facts.content)?.path.clone();
+        Some((facts.path(), Verdict::Covered { by, tier: Tier::Exact }))
     }));
     rest
 }

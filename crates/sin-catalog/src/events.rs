@@ -113,7 +113,8 @@ pub(crate) fn day(seconds: i64) -> Date {
 }
 
 fn month(date: Date) -> &'static str {
-    MONTHS[usize::from(u8::from(date.month())) - 1]
+    let at = usize::from(u8::from(date.month())).saturating_sub(1);
+    MONTHS.get(at).copied().unwrap_or_default()
 }
 
 #[cfg(test)]

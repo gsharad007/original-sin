@@ -12,7 +12,7 @@ use image::RgbImage;
 use rayon::prelude::*;
 
 use super::develop::{Colour, invert};
-use super::sensor::Readings;
+use super::sensor::{Readings, filter};
 use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// Patches across the grid, at most.
@@ -115,7 +115,7 @@ pub(super) fn fit(
 fn settled(patches: &[Patch], mut black: [f64; 3], white: f64) -> Option<[f64; 3]> {
     for _ in 0..BLACK_ROUNDS {
         let found = Model::fit(patches, black, white, true)?.black(black, white)?;
-        let moved = (0..3).map(|c| (found[c] - black[c]).abs()).fold(0.0, f64::max);
+        let moved = found.iter().zip(&black).map(|(f, b)| (f - b).abs()).fold(0.0, f64::max);
         black = found;
         if moved < 1.0 {
             break;
@@ -142,28 +142,42 @@ fn patches(readings: &Readings, region: Region, look: &RgbImage) -> Option<Vec<P
             .collect()
     };
     let (xs, ys) = (edges(across, wide), edges(down, long));
-    for (index, patch) in patches.iter_mut().enumerate() {
-        let (i, j) = (index % across, index / across);
-        (patch.look, patch.spread) = look_patch(look, (xs[i], xs[i + 1]), (ys[j], ys[j + 1]));
+    let spans = |edges: &[u32]| -> Vec<(u32, u32)> {
+        edges.iter().copied().zip(edges.iter().copied().skip(1)).collect()
+    };
+    let (columns, rows) = (spans(&xs), spans(&ys));
+    let cells = rows.iter().flat_map(|&row| columns.iter().map(move |&column| (column, row)));
+    for (patch, (column, row)) in patches.iter_mut().zip(cells) {
+        (patch.look, patch.spread) = look_patch(look, column, row);
     }
     Some(patches)
 }
 
 /// One row of patches from the sensor: each colour's average reading
 /// and the highest reading of any.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the hot loop over the sensor: the region lies inside it, as asserted, and filter \
+              colours are below three, as Readings::new checks"
+)]
 fn sensor_row(
     readings: &Readings,
     region: Region,
     (across, down): (usize, usize),
     row: usize,
 ) -> Vec<Patch> {
+    debug_assert!(
+        region.left + region.width <= readings.width
+            && (region.top + region.height) * readings.width <= readings.samples.len(),
+        "the region lies inside the sensor"
+    );
     let mut sums = vec![([0_u64; 3], [0_u64; 3], 0_u16); across];
     let (top, bottom) = (row * region.height / down, (row + 1) * region.height / down);
     for y in region.top + top..region.top + bottom {
         let line = &readings.samples[y * readings.width..(y + 1) * readings.width];
         for x in 0..region.width {
             let (sum, count, peak) = &mut sums[x * across / region.width];
-            let colour = usize::from(readings.pattern[y % 2][(region.left + x) % 2]);
+            let colour = usize::from(filter(readings.pattern, region.left + x, y));
             let value = line[region.left + x];
             sum[colour] += u64::from(value);
             count[colour] += 1;
@@ -194,11 +208,14 @@ fn look_patch(
         })
         .collect();
     let count = f64::nearest_from(pixels.len().max(1));
-    let mean: [f64; 3] =
-        std::array::from_fn(|c| pixels.iter().map(|pixel| pixel[c]).sum::<f64>() / count);
+    let total = pixels.iter().fold([0.0; 3], |mut total: [f64; 3], pixel| {
+        total.iter_mut().zip(pixel).for_each(|(sum, value)| *sum += value);
+        total
+    });
+    let mean = total.map(|sum| sum / count);
     let spread = pixels
         .iter()
-        .map(|pixel| (0..3).map(|c| (pixel[c] - mean[c]).powi(2)).sum::<f64>() / 3.0)
+        .map(|pixel| pixel.iter().zip(&mean).map(|(v, m)| (v - m).powi(2)).sum::<f64>() / 3.0)
         .sum::<f64>()
         / count;
     (mean, spread.sqrt())
@@ -217,8 +234,10 @@ fn light(patches: &[Patch], black: [f64; 3], white: f64) -> Vec<([f64; 4], f64)>
     patches
         .iter()
         .map(|patch| {
-            let camera: [f64; 3] =
-                std::array::from_fn(|c| (patch.raw[c] - black[c]) / (white - black[c]).max(1.0));
+            let mut camera = patch.raw;
+            for (value, black) in camera.iter_mut().zip(black) {
+                *value = (*value - black) / (white - black).max(1.0);
+            }
             let clean = patch.look.iter().all(|&v| (0.02..0.97).contains(&v))
                 && f64::from(patch.peak) < 0.97f64.mul_add(white - black[1], black[1]);
             let spread = 20.0 * patch.spread;
@@ -247,7 +266,7 @@ impl Model {
     }
 
     fn linear(&self, camera: &[f64; 4]) -> [f64; 3] {
-        self.matrix.map(|row| (0..4).map(|k| row[k] * camera[k]).sum())
+        self.matrix.map(|row| row.iter().zip(camera).map(|(r, c)| r * c).sum())
     }
 
     /// Linear light to a level, along the curve.
@@ -265,9 +284,11 @@ impl Model {
         let square = self.matrix.map(|row| [row[0], row[1], row[2]]);
         let inverse = invert(square)?;
         let offset = self.matrix.map(|row| row[3]);
-        let error: [f64; 3] =
-            std::array::from_fn(|c| -(0..3).map(|k| inverse[c][k] * offset[k]).sum::<f64>());
-        let black: [f64; 3] = std::array::from_fn(|c| error[c].mul_add(white - guess[c], guess[c]));
+        let mut black =
+            inverse.map(|row| -row.iter().zip(&offset).map(|(i, o)| i * o).sum::<f64>());
+        for (value, guess) in black.iter_mut().zip(guess) {
+            *value = value.mul_add(white - guess, guess);
+        }
         black.iter().all(|&v| v.is_finite() && (0.0..white * 0.5).contains(&v)).then_some(black)
     }
 
@@ -280,7 +301,8 @@ impl Model {
         let mut pairs = Vec::with_capacity(patches.len());
         for ((camera, weight), patch) in light.iter().zip(patches) {
             let made = self.linear(camera).map(|v| self.bend(v));
-            let error: f64 = (0..3).map(|c| ((made[c] - patch.look[c]) * 255.0).powi(2)).sum();
+            let error: f64 =
+                made.iter().zip(&patch.look).map(|(m, l)| ((m - l) * 255.0).powi(2)).sum();
             miss += weight * error;
             weights += weight;
             pairs.push((brightness(made), brightness(patch.look)));
@@ -293,7 +315,7 @@ impl Model {
     fn colour(&self) -> Option<Colour> {
         let square = self.matrix.map(|row| [row[0], row[1], row[2]]);
         let inverse = invert(square)?;
-        let white: [f64; 3] = std::array::from_fn(|c| inverse[c].iter().sum());
+        let white: [f64; 3] = inverse.map(|row| row.iter().sum());
         if white.iter().any(|&v| v <= 0.0 || !v.is_finite()) {
             return None;
         }
@@ -301,7 +323,12 @@ impl Model {
         let least = balance.iter().copied().fold(f64::INFINITY, f64::min);
         let balance = balance.map(|v| v / least);
         // WHY: balanced light of one in every colour is full light: one
-        let to_srgb = square.map(|row| std::array::from_fn(|k| row[k] / balance[k] / least));
+        let to_srgb = square.map(|mut row| {
+            row.iter_mut()
+                .zip(&balance)
+                .for_each(|(value, balance)| *value = *value / balance / least);
+            row
+        });
         let tone = self.table(least);
         Some(Colour {
             balance: balance.map(f32::nearest_from),
@@ -335,18 +362,18 @@ fn matrix(light: &[([f64; 4], f64)], targets: &[[f64; 3]], offset: bool) -> Opti
     let size = if offset { 4 } else { 3 };
     let mut normal = [[0.0; 4]; 4];
     for (camera, weight) in light {
-        for (i, row) in normal.iter_mut().enumerate().take(size) {
-            for (j, cell) in row.iter_mut().enumerate().take(size) {
-                *cell = (weight * camera[i]).mul_add(camera[j], *cell);
+        for (row, &across) in normal.iter_mut().zip(camera).take(size) {
+            for (cell, &down) in row.iter_mut().zip(camera).take(size) {
+                *cell = (weight * across).mul_add(down, *cell);
             }
         }
     }
     let gains = gains(light, targets, &normal);
     let pull = PULL * (normal[0][0] + normal[1][1] + normal[2][2]) / 3.0;
     let mut matrix = [[0.0; 4]; 3];
-    for (row, out) in matrix.iter_mut().enumerate() {
-        let typical: [f64; 4] =
-            std::array::from_fn(|k| if k < 3 { TYPICAL[row][k] * gains[k] } else { 0.0 });
+    for (row, (out, usual)) in matrix.iter_mut().zip(TYPICAL).enumerate() {
+        let mut typical = [0.0; 4];
+        typical.iter_mut().zip(usual).zip(gains).for_each(|((t, u), g)| *t = u * g);
         *out = matrix_row(light, targets, row, (normal, size), (pull, typical))?;
     }
     Some(matrix)
@@ -354,14 +381,22 @@ fn matrix(light: &[([f64; 4], f64)], targets: &[[f64; 3]], offset: bool) -> Opti
 
 /// The white balance alone, each colour from its own.
 fn gains(light: &[([f64; 4], f64)], targets: &[[f64; 3]], normal: &[[f64; 4]; 4]) -> [f64; 3] {
-    std::array::from_fn(|c| {
-        let top: f64 = light.iter().zip(targets).map(|((cam, w), t)| w * cam[c] * t[c]).sum();
-        top / normal[c][c].max(f64::EPSILON)
-    })
+    let mut top = [0.0; 3];
+    for ((camera, weight), target) in light.iter().zip(targets) {
+        top.iter_mut().zip(camera).zip(target).for_each(|((sum, c), t)| *sum += weight * c * t);
+    }
+    let diagonal = [normal[0][0], normal[1][1], normal[2][2]];
+    let mut gains = top;
+    gains.iter_mut().zip(diagonal).for_each(|(gain, d)| *gain /= d.max(f64::EPSILON));
+    gains
 }
 
 /// One row of the matrix: the normal equations of the patches with the
 /// pull towards the typical row added.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "k runs below size, at most four as asserted, over arrays of four; row is below three"
+)]
 fn matrix_row(
     light: &[([f64; 4], f64)],
     targets: &[[f64; 3]],
@@ -369,6 +404,7 @@ fn matrix_row(
     (mut system, size): ([[f64; 4]; 4], usize),
     (pull, typical): (f64, [f64; 4]),
 ) -> Option<[f64; 4]> {
+    debug_assert!(size <= 4 && row < 3, "a row of a three by four matrix");
     let mut right = [0.0; 4];
     for ((camera, weight), target) in light.iter().zip(targets) {
         for k in 0..size {
@@ -391,7 +427,7 @@ fn curve(model: &Model, light: &[([f64; 4], f64)], looks: &[[f64; 3]]) -> Option
         .filter(|((_, weight), _)| *weight > 0.0)
         .flat_map(|((camera, weight), look)| {
             let made = model.linear(camera);
-            (0..3).map(move |c| (made[c], look[c], *weight))
+            made.into_iter().zip(*look).map(move |(m, l)| (m, l, *weight))
         })
         .filter(|(x, _, _)| *x > 1e-5)
         .map(|(x, y, w)| (x.log2(), y, w))
@@ -406,16 +442,16 @@ fn curve(model: &Model, light: &[([f64; 4], f64)], looks: &[[f64; 3]]) -> Option
 /// Points of stops of light, level and weight, sorted by light, summed
 /// into bins of light and level, each with its weight.
 fn binned(points: &[(f64, f64, f64)]) -> Vec<(f64, f64, f64)> {
-    let at =
-        |share: f64| points[usize::saturating_from(f64::nearest_from(points.len() - 1) * share)].0;
+    let last = f64::nearest_from(points.len().saturating_sub(1));
+    let at = |share: f64| points.get(usize::saturating_from(last * share)).map_or(0.0, |p| p.0);
     let (low, high) = (at(0.005), at(0.995));
     let width = ((high - low) / f64::nearest_from(KNOTS)).max(f64::EPSILON);
     let mut bins = vec![(0.0, 0.0, 0.0); KNOTS];
     for &(x, y, w) in points {
         let bin = usize::saturating_from(((x - low) / width).max(0.0)).min(KNOTS - 1);
-        bins[bin].0 = w.mul_add(x.exp2(), bins[bin].0);
-        bins[bin].1 = w.mul_add(y, bins[bin].1);
-        bins[bin].2 += w;
+        if let Some(bin) = bins.get_mut(bin) {
+            *bin = (w.mul_add(x.exp2(), bin.0), w.mul_add(y, bin.1), bin.2 + w);
+        }
     }
     bins
 }
@@ -448,7 +484,10 @@ fn along(knots: &[(f64, f64)], value: f64, back: bool) -> f64 {
         return last.1;
     }
     let after = knots.iter().map(pick).position(|(x, _)| x > value).unwrap_or(knots.len() - 1);
-    let ((x0, y0), (x1, y1)) = (pick(&knots[after.max(1) - 1]), pick(&knots[after]));
+    let (Some(before), Some(next)) = (knots.get(after.max(1) - 1), knots.get(after)) else {
+        return value;
+    };
+    let ((x0, y0), (x1, y1)) = (pick(before), pick(next));
     if x1 - x0 <= f64::EPSILON { y1 } else { y0 + (y1 - y0) * (value - x0) / (x1 - x0) }
 }
 
@@ -477,7 +516,12 @@ fn correlation(pairs: &[(f64, f64)]) -> f64 {
 
 /// Solves a small system by Gaussian elimination, picking the largest
 /// pivot; none when it has no single answer.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "rows, columns and pivots run below size, at most four as asserted, over arrays of four"
+)]
 fn solve(mut system: [[f64; 4]; 4], mut right: [f64; 4], size: usize) -> Option<[f64; 4]> {
+    debug_assert!(size <= 4, "a system of at most four unknowns");
     for column in 0..size {
         let pivot = (column..size)
             .max_by(|&a, &b| system[a][column].abs().total_cmp(&system[b][column].abs()))?;
@@ -498,7 +542,12 @@ fn solve(mut system: [[f64; 4]; 4], mut right: [f64; 4], size: usize) -> Option<
 }
 
 /// The answer of a system already made triangular.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "rows and k run below size, at most four as asserted, over arrays of four"
+)]
 fn back_substituted(system: &[[f64; 4]; 4], right: &[f64; 4], size: usize) -> Option<[f64; 4]> {
+    debug_assert!(size <= 4, "a system of at most four unknowns");
     let mut out = [0.0; 4];
     for row in (0..size).rev() {
         let known: f64 = (row + 1..size).map(|k| system[row][k] * out[k]).sum();

@@ -267,8 +267,8 @@ pub(crate) fn told(updates: &[Update]) -> String {
     let (sent, removed) = (sum(|u| u.sent), sum(|u| u.removed));
     let received = sum(|u| u.received.len());
     let failed: Vec<&String> = updates.iter().flat_map(|u| &u.failed).collect();
-    let albums = if updates.len() == 1 {
-        format!("\u{201c}{}\u{201d}", updates[0].name)
+    let albums = if let [only] = updates {
+        format!("\u{201c}{}\u{201d}", only.name)
     } else {
         format!("{} shared albums", text::count(updates.len()))
     };

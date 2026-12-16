@@ -90,11 +90,11 @@ impl Window {
     fn patches(&self) -> Vec<Vec<usize>> {
         let mut seen = vec![false; self.red.len()];
         let mut patches = Vec::new();
-        for start in 0..self.red.len() {
-            if !self.red[start] || std::mem::replace(&mut seen[start], true) {
-                continue;
+        for (start, &red) in self.red.iter().enumerate() {
+            let fresh = seen.get_mut(start).is_some_and(|seen| !std::mem::replace(seen, true));
+            if red && fresh {
+                patches.push(self.patch_from(start, &mut seen));
             }
-            patches.push(self.patch_from(start, &mut seen));
         }
         patches
     }
@@ -106,7 +106,8 @@ impl Window {
             patch.push(at);
             let fresh = self
                 .beside(at)
-                .filter(|&next| self.red[next] && !std::mem::replace(&mut seen[next], true));
+                .filter(|&next| self.red.get(next) == Some(&true))
+                .filter(|&next| seen.get_mut(next).is_some_and(|s| !std::mem::replace(s, true)));
             waiting.extend(fresh);
         }
         patch
@@ -134,18 +135,16 @@ impl Shape {
     fn of(patch: &[usize], width: usize) -> Self {
         let places = patch.iter().map(|&at| [at % width, at / width]);
         let (mut low, mut high, mut sum) = ([usize::MAX; 2], [0; 2], [0.0; 2]);
-        for place in places {
-            for (axis, value) in place.into_iter().enumerate() {
-                low[axis] = low[axis].min(value);
-                high[axis] = high[axis].max(value);
-                sum[axis] += small(value);
-            }
+        for [x, y] in places {
+            low = [low[0].min(x), low[1].min(y)];
+            high = [high[0].max(x), high[1].max(y)];
+            sum = [sum[0] + small(x), sum[1] + small(y)];
         }
         let count = patch.len();
         Self {
             count,
             middle: sum.map(|total| total / small(count) + 0.5),
-            size: [0, 1].map(|axis| small(high[axis] - low[axis] + 1)),
+            size: [small(high[0] - low[0] + 1), small(high[1] - low[1] + 1)],
         }
     }
 
@@ -169,7 +168,7 @@ fn pupil(picture: &RgbImage, eye: [f32; 2], span: f32) -> Option<Pupil> {
     let origin =
         [small(usize::saturating_from(window.left)), small(usize::saturating_from(window.top))];
     let found = window.patches().into_iter().map(|patch| Shape::of(&patch, window.width));
-    let centre = |shape: &Shape| [0, 1].map(|axis| origin[axis] + shape.middle[axis]);
+    let centre = |shape: &Shape| [origin[0] + shape.middle[0], origin[1] + shape.middle[1]];
     let away = |shape: &Shape| {
         let [x, y] = centre(shape);
         (x - eye[0]).hypot(y - eye[1])

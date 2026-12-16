@@ -1,3 +1,4 @@
+#![allow(clippy::indexing_slicing, reason = "a test stops at the first broken expectation")]
 #![allow(
     clippy::needless_pass_by_value,
     clippy::needless_pass_by_ref_mut,

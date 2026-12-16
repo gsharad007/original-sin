@@ -31,9 +31,9 @@ impl Value {
         let (kind, count, words, width) = self.words();
         let bytes = words.iter().flat_map(|&word| {
             if big {
-                word.to_be_bytes()[8 - width..].to_vec()
+                word.to_be_bytes().get(8 - width..).unwrap_or_default().to_vec()
             } else {
-                word.to_le_bytes()[..width].to_vec()
+                word.to_le_bytes().get(..width).unwrap_or_default().to_vec()
             }
         });
         (kind, u32::try_from(count).unwrap_or(u32::MAX), bytes.collect())
@@ -133,7 +133,7 @@ impl Tiff {
         let (kind, count, data) = value.encoded(self.big);
         if data.len() <= 4 {
             let mut field = [0; 4];
-            field[..data.len()].copy_from_slice(&data);
+            field.iter_mut().zip(&data).for_each(|(slot, byte)| *slot = *byte);
             return (kind, count, field);
         }
         let at = self.blob(&data);
@@ -144,7 +144,7 @@ impl Tiff {
     #[must_use]
     pub fn finished(mut self, first: u32) -> Vec<u8> {
         let at = self.four(first);
-        self.bytes[4..8].copy_from_slice(&at);
+        self.bytes.iter_mut().skip(4).zip(at).for_each(|(slot, byte)| *slot = byte);
         self.bytes
     }
 }

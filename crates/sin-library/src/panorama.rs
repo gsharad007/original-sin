@@ -175,16 +175,21 @@ fn arrangement(run: &Run<'_>, looks: &[Look], turned: bool) -> Result<Arrangemen
         .collect();
     let links = links(&smalls, &lenses);
     let (anchor, places) = layout::layout(looks.len(), &links).map_err(|alone| {
-        format!(
-            "{} does not overlap the others enough to be stitched.",
-            run.sources[alone].origin.relative.display()
-        )
+        let source = run.sources.get(alone);
+        let name = source.map(|source| source.origin.relative.display().to_string());
+        format!("{} does not overlap the others enough to be stitched.", name.unwrap_or_default())
     })?;
     let laid = lenses.into_iter().zip(places).map(|(lens, place)| Laid { lens, place }).collect();
-    let (wide, high) = looks[anchor].full;
-    let enlarged = f64::from(if turned { high } else { wide }) / f64::from(smalls[anchor].width());
+    let (Some(look), Some(small)) = (looks.get(anchor), smalls.get(anchor)) else {
+        return Err(UNPLACED.to_owned());
+    };
+    let (wide, high) = look.full;
+    let enlarged = f64::from(if turned { high } else { wide }) / f64::from(small.width());
     Ok(Arrangement { turned, smalls, laid, anchor, enlarged, links })
 }
+
+/// Why a panorama fails when its photos could not be laid out.
+const UNPLACED: &str = "The photos could not be laid out as a panorama.";
 
 /// Every pair of photos that overlap, and how they lie against each other.
 fn links(smalls: &[Deep], lenses: &[Lens]) -> Vec<Link> {
@@ -198,7 +203,7 @@ fn links(smalls: &[Deep], lenses: &[Lens]) -> Vec<Link> {
         .collect();
     pairs
         .par_iter()
-        .filter_map(|&(from, to)| fit::link(from, to, &found[from], &found[to]))
+        .filter_map(|&(from, to)| fit::link(from, to, found.get(from)?, found.get(to)?))
         .collect()
 }
 

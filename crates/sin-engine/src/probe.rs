@@ -33,15 +33,13 @@ pub(crate) fn hash_keep_and_sniff(
     let mut chunk = vec![0u8; CHUNK_BYTES];
     loop {
         let read = reader.read(&mut chunk)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&chunk[..read]);
+        let Some(data) = chunk.get(..read).filter(|data| !data.is_empty()) else { break };
+        hasher.update(data);
         if let Some(buffer) = kept.as_mut() {
-            buffer.extend_from_slice(&chunk[..read]);
+            buffer.extend_from_slice(data);
         }
         if let Some(sniffer) = sniffer.as_mut() {
-            sniffer.feed(&chunk[..read]);
+            sniffer.feed(data);
         }
     }
     let content = ContentHash::from_bytes(*hasher.finalize().as_bytes());

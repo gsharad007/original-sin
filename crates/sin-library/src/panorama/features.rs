@@ -139,10 +139,20 @@ fn strength(grey: &Plane) -> Plane {
 }
 
 /// Which pixels lie at least [`MARGIN`] within the photo's light.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "a summed-area table a row and a column bigger than the photo, as asserted: each \
+              place written or read lies in it"
+)]
 fn usable(sheet: &Sheet) -> Vec<bool> {
     let (width, height) = (i64::from(sheet.grey.width), i64::from(sheet.grey.height));
     let row = usize::try_from(width).unwrap_or(0);
     let mut outside = vec![0_u32; (row + 1) * (usize::try_from(height).unwrap_or(0) + 1)];
+    debug_assert_eq!(
+        sheet.inside.len(),
+        row * usize::try_from(height).unwrap_or(0),
+        "a mark for each pixel"
+    );
     for (at, inside) in sheet.inside.iter().enumerate() {
         let (x, y) = (at % row.max(1), at / row.max(1));
         let below = (y + 1) * (row + 1) + x + 1;
@@ -186,7 +196,7 @@ fn peak(strength: &Plane, usable: &[bool], (column, row): (i64, i64)) -> Option<
     let cell = (0..CELL).flat_map(|y| (0..CELL).map(move |x| (column * CELL + x, row * CELL + y)));
     let index = |x: i64, y: i64| usize::try_from(y * i64::from(strength.width) + x).unwrap_or(0);
     let (value, (x, y)) = cell
-        .filter(|&(x, y)| usable[index(x, y)])
+        .filter(|&(x, y)| usable.get(index(x, y)) == Some(&true))
         .map(|(x, y)| (strength.at(x, y), (x, y)))
         .max_by(|a, b| a.0.total_cmp(&b.0))?;
     let around = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
@@ -243,7 +253,7 @@ pub(super) fn matches(first: &[Feature], second: &[Feature]) -> Vec<(usize, usiz
         second.par_iter().map(|feature| best(feature, first)).collect();
     (forward.iter().enumerate())
         .filter_map(|(at, found)| {
-            found.filter(|&other| backward[other] == Some(at)).map(|other| (at, other))
+            found.filter(|&other| backward.get(other) == Some(&Some(at))).map(|other| (at, other))
         })
         .collect()
 }

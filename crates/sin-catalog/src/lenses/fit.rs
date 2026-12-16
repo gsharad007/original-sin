@@ -205,8 +205,9 @@ fn spline<M: Copy>(
     };
     let [y1, y2, y3, y4] = points.map(|point| point.map(values));
     let (y2, y3) = (y2?, y3?);
-    let side = |y: &Option<Vec<f64>>, at: usize| y.as_ref().map(|y| y[at]);
-    let mixed = (0..y2.len()).map(|at| hermite(side(&y1, at), y2[at], y3[at], side(&y4, at), t));
+    let side = |y: &Option<Vec<f64>>, at: usize| y.as_ref().and_then(|y| y.get(at).copied());
+    let middle = y2.iter().zip(&y3).enumerate();
+    let mixed = middle.map(|(at, (&b, &c))| hermite(side(&y1, at), b, c, side(&y4, at), t));
     mixed.enumerate().map(|(at, value)| term(value / factor(at, focal))).collect()
 }
 

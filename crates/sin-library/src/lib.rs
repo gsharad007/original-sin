@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod backup;
+mod channels;
 pub mod clock;
 pub mod collage;
 pub mod colour;

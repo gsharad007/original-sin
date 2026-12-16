@@ -131,7 +131,8 @@ impl Scheme {
             if self.split > 0 && row == self.split {
                 table = table_after_split(self.table)?;
             }
-            self.row((&table, &mut bits), &mut first[row & 1], width, &mut out)?;
+            let start = if row % 2 == 0 { &mut first[0] } else { &mut first[1] };
+            self.row((&table, &mut bits), start, width, &mut out)?;
         }
         Some(out)
     }
@@ -147,14 +148,19 @@ impl Scheme {
         let mut last = [0_i32; 2];
         for column in 0..width {
             let difference = difference(table.decode(bits)?, bits);
-            if column < 2 {
-                first[column] += difference;
-                last[column] = first[column];
+            let (start, now) = if column % 2 == 0 {
+                (&mut first[0], &mut last[0])
             } else {
-                last[column & 1] += difference;
+                (&mut first[1], &mut last[1])
+            };
+            if column < 2 {
+                *start += difference;
+                *now = *start;
+            } else {
+                *now += difference;
             }
-            let at = usize::try_from(last[column & 1].clamp(0, 0x3fff)).ok()?;
-            out.push(self.curve[at]);
+            let at = usize::try_from((*now).clamp(0, 0x3fff)).ok()?;
+            out.push(*self.curve.get(at)?);
         }
         Some(())
     }
@@ -173,7 +179,8 @@ fn curve(
     let mut curve: Vec<u16> = (0..=u16::MAX).take(CURVE).collect();
     let step = if points > 1 { most / (points - 1) } else { 0 };
     if spread && step > 0 {
-        interpolate(&mut curve[..most.min(CURVE)], step, |index| point(index).unwrap_or(0))?;
+        let spread = curve.get_mut(..most.min(CURVE))?;
+        interpolate(spread, step, |index| point(index).unwrap_or(0))?;
         return Some((curve, true));
     }
     if listed && points <= CURVE + 1 {

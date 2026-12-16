@@ -9,6 +9,7 @@ use sin_catalog::develop::{Mend, Patch};
 
 use super::effects::smoothstep;
 use super::{Deep, Level, bilinear, whole};
+use crate::channels::paired;
 
 /// Places round a circle where light and colour are compared.
 const AROUND: usize = 24;
@@ -96,10 +97,9 @@ impl Ring {
                 let rim = |scale: f64| {
                     let spot = sample(pixels, (dx.mul_add(scale, cx), dy.mul_add(scale, cy)));
                     let copied = taken.at((dx * scale, dy * scale));
-                    std::array::from_fn(|c| spot[c] - copied[c])
+                    paired(spot, copied, |spot, copied| spot - copied)
                 };
-                let (inner, outer): ([f64; 3], [f64; 3]) = (rim(1.05), rim(1.2));
-                std::array::from_fn(|c| f64::midpoint(inner[c], outer[c]))
+                paired(rim(1.05), rim(1.2), f64::midpoint)
             })
             .collect();
         Self { places, differences }
@@ -151,11 +151,11 @@ fn covering(taken: &Taken, shift: Option<&Ring>, offset: (f64, f64)) -> [f64; 3]
     let copied = taken.at(offset);
     let Some(ring) = shift else { return copied };
     let moved = ring.shift(offset);
-    std::array::from_fn(|c| copied[c] + moved[c])
+    paired(copied, moved, |copied, moved| copied + moved)
 }
 
 fn blend(pixel: &mut [u16; 4], new: [f64; 3], weight: f64) {
-    for (value, new) in pixel[..3].iter_mut().zip(new) {
+    for (value, new) in pixel.iter_mut().zip(new) {
         let old = value.level();
         *value = u16::of((new - old).mul_add(weight, old));
     }
@@ -232,7 +232,8 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// How far colours stray from their mean, on average.
 fn spread(colours: &[[f64; 3]]) -> f64 {
     let count = f64::from(u32::try_from(colours.len()).unwrap_or(1).max(1));
-    let mean: [f64; 3] = std::array::from_fn(|c| colours.iter().map(|v| v[c]).sum::<f64>() / count);
+    let total = colours.iter().fold([0.0; 3], |total, &colour| paired(total, colour, |a, b| a + b));
+    let mean = total.map(|sum| sum / count);
     colours.iter().map(|&colour| distance(colour, mean)).sum::<f64>() / count
 }
 

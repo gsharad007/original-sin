@@ -559,6 +559,10 @@ impl Straighten {
 /// Counts per level of red, green and blue, for the automatic fixes.
 pub type Levels = [[u32; 256]; 3];
 
+/// The darkest and lightest levels a channel is stretched from, when an
+/// automatic fix is on.
+type Ends = Option<(u8, u8)>;
+
 /// The darkest and lightest levels, ignoring the outer half percent.
 fn ends(counts: &[u32; 256]) -> (u8, u8) {
     let total: u64 = counts.iter().map(|&c| u64::from(c)).sum();
@@ -566,7 +570,7 @@ fn ends(counts: &[u32; 256]) -> (u8, u8) {
     let edge = |levels: &[usize]| {
         let mut seen = 0_u64;
         levels.iter().copied().find(|&l| {
-            seen += u64::from(counts[l]);
+            seen += u64::from(counts.get(l).copied().unwrap_or_default());
             seen > clip
         })
     };
@@ -579,8 +583,12 @@ fn ends(counts: &[u32; 256]) -> (u8, u8) {
     if high > low { (low, high) } else { (0, 255) }
 }
 
-fn combined(levels: &Levels) -> [u32; 256] {
-    std::array::from_fn(|l| levels[0][l] + levels[1][l] + levels[2][l])
+fn combined([red, green, blue]: &Levels) -> [u32; 256] {
+    let mut all = *red;
+    for ((all, green), blue) in all.iter_mut().zip(green).zip(blue) {
+        *all += green + blue;
+    }
+    all
 }
 
 fn stretch(value: f64, (low, high): (u8, u8)) -> f64 {
@@ -602,10 +610,9 @@ impl Develop {
     #[must_use]
     pub fn level_tables(&self, levels: &Levels) -> [[f32; 256]; 3] {
         let toning = Toning::new(self);
-        let ends = self.ends(levels);
-        std::array::from_fn(|channel| {
+        self.channels(&toning, levels).map(|(gain, ends)| {
             std::array::from_fn(|level| {
-                f32::nearest_from(toning.at(level_fraction(level), channel, ends[channel]) * 255.0)
+                f32::nearest_from(toning.at(level_fraction(level), gain, ends) * 255.0)
             })
         })
     }
@@ -615,27 +622,34 @@ impl Develop {
     #[must_use]
     pub fn deep_tables(&self, levels: &Levels) -> [Vec<u16>; 3] {
         let toning = Toning::new(self);
-        let ends = self.ends(levels);
-        let table = |channel: usize| -> Vec<u16> {
-            let at = |level| toning.at(deep_fraction(level), channel, ends[channel]);
+        let channels = self.channels(&toning, levels);
+        let table = |(gain, ends): (f64, Ends)| -> Vec<u16> {
+            let at = |level| toning.at(deep_fraction(level), gain, ends);
             (0..=u16::MAX).map(|level| deep_level(at(level))).collect()
         };
-        if ends[0] == ends[1] && ends[1] == ends[2] && self.neutral.is_none() {
-            let one = table(0);
+        let [first, second, third] = channels;
+        if first.1 == second.1 && second.1 == third.1 && self.neutral.is_none() {
+            let one = table(first);
             [one.clone(), one.clone(), one]
         } else {
-            [table(0), table(1), table(2)]
+            channels.map(table)
         }
     }
 
     /// The darkest and lightest levels each channel is stretched from by
     /// the automatic fixes, if either is on.
-    fn ends(&self, levels: &Levels) -> [Option<(u8, u8)>; 3] {
+    fn ends(&self, levels: &Levels) -> [Ends; 3] {
         let all = ends(&combined(levels));
-        std::array::from_fn(|channel| {
-            let own = if self.auto_colour { ends(&levels[channel]) } else { all };
+        levels.each_ref().map(|counts| {
+            let own = if self.auto_colour { ends(counts) } else { all };
             (self.auto_contrast || self.auto_colour).then_some(own)
         })
+    }
+
+    /// Each channel's white balance and the ends it is stretched from.
+    fn channels(&self, toning: &Toning<'_>, levels: &Levels) -> [(f64, Ends); 3] {
+        let ([red, green, blue], [low, middle, high]) = (toning.gains, self.ends(levels));
+        [(red, low), (green, middle), (blue, high)]
     }
 
     /// The colour step that follows the tables: saturation, warmth and the
@@ -673,12 +687,12 @@ impl<'a> Toning<'a> {
         }
     }
 
-    /// The level that `value` of `channel` becomes, both from 0 to 1,
-    /// balanced first, then stretched from `auto` when an automatic fix is
-    /// on.
-    fn at(&self, value: f64, channel: usize, auto: Option<(u8, u8)>) -> f64 {
+    /// The level that `value` of a channel becomes, both from 0 to 1,
+    /// balanced by the channel's `balance` first, then stretched from
+    /// `auto` when an automatic fix is on.
+    fn at(&self, value: f64, balance: f64, auto: Ends) -> f64 {
         let develop = self.develop;
-        let value = (value * self.gains[channel]).min(1.0);
+        let value = (value * balance).min(1.0);
         let value = auto.map_or(value, |ends| stretch(value, ends));
         let value = stretch(value, (develop.black, develop.white));
         let value = (value * self.gain).min(1.0);

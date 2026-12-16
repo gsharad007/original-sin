@@ -90,7 +90,9 @@ fn otsu(picture: &GrayImage) -> u8 {
 fn histogram(picture: &GrayImage) -> [u64; 256] {
     let mut counts = [0_u64; 256];
     for Luma([level]) in picture.pixels() {
-        counts[usize::from(*level)] += 1;
+        if let Some(count) = counts.get_mut(usize::from(*level)) {
+            *count += 1;
+        }
     }
     counts
 }

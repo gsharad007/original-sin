@@ -24,10 +24,10 @@ pub fn grid(count: usize, size: (u32, u32), gap: u32) -> Vec<Cell> {
         .unwrap_or(1);
     let heights = vec![1.0; rows];
     let tops = spans(&heights, size.1, gap);
-    (0..rows)
-        .flat_map(|row| {
+    tops.into_iter()
+        .enumerate()
+        .flat_map(|(row, (y, height))| {
             let across = count * (row + 1) / rows - count * row / rows;
-            let (y, height) = tops[row];
             spans(&vec![1.0; across], size.0, gap).into_iter().map(move |(x, width)| Cell {
                 x,
                 y,
@@ -79,7 +79,9 @@ fn split(shapes: &[f64], count: usize) -> Vec<Vec<f64>> {
     let mut before = 0.0;
     for &shape in shapes {
         let row = ((before + shape / 2.0) / each).floor();
-        rows[index(row).min(count - 1)].push(shape);
+        if let Some(row) = rows.get_mut(index(row).min(count.saturating_sub(1))) {
+            row.push(shape);
+        }
         before += shape;
     }
     rows.retain(|row| !row.is_empty());

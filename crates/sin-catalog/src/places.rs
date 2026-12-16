@@ -68,12 +68,8 @@ impl Gazetteer {
         nearby
             .filter_map(|cell| self.cells.get(&cell))
             .flatten()
-            .map(|&at| {
-                (
-                    &self.towns[at],
-                    distance_km(here, (self.towns[at].latitude, self.towns[at].longitude)),
-                )
-            })
+            .filter_map(|&at| self.towns.get(at))
+            .map(|town| (town, distance_km(here, (town.latitude, town.longitude))))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 

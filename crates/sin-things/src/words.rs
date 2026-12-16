@@ -365,7 +365,10 @@ pub fn words(chances: &[f32]) -> Vec<Seen> {
     if chances.len() != CLASSES.lines().count() {
         return Vec::new();
     }
-    let classes = (0..chances.len()).filter_map(|class| Some((class_name(class)?, chances[class])));
+    let classes = chances
+        .iter()
+        .enumerate()
+        .filter_map(|(class, &chance)| Some((class_name(class)?, chance)));
     let groups = GROUPS.iter().map(|(word, spans)| (*word, chance_of(spans, chances)));
     let sure = classes.filter(|(_, chance)| *chance >= CLASS_SURE);
     let mut found: Vec<Seen> = sure

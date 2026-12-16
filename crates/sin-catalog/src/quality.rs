@@ -57,7 +57,7 @@ pub fn bursts(entries: &[Entry]) -> Vec<Vec<usize>> {
         }
     }
     let mut found: Vec<Vec<usize>> = by_camera.into_values().flat_map(runs).collect();
-    found.sort_by_key(|burst| burst.first().map(|&at| (entries[at].taken(), at)));
+    found.sort_by_key(|burst| burst.first().map(|&at| (entries.get(at).map(Entry::taken), at)));
     found
 }
 
@@ -81,7 +81,10 @@ fn runs(mut shots: Vec<(i64, usize)>) -> Vec<Vec<usize>> {
 /// when none has been judged or they are alike.
 #[must_use]
 pub fn best_of(burst: &[usize], entries: &[Entry]) -> Option<usize> {
-    let ranked = burst.iter().rev().max_by_key(|&&at| entries[at].quality.map(Quality::rank));
+    let ranked = burst
+        .iter()
+        .rev()
+        .max_by_key(|&&at| entries.get(at).and_then(|entry| entry.quality.map(Quality::rank)));
     ranked.copied()
 }
 

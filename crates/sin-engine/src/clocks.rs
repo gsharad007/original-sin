@@ -71,8 +71,10 @@ pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
             .collect()
     };
     for (at, local) in found {
-        facts[at].local = Some(LocalSecond::from_unix(local));
-        facts[at].clock_guessed = true;
+        if let Some(fact) = facts.get_mut(at) {
+            fact.local = Some(LocalSecond::from_unix(local));
+            fact.clock_guessed = true;
+        }
     }
 }
 

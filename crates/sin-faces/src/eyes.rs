@@ -52,8 +52,8 @@ fn eye_open(picture: &RgbImage, centre: [f32; 2], along: [f32; 2], scale: f32) -
     let patch = cut(picture, centre, along, scale);
     let mut sorted = patch.clone();
     sorted.sort_by(f32::total_cmp);
-    let darkest = sorted[sorted.len() / 20];
-    let lightest = sorted[sorted.len() * 9 / 10];
+    let picked = |share: usize| sorted.get(sorted.len() * share / 20).copied();
+    let (darkest, lightest) = (picked(1)?, picked(18)?);
     if lightest - darkest < LEAST_CONTRAST {
         return None;
     }

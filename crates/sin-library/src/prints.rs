@@ -15,6 +15,7 @@ use sin_core::Facts;
 pub use self::find::find;
 #[cfg(test)]
 use self::find::{hull, smallest};
+use crate::channels::between;
 use crate::made::{self, Deep, Format, Source};
 use sin_cast::SaturatingFrom;
 
@@ -98,13 +99,9 @@ fn sample(scan: &Deep, (x, y): (f64, f64)) -> [u16; 3] {
     let (tx, ty) = (x - x.floor(), y - y.floor());
     let (right, bottom) = ((left + 1).min(last_x), (top + 1).min(last_y));
     let at = |column, row| scan.get_pixel(column, row).0.map(f64::from);
-    let (nw, ne) = (at(left, top), at(right, top));
-    let (sw, se) = (at(left, bottom), at(right, bottom));
-    std::array::from_fn(|i| {
-        let upper = (ne[i] - nw[i]).mul_add(tx, nw[i]);
-        let lower = (se[i] - sw[i]).mul_add(tx, sw[i]);
-        level((lower - upper).mul_add(ty, upper))
-    })
+    let upper = between(at(left, top), at(right, top), tx);
+    let lower = between(at(left, bottom), at(right, bottom), tx);
+    between(upper, lower, ty).map(level)
 }
 
 /// The whole pixels below a point's place, never below none.

@@ -194,10 +194,10 @@ impl Outline {
         crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut spans = Vec::new();
         let mut winding = 0;
-        for pair in crossings.windows(2) {
-            winding += pair[0].1;
+        for (&(at, turn), &(to, _)) in crossings.iter().zip(crossings.iter().skip(1)) {
+            winding += turn;
             if winding != 0 {
-                spans.push((pair[0].0, pair[1].0));
+                spans.push((at, to));
             }
         }
         spans

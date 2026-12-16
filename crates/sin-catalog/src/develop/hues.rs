@@ -54,13 +54,13 @@ impl Bands {
     }
 
     #[must_use]
-    pub const fn get(&self, band: usize, part: Part) -> i8 {
+    pub fn get(&self, band: usize, part: Part) -> i8 {
         let row = match part {
             Part::Hue => &self.hue,
             Part::Saturation => &self.saturation,
             Part::Lightness => &self.lightness,
         };
-        if band < row.len() { row[band] } else { 0 }
+        row.get(band).copied().unwrap_or(0)
     }
 
     /// A colour, as levels from 0 to 255 with fractions, with its band's
@@ -88,13 +88,16 @@ impl Bands {
     /// fractions, at a hue: between the two bands either side, in step
     /// with how near each is.
     fn at(&self, hue: f32) -> [f32; 3] {
-        let centre =
-            |band: usize| f32::from(BANDS[band % 8].1) + if band >= 8 { 360.0 } else { 0.0 };
+        let centre = |band: usize| {
+            let middle = BANDS.get(band % 8).map_or(0.0, |&(_, middle)| f32::from(middle));
+            middle + if band >= 8 { 360.0 } else { 0.0 }
+        };
         let after = (1..=8).find(|&band| centre(band) > hue).unwrap_or(8);
         let before = after - 1;
         let share = (hue - centre(before)) / (centre(after) - centre(before));
         let blend = |row: &[i8; 8]| {
-            let (a, b) = (f32::from(row[before % 8]), f32::from(row[after % 8]));
+            let read = |band: usize| row.get(band % 8).copied().map_or(0.0, f32::from);
+            let (a, b) = (read(before), read(after));
             (b - a).mul_add(share, a) / 100.0
         };
         [blend(&self.hue), blend(&self.saturation), blend(&self.lightness)]

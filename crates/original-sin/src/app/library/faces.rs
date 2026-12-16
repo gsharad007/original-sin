@@ -203,8 +203,10 @@ impl Library {
             let was = self.faces.index.set_apart(content, *area, true);
             before.extend(was.map(|was| Guess::Apart(content, *area, was)));
         }
-        self.faces.groups[chosen].faces.retain(|face| !out.contains(face));
-        if self.faces.groups[chosen].faces.is_empty() {
+        if let Some(group) = self.faces.groups.get_mut(chosen) {
+            group.faces.retain(|face| !out.contains(face));
+        }
+        if self.faces.groups.get(chosen).is_some_and(|group| group.faces.is_empty()) {
             self.faces.groups.remove(chosen);
             self.faces.chosen = None;
             self.collection = Collection::All;

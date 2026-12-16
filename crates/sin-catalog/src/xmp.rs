@@ -342,8 +342,8 @@ pub fn read(text: &str) -> Meta {
 pub fn embedded(bytes: &[u8]) -> Option<&str> {
     const END: &[u8] = b"</x:xmpmeta>";
     let start = memchr::memmem::find(bytes, b"<x:xmpmeta")?;
-    let end = start + memchr::memmem::find(&bytes[start..], END)? + END.len();
-    std::str::from_utf8(&bytes[start..end]).ok()
+    let end = start + memchr::memmem::find(bytes.get(start..)?, END)? + END.len();
+    std::str::from_utf8(bytes.get(start..end)?).ok()
 }
 
 /// Writes `meta` into `existing` (or a fresh packet), keeping every property it

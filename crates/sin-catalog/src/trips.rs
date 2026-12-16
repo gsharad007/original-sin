@@ -131,8 +131,10 @@ impl Tally {
             let mut placed: Vec<i64> = year.iter().map(|&(_, _, day)| day).collect();
             placed.sort_unstable();
             placed.dedup();
-            let cells = year.chunk_by(|a, b| a.1 == b.1).map(|run| (run[0].1, run.len()));
-            years.push(Placed { year: year[0].0, days: placed.len(), cells: cells.collect() });
+            let Some(&(number, ..)) = year.first() else { continue };
+            let runs = year.chunk_by(|a, b| a.1 == b.1);
+            let cells = runs.filter_map(|run| Some((run.first()?.1, run.len())));
+            years.push(Placed { year: number, days: placed.len(), cells: cells.collect() });
         }
         years
     }
@@ -206,7 +208,11 @@ fn runs(photos: &[Photo<'_>]) -> Vec<Run> {
             last_home = Some(photo.at);
             continue;
         }
-        let latest = open.as_ref().and_then(|run| run.away.last()).map(|&i| photos[i].at);
+        let latest = open
+            .as_ref()
+            .and_then(|run| run.away.last())
+            .and_then(|&i| photos.get(i))
+            .map(|p| p.at);
         if latest.is_some_and(|latest| photo.at - latest > GAP_SECONDS) {
             runs.extend(open.take());
         }
@@ -222,8 +228,8 @@ impl Run {
     /// days, without reaching a photo taken at home.
     fn trip(&self, photos: &[Photo<'_>], home_country: Option<&str>) -> Option<Trip> {
         let (&first, &last) = (self.away.first()?, self.away.last()?);
-        let start = photos[first].at.div_euclid(DAY) * DAY;
-        let end = photos[last].at.div_euclid(DAY) * DAY + DAY - 1;
+        let start = photos.get(first)?.at.div_euclid(DAY) * DAY;
+        let end = photos.get(last)?.at.div_euclid(DAY) * DAY + DAY - 1;
         let first = self.home_before.map_or(start, |home| start.max(home + 1));
         let last = self.home_after.map_or(end, |home| end.min(home - 1));
         let count =
@@ -231,8 +237,9 @@ impl Run {
         if self.away.len() < FEWEST_AWAY || count < FEWEST {
             return None;
         }
-        let names: Vec<&PlaceName> = self.away.iter().filter_map(|&at| photos[at].name).collect();
-        let far = self.away.iter().filter_map(|&at| photos[at].from_home).fold(0.0, f64::max);
+        let names: Vec<&PlaceName> =
+            self.away.iter().filter_map(|&at| photos.get(at)?.name).collect();
+        let far = self.away.iter().filter_map(|&at| photos.get(at)?.from_home).fold(0.0, f64::max);
         let name = name(&names, home_country);
         Some(Trip { first, last, count, name, farthest_km: kilometres(far) })
     }

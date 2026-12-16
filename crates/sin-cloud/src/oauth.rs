@@ -68,7 +68,7 @@ pub fn base64_url(bytes: &[u8]) -> String {
         let digits = chunk.len() + 1;
         for index in 0..digits {
             let sextet = (group >> (18 - 6 * index)) & 63;
-            out.push(char::from(ALPHABET[usize::try_from(sextet).unwrap_or(0)]));
+            out.extend(ALPHABET.get(usize::try_from(sextet).unwrap_or(0)).copied().map(char::from));
         }
     }
     out

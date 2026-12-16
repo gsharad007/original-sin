@@ -135,17 +135,16 @@ fn colour(main: &Ifd<'_>, raw: &Ifd<'_>) -> Option<Colour> {
         let illuminant = main.number_at(tag, 0).or_else(|| raw.number_at(tag, 0));
         matches!(illuminant, Some(1 | 4 | 9 | 10 | 11 | 20 | 21 | 22 | 23))
     };
-    let matrices: Vec<(Vec<f64>, bool)> = COLOR_MATRIX
+    let matrices: Vec<([f64; 9], bool)> = COLOR_MATRIX
         .iter()
         .zip(ILLUMINANT)
         .filter_map(|(&matrix, illuminant)| Some((reals(matrix)?, daylight(illuminant))))
-        .filter(|(matrix, _)| matrix.len() == 9)
+        .filter_map(|(matrix, day)| Some((<[f64; 9]>::try_from(matrix).ok()?, day)))
         .collect();
     let (matrix, _) = matrices.iter().rev().find(|(_, day)| *day).or_else(|| matrices.last())?;
-    let camera_from_xyz =
-        std::array::from_fn(|row| std::array::from_fn(|column| matrix[row * 3 + column]));
+    let camera_from_xyz: [[f64; 3]; 3] = matrix.as_chunks::<3>().0.try_into().ok()?;
     let neutral =
-        reals(AS_SHOT_NEUTRAL).filter(|n| n.len() == 3).map_or([1.0; 3], |n| [n[0], n[1], n[2]]);
+        reals(AS_SHOT_NEUTRAL).and_then(|n| <[f64; 3]>::try_from(n).ok()).unwrap_or([1.0; 3]);
     let exposure = reals(BASELINE_EXPOSURE).and_then(|v| v.first().copied()).unwrap_or(0.0);
     Colour::new(camera_from_xyz, neutral, exposure)
 }
@@ -153,13 +152,15 @@ fn colour(main: &Ifd<'_>, raw: &Ifd<'_>) -> Option<Colour> {
 /// The part of the picture the camera says to show, by its default crop,
 /// for a picture `scale` times smaller than the sensor.
 fn cropped(picture: Picture, raw: &Ifd<'_>, scale: f64) -> Picture {
-    let pair = |tag: u16| raw.reals(tag).filter(|values| values.len() == 2);
-    let (Some(origin), Some(size)) = (pair(sensor::CROP_ORIGIN), pair(sensor::CROP_SIZE)) else {
+    let pair = |tag: u16| raw.reals(tag).and_then(|values| <[f64; 2]>::try_from(values).ok());
+    let (Some([left, top]), Some([wide, tall])) =
+        (pair(sensor::CROP_ORIGIN), pair(sensor::CROP_SIZE))
+    else {
         return picture;
     };
     let (width, height) = picture.dimensions();
-    let (x, y) = (pixels(origin[0], scale).min(width), pixels(origin[1], scale).min(height));
-    let (w, h) = (pixels(size[0], scale).min(width - x), pixels(size[1], scale).min(height - y));
+    let (x, y) = (pixels(left, scale).min(width), pixels(top, scale).min(height));
+    let (w, h) = (pixels(wide, scale).min(width - x), pixels(tall, scale).min(height - y));
     if w == 0 || h == 0 {
         return picture;
     }

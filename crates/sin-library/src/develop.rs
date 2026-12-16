@@ -23,6 +23,8 @@ use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_catalog::develop::{Bands, Develop, Grade, Lens, Levels, Mapping, Spot};
 use sin_gpu::{Gpu, Photo, Plan};
 
+use crate::channels::{between, paired};
+
 /// Pixels of 16 bits a channel, as the CPU edits them.
 pub type Deep = ImageBuffer<Rgba<u16>, Vec<u16>>;
 
@@ -283,14 +285,9 @@ where
     let (x0, y0) = (whole(x.floor() + 1.0) - 1, whole(y.floor() + 1.0) - 1);
     let (x1, y1) = ((x0 + 1).min(last_x), (y0 + 1).min(last_y));
     let at = |column, row| pixels.get_pixel(column, row).0.map(Level::level);
-    let (top_left, top_right) = (at(x0, y0), at(x1, y0));
-    let (bottom_left, bottom_right) = (at(x0, y1), at(x1, y1));
-    std::array::from_fn(|channel| {
-        let upper = (top_right[channel] - top_left[channel]).mul_add(fx, top_left[channel]);
-        let lower =
-            (bottom_right[channel] - bottom_left[channel]).mul_add(fx, bottom_left[channel]);
-        (lower - upper).mul_add(fy, upper)
-    })
+    let upper = between(at(x0, y0), at(x1, y0), fx);
+    let lower = between(at(x0, y1), at(x1, y1), fx);
+    between(upper, lower, fy)
 }
 
 /// As [`bilinear`], on 16-bit pixels read straight from their buffer.
@@ -306,15 +303,12 @@ fn blended(pixels: &Deep, x: f64, y: f64) -> [u16; 4] {
     );
     let width = usize::saturating_from(last_x) + 1;
     let all = pixels.as_raw().as_chunks::<4>().0;
-    let at = |column: usize, row: usize| all[row * width + column].map(f64::from);
-    let (top_left, top_right, bottom_left, bottom_right) =
-        (at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1));
-    std::array::from_fn(|channel| {
-        let upper = (top_right[channel] - top_left[channel]).mul_add(fx, top_left[channel]);
-        let lower =
-            (bottom_right[channel] - bottom_left[channel]).mul_add(fx, bottom_left[channel]);
-        clamped((lower - upper).mul_add(fy, upper))
-    })
+    let at = |column: usize, row: usize| {
+        all.get(row * width + column).copied().unwrap_or_default().map(f64::from)
+    };
+    let upper = between(at(x0, y0), at(x1, y0), fx);
+    let lower = between(at(x0, y1), at(x1, y1), fx);
+    between(upper, lower, fy).map(clamped)
 }
 
 /// A value on the 16-bit scale, clamped and rounded.
@@ -362,9 +356,13 @@ fn tone(pixels: &mut Deep, recipe: &Develop) {
     let bands = (!recipe.bands.is_none()).then_some(&recipe.bands);
     pixels.par_chunks_mut(BATCH).for_each(|batch| {
         for pixel in batch.as_chunks_mut::<4>().0 {
-            let toned: [u16; 3] = std::array::from_fn(|c| tables[c][usize::from(pixel[c])]);
+            let [r, g, b, _] = *pixel;
+            let toned = paired(tables.each_ref(), [r, g, b], |table, value| {
+                table.get(usize::from(value)).copied().unwrap_or(value)
+            });
             let toned = if neutral { toned } else { graded(&grade, toned) };
-            pixel[..3].copy_from_slice(&bands.map_or(toned, |bands| banded(bands, toned)));
+            let done = bands.map_or(toned, |bands| banded(bands, toned));
+            pixel.iter_mut().zip(done).for_each(|(slot, value)| *slot = value);
         }
     });
 }
@@ -388,8 +386,8 @@ pub fn levels(pixels: &Deep) -> Levels {
     let counted = pixels.par_chunks(BATCH).map(|batch| {
         let mut found = [[0; 256]; 3];
         for pixel in batch.as_chunks::<4>().0 {
-            for (channel, &level) in found.iter_mut().zip(&pixel[..3]) {
-                channel[usize::from(level / 257)] += 1;
+            for (channel, &level) in found.iter_mut().zip(pixel) {
+                channel.get_mut(usize::from(level / 257)).into_iter().for_each(|n| *n += 1);
             }
         }
         found
@@ -439,13 +437,14 @@ fn soft(pixels: &Deep) -> Deep {
     let mut across = pixels.clone();
     across.par_chunks_mut(row).zip(pixels.par_chunks(row)).for_each(|(out, line)| {
         let padded = padded(line);
-        weighed((0..SOFT.len()).map(|tap| &padded[4 * tap..]), out);
+        weighed((0..SOFT.len()).map(|tap| padded.get(4 * tap..).unwrap_or_default()), out);
     });
     let rows = usize::try_from(height).unwrap_or(1);
     let (mut down, source) = (across.clone(), across.as_raw());
     down.par_chunks_mut(row).enumerate().for_each(|(y, out)| {
-        let line = |tap: usize| (y + tap).saturating_sub(3).min(rows - 1);
-        weighed((0..SOFT.len()).map(|tap| &source[line(tap) * row..][..row]), out);
+        let line = |tap: usize| (y + tap).saturating_sub(3).min(rows.saturating_sub(1)) * row;
+        let read = |tap: usize| source.get(line(tap)..).and_then(|s| s.get(..row));
+        weighed((0..SOFT.len()).map(|tap| read(tap).unwrap_or_default()), out);
     });
     down
 }
@@ -453,7 +452,8 @@ fn soft(pixels: &Deep) -> Deep {
 /// A row of pixels with its first and last repeated three times beyond its
 /// ends, so that every tap of [`SOFT`] reads a pixel.
 fn padded(line: &[u16]) -> Vec<u16> {
-    let (first, last) = (&line[..4], &line[line.len() - 4..]);
+    let ends = line.get(..4).zip(line.get(line.len().saturating_sub(4)..));
+    let Some((first, last)) = ends else { return line.to_vec() };
     [first, first, first, line, last, last, last].concat()
 }
 

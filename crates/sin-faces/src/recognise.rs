@@ -51,8 +51,8 @@ fn blob(square: &RgbImage) -> Result<Tensor, Error> {
     let mut planes = vec![0.0_f32; 3 * side * side];
     for (x, y, pixel) in square.enumerate_pixels() {
         let at = usize::saturating_from(y) * side + usize::saturating_from(x);
-        for channel in 0..3 {
-            planes[channel * side * side + at] = f32::from(pixel[channel]);
+        for (slot, value) in planes.iter_mut().skip(at).step_by(side * side).zip(pixel.0) {
+            *slot = f32::from(value);
         }
     }
     Ok(Tensor::from_shape(&[1, 3, side, side], &planes)?)

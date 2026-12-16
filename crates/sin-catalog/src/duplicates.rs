@@ -26,16 +26,17 @@ impl Groups {
     }
 
     fn root(&mut self, mut at: usize) -> usize {
-        while self.parent[at] != at {
-            self.parent[at] = self.parent[self.parent[at]];
-            at = self.parent[at];
+        while let Some(&up) = self.parent.get(at).filter(|&&up| up != at) {
+            let grand = self.parent.get(up).copied().unwrap_or(up);
+            self.parent.get_mut(at).into_iter().for_each(|slot| *slot = grand);
+            at = grand;
         }
         at
     }
 
     fn join(&mut self, a: usize, b: usize) {
         let (a, b) = (self.root(a), self.root(b));
-        self.parent[a.max(b)] = a.min(b);
+        self.parent.get_mut(a.max(b)).into_iter().for_each(|slot| *slot = a.min(b));
     }
 
     fn into_sets(mut self, ids: &[usize]) -> Vec<Vec<usize>> {
@@ -78,7 +79,7 @@ pub(crate) fn nearby(mut times: Vec<(i64, usize)>) -> Vec<(usize, usize)> {
     times.sort_unstable();
     let mut pairs = Vec::new();
     for (at, &(taken, id)) in times.iter().enumerate() {
-        let after = times[at + 1..].iter().take(NEXT);
+        let after = times.iter().skip(at + 1).take(NEXT);
         let soon = after.take_while(|(then, _)| then - taken <= RESHOT);
         pairs.extend(soon.map(|&(_, other)| (id, other)));
     }
@@ -109,7 +110,9 @@ pub(crate) fn alike(items: &[(usize, VisualHash)]) -> Vec<Vec<usize>> {
     for members in buckets.values() {
         for (i, &a) in members.iter().enumerate() {
             let later = members.iter().skip(i + 1);
-            for &b in later.filter(|&&b| items[a].1.looks_like(items[b].1)) {
+            let alike =
+                |b: usize| items.get(a).zip(items.get(b)).is_some_and(|(x, y)| x.1.looks_like(y.1));
+            for &b in later.filter(|&&b| alike(b)) {
                 groups.join(a, b);
             }
         }

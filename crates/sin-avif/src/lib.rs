@@ -328,7 +328,10 @@ impl Samples {
         let plane: &[u8] = &self.plane;
         let sample = if self.wide {
             let at = y * self.stride + 2 * x;
-            plane.get(at..at + 2).map_or(0, |two| u16::from_ne_bytes([two[0], two[1]]))
+            plane
+                .get(at..)
+                .and_then(|rest| rest.first_chunk::<2>())
+                .map_or(0, |&two| u16::from_ne_bytes(two))
         } else {
             plane.get(y * self.stride + x).map_or(0, |&one| u16::from(one))
         };

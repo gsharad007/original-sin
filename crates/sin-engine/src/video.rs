@@ -64,41 +64,43 @@ impl Sniffer {
 
     fn keeping<'a>(&mut self, chunk: &'a [u8]) -> &'a [u8] {
         let taken = usize::try_from(self.keep).map_or(chunk.len(), |keep| keep.min(chunk.len()));
-        self.moov.extend_from_slice(&chunk[..taken]);
+        let (kept, rest) = chunk.split_at(taken);
+        self.moov.extend_from_slice(kept);
         self.keep -= u64::saturating_from(taken);
         if self.keep == 0 {
             (self.found, self.over) = (true, true);
         }
-        &chunk[taken..]
+        rest
     }
 
     fn skipping<'a>(&mut self, chunk: &'a [u8]) -> &'a [u8] {
         let passed = usize::try_from(self.skip).map_or(chunk.len(), |skip| skip.min(chunk.len()));
         self.skip -= u64::saturating_from(passed);
-        &chunk[passed..]
+        chunk.split_at(passed).1
     }
 
     fn heading<'a>(&mut self, chunk: &'a [u8]) -> &'a [u8] {
         let need = if self.header.len() < 8 { 8 } else { 16 };
         let taken = (need - self.header.len()).min(chunk.len());
-        self.header.extend_from_slice(&chunk[..taken]);
+        let (head, rest) = chunk.split_at(taken);
+        self.header.extend_from_slice(head);
         if self.header.len() == need {
             self.headed();
         }
-        &chunk[taken..]
+        rest
     }
 
     /// A box's header is complete: keep the `moov` box, pass over others.
     fn headed(&mut self) {
-        let size =
-            u32::from_be_bytes([self.header[0], self.header[1], self.header[2], self.header[3]]);
+        let Some(&[size, kind]) = self.header.as_chunks::<4>().0.first_chunk::<2>() else { return };
+        let size = u32::from_be_bytes(size);
         if size == 1 && self.header.len() < 16 {
             return;
         }
-        let kind = [self.header[4], self.header[5], self.header[6], self.header[7]];
+        let large = self.header.get(8..16).and_then(|large| large.try_into().ok());
         let (size, head) = match size {
             0 => (u64::MAX, 8),
-            1 => (u64::from_be_bytes(self.header[8..16].try_into().unwrap_or_default()), 16),
+            1 => (u64::from_be_bytes(large.unwrap_or_default()), 16),
             n => (u64::from(n), 8),
         };
         self.header.clear();
@@ -176,7 +178,7 @@ fn boxes(bytes: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8])> {
             n => (usize::try_from(n).ok()?, 8),
         };
         let body = rest.get(head..size)?;
-        rest = &rest[size..];
+        rest = rest.get(size..)?;
         Some((kind, body))
     })
 }
@@ -239,7 +241,7 @@ fn apple_keys(moov: &[u8]) -> HashMap<String, String> {
     let in_user = child(moov, b"udta").and_then(|user| child(user, b"meta"));
     let Some(meta) = child(moov, b"meta").or(in_user) else { return HashMap::new() };
     // WHY: MP4's meta starts with a version and flags; QuickTime's holds its boxes at once
-    let meta = if meta.starts_with(&[0, 0, 0, 0]) { &meta[4..] } else { meta };
+    let meta = meta.strip_prefix(&[0, 0, 0, 0]).unwrap_or(meta);
     let names: Vec<String> = child(meta, b"keys")
         .and_then(|keys| keys.get(8..))
         .map(|entries| boxes(entries).map(|(_, name)| String::from_utf8_lossy(name).into()))

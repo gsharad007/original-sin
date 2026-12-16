@@ -405,7 +405,7 @@ fn long(file: &mut impl Read) -> Result<Value, Error> {
     }
     let negative = bytes.last().is_some_and(|b| b & 0x80 != 0);
     let mut full = [if negative { 0xff } else { 0 }; 8];
-    full[..size].copy_from_slice(&bytes);
+    full.iter_mut().zip(&bytes).for_each(|(slot, byte)| *slot = *byte);
     Ok(Value::Int(i64::from_le_bytes(full)))
 }
 

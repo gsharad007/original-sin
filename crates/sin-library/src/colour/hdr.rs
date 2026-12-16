@@ -93,8 +93,9 @@ impl Tone {
     ) -> ImageBuffer<P, Vec<u16>> {
         let channels = usize::from(P::CHANNEL_COUNT);
         image.par_chunks_mut(PIXELS * channels).for_each(|band| {
-            for pixel in band.chunks_exact_mut(channels) {
-                let shown = self.shown([pixel[0], pixel[1], pixel[2]]);
+            let pixels = band.chunks_exact_mut(channels);
+            for (rgb, pixel) in pixels.filter_map(|p| Some((*p.first_chunk::<3>()?, p))) {
+                let shown = self.shown(rgb);
                 pixel.iter_mut().zip(shown).for_each(|(slot, value)| *slot = srgb_sample(value));
             }
         });
@@ -104,7 +105,8 @@ impl Tone {
     /// A pixel's colour in sRGB's primaries and linear light, where 1 is
     /// the screen's white.
     pub(super) fn shown(&self, samples: [u16; 3]) -> [f32; 3] {
-        let nits = self.nits(samples.map(|sample| self.light[usize::from(sample)]));
+        let light = |sample: u16| self.light.get(usize::from(sample)).copied().unwrap_or_default();
+        let nits = self.nits(samples.map(light));
         let most = nits[0].max(nits[1]).max(nits[2]);
         let scale = if most > 0.0 { self.eased(most) / most / WHITE } else { 0.0 };
         let [r, g, b] = nits.map(|light| light * scale);
@@ -214,11 +216,16 @@ fn colorants(primaries: CicpColorPrimaries) -> [[f32; 3]; 3] {
     [row(|xyz| xyz.x), row(|xyz| xyz.y), row(|xyz| xyz.z)]
 }
 
+#[expect(clippy::indexing_slicing, reason = "rows, columns and k run over 0..3 on 3 by 3 arrays")]
 fn product(a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]) -> [[f32; 3]; 3] {
     let cell = |row: usize, column: usize| (0..3).map(|k| a[row][k] * b[k][column]).sum();
     [0, 1, 2].map(|row| [0, 1, 2].map(|column| cell(row, column)))
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "rows and columns are 0, 1 or 2, or taken modulo three, on a 3 by 3 array"
+)]
 fn inverse(m: &[[f32; 3]; 3]) -> Option<[[f32; 3]; 3]> {
     let cofactor = |row: usize, column: usize| {
         let (r1, r2) = ((row + 1) % 3, (row + 2) % 3);

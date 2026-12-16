@@ -14,7 +14,7 @@ pub(super) struct Boxed {
 
 impl Boxed {
     pub(super) fn whole(self, bytes: &[u8]) -> &[u8] {
-        &bytes[self.start..self.end]
+        bytes.get(self.start..self.end).unwrap_or_default()
     }
 }
 
@@ -101,7 +101,7 @@ impl Reader<'_> {
         let rest = self.bytes.get(self.at..).unwrap_or_default();
         let length = rest.iter().position(|&byte| byte == 0).unwrap_or(rest.len());
         self.at += (length + 1).min(rest.len());
-        &rest[..length]
+        rest.get(..length).unwrap_or_default()
     }
 }
 
@@ -160,7 +160,7 @@ pub(super) struct Iloc {
 
 impl Iloc {
     pub(super) fn read(bytes: &[u8], boxed: Boxed) -> Option<Self> {
-        let mut reader = Reader { bytes: &bytes[..boxed.end], at: boxed.body };
+        let mut reader = Reader { bytes: bytes.get(..boxed.end)?, at: boxed.body };
         let (version, flags) = (reader.u8()?, reader.array()?);
         let (sizes, more) = (reader.u8()?, reader.u8()?);
         let index_size = if version >= 1 { more & 15 } else { 0 };
@@ -239,7 +239,7 @@ pub(super) struct Info {
 
 impl Info {
     pub(super) fn read(bytes: &[u8], boxed: Boxed) -> Option<Self> {
-        let mut reader = Reader { bytes: &bytes[..boxed.end], at: boxed.body };
+        let mut reader = Reader { bytes: bytes.get(..boxed.end)?, at: boxed.body };
         let version = reader.u8()?;
         reader.take(3)?;
         let id = reader.id(version >= 3)?;

@@ -52,7 +52,7 @@ impl File {
         let infos = entries.into_iter().filter(|b| &b.kind == b"infe");
         let infos = infos.map(|b| Info::read(bytes, b)).collect::<Option<Vec<_>>>()?;
         let pitm = find(b"pitm")?;
-        let mut reader = Reader { bytes: &bytes[..pitm.end], at: pitm.body };
+        let mut reader = Reader { bytes: bytes.get(..pitm.end)?, at: pitm.body };
         let wide = reader.u8()? != 0;
         reader.take(3)?;
         let primary = reader.id(wide)?;
@@ -103,7 +103,7 @@ pub(super) fn rewrite(bytes: &[u8], make: Make<'_>) -> Result<Option<Vec<u8>>, S
         Some(place) if packet.len() <= place.len() => {
             let mut out = bytes.to_vec();
             let room = place.len() - packet.len();
-            out[place.clone()].copy_from_slice(&padded(&packet, room));
+            out.get_mut(place.clone()).ok_or(UNREADABLE)?.copy_from_slice(&padded(&packet, room));
             (out, Some(place))
         }
         _ => moved(bytes, &file, old, &packet).ok_or(LAYOUT)?,
@@ -151,7 +151,7 @@ fn moved(
     }
     let data = padded(packet, ROOM);
     let (meta, delta) = grown(bytes, file, old, &data)?;
-    let mut out = [&bytes[..file.meta.start], &meta, &bytes[file.meta.end..]].concat();
+    let mut out = [bytes.get(..file.meta.start)?, &meta, bytes.get(file.meta.end..)?].concat();
     let blanked = match old.and_then(in_place) {
         Some(place) => {
             let start = moved_to(place.start, file.meta, delta)?;
@@ -203,8 +203,10 @@ fn added(bytes: &[u8], file: &File, id: u32) -> Option<(Vec<u8>, Vec<u8>)> {
     body.extend_from_slice(bytes.get(iinf.body + skip..iinf.end)?);
     body.extend(Info::xmp(id)?);
     let iref = file.child(*b"iref");
-    let mut references =
-        iref.map_or_else(|| vec![0; 4], |iref| bytes[iref.body..iref.end].to_vec());
+    let mut references = match iref {
+        Some(iref) => bytes.get(iref.body..iref.end)?.to_vec(),
+        None => vec![0; 4],
+    };
     let wide = references.first() != Some(&0);
     let mut reference = Vec::new();
     put_id(&mut reference, wide, id)?;
@@ -340,13 +342,15 @@ fn same_boxes(bytes: &[u8], out: &[u8], file: &File, new: &File) -> Option<()> {
     };
     let top = others(&file.top, bytes, &[b"meta"]);
     let new_top = others(&new.top, out, &[b"meta"]);
-    let grown =
-        new_top.len() == top.len() + 1 && new_top.last().is_some_and(|b| b[4..8] == *b"mdat");
-    (new_top.get(..top.len()) == Some(&top[..]) && (new_top.len() == top.len() || grown))
+    let grown = new_top.len() == top.len() + 1
+        && new_top.last().is_some_and(|b| b.get(4..8) == Some(b"mdat"));
+    (new_top.get(..top.len()) == Some(top.as_slice()) && (new_top.len() == top.len() || grown))
         .then_some(())?;
     let skip: [&[u8; 4]; 3] = [b"iloc", b"iinf", b"iref"];
     (others(&file.children, bytes, &skip) == others(&new.children, out, &skip)).then_some(())?;
-    let references = |f: &File, b: &[u8]| f.child(*b"iref").map(|r| b[r.body..r.end].to_vec());
+    let references = |f: &File, b: &[u8]| {
+        f.child(*b"iref").map(|r| b.get(r.body..r.end).unwrap_or_default().to_vec())
+    };
     let kept = references(file, bytes)
         .is_none_or(|old| references(new, out).is_some_and(|now| now.starts_with(&old)));
     kept.then_some(())

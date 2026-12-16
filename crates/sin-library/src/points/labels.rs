@@ -190,7 +190,8 @@ pub(super) fn earned(point: &Point) -> u32 {
     let top = likeness.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let raised: Vec<f32> = likeness.iter().map(|l| (SHARPNESS * (l - top)).exp()).collect();
     let total: f32 = raised.iter().sum();
-    let held = |gathered: &Vec<usize>| gathered.iter().map(|&at| raised[at]).sum::<f32>();
+    let held =
+        |gathered: &Vec<usize>| gathered.iter().filter_map(|&at| raised.get(at)).sum::<f32>();
     let won = GATHERED.iter().map(|gathered| held(gathered) > SURE * total);
     won.enumerate().filter(|(_, won)| *won).fold(0, |bits, (n, _)| bits | 1 << n)
 }

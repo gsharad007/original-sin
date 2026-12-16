@@ -118,7 +118,8 @@ pub fn render(
             if cancel.is_requested() {
                 return Err("Stopped making the pages.".to_owned());
             }
-            let placed = draw(root, item, spaces[n % spaces.len()], options.fill);
+            let space = spaces.get(n.checked_rem(spaces.len()).unwrap_or_default());
+            let placed = space.and_then(|&space| draw(root, item, space, options.fill));
             report(done.fetch_add(1, Ordering::Relaxed) + 1);
             Ok(placed)
         })

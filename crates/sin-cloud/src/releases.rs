@@ -26,7 +26,8 @@ pub fn latest(transport: &dyn Transport, repo: &str) -> Result<Release, Failure>
     let bytes = transport.fetch(&Request::get(url))?;
     let answer: serde_json::Value =
         serde_json::from_slice(&bytes).map_err(|error| Failure::Format(error.to_string()))?;
-    let tag = answer["tag_name"].as_str().filter(|tag| safe_tag(tag));
+    let tag =
+        answer.get("tag_name").and_then(serde_json::Value::as_str).filter(|tag| safe_tag(tag));
     let tag = tag.ok_or_else(|| Failure::Format("the release has no usable tag".into()))?;
     let version = tag.strip_prefix('v').unwrap_or(tag).to_owned();
     Ok(Release { version, page: format!("https://github.com/{repo}/releases/tag/{tag}") })

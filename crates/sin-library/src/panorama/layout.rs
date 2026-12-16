@@ -35,9 +35,10 @@ fn centred(placed: &[Similarity]) -> (usize, Vec<Similarity>) {
         f64::midpoint(values.clone().fold(f64::MAX, f64::min), values.fold(f64::MIN, f64::max))
     };
     let centre = (halfway(|middle| middle.0), halfway(|middle| middle.1));
-    let off = |photo: usize| distance(middles[photo], centre);
-    let middle = (0..placed.len()).min_by(|&a, &b| off(a).total_cmp(&off(b))).unwrap_or(0);
-    let onto = placed[middle].inverse();
+    let off: Vec<f64> = middles.iter().map(|&middle| distance(middle, centre)).collect();
+    let nearest = off.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1));
+    let middle = nearest.map_or(0, |(photo, _)| photo);
+    let onto = placed.get(middle).map_or(Similarity::SAME, |place| place.inverse());
     (middle, placed.iter().map(|place| place.then(onto)).collect())
 }
 
@@ -53,16 +54,19 @@ fn anchor(count: usize, links: &[Link]) -> usize {
 /// Each photo placed from the anchor along the strongest links.
 fn spanning(count: usize, anchor: usize, links: &[Link]) -> Result<Vec<Similarity>, usize> {
     let mut placed: Vec<Option<Similarity>> = vec![None; count];
-    placed[anchor] = Some(Similarity::SAME);
+    placed.get_mut(anchor).into_iter().for_each(|slot| *slot = Some(Similarity::SAME));
+    let at = |placed: &[Option<Similarity>], photo: usize| placed.get(photo).copied().flatten();
     loop {
-        let reaching =
-            links.iter().filter(|link| placed[link.from].is_some() != placed[link.to].is_some());
+        let reaching = (links.iter())
+            .filter(|link| at(&placed, link.from).is_some() != at(&placed, link.to).is_some());
         let Some(link) = reaching.max_by_key(|link| link.pairs.len()) else { break };
-        match (placed[link.from], placed[link.to]) {
-            (Some(from), None) => placed[link.to] = Some(link.map.inverse().then(from)),
-            (None, Some(to)) => placed[link.from] = Some(link.map.then(to)),
+        let (photo, place) = match (at(&placed, link.from), at(&placed, link.to)) {
+            (Some(from), None) => (link.to, link.map.inverse().then(from)),
+            (None, Some(to)) => (link.from, link.map.then(to)),
             _ => break,
-        }
+        };
+        let Some(slot) = placed.get_mut(photo) else { break };
+        *slot = Some(place);
     }
     placed
         .iter()
@@ -73,9 +77,9 @@ fn spanning(count: usize, anchor: usize, links: &[Link]) -> Result<Vec<Similarit
 
 /// Whether the link's matches land together once placed.
 fn agrees(link: &Link, placed: &[Similarity]) -> bool {
-    let mut apart: Vec<f64> = (link.pairs.iter())
-        .map(|&(p, q)| distance(placed[link.from].apply(p), placed[link.to].apply(q)))
-        .collect();
+    let (Some(from), Some(to)) = (placed.get(link.from), placed.get(link.to)) else { return false };
+    let mut apart: Vec<f64> =
+        link.pairs.iter().map(|&(p, q)| distance(from.apply(p), to.apply(q))).collect();
     apart.sort_by(f64::total_cmp);
     apart.get(apart.len() / 2).is_some_and(|median| *median < AGREE)
 }
@@ -87,7 +91,7 @@ fn distance(p: Point, q: Point) -> f64 {
 /// Every photo but the anchor placed again so that the agreeing links'
 /// matches land as near together as can be.
 fn refined(anchor: usize, placed: &[Similarity], links: &[&Link]) -> Option<Vec<Similarity>> {
-    let mut normal = Normal::new(4 * (placed.len() - 1));
+    let mut normal = Normal::new(4 * placed.len().saturating_sub(1));
     for link in links {
         let step = link.pairs.len().div_ceil(MOST_PAIRS).max(1);
         for &pair in link.pairs.iter().step_by(step) {
@@ -99,12 +103,8 @@ fn refined(anchor: usize, placed: &[Similarity], links: &[&Link]) -> Option<Vec<
     }
     let solved = normal.solve()?;
     let place = |photo: usize| {
-        unknown(anchor, photo).map_or(Similarity::SAME, |at| Similarity {
-            a: solved[at],
-            b: solved[at + 1],
-            x: solved[at + 2],
-            y: solved[at + 3],
-        })
+        let found = unknown(anchor, photo).and_then(|at| solved.get(at..at + 4)?.try_into().ok());
+        found.map_or(Similarity::SAME, |[a, b, x, y]: [f64; 4]| Similarity { a, b, x, y })
     };
     Some((0..placed.len()).map(place).collect())
 }
@@ -129,7 +129,7 @@ fn equation(
     for (photo, point, sign) in [(link.from, p, 1.0_f64), (link.to, q, -1.0)] {
         match unknown(anchor, photo) {
             Some(at) => {
-                for (slot, term) in row[at..at + 4].iter_mut().zip(terms(point, across)) {
+                for (slot, term) in row.iter_mut().skip(at).zip(terms(point, across)) {
                     *slot = sign.mul_add(term, *slot);
                 }
             }
@@ -159,18 +159,27 @@ impl Normal {
 
     /// Adds the equation `dot(row, unknowns) = value`.
     pub(super) fn add(&mut self, row: &[f64], value: f64) {
-        for (at, &term) in row.iter().enumerate().filter(|(_, term)| **term != 0.0) {
-            for (slot, &other) in self.matrix[at].iter_mut().zip(row) {
+        let lines = self.matrix.iter_mut().zip(&mut self.right).zip(row);
+        for ((line, right), &term) in lines.filter(|(_, term)| **term != 0.0) {
+            for (slot, &other) in line.iter_mut().zip(row) {
                 *slot = term.mul_add(other, *slot);
             }
-            self.right[at] = term.mul_add(value, self.right[at]);
+            *right = term.mul_add(value, *right);
         }
     }
 
     /// The unknowns that fit best, by Gaussian elimination with the
     /// largest pivot; none if the equations do not settle them.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "rows run below size, the side of the square matrix, as asserted"
+    )]
     pub(super) fn solve(mut self) -> Option<Vec<f64>> {
         let size = self.right.len();
+        debug_assert!(
+            self.matrix.len() == size && self.matrix.iter().all(|line| line.len() == size),
+            "a square system"
+        );
         for column in 0..size {
             self.eliminate(column)?;
         }
@@ -183,6 +192,10 @@ impl Normal {
     }
 
     /// Clears the column below its largest value, brought to the diagonal.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "rows and the column run below size, the side of the square matrix new makes"
+    )]
     fn eliminate(&mut self, column: usize) -> Option<()> {
         let size = self.right.len();
         let size_at = |row: usize| self.matrix[row][column].abs();

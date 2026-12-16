@@ -79,7 +79,7 @@ fn streams(text: &str) -> Option<(Vec<Stream<'_>>, f64)> {
 /// ffprobe's `key=value` lines. A quarter turn swaps the shape.
 fn read_probe(text: &str) -> Option<Clip> {
     let (streams, duration) = streams(text)?;
-    let kind = |stream: &Stream<'_>, wanted| stream[0].1 == wanted;
+    let kind = |stream: &Stream<'_>, wanted| stream.first().is_some_and(|(_, k)| *k == wanted);
     let video = streams.iter().find(|stream| kind(stream, "video"))?;
     let value = |key| video.iter().find(|(k, _)| *k == key).map(|(_, v)| *v);
     let (width, height) = (value("width")?.parse().ok()?, value("height")?.parse().ok()?);
@@ -238,13 +238,13 @@ impl Sound {
     pub fn read(&mut self, most: usize) -> Vec<f32> {
         let mut bytes = vec![0; most * 4];
         let mut filled = 0;
-        while filled < bytes.len() {
-            match self.running.stdout.read(&mut bytes[filled..]) {
+        while let Some(rest) = bytes.get_mut(filled..).filter(|rest| !rest.is_empty()) {
+            match self.running.stdout.read(rest) {
                 Ok(0) | Err(_) => break,
                 Ok(read) => filled += read,
             }
         }
-        let (samples, _) = bytes[..filled].as_chunks::<4>();
+        let (samples, _) = bytes.get(..filled).unwrap_or_default().as_chunks::<4>();
         samples.iter().map(|sample| f32::from_le_bytes(*sample)).collect()
     }
 }

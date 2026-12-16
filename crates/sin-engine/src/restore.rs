@@ -119,10 +119,10 @@ fn header_segments(bytes: &[u8]) -> Option<Header<'_>> {
     loop {
         let marker = *bytes.get(at + 1)?;
         if bytes.get(at)? == &0xFF && (marker == START_OF_SCAN || marker == END_OF_IMAGE) {
-            return Some(Header { kept, dropped, rest: &bytes[at..] });
+            return Some(Header { kept, dropped, rest: bytes.get(at..)? });
         }
         let (marker, segment) = segment_at(bytes, at)?;
-        if marker == APP1 && segment[4..].starts_with(EXIF_HEADER) {
+        if marker == APP1 && segment.get(4..).is_some_and(|body| body.starts_with(EXIF_HEADER)) {
             dropped += 1;
         } else {
             kept.push(segment);
@@ -136,7 +136,7 @@ fn splice(bytes: &[u8], segment: &[u8]) -> Option<Vec<u8>> {
     if header.dropped > 0 && !has_readable_exif(bytes) {
         return None;
     }
-    let after_jfif = usize::from(header.kept.first().is_some_and(|s| s[1] == APP0));
+    let after_jfif = usize::from(header.kept.first().is_some_and(|s| s.get(1) == Some(&APP0)));
     let (before, after) = header.kept.split_at(after_jfif);
     Some([&SOI[..], &before.concat(), segment, &after.concat(), header.rest].concat())
 }

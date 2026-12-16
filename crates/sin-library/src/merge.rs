@@ -125,9 +125,9 @@ fn same_size(looks: &[Look]) -> Result<(u32, u32), String> {
 
 /// The photo of middle brightness.
 fn middle(looks: &[Look]) -> usize {
-    let mut order: Vec<usize> = (0..looks.len()).collect();
-    order.sort_by(|&a, &b| looks[a].brightness.total_cmp(&looks[b].brightness));
-    order[order.len() / 2]
+    let mut order: Vec<(usize, &Look)> = looks.iter().enumerate().collect();
+    order.sort_by(|a, b| a.1.brightness.total_cmp(&b.1.brightness));
+    order.get(order.len() / 2).map_or(0, |&(at, _)| at)
 }
 
 /// Where every shifted photo covers the reference: a photo shifted by

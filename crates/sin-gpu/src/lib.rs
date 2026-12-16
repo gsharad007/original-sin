@@ -325,7 +325,7 @@ impl Gpu {
         receiver.recv().ok()?.ok()?;
         let mapped = buffer.get_mapped_range(..).ok()?;
         let (padded, width) = (usize::try_from(rows.padded).ok()?, rows.width_bytes());
-        Some(mapped.chunks(padded).flat_map(|row| &row[..width]).copied().collect())
+        Some(mapped.chunks(padded).flat_map(|row| row.iter().take(width)).copied().collect())
     }
 }
 

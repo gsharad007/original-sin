@@ -177,8 +177,8 @@ fn energies(grey: &GrayImage) -> Vec<f64> {
     let mut sums = vec![(0.0_f64, 0_u32); usize::saturating_from(PARTS * PARTS)];
     for y in 1..height - 1 {
         for x in 1..width - 1 {
-            let part = &mut sums[usize::try_from(y * PARTS / height * PARTS + x * PARTS / width)
-                .unwrap_or_default()];
+            let at = usize::try_from(y * PARTS / height * PARTS + x * PARTS / width);
+            let Some(part) = sums.get_mut(at.unwrap_or_default()) else { continue };
             let laplacian = laplacian(grey, x, y);
             *part = (laplacian.mul_add(laplacian, part.0), part.1 + 1);
         }

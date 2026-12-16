@@ -258,10 +258,10 @@ pub fn group(candidates: &[Candidate]) -> Vec<Group> {
         .into_iter()
         .filter(|members| members.len() >= 2)
         .map(|members| {
-            let middle = Signature::mean(members.iter().map(|&at| &signatures[at]));
+            let middle = Signature::mean(members.iter().filter_map(|&at| signatures.get(at)));
             let guess = middle.and_then(|middle| nearest(&middle, &people, GUESS_ALIKE).copied());
-            let faces =
-                members.iter().map(|&at| (unnamed[at].photo.clone(), unnamed[at].area)).collect();
+            let chosen = members.iter().filter_map(|&at| unnamed.get(at));
+            let faces = chosen.map(|face| (face.photo.clone(), face.area)).collect();
             Group { faces, guess: guess.map(str::to_owned) }
         })
         .collect()

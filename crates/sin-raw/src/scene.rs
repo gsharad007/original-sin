@@ -50,7 +50,8 @@ pub(crate) fn readings(pattern: [[u8; 2]; 2], (black, white): (f64, f64), edge: 
             let light = if x < edge {
                 0.0
             } else {
-                seen(scene(x - edge, y))[usize::from(pattern[y % 2][x % 2])]
+                let colour = usize::from(super::sensor::filter(pattern, x, y));
+                seen(scene(x - edge, y)).get(colour).copied().unwrap_or_default()
             };
             u16::saturating_from(light.mul_add(white - black, black).round())
         })

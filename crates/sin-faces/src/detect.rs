@@ -107,8 +107,10 @@ fn blob(picture: &RgbImage) -> Result<Tensor, Error> {
     let mut planes = vec![0.0_f32; 3 * side * side];
     for (x, y, pixel) in picture.enumerate_pixels() {
         let at = usize::saturating_from(y) * side + usize::saturating_from(x);
-        for (plane, channel) in [2, 1, 0].into_iter().enumerate() {
-            planes[plane * side * side + at] = f32::from(pixel[channel]);
+        let [red, green, blue] = pixel.0;
+        for (slot, value) in planes.iter_mut().skip(at).step_by(side * side).zip([blue, green, red])
+        {
+            *slot = f32::from(value);
         }
     }
     Ok(Tensor::from_shape(&[1, 3, side, side], &planes)?)
@@ -123,7 +125,8 @@ fn candidates(outputs: &[&[f32]]) -> Result<Vec<Found>, Error> {
     }
     let mut found = Vec::new();
     for (level, stride) in STRIDES.into_iter().enumerate() {
-        let at = |kind: usize| outputs[level + kind * STRIDES.len()];
+        let at =
+            |kind: usize| outputs.get(level + kind * STRIDES.len()).copied().unwrap_or_default();
         scan([at(0), at(1), at(2), at(3)], stride, &mut found)?;
     }
     Ok(found)
@@ -140,11 +143,13 @@ fn scan(
     if [class.len(), object.len(), boxes.len() / 4, marks.len() / 10] != [cells; 4] {
         return Err(Error("the face model's outputs have the wrong size".into()));
     }
-    for cell in 0..cells {
-        let score = (class[cell].clamp(0.0, 1.0) * object[cell].clamp(0.0, 1.0)).sqrt();
+    let marks = marks.as_chunks::<2>().0.as_chunks::<5>().0;
+    let rows = class.iter().zip(object).zip(boxes.as_chunks::<4>().0).zip(marks);
+    for (cell, (((class, object), bounds), marks)) in rows.enumerate() {
+        let score = (class.clamp(0.0, 1.0) * object.clamp(0.0, 1.0)).sqrt();
         if score >= MIN_SCORE {
             let place = Cell { col: cell % cols, row: cell / cols, stride };
-            found.push(place.face(&boxes[cell * 4..][..4], &marks[cell * 10..][..10], score));
+            found.push(place.face(bounds, marks, score));
         }
     }
     Ok(())
@@ -157,7 +162,7 @@ struct Cell {
 }
 
 impl Cell {
-    fn face(&self, bounds: &[f32], marks: &[f32], score: f32) -> Found {
+    fn face(&self, bounds: &[f32; 4], marks: &[[f32; 2]; 5], score: f32) -> Found {
         let (col, row, stride) = (
             f32::nearest_from(self.col),
             f32::nearest_from(self.row),
@@ -165,10 +170,9 @@ impl Cell {
         );
         let (cx, cy) = ((col + bounds[0]) * stride, (row + bounds[1]) * stride);
         let (w, h) = (bounds[2].exp() * stride, bounds[3].exp() * stride);
-        let point = |n: usize| [(marks[2 * n] + col) * stride, (marks[2 * n + 1] + row) * stride];
         Found {
             rect: [w.mul_add(-0.5, cx), h.mul_add(-0.5, cy), w, h],
-            marks: [point(0), point(1), point(2), point(3), point(4)],
+            marks: marks.map(|[x, y]| [(x + col) * stride, (y + row) * stride]),
             score,
         }
     }

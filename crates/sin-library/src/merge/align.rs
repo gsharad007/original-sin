@@ -88,7 +88,9 @@ fn bitmap(grey: &GrayImage) -> Bitmap {
 fn median(grey: &GrayImage) -> u8 {
     let mut counts = [0_usize; 256];
     for &value in grey.as_raw() {
-        counts[usize::from(value)] += 1;
+        if let Some(count) = counts.get_mut(usize::from(value)) {
+            *count += 1;
+        }
     }
     let half = grey.as_raw().len() / 2;
     let mut seen = 0;

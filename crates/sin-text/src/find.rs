@@ -61,9 +61,10 @@ pub(crate) fn planes(picture: &RgbImage) -> Option<(Vec<f32>, f32)> {
     let mut planes = vec![0.0_f32; 3 * SIDE * SIDE];
     for (x, y, pixel) in scaled.enumerate_pixels() {
         let at = usize::saturating_from(y) * SIDE + usize::saturating_from(x);
-        for plane in 0..3 {
-            let value = f32::from(pixel[2 - plane]) / 255.0;
-            planes[plane * SIDE * SIDE + at] = (value - MEAN[plane]) / SPREAD[plane];
+        let [red, green, blue] = pixel.0;
+        let slots = planes.iter_mut().skip(at).step_by(SIDE * SIDE);
+        for (((slot, value), mean), spread) in slots.zip([blue, green, red]).zip(MEAN).zip(SPREAD) {
+            *slot = (f32::from(value) / 255.0 - mean) / spread;
         }
     }
     Some((planes, f32::nearest_from(side) / f32::nearest_from(longer)))
@@ -93,11 +94,12 @@ pub(crate) fn lines(map: &[f32], scale: f32, picture: (u32, u32)) -> Vec<Area> {
 fn patches(map: &[f32]) -> Vec<Patch> {
     let mut seen = vec![false; map.len()];
     let mut found = Vec::new();
-    for start in 0..map.len().min(SIDE * SIDE) {
-        if seen[start] || map[start] < LIKELY {
+    for (start, &likely) in map.iter().enumerate().take(SIDE * SIDE) {
+        let Some(was) = seen.get_mut(start) else { continue };
+        if *was || likely < LIKELY {
             continue;
         }
-        seen[start] = true;
+        *was = true;
         found.push(flood(map, &mut seen, start));
     }
     found
@@ -111,13 +113,14 @@ fn flood(map: &[f32], seen: &mut [bool], start: usize) -> Patch {
     while let Some(at) = waiting.pop() {
         let (x, y) = (at % SIDE, at / SIDE);
         (left, top, right, bottom) = (left.min(x), top.min(y), right.max(x + 1), bottom.max(y + 1));
-        (spots, total) = (spots + 1, total + map[at]);
-        for near in neighbours(at).into_iter().flatten() {
-            if !seen[near] && map[near] >= LIKELY {
-                seen[near] = true;
-                waiting.push(near);
-            }
-        }
+        (spots, total) = (spots + 1, total + map.get(at).copied().unwrap_or_default());
+        let likely = |near: &usize| map.get(*near).is_some_and(|&value| value >= LIKELY);
+        let fresh = neighbours(at).into_iter().flatten().filter(likely);
+        waiting.extend(
+            fresh.filter(|&near| {
+                seen.get_mut(near).is_some_and(|seen| !std::mem::replace(seen, true))
+            }),
+        );
     }
     let edge = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let area = Area { left: edge(left), top: edge(top), right: edge(right), bottom: edge(bottom) };

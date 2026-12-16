@@ -71,12 +71,12 @@ fn gather(numbers: &[f32], place: &Place) -> Option<ArrayD<f32>> {
         let at = place.offset
             + index.iter().zip(&place.stride).map(|(i, stride)| i * stride).sum::<usize>();
         out.push(*numbers.get(at)?);
-        for axis in (0..index.len()).rev() {
-            index[axis] += 1;
-            if index[axis] < place.shape[axis] {
+        for (at, size) in index.iter_mut().zip(&place.shape).rev() {
+            *at += 1;
+            if *at < *size {
                 break;
             }
-            index[axis] = 0;
+            *at = 0;
         }
     }
     ArrayD::from_shape_vec(IxDyn(&place.shape), out).ok()

@@ -30,8 +30,7 @@ impl Held {
             knots.insert(at, level);
             at
         });
-        let input = knots[index][0];
-        knots.remove(index);
+        let input = if index < knots.len() { knots.remove(index)[0] } else { level[0] };
         let range = match input {
             0 | u8::MAX => (input, input),
             _ => {
