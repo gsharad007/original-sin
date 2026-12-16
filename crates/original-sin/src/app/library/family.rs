@@ -223,13 +223,14 @@ impl Library {
         }
     }
 
-    /// Keeps each album's record, with any people added meanwhile, and
-    /// puts what the family added in the album.
+    /// Keeps each album's record, merged with what the record came to say
+    /// meanwhile (people added, or copies another computer sent that a
+    /// reopening read), and puts what the family added in the album.
     fn take_in_updates(&mut self, root: &std::path::Path, updates: Vec<Update>) -> Vec<Cmd> {
         let mut received = false;
         for Update { name, mut share, received: photos, .. } in updates {
             let Some(now) = self.shares.get(&name) else { continue };
-            share.people.extend(now.people.iter().cloned());
+            share.merge(now.clone());
             self.shares.set(&name, share);
             received |= self.catalog.albums.add(&name, photos.iter().map(PathBuf::as_path));
         }

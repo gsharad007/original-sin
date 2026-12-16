@@ -22,7 +22,12 @@ pub(crate) fn key_of(path: &Path) -> String {
 
 impl Albums {
     pub fn from_json(text: &str) -> Self {
-        serde_json::from_str(text).unwrap_or_default()
+        Self::read(text).unwrap_or_default()
+    }
+
+    /// The albums the text holds, or nothing when it cannot be read.
+    pub fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
     }
 
     pub fn to_json(&self) -> String {

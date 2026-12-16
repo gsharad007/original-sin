@@ -104,22 +104,31 @@ fn merge_one(copy: &Path, original: &Path, bin: Bin<'_>) -> Result<(), String> {
     let (newer, older) =
         if modified(copy) > modified(original) { (&theirs, &ours) } else { (&ours, &theirs) };
     let name = original.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let text = merged(name, newer, older);
+    let text = merged(name, newer, older)?;
     replace(original, text.as_bytes()).map_err(|e| e.to_string())?;
     bin(&[copy.to_path_buf()]).map_err(|e| format!("merged, but could not be put in the bin: {e}"))
 }
 
 /// The two texts of one file merged, the newer one's single values kept.
-fn merged(name: &str, newer: &str, older: &str) -> String {
-    match name {
+///
+/// # Errors
+///
+/// When either copy of the albums or the shared albums cannot be read:
+/// taken as empty, its photos or the copies it sent would be lost, so both
+/// are left as they are.
+fn merged(name: &str, newer: &str, older: &str) -> Result<String, String> {
+    let unreadable = || "one of the two cannot be read, so both are left as they are".to_owned();
+    Ok(match name {
         "albums.json" => {
-            let mut albums = Albums::from_json(newer);
-            albums.merge(Albums::from_json(older));
+            let both = Albums::read(newer).zip(Albums::read(older));
+            let (mut albums, older) = both.ok_or_else(unreadable)?;
+            albums.merge(older);
             albums.to_json()
         }
         "shared.json" => {
-            let mut shares = Shares::from_json(newer);
-            shares.merge(Shares::from_json(older));
+            let both = Shares::read(newer).zip(Shares::read(older));
+            let (mut shares, older) = both.ok_or_else(unreadable)?;
+            shares.merge(older);
             shares.to_json()
         }
         "folders.txt" | "imported.tsv" => lines_of_both(newer, older),
@@ -127,7 +136,7 @@ fn merged(name: &str, newer: &str, older: &str) -> String {
             let meta: Meta = xmp::read(newer).merged(&xmp::read(older));
             xmp::write(Some(newer), &meta)
         }
-    }
+    })
 }
 
 /// Every line of either text once, the newer one's first.

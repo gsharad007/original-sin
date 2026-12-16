@@ -128,6 +128,24 @@ fn what_family_added_joins_the_album_and_is_kept() {
 }
 
 #[test]
+fn copies_another_computer_sent_read_in_while_updating_are_kept() {
+    let mut library = with_trip();
+    let mut now = Share::new(ann(), false);
+    now.sent_copy("c.mp4", "d7", "look c");
+    now.sent_copy("a.jpg", "d9", "look a there");
+    library.shares.set("Trip", now);
+    let mut update = trip_update(Vec::new());
+    update.share.sent_copy("a.jpg", "d1", "look a");
+    drop(library.family(Msg::Updated("/lib".into(), Ok(vec![update]))));
+    let trip = library.shares.get("Trip").expect("kept");
+    let sent: Vec<(&str, &str)> =
+        trip.sent.iter().map(|(key, copy)| (key.as_str(), copy.id.as_str())).collect();
+    assert_eq!(sent, [("a.jpg", "d1"), ("c.mp4", "d7")], "neither computer's copy is forgotten");
+    assert!(trip.stale.contains("d9"), "the other copy of a.jpg is binned, never fetched");
+    assert_eq!((trip.folder.as_str(), &trip.people), ("F1", &ann()));
+}
+
+#[test]
 fn an_answer_for_another_library_or_a_failure_changes_nothing() {
     let mut library = with_trip();
     library.shares.set("Trip", Share::new(ann(), false));

@@ -73,7 +73,12 @@ pub struct Plan {
 
 impl Shares {
     pub fn from_json(text: &str) -> Self {
-        serde_json::from_str(text).unwrap_or_default()
+        Self::read(text).unwrap_or_default()
+    }
+
+    /// The shared albums the text holds, or nothing when it cannot be read.
+    pub fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
     }
 
     pub fn to_json(&self) -> String {
@@ -198,7 +203,10 @@ impl Share {
         self.stale.retain(|id| there.contains(id));
     }
 
-    fn merge(&mut self, other: Self) {
+    /// Takes in another copy of this album's record: the people, who was
+    /// told and what was received are joined, and where both name a copy
+    /// of a photo this one's is kept and the other's is stale.
+    pub fn merge(&mut self, other: Self) {
         if self.folder.is_empty() {
             self.folder = other.folder;
         }

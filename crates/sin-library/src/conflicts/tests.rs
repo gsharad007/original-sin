@@ -155,3 +155,21 @@ fn the_shared_albums_and_the_import_list_merge_and_an_unreadable_copy_is_told() 
     assert_eq!(trip, Some(2));
     assert_eq!(fs::read_to_string(ours.join("imported.tsv")).expect("list").lines().count(), 2);
 }
+
+#[test]
+fn a_copy_of_the_records_that_cannot_be_read_leaves_both_as_they_are() {
+    let root = tempfile::tempdir().expect("temp");
+    let ours = root.path().join(".original-sin");
+    fs::create_dir_all(&ours).expect("ours");
+    fs::write(ours.join("shared.json"), shared("ann@example.com")).expect("shared");
+    let copy = ours.join("shared (conflicted copy).json");
+    fs::write(&copy, "{\"albums\": {\"Trip\": {\"sent\": 7}}}").expect("not a record");
+    fs::write(ours.join("albums.json"), "{ cut off").expect("not json");
+    fs::write(ours.join("albums (conflicted copy).json"), "{}").expect("copy");
+    let (merged, binned) = merge(root.path());
+    assert_eq!((merged.files.len(), merged.failed.len(), binned.len()), (0, 2, 0));
+    assert!(merged.failed.iter().all(|line| line.ends_with("both are left as they are")));
+    let trip = crate::load_shares(root.path()).get("Trip").map(|share| share.people.len());
+    assert_eq!(trip, Some(1), "the readable record is unchanged");
+    assert!(copy.is_file(), "the copy stays to be merged by hand");
+}

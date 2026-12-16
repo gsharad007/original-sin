@@ -234,7 +234,8 @@ jobs:
 
   publish:
     needs: [version, package]
-    if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled()
+    # Packages built without the tests are only to look at, never published.
+    if: startsWith(github.ref, 'refs/tags/v') && !inputs.packages_only && !failure() && !cancelled()
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

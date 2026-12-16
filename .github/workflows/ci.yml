@@ -258,9 +258,12 @@ jobs:
           auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
           git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
+      # Warnings fail the build: a `sorry` is only a warning, and would
+      # otherwise leave a theorem unproven with the job still green.
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: proofs
+          build-args: --wfail
       - run: lake exe vectors > vectors.fresh && diff vectors.txt vectors.fresh
         working-directory: proofs
       - run: lake exe shares > shares.fresh && diff shares.txt shares.fresh
