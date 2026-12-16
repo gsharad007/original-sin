@@ -88,6 +88,7 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
         Cmd::Merge(merging) => detach(move || printing::merge(&merging, &cancel, &post)),
         Cmd::Stitch(stitching) => detach(move || printing::stitch(&stitching, &cancel, &post)),
+        Cmd::Split(splitting) => detach(move || printing::split(&splitting, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
         Cmd::Gallery(making) => detach(move || sharing::gallery(&making, &cancel, &post)),
         other => videos_and_folders(other, cancel, post),

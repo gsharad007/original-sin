@@ -18,6 +18,7 @@ pub mod load;
 pub mod merge;
 pub mod organise;
 pub mod print;
+pub mod prints;
 pub mod retouch;
 pub mod rights;
 pub mod share;
@@ -271,6 +272,7 @@ pub enum Msg {
     Collage(collage::Msg),
     Merge(merge::Msg),
     Stitch(stitch::Msg),
+    Prints(prints::Msg),
     Slideshow(slideshow::Msg),
     Growing(growing::Msg),
     Backup(backup::Msg),
@@ -379,6 +381,8 @@ pub enum Cmd {
     Merge(merge::Merging),
     /// Stitch a panorama and save it in the library.
     Stitch(stitch::Stitching),
+    /// Split scans of prints into a photo for each, saved in the library.
+    Split(prints::Splitting),
     /// Make a slideshow video and save it in the library.
     Slideshow(slideshow::Showing),
     /// Make a video of one person growing up and save it in the library.
@@ -463,6 +467,7 @@ impl Cmd {
             Self::Collage(_) => Some(Kind::Collage),
             Self::Merge(_) => Some(Kind::Merge),
             Self::Stitch(_) => Some(Kind::Stitch),
+            Self::Split(_) => Some(Kind::Split),
             Self::Slideshow(_) => Some(Kind::Slideshow),
             Self::Grow(_) => Some(Kind::Grow),
             Self::Organise { .. } => Some(Kind::Organise),
@@ -508,6 +513,7 @@ impl Library {
             Msg::Collage(msg) => self.collage(msg),
             Msg::Merge(msg) => self.merge(msg),
             Msg::Stitch(msg) => self.stitch(msg),
+            Msg::Prints(msg) => self.split_prints(msg),
             Msg::Slideshow(msg) => self.slideshow(msg),
             Msg::Growing(msg) => self.grow(msg),
             Msg::Backup(msg) => self.backup(msg),
@@ -580,6 +586,7 @@ into_library!(
     collage => Collage,
     merge => Merge,
     stitch => Stitch,
+    prints => Prints,
     slideshow => Slideshow,
     growing => Growing,
     backup => Backup,

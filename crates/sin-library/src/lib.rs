@@ -25,6 +25,7 @@ mod picasa;
 pub mod picture;
 pub mod points;
 pub mod print;
+pub mod prints;
 mod pyramid;
 pub mod quality;
 pub mod red_eye;

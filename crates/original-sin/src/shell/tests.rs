@@ -281,6 +281,14 @@ fn slideshows_are_made_in_the_background() {
 }
 
 #[test]
+fn scans_are_split_in_the_background() {
+    let folder = tempfile::tempdir().expect("temp");
+    let splitting = library::prints::Splitting { root: folder.path().into(), items: Vec::new() };
+    let split = |m: &library::Msg| matches!(m, library::Msg::Prints(library::prints::Msg::Split(scanned)) if scanned.is_empty());
+    ran(&mut shell(), library::Cmd::Split(splitting), split);
+}
+
+#[test]
 fn growing_up_videos_are_made_in_the_background() {
     let folder = tempfile::tempdir().expect("temp");
     let making = library::growing::Making {

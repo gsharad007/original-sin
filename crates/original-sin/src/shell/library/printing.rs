@@ -1,7 +1,7 @@
 //! Making pages to print, drawn on a worker thread, saved as a PDF, and
 //! opened in the system's PDF viewer or left in the folder the user chose;
-//! and making collages, merged exposures and panoramas, saved in the
-//! library.
+//! and making collages, merged exposures and panoramas, and splitting
+//! scans of prints, saved in the library.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use sin_engine::Cancel;
 use sin_library::print::{self, Printed};
-use sin_library::{collage, made, merge, panorama};
+use sin_library::{collage, made, merge, panorama, prints};
 
 use super::super::system::try_open;
 use super::super::{Post, cache_folder};
 use crate::app::library::collage::{Making, Msg as collage_msg};
 use crate::app::library::merge::{Merging, Msg as merge_msg};
 use crate::app::library::print::{Destination, Msg, Pages};
+use crate::app::library::prints::{Msg as prints_msg, Scanned, Splitting};
 use crate::app::library::stitch::{Msg as stitch_msg, Stitching};
 use crate::app::tasks::{self, Kind};
 
@@ -67,6 +68,22 @@ pub(super) fn merge(merging: &Merging, cancel: &Cancel, post: &Post) {
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
     post.send(merge_msg::Merged(Box::new(saved)));
+}
+
+/// Splits each scan into its prints, one scan after another, until all
+/// are done or the work is stopped, and tells what each gave.
+pub(super) fn split(splitting: &Splitting, cancel: &Cancel, post: &Post) {
+    let total = splitting.items.len();
+    let mut scanned = Vec::with_capacity(total);
+    for item in &splitting.items {
+        if cancel.is_requested() {
+            break;
+        }
+        let prints = prints::split(&splitting.root, item);
+        scanned.push(Scanned { scan: item.origin.relative.clone(), prints });
+        post.send(tasks::Msg::Progress(Kind::Split, scanned.len(), total));
+    }
+    post.send(prints_msg::Split(Box::new(scanned)));
 }
 
 /// Stitches the panorama and saves it beside the photo the others were

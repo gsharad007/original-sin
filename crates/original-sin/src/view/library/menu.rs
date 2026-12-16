@@ -13,8 +13,8 @@ use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::rights::{self, CopyDetails};
 use crate::app::library::{
     Field, Library, THUMB_LIMITS, Tool, backup, collage, colours, describe, edit, faces, family,
-    folders, judging, load, merge, organise, print, slideshow, stitch, things, tools, writeback,
-    writing,
+    folders, judging, load, merge, organise, print, prints, slideshow, stitch, things, tools,
+    writeback, writing,
 };
 use crate::text;
 
@@ -170,19 +170,29 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// The tools that make something of the photos: copies, pages, pictures,
 /// videos and galleries.
-fn making(ui: &mut egui::Ui) -> [Option<Msg>; 10] {
+fn making(ui: &mut egui::Ui) -> [Option<Msg>; 11] {
     [
         item(ui, "Export copies…", tools::Msg::Run(Tool::Export)),
         item(ui, "Print… (Ctrl+P)", print::Msg::Open),
         item(ui, "Make a collage…", collage::Msg::Open),
         item(ui, "Merge exposures (HDR)", merge::Msg::Start),
         item(ui, "Stitch a panorama", stitch::Msg::Start),
+        split_prints(ui),
         item(ui, "Make a slideshow video…", slideshow::Msg::Open),
         item(ui, "Contact sheet…", tools::Msg::Run(Tool::ContactSheet)),
         web_gallery(ui),
         upload(ui),
         update_shared(ui),
     ]
+}
+
+/// Splitting the chosen scans into their prints.
+fn split_prints(ui: &mut egui::Ui) -> Option<Msg> {
+    let hover = "Finds each print laid on the scanner in the chosen scans, straightens it \
+                 and saves it beside the scan as a photo of its own. Leave a gap around \
+                 each print.";
+    let button = ui.button("Split scanned prints").on_hover_text(hover);
+    button.clicked().then(|| prints::Msg::Start.into())
 }
 
 /// The tools' settings, and backing up, each in a menu of its own.

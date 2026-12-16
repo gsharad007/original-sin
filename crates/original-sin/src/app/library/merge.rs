@@ -85,7 +85,7 @@ impl Library {
 
 /// The photo as shown, and what a photo made from it keeps of it: when
 /// and where it was taken, by what camera, and what a copy of it carries.
-fn source(entry: &Entry) -> Source {
+pub(super) fn source(entry: &Entry) -> Source {
     let origin = Origin {
         relative: entry.path().to_path_buf(),
         taken: entry.local(),

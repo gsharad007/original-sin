@@ -24,6 +24,7 @@ mod growing;
 mod judging;
 mod organise;
 mod print;
+mod prints;
 mod retouch;
 mod rights;
 mod slideshow;

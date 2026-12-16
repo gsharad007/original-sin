@@ -430,6 +430,7 @@ into_library!(
     library::collage::Msg,
     library::merge::Msg,
     library::stitch::Msg,
+    library::prints::Msg,
     library::slideshow::Msg,
     library::growing::Msg,
     library::backup::Msg,
