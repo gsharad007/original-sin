@@ -1,0 +1,4 @@
+ban	*.rs :!**/clock.rs	\b(Instant|SystemTime)::now\s*\(	clock reads above: pass the time in; read the clock only in a clock.rs
+ban	*.rs	\bthread_rng\s*\(|\brand::random\b	unseeded randomness above: pass a seeded generator in
+ban	*.rs	\bRc<\s*RefCell<	Rc<RefCell<..>> builds a shared mutable graph above: own the data in one place and pass ids
+ban	*.rs *.py *.sh *.lean	\b(TODO|FIXME|XXX)\b	TODO markers above: do it now, or file an issue and leave the code as is

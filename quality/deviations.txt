@@ -1,0 +1,31 @@
+# one exception to a rule per line, tab-separated: rule, site, rationale, risk, approver (an owner in .github/CODEOWNERS), expiry (YYYY-MM-DD)
+clippy:redundant_pub_crate	Cargo.toml	conflicts with unreachable_pub, which asks for pub(crate) inside private modules	low: unreachable_pub still flags anything more public than it needs to be	gsharad007	2027-12-08
+clippy:too_many_lines	Cargo.toml	scripts/check/clippy.sh denies it on --lib --bins; a test reads as one scenario and may run longer	low: only tests may pass 20 lines	gsharad007	2027-12-08
+clippy:allow-in-tests	clippy.toml	tests may unwrap, expect, index, panic and print: a failing test is the report	low: the allowances reach only test code	gsharad007	2027-12-08
+ruff:COM812	ruff.toml	conflicts with ruff format	none: the formatter places trailing commas	gsharad007	2027-12-08
+ruff:CPY001	ruff.toml	no copyright header is required	none: LICENSE covers every file	gsharad007	2027-12-08
+ruff:D	ruff.toml	docstrings are banned by the comment rule	none: comments.sh bans docstrings outright	gsharad007	2027-12-08
+ruff:ERA001	ruff.toml	flags each # usage: line; comments.sh already bans commented-out code	none: comments.sh holds the rule	gsharad007	2027-12-08
+ruff:INP001	ruff.toml	scripts/ is a folder of scripts, not a package	none: nothing imports the scripts from outside	gsharad007	2027-12-08
+ruff:PT009	ruff.toml	the tests use unittest, whose asserts this rule rejects	none: unittest asserts report as well	gsharad007	2027-12-08
+ruff:PT027	ruff.toml	the tests use unittest, whose assertRaises this rule rejects	none: unittest asserts report as well	gsharad007	2027-12-08
+ruff:S603	ruff.toml	the helpers run git and cargo with fixed argument lists	low: no argument comes from a shell string	gsharad007	2027-12-08
+ruff:S607	ruff.toml	the helpers run git and cargo from PATH	low: a hostile PATH could swap the tool; CI sets PATH itself	gsharad007	2027-12-08
+ruff:T201	ruff.toml	the helpers report on stdout	none: printing is their output	gsharad007	2027-12-08
+shellcheck:optional-checks	scripts/check/shell.sh	only avoid-nullary-conditions and deprecate-which are on; check-set-e-suppressed flags every function called in an if, which the scripts rely on	low: set -e is off inside such a function; shell.sh bans silenced failures	gsharad007	2027-12-08
+zizmor:default-persona	scripts/check/actions.sh	the auditor persona only asks for job names and permission comments	low: pedantic findings go unseen	gsharad007	2027-12-08
+pymarkdown:MD013	.pymarkdown.json	lines are wrapped by sense, not by a column count	none: style only	gsharad007	2027-12-08
+pymarkdown:MD041	.pymarkdown.json	skills and agents start with front matter, then prose	none: style only	gsharad007	2027-12-08
+yamllint:document-start	.yamllint.yml	GitHub workflows start without ---	none: style only	gsharad007	2027-12-08
+yamllint:line-length	.yamllint.yml	workflows pin long commit ids	none: style only	gsharad007	2027-12-08
+yamllint:truthy-keys	.yamllint.yml	workflows use the key on:	none: values are still checked	gsharad007	2027-12-08
+semgrep:offline-rules	scripts/check/semgrep.sh	only the rules in quality/semgrep run, offline: registry rules need the network and change under us	medium: rules others publish do not run	gsharad007	2027-12-08
+override:mcp	quality/overrides.txt	semgrep 1.188.0 pins mcp==1.29.0, which has five advisories fixed in 1.30.0	low: only semgrep's MCP server uses mcp, and no check runs it	gsharad007	2027-06-08
+override:wcmatch	quality/overrides.txt	semgrep pins wcmatch~=8.3, and 8.5.2 has GHSA-53pm-wgxf-c6qf, fixed in 11.2	medium: semgrep matches paths with wcmatch; selftest semgrep shows its planted cases still fail	gsharad007	2027-06-08
+dependabot-ignore:mcp	.github/dependabot.yml	semgrep 1.188.0 imports mcp.server.fastmcp at start, which mcp 2 removed, so semgrep cannot run on mcp 2	low: only major versions are skipped; mcp 1.x fixes still arrive	gsharad007	2027-06-08
+comments:doc-comments	crates/**/*.rs	the owner keeps /// and //! doc comments on items and crates instead of external files attached with #[doc = include_str!(...)]; the crates hold no doctests	low: rustdoc and its lints still read them; a doc that drifts from its code shows only in the same file	gsharad007	2027-12-16
+cargo-deny:RUSTSEC-2026-0542	deny.toml	humantime is unmaintained and comes only through cucumber, a dev-dependency; drop the entry when cucumber does	low: it never ships in a binary	gsharad007	2027-12-16
+cargo-deny:RUSTSEC-2024-0436	deny.toml	paste is unmaintained and comes only as a build-time macro of rav1e, the AVIF encoder that image uses for AVIF export; no maintained encoder replaces it	low: a proc-macro runs at build time and leaves no code of its own in the binary	gsharad007	2027-12-16
+cargo-deny:RUSTSEC-2026-0370	deny.toml	zvariant is unmaintained and comes through eframe's Linux accessibility bridge (accesskit_unix); egui has no other screen-reader path on Linux	medium: it parses D-Bus messages from the local session bus; bump eframe when accesskit moves off it	gsharad007	2027-12-16
+cargo-deny:RUSTSEC-2026-0371	deny.toml	zbus_names is unmaintained and comes through eframe's Linux accessibility bridge (accesskit_unix); egui has no other screen-reader path on Linux	medium: it parses D-Bus names from the local session bus; bump eframe when accesskit moves off it	gsharad007	2027-12-16
+cargo-deny:RUSTSEC-2026-0372	deny.toml	zvariant_derive is unmaintained and comes through eframe's Linux accessibility bridge (accesskit_unix); egui has no other screen-reader path on Linux	low: a proc-macro runs at build time	gsharad007	2027-12-16

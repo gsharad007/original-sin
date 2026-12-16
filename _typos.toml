@@ -1,0 +1,18 @@
+[files]
+extend-exclude = ["quality/planted.txt", "quality/go/go.sum", "*.svg", "supply-chain/"]
+
+[default.extend-identifiers]
+PNGs = "PNGs"
+
+[default.extend-words]
+alikes = "alikes"
+alls = "alls"
+ALPH = "ALPH"
+ba = "ba"
+Caf = "Caf"
+CPY = "CPY"
+fo = "fo"
+hel = "hel"
+ths = "ths"
+trak = "trak"
+wrk = "wrk"

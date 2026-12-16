@@ -1,0 +1,13 @@
+rules:
+  - id: rust-global-mutable-state
+    languages: [rust]
+    severity: ERROR
+    message: global mutable state; pass the value in, or keep it in an ECS resource
+    pattern-either:
+      - pattern: 'static mut $X: $T = $V;'
+      - pattern: thread_local! { ... }
+      - patterns:
+          - pattern: 'static $X: $T = $V;'
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(std::sync::|std::cell::|parking_lot::)?(Mutex|RwLock|RefCell|Cell|OnceCell|OnceLock|LazyLock|Lazy|Atomic\w+)\b

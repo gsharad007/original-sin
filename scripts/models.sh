@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# Fetches the models for the tests that need them, checks each against the
-# hash it was published with, and points the tests at them. The app
-# downloads the same files, from the same pinned places, on first use.
+# usage: scripts/models.sh (fetches the models the tests use into test-models, checks each hash, and names them in GITHUB_ENV, or prints the exports)
 set -euo pipefail
-
+cd "$(git rev-parse --show-toplevel)"
 zoo="https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
 clip="https://github.com/mlfoundations/open_clip/releases/download/v0.2-weights"
 vocabulary="https://raw.githubusercontent.com/mlfoundations/open_clip/v2.24.0/src/open_clip"
 folder="test-models"
-# A path Rust can open on Windows too: Git Bash's pwd -W gives C:/... there.
-root="$(pwd -W 2>/dev/null || pwd)"
-
+# WHY: Git Bash's pwd -W gives C:/..., a path Rust can open on Windows
+root="$(pwd -W 2> /dev/null || pwd)"
 fetch() {
   local variable="$1" url="$2" sha="$3"
   local name="${url##*/}"
   mkdir -p "$folder"
-  if ! (cd "$folder" && echo "$sha  $name" | sha256sum --check --status 2>/dev/null); then
+  if ! (cd "$folder" && echo "$sha  $name" | sha256sum --check --status 2> /dev/null); then
     curl --fail --location --retry 5 --retry-all-errors --silent --show-error \
       --output "$folder/$name" "$url"
     (cd "$folder" && echo "$sha  $name" | sha256sum --check)
   fi
-  echo "$variable=$root/$folder/$name" >> "$GITHUB_ENV"
+  if [ -n "${GITHUB_ENV:-}" ]; then
+    echo "$variable=$root/$folder/$name" >> "$GITHUB_ENV"
+  else
+    echo "export $variable=$root/$folder/$name"
+  fi
 }
-
 fetch SIN_FACE_MODEL "$zoo"/face_recognition_sface/face_recognition_sface_2021dec.onnx \
   0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79
 fetch SIN_THINGS_MODEL "$zoo"/image_classification_ppresnet/image_classification_ppresnet50_2022jan.onnx \

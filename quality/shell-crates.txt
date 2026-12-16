@@ -1,0 +1,9 @@
+# crates of the imperative shell: they may do I/O and read the clock, the environment and OS randomness; every other crate is core and may not
+original-sin
+sin-clip
+sin-cloud
+sin-engine
+sin-faces
+sin-gpu
+sin-library
+sin-things

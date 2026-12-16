@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# usage: .githooks/pre-commit (git runs it; scripts/install-hooks.sh turns it on)
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+scripts/verify.sh fast
