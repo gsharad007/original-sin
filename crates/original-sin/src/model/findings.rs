@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::{Action, Choice, CopyJob, Decisions, Doubt, Facts, Judgement, Plan, Verdict};
+use sin_core::{Action, Choice, Decisions, Plan};
 use sin_engine::Scan;
 
 use super::Screen;
@@ -12,6 +12,8 @@ use super::message::Msg;
 use super::preview::{Preview, is_previewable};
 use super::setup::Setup;
 use super::tally::Tally;
+
+mod query;
 
 /// Whether the user is being asked to confirm the copying.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,71 +83,6 @@ impl Findings {
         let visible =
             judgements.filter(|(_, j)| filter.admits(j)).map(|(index, _)| index).collect();
         Self { filter, visible, ..self }
-    }
-
-    /// The judgement of the finding at `index` and what is to be done with it.
-    #[must_use]
-    pub fn row(&self, index: usize) -> Option<(&Judgement, &Action)> {
-        Some((self.scan.judgements.get(index)?, self.actions.get(index)?))
-    }
-
-    /// What the scan read of the Takeout file at `path`.
-    #[must_use]
-    pub fn takeout_facts(&self, path: &Path) -> Option<&Facts> {
-        self.scan.takeout.iter().find(|facts| facts.path() == path)
-    }
-
-    /// What the scan read of the library file at `path`.
-    #[must_use]
-    pub fn library_facts(&self, path: &Path) -> Option<&Facts> {
-        self.scan.library.iter().find(|facts| facts.path() == path)
-    }
-
-    /// The copies to make.
-    #[must_use]
-    pub fn jobs(&self) -> Vec<CopyJob> {
-        self.actions
-            .iter()
-            .filter_map(
-                |action| if let Action::Copy(job) = action { Some(job.clone()) } else { None },
-            )
-            .collect()
-    }
-
-    /// The next file in doubt after `after`, round to the start; the first
-    /// when none is given.
-    #[must_use]
-    pub fn next_pending(&self, after: Option<&Path>) -> Option<PathBuf> {
-        let count = self.actions.len();
-        let start = after.and_then(|path| self.position(path)).map_or(0, |index| index + 1);
-        (0..count)
-            .map(|offset| (start + offset) % count)
-            .find(|&index| matches!(self.actions.get(index), Some(Action::Decide { .. })))
-            .and_then(|index| self.scan.judgements.get(index))
-            .map(|judgement| judgement.takeout.clone())
-    }
-
-    fn position(&self, path: &Path) -> Option<usize> {
-        self.scan.judgements.iter().position(|judgement| judgement.takeout == path)
-    }
-
-    /// How many files in doubt are better copies of a library photo.
-    #[must_use]
-    pub fn richer_pending(&self) -> usize {
-        self.pending_paths().filter(|path| self.is_richer(path)).count()
-    }
-
-    fn is_richer(&self, path: &Path) -> bool {
-        self.scan.judgements.iter().any(|j| {
-            j.takeout == path && matches!(j.verdict, Verdict::Review { doubt: Doubt::Richer, .. })
-        })
-    }
-
-    fn pending_paths(&self) -> impl Iterator<Item = PathBuf> + '_ {
-        self.actions.iter().filter_map(|action| match action {
-            Action::Decide { path, .. } => Some(path.clone()),
-            _ => None,
-        })
     }
 
     pub(super) fn on(self, msg: Msg) -> (Screen, Vec<Cmd>) {

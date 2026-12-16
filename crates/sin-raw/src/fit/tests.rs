@@ -1,5 +1,6 @@
 use image::imageops;
 
+use super::squares::solve;
 use super::*;
 use crate::scene::{LONG, WIDE, look, readings};
 

@@ -37,6 +37,18 @@ def item_span(lines: list[str], name: str) -> tuple[int, int]:
     return start, end + 1
 
 
+def imported(uses: list[str]) -> set[str]:
+    names: set[str] = set()
+    for use in uses:
+        tail = re.sub(r"\s+", " ", use[len("use ") : -1])
+        inner = tail[tail.index("{") + 1 : tail.rindex("}")] if "{" in tail else tail.rsplit("::", 1)[-1]
+        for part in inner.split(","):
+            word = part.strip().split(" as ")[-1].rsplit("::", 1)[-1].strip()
+            if word and word not in ("self", "*"):
+                names.add(word)
+    return names
+
+
 def widen(text: str, parent: list[str]) -> str:
     def fix(m: re.Match[str]) -> str:
         vis = m.group(1) or ""
@@ -67,19 +79,22 @@ def main(args: list[str]) -> None:
         if lines[start - 1] == "" and lines[start] == "":
             del lines[start]
     text = "\n".join(lines)
-    uses = re.findall(r"^use [^;]*;", text, re.MULTILINE | re.DOTALL)
+    uses = re.findall(r"^(?:pub(?:\([^)]*\))? )?use [^;]*;", text, re.MULTILINE | re.DOTALL)
+    uses = [re.sub(r"^pub(?:\([^)]*\))? use ", "use ", u) for u in uses]
     grand = "::".join(parent[:-1]) + "::"
     uses = [re.sub(r"\bsuper::", grand, u) for u in uses]
     for name in (m[1] for m in MODS.finditer(text) if not gated(text, m.start())):
         uses = [re.sub(r"^use " + name + "::", "use super::" + name + "::", u) for u in uses]
-    own = sorted({m[1] for m in ITEM.finditer(text) if not gated(text, m.start())} - {"tests"})
+    own = {m[1] for m in ITEM.finditer(text) if not gated(text, m.start())} - {"tests"}
+    own = sorted(own - imported(uses))
     if own:
         uses.append("use super::{" + ", ".join(own) + "};")
     body = "\n".join(uses) + "\n\n" + header + "\n" + "\n\n".join(moved) + "\n}\n"
-    target = path.with_suffix("") / f"{child}.rs"
+    owner = path.parent if path.stem in ("lib", "main", "mod") else path.with_suffix("")
+    target = owner / f"{child}.rs"
     target.parent.mkdir(exist_ok=True)
     target.write_text(body)
-    last_use = list(re.finditer(r"^use [^;]*;\n", text, re.MULTILINE | re.DOTALL))[-1]
+    last_use = list(re.finditer(r"^(?:pub(?:\([^)]*\))? )?use [^;]*;\n", text, re.MULTILINE | re.DOTALL))[-1]
     text = text[: last_use.end()] + "\n" + f"mod {child};\n" + text[last_use.end() :]
     path.write_text(text)
     print(target)

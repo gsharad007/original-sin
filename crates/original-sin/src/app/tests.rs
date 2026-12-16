@@ -4,7 +4,7 @@ use super::*;
 use crate::app::library::Field;
 use crate::app::library::testing::library;
 use crate::app::tasks::Kind;
-use crate::model::Setup;
+use crate::model::{Screen, Setup};
 
 fn with_library(root: &str) -> App {
     let setup = Setup { library: Some(root.into()), ..Setup::new() };

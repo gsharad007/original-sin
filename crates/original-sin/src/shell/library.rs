@@ -3,21 +3,20 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{Sender, channel};
 
+use sin_catalog::Develop;
 use sin_catalog::gpx::Track;
-use sin_catalog::{Albums, Develop, Meta, Shares};
 use sin_cloud::http::Transport;
 use sin_core::ContentHash;
 use sin_engine::Cancel;
 use sin_faces::Recognizer;
 use sin_library::export::{ExportItem, ExportOptions};
 use sin_library::faces::Candidate;
-use sin_library::organise::{self, Job};
+use sin_library::organise::{self};
 use sin_library::quality::Qualities;
 use sin_library::sheet::{self, Layout, SheetItem};
 use sin_library::writing::Writing;
-use sin_library::{Looks, picture, write_meta_of};
+use sin_library::{Looks, picture};
 use sin_things::Namer;
 
 use super::system::{open_path, pick_folder, pick_music, pick_profile, pick_tracks};
@@ -26,10 +25,11 @@ use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
-use crate::app::library::{
-    Cmd, Details, backup, colours, edit, judging, organise as organising, retouch, things, tools,
-};
+use crate::app::library::{Cmd, Details, backup, colours, judging, retouch, things, tools};
 use crate::app::tasks::{self, Kind};
+
+mod writer;
+pub(super) use writer::{Kept, Writer};
 
 const SHEET_ROWS: usize = 6;
 /// The side of the copy a white balance is picked on, and how many of its
@@ -424,146 +424,6 @@ fn namer(web: &dyn Transport, cache: Option<&Path>) -> Result<Namer, String> {
     })?;
     let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
     Namer::from_bytes(&bytes).map_err(|error| error.to_string())
-}
-
-enum Write {
-    Save(Save),
-    Files(PathBuf, Job),
-}
-
-enum Save {
-    Meta(PathBuf, Vec<(PathBuf, u16, Meta)>),
-    Albums(PathBuf, Albums),
-    Shares(PathBuf, Shares),
-    Cache(Option<PathBuf>, Kept),
-    /// Details to write into photos, and the scan cache to keep their new
-    /// hashes in.
-    Into(PathBuf, crate::app::library::writeback::Items, Option<PathBuf>),
-}
-
-/// What is kept in the cache rather than beside the photos: the models'
-/// guesses, as the user corrected them.
-pub(super) enum Kept {
-    Things(sin_library::things::Things),
-    Faces(sin_library::faces::Faces),
-}
-
-/// Where binned files go: the system trash, or a stand-in under test.
-pub(super) type Binner = fn(&[PathBuf]) -> Result<(), String>;
-
-/// Writes sidecars and albums, and moves files, one after another on a
-/// thread of its own, so quick successive edits of one photo land in order
-/// and a sidecar write never races the move of its photo.
-pub(super) struct Writer {
-    jobs: Sender<Write>,
-}
-
-impl Writer {
-    pub(super) fn start(post: Post) -> Self {
-        Self::binning(post, organise::system_trash)
-    }
-
-    pub(super) fn binning(post: Post, bin: Binner) -> Self {
-        let (jobs, inbox) = channel::<Write>();
-        detach(move || {
-            for job in inbox {
-                write(job, &post, bin);
-            }
-        });
-        Self { jobs }
-    }
-
-    pub(super) fn organise(&self, root: PathBuf, job: Job) {
-        drop(self.jobs.send(Write::Files(root, job)));
-    }
-
-    pub(super) fn write(&self, root: PathBuf, items: Vec<(PathBuf, u16, Meta)>) {
-        drop(self.jobs.send(Write::Save(Save::Meta(root, items))));
-    }
-
-    pub(super) fn albums(&self, root: PathBuf, albums: Albums) {
-        drop(self.jobs.send(Write::Save(Save::Albums(root, albums))));
-    }
-
-    pub(super) fn shares(&self, root: PathBuf, shares: Shares) {
-        drop(self.jobs.send(Write::Save(Save::Shares(root, shares))));
-    }
-
-    /// Writes details into the photos themselves.
-    pub(super) fn write_into(
-        &self,
-        root: PathBuf,
-        items: crate::app::library::writeback::Items,
-        scans: Option<PathBuf>,
-    ) {
-        drop(self.jobs.send(Write::Save(Save::Into(root, items, scans))));
-    }
-
-    /// Saves corrected guesses into the cache, if there is one.
-    pub(super) fn cache(&self, kept: Kept, cache: Option<PathBuf>) {
-        drop(self.jobs.send(Write::Save(Save::Cache(cache, kept))));
-    }
-}
-
-/// Writes each photo's details into it, going on past any that fail, and
-/// says which failed.
-fn write_into(
-    root: &Path,
-    items: &crate::app::library::writeback::Items,
-    scans: Option<&Path>,
-) -> Result<usize, String> {
-    let failed: Vec<String> = items
-        .iter()
-        .filter_map(|(path, first, meta)| {
-            sin_library::writeback::write_into(root, path, meta, (*first, scans)).err()
-        })
-        .collect();
-    match failed.as_slice() {
-        [] => Ok(items.len()),
-        [one] => Err(format!("into the photo {one}")),
-        [first, rest @ ..] => Err(format!("into {} photos, such as {first}", rest.len() + 1)),
-    }
-}
-
-/// Saves the albums, or the shared albums, in the library.
-fn save_record(job: Save) -> Result<usize, String> {
-    let saved = match job {
-        Save::Albums(root, albums) => sin_library::save_albums(&root, &albums),
-        Save::Shares(root, shares) => sin_library::save_shares(&root, &shares),
-        _ => Ok(()),
-    };
-    saved.map(|()| 0).map_err(|e| format!("albums: {e}"))
-}
-
-/// Does one write the writer was given, and says how it went.
-fn write(job: Write, post: &Post, bin: Binner) {
-    match job {
-        Write::Files(root, job) => {
-            post.send(organising::Msg::Done(organise::carry_out(&root, &job, &bin)));
-        }
-        Write::Save(job) => post.send(edit::Msg::Saved(save(job))),
-    }
-}
-
-fn save(job: Save) -> Result<usize, String> {
-    match job {
-        Save::Meta(root, items) => {
-            for (relative, copy, meta) in &items {
-                write_meta_of(&root, relative, *copy, meta)
-                    .map_err(|e| format!("{}: {e}", relative.display()))?;
-            }
-            Ok(items.len())
-        }
-        records @ (Save::Albums(..) | Save::Shares(..)) => save_record(records),
-        Save::Into(root, items, scans) => write_into(&root, &items, scans.as_deref()),
-        Save::Cache(None, _) => Ok(0),
-        Save::Cache(Some(cache), Kept::Things(things)) => {
-            things.save(&cache).map(|()| 0).map_err(|e| format!("what photos show: {e}"))
-        }
-        Save::Cache(Some(cache), Kept::Faces(faces)) => {
-            faces.save(&cache).map(|()| 0).map_err(|e| format!("faces: {e}"))
-        }
-    }
 }
 
 pub(super) mod describing;

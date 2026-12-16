@@ -1,0 +1,83 @@
+//! Import: phones, cameras and Google Drive.
+
+use super::*;
+
+#[test]
+fn import_offers_devices_and_google_drive() {
+    let mut app = App { tab: Tab::Import, ..App::default() };
+    let folder = sin_library::devices::Place::Folder("/media/cam/DCIM".into());
+    app.devices = vec![sin_library::devices::Device { name: "Camera".into(), place: folder }];
+    let mut harness = harness(app);
+    harness.get_by_label("\u{1f4f7}  Camera").click();
+    harness.run();
+    assert_eq!(harness.state().app.merge.setup_snapshot().takeout, Some("/media/cam/DCIM".into()));
+    harness.get_by_label("Google Drive").click();
+    harness.run();
+    harness.get_by_label("Sign in with Google\u{2026}");
+}
+
+#[test]
+fn a_windows_phone_is_copied_from_and_says_how_it_went() {
+    let mut app = App { tab: Tab::Import, ..App::default() };
+    let place = sin_library::devices::Place::Portable(pixel_route());
+    app.devices = vec![sin_library::devices::Device { name: "Pixel 8".into(), place }];
+    let mut harness = harness(app);
+    harness.get_by_label("\u{1f4f7}  Pixel 8").click();
+    harness.run_steps(3);
+    harness.get_by_label("Copying 0 of 0 from Pixel 8\u{2026}");
+    let mut staged = sin_library::devices::portable::Staged { stopped: true, ..Default::default() };
+    staged.failed.push("a.jpg: It is locked.".into());
+    drop(harness.state_mut().app.step(crate::app::phone::Msg::Copied(Ok(staged)).into()));
+    harness.run();
+    harness.get_by_label("a.jpg: It is locked.");
+    let failed = crate::app::phone::Msg::Copied(Err("gone".into()));
+    let copy = crate::app::phone::Msg::Copy("Pixel 8".into(), pixel_route());
+    drop(harness.state_mut().app.step(copy.into()));
+    drop(harness.state_mut().app.step(failed.into()));
+    harness.run();
+    let said = harness.get_all_by_label("Could not copy from Pixel 8: gone").count();
+    assert_eq!(said, 2, "in the Import tab and in the status line");
+}
+
+fn pixel_route() -> sin_library::devices::portable::Portable {
+    sin_library::devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
+}
+
+fn session() -> sin_cloud::oauth::Session {
+    let tokens = sin_cloud::oauth::Tokens {
+        access_token: "a".into(),
+        refresh_token: None,
+        expires_in: None,
+    };
+    sin_cloud::oauth::Session::new(sin_cloud::oauth::Client::default(), tokens)
+}
+
+#[test]
+fn every_drive_stage_is_described() {
+    let session = session();
+    let (id, relative) = ("1".into(), "a.jpg".into());
+    let remote =
+        sin_cloud::drive::RemoteFile { id, relative, size: Some(10), md5: None, modified: None };
+    let stages = [
+        drive::Stage::SigningIn,
+        drive::Stage::Listing,
+        drive::Stage::Listed(vec![remote]),
+        drive::Stage::Downloading { done: 1, total: 2, failed: 0 },
+        drive::Stage::Done { saved: 1, already: 0, failed: vec![] },
+        drive::Stage::Failed("quota".into()),
+    ];
+    for stage in stages {
+        let mut harness = harness(signed_in_at(&session, stage));
+        harness.get_by_label("Google Drive").click();
+        harness.run();
+        harness.get_by_label("Signed in as Ann");
+    }
+}
+
+fn signed_in_at(session: &sin_cloud::oauth::Session, stage: drive::Stage) -> App {
+    let mut app = App { tab: Tab::Import, ..App::default() };
+    app.drive.account = Some("Ann".into());
+    app.drive.session = Some(session.clone());
+    app.drive.stage = stage;
+    app
+}

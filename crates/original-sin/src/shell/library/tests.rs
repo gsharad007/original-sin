@@ -1,12 +1,15 @@
 use image::{ImageFormat, Rgb, RgbImage};
-use sin_catalog::{Develop, Rating, Rotation};
+use sin_catalog::{Albums, Develop, Meta, Rating, Rotation};
 use sin_cloud::http::Failure;
 use sin_core::ContentHash;
 use sin_library::export::Format;
+use sin_library::organise::Job;
 use sin_library::watermark::{Corner, Watermark};
 
+use super::writer::{Save, save};
 use super::*;
 use crate::app::Msg;
+use crate::app::library::{edit, organise as organising};
 use crate::shell::tests::{Canned, post, wait_for};
 
 fn photo(folder: &Path, name: &str) {

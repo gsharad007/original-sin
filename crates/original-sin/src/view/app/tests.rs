@@ -22,6 +22,8 @@ mod faces;
 mod family;
 mod folders;
 mod growing;
+mod import;
+mod info;
 mod judging;
 mod organise;
 mod print;
@@ -34,6 +36,7 @@ mod stacks;
 mod things;
 mod trips;
 mod video;
+mod viewer;
 mod writeback;
 mod writing;
 
@@ -301,60 +304,6 @@ fn a_web_gallery_is_titled_in_its_settings_and_asks_where_to_go() {
     assert!(asked, "sent {:?}", harness.state().sent);
 }
 
-/// The library with its richly described first photo in focus.
-fn focused_on_a() -> Harness<'static, State> {
-    let mut app = library_app();
-    app.library.tasks.finish(Kind::Export);
-    let mut harness = harness(app);
-    harness.get_by_role_and_label(Role::Button, "a.jpg").click();
-    harness.run();
-    harness
-}
-
-fn a_meta(harness: &Harness<'static, State>) -> Meta {
-    let library = &harness.state().app.library;
-    let a = library.catalog.entries().iter().find(|e| e.name() == "a.jpg");
-    a.map(|e| e.meta.clone()).unwrap_or_default()
-}
-
-#[test]
-fn the_info_panel_judges_the_photo() {
-    let mut harness = focused_on_a();
-    // WHY: in this order no hovered button's tooltip covers the next button
-    for control in
-        ["Ada  \u{2716}", "Clear place", "\u{2716} Reject", "\u{27f3}", "\u{2665}", "\u{2605}"]
-    {
-        harness.get_all_by_label(control).next().expect(control).click();
-        harness.run();
-    }
-    let meta = a_meta(&harness);
-    assert!(!meta.favorite && meta.flag == Flag::Rejected && meta.place.is_none(), "{meta:?}");
-    assert_eq!(meta.people, Vec::<sin_catalog::Face>::new());
-    assert_ne!(meta.rating.stars(), 4);
-    harness.get_all_by_label("\u{25a0}").next().expect("label").click();
-    harness.run();
-    assert_ne!(a_meta(&harness).label, Some(Label::Green));
-}
-
-#[test]
-fn the_info_panel_files_and_places_the_photo() {
-    let mut harness = focused_on_a();
-    let controls =
-        ["Places/France  \u{2716}", "Trip  \u{2716}", "+ Trip", "Type coordinates", "Set place"];
-    for control in controls.into_iter().chain(["Geotag from track"]) {
-        harness.get_by_label(control).click();
-        harness.run();
-    }
-    assert!(a_meta(&harness).tags.is_empty());
-    harness.get_by_label("\u{2b07}").click();
-    harness.run();
-    assert!(!harness.state().app.library.sort.descending);
-    harness.get_by_label("Save search").click();
-    harness.run();
-    harness.get_by_label("Save").click();
-    harness.run();
-}
-
 #[test]
 fn undo_and_redo_from_the_toolbar_and_keys() {
     let mut harness = focused_on_a();
@@ -412,57 +361,6 @@ fn dates_are_fixed_from_the_tools_menu() {
 }
 
 #[test]
-fn the_viewer_compares_up_to_four_photos() {
-    let mut app = library_app();
-    app.library.selected = app.library.shown.iter().copied().collect();
-    let first = app.library.shown[0];
-    drop(app.step(lib::viewer::Msg::Open(first).into()));
-    let mut harness = harness(app);
-    harness.get_by_label("Compare").click();
-    harness.run();
-    let compared = harness.state().app.library.viewer.as_ref().map(|v| v.compare.len());
-    assert_eq!(compared, Some(2));
-}
-
-#[test]
-fn the_toolbar_fits_beside_the_info_panel() {
-    let mut harness = focused_on_a();
-    for _ in 0..5 {
-        harness.run();
-    }
-    let edge = harness.get_all_by_label("Resize panel").map(|n| n.rect().min.x).fold(0.0, f32::max);
-    assert!(edge > 800.0, "the info panel grew to start at {edge}");
-    for control in ["Tools", "Save search", "\u{2b07}"] {
-        assert!(harness.get_by_label(control).rect().max.x <= edge, "{control} is hidden");
-    }
-    for role in [Role::ComboBox, Role::Slider] {
-        assert!(harness.get_by_role(role).rect().max.x <= edge, "{role:?} is hidden");
-    }
-    let rows = ["Tools", "\u{2b07}"].map(|control| harness.get_by_label(control).rect().center().y);
-    assert!((rows[0] - rows[1]).abs() < 4.0, "the toolbar is one row: {rows:?}");
-}
-
-#[test]
-fn the_viewer_steps_zooms_and_compares() {
-    let mut app = library_app();
-    let first = app.library.shown[0];
-    app.library.viewer = Some(Viewer::new(first));
-    let mut harness = harness(app);
-    harness.get_by_label("Compare").click();
-    harness.run();
-    harness.get_by_label("100%").click();
-    harness.run();
-    harness.key_press(Key::Plus);
-    harness.key_press(Key::ArrowRight);
-    harness.key_press(Key::Space);
-    harness.run();
-    assert!(harness.state().app.library.viewer.as_ref().is_some_and(|v| v.slideshow.is_some()));
-    harness.get_by_label("\u{2b05} Back").click();
-    harness.run();
-    assert!(harness.state().app.library.viewer.is_none());
-}
-
-#[test]
 fn opening_failed_and_closed_libraries_explain_themselves() {
     let mut app = App::default();
     app.library.status = Status::Opening;
@@ -492,86 +390,6 @@ fn the_map_draws_clusters_and_fits_on_first_sight() {
     harness.run();
     drop(harness.state_mut().app.step(map::Msg::Server("https://t/{z}/{x}/{y}".into()).into()));
     harness.run();
-}
-
-#[test]
-fn import_offers_devices_and_google_drive() {
-    let mut app = App { tab: Tab::Import, ..App::default() };
-    let folder = sin_library::devices::Place::Folder("/media/cam/DCIM".into());
-    app.devices = vec![sin_library::devices::Device { name: "Camera".into(), place: folder }];
-    let mut harness = harness(app);
-    harness.get_by_label("\u{1f4f7}  Camera").click();
-    harness.run();
-    assert_eq!(harness.state().app.merge.setup_snapshot().takeout, Some("/media/cam/DCIM".into()));
-    harness.get_by_label("Google Drive").click();
-    harness.run();
-    harness.get_by_label("Sign in with Google\u{2026}");
-}
-
-#[test]
-fn a_windows_phone_is_copied_from_and_says_how_it_went() {
-    let mut app = App { tab: Tab::Import, ..App::default() };
-    let place = sin_library::devices::Place::Portable(pixel_route());
-    app.devices = vec![sin_library::devices::Device { name: "Pixel 8".into(), place }];
-    let mut harness = harness(app);
-    harness.get_by_label("\u{1f4f7}  Pixel 8").click();
-    harness.run_steps(3);
-    harness.get_by_label("Copying 0 of 0 from Pixel 8\u{2026}");
-    let mut staged = sin_library::devices::portable::Staged { stopped: true, ..Default::default() };
-    staged.failed.push("a.jpg: It is locked.".into());
-    drop(harness.state_mut().app.step(crate::app::phone::Msg::Copied(Ok(staged)).into()));
-    harness.run();
-    harness.get_by_label("a.jpg: It is locked.");
-    let failed = crate::app::phone::Msg::Copied(Err("gone".into()));
-    let copy = crate::app::phone::Msg::Copy("Pixel 8".into(), pixel_route());
-    drop(harness.state_mut().app.step(copy.into()));
-    drop(harness.state_mut().app.step(failed.into()));
-    harness.run();
-    let said = harness.get_all_by_label("Could not copy from Pixel 8: gone").count();
-    assert_eq!(said, 2, "in the Import tab and in the status line");
-}
-
-fn pixel_route() -> sin_library::devices::portable::Portable {
-    sin_library::devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
-}
-
-fn session() -> sin_cloud::oauth::Session {
-    let tokens = sin_cloud::oauth::Tokens {
-        access_token: "a".into(),
-        refresh_token: None,
-        expires_in: None,
-    };
-    sin_cloud::oauth::Session::new(sin_cloud::oauth::Client::default(), tokens)
-}
-
-#[test]
-fn every_drive_stage_is_described() {
-    let session = session();
-    let (id, relative) = ("1".into(), "a.jpg".into());
-    let remote =
-        sin_cloud::drive::RemoteFile { id, relative, size: Some(10), md5: None, modified: None };
-    let stages = [
-        drive::Stage::SigningIn,
-        drive::Stage::Listing,
-        drive::Stage::Listed(vec![remote]),
-        drive::Stage::Downloading { done: 1, total: 2, failed: 0 },
-        drive::Stage::Done { saved: 1, already: 0, failed: vec![] },
-        drive::Stage::Failed("quota".into()),
-    ];
-    for stage in stages {
-        let mut harness = harness(signed_in_at(&session, stage));
-        harness.get_by_label("Google Drive").click();
-        harness.run();
-        harness.get_by_label("Signed in as Ann");
-    }
-}
-
-fn signed_in_at(session: &sin_cloud::oauth::Session, stage: drive::Stage) -> App {
-    let mut app = App { tab: Tab::Import, ..App::default() };
-    app.drive.account = Some("Ann".into());
-    app.drive.session = Some(session.clone());
-    app.drive.stage = stage;
-    app
 }
 
 /// A file dropped on the window from a file manager.
@@ -639,4 +457,20 @@ fn a_newer_version_opens_its_page_and_the_name_holds_the_setting() {
     harness.get_by_label("Tell me when a newer version is out").click();
     harness.run();
     assert!(!harness.state().app.updates.check);
+}
+
+/// The library with its richly described first photo in focus.
+fn focused_on_a() -> Harness<'static, State> {
+    let mut app = library_app();
+    app.library.tasks.finish(Kind::Export);
+    let mut harness = harness(app);
+    harness.get_by_role_and_label(Role::Button, "a.jpg").click();
+    harness.run();
+    harness
+}
+
+fn a_meta(harness: &Harness<'static, State>) -> Meta {
+    let library = &harness.state().app.library;
+    let a = library.catalog.entries().iter().find(|e| e.name() == "a.jpg");
+    a.map(|e| e.meta.clone()).unwrap_or_default()
 }

@@ -6,19 +6,19 @@ mod geotag;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use sin_catalog::Collection;
 use sin_catalog::gpx::Track;
 use sin_catalog::places::Gazetteer;
-use sin_catalog::{Collection, naming};
 use sin_core::{ContentHash, MediaKind, VisualHash};
 use sin_library::PicasaImport;
-use sin_library::export::{ExportItem, ExportOptions, Format};
-use sin_library::sheet::SheetItem;
-use sin_library::watermark::{Corner, Watermark};
+use sin_library::export::Format;
+use sin_library::watermark::Corner;
 
 use super::history::Step;
 use super::{Cmd, Library};
-use crate::app::library::Field;
 use crate::app::tasks::Kind;
+
+mod export;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
@@ -197,59 +197,6 @@ impl Library {
             Purpose::AddFolder => self.add_folder(folder),
             Purpose::MoveTo => Vec::new(),
         }
-    }
-
-    pub(super) fn export_options(&self, folder: PathBuf) -> ExportOptions {
-        let side = self.draft(Field::Side).trim().parse().ok().filter(|&side| side > 0);
-        ExportOptions {
-            folder,
-            longest_side: side,
-            format: self.format,
-            watermark: self.watermark(),
-        }
-    }
-
-    /// The watermark typed in the export settings, if any.
-    pub(super) fn watermark(&self) -> Option<Watermark> {
-        let text = self.draft(Field::Watermark).trim();
-        (!text.is_empty()).then(|| Watermark { text: text.to_owned(), corner: self.corner })
-    }
-
-    pub(super) fn export_items(&self, batch: &[usize]) -> Vec<ExportItem> {
-        let template =
-            Some(self.draft(Field::Template).trim()).filter(|t| !t.is_empty()).unwrap_or("{name}");
-        let entries = batch.iter().filter_map(|&at| self.catalog.get(at));
-        let photos = entries.filter(|e| self.format == Format::Original || !e.is_video());
-        photos
-            .enumerate()
-            .map(|(sequence, entry)| {
-                let extension = self.format.extension(entry.path());
-                self.export_item(entry, naming::file_name(template, entry, sequence + 1, extension))
-            })
-            .collect()
-    }
-
-    /// A copy of the photo to make, under this name.
-    pub(super) fn export_item(&self, entry: &sin_catalog::Entry, file_name: String) -> ExportItem {
-        ExportItem {
-            relative: entry.path().to_path_buf(),
-            rotation: entry.meta.rotation,
-            develop: entry.meta.develop.clone(),
-            file_name,
-            xmp: self.copy_xmp(entry),
-        }
-    }
-
-    pub(super) fn sheet_items(&self, batch: &[usize]) -> Vec<SheetItem> {
-        let entries = batch.iter().filter_map(|&at| self.catalog.get(at)).filter(|e| !e.is_video());
-        entries
-            .map(|e| SheetItem {
-                relative: e.path().to_path_buf(),
-                content: e.facts.content,
-                rotation: e.meta.rotation,
-                develop: e.meta.develop.clone(),
-            })
-            .collect()
     }
 
     fn took_picasa(&mut self, import: &PicasaImport) -> Vec<Cmd> {

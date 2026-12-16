@@ -13,8 +13,10 @@ use std::path::{Path, PathBuf};
 use sin_catalog::{Collection, Edit};
 use sin_library::devices::Device;
 
-use crate::model::{self as merge, Screen, Side};
+use crate::model::{self as merge, Side};
 use crate::text;
+
+mod imports;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -237,119 +239,6 @@ impl App {
             tasks::Kind::Phone => self.phone_step(phone::Msg::Cancel),
             _ => vec![Cmd::Library(library::Cmd::Stop(kind))],
         }
-    }
-
-    /// Keeps the import and Drive downloads in the task list, and says how
-    /// they went when they end.
-    fn track_imports(&mut self) {
-        for (kind, done, total) in self.import_counts() {
-            let tasks = &mut self.library.tasks;
-            match (tasks.is_running(kind), total) {
-                (true, None) => {
-                    tasks.finish(kind);
-                    self.library.notice = self.told(kind).or_else(|| self.library.notice.take());
-                }
-                (false, None) => {}
-                (false, Some(total)) => {
-                    tasks.start(kind, total);
-                    tasks.progress(kind, done, total);
-                }
-                (true, Some(total)) => tasks.progress(kind, done, total),
-            }
-        }
-    }
-
-    /// How far comparing, importing and downloading have got; no total when
-    /// one is not under way.
-    fn import_counts(&self) -> [(tasks::Kind, usize, Option<usize>); 4] {
-        let counted = |progress: Option<&sin_engine::Progress>| {
-            progress.map_or((0, Some(0)), |p| (p.done, Some(p.total)))
-        };
-        let (compare, import) = match &self.merge.screen {
-            Screen::Scanning(s) => (counted(s.progress.as_ref()), (0, None)),
-            Screen::Absolving(a) => ((0, None), counted(a.progress.as_ref())),
-            _ => ((0, None), (0, None)),
-        };
-        let drive = match self.drive.stage {
-            drive::Stage::Downloading { done, total, .. } => (done, Some(total)),
-            _ => (0, None),
-        };
-        let phone = self.phone.progress().map_or((0, None), |(done, total)| (done, Some(total)));
-        [
-            (tasks::Kind::Compare, compare.0, compare.1),
-            (tasks::Kind::Import, import.0, import.1),
-            (tasks::Kind::Drive, drive.0, drive.1),
-            (tasks::Kind::Phone, phone.0, phone.1),
-        ]
-    }
-
-    /// What to tell the user when an import or a download ends.
-    fn told(&self, kind: tasks::Kind) -> Option<String> {
-        match (kind, &self.merge.screen, &self.drive.stage) {
-            (tasks::Kind::Import, Screen::Finished(finished), _) => {
-                let summary = finished.summary();
-                let failed = unless_none(summary.failed, "could not be copied; see Import.");
-                Some(format!("Imported {} files.{failed}", text::count(summary.copied)))
-            }
-            (tasks::Kind::Drive, _, drive::Stage::Done { saved, failed, .. }) => {
-                let failed = unless_none(failed.len(), "failed.");
-                Some(format!("Downloaded {} files from Google Drive.{failed}", text::count(*saved)))
-            }
-            (tasks::Kind::Phone, ..) => phone::told(&self.phone.stage),
-            _ => None,
-        }
-    }
-
-    fn merge_step(&mut self, msg: merge::Msg) -> Vec<Cmd> {
-        let finished = matches!(msg, merge::Msg::Absolved(_));
-        let chose_library = matches!(msg, merge::Msg::Picked(Side::Library, _));
-        if chose_library {
-            self.visiting = None;
-        }
-        let mut commands: Vec<Cmd> = self.merge.step(msg).into_iter().map(Cmd::Merge).collect();
-        if chose_library && self.tab != Tab::Import {
-            commands.extend(self.open_library());
-        }
-        self.track_imports();
-        if finished {
-            commands.extend(self.after_import());
-        }
-        commands
-    }
-
-    /// Once an import ends: drops a phone's copies if they all went in, and
-    /// reads the library again if it is the one open.
-    fn after_import(&mut self) -> Vec<Cmd> {
-        let Screen::Finished(done) = &self.merge.screen else { return Vec::new() };
-        let summary = done.summary();
-        let clean = summary.failed == 0 && summary.left_out == 0;
-        let mut commands: Vec<Cmd> =
-            self.phone.imported(&done.request.takeout, clean).map(Cmd::Phone).into_iter().collect();
-        if self.library.root.is_some() && self.library.root == self.library_root() {
-            let reload = self.library.on(library::load::Msg::Reload.into());
-            commands.extend(reload.into_iter().map(Cmd::Library));
-        }
-        commands
-    }
-
-    fn drive_step(&mut self, msg: drive::Msg) -> Vec<Cmd> {
-        let (commands, effect) = self.drive.on(msg);
-        self.track_imports();
-        let mut commands: Vec<Cmd> = commands.into_iter().map(Cmd::Drive).collect();
-        if let drive::Effect::UseSource(folder) = effect {
-            commands.extend(self.step(Msg::UseSource(folder)));
-        }
-        commands
-    }
-
-    fn phone_step(&mut self, msg: phone::Msg) -> Vec<Cmd> {
-        let (commands, effect) = self.phone.on(msg);
-        self.track_imports();
-        let mut commands: Vec<Cmd> = commands.into_iter().map(Cmd::Phone).collect();
-        if let phone::Effect::UseSource(folder) = effect {
-            commands.extend(self.step(Msg::UseSource(folder)));
-        }
-        commands
     }
 
     fn map_step(&mut self, msg: map::Msg) -> Vec<Cmd> {
