@@ -21,18 +21,23 @@ impl ContentHash {
     /// text is not one.
     #[must_use]
     pub fn parse_hex(text: &str) -> Option<Self> {
-        let digits = text.trim().as_bytes();
-        let nibble = |digit: u8| char::from(digit).to_digit(16).and_then(|n| u8::try_from(n).ok());
-        if digits.len() != 64 {
-            return None;
-        }
-        let mut bytes = [0u8; 32];
-        let (pairs, _) = digits.as_chunks::<2>();
-        for (slot, &[high, low]) in bytes.iter_mut().zip(pairs) {
-            *slot = nibble(high)? * 16 + nibble(low)?;
-        }
-        Some(Self(bytes))
+        from_hex(text.trim().as_bytes()).map(Self)
     }
+}
+
+/// The bytes the hex digits spell, two digits to a byte; none unless there
+/// are exactly two digits for each byte.
+pub(crate) fn from_hex<const N: usize>(digits: &[u8]) -> Option<[u8; N]> {
+    let nibble = |digit: u8| char::from(digit).to_digit(16).and_then(|n| u8::try_from(n).ok());
+    let (pairs, rest) = digits.as_chunks::<2>();
+    if pairs.len() != N || !rest.is_empty() {
+        return None;
+    }
+    let mut bytes = [0u8; N];
+    for (slot, &[high, low]) in bytes.iter_mut().zip(pairs) {
+        *slot = nibble(high)? * 16 + nibble(low)?;
+    }
+    Some(bytes)
 }
 
 impl fmt::Display for ContentHash {

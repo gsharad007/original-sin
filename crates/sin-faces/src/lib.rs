@@ -15,6 +15,8 @@ mod eyes;
 mod group;
 mod recognise;
 mod red;
+#[cfg(test)]
+mod testing;
 
 use tract_onnx::prelude::*;
 

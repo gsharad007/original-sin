@@ -1,23 +1,13 @@
 use image::Rgb;
 
 use super::*;
-use crate::Detector;
+use crate::testing::{faces, flat_face, picture};
 use sin_cast::SaturatingFrom;
 
 const PORTRAITS: [&str; 4] = ["astronaut.jpg", "portrait-a.jpg", "portrait-b.jpg", "pair.jpg"];
 
-fn picture(name: &str) -> RgbImage {
-    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-    image::open(path).expect("fixture").to_rgb8()
-}
-
-fn faces(picture: &RgbImage) -> Vec<Found> {
-    Detector::new().expect("model").find(picture).expect("ran")
-}
-
 fn span(face: &Found) -> f32 {
-    let [right, left] = [face.marks[0], face.marks[1]];
-    (left[0] - right[0]).hypot(left[1] - right[1])
+    face.eyes(0.0).map_or(0.0, |(_, span)| span)
 }
 
 /// Paints a red pupil of `radius` at `[x, y]`, with the flash's white
@@ -80,15 +70,6 @@ fn a_red_pupil_beside_where_the_eye_was_marked_is_found_there() {
     assert_eq!(pupils.len(), 1, "the other eye is not red");
     let off = (pupils[0].centre[0] - shifted[0]).hypot(pupils[0].centre[1] - shifted[1]);
     assert!(off < span(&face) * 0.03, "{off}");
-}
-
-/// A face on a flat skin-coloured picture, its eyes `gap` apart.
-fn flat_face(gap: f32) -> Found {
-    Found {
-        rect: [50.0, 50.0, 100.0, 100.0],
-        marks: [[80.0, 90.0], [80.0 + gap, 90.0], [100.0, 110.0], [85.0, 130.0], [115.0, 130.0]],
-        score: 0.95,
-    }
 }
 
 #[test]

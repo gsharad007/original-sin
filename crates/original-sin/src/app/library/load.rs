@@ -11,7 +11,7 @@ use super::things::Words;
 use super::{Cmd, Library, Status};
 use crate::app::tasks::Kind;
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Found {
     pub opened: Opened,
     pub gazetteer: Option<Gazetteer>,

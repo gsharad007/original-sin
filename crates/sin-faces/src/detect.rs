@@ -30,6 +30,14 @@ pub struct Found {
 }
 
 impl Found {
+    /// The person's right eye and left eye, and how far apart they are in
+    /// pixels; none if they are nearer than `smallest`.
+    pub(crate) fn eyes(&self, smallest: f32) -> Option<([[f32; 2]; 2], f32)> {
+        let [right, left] = [self.marks[0], self.marks[1]];
+        let span = (left[0] - right[0]).hypot(left[1] - right[1]);
+        (span >= smallest).then_some(([right, left], span))
+    }
+
     fn scaled(self, by: f32) -> Self {
         Self {
             rect: self.rect.map(|value| value * by),
@@ -184,11 +192,7 @@ fn kept(mut found: Vec<Found>) -> Vec<Found> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn picture(name: &str) -> RgbImage {
-        let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-        image::open(path).expect("fixture").to_rgb8()
-    }
+    use crate::testing::picture;
 
     #[test]
     fn one_face_in_a_portrait_with_its_eyes_above_its_mouth() {

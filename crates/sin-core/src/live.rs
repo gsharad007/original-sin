@@ -36,16 +36,7 @@ impl LiveId {
             }
             _ => return None,
         };
-        let nibble = |digit: u8| char::from(digit).to_digit(16).and_then(|n| u8::try_from(n).ok());
-        let mut bytes = [0u8; 16];
-        let (pairs, rest) = digits.as_chunks::<2>();
-        if pairs.len() != 16 || !rest.is_empty() {
-            return None;
-        }
-        for (slot, &[high, low]) in bytes.iter_mut().zip(pairs) {
-            *slot = nibble(high)? * 16 + nibble(low)?;
-        }
-        Some(Self(bytes))
+        crate::hash::from_hex(&digits).map(Self)
     }
 }
 

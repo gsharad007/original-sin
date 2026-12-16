@@ -56,12 +56,8 @@ const MARGIN: f32 = 1.4;
 /// The red pupils of a face, none if its eyes are too small to tell.
 #[must_use]
 pub fn red_pupils(picture: &RgbImage, face: &Found) -> Vec<Pupil> {
-    let [right, left] = [face.marks[0], face.marks[1]];
-    let span = (left[0] - right[0]).hypot(left[1] - right[1]);
-    if span < SMALLEST_SPAN {
-        return Vec::new();
-    }
-    [right, left].into_iter().filter_map(|eye| pupil(picture, eye, span)).collect()
+    let Some((eyes, span)) = face.eyes(SMALLEST_SPAN) else { return Vec::new() };
+    eyes.into_iter().filter_map(|eye| pupil(picture, eye, span)).collect()
 }
 
 /// The pixels round one eye, as whether each is red, row by row.

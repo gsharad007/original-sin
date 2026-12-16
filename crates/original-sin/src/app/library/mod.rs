@@ -449,14 +449,7 @@ pub(crate) mod testing {
         let catalog = Catalog::new(entries, Albums::default());
         load::Found {
             opened: sin_library::Opened { catalog, unreadable: vec![], folders },
-            gazetteer: None,
-            faces: sin_library::faces::Faces::default(),
-            things: sin_library::things::Things::default(),
-            writing: sin_library::writing::Writing::default(),
-            qualities: sin_library::quality::Qualities::default(),
-            points: sin_library::points::Points::default(),
-            merged: sin_library::conflicts::Merged::default(),
-            shares: sin_catalog::Shares::default(),
+            ..load::Found::default()
         }
     }
 

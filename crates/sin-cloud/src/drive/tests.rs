@@ -13,6 +13,16 @@ fn remote(id: &str, relative: &str, md5: Option<&str>) -> RemoteFile {
     }
 }
 
+/// What downloading the files into the folder gives, unwatched, stopped
+/// before it starts or not.
+fn fetched(
+    script: &Script,
+    files: &[RemoteFile],
+    (folder, stopped): (&Path, bool),
+) -> Vec<Fetched> {
+    Drive::new(script, session()).download(files, folder, &AtomicBool::new(stopped), &|_, _| ())
+}
+
 #[test]
 fn folder_links_give_their_ids() {
     let id = "1AbCdEfGhIjKlMnOp_-q";
@@ -113,9 +123,7 @@ fn corrupt_downloads_leave_nothing_behind() {
     let folder = tempfile::tempdir().expect("temp");
     let script = Script::new(&[("files/bad", "hellx")]);
     let files = [remote("bad", "b.jpg", Some(HELLO_MD5))];
-    let stop = AtomicBool::new(false);
-    let outcomes =
-        Drive::new(&script, session()).download(&files, folder.path(), &stop, &|_, _| ());
+    let outcomes = fetched(&script, &files, (folder.path(), false));
     assert!(matches!(&outcomes[0], Fetched::Failed(_, why) if why.contains("checksum")));
     assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 0);
 }
@@ -127,12 +135,7 @@ fn files_already_here_are_skipped() {
     fs::write(folder.path().join("n.jpg"), b"hello").expect("seed");
     let script = Script::new(&[]);
     let files = [remote("a", "a.jpg", Some(HELLO_MD5)), remote("n", "n.jpg", None)];
-    let outcomes = Drive::new(&script, session()).download(
-        &files,
-        folder.path(),
-        &AtomicBool::new(false),
-        &|_, _| (),
-    );
+    let outcomes = fetched(&script, &files, (folder.path(), false));
     assert!(outcomes.iter().all(|o| matches!(o, Fetched::AlreadyHere(_))));
     assert_eq!(script.sent(), Vec::<Request>::new());
 }
@@ -142,20 +145,10 @@ fn short_downloads_and_stops_are_reported() {
     let folder = tempfile::tempdir().expect("temp");
     let script = Script::new(&[("files/s", "hel"), ("files/gone", "!404")]);
     let files = [remote("s", "s.jpg", None), remote("gone", "g.jpg", None)];
-    let outcomes = Drive::new(&script, session()).download(
-        &files,
-        folder.path(),
-        &AtomicBool::new(false),
-        &|_, _| (),
-    );
+    let outcomes = fetched(&script, &files, (folder.path(), false));
     assert!(matches!(&outcomes[0], Fetched::Failed(_, why) if why.contains("3 bytes")));
     assert!(matches!(&outcomes[1], Fetched::Failed(_, why) if why.contains("404")));
-    let stopped = Drive::new(&script, session()).download(
-        &files,
-        folder.path(),
-        &AtomicBool::new(true),
-        &|_, _| (),
-    );
+    let stopped = fetched(&script, &files, (folder.path(), true));
     assert_eq!(stopped, Vec::<Fetched>::new());
 }
 

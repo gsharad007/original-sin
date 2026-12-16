@@ -33,11 +33,7 @@ const LEAST_CONTRAST: f32 = 24.0;
 /// so a wink or one eye in shadow does not count.
 #[must_use]
 pub fn eyes_open(picture: &RgbImage, face: &Found) -> Option<bool> {
-    let [right, left] = [face.marks[0], face.marks[1]];
-    let span = (left[0] - right[0]).hypot(left[1] - right[1]);
-    if span < SMALLEST_SPAN {
-        return None;
-    }
+    let ([right, left], span) = face.eyes(SMALLEST_SPAN)?;
     let along = [(left[0] - right[0]) / span, (left[1] - right[1]) / span];
     let both = [right, left].map(|centre| eye_open(picture, centre, along, span / SPAN));
     match both {

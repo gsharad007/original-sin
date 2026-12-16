@@ -1,17 +1,8 @@
 use image::Rgb;
 
 use super::*;
-use crate::Detector;
+use crate::testing::{faces, flat_face, picture};
 use sin_cast::{NearestFrom, SaturatingFrom};
-
-fn picture(name: &str) -> RgbImage {
-    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-    image::open(path).expect("fixture").to_rgb8()
-}
-
-fn faces(picture: &RgbImage) -> Vec<Found> {
-    Detector::new().expect("model").find(picture).expect("ran")
-}
 
 /// The picture with each face's eyes painted shut: skin from the cheek
 /// over the eye, and a thin dark curve of lashes along it.
@@ -86,11 +77,6 @@ fn one_eye_shut_is_a_wink_not_a_blink() {
 #[test]
 fn small_or_flat_faces_cannot_be_told() {
     let flat = RgbImage::from_pixel(200, 200, Rgb([150, 120, 100]));
-    let face = |gap: f32| Found {
-        rect: [50.0, 50.0, 100.0, 100.0],
-        marks: [[80.0, 90.0], [80.0 + gap, 90.0], [100.0, 110.0], [85.0, 130.0], [115.0, 130.0]],
-        score: 0.95,
-    };
-    assert_eq!(eyes_open(&flat, &face(10.0)), None, "too small");
-    assert_eq!(eyes_open(&flat, &face(40.0)), None, "nothing to see");
+    assert_eq!(eyes_open(&flat, &flat_face(10.0)), None, "too small");
+    assert_eq!(eyes_open(&flat, &flat_face(40.0)), None, "nothing to see");
 }

@@ -53,12 +53,15 @@ fn photos_that_come_and_go_are_read_and_counted() {
     assert_eq!(library.folders(Msg::Noticed), [Cmd::Open { root: "/lib".into() }]);
     drop(read(&mut library, &["a.jpg", "b.jpg", "c.jpg"], &[]));
     assert_eq!(library.notice.as_deref(), Some("2 photos arrived in the library's folders."));
-    drop(library.folders(Msg::Noticed));
-    drop(read(&mut library, &["a.jpg", "b.jpg"], &[]));
-    assert_eq!(library.notice.as_deref(), Some("1 photo left the library's folders."));
-    drop(library.folders(Msg::Noticed));
-    drop(read(&mut library, &["a.jpg", "b.jpg"], &[]));
-    assert_eq!(library.notice.as_deref(), Some("1 photo left the library's folders."), "as it was");
+    for after in ["one left", "nothing changed since"] {
+        drop(library.folders(Msg::Noticed));
+        drop(read(&mut library, &["a.jpg", "b.jpg"], &[]));
+        assert_eq!(
+            library.notice.as_deref(),
+            Some("1 photo left the library's folders."),
+            "{after}"
+        );
+    }
 }
 
 #[test]
