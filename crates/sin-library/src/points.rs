@@ -25,6 +25,7 @@ use sin_engine::Cancel;
 
 use crate::files::replace;
 use crate::picture::thumbnail;
+use labels::Subjects;
 use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The numbers in a point; CLIP's points have length one.
@@ -55,7 +56,7 @@ impl Point {
     /// 127 between the largest and nothing.
     #[must_use]
     pub fn new(numbers: &[f32]) -> Self {
-        Self::labelled(Self::bare(numbers))
+        Self::bare(numbers).labelled(&Subjects::kept())
     }
 
     /// The point for these numbers, earning nothing.
@@ -67,8 +68,8 @@ impl Point {
     }
 
     /// The point with the labels it earns.
-    fn labelled(mut self) -> Self {
-        self.labels = labels::earned(&self);
+    fn labelled(mut self, subjects: &Subjects) -> Self {
+        self.labels = subjects.earned(&self);
         self
     }
 
@@ -139,8 +140,9 @@ impl Points {
     pub fn load(cache: &Path) -> Self {
         let bytes = fs::read(file(cache)).unwrap_or_default();
         let Some(records) = bytes.strip_prefix(MAGIC) else { return Self::default() };
-        let known =
-            records.as_chunks::<RECORD>().0.par_iter().filter_map(|r| parse_record(r)).collect();
+        let subjects = Subjects::kept();
+        let records = records.as_chunks::<RECORD>().0.par_iter();
+        let known = records.filter_map(|r| parse_record(r, &subjects)).collect();
         Self { known }
     }
 
@@ -189,9 +191,9 @@ impl Points {
     }
 }
 
-fn parse_record(record: &[u8]) -> Option<(ContentHash, Point)> {
+fn parse_record(record: &[u8], subjects: &Subjects) -> Option<(ContentHash, Point)> {
     let (hash, rest) = record.split_first_chunk::<32>()?;
-    Some((ContentHash::from_bytes(*hash), Point::parse(rest)?.labelled()))
+    Some((ContentHash::from_bytes(*hash), Point::parse(rest)?.labelled(subjects)))
 }
 
 /// Looks at each photo, from its thumbnail, made and kept in the cache if
@@ -237,11 +239,9 @@ fn look(
         })
         .unzip();
     let looked = seer.see(&pictures);
-    contents
-        .into_iter()
-        .zip(looked)
-        .map(|(content, numbers)| (content, Point::new(&numbers)))
-        .collect()
+    let subjects = Subjects::kept();
+    let point = |numbers: Vec<f32>| Point::bare(&numbers).labelled(&subjects);
+    contents.into_iter().zip(looked).map(|(content, numbers)| (content, point(numbers))).collect()
 }
 
 #[cfg(test)]

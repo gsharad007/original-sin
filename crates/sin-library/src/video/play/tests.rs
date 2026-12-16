@@ -6,7 +6,7 @@ use super::*;
 /// machine has one, a key picture every second; turned, a phone held
 /// upright.
 pub(crate) fn clip(folder: &Path, turned: bool) -> Option<PathBuf> {
-    let program = ffmpeg()?;
+    let program = &ffmpeg()?;
     let clip = folder.join("clip.mp4");
     let mut command = Command::new(program);
     command.args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"]);

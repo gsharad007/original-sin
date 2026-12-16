@@ -61,7 +61,7 @@ pub fn trim(
     cut: Cut,
     (cancel, report): (&Cancel, &(dyn Fn(f64) + Sync)),
 ) -> Result<(), String> {
-    let program = ffmpeg().ok_or("Trimming videos needs ffmpeg.")?;
+    let program = &ffmpeg().ok_or("Trimming videos needs ffmpeg.")?;
     trim_with(program, path, to, (span, cut), (cancel, report))
 }
 

@@ -39,7 +39,7 @@ const MOST_RATE: f64 = 60.0;
 ///
 /// Fails when `ffprobe` cannot be run or does not describe a video.
 pub fn probe(path: &Path) -> Result<Clip, String> {
-    let program = ffprobe().ok_or("Playing videos needs ffprobe, which comes with ffmpeg.")?;
+    let program = &ffprobe().ok_or("Playing videos needs ffprobe, which comes with ffmpeg.")?;
     probe_with(program, path)
 }
 
@@ -160,7 +160,7 @@ impl Drop for Running {
 }
 
 fn ffmpeg_from(from: f64) -> Result<Command, String> {
-    let program = ffmpeg().ok_or("Playing videos needs ffmpeg.")?;
+    let program = &ffmpeg().ok_or("Playing videos needs ffmpeg.")?;
     let mut command = Command::new(program);
     command.args(["-nostdin", "-v", "error", "-hwaccel", "auto", "-ss", &format!("{from:.3}")]);
     Ok(command)

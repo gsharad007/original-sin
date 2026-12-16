@@ -13,7 +13,6 @@
 //! been read, from the photos taken nearest to it (see `clocks`).
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 use jiff::Timestamp;
 use jiff::civil::DateTime;
@@ -133,12 +132,6 @@ pub(crate) struct Said {
     pub camera: Option<Camera>,
     /// The identifier a Live Photo's video shares with its picture.
     pub live: Option<LiveId>,
-}
-
-/// This computer's time zone, looked up once.
-pub(crate) fn here() -> &'static TimeZone {
-    static ZONE: OnceLock<TimeZone> = OnceLock::new();
-    ZONE.get_or_init(TimeZone::system)
 }
 
 /// What the `moov` box says. A time given only universally has no clock

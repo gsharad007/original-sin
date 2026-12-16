@@ -299,11 +299,11 @@ fn red_eyes(root: &Path, path: PathBuf, turns: u8, post: &Post) {
 }
 
 /// The profile of each photo's lens, from lensfun's database, read once
-/// on the first worker that needs it.
+/// for each batch of photos.
 fn lens_profiles(root: &Path, photos: Vec<retouch::Photo>, post: &Post) {
     let lenses = sin_library::lenses::installed();
     let found = photos.into_iter().map(|photo| {
-        let found = sin_library::lenses::profile_for(root, &photo.0, lenses);
+        let found = sin_library::lenses::profile_for(root, &photo.0, &lenses);
         (photo, found)
     });
     post.send(retouch::Msg::LensProfiles(found.collect()));

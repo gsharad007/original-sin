@@ -17,8 +17,6 @@
 //! running this module's tests with `SIN_CLIP_MODEL`,
 //! `SIN_CLIP_VOCABULARY` and `SIN_WRITE_LABELS=1` set.
 
-use std::sync::LazyLock;
-
 use super::{Point, WIDTH};
 
 /// How sharply CLIP chooses between captions: the scale it learnt, as
@@ -152,15 +150,41 @@ const KEPT: &[u8] = include_bytes!("labels.bin");
 /// A scale and the bytes of one point.
 const RECORD: usize = 4 + WIDTH;
 
-/// The subjects' points, in the order of [`SUBJECTS`]; none if the file
-/// was not written again after the subjects changed.
-static POINTS: LazyLock<Vec<Point>> = LazyLock::new(|| read(KEPT));
+/// The subjects' points and the subjects each label gathers, read once
+/// for each batch of photos to label.
+pub(super) struct Subjects {
+    /// The subjects' points, in the order of [`SUBJECTS`]; none if the
+    /// file was not written again after the subjects changed.
+    points: Vec<Point>,
+    /// For each label, where its subjects are among [`SUBJECTS`].
+    gathered: Vec<Vec<usize>>,
+}
 
-/// For each label, where its subjects are among [`SUBJECTS`].
-static GATHERED: LazyLock<Vec<Vec<usize>>> = LazyLock::new(|| {
-    let at = |say: &&str| SUBJECTS.iter().position(|subject| subject == say);
-    LABELS.iter().map(|(_, says)| says.iter().filter_map(at).collect()).collect()
-});
+impl Subjects {
+    /// The subjects as kept in `labels.bin`.
+    pub(super) fn kept() -> Self {
+        let at = |say: &&str| SUBJECTS.iter().position(|subject| subject == say);
+        let gathered =
+            LABELS.iter().map(|(_, says)| says.iter().filter_map(at).collect()).collect();
+        Self { points: read(KEPT), gathered }
+    }
+
+    /// The labels a photo's point earns, one bit each, in the order of
+    /// [`LABELS`].
+    pub(super) fn earned(&self, point: &Point) -> u32 {
+        if self.points.is_empty() {
+            return 0;
+        }
+        let likeness: Vec<f32> = self.points.iter().map(|subject| point.alike(subject)).collect();
+        let top = likeness.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let raised: Vec<f32> = likeness.iter().map(|l| (SHARPNESS * (l - top)).exp()).collect();
+        let total: f32 = raised.iter().sum();
+        let held =
+            |gathered: &Vec<usize>| gathered.iter().filter_map(|&at| raised.get(at)).sum::<f32>();
+        let won = self.gathered.iter().map(|gathered| held(gathered) > SURE * total);
+        won.enumerate().filter(|(_, won)| *won).fold(0, |bits, (n, _)| bits | 1 << n)
+    }
+}
 
 /// What the subjects say, as a fingerprint the file must start with.
 fn fingerprint() -> [u8; 32] {
@@ -179,23 +203,6 @@ fn read(bytes: &[u8]) -> Vec<Point> {
     if whole { points } else { Vec::new() }
 }
 
-/// The labels a photo's point earns, one bit each, in the order of
-/// [`LABELS`].
-pub(super) fn earned(point: &Point) -> u32 {
-    let subjects = &*POINTS;
-    if subjects.is_empty() {
-        return 0;
-    }
-    let likeness: Vec<f32> = subjects.iter().map(|subject| point.alike(subject)).collect();
-    let top = likeness.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let raised: Vec<f32> = likeness.iter().map(|l| (SHARPNESS * (l - top)).exp()).collect();
-    let total: f32 = raised.iter().sum();
-    let held =
-        |gathered: &Vec<usize>| gathered.iter().filter_map(|&at| raised.get(at)).sum::<f32>();
-    let won = GATHERED.iter().map(|gathered| held(gathered) > SURE * total);
-    won.enumerate().filter(|(_, won)| *won).fold(0, |bits, (n, _)| bits | 1 << n)
-}
-
 /// The words for the bits.
 pub(super) fn words(bits: u32) -> impl Iterator<Item = &'static str> {
     let given = LABELS.iter().enumerate().filter(move |(n, _)| bits & 1 << n != 0);
@@ -210,8 +217,9 @@ mod tests {
 
     #[test]
     fn every_subject_has_its_kept_point_and_every_label_its_subjects() {
-        assert_eq!(POINTS.len(), SUBJECTS.len(), "write labels.bin again");
-        let lengths: Vec<usize> = GATHERED.iter().map(Vec::len).collect();
+        let subjects = Subjects::kept();
+        assert_eq!(subjects.points.len(), SUBJECTS.len(), "write labels.bin again");
+        let lengths: Vec<usize> = subjects.gathered.iter().map(Vec::len).collect();
         let wanted: Vec<usize> = LABELS.iter().map(|(_, says)| says.len()).collect();
         assert_eq!(lengths, wanted, "every label's subjects are among the subjects");
         assert!(LABELS.len() <= 32, "a bit for each");
@@ -227,12 +235,13 @@ mod tests {
 
     #[test]
     fn a_photo_just_like_a_labels_subject_earns_that_label_alone() {
-        for ((word, says), gathered) in LABELS.iter().zip(&*GATHERED) {
-            let point = Point::new(&numbers(&POINTS[gathered[0]]));
+        let Subjects { points, gathered } = Subjects::kept();
+        for ((word, says), gathered) in LABELS.iter().zip(&gathered) {
+            let point = Point::new(&numbers(&points[gathered[0]]));
             assert_eq!(point.labels().collect::<Vec<_>>(), [*word], "{}", says[0]);
         }
         let garden = SUBJECTS.iter().position(|s| s.contains("garden")).expect("a garden");
-        assert_eq!(Point::new(&numbers(&POINTS[garden])).labels().count(), 0);
+        assert_eq!(Point::new(&numbers(&points[garden])).labels().count(), 0);
     }
 
     #[test]
@@ -269,8 +278,9 @@ mod tests {
         if std::env::var_os("SIN_WRITE_LABELS").is_some() {
             return write(&SUBJECTS.iter().map(|say| read(say)).collect::<Vec<_>>());
         }
-        for gathered in &*GATHERED {
-            let (kept, fresh) = (&POINTS[gathered[0]], read(SUBJECTS[gathered[0]]));
+        let Subjects { points, gathered } = Subjects::kept();
+        for gathered in &gathered {
+            let (kept, fresh) = (&points[gathered[0]], read(SUBJECTS[gathered[0]]));
             let (kept, own) = (kept.alike(&fresh), fresh.alike(&fresh));
             assert!(
                 (kept - own).abs() < 0.001,

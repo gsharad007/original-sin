@@ -10,7 +10,6 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use exif::{Exif, In, Tag, Value};
 use sin_catalog::lenses::{Found, Lenses, Shot};
@@ -19,10 +18,11 @@ use sin_catalog::lenses::{Found, Lenses, Shot};
 /// place of those found, so another copy of the database can be used.
 pub const FOLDERS_VARIABLE: &str = "SIN_LENSFUN";
 
-/// The lenses of the database found, read once.
-pub fn installed() -> &'static Lenses {
-    static LENSES: OnceLock<Lenses> = OnceLock::new();
-    LENSES.get_or_init(|| read(&folders()))
+/// The lenses of the database found, read afresh, so a database
+/// installed while the app runs is seen.
+#[must_use]
+pub fn installed() -> Lenses {
+    read(&folders())
 }
 
 /// The lenses of the database files in `folders`.

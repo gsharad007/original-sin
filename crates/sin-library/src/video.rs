@@ -14,7 +14,6 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
@@ -36,16 +35,17 @@ pub fn is_video(path: &Path) -> bool {
         .is_some_and(|kind| kind == MediaKind::Video)
 }
 
-/// The ffmpeg program this machine has, looked for once.
-pub fn ffmpeg() -> Option<&'static Path> {
-    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
-    FOUND.get_or_init(|| find(&program_name("ffmpeg"), &search_path())).as_deref()
+/// The ffmpeg program this machine has, looked for on each call, so one
+/// installed while the app runs is found.
+#[must_use]
+pub fn ffmpeg() -> Option<PathBuf> {
+    find(&program_name("ffmpeg"), &search_path())
 }
 
-/// The ffprobe program, which comes with ffmpeg, looked for once.
-pub fn ffprobe() -> Option<&'static Path> {
-    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
-    FOUND.get_or_init(|| find(&program_name("ffprobe"), &search_path())).as_deref()
+/// The ffprobe program, which comes with ffmpeg, looked for on each call.
+#[must_use]
+pub fn ffprobe() -> Option<PathBuf> {
+    find(&program_name("ffprobe"), &search_path())
 }
 
 fn program_name(program: &str) -> String {
@@ -67,7 +67,7 @@ fn find(name: &str, folders: &[PathBuf]) -> Option<PathBuf> {
 /// the video plays. Clips shorter than a second give their first frame.
 #[must_use]
 pub fn frame(path: &Path, side: u32) -> Option<DynamicImage> {
-    frame_with(ffmpeg()?, path, side, PATIENCE)
+    frame_with(&ffmpeg()?, path, side, PATIENCE)
 }
 
 fn frame_with(ffmpeg: &Path, path: &Path, side: u32, patience: Duration) -> Option<DynamicImage> {

@@ -42,7 +42,7 @@ fn tiny(seconds: u32) -> SlideshowOptions {
 
 /// The picture `at` seconds into the video.
 fn picture_at(video: &Path, at: f64) -> RgbaImage {
-    let program = ffmpeg().expect("ffmpeg");
+    let program = &ffmpeg().expect("ffmpeg");
     let out = Command::new(program)
         .args(["-nostdin", "-v", "error", "-ss", &format!("{at}"), "-i"])
         .arg(video)
@@ -54,7 +54,7 @@ fn picture_at(video: &Path, at: f64) -> RgbaImage {
 
 /// How loud the sound is for half a second from `at`.
 fn loudness(video: &Path, at: f64) -> f64 {
-    let program = ffmpeg().expect("ffmpeg");
+    let program = &ffmpeg().expect("ffmpeg");
     let out = Command::new(program)
         .args(["-nostdin", "-v", "error", "-ss", &format!("{at}"), "-t", "0.5", "-i"])
         .arg(video)
@@ -162,7 +162,7 @@ fn a_slideshow_shows_each_photo_in_turn_and_passes_over_unreadable_ones() {
     }
     assert_eq!(*heard.lock().expect("lock"), [1, 3, 4]);
     let again =
-        make_with(program, (folder.path(), &items), &options, (&Cancel::default(), &nothing));
+        make_with(&program, (folder.path(), &items), &options, (&Cancel::default(), &nothing));
     assert_eq!(again, Ok(folder.path().join("Slideshows/Slideshow (2).mp4")));
 }
 

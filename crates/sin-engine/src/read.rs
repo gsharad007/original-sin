@@ -102,6 +102,6 @@ fn sorted(results: Vec<Result<Facts, Unreadable>>) -> Read {
             r.map_or_else(|e| bad.push(e), |f| ok.push(f));
             (ok, bad)
         });
-    crate::clocks::settle(&mut facts, crate::video::here());
+    crate::clocks::settle(&mut facts, &jiff::tz::TimeZone::system());
     Read { facts, unreadable }
 }

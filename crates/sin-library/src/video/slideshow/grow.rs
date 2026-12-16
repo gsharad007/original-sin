@@ -145,7 +145,7 @@ pub fn make(
     if photos.len() < 2 {
         return Err("A growing-up video needs photos from at least two days.".to_owned());
     }
-    let program = ffmpeg().ok_or("Making a video needs ffmpeg.")?;
+    let program = &ffmpeg().ok_or("Making a video needs ffmpeg.")?;
     let drawer = Drawer {
         root,
         photos,

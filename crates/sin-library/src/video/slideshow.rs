@@ -15,7 +15,6 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, ExitStatus, Stdio};
-use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread;
 
@@ -101,7 +100,7 @@ pub fn make(
     cancel: &Cancel,
     report: &(dyn Fn(usize) + Sync),
 ) -> Result<PathBuf, String> {
-    let program = ffmpeg().ok_or("Making a slideshow needs ffmpeg.")?;
+    let program = &ffmpeg().ok_or("Making a slideshow needs ffmpeg.")?;
     let made = make_with(program, (root, items), options, (cancel, report));
     made.map_err(
         |why| if why == STOPPED { "Stopped making the slideshow.".to_owned() } else { why },
@@ -257,8 +256,7 @@ fn encoding(program: &Path, size: Size, to: &Path) -> Command {
 /// H.264 when this ffmpeg has it, which every player plays; otherwise
 /// MPEG-4, which ffmpeg always has.
 fn encoder(program: &Path) -> &'static [&'static str] {
-    static X264: OnceLock<bool> = OnceLock::new();
-    if *X264.get_or_init(|| encoders(program).contains(" libx264 ")) {
+    if encoders(program).contains(" libx264 ") {
         &["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]
     } else {
         &["-c:v", "mpeg4", "-q:v", "3"]

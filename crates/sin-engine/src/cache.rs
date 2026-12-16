@@ -150,10 +150,9 @@ fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
         _ => return None,
     };
     let kept = records.into_iter().filter(|(key, _)| is_long_video(key));
-    Some(
-        kept.map(|(key, record)| (key, if version < 5 { unguessed(record) } else { record }))
-            .collect(),
-    )
+    let zone = jiff::tz::TimeZone::system();
+    let upgrade = |record| if version < 5 { unguessed(record, &zone) } else { record };
+    Some(kept.map(|(key, record)| (key, upgrade(record))).collect())
 }
 
 fn is_long_video(key: &Key) -> bool {
@@ -165,9 +164,9 @@ fn is_long_video(key: &Key) -> bool {
 /// A record without the clock time it was given if that is exactly this
 /// computer's clock then: what an older scan put a video on that gave
 /// only universal time.
-fn unguessed(record: Record) -> Record {
+fn unguessed(record: Record, zone: &jiff::tz::TimeZone) -> Record {
     let utc = record.utc.map(UtcSecond::from_unix);
-    let here = utc.and_then(|utc| crate::video::offset_then(utc, crate::video::here()));
+    let here = utc.and_then(|utc| crate::video::offset_then(utc, zone));
     let guessed = record.local.zip(record.utc).zip(here).is_some_and(|((l, u), h)| l - u == h);
     Record { local: record.local.filter(|_| !guessed), ..record }
 }
@@ -404,7 +403,8 @@ mod tests {
     fn a_version_four_scan_forgets_the_clocks_it_guessed() {
         let folder = tempfile::tempdir().expect("temp");
         let utc = UtcSecond::from_unix(1_700_000_000);
-        let here = crate::video::offset_then(utc, crate::video::here()).expect("an offset");
+        let here =
+            crate::video::offset_then(utc, &jiff::tz::TimeZone::system()).expect("an offset");
         let entries = || {
             let names = [("guessed.mp4", here), ("iphone.mov", here + 1800), ("a.jpg", here)];
             Vec::from(names.map(|(name, ahead)| (key_of(&item(name, LONG)), video_five(ahead))))
