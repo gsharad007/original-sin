@@ -268,6 +268,8 @@ impl Library {
     fn start_job(&mut self, job: Job, verb: &'static str) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
         self.tasks.start_named(Kind::Organise, job_name(&job, verb), 0);
+        // Files leaving the catalog move the photos sorted out of place.
+        self.sorting = None;
         let albums = self.catalog.albums.clone();
         let job = match job {
             Job::Relocate(moves) => Job::Relocate(self.relocate_now(moves, verb)),

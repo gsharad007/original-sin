@@ -26,6 +26,7 @@ mod print;
 mod retouch;
 mod rights;
 mod slideshow;
+mod sorting;
 mod stacks;
 mod things;
 mod trips;

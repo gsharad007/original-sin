@@ -5,7 +5,7 @@ use sin_catalog::SortKey;
 
 use super::{field, menu, muted};
 use crate::app::Msg;
-use crate::app::library::{Field, Library, THUMB_SIZES, browse, describe, edit, judging};
+use crate::app::library::{Field, Library, THUMB_SIZES, browse, describe, edit, judging, sorting};
 
 pub(crate) const SEARCH_HINT: &str =
     "Search: words, #tag, @person, rating>=4, is:fav, year:2023, place:Paris";
@@ -38,6 +38,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     });
     ui.horizontal(|ui| {
         picked.extend(highlights(library, ui));
+        picked.extend(sort_through(library, ui));
         ui.label(muted(summary(library)));
         picked.extend(keep_best(library, ui));
         picked.extend(stacking(library, ui));
@@ -77,6 +78,13 @@ fn highlights(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
                  and no rejected, blurry or shut-eyed photos, screenshots or documents.";
     let clicked = ui.selectable_label(on, "✨ Highlights").on_hover_text(hover).clicked();
     clicked.then(|| browse::Msg::Highlights(!on).into())
+}
+
+/// Goes through the chosen photos, or all shown, one at a time.
+fn sort_through(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let (label, hover) = super::sorting::START;
+    let button = ui.add_enabled(!library.shown.is_empty(), egui::Button::new(label));
+    button.on_hover_text(hover).clicked().then(|| sorting::Msg::Start.into())
 }
 
 /// How many photos are shown, of how many when only highlights are, and

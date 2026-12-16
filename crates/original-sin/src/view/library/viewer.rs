@@ -30,7 +30,10 @@ pub(super) fn show(
     gallery: &Gallery,
     ui: &mut egui::Ui,
 ) -> Vec<Msg> {
-    let mut picked = bar(library, view, ui);
+    let mut picked = match &library.sorting {
+        Some(sorting) => super::sorting::bar(library, sorting, ui),
+        None => bar(library, view, ui),
+    };
     let area = ui.available_rect_before_wrap();
     let response = ui.allocate_rect(area, Sense::click_and_drag());
     preload(library, view, gallery);
@@ -39,16 +42,31 @@ pub(super) fn show(
     for (&other, &pane) in view.compare.iter().zip(&panes[1..]) {
         draw(library, gallery, ui, (other, view), pane);
     }
-    match library.retouch.brush {
-        Some(brush) => picked.extend(brushed(library, brush, &response, &main, ui)),
-        None => picked.extend(gestures(&response, ui, main.fitted)),
-    }
+    picked.extend(handled(library, view, (&response, &main, panes[0]), ui));
     picked.extend(outlines(library, view.at, &main, &response, ui));
     if library.catalog.get(view.at).is_some_and(Entry::is_video) {
         picked.extend(super::video::controls(library, gallery, panes[0], ui));
     }
     picked.extend(keys::viewer(library, main.fitted, ui));
     picked.extend(view.slideshow.and_then(|show| advance(show.next_at, ui)));
+    picked
+}
+
+/// What the pointer does on the photo: the brush in hand, else panning
+/// and zooming, and while sorting, swiping.
+fn handled(
+    library: &Library,
+    view: &Viewer,
+    (response, main, pane): (&egui::Response, &Drawn, Rect),
+    ui: &egui::Ui,
+) -> Vec<Msg> {
+    if let Some(brush) = library.retouch.brush {
+        return brushed(library, brush, response, main, ui);
+    }
+    let mut picked = gestures(response, ui, main.fitted);
+    if library.sorting.is_some() {
+        picked.extend(super::sorting::swipe(view, pane, response, ui));
+    }
     picked
 }
 

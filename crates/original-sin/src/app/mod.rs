@@ -438,7 +438,8 @@ into_library!(
     library::folders::Msg,
     library::rights::Msg,
     library::video::Msg,
-    library::writeback::Msg
+    library::writeback::Msg,
+    library::sorting::Msg
 );
 
 /// The command, signed in to Google Drive if it uses it.

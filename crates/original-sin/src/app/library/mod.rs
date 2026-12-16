@@ -21,6 +21,7 @@ pub mod retouch;
 pub mod rights;
 pub mod share;
 pub mod slideshow;
+pub mod sorting;
 mod stacking;
 pub mod stitch;
 pub mod things;
@@ -181,6 +182,8 @@ pub struct Library {
     pub templates: Vec<rights::Template>,
     /// Playing and trimming videos.
     pub video: video::Video,
+    /// Sorting through photos one at a time, and what was sorted.
+    pub sorting: Option<sorting::Sorting>,
 }
 
 impl Default for Library {
@@ -241,6 +244,7 @@ impl Default for Library {
             copy_details: rights::CopyDetails::default(),
             templates: Vec::new(),
             video: video::Video::default(),
+            sorting: None,
         }
     }
 }
@@ -273,6 +277,7 @@ pub enum Msg {
     Rights(rights::Msg),
     Video(video::Msg),
     Writeback(writeback::Msg),
+    Sorting(sorting::Msg),
 }
 
 #[derive(Debug, PartialEq)]
@@ -479,6 +484,7 @@ impl Library {
             Msg::Retouch(msg) => self.retouch(msg),
             Msg::Faces(msg) => self.faces(msg),
             Msg::Organise(msg) => self.organise(msg),
+            Msg::Sorting(msg) => self.sort_through(msg),
             other => self.on_tool(other),
         }
     }
@@ -574,7 +580,8 @@ into_library!(
     folders => Folders,
     rights => Rights,
     video => Video,
-    writeback => Writeback
+    writeback => Writeback,
+    sorting => Sorting
 );
 
 /// A count and its noun, `one` for a single one and `many` otherwise.

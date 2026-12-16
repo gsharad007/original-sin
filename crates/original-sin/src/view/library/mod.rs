@@ -15,6 +15,7 @@ mod picture;
 mod print;
 mod retouch;
 mod sidebar;
+mod sorting;
 mod toolbar;
 mod video;
 mod viewer;
@@ -63,14 +64,21 @@ pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
                 Some(view) => in_viewer(library, view, gallery, ui),
                 None => browser(library, gallery, ui),
             };
-            picked.extend(organise::show(library, ui));
-            picked.extend(print::show(library, ui));
-            picked.extend(collage::show(library, ui));
-            picked.extend(movie::show(library, ui));
-            picked.extend(family::show(library, ui));
+            picked.extend(dialogs(library, ui));
             picked
         }
     }
+}
+
+/// The dialogs over the library, when one is open.
+fn dialogs(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
+    let mut picked = organise::show(library, ui);
+    picked.extend(sorting::summary(library, ui));
+    picked.extend(print::show(library, ui));
+    picked.extend(collage::show(library, ui));
+    picked.extend(movie::show(library, ui));
+    picked.extend(family::show(library, ui));
+    picked
 }
 
 fn closed(ui: &mut egui::Ui) -> Vec<Msg> {

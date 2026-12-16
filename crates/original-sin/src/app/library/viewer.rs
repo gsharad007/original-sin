@@ -82,9 +82,14 @@ impl Library {
         self.sync_drafts();
     }
 
+    /// Leaves the viewer, and sorting through photos if none were sorted,
+    /// else shows what was sorted.
     fn close_viewer(&mut self) {
         self.retouch.leave_photo();
         self.faces.picked = None;
+        if self.sorting.as_ref().is_some_and(|sorting| sorting.done() == 0) {
+            self.sorting = None;
+        }
         if let Some(viewer) = self.viewer.take() {
             let at = self.shown_for(viewer.at);
             self.focus = Some(at);

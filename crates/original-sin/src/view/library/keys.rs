@@ -10,7 +10,7 @@ use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
 
 use crate::app::Msg;
 use crate::app::library::browse::{self, Click};
-use crate::app::library::{Library, Zoom, viewer};
+use crate::app::library::{Library, Zoom, sorting, viewer};
 
 const STARS: [Key; 6] = [Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
 const LABELS: [(Key, Label); 4] = [
@@ -102,15 +102,19 @@ fn simple(ui: &egui::Ui, favorite: bool) -> impl Iterator<Item = Edit> {
         (Key::X, Edit::Flag(Flag::Rejected)),
         (Key::U, Edit::Flag(Flag::Unflagged)),
         (Key::F, Edit::Favorite(!favorite)),
+    ];
+    let flags = simple.into_iter().filter(|(key, _)| pressed(ui, *key)).map(|(_, edit)| edit);
+    flags.chain(turning(ui)).collect::<Vec<_>>().into_iter()
+}
+
+/// R turns right and L left.
+fn turning(ui: &egui::Ui) -> impl Iterator<Item = Edit> {
+    let turns = [
         (Key::R, Edit::Rotate(Rotation::quarter_turns(1))),
         (Key::L, Edit::Rotate(Rotation::quarter_turns(3))),
     ];
-    simple
-        .into_iter()
-        .filter(|(key, _)| pressed(ui, *key))
-        .map(|(_, edit)| edit)
-        .collect::<Vec<_>>()
-        .into_iter()
+    let turns = turns.into_iter().filter(|(key, _)| pressed(ui, *key)).map(|(_, edit)| edit);
+    turns.collect::<Vec<_>>().into_iter()
 }
 
 /// Moving around the grid; `columns` is how many thumbnails fit across.
@@ -163,6 +167,9 @@ pub(super) fn viewer(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> 
     if elsewhere(library, ui) {
         return Vec::new();
     }
+    if library.sorting.is_some() {
+        return sorting(library, fitted, ui);
+    }
     let mut editing = retouching(library, ui);
     if pressed(ui, Key::N) {
         editing.push(crate::app::library::faces::Msg::Boxes(!library.faces.boxes).into());
@@ -191,6 +198,42 @@ fn viewing(library: &Library, now: f64, fitted: f32) -> [(Key, viewer::Msg); 11]
         (Key::C, viewer::Msg::Compare),
     ]
 }
+
+/// While sorting: → or P keeps, ← or X bins, ↑ or F makes a favourite,
+/// ↓, Backspace or Ctrl+Z goes back and Esc stops. Stars, labels, turning,
+/// zoom and compare work as ever.
+fn sorting(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> {
+    use crate::app::library::edit::Msg as Edit;
+    use crate::app::library::sorting::Msg as Sort;
+    let back = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::Z));
+    // One choice a frame, so two keys at once do not sort two photos.
+    let chosen = SORTING.into_iter().find(|(key, _)| pressed(ui, *key)).map(|(_, msg)| msg);
+    let chosen = chosen.or_else(|| back.then_some(Sort::Back));
+    let mut picked: Vec<Msg> = chosen.map(Msg::from).into_iter().collect();
+    picked.extend(marks(ui).chain(turning(ui)).map(|edit| Edit::Apply(edit).into()));
+    let now = ui.input(|input| input.time);
+    let looking = [Key::Z, Key::Plus, Key::Equals, Key::Minus, Key::C];
+    let looks = viewing(library, now, fitted).into_iter().filter(|(key, _)| looking.contains(key));
+    picked.extend(looks.filter(|(key, _)| pressed(ui, *key)).map(|(_, msg)| msg.into()));
+    picked
+}
+
+/// The keys that sort a photo, go back or stop.
+const SORTING: [(Key, sorting::Msg); 10] = {
+    use sorting::{Choice, Msg as Sort};
+    [
+        (Key::ArrowRight, Sort::Choose(Choice::Keep)),
+        (Key::P, Sort::Choose(Choice::Keep)),
+        (Key::ArrowLeft, Sort::Choose(Choice::Bin)),
+        (Key::X, Sort::Choose(Choice::Bin)),
+        (Key::Delete, Sort::Choose(Choice::Bin)),
+        (Key::ArrowUp, Sort::Choose(Choice::Favourite)),
+        (Key::F, Sort::Choose(Choice::Favourite)),
+        (Key::ArrowDown, Sort::Back),
+        (Key::Backspace, Sort::Back),
+        (Key::Escape, Sort::Stop),
+    ]
+};
 
 /// E opens and closes the edit panel. With a brush in hand, Enter applies
 /// the crop and Esc puts the brush down instead of leaving the viewer.
