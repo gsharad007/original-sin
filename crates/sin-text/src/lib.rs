@@ -11,7 +11,6 @@
 mod find;
 mod words;
 
-use std::fmt;
 use std::sync::Arc;
 
 use image::{GrayImage, RgbImage, imageops};
@@ -26,23 +25,7 @@ const MOST_LINES: usize = 40;
 /// Lines lower than this, in the picture's pixels, are too small to read.
 const SMALLEST: u32 = 8;
 
-/// What went wrong running the models.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Error(pub String);
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<TractError> for Error {
-    fn from(error: TractError) -> Self {
-        Self(format!("{error:#}"))
-    }
-}
+pub use sin_model::Error;
 
 type Plan = Arc<TypedRunnableModel>;
 

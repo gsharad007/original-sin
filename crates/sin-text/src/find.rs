@@ -58,15 +58,8 @@ pub(crate) fn planes(picture: &RgbImage) -> Option<(Vec<f32>, f32)> {
     let fit = |length: u32| (u64::from(length) * u64::from(side) / u64::from(longer)).max(1);
     let (across, down) = (u32::try_from(fit(width)).ok()?, u32::try_from(fit(height)).ok()?);
     let scaled = imageops::resize(picture, across, down, imageops::FilterType::Triangle);
-    let mut planes = vec![0.0_f32; 3 * SIDE * SIDE];
-    for (x, y, pixel) in scaled.enumerate_pixels() {
-        let at = usize::saturating_from(y) * SIDE + usize::saturating_from(x);
-        let [red, green, blue] = pixel.0;
-        let slots = planes.iter_mut().skip(at).step_by(SIDE * SIDE);
-        for (((slot, value), mean), spread) in slots.zip([blue, green, red]).zip(MEAN).zip(SPREAD) {
-            *slot = (f32::from(value) / 255.0 - mean) / spread;
-        }
-    }
+    let bgr = |[red, green, blue]: [u8; 3]| sin_model::centred([blue, green, red], MEAN, SPREAD);
+    let planes = sin_model::planes(&scaled, SIDE, bgr);
     Some((planes, f32::nearest_from(side) / f32::nearest_from(longer)))
 }
 

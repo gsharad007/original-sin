@@ -16,8 +16,6 @@ mod group;
 mod recognise;
 mod red;
 
-use std::fmt;
-
 use tract_onnx::prelude::*;
 
 pub use align::aligned;
@@ -27,23 +25,7 @@ pub use group::{groups, nearest};
 pub use recognise::{Recognizer, SAME_PERSON, Signature};
 pub use red::{Pupil, red_pupils};
 
-/// What went wrong running a model.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Error(pub String);
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<TractError> for Error {
-    fn from(error: TractError) -> Self {
-        Self(format!("{error:#}"))
-    }
-}
+pub use sin_model::Error;
 
 type Plan = std::sync::Arc<TypedRunnableModel>;
 

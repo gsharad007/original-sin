@@ -4,6 +4,7 @@ members = [
   "crates/sin-core",
   "crates/sin-catalog",
   "crates/sin-engine",
+  "crates/sin-model",
   "crates/sin-faces",
   "crates/sin-things",
   "crates/sin-clip",

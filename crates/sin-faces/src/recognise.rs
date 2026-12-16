@@ -47,15 +47,7 @@ impl Recognizer {
 
 /// The square as the model wants it: red, green, blue planes of 0-255.
 fn blob(square: &RgbImage) -> Result<Tensor, Error> {
-    let side = usize::saturating_from(SIDE);
-    let mut planes = vec![0.0_f32; 3 * side * side];
-    for (x, y, pixel) in square.enumerate_pixels() {
-        let at = usize::saturating_from(y) * side + usize::saturating_from(x);
-        for (slot, value) in planes.iter_mut().skip(at).step_by(side * side).zip(pixel.0) {
-            *slot = f32::from(value);
-        }
-    }
-    Ok(Tensor::from_shape(&[1, 3, side, side], &planes)?)
+    sin_model::tensor(square, usize::saturating_from(SIDE), |colour| colour.map(f32::from))
 }
 
 /// What a face looks like, as a direction in 128 dimensions, kept in

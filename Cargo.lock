@@ -4914,6 +4914,7 @@ dependencies = [
  "ndarray",
  "regex",
  "sin-cast",
+ "sin-model",
  "tempfile",
 ]
 
@@ -4978,6 +4979,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "sin-cast",
+ "sin-model",
  "tract-onnx",
 ]
 
@@ -5029,6 +5031,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sin-model"
+version = "0.1.0"
+dependencies = [
+ "cucumber",
+ "futures",
+ "image",
+ "proptest",
+ "sin-cast",
+ "tract-onnx",
+]
+
+[[package]]
 name = "sin-raw"
 version = "0.1.0"
 dependencies = [
@@ -5043,6 +5057,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "sin-cast",
+ "sin-model",
  "tract-onnx",
 ]
 
@@ -5052,6 +5067,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "sin-cast",
+ "sin-model",
  "tract-onnx",
 ]
 

@@ -17,34 +17,16 @@ mod model;
 mod pickle;
 mod weights;
 
-use std::fmt;
 use std::path::Path;
 
 use image::RgbImage;
-use image::imageops::{self, FilterType};
-use sin_cast::SaturatingFrom;
+use image::imageops::FilterType;
 
 /// The colour averages and spreads of the pictures CLIP learnt from.
 const MEAN: [f32; 3] = [0.481_454_7, 0.457_827_5, 0.408_210_7];
 const SPREAD: [f32; 3] = [0.268_629_5, 0.261_302_6, 0.275_777_1];
 
-/// What went wrong reading or running the model.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Error(pub String);
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<std::io::Error> for Error {
-    fn from(error: std::io::Error) -> Self {
-        Self(format!("the model file could not be read ({error})"))
-    }
-}
+pub use sin_model::Error;
 
 /// How alike a picture and a description are: the cosine of the angle
 /// between their points, near 0.3 for a good match and 0.15 for none.
@@ -106,23 +88,9 @@ impl Reader {
 /// as red, green and blue planes centred on what CLIP learnt from.
 fn planes(picture: &RgbImage, side: usize) -> Vec<f32> {
     let target = u32::try_from(side).unwrap_or(224);
-    let (width, height) = picture.dimensions();
-    let shorter = width.min(height).max(1);
-    let scale = |n: u32| (u64::from(n) * u64::from(target)).div_ceil(u64::from(shorter));
-    let (w, h) = (scale(width), scale(height));
-    let (w, h) = (u32::try_from(w).unwrap_or(target), u32::try_from(h).unwrap_or(target));
-    let resized = imageops::resize(picture, w.max(target), h.max(target), FilterType::CatmullRom);
-    let (left, top) = ((resized.width() - target) / 2, (resized.height() - target) / 2);
-    let square = imageops::crop_imm(&resized, left, top, target, target).to_image();
-    let mut out = vec![0.0; 3 * side * side];
-    for (x, y, pixel) in square.enumerate_pixels() {
-        let at = usize::saturating_from(y) * side + usize::saturating_from(x);
-        let slots = out.iter_mut().skip(at).step_by(side * side);
-        for (((slot, value), mean), spread) in slots.zip(pixel.0).zip(MEAN).zip(SPREAD) {
-            *slot = (f32::from(value) / 255.0 - mean) / spread;
-        }
-    }
-    out
+    let square = sin_model::middle_square(picture, (target, target), FilterType::CatmullRom)
+        .unwrap_or_else(|| RgbImage::new(target, target));
+    sin_model::planes(&square, side, |colour| sin_model::centred(colour, MEAN, SPREAD))
 }
 
 #[cfg(test)]

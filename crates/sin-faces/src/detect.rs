@@ -103,17 +103,8 @@ fn fitted(length: u32, scale: f32) -> u32 {
 /// The picture as the model wants it: blue, green, red planes of 0-255
 /// values, padded with black to the model's square.
 fn blob(picture: &RgbImage) -> Result<Tensor, Error> {
-    let side = usize::saturating_from(SIDE);
-    let mut planes = vec![0.0_f32; 3 * side * side];
-    for (x, y, pixel) in picture.enumerate_pixels() {
-        let at = usize::saturating_from(y) * side + usize::saturating_from(x);
-        let [red, green, blue] = pixel.0;
-        for (slot, value) in planes.iter_mut().skip(at).step_by(side * side).zip([blue, green, red])
-        {
-            *slot = f32::from(value);
-        }
-    }
-    Ok(Tensor::from_shape(&[1, 3, side, side], &planes)?)
+    let bgr = |[red, green, blue]: [u8; 3]| [blue, green, red].map(f32::from);
+    sin_model::tensor(picture, usize::saturating_from(SIDE), bgr)
 }
 
 /// Every place the model scored above [`MIN_SCORE`], decoded the way
