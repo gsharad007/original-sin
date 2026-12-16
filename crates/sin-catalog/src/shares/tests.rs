@@ -40,7 +40,7 @@ fn added_changed_and_removed_photos_are_sent_replaced_and_binned() {
     let plan = shared().plan(&members, &ids(&["1", "2", "9"]));
     assert_eq!(plan.send, ["a.jpg", "d.jpg"]);
     assert_eq!(plan.remove, ["1", "2"], "the old copy of a, and b taken out");
-    assert_eq!(plan.fetch, [] as [String; 0]);
+    assert_eq!(plan.fetch, Vec::<String>::new());
 }
 
 #[test]

@@ -4,6 +4,7 @@ use std::io::Write;
 use std::sync::Mutex;
 
 use crate::http::{Failure, Request, Transport};
+use sin_cast::SaturatingFrom;
 
 /// Answers each request with the first rule whose key appears in its URL.
 /// A reply of `!404` fails with that status.
@@ -56,6 +57,6 @@ impl Transport for Script {
     fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure> {
         let body = self.answer(request)?;
         sink.write_all(&body)?;
-        Ok(body.len() as u64)
+        Ok(u64::saturating_from(body.len()))
     }
 }

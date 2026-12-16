@@ -16,6 +16,7 @@ pub use self::find::find;
 #[cfg(test)]
 use self::find::{hull, smallest};
 use crate::made::{self, Deep, Format, Source};
+use sin_cast::SaturatingFrom;
 
 /// What each print's name says it is, with its number:
 /// `scan (print 2).jpg`.
@@ -107,33 +108,18 @@ fn sample(scan: &Deep, (x, y): (f64, f64)) -> [u16; 3] {
 }
 
 /// The whole pixels below a point's place, never below none.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to what a u32 holds first"
-)]
 fn floored(place: f64) -> u32 {
-    place.floor().clamp(0.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(place.floor().clamp(0.0, f64::from(u32::MAX)))
 }
 
 /// A length in whole pixels, never below one.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to what a u32 holds first"
-)]
 fn pixels(length: f64) -> u32 {
-    length.round().clamp(1.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(length.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 /// A 16-bit level, rounded.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to what a u16 holds first"
-)]
 fn level(value: f64) -> u16 {
-    value.round().clamp(0.0, f64::from(u16::MAX)) as u16
+    u16::saturating_from(value.round().clamp(0.0, f64::from(u16::MAX)))
 }
 
 fn float(count: usize) -> f64 {

@@ -13,6 +13,7 @@ use rayon::prelude::*;
 
 use super::develop::{Colour, invert};
 use super::sensor::Readings;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// Patches across the grid, at most.
 const ACROSS: usize = 96;
@@ -105,8 +106,7 @@ pub(super) fn fit(
     if miss > WORST_MISS || likeness < LEAST_LIKENESS {
         return None;
     }
-    #[expect(clippy::cast_possible_truncation, reason = "levels fit in f32")]
-    let black = black.map(|v| v as f32);
+    let black = black.map(f32::nearest_from);
     Some(Fitted { colour: model.colour()?, black })
 }
 
@@ -137,7 +137,9 @@ fn patches(readings: &Readings, region: Region, look: &RgbImage) -> Option<Vec<P
         .flat_map_iter(|row| sensor_row(readings, region, (across, down), row))
         .collect();
     let edges = |count: usize, size: u32| -> Vec<u32> {
-        (0..=count).map(|i| u32::try_from(i * size as usize / count).unwrap_or(size)).collect()
+        (0..=count)
+            .map(|i| u32::try_from(i * usize::saturating_from(size) / count).unwrap_or(size))
+            .collect()
     };
     let (xs, ys) = (edges(across, wide), edges(down, long));
     for (index, patch) in patches.iter_mut().enumerate() {
@@ -149,7 +151,6 @@ fn patches(readings: &Readings, region: Region, look: &RgbImage) -> Option<Vec<P
 
 /// One row of patches from the sensor: each colour's average reading
 /// and the highest reading of any.
-#[expect(clippy::cast_precision_loss, reason = "sums of readings are well within f64")]
 fn sensor_row(
     readings: &Readings,
     region: Region,
@@ -171,7 +172,9 @@ fn sensor_row(
     }
     sums.into_iter()
         .map(|(sum, count, peak)| Patch {
-            raw: std::array::from_fn(|c| sum[c] as f64 / count[c].max(1) as f64),
+            raw: std::array::from_fn(|c| {
+                f64::nearest_from(sum[c]) / f64::nearest_from(count[c].max(1))
+            }),
             peak,
             ..Patch::default()
         })
@@ -180,7 +183,6 @@ fn sensor_row(
 
 /// A patch of the JPEG: its average colour from nought to one, and the
 /// spread of its pixels about that.
-#[expect(clippy::cast_precision_loss, reason = "a patch has few pixels")]
 fn look_patch(
     look: &RgbImage,
     (left, right): (u32, u32),
@@ -191,7 +193,7 @@ fn look_patch(
             (left..right).map(move |x| look.get_pixel(x, y).0.map(|v| f64::from(v) / 255.0))
         })
         .collect();
-    let count = pixels.len().max(1) as f64;
+    let count = f64::nearest_from(pixels.len().max(1));
     let mean: [f64; 3] =
         std::array::from_fn(|c| pixels.iter().map(|pixel| pixel[c]).sum::<f64>() / count);
     let spread = pixels
@@ -288,7 +290,6 @@ impl Model {
 
     /// The colours to develop with: the white balance the matrix holds,
     /// the rest of the matrix scaled so full light is one, and the curve.
-    #[expect(clippy::cast_possible_truncation, reason = "f32 is plenty for colours")]
     fn colour(&self) -> Option<Colour> {
         let square = self.matrix.map(|row| [row[0], row[1], row[2]]);
         let inverse = invert(square)?;
@@ -303,8 +304,8 @@ impl Model {
         let to_srgb = square.map(|row| std::array::from_fn(|k| row[k] / balance[k] / least));
         let tone = self.table(least);
         Some(Colour {
-            balance: balance.map(|v| v as f32),
-            to_srgb: to_srgb.map(|row: [f64; 3]| row.map(|v| v as f32)),
+            balance: balance.map(f32::nearest_from),
+            to_srgb: to_srgb.map(|row: [f64; 3]| row.map(f32::nearest_from)),
             tone,
         })
     }
@@ -312,12 +313,6 @@ impl Model {
     /// The curve as a table over linear light from nought to one, where
     /// one was `full` before the matrix was scaled. It runs from black,
     /// through the knots, to white at full light.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "levels are clamped"
-    )]
     fn table(&self, full: f64) -> Vec<u16> {
         let steps = super::develop::STEPS;
         let mut knots = vec![(0.0, 0.0)];
@@ -325,8 +320,9 @@ impl Model {
         knots.push((1.0, 1.0));
         (0..steps)
             .map(|index| {
-                let level = along(&knots, index as f64 / (steps - 1) as f64, false);
-                (level * 65_535.0).round().clamp(0.0, 65_535.0) as u16
+                let level =
+                    along(&knots, f64::nearest_from(index) / f64::nearest_from(steps - 1), false);
+                u16::saturating_from((level * 65_535.0).round().clamp(0.0, 65_535.0))
             })
             .collect()
     }
@@ -409,19 +405,14 @@ fn curve(model: &Model, light: &[([f64; 4], f64)], looks: &[[f64; 3]]) -> Option
 
 /// Points of stops of light, level and weight, sorted by light, summed
 /// into bins of light and level, each with its weight.
-#[expect(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "few values, and bins clamped to the range"
-)]
 fn binned(points: &[(f64, f64, f64)]) -> Vec<(f64, f64, f64)> {
-    let at = |share: f64| points[((points.len() - 1) as f64 * share) as usize].0;
+    let at =
+        |share: f64| points[usize::saturating_from(f64::nearest_from(points.len() - 1) * share)].0;
     let (low, high) = (at(0.005), at(0.995));
-    let width = ((high - low) / KNOTS as f64).max(f64::EPSILON);
+    let width = ((high - low) / f64::nearest_from(KNOTS)).max(f64::EPSILON);
     let mut bins = vec![(0.0, 0.0, 0.0); KNOTS];
     for &(x, y, w) in points {
-        let bin = (((x - low) / width).max(0.0) as usize).min(KNOTS - 1);
+        let bin = usize::saturating_from(((x - low) / width).max(0.0)).min(KNOTS - 1);
         bins[bin].0 = w.mul_add(x.exp2(), bins[bin].0);
         bins[bin].1 = w.mul_add(y, bins[bin].1);
         bins[bin].2 += w;
@@ -471,9 +462,8 @@ fn brightness(colour: [f64; 3]) -> f64 {
 }
 
 /// How closely two measures go together, from minus one to one.
-#[expect(clippy::cast_precision_loss, reason = "few values")]
 fn correlation(pairs: &[(f64, f64)]) -> f64 {
-    let count = pairs.len().max(1) as f64;
+    let count = f64::nearest_from(pairs.len().max(1));
     let (ma, mb) = pairs.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + x, b + y));
     let (ma, mb) = (ma / count, mb / count);
     let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);

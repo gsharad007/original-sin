@@ -9,6 +9,7 @@ use image::Rgb;
 use rayon::prelude::*;
 
 use crate::made::Deep;
+use sin_cast::SaturatingFrom;
 
 /// A pyramid stops once its shorter side is no longer than this.
 const SMALLEST: u32 = 8;
@@ -161,13 +162,8 @@ fn collapse(mut details: Vec<Plane>) -> Plane {
 }
 
 /// A 16-bit sample of a value from 0 to 1.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=65535 first"
-)]
 pub(crate) fn sample(value: f32) -> u16 {
-    (value.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16
+    u16::saturating_from((value.clamp(0.0, 1.0) * f32::from(u16::MAX)).round())
 }
 
 impl Plane {

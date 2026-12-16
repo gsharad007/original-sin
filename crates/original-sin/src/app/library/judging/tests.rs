@@ -64,7 +64,7 @@ fn late_or_failed_judging_is_told_or_dropped() {
     let mut judged = library.qualities.clone();
     judged.extend([(library.catalog.entries()[0].facts.content, Quality::default())]);
     library.qualities = judged;
-    assert_eq!(library.judging(Msg::Judge), [] as [Cmd; 0]);
+    assert_eq!(library.judging(Msg::Judge), Vec::<Cmd>::new());
     assert_eq!(library.notice.as_deref(), Some("Every photo has been judged."));
 }
 

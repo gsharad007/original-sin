@@ -4,6 +4,7 @@ use super::{
     Adjust, Bands, Crop, Curve, Develop, Effect, Effects, Finish, Local, MOST_TILT, Neutral,
     Optics, Patch, Profile, Spot, Tint, levels,
 };
+use sin_cast::SaturatingFrom;
 
 /// The `sin:` properties a recipe is written as.
 pub(crate) const NAMES: [&str; 32] = [
@@ -252,9 +253,8 @@ fn neutral_of(text: &str) -> Option<Neutral> {
 }
 
 /// A gain in thousandths, as a whole number no bigger than a u16 holds.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn gain(value: f64) -> Option<u16> {
-    value.is_finite().then(|| value.round().clamp(0.0, f64::from(u16::MAX)) as u16)
+    value.is_finite().then(|| u16::saturating_from(value.round().clamp(0.0, f64::from(u16::MAX))))
 }
 
 /// Up to eight bands of three numbers each; what is missing or broken
@@ -290,9 +290,8 @@ fn tint_of(text: &str) -> Option<Tint> {
     Tint::new(u16::try_from(whole_number(hue)).ok()?, u8::try_from(whole_number(strength)).ok()?)
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "clamped to a small range first")]
-const fn whole_number(value: f64) -> i32 {
-    if value.is_finite() { value.round().clamp(-1000.0, 1000.0) as i32 } else { -1 }
+fn whole_number(value: f64) -> i32 {
+    if value.is_finite() { i32::saturating_from(value.round().clamp(-1000.0, 1000.0)) } else { -1 }
 }
 
 fn spot_of(text: &str) -> Option<Spot> {
@@ -313,11 +312,14 @@ fn crop_of(text: &str) -> Option<Crop> {
     Crop::new(left, top, right, bottom)
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "clamped to the tilt range first")]
 fn tilt_of(text: &str) -> i16 {
     let degrees: f64 = text.trim().parse().unwrap_or(0.0);
     let limit = f64::from(MOST_TILT);
-    if degrees.is_finite() { (degrees * 10.0).round().clamp(-limit, limit) as i16 } else { 0 }
+    if degrees.is_finite() {
+        i16::saturating_from((degrees * 10.0).round().clamp(-limit, limit))
+    } else {
+        0
+    }
 }
 
 fn levels_of(develop: &mut Develop, text: &str) -> bool {

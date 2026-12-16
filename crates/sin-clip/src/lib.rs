@@ -22,6 +22,7 @@ use std::path::Path;
 
 use image::RgbImage;
 use image::imageops::{self, FilterType};
+use sin_cast::SaturatingFrom;
 
 /// The colour averages and spreads of the pictures CLIP learnt from.
 const MEAN: [f32; 3] = [0.481_454_7, 0.457_827_5, 0.408_210_7];
@@ -107,7 +108,7 @@ fn planes(picture: &RgbImage, side: usize) -> Vec<f32> {
     let square = imageops::crop_imm(&resized, left, top, target, target).to_image();
     let mut out = vec![0.0; 3 * side * side];
     for (x, y, pixel) in square.enumerate_pixels() {
-        let at = y as usize * side + x as usize;
+        let at = usize::saturating_from(y) * side + usize::saturating_from(x);
         for channel in 0..3 {
             let value = f32::from(pixel[channel]) / 255.0;
             out[channel * side * side + at] = (value - MEAN[channel]) / SPREAD[channel];

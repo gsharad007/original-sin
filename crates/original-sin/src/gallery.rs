@@ -212,10 +212,10 @@ mod tests {
         let tile = Key::Tile(TileKey { z: 1, x: 0, y: 0 });
         assert!(gallery.get(&tile).is_none());
         assert_eq!(gallery.take_wanted(), std::slice::from_ref(&tile));
-        assert_eq!(gallery.take_wanted(), [] as [Key; 0]);
+        assert_eq!(gallery.take_wanted(), Vec::<Key>::new());
         gallery.fail(tile.clone());
         assert!(gallery.get(&tile).is_none() && gallery.has_failed(&tile));
-        assert_eq!(gallery.take_wanted(), [] as [Key; 0]);
+        assert_eq!(gallery.take_wanted(), Vec::<Key>::new());
         gallery.forget_tiles();
         assert!(!gallery.has_failed(&tile));
     }

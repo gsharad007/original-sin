@@ -613,12 +613,13 @@ pub(crate) mod testing {
     use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
 
     use super::*;
+    use sin_cast::SaturatingFrom;
 
     pub(crate) fn entry(name: &str, when: &str) -> Entry {
         let content = ContentHash::from_bytes(blake_like(name));
         let facts = Facts {
             local: LocalSecond::parse_exif(when),
-            bytes: name.len() as u64,
+            bytes: u64::saturating_from(name.len()),
             ..Facts::bare(PathBuf::from(name), kind_of(name), content)
         };
         Entry::new(facts, Meta::default())

@@ -5,6 +5,7 @@
 //! turns only when the crop is saved.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
+use sin_cast::NearestFrom;
 use sin_catalog::develop::Crop;
 
 /// The smallest crop, as a fraction of each side.
@@ -69,9 +70,8 @@ const fn spanning(a: (f32, f32), b: (f32, f32)) -> Frame {
     Frame::new(a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "fractions of a picture")]
 pub(super) fn from_crop(crop: Crop, turns: u8) -> Frame {
-    let [left, top, right, bottom] = crop.edges().map(|edge| edge as f32);
+    let [left, top, right, bottom] = crop.edges().map(f32::nearest_from);
     spanning(turn((left, top), turns), turn((right, bottom), turns))
 }
 

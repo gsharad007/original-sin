@@ -25,6 +25,7 @@ use sin_engine::Cancel;
 
 use crate::files::replace;
 use crate::picture::thumbnail;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The numbers in a point; CLIP's points have length one.
 pub const WIDTH: usize = 512;
@@ -113,17 +114,12 @@ impl Point {
     }
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "512 products of bytes stay below 2^24, where every whole number is exact"
-)]
-const fn exact(sum: i32) -> f32 {
-    sum as f32
+fn exact(sum: i32) -> f32 {
+    f32::nearest_from(sum)
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "clamped to the range of a byte first")]
-const fn byte(value: f32) -> i8 {
-    value.round().clamp(-127.0, 127.0) as i8
+fn byte(value: f32) -> i8 {
+    i8::saturating_from(value.round().clamp(-127.0, 127.0))
 }
 
 /// Every photo looked at so far.

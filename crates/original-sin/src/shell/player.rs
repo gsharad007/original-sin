@@ -17,6 +17,7 @@ use sin_library::video::play::{self, Clip, Frame, Pictures};
 
 use super::speaker::Speaker;
 use crate::gallery::{Gallery, Showing};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The most room a video's pictures are decoded at; a screen rarely shows
 /// more, and less is quicker to decode and draw.
@@ -119,12 +120,11 @@ impl Playback {
 
     /// How far in the video is: by the sound while it plays, else by the
     /// clock, which takes over where the sound ended.
-    #[expect(clippy::cast_precision_loss, reason = "samples played stay far below 2^52")]
     fn position(&mut self, speaker: Option<&Speaker>) -> f64 {
         if let (Some(generation), Some(speaker)) = (self.sound, speaker) {
             let shared = &speaker.shared;
             let samples = f64::from(speaker.rate) * f64::from(speaker.channels);
-            let heard = self.from + shared.played() as f64 / samples;
+            let heard = self.from + f64::nearest_from(shared.played()) / samples;
             if shared.generation() == generation && !shared.drained() {
                 return heard;
             }
@@ -194,7 +194,7 @@ impl Playback {
     }
 
     fn draw(&mut self, frame: &Frame, ctx: &egui::Context) {
-        let size = [frame.width as usize, frame.height as usize];
+        let size = [usize::saturating_from(frame.width), usize::saturating_from(frame.height)];
         let image = ColorImage::from_rgba_unmultiplied(size, &frame.rgba);
         match &mut self.texture {
             Some(texture) => texture.set(image, TextureOptions::LINEAR),

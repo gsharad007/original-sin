@@ -24,6 +24,7 @@ use moxcms::{
     TransferCharacteristics, TransformExecutor, TransformOptions, Xyzd,
 };
 use rayon::prelude::*;
+use sin_cast::SaturatingFrom;
 
 /// Where a photo's colours come from, when it says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,7 +158,7 @@ where
 {
     let Some(turn) = turn else { return Err(image) };
     let (width, height) = image.dimensions();
-    let band = (width as usize * usize::from(P::CHANNEL_COUNT) * ROWS).max(1);
+    let band = (usize::saturating_from(width) * usize::from(P::CHANNEL_COUNT) * ROWS).max(1);
     let mut out = vec![T::default(); image.as_raw().len()];
     let done = image
         .as_raw()

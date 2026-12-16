@@ -8,6 +8,7 @@
 //! edge.
 
 use image::{RgbImage, imageops};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The side of the square the detector looks at.
 pub(crate) const SIDE: usize = 640;
@@ -47,7 +48,6 @@ impl Area {
 /// The picture, scaled so its longer side fits the detector's square and
 /// set in its top left corner, as blue, green and red planes centred on
 /// what the detector learnt from; and the scale.
-#[expect(clippy::cast_precision_loss, reason = "picture sides far below 2^24")]
 pub(crate) fn planes(picture: &RgbImage) -> Option<(Vec<f32>, f32)> {
     let (width, height) = picture.dimensions();
     let longer = width.max(height);
@@ -60,13 +60,13 @@ pub(crate) fn planes(picture: &RgbImage) -> Option<(Vec<f32>, f32)> {
     let scaled = imageops::resize(picture, across, down, imageops::FilterType::Triangle);
     let mut planes = vec![0.0_f32; 3 * SIDE * SIDE];
     for (x, y, pixel) in scaled.enumerate_pixels() {
-        let at = y as usize * SIDE + x as usize;
+        let at = usize::saturating_from(y) * SIDE + usize::saturating_from(x);
         for plane in 0..3 {
             let value = f32::from(pixel[2 - plane]) / 255.0;
             planes[plane * SIDE * SIDE + at] = (value - MEAN[plane]) / SPREAD[plane];
         }
     }
-    Some((planes, side as f32 / longer as f32))
+    Some((planes, f32::nearest_from(side) / f32::nearest_from(longer)))
 }
 
 /// A patch of the map: its box, in spots, and how sure it is on average.
@@ -104,7 +104,6 @@ fn patches(map: &[f32]) -> Vec<Patch> {
 }
 
 /// The patch that holds the spot at `start`, marking its spots seen.
-#[expect(clippy::cast_precision_loss, reason = "a patch has at most SIDE squared spots")]
 fn flood(map: &[f32], seen: &mut [bool], start: usize) -> Patch {
     let (mut left, mut top, mut right, mut bottom) = (SIDE, SIDE, 0, 0);
     let (mut spots, mut total) = (0, 0.0);
@@ -122,7 +121,7 @@ fn flood(map: &[f32], seen: &mut [bool], start: usize) -> Patch {
     }
     let edge = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let area = Area { left: edge(left), top: edge(top), right: edge(right), bottom: edge(bottom) };
-    Patch { area, spots, sure: total / spots as f32 }
+    Patch { area, spots, sure: total / f32::nearest_from(spots) }
 }
 
 /// The spots left, right, above and below a spot, where the map has them.
@@ -137,21 +136,16 @@ const fn neighbours(at: usize) -> [Option<usize>; 4] {
 }
 
 /// A line's core grown back to its text, in the picture, inside it.
-#[expect(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "spots and pixels far below 2^24, rounded and kept at or above nought"
-)]
 fn grown(core: Area, scale: f32, (width, height): (u32, u32)) -> Option<Area> {
-    let (across, down) = (core.width() as f32, core.height() as f32);
+    let (across, down) = (f32::nearest_from(core.width()), f32::nearest_from(core.height()));
     let by = across * down * GROW / (2.0 * (across + down));
-    let edge = |spot: f32, limit: u32| ((spot / scale).round().max(0.0) as u32).min(limit);
+    let edge =
+        |spot: f32, limit: u32| u32::saturating_from((spot / scale).round().max(0.0)).min(limit);
     let area = Area {
-        left: edge(core.left as f32 - by, width),
-        top: edge(core.top as f32 - by, height),
-        right: edge(core.right as f32 + by, width),
-        bottom: edge(core.bottom as f32 + by, height),
+        left: edge(f32::nearest_from(core.left) - by, width),
+        top: edge(f32::nearest_from(core.top) - by, height),
+        right: edge(f32::nearest_from(core.right) + by, width),
+        bottom: edge(f32::nearest_from(core.bottom) + by, height),
     };
     (area.width() > 1 && area.height() > 1).then_some(area)
 }
@@ -166,7 +160,7 @@ mod tests {
         for (area, likely) in boxes {
             for y in area.top..area.bottom {
                 for x in area.left..area.right {
-                    map[y as usize * SIDE + x as usize] = *likely;
+                    map[usize::saturating_from(y) * SIDE + usize::saturating_from(x)] = *likely;
                 }
             }
         }

@@ -14,6 +14,7 @@ use rayon::prelude::*;
 
 use super::{Print, float, index};
 use crate::made::Deep;
+use sin_cast::SaturatingFrom;
 
 /// The longer side of the scan as it is looked at, in pixels.
 const LOOKED_AT: u32 = 800;
@@ -357,11 +358,6 @@ fn reading_order(mut prints: Vec<Print>) -> Vec<Print> {
 }
 
 /// A count of pixels, rounded.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a small positive length in pixels"
-)]
-const fn whole(length: f64) -> usize {
-    length.round().max(0.0) as usize
+fn whole(length: f64) -> usize {
+    usize::saturating_from(length.round().max(0.0))
 }

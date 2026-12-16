@@ -27,6 +27,7 @@ pub use mend::{Mend, Patch, Point};
 pub use optics::{Lens, Optic, Optics, Reading, Warp};
 pub use preset::Preset;
 pub use profile::{Bend, Fitted, Fringe, Profile, Term};
+use sin_cast::{NearestFrom, SaturatingFrom};
 pub(crate) use written::{NAMES, properties, take};
 
 /// Fractions are kept in ten-thousandths, so recipes compare and hash.
@@ -39,13 +40,8 @@ fn tenths(value: f64) -> Option<u16> {
     (value.is_finite() && (0.0..=1.0).contains(&value)).then(|| fraction_to_units(value))
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "checked to lie in 0..=1 first"
-)]
 fn fraction_to_units(value: f64) -> u16 {
-    (value * f64::from(WHOLE)).round() as u16
+    u16::saturating_from((value * f64::from(WHOLE)).round())
 }
 
 fn units(value: u16) -> f64 {
@@ -603,14 +599,13 @@ impl Develop {
 
     /// As [`Self::tables`], with each entry a level from 0 to 255 that
     /// keeps its fraction, for reading between entries.
-    #[expect(clippy::cast_possible_truncation, reason = "levels from 0 to 255 fit in an f32")]
     #[must_use]
     pub fn level_tables(&self, levels: &Levels) -> [[f32; 256]; 3] {
         let toning = Toning::new(self);
         let ends = self.ends(levels);
         std::array::from_fn(|channel| {
             std::array::from_fn(|level| {
-                (toning.at(level_fraction(level), channel, ends[channel]) * 255.0) as f32
+                f32::nearest_from(toning.at(level_fraction(level), channel, ends[channel]) * 255.0)
             })
         })
     }
@@ -704,22 +699,12 @@ fn deep_fraction(level: u16) -> f64 {
     f64::from(level) / 65_535.0
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=65535 first"
-)]
 fn deep_level(value: f64) -> u16 {
-    (value.clamp(0.0, 1.0) * 65_535.0).round() as u16
+    u16::saturating_from((value.clamp(0.0, 1.0) * 65_535.0).round())
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=255 first"
-)]
 fn level_byte(value: f64) -> u8 {
-    (value.clamp(0.0, 1.0) * 255.0).round() as u8
+    u8::saturating_from((value.clamp(0.0, 1.0) * 255.0).round())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -765,13 +750,8 @@ impl Grade {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=255 first"
-)]
-const fn byte(value: f32) -> u8 {
-    value.clamp(0.0, 255.0).round() as u8
+fn byte(value: f32) -> u8 {
+    u8::saturating_from(value.clamp(0.0, 255.0).round())
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ use super::fit::{Link, Similarity};
 use super::layout::Normal;
 use super::lens::Lens;
 use crate::made::Deep;
+use sin_cast::SaturatingFrom;
 
 /// Every so many pixels of an overlap are compared.
 const STEP: usize = 2;
@@ -108,9 +109,8 @@ fn both(
 }
 
 /// The pixel nearest a place within a photo.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "within the photo")]
-const fn nearest(at: f64) -> u32 {
-    at.round().max(0.0) as u32
+fn nearest(at: f64) -> u32 {
+    u32::saturating_from(at.round().max(0.0))
 }
 
 /// The light a 16-bit sRGB sample stands for, from 0 to 1.
@@ -130,9 +130,8 @@ pub(super) fn encoded(light: f64) -> u16 {
     sample(value)
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "from 0 to 65535")]
 fn sample(value: f64) -> u16 {
-    (value.clamp(0.0, 1.0) * 65535.0).round() as u16
+    u16::saturating_from((value.clamp(0.0, 1.0) * 65535.0).round())
 }
 
 /// Each 16-bit sample of a channel, its light multiplied by `gain`.

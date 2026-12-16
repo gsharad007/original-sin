@@ -1,14 +1,10 @@
 use super::*;
 use fixture::{Dng, RGGB, Value};
+use sin_cast::SaturatingFrom;
 
 /// A level of light as a 16-bit sample.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "light is from nought to one"
-)]
 fn level(light: f64) -> u16 {
-    (light * 65535.0).round() as u16
+    u16::saturating_from((light * 65535.0).round())
 }
 
 /// A sensor seeing `colour` everywhere through an RGGB filter.

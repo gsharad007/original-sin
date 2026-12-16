@@ -10,6 +10,7 @@ use super::exposure::table;
 use super::fit::{Point, Similarity};
 use crate::made::Deep;
 use crate::pyramid::{Blend, Plane, depth};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The scales the photos are blended at: enough to blend broad light
 /// gently, few enough that what lies far from a seam is left alone.
@@ -183,16 +184,10 @@ fn between(picture: &Deep, tables: &[Vec<u16>; 3], (x, y): Point) -> [f32; 3] {
     })
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the picture first"
-)]
-const fn pixels(value: f64) -> u32 {
-    value.max(0.0) as u32
+fn pixels(value: f64) -> u32 {
+    u32::saturating_from(value.max(0.0))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a sample from 0 to 1")]
-const fn narrow(value: f64) -> f32 {
-    value as f32
+fn narrow(value: f64) -> f32 {
+    f32::nearest_from(value)
 }

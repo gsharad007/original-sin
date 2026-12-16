@@ -9,6 +9,7 @@ use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::retouch::{self as edit, Brush, FOCAL_SIZE};
 use crate::view::library::muted;
+use sin_cast::SaturatingFrom;
 
 /// The hue a tint starts at: a warm orange.
 const WARM: u16 = 30;
@@ -78,9 +79,8 @@ fn wheel(ui: &mut egui::Ui, label: &str, hue: u16, make: impl Fn(u16) -> Effect)
     .inner
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
-const fn degrees(hue: f64) -> u16 {
-    hue.round().clamp(0.0, 359.0) as u16
+fn degrees(hue: f64) -> u16 {
+    u16::saturating_from(hue.round().clamp(0.0, 359.0))
 }
 
 fn swatch_colour(hue: u16) -> Color32 {

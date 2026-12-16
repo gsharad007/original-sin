@@ -7,6 +7,7 @@ use super::exposure::encoded;
 use super::fit::Similarity;
 use super::*;
 use crate::made::Origin;
+use sin_cast::SaturatingFrom;
 
 const WIDTH: u32 = 480;
 const HEIGHT: u32 = 360;
@@ -47,9 +48,8 @@ fn world(across: f64, down: f64) -> [f64; 3] {
     [level, 0.9f64.mul_add(level, 0.05), 0.8f64.mul_add(-level, 1.0)]
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a block's number, small")]
 fn whole(value: f64) -> i64 {
-    value.floor() as i64
+    i64::saturating_from(value.floor())
 }
 
 /// What the camera sees through the point `(x, y)` from its middle.

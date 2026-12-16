@@ -179,13 +179,13 @@ mod tests {
         assert_eq!(meta.people[0].name, "Ada Lovelace");
         let area = meta.people[0].area.expect("area");
         assert!(area.x > 0 && area.w > 0);
-        assert_eq!(folder.edits("missing.jpg", &BTreeMap::new()), [] as [Edit; 0]);
+        assert_eq!(folder.edits("missing.jpg", &BTreeMap::new()), Vec::<Edit>::new());
     }
 
     #[test]
     fn faces_fall_back_to_the_global_contacts() {
         let folder = PicasaFolder::parse("[a.jpg]\nfaces=rect64(0000000080008000),42\n");
-        assert_eq!(folder.edits("a.jpg", &BTreeMap::new()), [] as [Edit; 0]);
+        assert_eq!(folder.edits("a.jpg", &BTreeMap::new()), Vec::<Edit>::new());
         let global = BTreeMap::from([("42".to_owned(), "Grace".to_owned())]);
         assert_eq!(folder.edits("a.jpg", &global).len(), 1);
     }

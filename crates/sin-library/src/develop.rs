@@ -19,6 +19,7 @@ mod mend;
 use image::imageops;
 use image::{DynamicImage, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
 use rayon::prelude::*;
+use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_catalog::develop::{Bands, Develop, Grade, Lens, Levels, Mapping, Spot};
 use sin_gpu::{Gpu, Photo, Plan};
 
@@ -294,14 +295,16 @@ where
 
 /// As [`bilinear`], on 16-bit pixels read straight from their buffer.
 #[inline]
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn blended(pixels: &Deep, x: f64, y: f64) -> [u16; 4] {
     let (last_x, last_y) = (pixels.width() - 1, pixels.height() - 1);
     let (x, y) = (x.clamp(0.0, f64::from(last_x)), y.clamp(0.0, f64::from(last_y)));
-    let (x0, y0) = (x as usize, y as usize);
+    let (x0, y0) = (usize::saturating_from(x), usize::saturating_from(y));
     let (fx, fy) = (x.fract(), y.fract());
-    let (x1, y1) = ((x0 + 1).min(last_x as usize), (y0 + 1).min(last_y as usize));
-    let width = last_x as usize + 1;
+    let (x1, y1) = (
+        (x0 + 1).min(usize::saturating_from(last_x)),
+        (y0 + 1).min(usize::saturating_from(last_y)),
+    );
+    let width = usize::saturating_from(last_x) + 1;
     let all = pixels.as_raw().as_chunks::<4>().0;
     let at = |column: usize, row: usize| all[row * width + column].map(f64::from);
     let (top_left, top_right, bottom_left, bottom_right) =
@@ -315,9 +318,8 @@ fn blended(pixels: &Deep, x: f64, y: f64) -> [u16; 4] {
 }
 
 /// A value on the 16-bit scale, clamped and rounded.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
-const fn clamped(value: f64) -> u16 {
-    value.clamp(0.0, 65_535.0).round() as u16
+fn clamped(value: f64) -> u16 {
+    u16::saturating_from(value.clamp(0.0, 65_535.0).round())
 }
 
 /// Takes the red out of the pupils inside one spot, fading out at its rim.
@@ -368,15 +370,15 @@ fn tone(pixels: &mut Deep, recipe: &Develop) {
 }
 
 /// Each colour moved as its band of hues says.
-#[expect(clippy::cast_possible_truncation, reason = "levels from 0 to 255 fit in an f32")]
 fn banded(bands: &Bands, rgb: [u16; 3]) -> [u16; 3] {
-    bands.apply(rgb.map(|value| value.level() as f32)).map(|level| u16::of(f64::from(level)))
+    bands
+        .apply(rgb.map(|value| f32::nearest_from(value.level())))
+        .map(|level| u16::of(f64::from(level)))
 }
 
 /// Saturation, warmth and the finish, on 16-bit levels.
-#[expect(clippy::cast_possible_truncation, reason = "levels from 0 to 255 fit in an f32")]
 fn graded(grade: &Grade, rgb: [u16; 3]) -> [u16; 3] {
-    let levels = rgb.map(|value| value.level() as f32);
+    let levels = rgb.map(|value| f32::nearest_from(value.level()));
     grade.apply_levels(levels).map(|level| u16::of(f64::from(level)))
 }
 
@@ -468,23 +470,13 @@ fn weighed<'a>(lines: impl Iterator<Item = &'a [u16]>, out: &mut [u16]) {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=255 first"
-)]
-const fn byte(value: f64) -> u8 {
-    value.clamp(0.0, 255.0).round() as u8
+fn byte(value: f64) -> u8 {
+    u8::saturating_from(value.clamp(0.0, 255.0).round())
 }
 
 /// A level from 0 to 255 as a 16-bit channel.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=65535 first"
-)]
-const fn deep(level: f64) -> u16 {
-    (level * 257.0).clamp(0.0, 65_535.0).round() as u16
+fn deep(level: f64) -> u16 {
+    u16::saturating_from((level * 257.0).clamp(0.0, 65_535.0).round())
 }
 
 /// 8-bit pixels widened to 16 bits, for testing a step.
@@ -502,13 +494,8 @@ fn on_bytes(pixels: &mut RgbaImage, step: impl FnOnce(&mut Deep)) {
 }
 
 /// A count of pixels, at least one.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the u32 range first"
-)]
 fn whole(value: f64) -> u32 {
-    value.round().clamp(1.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(value.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]

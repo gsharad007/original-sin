@@ -124,7 +124,7 @@ mod tests {
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.words(sign), ["fresh", "bread"]);
         assert!(loaded.words(blank).is_empty() && !loaded.needs(blank));
-        assert_eq!(loaded.words(ContentHash::from_bytes([3; 32])), [] as [String; 0]);
+        assert_eq!(loaded.words(ContentHash::from_bytes([3; 32])), Vec::<String>::new());
         assert!(parse_line("nothex\tbread").is_none(), "a broken line is skipped");
     }
 

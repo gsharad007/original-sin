@@ -24,7 +24,7 @@ fn playing_goes_to_the_player_only_for_a_video_in_view() {
     assert_eq!(library.video(Msg::Mute(true)), [Cmd::Mute(true)]);
     assert!(library.video.muted);
     let mut photo = viewing("a.jpg");
-    assert_eq!(photo.video(Msg::Play(0.0)), [] as [Cmd; 0]);
+    assert_eq!(photo.video(Msg::Play(0.0)), Vec::<Cmd>::new());
     assert_eq!(photo.video_in_view(), None);
 }
 
@@ -59,7 +59,7 @@ fn trimming_saves_the_marked_part_in_the_background() {
     };
     assert_eq!(commands, [Cmd::Trim(wanted)]);
     assert_eq!(library.tasks.get(Kind::Trim).map(|task| task.total), Some(80));
-    assert_eq!(library.video(Msg::Trim(10.0)), [] as [Cmd; 0], "one at a time");
+    assert_eq!(library.video(Msg::Trim(10.0)), Vec::<Cmd>::new(), "one at a time");
     assert!(library.notice.is_some());
     let done = library.video(Msg::Trimmed(Ok("/lib/clip (trimmed).mp4".into())));
     assert!(matches!(&done[..], [Cmd::Open { .. }]), "read again: {done:?}");
@@ -72,7 +72,7 @@ fn a_trim_needs_a_part_and_says_how_it_ended() {
     let mut library = viewing("clip.mp4");
     drop(library.video(Msg::Mark(End::Start, 5.0)));
     drop(library.video(Msg::Mark(End::End, 4.0)));
-    assert_eq!(library.video(Msg::Trim(10.0)), [] as [Cmd; 0]);
+    assert_eq!(library.video(Msg::Trim(10.0)), Vec::<Cmd>::new());
     assert!(library.notice.as_deref().is_some_and(|n| n.contains("Mark where")));
     library.tasks.start(Kind::Trim, 10);
     drop(library.video(Msg::Trimmed(Err(STOPPED.to_owned()))));
@@ -81,7 +81,7 @@ fn a_trim_needs_a_part_and_says_how_it_ended() {
     drop(library.video(Msg::Trimmed(Err("disk full".to_owned()))));
     assert!(library.notice.as_deref().is_some_and(|n| n.contains("disk full")));
     library.tasks.start(Kind::Open, 0);
-    assert_eq!(library.video(Msg::Trimmed(Ok("/lib/x.mp4".into()))), [] as [Cmd; 0]);
+    assert_eq!(library.video(Msg::Trimmed(Ok("/lib/x.mp4".into()))), Vec::<Cmd>::new());
     assert!(library.noticed, "read again once the library is read");
     assert_eq!((tenths(-1.0), tenths(1.26)), (0, 13));
 }

@@ -9,6 +9,7 @@ use sin_library::export::{ExportItem, ExportOptions, Format};
 
 use super::*;
 use crate::app::library::family::{Msg as Family, Outgoing, Photo, Update, Updating};
+use sin_cast::SaturatingFrom;
 
 /// A network that answers each request with the first answer whose
 /// needle is in its address, and keeps the addresses asked.
@@ -28,7 +29,7 @@ impl Transport for Script {
     fn stream(&self, request: &Request, sink: &mut dyn std::io::Write) -> Result<u64, Failure> {
         let body = self.fetch(request)?;
         sink.write_all(&body)?;
-        Ok(body.len() as u64)
+        Ok(u64::saturating_from(body.len()))
     }
 }
 

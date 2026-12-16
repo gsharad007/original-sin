@@ -109,5 +109,5 @@ fn undated_photos_come_last_in_time_but_still_count() {
         Meta::default(),
     ));
     assert_eq!(pick(&entries, &all(&entries), &[]), [0, 1, 2]);
-    assert_eq!(pick(&entries, &[], &[]), [] as [usize; 0]);
+    assert_eq!(pick(&entries, &[], &[]), Vec::<usize>::new());
 }

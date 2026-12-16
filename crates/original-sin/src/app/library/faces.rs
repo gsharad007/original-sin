@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(library.notice.as_deref(), Some("Faces found in 2 photos. No model."));
         assert_eq!(library.overview.things, [("people".to_owned(), 2)], "found faces are people");
         library.tasks.start(Kind::Faces, 0);
-        assert_eq!(library.faces(Msg::Found(Err("Stopped.".into()))), [] as [Cmd; 0]);
+        assert_eq!(library.faces(Msg::Found(Err("Stopped.".into()))), Vec::<Cmd>::new());
         assert_eq!(library.notice.as_deref(), Some("Stopped."));
     }
 
@@ -369,7 +369,7 @@ mod tests {
         assert!(library.faces(Msg::Name("Ada".into())).is_empty(), "no group on show");
         drop(library.faces(Msg::Grouped(vec![group()])));
         drop(library.faces(Msg::Choose(0)));
-        assert_eq!(library.faces(Msg::Name("  ".into())), [] as [Cmd; 0]);
+        assert_eq!(library.faces(Msg::Name("  ".into())), Vec::<Cmd>::new());
         library.faces.index = Index::default();
         assert!(library.regroup().is_empty() && library.faces.groups.is_empty());
     }
@@ -401,7 +401,7 @@ mod tests {
             drop(library.catalog.apply(&[0], &Edit::AddPerson(face)));
         }
         assert_eq!(library.faces_on(0), [(AREA, Some("Ada")), (elsewhere, Some("Bo"))]);
-        assert_eq!(library.faces_on(9), [] as [(Area, Option<&str>); 0]);
+        assert_eq!(library.faces_on(9), Vec::<(Area, Option<&str>)>::new());
     }
 
     /// The library with its one group on show and `b.jpg` chosen.

@@ -67,6 +67,7 @@ mod tests {
     use image::Rgb;
 
     use super::*;
+    use sin_cast::SaturatingFrom;
 
     const PORTRAIT: &[u8] = include_bytes!("../../sin-faces/tests/fixtures/portrait-a.jpg");
 
@@ -85,9 +86,8 @@ mod tests {
         (picture, eyes)
     }
 
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "inside")]
-    const fn whole(at: f32) -> u32 {
-        at as u32
+    fn whole(at: f32) -> u32 {
+        u32::saturating_from(at)
     }
 
     /// The fixes' centres in pixels of a picture `width` by `height`.

@@ -9,6 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+sin-cast = { path = "../sin-cast" }
 image = { version = "0.25", default-features = false }
 rayon = "1"
 # WHY: the safe API without assembly, so building needs no assembler

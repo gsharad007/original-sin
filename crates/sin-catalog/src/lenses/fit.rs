@@ -10,6 +10,7 @@ use std::mem::discriminant;
 use super::{Glass, Shot, number};
 use crate::develop::{Bend, Fringe, Profile, Term};
 use crate::xml::Element;
+use sin_cast::NearestFrom;
 
 /// The shading measured at a focal length, aperture and distance.
 #[derive(Clone, Copy, Debug)]
@@ -77,9 +78,8 @@ fn terms(element: &Element, named: &[(&str, f64)]) -> Option<Vec<Term>> {
     named.iter().map(|&(name, default)| term(number(element, name).unwrap_or(default))).collect()
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "the database's own precision is single")]
 fn term(value: f64) -> Option<Term> {
-    Term::new(value as f32)
+    Term::new(f32::nearest_from(value))
 }
 
 fn bend(element: &Element) -> Option<(f64, Bend)> {

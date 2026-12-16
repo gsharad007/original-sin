@@ -32,7 +32,7 @@ fn rate(library: &mut Library, stars: u8) -> Vec<Cmd> {
 fn edits_write_into_photos_but_not_raw_files_or_videos_once_switched_on() {
     let mut library = library(&["a.jpg", "b.PNG", "c.cr2", "d.mov"]);
     choose(&mut library, &["a.jpg", "b.PNG", "c.cr2", "d.mov"]);
-    assert_eq!(written(&rate(&mut library, 1)), [] as [PathBuf; 0], "off by default");
+    assert_eq!(written(&rate(&mut library, 1)), Vec::<PathBuf>::new(), "off by default");
     drop(library.on(Msg::from(writeback::Msg::Switch(true))));
     assert!(library.write_back.in_photos());
     let commands = rate(&mut library, 3);
@@ -47,7 +47,7 @@ fn edits_write_into_photos_but_not_raw_files_or_videos_once_switched_on() {
     let stars = Rating::new(3).expect("stars");
     assert_eq!(first, content.map(|content| (PathBuf::from("/lib"), content, stars)));
     drop(library.on(Msg::from(writeback::Msg::Switch(false))));
-    assert_eq!(written(&rate(&mut library, 5)), [] as [PathBuf; 0]);
+    assert_eq!(written(&rate(&mut library, 5)), Vec::<PathBuf>::new());
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn asking_to_write_into_photos_that_cannot_hold_details_says_so() {
     let mut library = library(&["b.dng", "c.mov"]);
     choose(&mut library, &["b.dng", "c.mov"]);
     let commands = library.on(writeback::Msg::Chosen.into());
-    assert_eq!(written(&commands), [] as [PathBuf; 0]);
+    assert_eq!(written(&commands), Vec::<PathBuf>::new());
     let said = library.notice.as_deref();
     assert_eq!(said, Some("Raw files and videos keep their details in sidecars only."));
 }

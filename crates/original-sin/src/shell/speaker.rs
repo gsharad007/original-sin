@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
+use sin_cast::SaturatingFrom;
 use sin_library::video::play::Sound;
 
 /// What the reader and the speaker share.
@@ -86,7 +87,7 @@ impl Shared {
             *slot = T::from_sample(sample * gain);
         }
         out[taken..].fill(silence);
-        self.played.fetch_add(taken as u64, Ordering::SeqCst);
+        self.played.fetch_add(u64::saturating_from(taken), Ordering::SeqCst);
     }
 
     /// Reads the sound into the queue, keeping about `ahead` samples
@@ -151,7 +152,7 @@ impl Speaker {
     /// playing numbered `generation`.
     pub(crate) fn feed(&self, path: PathBuf, from: f64, generation: u64) {
         let (rate, channels, shared) = (self.rate, self.channels, Arc::clone(&self.shared));
-        let ahead = rate as usize * usize::from(channels) / 2;
+        let ahead = usize::saturating_from(rate) * usize::from(channels) / 2;
         drop(thread::spawn(move || match Sound::start(&path, from, rate, channels) {
             Ok(sound) => shared.feed(sound, generation, ahead),
             Err(_) => shared.ended.store(true, Ordering::SeqCst),

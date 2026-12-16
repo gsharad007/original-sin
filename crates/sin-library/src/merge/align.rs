@@ -8,6 +8,7 @@ use std::ops::Range;
 
 use image::GrayImage;
 use rayon::prelude::*;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The most a photo is shifted, as a share of its shorter side.
 const REACH: f64 = 0.04;
@@ -164,16 +165,10 @@ impl Bitmap {
     }
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a share needs no more than f64 keeps")]
 fn share((off, all): (u64, u64)) -> f64 {
-    if all == 0 { f64::INFINITY } else { off as f64 / all as f64 }
+    if all == 0 { f64::INFINITY } else { f64::nearest_from(off) / f64::nearest_from(all) }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=8 first"
-)]
-const fn count(value: f64) -> usize {
-    value.clamp(0.0, 8.0) as usize
+fn count(value: f64) -> usize {
+    usize::saturating_from(value.clamp(0.0, 8.0))
 }

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sin_cast::SaturatingFrom;
 use ureq::SendBody;
 use ureq::tls::{TlsConfig, TlsProvider};
 
@@ -46,7 +47,7 @@ impl Content {
     pub fn open(&self) -> io::Result<(u64, Box<dyn Read + Send>)> {
         match self {
             Self::Bytes(bytes) => {
-                Ok((bytes.len() as u64, Box::new(Cursor::new(Arc::clone(bytes)))))
+                Ok((u64::saturating_from(bytes.len()), Box::new(Cursor::new(Arc::clone(bytes)))))
             }
             Self::File(path) => {
                 let file = File::open(path)?;
@@ -237,7 +238,7 @@ fn related_post(
     let boundary = crate::oauth::random_text(24)?;
     let (head, tail) = related(metadata, mime, &boundary);
     let (length, file) = content.open()?;
-    let total = head.len() as u64 + length + tail.len() as u64;
+    let total = u64::saturating_from(head.len()) + length + u64::saturating_from(tail.len());
     let body = Cursor::new(head).chain(file).chain(Cursor::new(tail));
     call.header("Content-Type", format!("multipart/related; boundary={boundary}"))
         .header("Content-Length", total.to_string())
@@ -265,7 +266,8 @@ impl Transport for Web {
     fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure> {
         let mut response = self.send(request)?;
         let mut reader = response.body_mut().with_config().limit(u64::MAX).reader();
-        Ok(io::copy(&mut reader as &mut dyn Read, sink)?)
+        let source: &mut dyn Read = &mut reader;
+        Ok(io::copy(source, sink)?)
     }
 }
 

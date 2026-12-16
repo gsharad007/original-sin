@@ -25,6 +25,7 @@ use re_rav1d::{Decoder, Picture, PixelLayout, PlanarImageComponent, Plane, Setti
 
 use self::boxes::{Properties, long, word};
 use self::items::Items;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// A decoded AVIF picture, upright, with where its colours come from.
 #[derive(Clone, Debug)]
@@ -142,7 +143,8 @@ impl Tiles {
     fn grid(items: &Items<'_>, id: u32) -> Option<Self> {
         let (rows, columns, size) = layout(&items.data(id)?)?;
         let tiles = items.linked(*b"dimg", id);
-        (tiles.len() == rows as usize * columns as usize).then_some(())?;
+        (tiles.len() == usize::saturating_from(rows) * usize::saturating_from(columns))
+            .then_some(())?;
         let tile = tile_size(items, tiles)?;
         let covers = u64::from(tile.0) * u64::from(columns) >= u64::from(size.0)
             && u64::from(tile.1) * u64::from(rows) >= u64::from(size.1);
@@ -178,7 +180,7 @@ fn tile_size(items: &Items<'_>, tiles: &[u32]) -> Option<(u32, u32)> {
     });
     let sizes = sizes.collect::<Option<Vec<_>>>()?;
     let tile = *sizes.first()?;
-    let pixels = u64::from(tile.0) * u64::from(tile.1) * sizes.len() as u64;
+    let pixels = u64::from(tile.0) * u64::from(tile.1) * u64::saturating_from(sizes.len());
     (sizes.iter().all(|&each| each == tile) && pixels <= u64::from(MOST_PIXELS)).then_some(tile)
 }
 
@@ -363,13 +365,12 @@ impl Chroma {
 /// Where luma position `at` falls among colour samples `shift` times
 /// halved and `count` long: how far past the first of the two it lies
 /// between, and the two.
-#[expect(clippy::cast_precision_loss, reason = "a picture is far narrower than 2^24")]
 fn sited(at: usize, shift: usize, count: usize) -> (f32, usize, usize) {
     if shift == 0 {
         return (0.0, at, at);
     }
     let last = count.saturating_sub(1);
-    let place = (at as f32 - 0.5) / 2.0;
+    let place = (f32::nearest_from(at) - 0.5) / 2.0;
     if place <= 0.0 {
         return (0.0, 0, 0);
     }
@@ -450,8 +451,8 @@ impl Decoded {
     fn image(&self) -> Option<DynamicImage> {
         let readers = self.readers();
         let (width, height) = self.colour.tile();
-        let (across, down) = (width as usize, height as usize);
-        let columns = self.colour.columns as usize;
+        let (across, down) = (usize::saturating_from(width), usize::saturating_from(height));
+        let columns = usize::saturating_from(self.colour.columns);
         let pixels = |x: usize, y: usize| {
             let (column, row) = (x / across, y / down);
             let reader = readers.get(row * columns + column);
@@ -478,7 +479,8 @@ fn chroma(picture: &Picture) -> Option<Chroma> {
         PixelLayout::I444 => Some((0, 0)),
     };
     let plane = |component| Samples::of(picture, component);
-    let (width, height) = (picture.width() as usize, picture.height() as usize);
+    let (width, height) =
+        (usize::saturating_from(picture.width()), usize::saturating_from(picture.height()));
     shifts.map(|(across, down)| Chroma {
         u: plane(PlanarImageComponent::U),
         v: plane(PlanarImageComponent::V),
@@ -515,22 +517,12 @@ where
     ImageBuffer::<P, _>::from_raw(width, height, samples).map(DynamicImage::from)
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=255 first"
-)]
 fn byte(value: f32) -> u8 {
-    (value.clamp(0.0, 1.0) * 255.0).round() as u8
+    u8::saturating_from((value.clamp(0.0, 1.0) * 255.0).round())
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=65535 first"
-)]
 fn wide(value: f32) -> u16 {
-    (value.clamp(0.0, 1.0) * 65535.0).round() as u16
+    u16::saturating_from((value.clamp(0.0, 1.0) * 65535.0).round())
 }
 
 #[cfg(test)]

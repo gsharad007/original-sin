@@ -9,6 +9,7 @@ use tract_onnx::prelude::*;
 
 use crate::align::{SIDE, aligned};
 use crate::{Error, Found, Plan, plan};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// Signatures at least this alike are taken to be one person: the
 /// threshold the model's authors give for its cosine similarity.
@@ -39,10 +40,10 @@ impl Recognizer {
 
 /// The square as the model wants it: red, green, blue planes of 0-255.
 fn blob(square: &RgbImage) -> Result<Tensor, Error> {
-    let side = SIDE as usize;
+    let side = usize::saturating_from(SIDE);
     let mut planes = vec![0.0_f32; 3 * side * side];
     for (x, y, pixel) in square.enumerate_pixels() {
-        let at = y as usize * side + x as usize;
+        let at = usize::saturating_from(y) * side + usize::saturating_from(x);
         for channel in 0..3 {
             planes[channel * side * side + at] = f32::from(pixel[channel]);
         }
@@ -74,8 +75,7 @@ impl Signature {
             self.0.iter().zip(&other.0).map(|(a, b)| i32::from(*a) * i32::from(*b)).sum();
         let size = |s: &Self| s.0.iter().map(|v| i32::from(*v).pow(2)).sum::<i32>();
         let sizes = f64::from(size(self)) * f64::from(size(other));
-        #[expect(clippy::cast_possible_truncation, reason = "a cosine, between -1 and 1")]
-        let cosine = (f64::from(dot) / sizes.sqrt()) as f32;
+        let cosine = f32::nearest_from(f64::from(dot) / sizes.sqrt());
         if sizes > 0.0 { cosine } else { 0.0 }
     }
 
@@ -120,9 +120,8 @@ impl Signature {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "scaled into -127..=127 first")]
 fn byte(unit: f32) -> i8 {
-    (unit * 127.0).round().clamp(-127.0, 127.0) as i8
+    i8::saturating_from((unit * 127.0).round().clamp(-127.0, 127.0))
 }
 
 #[cfg(test)]

@@ -21,6 +21,7 @@ use crate::develop::developed;
 use crate::files::create_free;
 use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
+use sin_cast::SaturatingFrom;
 
 /// A collage's longest side, in pixels: enough to print at 10 inches.
 pub const LONG: u32 = 3000;
@@ -187,29 +188,18 @@ fn narrow(value: u64) -> u32 {
 }
 
 /// A count of pixels.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the u32 range first"
-)]
 fn whole(value: f64) -> u32 {
-    value.round().clamp(0.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(value.round().clamp(0.0, f64::from(u32::MAX)))
 }
 
 /// A colour channel.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the u8 range first"
-)]
-const fn byte(value: f64) -> u8 {
-    value.round().clamp(0.0, 255.0) as u8
+fn byte(value: f64) -> u8 {
+    u8::saturating_from(value.round().clamp(0.0, 255.0))
 }
 
 /// A position that may lie off the canvas.
-#[expect(clippy::cast_possible_truncation, reason = "clamped far inside the i64 range first")]
-const fn offset(value: f64) -> i64 {
-    value.round().clamp(-1e12, 1e12) as i64
+fn offset(value: f64) -> i64 {
+    i64::saturating_from(value.round().clamp(-1e12, 1e12))
 }
 
 #[cfg(test)]

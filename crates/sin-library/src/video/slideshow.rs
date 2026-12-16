@@ -27,6 +27,7 @@ use super::{ffmpeg, input, quiet};
 use crate::collage::load;
 use crate::files::create_free;
 use crate::sheet::SheetItem;
+use sin_cast::SaturatingFrom;
 
 /// The folder in the library slideshows are saved in.
 pub const FOLDER: &str = "Slideshows";
@@ -381,13 +382,8 @@ impl Show {
 }
 
 /// Frames in a slide of `seconds`.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a slide lasts a few whole seconds"
-)]
 fn whole_frames(seconds: f64) -> u32 {
-    (seconds * f64::from(RATE)).round() as u32
+    u32::saturating_from((seconds * f64::from(RATE)).round())
 }
 
 fn whole(count: usize) -> f64 {

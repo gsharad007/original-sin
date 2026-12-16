@@ -23,6 +23,7 @@ use image::{DynamicImage, RgbImage, imageops};
 
 use develop::{Colour, Picture};
 use fit::Region;
+use sin_cast::SaturatingFrom;
 use tiff::Ifd;
 
 const DNG_VERSION: u16 = 50706;
@@ -165,13 +166,8 @@ fn cropped(picture: Picture, raw: &Ifd<'_>, scale: f64) -> Picture {
     imageops::crop_imm(&picture, x, y, w, h).to_image()
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the range of u32"
-)]
 fn pixels(value: f64, scale: f64) -> u32 {
-    (value / scale).round().clamp(0.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from((value / scale).round().clamp(0.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]

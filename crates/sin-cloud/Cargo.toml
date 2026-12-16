@@ -9,6 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+sin-cast = { path = "../sin-cast" }
 getrandom = "0.3"
 md-5 = "0.10"
 serde = { version = "1", features = ["derive"] }

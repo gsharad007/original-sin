@@ -3,6 +3,7 @@ use exif::experimental::Writer;
 use image::{GrayImage, ImageBuffer, Luma, Rgb, RgbImage, Rgba};
 
 use super::*;
+use sin_cast::SaturatingFrom;
 
 fn p3() -> Source {
     Source::Profile(ColorProfile::new_display_p3().encode().expect("encoded"))
@@ -130,9 +131,8 @@ fn deep_row(colours: &[[u16; 3]]) -> DynamicImage {
     DynamicImage::from(ImageBuffer::<Rgb<u16>, _>::from_raw(width, 1, samples).expect("sized"))
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "0 to 65535")]
 fn coded(signal: f32) -> u16 {
-    (signal * 65535.0).round() as u16
+    u16::saturating_from((signal * 65535.0).round())
 }
 
 /// The PQ samples of grey light of `nits`.

@@ -328,7 +328,7 @@ fn the_info_panel_judges_the_photo() {
     }
     let meta = a_meta(&harness);
     assert!(!meta.favorite && meta.flag == Flag::Rejected && meta.place.is_none(), "{meta:?}");
-    assert_eq!(meta.people, [] as [sin_catalog::Face; 0]);
+    assert_eq!(meta.people, Vec::<sin_catalog::Face>::new());
     assert_ne!(meta.rating.stars(), 4);
     harness.get_all_by_label("\u{25a0}").next().expect("label").click();
     harness.run();

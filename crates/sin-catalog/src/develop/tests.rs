@@ -279,7 +279,7 @@ fn recipes_round_trip_through_their_properties() {
     }
     assert_eq!(read, develop);
     assert!(!take(&mut read, "Favorite", "True"));
-    assert_eq!(properties(&Develop::default()), [] as [(&str, String); 0]);
+    assert_eq!(properties(&Develop::default()), Vec::<(&str, String)>::new());
     let written = properties(&develop);
     assert!(written.iter().all(|(name, _)| NAMES.contains(&name.trim_start_matches("sin:"))));
     assert_eq!(written.len(), NAMES.len());

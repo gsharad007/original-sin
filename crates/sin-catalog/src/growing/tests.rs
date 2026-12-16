@@ -62,7 +62,7 @@ fn copies_videos_rejected_undated_unmarked_and_tiny_faces_are_left_out() {
     let kept = photo(MAY + 6 * DAY, "Ana", 0.05);
     let entries = vec![copy, video, rejected, undated, unmarked, tiny, kept];
     assert_eq!(ats(&photos(&entries, "Ana")), [6]);
-    assert_eq!(photos(&entries, "Bo"), [] as [Grown; 0]);
+    assert_eq!(photos(&entries, "Bo"), Vec::<Grown>::new());
 }
 
 #[test]

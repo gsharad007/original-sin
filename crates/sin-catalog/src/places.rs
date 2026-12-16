@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use sin_core::Place;
 
 use crate::entry::PlaceName;
+use sin_cast::SaturatingFrom;
 
 const EARTH_RADIUS_KM: f64 = 6371.0;
 const MAX_DISTANCE_KM: f64 = 40.0;
@@ -25,9 +26,8 @@ pub struct Gazetteer {
     cells: HashMap<(i32, i32), Vec<usize>>,
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "coordinates are within +-180 degrees")]
-const fn cell_of(latitude: f64, longitude: f64) -> (i32, i32) {
-    (latitude.floor() as i32, longitude.floor() as i32)
+fn cell_of(latitude: f64, longitude: f64) -> (i32, i32) {
+    (i32::saturating_from(latitude.floor()), i32::saturating_from(longitude.floor()))
 }
 
 #[must_use]

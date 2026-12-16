@@ -8,6 +8,7 @@ use sin_library::picture::Histogram;
 use super::muted;
 use crate::app::Msg;
 use crate::app::library::{Library, tools};
+use sin_cast::NearestFrom;
 
 const HEIGHT: f32 = 70.0;
 
@@ -87,14 +88,12 @@ fn tallest(histogram: &Histogram) -> u32 {
         .max(1)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "small counts drawn as fractions")]
 fn fraction(part: usize, whole: usize) -> f32 {
-    part as f32 / whole.max(1) as f32
+    f32::nearest_from(part) / f32::nearest_from(whole.max(1))
 }
 
-#[expect(clippy::cast_precision_loss, reason = "counts drawn as fractions of the tallest")]
 fn height(count: u32, tallest: u32) -> f32 {
-    (count as f32 / tallest as f32).min(1.0)
+    (f32::nearest_from(count) / f32::nearest_from(tallest)).min(1.0)
 }
 
 #[cfg(test)]

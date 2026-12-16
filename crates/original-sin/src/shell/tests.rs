@@ -14,6 +14,7 @@ use crate::app::library::Msg::Tool;
 use crate::app::library::tools::Msg::{Finished, Picasa};
 use crate::app::{Tab, library};
 use crate::model::{self as merge, Side};
+use sin_cast::SaturatingFrom;
 
 mod family;
 
@@ -35,7 +36,7 @@ impl Transport for Canned {
     fn stream(&self, request: &Request, sink: &mut dyn std::io::Write) -> Result<u64, Failure> {
         let body = self.fetch(request)?;
         sink.write_all(&body)?;
-        Ok(body.len() as u64)
+        Ok(u64::saturating_from(body.len()))
     }
 }
 

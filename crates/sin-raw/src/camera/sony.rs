@@ -10,6 +10,7 @@ use super::super::ljpeg;
 use super::super::sensor::{self, Readings};
 use super::super::tiff::Ifd;
 use super::{Camera, by_colour, pattern, strip, words};
+use sin_cast::SaturatingFrom;
 
 const CURVE: u16 = 0x7010;
 const BLACK: [u16; 2] = [0x7310, 0x7300];
@@ -97,7 +98,8 @@ fn block_values(block: &[u8; 16]) -> [u16; 16] {
         |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|k| *block.get(at + k).unwrap_or(&0)));
     let head = word(0);
     let (high, low) = (head & 0x7ff, head >> 11 & 0x7ff);
-    let (at_high, at_low) = ((head >> 22 & 15) as usize, (head >> 26 & 15) as usize);
+    let (at_high, at_low) =
+        (usize::saturating_from(head >> 22 & 15), usize::saturating_from(head >> 26 & 15));
     let shift = (0..4).find(|&shift| 0x80 << shift > high.saturating_sub(low)).unwrap_or(4);
     let mut bit = 30;
     std::array::from_fn(|index| {

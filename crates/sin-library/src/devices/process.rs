@@ -1,6 +1,7 @@
 //! Running a helper program: lines in on its input, lines out as it writes
 //! them, and stopped as soon as the listener has heard enough.
 
+use sin_cast::SaturatingFrom;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
@@ -106,7 +107,7 @@ fn base64(bytes: &[u8]) -> String {
         let word =
             chunk.iter().enumerate().fold(0_u32, |w, (i, b)| w | u32::from(*b) << (16 - 8 * i));
         for at in 0..4 {
-            let letter = LETTERS[(word >> (18 - 6 * at)) as usize & 63];
+            let letter = LETTERS[usize::saturating_from(word >> (18 - 6 * at)) & 63];
             text.push(if at <= chunk.len() { char::from(letter) } else { '=' });
         }
     }

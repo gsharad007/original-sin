@@ -2,6 +2,7 @@
 //! `2024:03:01 10:00:00`, `2024-03-01T10:00:00+02:00`, and shifts such as
 //! `+2h`, `-1d 30m`.
 
+use sin_cast::SaturatingFrom;
 use sin_core::LocalSecond;
 
 /// A wall-clock time. The date is required; a missing time means midnight,
@@ -64,9 +65,8 @@ fn token_seconds(token: &str) -> Option<i64> {
     (seconds.is_finite() && seconds.abs() < 1e12).then(|| whole(seconds))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "checked to be far inside i64")]
-const fn whole(seconds: f64) -> i64 {
-    seconds as i64
+fn whole(seconds: f64) -> i64 {
+    i64::saturating_from(seconds)
 }
 
 #[cfg(test)]

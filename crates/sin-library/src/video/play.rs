@@ -11,6 +11,7 @@ use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 use super::{ffmpeg, ffprobe, input, quiet};
+use sin_cast::SaturatingFrom;
 
 /// What a video is, as far as playing it goes.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,18 +102,13 @@ fn rate(text: &str) -> Option<f64> {
 
 /// The shape pictures are decoded at: the video's own, shrunk to fit
 /// `room`, and even, as decoders like.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a side is never more than the video's own, which fits"
-)]
 #[must_use]
 pub fn fitted(clip: &Clip, room: (u32, u32)) -> (u32, u32) {
     let scale = (f64::from(room.0) / f64::from(clip.width))
         .min(f64::from(room.1) / f64::from(clip.height))
         .min(1.0);
     let even = |side: u32| {
-        let side = (f64::from(side) * scale).round() as u32;
+        let side = u32::saturating_from((f64::from(side) * scale).round());
         (side & !1).max(2)
     };
     (even(clip.width), even(clip.height))
@@ -197,7 +193,7 @@ impl Iterator for Pictures {
     /// The next picture, or none at the end of the video.
     fn next(&mut self) -> Option<Frame> {
         let (width, height) = self.size;
-        let mut rgba = vec![0; width as usize * height as usize * 4];
+        let mut rgba = vec![0; usize::saturating_from(width) * usize::saturating_from(height) * 4];
         self.running.stdout.read_exact(&mut rgba).ok()?;
         let at = self.from + f64::from(self.count) / self.rate;
         self.count += 1;

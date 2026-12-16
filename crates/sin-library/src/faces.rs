@@ -436,7 +436,7 @@ mod tests {
         let ada = found.iter().find(|g| g.faces.iter().any(|(p, _)| p.ends_with("a.jpg")));
         assert_eq!(ada.and_then(|g| g.guess.as_deref()), Some("Ada"));
         assert!(found.iter().any(|g| g.guess.is_none()));
-        assert_eq!(group(&[]), [] as [Group; 0]);
+        assert_eq!(group(&[]), Vec::<Group>::new());
     }
 
     #[test]

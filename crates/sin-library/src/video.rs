@@ -131,7 +131,7 @@ fn finished(child: &mut Child, patience: Duration) -> bool {
         match child.try_wait() {
             Ok(Some(status)) => return status.success(),
             Ok(None) if crate::clock::instant() < deadline => {
-                thread::sleep(Duration::from_millis(20))
+                thread::sleep(Duration::from_millis(20));
             }
             _ => {
                 drop(child.kill());

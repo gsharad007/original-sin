@@ -35,7 +35,7 @@ fn moving_asks_for_a_folder_then_asks_to_be_sure() {
     let mut library = library(&["a.jpg", "b.jpg"]);
     library.focus = Some(0);
     assert_eq!(run(&mut library, Msg::Move), [Cmd::PickFolder(Purpose::MoveTo)]);
-    assert_eq!(pick(&mut library, "/lib/trips"), [] as [Cmd; 0]);
+    assert_eq!(pick(&mut library, "/lib/trips"), Vec::<Cmd>::new());
     let ask = library.organising.ask.clone().expect("asked");
     assert_eq!(ask.question, "Move a.jpg to trips?");
     assert_eq!((ask.job, ask.action), (moves(&[("a.jpg", "trips/a.jpg")]), "Move"));
@@ -135,9 +135,9 @@ fn albums_follow_moved_photos_and_are_saved() {
 fn nothing_chosen_means_nothing_to_ask() {
     let mut library = library(&["a.jpg"]);
     library.focus = None;
-    assert_eq!(run(&mut library, Msg::Move), [] as [Cmd; 0]);
+    assert_eq!(run(&mut library, Msg::Move), Vec::<Cmd>::new());
     for msg in [Msg::Trash, Msg::Rename, Msg::Confirm, Msg::Template("x".into())] {
-        assert_eq!(run(&mut library, msg), [] as [Cmd; 0]);
+        assert_eq!(run(&mut library, msg), Vec::<Cmd>::new());
     }
     assert!(!library.organising.asking());
 }
@@ -151,7 +151,7 @@ fn one_photo_is_renamed_from_its_own_name() {
     assert_eq!(library.rename_problem().as_deref(), Some("Nothing would change."));
     drop(run(&mut library, Msg::Template("b".into())));
     assert_eq!(library.rename_problem().as_deref(), Some("b.jpg is already in the library."));
-    assert_eq!(run(&mut library, Msg::Confirm), [] as [Cmd; 0]);
+    assert_eq!(run(&mut library, Msg::Confirm), Vec::<Cmd>::new());
     drop(run(&mut library, Msg::Template("beach".into())));
     let commands = run(&mut library, Msg::Confirm);
     assert_eq!(commands.first(), Some(&files("/lib", moves(&[("a.jpg", "beach.jpg")]))));
@@ -180,7 +180,7 @@ fn cancel_closes_either_dialog() {
     let mut library = library(&["a.jpg"]);
     library.focus = Some(0);
     drop(run(&mut library, Msg::Rename));
-    assert_eq!(run(&mut library, Msg::Cancel), [] as [Cmd; 0]);
+    assert_eq!(run(&mut library, Msg::Cancel), Vec::<Cmd>::new());
     drop(run(&mut library, Msg::Trash));
     drop(run(&mut library, Msg::Cancel));
     assert!(!library.organising.asking());

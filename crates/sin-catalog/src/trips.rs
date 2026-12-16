@@ -9,6 +9,7 @@ use sin_core::Place;
 use crate::entry::{Entry, PlaceName};
 use crate::events;
 use crate::places::distance_km;
+use sin_cast::SaturatingFrom;
 
 /// Photos taken further than this from home, in kilometres, were taken away.
 pub const AWAY_KM: f64 = 50.0;
@@ -170,9 +171,8 @@ impl Homes {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "degrees over half a degree are small")]
 fn cell(place: Place) -> Cell {
-    let square = |degrees: f64| (degrees / CELL_DEGREES).floor() as i64;
+    let square = |degrees: f64| i64::saturating_from((degrees / CELL_DEGREES).floor());
     (square(place.latitude()), square(place.longitude()))
 }
 
@@ -238,13 +238,8 @@ impl Run {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "half the earth's girth fits"
-)]
 fn kilometres(km: f64) -> u32 {
-    km.round().clamp(0.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(km.round().clamp(0.0, f64::from(u32::MAX)))
 }
 
 /// Where a trip went: the town most of its named photos were taken in,

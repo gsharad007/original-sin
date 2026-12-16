@@ -28,6 +28,7 @@ use self::fit::Link;
 use self::lens::Lens;
 use self::render::{Drawing, Plan};
 use crate::made::{self, Deep, Source};
+use sin_cast::SaturatingFrom;
 
 /// The fewest photos stitched at once.
 pub const FEWEST: usize = 2;
@@ -234,9 +235,8 @@ fn stopped(cancel: &Cancel) -> Result<(), String> {
 }
 
 /// A side in whole pixels, at least one.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn pixels(side: f64) -> u32 {
-    side.round().clamp(1.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(side.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]

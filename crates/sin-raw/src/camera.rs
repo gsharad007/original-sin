@@ -10,6 +10,7 @@ mod sony;
 
 use super::sensor::Readings;
 use super::tiff::{Ifd, Order};
+use sin_cast::NearestFrom;
 
 const MAKE: u16 = 271;
 const EXIF: u16 = 34665;
@@ -62,10 +63,9 @@ fn pattern(ifd: &Ifd<'_>) -> Option<[[u8; 2]; 2]> {
 }
 
 /// Black levels given red, green, green and blue: one for each colour.
-#[expect(clippy::cast_precision_loss, reason = "levels fit in f32")]
 fn by_colour(levels: &[u64]) -> Option<[f32; 3]> {
     let [red, green, other, blue] = levels[..] else { return None };
-    Some([red as f32, (green + other) as f32 / 2.0, blue as f32])
+    Some([f32::nearest_from(red), f32::nearest_from(green + other) / 2.0, f32::nearest_from(blue)])
 }
 
 /// Each reading of `count` stored in two bytes in the file's order.

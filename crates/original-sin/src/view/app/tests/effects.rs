@@ -121,7 +121,7 @@ fn heal_and_clone_brushes_patch_the_photo() {
     press(&mut harness, "Undo last");
     click_photo(&mut harness, at);
     press(&mut harness, "Undo all patches (1)");
-    assert_eq!(recipe(&harness).patches, [] as [sin_catalog::develop::Patch; 0]);
+    assert_eq!(recipe(&harness).patches, Vec::<sin_catalog::develop::Patch>::new());
     press(&mut harness, "Done");
     press(&mut harness, "\u{2398} Clone\u{2026}");
     harness.get_by_label("Click the part of the photo to copy from.");

@@ -3687,6 +3687,7 @@ dependencies = [
  "image",
  "moxcms",
  "rfd",
+ "sin-cast",
  "sin-catalog",
  "sin-clip",
  "sin-cloud",
@@ -4880,6 +4881,14 @@ dependencies = [
  "image",
  "rayon",
  "re_rav1d",
+ "sin-cast",
+]
+
+[[package]]
+name = "sin-cast"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]
@@ -4891,6 +4900,7 @@ dependencies = [
  "quick-xml 0.42.0",
  "serde",
  "serde_json",
+ "sin-cast",
  "sin-core",
  "time",
 ]
@@ -4903,6 +4913,7 @@ dependencies = [
  "image",
  "ndarray",
  "regex",
+ "sin-cast",
  "tempfile",
 ]
 
@@ -4916,6 +4927,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sin-cast",
  "sin-catalog",
  "sin-core",
  "tempfile",
@@ -4931,6 +4943,7 @@ dependencies = [
  "cucumber",
  "futures",
  "proptest",
+ "sin-cast",
  "thiserror 2.0.21",
  "time",
 ]
@@ -4950,6 +4963,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "sin-cast",
  "sin-catalog",
  "sin-core",
  "tempfile",
@@ -4963,6 +4977,7 @@ name = "sin-faces"
 version = "0.1.0"
 dependencies = [
  "image",
+ "sin-cast",
  "tract-onnx",
 ]
 
@@ -4973,6 +4988,7 @@ dependencies = [
  "bytemuck",
  "image",
  "pollster",
+ "sin-cast",
  "sin-catalog",
  "wgpu",
 ]
@@ -4995,6 +5011,7 @@ dependencies = [
  "proptest",
  "rayon",
  "sin-avif",
+ "sin-cast",
  "sin-catalog",
  "sin-clip",
  "sin-core",
@@ -5017,6 +5034,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "rayon",
+ "sin-cast",
 ]
 
 [[package]]
@@ -5024,6 +5042,7 @@ name = "sin-text"
 version = "0.1.0"
 dependencies = [
  "image",
+ "sin-cast",
  "tract-onnx",
 ]
 
@@ -5032,6 +5051,7 @@ name = "sin-things"
 version = "0.1.0"
 dependencies = [
  "image",
+ "sin-cast",
  "tract-onnx",
 ]
 

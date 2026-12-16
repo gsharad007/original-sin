@@ -27,6 +27,7 @@ use crate::sheet::SheetItem;
 use crate::video::ffmpeg;
 use crate::video::trim::STOPPED;
 use crate::watermark::{self, Corner, Watermark};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// Where the point between the eyes goes, as shares of the frame across
 /// and down.
@@ -369,40 +370,24 @@ fn mixed(corners: [[u8; 4]; 4], shares: [f64; 4]) -> Rgba<u8> {
     Rgba(mixed)
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a rounded colour, clamped to a byte"
-)]
-const fn byte(value: f64) -> u8 {
-    value.round().clamp(0.0, 255.0) as u8
+fn byte(value: f64) -> u8 {
+    u8::saturating_from(value.round().clamp(0.0, 255.0))
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a count of slides, far below usize's reach"
-)]
-const fn whole(value: f64) -> usize {
-    value as usize
+fn whole(value: f64) -> usize {
+    usize::saturating_from(value)
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "pixels on a photo, inside u32 and not below zero"
-)]
-const fn whole_u32(value: f64) -> u32 {
-    value as u32
+fn whole_u32(value: f64) -> u32 {
+    u32::saturating_from(value)
 }
 
 fn sized(side: u32, by: f64) -> u32 {
     whole_u32((f64::from(side) * by).round()).max(1)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a pixel row or column, far below 2^52")]
-const fn row_f64(value: usize) -> f64 {
-    value as f64
+fn row_f64(value: usize) -> f64 {
+    f64::nearest_from(value)
 }
 
 fn index(value: u32) -> usize {

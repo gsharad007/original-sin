@@ -14,6 +14,7 @@ use crate::app::library::Library;
 use crate::app::library::tools::{self, Tool};
 use crate::app::library::video::{End, Msg as Video};
 use crate::gallery::{Gallery, Showing};
+use sin_cast::NearestFrom;
 
 /// Where the controls sit, at the foot of the picture.
 const HEIGHT: f32 = 64.0;
@@ -118,12 +119,13 @@ fn seek_bar(library: &Library, showing: &Showing, ui: &mut egui::Ui) -> Option<M
 }
 
 /// The part to keep, over the bar.
-#[expect(clippy::cast_possible_truncation, reason = "a fraction between nought and one")]
 fn shade(marks: (Option<f64>, Option<f64>), duration: f64, bar: Rect, ui: &egui::Ui) {
     if duration <= 0.0 || marks == (None, None) {
         return;
     }
-    let x = |at: f64| bar.width().mul_add((at / duration).clamp(0.0, 1.0) as f32, bar.left());
+    let x = |at: f64| {
+        bar.width().mul_add(f32::nearest_from((at / duration).clamp(0.0, 1.0)), bar.left())
+    };
     let (start, end) = (x(marks.0.unwrap_or(0.0)), x(marks.1.unwrap_or(duration)));
     let kept =
         Rect::from_x_y_ranges(start..=end.max(start), bar.center().y - 3.0..=bar.center().y + 3.0);

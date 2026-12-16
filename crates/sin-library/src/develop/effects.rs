@@ -7,6 +7,7 @@ use rayon::prelude::*;
 use sin_catalog::develop::{Develop, Effects, Tint, hue_colour};
 
 use super::{Deep, Level, bilinear};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// How much red, green and blue count towards a grey.
 const LUMA: [f64; 3] = [0.299, 0.587, 0.114];
@@ -51,11 +52,10 @@ struct Blur {
 }
 
 impl Blur {
-    #[expect(clippy::cast_possible_truncation, reason = "a blur radius in pixels")]
     fn new(pixels: &Deep, sigma: f64) -> Self {
         let factor = (sigma / 3.0).floor().clamp(1.0, 16.0);
         let small = if factor > 1.0 { shrunk(pixels, factor) } else { pixels.clone() };
-        Self { small: imageops::fast_blur(&small, (sigma / factor) as f32), factor }
+        Self { small: imageops::fast_blur(&small, f32::nearest_from(sigma / factor)), factor }
     }
 
     fn at(&self, x: f64, y: f64) -> [f64; 4] {
@@ -65,9 +65,8 @@ impl Blur {
 
 /// Each block of `factor` by `factor` pixels averaged into one, many rows
 /// at a time. Blocks at the right and bottom edges may be smaller.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small whole factor")]
 fn shrunk(pixels: &Deep, factor: f64) -> Deep {
-    let step = factor as u32;
+    let step = u32::saturating_from(factor);
     let (width, height) = (pixels.width().div_ceil(step), pixels.height().div_ceil(step));
     let mut small = Deep::new(width, height);
     let row = 4 * usize::try_from(width).unwrap_or(1);
@@ -236,13 +235,8 @@ pub(super) fn grain(pixels: &mut Deep, amount: u8) {
 
 /// A number from -1 to 1 for the pixel centred at `(x, y)`, most often
 /// near zero.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "pixel centres are small and positive"
-)]
 fn noise(x: f64, y: f64) -> f64 {
-    let (x, y) = (x as u32, y as u32);
+    let (x, y) = (u32::saturating_from(x), u32::saturating_from(y));
     let mut hash = x.wrapping_mul(0x9E37_79B1) ^ y.wrapping_mul(0x85EB_CA77);
     hash ^= hash >> 15;
     hash = hash.wrapping_mul(0x2C1B_3C6D);

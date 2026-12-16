@@ -8,6 +8,7 @@ use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::print::Msg as Print;
 use crate::theme;
+use sin_cast::NearestFrom;
 
 /// The sketch of a page is this tall, in points.
 const SKETCH: f32 = 150.0;
@@ -80,9 +81,8 @@ fn sketch(options: PrintOptions, ui: &mut egui::Ui) {
     }
 }
 
-#[expect(clippy::cast_precision_loss, reason = "page sizes are far below 2^24 tenths")]
-const fn tenths(value: u32) -> f32 {
-    value as f32
+fn tenths(value: u32) -> f32 {
+    f32::nearest_from(value)
 }
 
 fn summary(count: usize, options: PrintOptions) -> String {

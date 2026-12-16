@@ -4,6 +4,7 @@ use std::fmt;
 use sin_core::{LocalSecond, Place, Said};
 
 use crate::develop::{Adjust, Develop};
+use sin_cast::SaturatingFrom;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Rating(u8);
@@ -75,8 +76,8 @@ impl Rotation {
     }
 
     #[must_use]
-    pub const fn degrees(self) -> u16 {
-        self.0 as u16 * 90
+    pub fn degrees(self) -> u16 {
+        u16::from(self.0) * 90
     }
 
     #[must_use]
@@ -167,14 +168,9 @@ impl Area {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the value is checked to lie in 0..=1 before scaling"
-)]
 fn scaled(value: f64) -> Option<u16> {
     (value.is_finite() && (0.0..=1.0).contains(&value))
-        .then(|| (value * Area::SCALE).round() as u16)
+        .then(|| u16::saturating_from((value * Area::SCALE).round()))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -448,7 +444,7 @@ mod tests {
         let meta = Edit::AddPerson(face).applied(&meta);
         assert_eq!(meta.names().into_iter().collect::<Vec<_>>(), ["Ada"]);
         assert!(meta.has_person("ada"));
-        assert_eq!(Edit::RemovePerson("ADA".into()).applied(&meta).people, [] as [Face; 0]);
+        assert_eq!(Edit::RemovePerson("ADA".into()).applied(&meta).people, Vec::<Face>::new());
         let blank = Edit::AddPerson(Face { name: " ".into(), area: None });
         assert!(blank.applied(&Meta::default()).is_empty());
     }

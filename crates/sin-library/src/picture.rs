@@ -17,6 +17,7 @@ use sin_core::{ContentHash, VisualHash};
 
 use crate::files::replace;
 use crate::{colour, heif, scale, video};
+use sin_cast::SaturatingFrom;
 
 pub const THUMB_SIDE: u32 = 256;
 const THUMB_QUALITY: u8 = 82;
@@ -237,7 +238,8 @@ pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
 /// enough.
 fn raw_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
     let preview = embedded_preview(bytes).and_then(|jpeg| imagesize::blob_size(jpeg).ok());
-    let big_enough = preview.is_some_and(|size| size.width.max(size.height) >= side as usize);
+    let big_enough =
+        preview.is_some_and(|size| size.width.max(size.height) >= usize::saturating_from(side));
     if side <= THUMB_SIDE && big_enough {
         decode_preview(bytes)
     } else {
@@ -310,8 +312,8 @@ pub fn colour_at(image: &DynamicImage, (x, y): (f64, f64), reach: u32) -> Option
     let pixels = image.to_rgba16();
     let (width, height) = pixels.dimensions();
     let inside = (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y) && width * height > 0;
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "inside")]
-    let at = |fraction: f64, size: u32| ((fraction * f64::from(size)) as u32).min(size - 1);
+    let at =
+        |fraction: f64, size: u32| u32::saturating_from(fraction * f64::from(size)).min(size - 1);
     let (column, row) = inside.then(|| (at(x, width), at(y, height)))?;
     let span =
         |middle: u32, size: u32| middle.saturating_sub(reach)..=(middle + reach).min(size - 1);
@@ -396,27 +398,27 @@ mod tests {
         if y < 24 {
             return [0.02 + 0.7 * f64::from(x) / 127.0; 3];
         }
-        BLOCKS[(x / 32) as usize].map(|v| v * [1.0, 0.5, 0.25][((y - 24) / 24).min(2) as usize])
+        BLOCKS[usize::saturating_from(x / 32)]
+            .map(|v| v * [1.0, 0.5, 0.25][usize::saturating_from(((y - 24) / 24).min(2))])
     }
 
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
     fn srgb(v: f64) -> u8 {
         let encoded =
             if v <= 0.003_130_8 { v * 12.92 } else { 1.055f64.mul_add(v.powf(1.0 / 2.4), -0.055) };
-        (encoded * 255.0).round().clamp(0.0, 255.0) as u8
+        u8::saturating_from((encoded * 255.0).round().clamp(0.0, 255.0))
     }
 
     /// The sensor's readings of the scene under light far from white, above
     /// a black of 512, as little-endian words.
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "within u16")]
     fn sony_readings() -> Vec<u8> {
         let light = [0.5, 1.0, 0.7];
         (0..128 * 96_u32)
             .flat_map(|at| {
                 let (x, y) = (at % 128, at / 128);
-                let colour = [[0, 1], [1, 2]][(y % 2) as usize][(x % 2) as usize];
+                let colour =
+                    [[0, 1], [1, 2]][usize::saturating_from(y % 2)][usize::saturating_from(x % 2)];
                 let reading = (scene(x, y)[colour] * light[colour]).mul_add(15_000.0, 512.0);
-                (reading.round() as u16).to_le_bytes()
+                u16::saturating_from(reading.round()).to_le_bytes()
             })
             .collect()
     }

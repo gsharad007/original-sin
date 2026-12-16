@@ -12,6 +12,7 @@ use super::crop;
 use crate::app::Msg;
 use crate::app::library::{Library, faces};
 use crate::theme;
+use sin_cast::NearestFrom;
 use sin_library::faces::Group;
 
 const UNNAMED: Color32 = Color32::from_rgb(250, 204, 21);
@@ -121,9 +122,8 @@ pub(super) fn on_picture(area: Area, drawn: &Drawn<'_>) -> Option<Rect> {
     Some(Rect::from_points(&corners))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a fraction of a picture")]
-const fn fraction(value: f64) -> f32 {
-    value as f32
+fn fraction(value: f64) -> f32 {
+    f32::nearest_from(value)
 }
 
 /// Boxes round the faces on the photo in the viewer, named or not. A click

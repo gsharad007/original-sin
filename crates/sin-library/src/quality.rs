@@ -21,6 +21,7 @@ use sin_faces::{Detector, eyes_open};
 
 use crate::files::replace;
 use crate::picture::base;
+use sin_cast::SaturatingFrom;
 
 /// Photos are judged at this size: the size faces are found at.
 const JUDGING_SIDE: u32 = 1600;
@@ -164,7 +165,7 @@ fn energies(grey: &GrayImage) -> Vec<f64> {
     if width < 3 || height < 3 {
         return Vec::new();
     }
-    let mut sums = [(0.0_f64, 0_u32); (PARTS * PARTS) as usize];
+    let mut sums = vec![(0.0_f64, 0_u32); usize::saturating_from(PARTS * PARTS)];
     for y in 1..height - 1 {
         for x in 1..width - 1 {
             let part = &mut sums[usize::try_from(y * PARTS / height * PARTS + x * PARTS / width)
@@ -184,9 +185,8 @@ fn laplacian(grey: &GrayImage, x: u32, y: u32) -> f64 {
     level(x, y).mul_add(4.0, -around)
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn whole(value: f64) -> u16 {
-    value.round().clamp(0.0, f64::from(u16::MAX)) as u16
+    u16::saturating_from(value.round().clamp(0.0, f64::from(u16::MAX)))
 }
 
 #[cfg(test)]

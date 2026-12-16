@@ -269,7 +269,7 @@ mod tests {
     fn opening_shows_progress_then_the_photos() {
         let mut library = Library::default();
         assert_eq!(library.load(Msg::Open("/lib".into())), [Cmd::Open { root: "/lib".into() }]);
-        assert_eq!(library.load(Msg::Open("/lib".into())), [] as [Cmd; 0]);
+        assert_eq!(library.load(Msg::Open("/lib".into())), Vec::<Cmd>::new());
         let progress = Progress { phase: Phase::Listing, done: 2, total: 5 };
         drop(library.load(Msg::Progress(progress)));
         assert_eq!(library.status, Status::Opening);
@@ -303,7 +303,7 @@ mod tests {
     fn a_new_cache_limit_trims_and_plans_again() {
         let mut library = library(&["a.jpg"]);
         let usage = sin_library::thumbs::Usage { files: 3, bytes: 900 };
-        assert_eq!(library.load(Msg::Cache(usage)), [] as [Cmd; 0]);
+        assert_eq!(library.load(Msg::Cache(usage)), Vec::<Cmd>::new());
         assert_eq!(library.thumb_usage, Some(usage));
         let commands = library.load(Msg::CacheLimit(1 << 30));
         assert_eq!(library.thumb_limit, 1 << 30);
@@ -315,7 +315,7 @@ mod tests {
     #[test]
     fn a_failure_is_shown_and_reload_tries_again() {
         let mut library = Library::default();
-        assert_eq!(library.load(Msg::Reload), [] as [Cmd; 0]);
+        assert_eq!(library.load(Msg::Reload), Vec::<Cmd>::new());
         drop(library.load(Msg::Open("/lib".into())));
         drop(library.load(Msg::Done("/lib".into(), Box::new(Err("gone".into())))));
         assert_eq!(library.status, Status::Failed("gone".into()));
@@ -354,7 +354,7 @@ mod tests {
     fn no_other_library_opens_while_files_move() {
         let mut library = library(&["a.jpg"]);
         library.tasks.start(Kind::Organise, 0);
-        assert_eq!(library.load(Msg::Open("/other".into())), [] as [Cmd; 0]);
+        assert_eq!(library.load(Msg::Open("/other".into())), Vec::<Cmd>::new());
         let moving = Some("Moving files has to finish first.");
         assert_eq!((library.catalog.len(), library.notice.as_deref()), (1, moving));
     }
@@ -365,7 +365,7 @@ mod tests {
         library.query = "x".into();
         library.thumb_limit = 1 << 30;
         library.by_description = true;
-        assert_eq!(library.load(Msg::Card("A card".into())), [] as [Cmd; 0]);
+        assert_eq!(library.load(Msg::Card("A card".into())), Vec::<Cmd>::new());
         drop(library.load(Msg::Open("/other".into())));
         assert!(library.query.is_empty() && library.catalog.is_empty());
         assert_eq!(library.thumb_limit, 1 << 30, "a setting, kept");

@@ -18,8 +18,8 @@ fn block(values: &[u16; 16]) -> [u8; 16] {
     let shift = (0..4).find(|&shift| 0x80 << shift > spread).unwrap_or(4);
     let mut packed = u128::from(values[high])
         | u128::from(values[low]) << 11
-        | (high as u128) << 22
-        | (low as u128) << 26;
+        | u128::try_from(high).expect("one of sixteen") << 22
+        | u128::try_from(low).expect("one of sixteen") << 26;
     let mut bit = 30;
     for (index, &value) in values.iter().enumerate() {
         if index != high && index != low {

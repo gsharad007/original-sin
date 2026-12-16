@@ -3,6 +3,7 @@
 //! file, and only so many directories are followed, so a broken or hostile
 //! file is refused rather than read past its end or round in a loop.
 
+use sin_cast::{NearestFrom, SaturatingFrom};
 use std::collections::HashMap;
 
 /// No more directories than this are tried in one file.
@@ -127,7 +128,6 @@ impl<'a> Ifd<'a> {
         (0..entry.count).map(|index| self.real(entry, index * size)).collect()
     }
 
-    #[expect(clippy::cast_precision_loss, reason = "tags' whole numbers are small")]
     fn real(&self, entry: &Entry<'_>, at: usize) -> Option<f64> {
         let order = self.order;
         let fraction = |top: f64, bottom: f64| (bottom != 0.0).then(|| top / bottom);
@@ -144,7 +144,7 @@ impl<'a> Ifd<'a> {
             12 => Some(f64::from_bits(order.u64(entry.data, at)?)),
             8 => order.u16(entry.data, at).map(|v| f64::from(v.cast_signed())),
             9 => order.u32(entry.data, at).map(|v| f64::from(v.cast_signed())),
-            _ => self.number(entry, at).map(|v| v as f64),
+            _ => self.number(entry, at).map(f64::nearest_from),
         }
     }
 
@@ -170,9 +170,8 @@ impl<'a> Ifd<'a> {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "checked not negative")]
-const fn whole(value: f64) -> u64 {
-    value as u64
+fn whole(value: f64) -> u64 {
+    u64::saturating_from(value)
 }
 
 /// An entry's values: in the entry itself when they fit in four bytes,

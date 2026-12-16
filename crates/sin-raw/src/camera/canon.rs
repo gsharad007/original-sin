@@ -7,6 +7,7 @@ use super::super::ljpeg;
 use super::super::sensor::Readings;
 use super::super::tiff::{self, Ifd};
 use super::{Camera, maker_note, strip};
+use sin_cast::NearestFrom;
 
 const SLICES: u16 = 50752;
 const FILTER: u16 = 50656;
@@ -93,7 +94,6 @@ fn area(bytes: &[u8], main: &Ifd<'_>, at: usize) -> Option<((usize, usize), (usi
 /// The black level of each colour: what the covered pixels left of the
 /// lit part read, from the middle of that strip. With no strip to read,
 /// a guess of nought.
-#[expect(clippy::cast_precision_loss, reason = "sums of readings fit in f64")]
 fn black(readings: &Readings, left: usize, (top, rows): (usize, usize)) -> ([f32; 3], bool) {
     if left < 8 {
         return ([0.0; 3], false);
@@ -109,8 +109,9 @@ fn black(readings: &Readings, left: usize, (top, rows): (usize, usize)) -> ([f32
     if counts.contains(&0) {
         return ([0.0; 3], false);
     }
-    #[expect(clippy::cast_possible_truncation, reason = "levels fit in f32")]
-    let black = std::array::from_fn(|c| (sums[c] as f64 / counts[c] as f64) as f32);
+    let black = std::array::from_fn(|c| {
+        f32::nearest_from(f64::nearest_from(sums[c]) / f64::nearest_from(counts[c]))
+    });
     (black, true)
 }
 

@@ -16,6 +16,7 @@ use rayon::prelude::*;
 use sin_engine::Cancel;
 
 use crate::made::{self, Deep, Source};
+use sin_cast::NearestFrom;
 
 /// The fewest photos merged at once.
 pub const FEWEST: usize = 2;
@@ -162,9 +163,8 @@ fn stopped(cancel: &Cancel) -> Result<(), String> {
 }
 
 /// `sum / count`, for an average.
-#[expect(clippy::cast_precision_loss, reason = "an average needs no more than f64 keeps")]
 fn ratio(sum: u64, count: usize) -> f64 {
-    sum as f64 / count as f64
+    f64::nearest_from(sum) / f64::nearest_from(count)
 }
 
 #[cfg(test)]

@@ -266,7 +266,7 @@ mod tests {
         let back = restore_app(|key| stored.get(key).cloned()).library;
         assert_eq!(back.copy_details, CopyDetails::WithPlace);
         assert_eq!(back.templates, flattened);
-        assert_eq!(templates("no tabs\n"), [] as [Template; 0]);
+        assert_eq!(templates("no tabs\n"), Vec::<Template>::new());
         assert_eq!(CopyDetails::from_key("odd"), CopyDetails::WithoutPlace);
     }
 

@@ -171,7 +171,7 @@ fn red_eye_clicks_add_fixes_until_done() {
     assert_eq!(recipe(&harness).red_eye.len(), 1);
     harness.get_by_label("Undo all (1)").click();
     harness.run();
-    assert_eq!(recipe(&harness).red_eye, [] as [sin_catalog::develop::Spot; 0]);
+    assert_eq!(recipe(&harness).red_eye, Vec::<sin_catalog::develop::Spot>::new());
     harness.key_press(Key::Escape);
     harness.run();
     let library = &harness.state().app.library;

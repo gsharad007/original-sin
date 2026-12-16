@@ -73,14 +73,14 @@ mod tests {
         assert!(matches!(&commands[..], [Cmd::Stitch(stitching)] if stitching.items.len() == 3));
         let task = library.tasks.get(Kind::Stitch).map(|task| (task.name, task.total));
         assert_eq!(task, Some(("Stitching a panorama", 6)));
-        assert_eq!(library.stitch(Msg::Start), [] as [Cmd; 0], "one at a time");
+        assert_eq!(library.stitch(Msg::Start), Vec::<Cmd>::new(), "one at a time");
     }
 
     #[test]
     fn one_photo_is_refused() {
         let mut library = library(&["a.jpg", "b.jpg"]);
         library.selected = [0].into();
-        assert_eq!(library.stitch(Msg::Start), [] as [Cmd; 0]);
+        assert_eq!(library.stitch(Msg::Start), Vec::<Cmd>::new());
         let told = "Choose 2 to 16 overlapping photos, taken turning the camera from one spot.";
         assert_eq!(library.notice.as_deref(), Some(told));
     }

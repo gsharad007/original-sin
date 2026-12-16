@@ -194,7 +194,7 @@ mod tests {
             let drawn = f64::from(cell.width) / f64::from(cell.height);
             assert!((drawn / shape).ln().abs() < 0.35, "{drawn} for {shape}");
         }
-        assert_eq!(mosaic(&[], size, 0), [] as [Cell; 0]);
+        assert_eq!(mosaic(&[], size, 0), Vec::<Cell>::new());
     }
 
     #[test]

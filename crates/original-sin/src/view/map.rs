@@ -10,6 +10,7 @@ use super::library::muted;
 use crate::app::{App, Msg, map};
 use crate::gallery::{Gallery, Key};
 use crate::theme;
+use sin_cast::NearestFrom;
 
 const CELL: f64 = 56.0;
 
@@ -86,9 +87,8 @@ fn screen(area: Rect, x: f64, y: f64) -> Pos2 {
     area.min + Vec2::new(narrow(x), narrow(y))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "screen coordinates")]
-const fn narrow(value: f64) -> f32 {
-    value as f32
+fn narrow(value: f64) -> f32 {
+    f32::nearest_from(value)
 }
 
 fn draw_tiles(painter: &egui::Painter, gallery: &Gallery, view: MapView, area: Rect) {

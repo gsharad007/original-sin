@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 
 use super::super::history::Step;
 use super::super::{Cmd, Library, plural};
+use sin_cast::SaturatingFrom;
 
 /// What geotagging did with the photos it was given.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -125,9 +126,8 @@ fn typed_clock(text: &str) -> Option<i64> {
     Some(seconds_as_i64((hours * 3600.0).round()))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "clamped to a day either way first")]
-const fn seconds_as_i64(seconds: f64) -> i64 {
-    seconds.clamp(-86_400.0, 86_400.0) as i64
+fn seconds_as_i64(seconds: f64) -> i64 {
+    i64::saturating_from(seconds.clamp(-86_400.0, 86_400.0))
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::entry::Entry;
 use crate::meta::Flag;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The fewest highlights a set gives, when it has that many photos.
 pub const FEWEST: usize = 12;
@@ -20,15 +21,9 @@ const LOVED_STARS: u8 = 4;
 
 /// How many highlights a set of `count` photos gives: three times its
 /// square root, so 100 photos give 30 and 10,000 give 300.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "counts of photos are far below where a double loses whole numbers"
-)]
 #[must_use]
 pub fn how_many(count: usize) -> usize {
-    let wanted = (3.0 * (count as f64).sqrt()).ceil() as usize;
+    let wanted = usize::saturating_from((3.0 * f64::nearest_from(count).sqrt()).ceil());
     wanted.clamp(FEWEST, MOST).min(count)
 }
 

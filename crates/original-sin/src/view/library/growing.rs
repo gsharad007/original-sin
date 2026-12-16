@@ -12,6 +12,7 @@ use super::{consume_enter, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::growing::Msg as Growing;
+use sin_cast::SaturatingFrom;
 
 /// What the button and menu say over them.
 const HOVER: &str = "Makes a video of one person through the years: a photo from each day \
@@ -100,12 +101,7 @@ fn settings(options: &GrowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// Seconds as minutes and seconds, to the nearest second.
 fn clock(seconds: f64) -> String {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a video's length in whole seconds, never negative"
-    )]
-    let total = seconds.max(0.0).round() as u64;
+    let total = u64::saturating_from(seconds.max(0.0).round());
     format!("{}:{:02}", total / 60, total % 60)
 }
 

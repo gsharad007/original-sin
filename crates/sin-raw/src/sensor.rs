@@ -5,6 +5,7 @@ use rayon::prelude::*;
 
 use super::ljpeg;
 use super::tiff::{Ifd, Order};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// No sensor may have more pixels than this: a 200-megapixel back.
 const MOST_PIXELS: usize = 200_000_000;
@@ -128,7 +129,6 @@ impl Readings {
     /// readings pile up at the top, many at one value and few just below;
     /// else it is the most `bits` can hold. A stuck pixel or a few is no
     /// pile.
-    #[expect(clippy::cast_precision_loss, reason = "readings fit in f32")]
     pub(super) fn white(&self, bits: u32) -> f32 {
         let full = (1_u32 << bits.min(16)) - 1;
         let counts = self.counts();
@@ -141,7 +141,7 @@ impl Readings {
             let (pile, below) = (window(top), window(top.saturating_sub(17)));
             (pile >= 16 && pile * 10_000 >= pixels && pile >= below * 4).then_some(top)
         });
-        piles.min().map_or(full as f32, |top| top as f32)
+        piles.min().map_or_else(|| f32::nearest_from(full), f32::nearest_from)
     }
 
     /// How many readings of each colour there are at each value.
@@ -186,7 +186,9 @@ pub(super) fn read(file: &[u8], order: Order, ifd: &Ifd<'_>) -> Option<Sensor> {
     let count = shape.row() * shape.height;
     // WHY: a file claiming more samples than its data could hold is refused before room is made
     let samples = match ifd.number_at(COMPRESSION, 0)? {
-        1 if stored_bits >= count * shape.bits as usize => uncompressed(order, &pieces, &shape),
+        1 if stored_bits >= count * usize::saturating_from(shape.bits) => {
+            uncompressed(order, &pieces, &shape)
+        }
         7 if stored_bits >= count => lossless(&pieces, &shape)?,
         _ => return None,
     };
@@ -272,7 +274,8 @@ fn grid(ifd: &Ifd<'_>, shape: &Shape) -> Option<(usize, usize, u16, u16)> {
 fn uncompressed(order: Order, pieces: &[Piece<'_>], shape: &Shape) -> Vec<u16> {
     let mut out = vec![0_u16; shape.row() * shape.height];
     for piece in pieces {
-        let row_bytes = (piece.wide * shape.samples * shape.bits as usize).div_ceil(8);
+        let row_bytes =
+            (piece.wide * shape.samples * usize::saturating_from(shape.bits)).div_ceil(8);
         let count = piece.wide.min(shape.width.saturating_sub(piece.left)) * shape.samples;
         for y in 0..piece.long.min(shape.height.saturating_sub(piece.top)) {
             let Some(row) = piece.bytes.get(y * row_bytes..(y + 1) * row_bytes) else { break };
@@ -291,8 +294,8 @@ fn unpack(row: &[u8], order: Order, bits: u32, index: usize) -> u16 {
         8 => row.get(index).map_or(0, |&byte| u16::from(byte)),
         16 => order.u16(row, index * 2).unwrap_or(0),
         _ => {
-            let start = index * bits as usize;
-            (0..bits as usize).fold(0, |value, bit| {
+            let start = index * usize::saturating_from(bits);
+            (0..usize::saturating_from(bits)).fold(0, |value, bit| {
                 let at = start + bit;
                 let set = row.get(at / 8).is_some_and(|byte| byte >> (7 - at % 8) & 1 == 1);
                 (value << 1) | u16::from(set)
@@ -345,11 +348,6 @@ struct Levels {
 }
 
 impl Levels {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_precision_loss,
-        reason = "levels fit in 16 bits"
-    )]
     fn of(ifd: &Ifd<'_>, samples: usize) -> Option<Self> {
         let table = ifd.numbers(LINEARIZATION).unwrap_or_default();
         let table = table.into_iter().map(|v| u16::try_from(v).unwrap_or(u16::MAX)).collect();
@@ -360,9 +358,9 @@ impl Levels {
             .reals(BLACK_LEVEL)
             .unwrap_or_else(|| vec![0.0])
             .into_iter()
-            .map(|v| v as f32)
+            .map(f32::nearest_from)
             .collect();
-        let white = ifd.number_at(WHITE_LEVEL, 0).map_or(65535.0, |v| v as f32);
+        let white = ifd.number_at(WHITE_LEVEL, 0).map_or(65535.0, f32::nearest_from);
         let wanted = repeat.0 * repeat.1 * samples;
         let black = if black.len() == wanted {
             black

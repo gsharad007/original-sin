@@ -19,6 +19,7 @@ use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::fmt::temporal::{Pieces, PiecesOffset};
 use jiff::tz::TimeZone;
+use sin_cast::SaturatingFrom;
 use sin_core::{Camera, LiveId, LocalSecond, Place, UtcSecond};
 
 /// The most a `moov` box may hold to be read: a long video's tables take a
@@ -64,7 +65,7 @@ impl Sniffer {
     fn keeping<'a>(&mut self, chunk: &'a [u8]) -> &'a [u8] {
         let taken = usize::try_from(self.keep).map_or(chunk.len(), |keep| keep.min(chunk.len()));
         self.moov.extend_from_slice(&chunk[..taken]);
-        self.keep -= taken as u64;
+        self.keep -= u64::saturating_from(taken);
         if self.keep == 0 {
             (self.found, self.over) = (true, true);
         }
@@ -73,7 +74,7 @@ impl Sniffer {
 
     fn skipping<'a>(&mut self, chunk: &'a [u8]) -> &'a [u8] {
         let passed = usize::try_from(self.skip).map_or(chunk.len(), |skip| skip.min(chunk.len()));
-        self.skip -= passed as u64;
+        self.skip -= u64::saturating_from(passed);
         &chunk[passed..]
     }
 

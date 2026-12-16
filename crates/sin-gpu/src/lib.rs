@@ -24,6 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use image::{DynamicImage, ImageBuffer, Rgba, RgbaImage};
 pub use plan::Plan;
+use sin_cast::SaturatingFrom;
 
 /// Pixels of 16 bits a channel.
 pub type Deep = ImageBuffer<Rgba<u16>, Vec<u16>>;
@@ -257,7 +258,7 @@ impl Gpu {
     fn bindings(&self, photo: &Photo, plan: &Plan) -> wgpu::BindGroup {
         let uniforms = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: plan::UNIFORMS as u64,
+            size: u64::saturating_from(plan::UNIFORMS),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });

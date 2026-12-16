@@ -127,11 +127,11 @@ mod tests {
     #[test]
     fn the_dialog_keeps_its_settings_and_prints_every_photo_shown() {
         let mut library = library(&["a.jpg", "b.jpg", "c.mp4"]);
-        assert_eq!(library.print(Msg::Open), [] as [Cmd; 0]);
+        assert_eq!(library.print(Msg::Open), Vec::<Cmd>::new());
         assert!(library.printing.open);
         let wallet = Layout::ALL[3].1;
         for msg in [Msg::Paper(Paper::LETTER), Msg::Layout(wallet), Msg::Fill(true)] {
-            assert_eq!(library.print(msg), [] as [Cmd; 0]);
+            assert_eq!(library.print(msg), Vec::<Cmd>::new());
         }
         let (count, options, to) = printed(&library.print(Msg::Print));
         assert_eq!((count, to), (library.shown.len() - 1, Destination::Printer));
@@ -177,15 +177,15 @@ mod tests {
         library.print(Msg::Open);
         assert!(!library.printing.open);
         assert_eq!(library.notice.as_deref(), Some("Making pages is already under way."));
-        assert_eq!(library.print(Msg::Print), [] as [Cmd; 0]);
+        assert_eq!(library.print(Msg::Print), Vec::<Cmd>::new());
         library.tasks.finish(Kind::Print);
         library.shown.clear();
         library.print(Msg::Open);
         assert_eq!(library.notice.as_deref(), Some("There are no photos here to print."));
-        assert_eq!(library.print(Msg::Print), [] as [Cmd; 0]);
+        assert_eq!(library.print(Msg::Print), Vec::<Cmd>::new());
         library.root = None;
         library.print(Msg::Open);
         assert!(!library.printing.open);
-        assert_eq!(library.print(Msg::Close), [] as [Cmd; 0]);
+        assert_eq!(library.print(Msg::Close), Vec::<Cmd>::new());
     }
 }

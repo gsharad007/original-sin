@@ -10,6 +10,7 @@
 //! items adding up to no more than a few times the file.
 
 use crate::boxes::{Found, Properties, boxes, child, index_of, long, word};
+use sin_cast::SaturatingFrom;
 
 /// The most pieces a file's items may be stored in, all told: a picture is
 /// stored in one or a few, and a file holds a few items, or a few hundred
@@ -59,7 +60,7 @@ impl<'a> Items<'a> {
         let meta = child(file, *b"meta")?.get(4..)?;
         let primary = primary_item(child(meta, *b"pitm")?)?;
         let places = match child(meta, *b"iloc") {
-            Some(iloc) => places(iloc, file.len() as u64)?,
+            Some(iloc) => places(iloc, u64::saturating_from(file.len()))?,
             None => Vec::new(),
         };
         let (shared, associations) = child(meta, *b"iprp").map(shared).unwrap_or_default();
@@ -197,7 +198,7 @@ pub(super) fn places(iloc: &[u8], length: u64) -> Option<Vec<Place>> {
     let mut at = Numbers(iloc);
     let widths = Widths::read(&mut at)?;
     let items = at.take(widths.id)?;
-    (items * widths.item() <= at.0.len() as u64).then_some(())?;
+    (items * widths.item() <= u64::saturating_from(at.0.len())).then_some(())?;
     let mut tally = Tally { pieces: 0, bytes: 0, length };
     let mut places = Vec::new();
     for _ in 0..items {

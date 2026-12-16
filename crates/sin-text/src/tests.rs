@@ -48,5 +48,5 @@ fn the_real_models_read_a_sign_in_a_photo() {
         image::open(format!("{}/../sin-faces/tests/fixtures/pair.jpg", env!("CARGO_MANIFEST_DIR")));
     let plain = reader.read(&plain.expect("fixture").to_rgb8()).expect("read");
     assert!(plain.len() <= 2, "a photo with no writing reads as little: {plain:?}");
-    assert_eq!(reader.read(&RgbImage::new(0, 0)).expect("read"), [] as [String; 0]);
+    assert_eq!(reader.read(&RgbImage::new(0, 0)).expect("read"), Vec::<String>::new());
 }

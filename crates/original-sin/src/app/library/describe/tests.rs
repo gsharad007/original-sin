@@ -78,10 +78,10 @@ fn describe_waits_for_photos_to_be_looked_at() {
 fn describing_a_beach() -> Library {
     let mut library = looked_at();
     drop(search(&mut library, "sandy beach"));
-    assert_eq!(names(&library), [] as [String; 0], "as words, nothing matches");
+    assert_eq!(names(&library), Vec::<String>::new(), "as words, nothing matches");
     let asked = library.describe(Msg::Switch(true));
     assert_eq!(asked, [Cmd::Read(Some("sandy beach".into()))]);
-    assert_eq!(names(&library), [] as [String; 0], "what was shown stays until it is read");
+    assert_eq!(names(&library), Vec::<String>::new(), "what was shown stays until it is read");
     let read = |text: &str| Msg::Read { text: text.into(), point: towards(0, 1.0) };
     drop(library.describe(read("an old search")));
     assert!(library.description.is_none(), "a description no longer asked for is dropped");
@@ -125,7 +125,7 @@ fn a_scene_shot_again_is_among_the_copies_and_look_alikes_once_looked_at() {
     library.adopt(catalog, None);
     library.collection = sin_catalog::Collection::Duplicates;
     library.reselect();
-    assert_eq!(names(&library), [] as [String; 0], "nothing looked at yet");
+    assert_eq!(names(&library), Vec::<String>::new(), "nothing looked at yet");
     let leans = [(0, 0.9), (0, 0.88), (1, 0.9)];
     let mut points = Points::default();
     let entries = library.catalog.entries();

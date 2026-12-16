@@ -9,6 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+sin-cast = { path = "../sin-cast" }
 flate2 = "1"
 image = { version = "0.25", default-features = false }
 ndarray = "0.17"

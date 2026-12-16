@@ -2,6 +2,7 @@ use image::Rgb;
 
 use super::*;
 use crate::Detector;
+use sin_cast::SaturatingFrom;
 
 const PORTRAITS: [&str; 4] = ["astronaut.jpg", "portrait-a.jpg", "portrait-b.jpg", "pair.jpg"];
 
@@ -25,7 +26,8 @@ fn paint(picture: &mut RgbImage, [x, y]: [f32; 2], radius: f32) {
     let glint = [radius.mul_add(-0.3, x), radius.mul_add(-0.3, y)];
     for py in pixel(y - radius, picture.height())..=pixel(y + radius, picture.height()) {
         for px in pixel(x - radius, picture.width())..=pixel(x + radius, picture.width()) {
-            let (cx, cy) = (small(px as usize) + 0.5, small(py as usize) + 0.5);
+            let (cx, cy) =
+                (small(usize::saturating_from(px)) + 0.5, small(usize::saturating_from(py)) + 0.5);
             if (cx - glint[0]).hypot(cy - glint[1]) < radius * 0.25 {
                 picture.put_pixel(px, py, Rgb([250, 245, 240]));
             } else if (cx - x).hypot(cy - y) < radius {

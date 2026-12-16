@@ -43,7 +43,7 @@ fn a_template_sets_both_at_once_and_one_undo_takes_both_back() {
     let mut library = library(&["a.jpg"]);
     drop(library.edit(edit::Msg::Draft(Field::Creator, "Ann".into())));
     drop(library.edit(edit::Msg::Draft(Field::Copyright, "\u{a9} Ann".into())));
-    assert_eq!(typed(&mut library, Field::RightsName, "Mine"), [] as [Cmd; 0]);
+    assert_eq!(typed(&mut library, Field::RightsName, "Mine"), Vec::<Cmd>::new());
     assert_eq!(library.templates, [template("Mine", "Ann", "\u{a9} Ann")]);
     assert_eq!(library.drafts.rights_name, "");
     assert_eq!(rights_of(&library, 0), (None, None), "saving sets nothing");
@@ -54,7 +54,7 @@ fn a_template_sets_both_at_once_and_one_undo_takes_both_back() {
     assert_eq!(library.drafts.creator, "Ann");
     drop(library.edit(edit::Msg::Undo));
     assert_eq!(rights_of(&library, 0), (None, None));
-    assert_eq!(library.rights(Msg::Use("Nobody".into())), [] as [Cmd; 0]);
+    assert_eq!(library.rights(Msg::Use("Nobody".into())), Vec::<Cmd>::new());
 }
 
 #[test]

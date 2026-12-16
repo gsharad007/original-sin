@@ -9,6 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+sin-cast = { path = "../sin-cast" }
 blake3 = "1"
 epaint_default_fonts = "0.38"
 flate2 = "1"

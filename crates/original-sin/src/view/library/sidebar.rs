@@ -8,6 +8,7 @@ use sin_catalog::{Collection, Country, Event, Overview, Trip, Year};
 use crate::app::Msg;
 use crate::app::library::{Library, browse, edit, family, judging};
 use crate::text;
+use sin_cast::SaturatingFrom;
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -265,7 +266,7 @@ fn trips_in(library: &Library, ui: &mut egui::Ui, trips: &[&Trip]) -> Vec<Msg> {
             let far = format!(
                 "{} \u{b7} {} km from home",
                 trip.title(),
-                text::count(trip.farthest_km as usize)
+                text::count(usize::saturating_from(trip.farthest_km))
             );
             let collection = Collection::Event(trip.first, trip.last);
             let row = ui.selectable_label(library.collection == collection, text);

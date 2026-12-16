@@ -24,7 +24,7 @@ fn a_saved_template_sets_the_creator_and_copyright_and_can_be_forgotten() {
     assert_eq!(harness.state().app.library.drafts.creator, "Ann");
     harness.get_by_label("Forget Work").click();
     harness.run();
-    assert_eq!(harness.state().app.library.templates, [] as [Template; 0]);
+    assert_eq!(harness.state().app.library.templates, Vec::<Template>::new());
 }
 
 #[test]

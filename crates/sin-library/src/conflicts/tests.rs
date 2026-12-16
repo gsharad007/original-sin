@@ -122,7 +122,7 @@ fn copies_in_added_folders_are_merged_and_a_refusing_bin_is_told() {
     sidecar(&added.path().join("d.jpg (conflicted copy).xmp"), 2, "two", 10);
     let refuse = |_: &[PathBuf]| Err("no bin here".to_owned());
     let merged = merge_conflicts(root.path(), &refuse);
-    assert_eq!(merged.files, [] as [PathBuf; 0]);
+    assert_eq!(merged.files, Vec::<PathBuf>::new());
     assert_eq!(merged.failed.len(), 1);
     assert!(merged.failed[0].ends_with("merged, but could not be put in the bin: no bin here"));
     assert_eq!(stars_and_tags(&original), (2, vec!["one".to_owned(), "two".to_owned()]));

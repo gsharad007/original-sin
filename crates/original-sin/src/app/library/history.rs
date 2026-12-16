@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(stars(&library), 2);
         drop(library.undo());
         assert_eq!(stars(&library), 0);
-        assert_eq!(library.undo(), [] as [Cmd; 0]);
+        assert_eq!(library.undo(), Vec::<Cmd>::new());
         drop(library.redo());
         assert_eq!(stars(&library), 2);
         drop(library.edit(Msg::Apply(Edit::Favorite(true))));

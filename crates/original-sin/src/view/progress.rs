@@ -4,6 +4,7 @@ use sin_engine::Progress;
 use super::widgets::{card, muted};
 use crate::model::{Absolving, Msg, Scanning};
 use crate::text;
+use sin_cast::NearestFrom;
 
 pub(super) fn scanning(scanning: &Scanning, ui: &mut egui::Ui) -> Vec<Msg> {
     meter(ui, scanning.progress, scanning.cancelling)
@@ -30,7 +31,6 @@ fn meter(ui: &mut egui::Ui, progress: Option<Progress>, cancelling: bool) -> Vec
     .collect()
 }
 
-#[expect(clippy::cast_precision_loss, reason = "display-only fraction")]
 fn ratio(done: usize, total: usize) -> f32 {
-    if total == 0 { 0.0 } else { done as f32 / total as f32 }
+    if total == 0 { 0.0 } else { f32::nearest_from(done) / f32::nearest_from(total) }
 }

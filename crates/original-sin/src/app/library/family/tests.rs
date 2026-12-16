@@ -57,7 +57,7 @@ fn sharing_needs_an_address_and_a_shared_album_opens_with_its_people() {
     let mut library = with_trip();
     library.family(Msg::Open("Trip".into()));
     library.family(Msg::People("nobody".into()));
-    assert_eq!(library.family(Msg::Share), [] as [Cmd; 0]);
+    assert_eq!(library.family(Msg::Share), Vec::<Cmd>::new());
     assert_eq!(library.sharing.album.as_deref(), Some("Trip"), "the dialog stays");
     assert_eq!(library.notice.as_deref(), Some("Write the email address of at least one person."));
     library.shares.set("Trip", Share::new(ann(), true));
@@ -68,13 +68,13 @@ fn sharing_needs_an_address_and_a_shared_album_opens_with_its_people() {
     );
     library.family(Msg::Close);
     assert_eq!(library.sharing.album, None);
-    assert_eq!(library.family(Msg::Share), [] as [Cmd; 0], "nothing to share");
+    assert_eq!(library.family(Msg::Share), Vec::<Cmd>::new(), "nothing to share");
 }
 
 #[test]
 fn updating_skips_deleted_albums_and_says_when_none_are_shared() {
     let mut library = with_trip();
-    assert_eq!(library.family(Msg::Update), [] as [Cmd; 0]);
+    assert_eq!(library.family(Msg::Update), Vec::<Cmd>::new());
     assert_eq!(library.notice.as_deref(), Some("No albums are shared yet."));
     library.shares.set("Trip", Share::new(ann(), false));
     library.shares.set("Gone", Share::new(ann(), false));
@@ -87,7 +87,7 @@ fn updating_skips_deleted_albums_and_says_when_none_are_shared() {
 #[test]
 fn stopping_forgets_the_album_and_keeps_the_record() {
     let mut library = with_trip();
-    assert_eq!(library.family(Msg::Stop("Trip".into())), [] as [Cmd; 0]);
+    assert_eq!(library.family(Msg::Stop("Trip".into())), Vec::<Cmd>::new());
     library.shares.set("Trip", Share::new(ann(), false));
     let commands = library.family(Msg::Stop("Trip".into()));
     assert!(matches!(&commands[..], [Cmd::SaveShares { shares, .. }] if shares.is_empty()));
@@ -150,10 +150,10 @@ fn an_answer_for_another_library_or_a_failure_changes_nothing() {
     let mut library = with_trip();
     library.shares.set("Trip", Share::new(ann(), false));
     let other = Update { name: "Trip".into(), ..Update::default() };
-    assert_eq!(library.family(Msg::Updated("/other".into(), Ok(vec![other]))), [] as [Cmd; 0]);
+    assert_eq!(library.family(Msg::Updated("/other".into(), Ok(vec![other]))), Vec::<Cmd>::new());
     assert_eq!(library.shares.get("Trip").map(|share| share.people.len()), Some(1));
     let failed = library.family(Msg::Updated("/lib".into(), Err("offline".into())));
-    assert_eq!(failed, [] as [Cmd; 0]);
+    assert_eq!(failed, Vec::<Cmd>::new());
     assert_eq!(library.notice.as_deref(), Some("Could not update the shared albums: offline"));
 }
 

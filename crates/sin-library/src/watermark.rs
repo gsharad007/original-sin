@@ -10,6 +10,7 @@ use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use crate::develop::Level;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// Straight pieces each curve of a letter is drawn with.
 const STEPS: u8 = 8;
@@ -72,8 +73,7 @@ where
     Rgba<L>: Pixel<Subpixel = L>,
 {
     let size = (f64::from(image.width().min(image.height())) * 0.045).max(10.0);
-    #[expect(clippy::cast_possible_truncation, reason = "a letter size in pixels")]
-    let Some(mask) = letters(watermark.text.trim(), size as f32) else { return };
+    let Some(mask) = letters(watermark.text.trim(), f32::nearest_from(size)) else { return };
     let margin = whole(size * 0.6);
     let (x, y) = place(image, &mask, watermark.corner, margin);
     let edge = whole(size / 14.0).max(1);
@@ -265,13 +265,8 @@ fn add_span(line: &mut [f32], from: f32, to: f32, share: f32) {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the u32 range first"
-)]
 fn whole(value: f64) -> u32 {
-    value.round().clamp(1.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(value.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]
@@ -340,6 +335,6 @@ mod tests {
         assert_eq!(image.dimensions(), (8, 8));
         let mut blank = grey(100, 100);
         stamp(&mut blank, &Watermark { text: String::new(), corner: Corner::Centre });
-        assert_eq!(changed(&blank), [] as [(u32, u32); 0]);
+        assert_eq!(changed(&blank), Vec::<(u32, u32)>::new());
     }
 }

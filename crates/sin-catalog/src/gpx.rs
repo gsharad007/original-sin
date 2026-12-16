@@ -3,6 +3,7 @@
 
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
+use sin_cast::NearestFrom;
 use sin_core::{LocalSecond, Place, UtcSecond};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -237,9 +238,8 @@ fn nearest(candidates: [Option<&TrackPoint>; 2], at: i64, max_gap: i64) -> Optio
         .map(|(_, place)| place)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "second differences within a track are small")]
 fn interpolate(a: &TrackPoint, b: &TrackPoint, at: i64) -> Option<Place> {
-    let share = (at - a.at.unix()) as f64 / (b.at.unix() - a.at.unix()) as f64;
+    let share = f64::nearest_from(at - a.at.unix()) / f64::nearest_from(b.at.unix() - a.at.unix());
     let mix = |x: f64, y: f64| (y - x).mul_add(share, x);
     let altitude = a.place.altitude().zip(b.place.altitude()).map(|(x, y)| mix(x, y));
     Place::try_new(

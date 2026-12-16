@@ -6,6 +6,7 @@ use image::imageops::{self, FilterType};
 use tract_onnx::prelude::*;
 
 use crate::{Error, Plan, plan};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 const MODEL: &[u8] = include_bytes!("../models/face_detection_yunet_2023mar.onnx");
 /// The model looks at a square this many pixels across.
@@ -78,27 +79,25 @@ impl Detector {
     }
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a picture's side is far below 2^24")]
-const fn pixels(count: u32) -> f32 {
-    count as f32
+fn pixels(count: u32) -> f32 {
+    f32::nearest_from(count)
 }
 
-const fn side() -> f32 {
+fn side() -> f32 {
     pixels(SIDE)
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn fitted(length: u32, scale: f32) -> u32 {
-    (pixels(length) * scale).round().clamp(1.0, side()) as u32
+    u32::saturating_from((pixels(length) * scale).round().clamp(1.0, side()))
 }
 
 /// The picture as the model wants it: blue, green, red planes of 0-255
 /// values, padded with black to the model's square.
 fn blob(picture: &RgbImage) -> Result<Tensor, Error> {
-    let side = SIDE as usize;
+    let side = usize::saturating_from(SIDE);
     let mut planes = vec![0.0_f32; 3 * side * side];
     for (x, y, pixel) in picture.enumerate_pixels() {
-        let at = y as usize * side + x as usize;
+        let at = usize::saturating_from(y) * side + usize::saturating_from(x);
         for (plane, channel) in [2, 1, 0].into_iter().enumerate() {
             planes[plane * side * side + at] = f32::from(pixel[channel]);
         }
@@ -127,7 +126,7 @@ fn scan(
     stride: usize,
     found: &mut Vec<Found>,
 ) -> Result<(), Error> {
-    let cols = SIDE as usize / stride;
+    let cols = usize::saturating_from(SIDE) / stride;
     let cells = cols * cols;
     if [class.len(), object.len(), boxes.len() / 4, marks.len() / 10] != [cells; 4] {
         return Err(Error("the face model's outputs have the wrong size".into()));
@@ -149,9 +148,12 @@ struct Cell {
 }
 
 impl Cell {
-    #[expect(clippy::cast_precision_loss, reason = "grid positions are small")]
     fn face(&self, bounds: &[f32], marks: &[f32], score: f32) -> Found {
-        let (col, row, stride) = (self.col as f32, self.row as f32, self.stride as f32);
+        let (col, row, stride) = (
+            f32::nearest_from(self.col),
+            f32::nearest_from(self.row),
+            f32::nearest_from(self.stride),
+        );
         let (cx, cy) = ((col + bounds[0]) * stride, (row + bounds[1]) * stride);
         let (w, h) = (bounds[2].exp() * stride, bounds[3].exp() * stride);
         let point = |n: usize| [(marks[2 * n] + col) * stride, (marks[2 * n + 1] + row) * stride];
@@ -206,8 +208,8 @@ mod tests {
         faces.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
         assert!(faces[0].rect[0] + faces[0].rect[2] < faces[1].rect[0], "side by side");
         let blank = RgbImage::from_pixel(300, 200, image::Rgb([128, 128, 128]));
-        assert_eq!(detector.find(&blank).expect("ran"), [] as [Found; 0]);
-        assert_eq!(detector.find(&RgbImage::new(1, 1)).expect("ran"), [] as [Found; 0]);
+        assert_eq!(detector.find(&blank).expect("ran"), Vec::<Found>::new());
+        assert_eq!(detector.find(&RgbImage::new(1, 1)).expect("ran"), Vec::<Found>::new());
     }
 
     #[test]

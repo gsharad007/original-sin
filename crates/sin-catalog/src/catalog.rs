@@ -1172,9 +1172,9 @@ mod tests {
         };
         assert!(!catalog.is_likened());
         catalog.liken(|_| Some(()), |(), ()| false);
-        assert_eq!(duplicates(&catalog), [] as [String; 0]);
+        assert_eq!(duplicates(&catalog), Vec::<String>::new());
         catalog.liken(|_| None::<()>, |(), ()| true);
-        assert_eq!(duplicates(&catalog), [] as [String; 0], "nothing looked at");
+        assert_eq!(duplicates(&catalog), Vec::<String>::new(), "nothing looked at");
         catalog.liken(|_| Some(()), |(), ()| true);
         assert_eq!(duplicates(&catalog), ["bb.jpg", "a.jpg"], "newest first");
         catalog.forget_likeness();
@@ -1191,7 +1191,7 @@ mod tests {
         assert_eq!(pick_from(&catalog, &Collection::ClosedEyes), ["old.jpg"]);
         let overview = catalog.overview();
         assert_eq!((overview.blurry, overview.closed_eyes, overview.in_bursts), (1, 1, 0));
-        assert_eq!(pick_from(&catalog, &Collection::Bursts), [] as [String; 0]);
+        assert_eq!(pick_from(&catalog, &Collection::Bursts), Vec::<String>::new());
     }
 
     #[test]

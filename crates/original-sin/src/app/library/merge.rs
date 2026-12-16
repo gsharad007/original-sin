@@ -125,13 +125,13 @@ mod tests {
         let mut library = library(&names.iter().map(String::as_str).collect::<Vec<_>>());
         let told = "Choose 2 to 9 photos of one scene, each taken at a different exposure.";
         library.selected = [0].into();
-        assert_eq!(library.merge(Msg::Start), [] as [Cmd; 0]);
+        assert_eq!(library.merge(Msg::Start), Vec::<Cmd>::new());
         assert_eq!(library.notice.as_deref(), Some(told));
         library.selected = (0..=MOST).collect();
-        assert_eq!(library.merge(Msg::Start), [] as [Cmd; 0]);
+        assert_eq!(library.merge(Msg::Start), Vec::<Cmd>::new());
         library.tasks.start(Kind::Organise, 0);
         library.selected = [0, 1].into();
-        assert_eq!(library.merge(Msg::Start), [] as [Cmd; 0]);
+        assert_eq!(library.merge(Msg::Start), Vec::<Cmd>::new());
         assert_eq!(library.notice.as_deref(), Some("Moving files has to finish first."));
     }
 

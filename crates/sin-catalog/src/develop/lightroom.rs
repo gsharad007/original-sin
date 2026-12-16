@@ -14,6 +14,7 @@
 //! Settings marked as already applied to the pixels are left alone.
 
 use super::{BANDS, Crop, Curve, Develop, Finish};
+use sin_cast::SaturatingFrom;
 
 /// The namespace of Camera Raw's settings.
 pub(crate) const CRS: &str = "http://ns.adobe.com/camera-raw-settings/1.0/";
@@ -136,18 +137,12 @@ impl Settings<'_> {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "clamped to -100..=100 first")]
-const fn slider(value: f64) -> i8 {
-    value.round().clamp(-100.0, 100.0) as i8
+fn slider(value: f64) -> i8 {
+    i8::saturating_from(value.round().clamp(-100.0, 100.0))
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=64 first"
-)]
-const fn level(value: f64) -> u8 {
-    value.round().clamp(0.0, 64.0) as u8
+fn level(value: f64) -> u8 {
+    u8::saturating_from(value.round().clamp(0.0, 64.0))
 }
 
 #[cfg(test)]

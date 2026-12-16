@@ -2,6 +2,7 @@ use image::Rgb;
 
 use super::*;
 use crate::Detector;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 fn picture(name: &str) -> RgbImage {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -38,14 +39,12 @@ fn paint(picture: &mut RgbImage, [x, y]: [f32; 2], span: f32, skin: Rgb<u8>) {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "inside the picture")]
-const fn pixel(at: f32) -> u32 {
-    at as u32
+fn pixel(at: f32) -> u32 {
+    u32::saturating_from(at)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "inside the picture")]
-const fn whole_pixel(at: u32) -> f32 {
-    at as f32
+fn whole_pixel(at: u32) -> f32 {
+    f32::nearest_from(at)
 }
 
 #[test]

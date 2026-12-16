@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn folders_are_added_kept_and_removed() {
         let (root, a, b) = (folder(), folder(), folder());
-        assert_eq!(load(root.path()), [] as [PathBuf; 0]);
+        assert_eq!(load(root.path()), Vec::<PathBuf>::new());
         assert_eq!(add(root.path(), a.path()), Ok(vec![a.path().to_path_buf()]));
         let both = add(root.path(), b.path()).expect("b");
         assert_eq!(load(root.path()), both);

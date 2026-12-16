@@ -3,6 +3,8 @@
 //! one band to the next; and white balance picked from something that
 //! should be grey.
 
+use sin_cast::SaturatingFrom;
+
 /// The bands, by the hue in the middle of each, in degrees.
 pub const BANDS: [(&str, u16); 8] = [
     ("Red", 0),
@@ -112,13 +114,12 @@ fn hue_of([r, g, b]: [f32; 3], high: f32, chroma: f32) -> f32 {
 
 /// Hue in degrees, saturation from 0 to 1 and lightness from 0 to 255, as
 /// levels of red, green and blue.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a sixth of the wheel")]
 fn from_hsl(hue: f32, saturation: f32, lightness: f32) -> [f32; 3] {
     let chroma = (255.0 - (2.0f32.mul_add(lightness, -255.0)).abs()) * saturation;
     let sector = hue / 60.0;
     let second = chroma * (1.0 - (sector.rem_euclid(2.0) - 1.0).abs());
     let low = lightness - chroma / 2.0;
-    let [r, g, b] = match sector as u8 {
+    let [r, g, b] = match u8::saturating_from(sector) {
         0 => [chroma, second, 0.0],
         1 => [second, chroma, 0.0],
         2 => [0.0, chroma, second],
@@ -175,9 +176,8 @@ impl Neutral {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn thousandths(gain: f64) -> u16 {
-    (gain * 1000.0).round().clamp(f64::from(GAINS.0), f64::from(GAINS.1)) as u16
+    u16::saturating_from((gain * 1000.0).round().clamp(f64::from(GAINS.0), f64::from(GAINS.1)))
 }
 
 #[cfg(test)]

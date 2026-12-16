@@ -122,12 +122,12 @@ mod tests {
 
     /// The library with its dialog open and every setting changed.
     fn set_up(library: &mut Library) -> SlideshowOptions {
-        assert_eq!(library.slideshow(Msg::Open), [] as [Cmd; 0]);
+        assert_eq!(library.slideshow(Msg::Open), Vec::<Cmd>::new());
         assert!(library.slideshowing.open);
         let (tall, music) = (Size::ALL[3], PathBuf::from("/music/tune.mp3"));
         let changes = [Msg::Size(tall), Msg::Seconds(6), Msg::Fade(false), Msg::Zoom(false)];
         for msg in changes.into_iter().chain([Msg::Music(Some(music.clone()))]) {
-            assert_eq!(library.slideshow(msg), [] as [Cmd; 0]);
+            assert_eq!(library.slideshow(msg), Vec::<Cmd>::new());
         }
         assert_eq!(library.slideshow(Msg::ChooseMusic), [Cmd::PickMusic]);
         SlideshowOptions { size: tall, seconds: 6, fade: false, zoom: false, music: Some(music) }
@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(library.notice, Some(format!("Saved the slideshow as {told}.")));
         assert!(library.tasks.get(Kind::Slideshow).is_none());
         let failed = library.slideshow(Msg::Made(Err("Making a slideshow needs ffmpeg.".into())));
-        assert_eq!(failed, [] as [Cmd; 0]);
+        assert_eq!(failed, Vec::<Cmd>::new());
         assert_eq!(library.notice.as_deref(), Some("Making a slideshow needs ffmpeg."));
     }
 
@@ -167,7 +167,7 @@ mod tests {
         videos.slideshow(Msg::Open);
         assert!(!videos.slideshowing.open);
         assert_eq!(videos.notice.as_deref(), Some("There are no photos here for a slideshow."));
-        assert_eq!(videos.slideshow(Msg::Make), [] as [Cmd; 0]);
+        assert_eq!(videos.slideshow(Msg::Make), Vec::<Cmd>::new());
         let mut library = library(&["a.jpg"]);
         library.tasks.start(Kind::Organise, 0);
         library.slideshow(Msg::Open);
@@ -177,7 +177,7 @@ mod tests {
         library.root = None;
         library.slideshow(Msg::Open);
         assert!(!library.slideshowing.open);
-        assert_eq!(library.slideshow(Msg::Make), [] as [Cmd; 0]);
+        assert_eq!(library.slideshow(Msg::Make), Vec::<Cmd>::new());
         library.slideshow(Msg::Close);
     }
 }

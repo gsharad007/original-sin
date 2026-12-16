@@ -15,6 +15,7 @@ use std::ops::Range;
 use boxes::{Boxed, Extent, Iloc, Info, Location, Reader, boxed, boxes, put_id};
 
 use super::{Make, ROOM, padded, unpadded};
+use sin_cast::SaturatingFrom;
 
 const XMP_TYPE: &[u8] = b"application/rdf+xml";
 const UNREADABLE: &str = "it is not a HEIF file this app can read";
@@ -256,8 +257,11 @@ impl Grown<'_> {
         let mut iloc = file.iloc.clone();
         iloc.offset_size = iloc.offset_size.max(4);
         iloc.length_size = iloc.length_size.max(4);
-        let packet =
-            Extent { index: 0, offset: u64::try_from(at).ok()?, length: self.data.len() as u64 };
+        let packet = Extent {
+            index: 0,
+            offset: u64::try_from(at).ok()?,
+            length: u64::saturating_from(self.data.len()),
+        };
         let packet =
             Location { item: self.id, method: 0, reference: 0, base: 0, extents: vec![packet] };
         for location in &mut iloc.items {

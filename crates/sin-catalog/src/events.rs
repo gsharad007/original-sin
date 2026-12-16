@@ -181,8 +181,8 @@ mod tests {
         undated.facts.local = None;
         undated.facts.modified = Some(UtcSecond::from_unix(MORNING + 300));
         entries.push(undated);
-        assert_eq!(find(&entries), [] as [Event; 0]);
-        assert_eq!(find(&[]), [] as [Event; 0]);
+        assert_eq!(find(&entries), Vec::<Event>::new());
+        assert_eq!(find(&[]), Vec::<Event>::new());
     }
 
     #[test]

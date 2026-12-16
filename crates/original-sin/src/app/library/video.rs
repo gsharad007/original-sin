@@ -7,6 +7,7 @@ use sin_library::video::trim::{Cut, STOPPED};
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
+use sin_cast::SaturatingFrom;
 
 /// One end of the part to keep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,14 +53,9 @@ pub struct Trimming {
 }
 
 /// Trims count their progress in tenths of a second.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a video's length in tenths of a second fits, and it is never negative"
-)]
 #[must_use]
 pub(crate) fn tenths(seconds: f64) -> usize {
-    (seconds.max(0.0) * 10.0).round() as usize
+    usize::saturating_from((seconds.max(0.0) * 10.0).round())
 }
 
 impl Video {

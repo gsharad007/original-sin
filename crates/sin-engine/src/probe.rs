@@ -5,6 +5,7 @@ use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place, UtcSe
 
 use crate::listing::Item;
 use crate::video::{self, Sniffer};
+use sin_cast::SaturatingFrom;
 
 const MAX_PHOTO_BYTES: u64 = 268_435_456;
 const CHUNK_BYTES: usize = 262_144;
@@ -63,7 +64,7 @@ pub(crate) fn describe(
     moov: Option<&[u8]>,
 ) -> Facts {
     let exif = bytes.and_then(read_exif);
-    let length = bytes.map_or(item.bytes, |kept| kept.len() as u64);
+    let length = bytes.map_or(item.bytes, |kept| u64::saturating_from(kept.len()));
     let video = moov.map(video::said).unwrap_or_default();
     let local = exif.as_ref().and_then(taken);
     let universal = exif.as_ref().zip(local).and_then(|(exif, local)| universal(exif, local));

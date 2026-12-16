@@ -9,6 +9,7 @@ use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::collage::Msg as Collage;
 use crate::theme;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The sketch is this tall, in points.
 const SKETCH: f32 = 140.0;
@@ -121,25 +122,19 @@ fn boxes(shapes: &[f64], options: CollageOptions) -> Vec<(u32, u32, u32, u32)> {
 }
 
 /// A tossed photo, drawn straight in the sketch.
-const fn pile_box(spot: &Spot) -> (u32, u32, u32, u32) {
+fn pile_box(spot: &Spot) -> (u32, u32, u32, u32) {
     let (width, height) = (spot.side, spot.side * 3 / 4);
     let left = pixel(spot.centre.0).saturating_sub(width / 2);
     let top = pixel(spot.centre.1).saturating_sub(height / 2);
     (left, top, width, height)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "collage sizes are far below 2^24 pixels")]
-const fn points(value: u32) -> f32 {
-    value as f32
+fn points(value: u32) -> f32 {
+    f32::nearest_from(value)
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a float cast saturates, and collages are far inside u32"
-)]
-const fn pixel(value: f64) -> u32 {
-    value as u32
+fn pixel(value: f64) -> u32 {
+    u32::saturating_from(value)
 }
 
 fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {

@@ -8,6 +8,7 @@ use crate::app::Msg;
 use crate::app::library::sorting::{Choice, Msg as Sort, Sorting};
 use crate::app::library::{Library, Viewer, Zoom, viewer};
 use crate::text;
+use sin_cast::NearestFrom;
 
 const KEEP: Color32 = Color32::from_rgb(52, 211, 153);
 const FAVOURITE: Color32 = Color32::from_rgb(244, 63, 94);
@@ -55,10 +56,10 @@ pub(super) fn bar(library: &Library, sorting: &Sorting, ui: &mut egui::Ui) -> Ve
     picked
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a progress fraction")]
 fn progress(library: &Library, sorting: &Sorting, ui: &mut egui::Ui) {
     let (done, total) = (sorting.done(), sorting.photos.len());
-    let fraction = if total == 0 { 1.0 } else { done as f32 / total as f32 };
+    let fraction =
+        if total == 0 { 1.0 } else { f32::nearest_from(done) / f32::nearest_from(total) };
     ui.add(ProgressBar::new(fraction).desired_width(120.0));
     let at = format!("Photo {} of {}", text::count(done + 1), text::count(total));
     ui.label(muted(format!("{at}   {}", tally(library, sorting))));

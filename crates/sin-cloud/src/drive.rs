@@ -21,6 +21,7 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::http::{Failure, Request, Transport, encode};
 use crate::oauth::Session;
+use sin_cast::SaturatingFrom;
 
 const FILES: &str = "https://www.googleapis.com/drive/v3/files";
 const ABOUT: &str =
@@ -362,7 +363,7 @@ impl Write for Hashing {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
         let written = self.file.write(buffer)?;
         self.md5.update(&buffer[..written]);
-        self.bytes += written as u64;
+        self.bytes += u64::saturating_from(written);
         Ok(written)
     }
 
@@ -544,7 +545,7 @@ mod tests {
             &|_, _| (),
         );
         assert!(outcomes.iter().all(|o| matches!(o, Fetched::AlreadyHere(_))));
-        assert_eq!(script.sent(), [] as [Request; 0]);
+        assert_eq!(script.sent(), Vec::<Request>::new());
     }
 
     #[test]
@@ -566,7 +567,7 @@ mod tests {
             &AtomicBool::new(true),
             &|_, _| (),
         );
-        assert_eq!(stopped, [] as [Fetched; 0]);
+        assert_eq!(stopped, Vec::<Fetched>::new());
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! the eyes, nose and mouth moved onto fixed places in a small square.
 
 use image::{Rgb, RgbImage};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The side of the square the recogniser looks at.
 pub(crate) const SIDE: u32 = 112;
@@ -27,9 +28,8 @@ pub fn aligned(picture: &RgbImage, marks: &[[f32; 2]; 5]) -> RgbImage {
     })
 }
 
-#[expect(clippy::cast_precision_loss, reason = "inside a 112-pixel square")]
-const fn pixel(at: u32) -> f32 {
-    at as f32
+fn pixel(at: u32) -> f32 {
+    f32::nearest_from(at)
 }
 
 /// Scale, turn and move, without mirroring: `[a -b; b a] p + t`.
@@ -77,28 +77,27 @@ impl Similarity {
 
 /// The colour between pixels, blended from the four around it; black
 /// outside the picture.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "positions are floored and checked against the picture first"
-)]
 pub(crate) fn sample(picture: &RgbImage, x: f32, y: f32) -> Rgb<u8> {
     let (left, top) = (x.floor(), y.floor());
     let (fx, fy) = (x - left, y - top);
-    let (left, top) = (left as i64, top as i64);
+    let (left, top) = (i64::saturating_from(left), i64::saturating_from(top));
     let at = |dx: i64, dy: i64| -> [f32; 3] {
         let (px, py) = (left + dx, top + dy);
         let inside = px >= 0
             && py >= 0
             && px < i64::from(picture.width())
             && py < i64::from(picture.height());
-        if inside { picture.get_pixel(px as u32, py as u32).0.map(f32::from) } else { [0.0; 3] }
+        if inside {
+            picture.get_pixel(u32::saturating_from(px), u32::saturating_from(py)).0.map(f32::from)
+        } else {
+            [0.0; 3]
+        }
     };
     let [nw, ne, sw, se] = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
     Rgb(std::array::from_fn(|i| {
         let upper = (ne[i] - nw[i]).mul_add(fx, nw[i]);
         let lower = (se[i] - sw[i]).mul_add(fx, sw[i]);
-        (lower - upper).mul_add(fy, upper).round().clamp(0.0, 255.0) as u8
+        u8::saturating_from((lower - upper).mul_add(fy, upper).round().clamp(0.0, 255.0))
     }))
 }
 

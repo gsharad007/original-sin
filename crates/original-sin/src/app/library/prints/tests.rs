@@ -45,7 +45,7 @@ fn the_photo_in_the_viewer_is_split_and_nothing_is_split_without_a_photo() {
     assert!(matches!(&commands[..], [Cmd::Split(s)] if s.items.len() == 1), "{commands:?}");
     let mut video = library(&["b.mp4"]);
     video.viewer = Some(crate::app::library::Viewer::new(0));
-    assert_eq!(video.split_prints(Msg::Start), [] as [Cmd; 0]);
+    assert_eq!(video.split_prints(Msg::Start), Vec::<Cmd>::new());
     let told = "Choose the scans to split: photos of prints laid on a scanner.";
     assert_eq!(video.notice.as_deref(), Some(told));
 }

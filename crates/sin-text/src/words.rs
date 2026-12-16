@@ -9,6 +9,7 @@
 use image::{GrayImage, Luma, imageops};
 
 use crate::find::Area;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The height the reader looks at.
 pub(crate) const HEIGHT: u32 = 32;
@@ -26,19 +27,15 @@ const SPACE: f32 = 0.25;
 const RULE: f32 = 0.9;
 
 /// The words in a line's picture, as boxes in it, left to right.
-#[expect(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "pixel counts far below 2^24, rounded up from nought"
-)]
 pub(crate) fn words(line: &GrayImage) -> Vec<Area> {
     let (width, height) = line.dimensions();
     let ink = inked(line);
     let is_ink = |x: u32, y: u32| ink(line.get_pixel(x, y)[0]);
     let row_ink = |y: u32| (0..width).filter(|&x| is_ink(x, y)).count();
     let text_rows: Vec<u32> = (0..height)
-        .filter(|&y| (1..=(width as f32 * RULE) as usize).contains(&row_ink(y)))
+        .filter(|&y| {
+            (1..=usize::saturating_from(f32::nearest_from(width) * RULE)).contains(&row_ink(y))
+        })
         .collect();
     let (Some(&top), Some(&bottom)) = (text_rows.first(), text_rows.last()) else {
         return Vec::new();
@@ -48,7 +45,7 @@ pub(crate) fn words(line: &GrayImage) -> Vec<Area> {
     let columns: Vec<bool> = (0..width).map(inked_column).collect();
     let margin = tall * 3 / 20;
     let band = (top.saturating_sub(margin), (bottom + 1 + margin).min(height));
-    let space = ((tall as f32 * SPACE).ceil() as usize).max(2);
+    let space = usize::saturating_from((f32::nearest_from(tall) * SPACE).ceil()).max(2);
     runs(&columns, space)
         .into_iter()
         .map(|(left, right)| Area { left, top: band.0, right, bottom: band.1 })
@@ -65,21 +62,23 @@ fn inked(picture: &GrayImage) -> impl Fn(u8) -> bool + use<> {
 }
 
 /// The grey level that best splits the picture in two: Otsu's method.
-#[expect(clippy::cast_precision_loss, reason = "pixel counts far below 2^52")]
 fn otsu(picture: &GrayImage) -> u8 {
     let counts = histogram(picture);
     let total: u64 = counts.iter().sum();
-    let sum: f64 = (0_u8..=255).zip(counts).map(|(level, n)| f64::from(level) * n as f64).sum();
+    let sum: f64 =
+        (0_u8..=255).zip(counts).map(|(level, n)| f64::from(level) * f64::nearest_from(n)).sum();
     let (mut below, mut below_sum, mut best, mut threshold) = (0_u64, 0.0, -1.0, 0_u8);
     for (level, count) in (0_u8..=255).zip(counts) {
         below += count;
-        below_sum = f64::from(level).mul_add(count as f64, below_sum);
+        below_sum = f64::from(level).mul_add(f64::nearest_from(count), below_sum);
         let above = total - below;
         if below == 0 || above == 0 {
             continue;
         }
-        let (mean_below, mean_above) = (below_sum / below as f64, (sum - below_sum) / above as f64);
-        let between = below as f64 * above as f64 * (mean_below - mean_above).powi(2);
+        let (mean_below, mean_above) =
+            (below_sum / f64::nearest_from(below), (sum - below_sum) / f64::nearest_from(above));
+        let between =
+            f64::nearest_from(below) * f64::nearest_from(above) * (mean_below - mean_above).powi(2);
         if between > best {
             (best, threshold) = (between, level);
         }
@@ -128,7 +127,6 @@ fn scaled_level(level: u8) -> f32 {
 /// The word in the reader's scores, step by step over its classes (the
 /// blank, then [`LETTERS`]), if it is sure of it: the likeliest class at
 /// each step, repeats and blanks dropped.
-#[expect(clippy::cast_precision_loss, reason = "a word has few letters")]
 pub(crate) fn decode(scores: &[f32], classes: usize) -> Option<String> {
     let mut word = String::new();
     let (mut sureness, mut previous) = (Vec::new(), 0);
@@ -140,7 +138,7 @@ pub(crate) fn decode(scores: &[f32], classes: usize) -> Option<String> {
         }
         previous = best;
     }
-    let sure = sureness.iter().sum::<f32>() / sureness.len().max(1) as f32;
+    let sure = sureness.iter().sum::<f32>() / f32::nearest_from(sureness.len().max(1));
     (word.len() >= 2 && sure >= SURE).then_some(word)
 }
 

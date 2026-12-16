@@ -29,6 +29,7 @@ use crate::app::tasks::Kind;
 use crate::gallery::Gallery;
 use crate::model::{self as merge, Side};
 use crate::{text, theme};
+use sin_cast::NearestFrom;
 
 pub(crate) fn muted(text: impl Into<String>) -> RichText {
     RichText::new(text.into()).color(theme::MUTED)
@@ -101,12 +102,12 @@ fn closed(ui: &mut egui::Ui) -> Vec<Msg> {
     .collect()
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a progress fraction")]
 fn opening(done: usize, total: usize, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.vertical_centered(|ui| {
         ui.add_space(80.0);
         ui.heading("Opening your library");
-        let fraction = if total == 0 { 0.0 } else { done as f32 / total as f32 };
+        let fraction =
+            if total == 0 { 0.0 } else { f32::nearest_from(done) / f32::nearest_from(total) };
         ui.add(
             ProgressBar::new(fraction).show_percentage().animate(total == 0).desired_width(360.0),
         );

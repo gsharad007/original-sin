@@ -13,6 +13,7 @@
 use rayon::prelude::*;
 
 use super::Deep;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// Weights of red, green and blue in brightness.
 const LUMA: [f32; 3] = [0.299, 0.587, 0.114];
@@ -40,7 +41,8 @@ struct Planes {
 
 impl Planes {
     fn of(pixels: &Deep) -> Self {
-        let (width, height) = (pixels.width() as usize, pixels.height() as usize);
+        let (width, height) =
+            (usize::saturating_from(pixels.width()), usize::saturating_from(pixels.height()));
         let plane = |c: usize| -> Vec<f32> {
             pixels.as_raw().par_chunks(4).map(|p| f32::from(p[c]) / 65_535.0).collect()
         };
@@ -69,9 +71,8 @@ impl Planes {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn level(value: f32) -> u16 {
-    (value.clamp(0.0, 1.0) * 65_535.0).round() as u16
+    u16::saturating_from((value.clamp(0.0, 1.0) * 65_535.0).round())
 }
 
 /// Noise smoothed away by `amount` from 0 to 100, for a picture `scale`
@@ -85,8 +86,7 @@ pub(super) fn denoise(pixels: &mut Deep, amount: u8, scale: f64) {
     let mut planes = Planes::of(pixels);
     let luma = planes.brightness();
     let window = |reach_at_full: f64| Window::new(planes.size(), reach(reach_at_full * scale));
-    #[expect(clippy::cast_possible_truncation, reason = "a small factor")]
-    let noise = MOST_NOISE * strength * scale.min(1.0) as f32;
+    let noise = MOST_NOISE * strength * f32::nearest_from(scale.min(1.0));
     let smooth = window(NOISE_REACH.0).guide(&luma).smoothed(noise * noise);
     // WHY: the eye sees colour noise more and colour detail less, so it is smoothed more
     let colour = window(NOISE_REACH.1).guide(&luma);
@@ -189,8 +189,7 @@ fn sky(small: &Planes) -> [f32; 3] {
     let mut order: Vec<usize> = (0..patch.len()).collect();
     order.sort_by(|&a, &b| patch[b].total_cmp(&patch[a]));
     let haziest = &order[..(order.len() / 1000).max(1)];
-    #[expect(clippy::cast_precision_loss, reason = "a few hundred pixels")]
-    let count = haziest.len() as f32;
+    let count = f32::nearest_from(haziest.len());
     std::array::from_fn(|c| haziest.iter().map(|&i| small.rgb[c][i]).sum::<f32>() / count)
 }
 
@@ -207,8 +206,7 @@ fn shrunk(planes: &Planes) -> Planes {
                 let (left, top) = (index % columns * step, index / columns * step);
                 let (right, bottom) = ((left + step).min(width), (top + step).min(height));
                 let block = (top..bottom).flat_map(|row| &source[row * width..][left..right]);
-                #[expect(clippy::cast_precision_loss, reason = "a small block")]
-                let count = ((right - left) * (bottom - top)) as f32;
+                let count = f32::nearest_from((right - left) * (bottom - top));
                 block.sum::<f32>() / count
             })
             .collect()
@@ -239,17 +237,17 @@ fn least_around(plane: &[f32], (width, height): (usize, usize), radius: usize) -
 fn upscaled(plane: &[f32], from: (usize, usize), to: (usize, usize)) -> Vec<f32> {
     let at =
         |column: usize, row: usize| plane[row.min(from.1 - 1) * from.0 + column.min(from.0 - 1)];
-    #[expect(clippy::cast_precision_loss, reason = "pictures are far smaller than 2^24 across")]
     let on_small = |index: usize, small: usize, big: usize| {
-        (index as f32 + 0.5).mul_add(small as f32 / big as f32, -0.5).max(0.0)
+        (f32::nearest_from(index) + 0.5)
+            .mul_add(f32::nearest_from(small) / f32::nearest_from(big), -0.5)
+            .max(0.0)
     };
     (0..to.0 * to.1)
         .into_par_iter()
         .map(|index| {
             let (fx, fy) =
                 (on_small(index % to.0, from.0, to.0), on_small(index / to.0, from.1, to.1));
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "floored")]
-            let (column, row) = (fx as usize, fy as usize);
+            let (column, row) = (usize::saturating_from(fx), usize::saturating_from(fy));
             let (across, down) = (fx.fract(), fy.fract());
             let top = (at(column + 1, row) - at(column, row)).mul_add(across, at(column, row));
             let under = at(column, row + 1);
@@ -348,7 +346,6 @@ fn rows_boxed(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
 }
 
 /// Up to [`LANES`] rows of [`rows_boxed`].
-#[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss, reason = "a mean")]
 fn rows_together(rows: &[f32], width: usize, radius: usize, out: &mut [f32]) {
     let count = rows.len() / width;
     let mut sums = [0.0_f64; LANES];
@@ -357,10 +354,10 @@ fn rows_together(rows: &[f32], width: usize, radius: usize, out: &mut [f32]) {
     }
     for x in 0..width {
         let (low, high) = (x.saturating_sub(radius), (x + radius).min(width - 1));
-        let size = (high - low + 1) as f64;
+        let size = f64::nearest_from(high - low + 1);
         for (lane, sum) in sums.iter_mut().enumerate().take(count) {
             let row = &rows[lane * width..][..width];
-            out[lane * width + x] = (*sum / size) as f32;
+            out[lane * width + x] = f32::nearest_from(*sum / size);
             if let Some(&entering) = row.get(x + radius + 1) {
                 *sum += f64::from(entering);
             }
@@ -384,7 +381,6 @@ fn columns_boxed(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
 }
 
 /// The rows from `top` of [`columns_boxed`], as many as `out` holds.
-#[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss, reason = "a mean")]
 fn column_band(plane: &[f32], width: usize, radius: usize, top: usize, out: &mut [f32]) {
     let height = plane.len() / width;
     let row = |y: usize| &plane[y * width..][..width];
@@ -394,9 +390,9 @@ fn column_band(plane: &[f32], width: usize, radius: usize, top: usize, out: &mut
     }
     for (y, line) in (top..).zip(out.chunks_mut(width)) {
         let (low, high) = (y.saturating_sub(radius), (y + radius).min(height - 1));
-        let count = (high - low + 1) as f64;
+        let count = f64::nearest_from(high - low + 1);
         for (slot, sum) in line.iter_mut().zip(&sums) {
-            *slot = (sum / count) as f32;
+            *slot = f32::nearest_from(sum / count);
         }
         if y + radius + 1 < height {
             moved(&mut sums, row(y + radius + 1), true);
@@ -424,9 +420,8 @@ fn too_small(pixels: &Deep) -> bool {
 }
 
 /// A reach in pixels, at least one.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
-const fn reach(pixels: f64) -> usize {
-    pixels.round().clamp(1.0, 4096.0) as usize
+fn reach(pixels: f64) -> usize {
+    usize::saturating_from(pixels.round().clamp(1.0, 4096.0))
 }
 
 #[cfg(test)]

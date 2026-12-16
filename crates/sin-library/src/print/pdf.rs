@@ -4,6 +4,7 @@ use pdf_writer::{Content, Filter, Name, Pdf, Rect, Ref};
 
 use super::Paper;
 use super::layout::Area;
+use sin_cast::NearestFrom;
 
 /// A photo ready for the page.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,9 +66,8 @@ fn embed(pdf: &mut Pdf, next: &mut Ref, placed: &Placed) -> Ref {
 }
 
 /// Tenths of a millimetre in PDF points, 72 to the inch.
-#[expect(clippy::cast_precision_loss, reason = "page sizes are far below 2^24 tenths")]
 fn points(tenths: u32) -> f32 {
-    tenths as f32 * 72.0 / 254.0
+    f32::nearest_from(tenths) * 72.0 / 254.0
 }
 
 fn whole(count: impl TryInto<i32>) -> i32 {

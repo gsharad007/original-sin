@@ -6,6 +6,7 @@ use image::ImageReader;
 use sin_core::{CopyJob, Place, UtcSecond};
 
 use crate::probe::{has_any_exif, has_readable_exif};
+use sin_cast::SaturatingFrom;
 
 const SOI: [u8; 2] = [0xFF, 0xD8];
 const EXIF_HEADER: &[u8] = b"Exif\0\0";
@@ -67,30 +68,20 @@ pub fn place_fields(place: Place) -> Vec<Field> {
     base.into_iter().chain(altitude).collect()
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "bounded coordinate maths"
-)]
 fn degrees(absolute: f64) -> Value {
     let whole = absolute.floor();
     let minutes_total = (absolute - whole) * 60.0;
     let minutes = minutes_total.floor();
     let seconds = (minutes_total - minutes) * 60.0;
     Value::Rational(vec![
-        Rational { num: whole as u32, denom: 1 },
-        Rational { num: minutes as u32, denom: 1 },
+        Rational { num: u32::saturating_from(whole), denom: 1 },
+        Rational { num: u32::saturating_from(minutes), denom: 1 },
         ratio(seconds * 10_000.0, 10_000),
     ])
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "bounded coordinate maths"
-)]
-const fn ratio(scaled: f64, denom: u32) -> Rational {
-    Rational { num: scaled.round() as u32, denom }
+fn ratio(scaled: f64, denom: u32) -> Rational {
+    Rational { num: u32::saturating_from(scaled.round()), denom }
 }
 
 fn app1_segment(fields: &[Field]) -> Option<Vec<u8>> {

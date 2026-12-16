@@ -165,7 +165,7 @@ mod tests {
     fn hidden_folders_are_not_searched() {
         let mounts = tempfile::tempdir().expect("temp");
         folder(mounts.path(), "CARD/.Trashes/DCIM");
-        assert_eq!(find(children(mounts.path())), [] as [Device; 0]);
+        assert_eq!(find(children(mounts.path())), Vec::<Device>::new());
     }
 
     #[test]

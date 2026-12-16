@@ -15,6 +15,7 @@ use image::RgbImage;
 use image::imageops::{self, FilterType};
 use tract_onnx::prelude::*;
 
+use sin_cast::SaturatingFrom;
 pub use words::{Seen, class_name, group_words, words};
 
 /// The side of the square the model looks at.
@@ -52,7 +53,7 @@ pub struct Namer {
 impl Namer {
     /// The namer from the model file's bytes.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        let side = SIDE as usize;
+        let side = usize::saturating_from(SIDE);
         let model = tract_onnx::onnx()
             .model_for_read(&mut &bytes[..])?
             .with_input_fact(0, f32::fact([1, 3, side, side]).into())?;
@@ -71,10 +72,10 @@ impl Namer {
 /// green and blue planes, each colour centred on what the model learnt from.
 fn blob(picture: &RgbImage) -> Result<Tensor, Error> {
     let square = middle(picture).ok_or_else(|| Error("the picture is empty".into()))?;
-    let side = SIDE as usize;
+    let side = usize::saturating_from(SIDE);
     let mut planes = vec![0.0_f32; 3 * side * side];
     for (x, y, pixel) in square.enumerate_pixels() {
-        let at = y as usize * side + x as usize;
+        let at = usize::saturating_from(y) * side + usize::saturating_from(x);
         for channel in 0..3 {
             let value = f32::from(pixel[channel]) / 255.0;
             planes[channel * side * side + at] = (value - MEAN[channel]) / SPREAD[channel];
@@ -132,7 +133,10 @@ mod tests {
     fn a_picture_becomes_three_centred_planes() {
         let grey = RgbImage::from_pixel(10, 10, image::Rgb([124, 116, 104]));
         let tensor = blob(&grey).expect("blob");
-        assert_eq!(tensor.shape(), [1, 3, SIDE as usize, SIDE as usize]);
+        assert_eq!(
+            tensor.shape(),
+            [1, 3, usize::saturating_from(SIDE), usize::saturating_from(SIDE)]
+        );
         let values = tensor.try_as_plain_ram().expect("ram");
         let values = values.as_slice::<f32>().expect("floats");
         assert!(values.iter().all(|v| v.abs() < 0.01), "these greys are the averages");

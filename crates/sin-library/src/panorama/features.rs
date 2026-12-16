@@ -12,6 +12,7 @@ use rayon::prelude::*;
 use super::lens::Lens;
 use crate::made::Deep;
 use crate::pyramid::Plane;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The most corners kept in a photo.
 const MOST: usize = 1000;
@@ -266,22 +267,18 @@ fn best(feature: &Feature, others: &[Feature]) -> Option<usize> {
 }
 
 /// A count of pixels, rounded up, at least one.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn whole(value: f64) -> u32 {
-    value.ceil().clamp(1.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(value.ceil().clamp(1.0, f64::from(u32::MAX)))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a pixel's place, far within range")]
-const fn whole_signed(value: f64) -> i64 {
-    value as i64
+fn whole_signed(value: f64) -> i64 {
+    i64::saturating_from(value)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a pixel's place, far within range")]
-const fn to_f64(value: i64) -> f64 {
-    value as f64
+fn to_f64(value: i64) -> f64 {
+    f64::nearest_from(value)
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a sample from 0 to 1")]
-const fn narrow(value: f64) -> f32 {
-    value as f32
+fn narrow(value: f64) -> f32 {
+    f32::nearest_from(value)
 }

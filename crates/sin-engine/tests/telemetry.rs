@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::sync::Mutex;
 
+use sin_cast::SaturatingFrom;
 use sin_engine::{Cancel, Phase, Progress, ScanOptions, Thoroughness, absolve, choose_roots, scan};
 use tempfile::TempDir;
 
@@ -109,7 +110,7 @@ fn a_scan_reports_size_time_and_camera_of_each_photo() {
     put(world.library.path(), "A.jpg", &bytes);
     let found = run_quick(&roots(world.library.path(), world.takeout.path()));
     let facts = &found.library[0];
-    assert_eq!(facts.bytes, bytes.len() as u64);
+    assert_eq!(facts.bytes, u64::saturating_from(bytes.len()));
     assert_eq!(facts.camera.as_ref().map(sin_core::Camera::as_str), Some("testcam"));
     assert_eq!(facts.local.map(sin_core::LocalSecond::unix), Some(1_710_498_030));
     assert_eq!(facts.shape.map(|s| (s.width(), s.height())), Some((400, 300)));

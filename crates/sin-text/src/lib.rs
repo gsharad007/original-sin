@@ -18,6 +18,7 @@ use image::{GrayImage, RgbImage, imageops};
 use tract_onnx::prelude::*;
 
 use find::{Area, SIDE};
+use sin_cast::SaturatingFrom;
 
 /// The most lines read in one picture, largest first: a page of small
 /// print is not what photos are searched by.
@@ -60,7 +61,8 @@ impl Reader {
             .with_input_fact(0, f32::fact([1, 3, SIDE, SIDE]).into())?
             .into_optimized()?
             .into_runnable()?;
-        let size = [1, 1, words::HEIGHT as usize, words::WIDTH as usize];
+        let size =
+            [1, 1, usize::saturating_from(words::HEIGHT), usize::saturating_from(words::WIDTH)];
         let reader = tract_onnx::onnx()
             .model_for_read(&mut &reader[..])?
             .with_input_fact(0, f32::fact(size).into())?
@@ -111,7 +113,8 @@ impl Reader {
     /// The word in a word's picture, if the reader is sure of it.
     fn word(&self, picture: &GrayImage) -> Result<Option<String>, Error> {
         let Some(planes) = words::planes(picture) else { return Ok(None) };
-        let size = [1, 1, words::HEIGHT as usize, words::WIDTH as usize];
+        let size =
+            [1, 1, usize::saturating_from(words::HEIGHT), usize::saturating_from(words::WIDTH)];
         let input = Tensor::from_shape(&size, &planes)?;
         let outputs = self.reader.run(tvec!(input.into()))?;
         let scores = outputs.first().ok_or_else(|| Error("the reader gave nothing".into()))?;

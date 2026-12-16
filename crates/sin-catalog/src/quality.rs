@@ -123,14 +123,14 @@ mod tests {
         video.facts.kind = MediaKind::Video;
         let mut undated = shot("u.jpg", "pixel", 21);
         undated.facts.local = None;
-        assert_eq!(bursts(&[shot("f.jpg", "pixel", 20), video, undated]), [] as [Vec<usize>; 0]);
+        assert_eq!(bursts(&[shot("f.jpg", "pixel", 20), video, undated]), Vec::<Vec<usize>>::new());
     }
 
     #[test]
     fn a_virtual_copy_is_no_second_shot() {
         let photo = shot("a.jpg", "pixel", 0);
         let copy = photo.copied(1, Meta::default());
-        assert_eq!(bursts(&[photo, copy]), [] as [Vec<usize>; 0]);
+        assert_eq!(bursts(&[photo, copy]), Vec::<Vec<usize>>::new());
     }
 
     #[test]

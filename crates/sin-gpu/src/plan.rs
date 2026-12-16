@@ -2,6 +2,7 @@
 //! developed picture lies on the photo, the tone tables, the colour step
 //! and the sharpening.
 
+use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_catalog::develop::{Develop, Finish, Levels};
 
 /// How a recipe is drawn on the card.
@@ -118,19 +119,13 @@ impl<T> Pair<T> for (T, T) {
     }
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a fraction of a picture")]
-const fn single(value: f64) -> f32 {
-    value as f32
+fn single(value: f64) -> f32 {
+    f32::nearest_from(value)
 }
 
 /// A count of pixels, at least one.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the u32 range first"
-)]
 fn whole(value: f64) -> u32 {
-    value.round().clamp(1.0, f64::from(u32::MAX)) as u32
+    u32::saturating_from(value.round().clamp(1.0, f64::from(u32::MAX)))
 }
 
 #[cfg(test)]

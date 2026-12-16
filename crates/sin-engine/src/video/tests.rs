@@ -1,6 +1,7 @@
 use jiff::tz::Offset;
 
 use super::*;
+use sin_cast::SaturatingFrom;
 
 fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
     let size = u32::try_from(body.len() + 8).expect("small");
@@ -190,8 +191,7 @@ fn a_real_mp4_from_ffmpeg_says_when_and_where() {
 #[test]
 fn a_3gpp_location_box_gives_the_place() {
     let fixed = |degrees: f64| {
-        #[expect(clippy::cast_possible_truncation, reason = "test coordinates fit")]
-        let raw = (degrees * 65_536.0).round() as i32;
+        let raw = i32::saturating_from((degrees * 65_536.0).round());
         raw.to_be_bytes()
     };
     let body = [&[0u8; 6][..], b"Home\0", &[0], &fixed(-0.1276), &fixed(51.5072), &fixed(35.0)];

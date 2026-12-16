@@ -118,6 +118,6 @@ mod stand_in {
                 .expect("started");
         assert_eq!(pictures.next(), None);
         let mut sound = Sound::with(&mut Command::new(&silent), Path::new("a"), 8, 1).expect("ok");
-        assert_eq!(sound.read(16), [] as [f32; 0]);
+        assert_eq!(sound.read(16), Vec::<f32>::new());
     }
 }

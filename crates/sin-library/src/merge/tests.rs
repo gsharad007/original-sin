@@ -7,6 +7,7 @@ use sin_catalog::Rotation;
 
 use super::*;
 use crate::made::Origin;
+use sin_cast::SaturatingFrom;
 
 const WIDTH: u32 = 512;
 const HEIGHT: u32 = 384;
@@ -40,9 +41,8 @@ fn taken_of(scene: fn(i64, i64) -> [f64; 3], exposure: f64, (dx, dy): (i32, i32)
 }
 
 /// A 16-bit sample of a value from 0 to 1.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "from 0 to 65535")]
 fn sample(value: f64) -> u16 {
-    (value * 65535.0).round() as u16
+    u16::saturating_from((value * 65535.0).round())
 }
 
 fn greys(pictures: &[Deep]) -> Vec<GrayImage> {

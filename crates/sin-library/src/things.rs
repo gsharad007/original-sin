@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.words(dog), ["dog", "golden retriever"]);
         assert!(loaded.words_and(blank, ["sunset"]).is_empty() && !loaded.needs(blank));
-        assert_eq!(loaded.words(ContentHash::from_bytes([3; 32])), [] as [String; 0]);
+        assert_eq!(loaded.words(ContentHash::from_bytes([3; 32])), Vec::<String>::new());
     }
 
     #[test]

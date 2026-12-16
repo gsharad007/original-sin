@@ -10,6 +10,7 @@ use image::RgbImage;
 
 use crate::Found;
 use crate::align::sample;
+use sin_cast::NearestFrom;
 
 /// The distance between the eyes, in pixels, each face is scaled to.
 const SPAN: f32 = 100.0;
@@ -74,9 +75,8 @@ fn cut(picture: &RgbImage, [x, y]: [f32; 2], [ax, ay]: [f32; 2], scale: f32) -> 
         .collect()
 }
 
-#[expect(clippy::cast_precision_loss, reason = "patch offsets of a dozen pixels")]
-const fn whole(offset: i32) -> f32 {
-    offset as f32
+fn whole(offset: i32) -> f32 {
+    f32::nearest_from(offset)
 }
 
 /// The most rows in a row that are a quarter or more dark.

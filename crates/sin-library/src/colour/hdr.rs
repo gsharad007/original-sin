@@ -18,6 +18,7 @@ use image::{DynamicImage, ImageBuffer, Pixel, Rgb, Rgba};
 use moxcms::{CicpColorPrimaries, CicpProfile, ColorProfile, MatrixCoefficients};
 use moxcms::{TransferCharacteristics, Xyzd};
 use rayon::prelude::*;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// The H.273 code points of the two high-dynamic-range transfers.
 pub(super) const PQ: u8 = 16;
@@ -189,11 +190,6 @@ pub(super) fn hlg_scene(signal: f32) -> f32 {
 }
 
 /// A 16-bit sRGB sample of linear light from 0 to 1.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to 0..=65535 first"
-)]
 fn srgb_sample(light: f32) -> u16 {
     let light = light.clamp(0.0, 1.0);
     let coded = if light <= 0.003_130_8 {
@@ -201,7 +197,7 @@ fn srgb_sample(light: f32) -> u16 {
     } else {
         1.055f32.mul_add(light.powf(1.0 / 2.4), -0.055)
     };
-    (coded * 65535.0).round() as u16
+    u16::saturating_from((coded * 65535.0).round())
 }
 
 /// The rows of the matrix from linear red, green and blue of these
@@ -213,10 +209,9 @@ fn colorants(primaries: CicpColorPrimaries) -> [[f32; 3]; 3] {
         matrix_coefficients: MatrixCoefficients::Bt709,
         full_range: true,
     });
-    #[expect(clippy::cast_possible_truncation, reason = "colorants are small")]
     let row = |pick: fn(&Xyzd) -> f64| {
         [&profile.red_colorant, &profile.green_colorant, &profile.blue_colorant]
-            .map(|colorant| pick(colorant) as f32)
+            .map(|colorant| f32::nearest_from(pick(colorant)))
     };
     [row(|xyz| xyz.x), row(|xyz| xyz.y), row(|xyz| xyz.z)]
 }

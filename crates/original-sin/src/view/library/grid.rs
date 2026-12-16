@@ -12,6 +12,7 @@ use crate::app::library::browse::{self, Click};
 use crate::app::library::{Library, viewer};
 use crate::gallery::{Gallery, Key};
 use crate::theme;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 const GAP: f32 = 8.0;
 const CAPTION: f32 = 20.0;
@@ -68,18 +69,12 @@ fn follow_focus(
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a small positive count"
-)]
 fn columns(size: f32, width: f32) -> usize {
-    ((width + GAP) / (size + GAP)).floor().max(1.0) as usize
+    usize::saturating_from(((width + GAP) / (size + GAP)).floor().max(1.0))
 }
 
-#[expect(clippy::cast_precision_loss, reason = "screen offsets")]
 fn row_offset(row: usize, height: f32) -> f32 {
-    row as f32 * height
+    f32::nearest_from(row) * height
 }
 
 fn show_row(

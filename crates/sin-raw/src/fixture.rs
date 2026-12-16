@@ -2,6 +2,8 @@
 //! any tags, DNGs whose sensor data is stored as it is or as lossless
 //! JPEG, and raw files in cameras' own formats.
 
+use sin_cast::SaturatingFrom;
+
 /// A tag's values, of one TIFF type.
 #[derive(Clone, Debug)]
 pub enum Value {
@@ -245,9 +247,8 @@ fn unless_set(tags: &[(u16, Value)], more: [(u16, Value); 2]) -> Vec<(u16, Value
     tags
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "matrix entries are small")]
-const fn round(v: f64) -> i32 {
-    v.round() as i32
+fn round(v: f64) -> i32 {
+    i32::saturating_from(v.round())
 }
 
 /// A raw file in a camera's own format being made: the main directory's

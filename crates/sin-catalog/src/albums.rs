@@ -185,7 +185,7 @@ mod tests {
         assert!(albums.relocate(Path::new("a.jpg"), Path::new("2024/a.jpg")));
         assert!(!albums.relocate(Path::new("c.jpg"), Path::new("d.jpg")));
         assert_eq!(albums.albums_of(Path::new("2024/a.jpg")), ["Best", "Trip"]);
-        assert_eq!(albums.albums_of(Path::new("a.jpg")), [] as [&str; 0]);
+        assert_eq!(albums.albums_of(Path::new("a.jpg")), Vec::<&str>::new());
         assert_eq!(albums.forget(Path::new("2024/a.jpg")), ["Best", "Trip"]);
         assert_eq!(albums.count("Best"), 0);
         assert_eq!(albums.members("Trip"), [PathBuf::from("b.jpg")]);
@@ -222,7 +222,7 @@ mod tests {
         albums.forget_search("nothing");
         assert_eq!(albums.names().collect::<Vec<_>>(), ["C"]);
         assert_eq!(albums.count("missing"), 0);
-        assert_eq!(albums.members("missing"), [] as [PathBuf; 0]);
+        assert_eq!(albums.members("missing"), Vec::<PathBuf>::new());
     }
 
     #[test]

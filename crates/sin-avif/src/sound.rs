@@ -6,11 +6,12 @@
 
 use crate::boxes::{boxes, fits, long, word};
 use crate::items::places;
+use sin_cast::SaturatingFrom;
 
 /// Whether the file's items may be read without being led to copy more
 /// than a few times its length.
 pub(super) fn sound(file: &[u8]) -> bool {
-    let length = file.len() as u64;
+    let length = u64::saturating_from(file.len());
     fits(file) && boxes(file).all(|(kind, body)| &kind != b"meta" || meta(body, length))
 }
 
@@ -32,5 +33,5 @@ fn infos(body: &[u8]) -> bool {
         Some(0) => (word(body, 4).map(u64::from), 6),
         _ => (long(body, 4).map(u64::from), 8),
     };
-    count.is_some_and(|count| count * 8 <= body.len().saturating_sub(start) as u64)
+    count.is_some_and(|count| count * 8 <= u64::saturating_from(body.len().saturating_sub(start)))
 }

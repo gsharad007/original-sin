@@ -12,6 +12,7 @@ use crate::app::Msg;
 use crate::app::library::retouch::{self, Brush};
 use crate::app::library::{self as library, Library, Viewer, Zoom, viewer};
 use crate::gallery::{Gallery, Key};
+use sin_cast::NearestFrom;
 
 /// Where a photo was drawn, for the brushes.
 struct Drawn {
@@ -252,9 +253,8 @@ fn full_size_ratio(entry: &Entry, recipe: &Develop, texture: Vec2) -> f32 {
     if shown > 0.0 { longest / shown } else { 1.0 }
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a fraction of a picture")]
-const fn fraction(value: f64) -> f32 {
-    value as f32
+fn fraction(value: f64) -> f32 {
+    f32::nearest_from(value)
 }
 
 /// The crop box, or the brush in use, over the photo being edited.
@@ -432,9 +432,8 @@ fn cross(at: egui::Pos2, ui: &egui::Ui) {
     ui.painter().line_segment([at - Vec2::Y * 8.0, at + Vec2::Y * 8.0], line);
 }
 
-#[expect(clippy::cast_precision_loss, reason = "pixel counts far below 2^24")]
-const fn pixels(count: u32) -> f32 {
-    count as f32
+fn pixels(count: u32) -> f32 {
+    f32::nearest_from(count)
 }
 
 fn gestures(response: &egui::Response, ui: &egui::Ui, fitted: f32) -> Vec<Msg> {

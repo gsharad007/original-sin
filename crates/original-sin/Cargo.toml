@@ -13,6 +13,7 @@ name = "original-sin"
 path = "src/main.rs"
 
 [dependencies]
+sin-cast = { path = "../sin-cast" }
 cpal = "0.18"
 eframe = { version = "0.38", default-features = false, features = [
   "default_fonts",

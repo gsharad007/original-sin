@@ -12,6 +12,7 @@
 use image::RgbImage;
 
 use crate::Found;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// A red pupil: its centre and the radius of a circle that covers it, in
 /// pixels of the picture.
@@ -161,7 +162,8 @@ fn pupil(picture: &RgbImage, eye: [f32; 2], span: f32) -> Option<Pupil> {
     if small(reds) > MOST_RED * small(window.red.len()) {
         return None;
     }
-    let origin = [small(window.left as usize), small(window.top as usize)];
+    let origin =
+        [small(usize::saturating_from(window.left)), small(usize::saturating_from(window.top))];
     let found = window.patches().into_iter().map(|patch| Shape::of(&patch, window.width));
     let centre = |shape: &Shape| [0, 1].map(|axis| origin[axis] + shape.middle[axis]);
     let away = |shape: &Shape| {
@@ -181,14 +183,12 @@ fn is_red([red, green, blue]: [u8; 3]) -> bool {
 }
 
 /// The whole pixel at `at`, kept inside a picture `limit` pixels across.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn pixel(at: f32, limit: u32) -> u32 {
-    (at.max(0.0) as u32).min(limit)
+    u32::saturating_from(at.max(0.0)).min(limit)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "counts and places within a small window")]
-const fn small(value: usize) -> f32 {
-    value as f32
+fn small(value: usize) -> f32 {
+    f32::nearest_from(value)
 }
 
 #[cfg(test)]

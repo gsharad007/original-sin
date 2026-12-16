@@ -3,6 +3,7 @@
 
 use super::fit::Similarity;
 use super::lens::Lens;
+use sin_cast::SaturatingFrom;
 
 /// The panorama may span no more than this many points of the anchor's
 /// small cylinder, which only photos far out of line would.
@@ -119,7 +120,7 @@ fn under(bars: &[u32]) -> Option<(u64, (u32, u32, u32))> {
 }
 
 /// A whole number of pixels, if a sensible one.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "checked to fit first")]
 fn count(span: f64) -> Option<u32> {
-    (span.is_finite() && span >= 1.0 && span < f64::from(u32::MAX)).then(|| span as u32 + 1)
+    (span.is_finite() && span >= 1.0 && span < f64::from(u32::MAX))
+        .then(|| u32::saturating_from(span) + 1)
 }

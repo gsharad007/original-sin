@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
+use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_core::Place;
 
 pub const TILE_SIZE: f64 = 256.0;
@@ -132,21 +133,11 @@ impl MapView {
         Self { latitude, longitude, zoom }
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "zoom is clamped to 1..=18"
-    )]
-    const fn tile_zoom(&self) -> u8 {
-        self.zoom.round().clamp(MIN_ZOOM, MAX_ZOOM) as u8
+    fn tile_zoom(&self) -> u8 {
+        u8::saturating_from(self.zoom.round().clamp(MIN_ZOOM, MAX_ZOOM))
     }
 
     /// The tiles covering a viewport of `size`, with where to draw each.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "tile indices are bounded by 2^z"
-    )]
     #[must_use]
     pub fn tiles(&self, size: (f64, f64)) -> Vec<TileSpot> {
         let z = self.tile_zoom();
@@ -154,12 +145,16 @@ impl MapView {
         let (cx, cy) = self.centre();
         let corner = (cx - size.0 / 2.0, cy - size.1 / 2.0);
         let count = 1_u32 << z;
-        let rows = (corner.1 / tile).floor().max(0.0) as u32
-            ..=((corner.1 + size.1) / tile).floor().min(f64::from(count - 1)) as u32;
-        let columns =
-            (corner.0 / tile).floor() as i32..=((corner.0 + size.0) / tile).floor() as i32;
+        let rows = u32::saturating_from((corner.1 / tile).floor().max(0.0))
+            ..=u32::saturating_from(((corner.1 + size.1) / tile).floor().min(f64::from(count - 1)));
+        let columns = i32::saturating_from((corner.0 / tile).floor())
+            ..=i32::saturating_from(((corner.0 + size.0) / tile).floor());
         let place = move |(tx, ty): (i32, u32)| TileSpot {
-            key: TileKey { z, x: i64::from(tx).rem_euclid(i64::from(count)) as u32, y: ty },
+            key: TileKey {
+                z,
+                x: u32::saturating_from(i64::from(tx).rem_euclid(i64::from(count))),
+                y: ty,
+            },
             left: f64::from(tx).mul_add(tile, -corner.0),
             top: f64::from(ty).mul_add(tile, -corner.1),
             size: tile,
@@ -169,7 +164,6 @@ impl MapView {
 }
 
 /// Groups photos that would overlap on screen into one marker.
-#[expect(clippy::cast_possible_truncation, reason = "screen cells are small numbers")]
 pub fn clusters(
     points: &[(usize, Place)],
     view: &MapView,
@@ -182,7 +176,8 @@ pub fn clusters(
         if x < -cell || y < -cell || x > size.0 + cell || y > size.1 + cell {
             continue;
         }
-        let key = ((x / cell).floor() as i64, (y / cell).floor() as i64);
+        let key =
+            (i64::saturating_from((x / cell).floor()), i64::saturating_from((y / cell).floor()));
         let found = cells.entry(key).or_insert_with(|| Cluster { x: 0.0, y: 0.0, members: vec![] });
         found.x += x;
         found.y += y;
@@ -191,9 +186,8 @@ pub fn clusters(
     cells.into_values().map(centred).collect()
 }
 
-#[expect(clippy::cast_precision_loss, reason = "member counts are small")]
 fn centred(mut cluster: Cluster) -> Cluster {
-    let count = cluster.members.len() as f64;
+    let count = f64::nearest_from(cluster.members.len());
     cluster.x /= count;
     cluster.y /= count;
     cluster

@@ -6,6 +6,7 @@ use image::{ImageBuffer, Rgb};
 use rayon::prelude::*;
 
 use super::sensor::{Layout, Sensor};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// sRGB's primaries in XYZ, for daylight (D65).
 const XYZ_FROM_SRGB: [[f64; 3]; 3] = [
@@ -35,7 +36,6 @@ pub(super) struct Colour {
 impl Colour {
     /// From the camera's matrix (XYZ to camera colours) and the camera
     /// colours of something neutral as the photo was taken.
-    #[expect(clippy::cast_possible_truncation, reason = "f32 is plenty for colours")]
     pub(super) fn new(
         camera_from_xyz: [[f64; 3]; 3],
         neutral: [f64; 3],
@@ -55,9 +55,9 @@ impl Colour {
         let balance = neutral.map(|v| 1.0 / v);
         let least = balance.iter().copied().fold(f64::INFINITY, f64::min);
         Some(Self {
-            balance: balance.map(|v| (v / least) as f32),
-            to_srgb: to_srgb.map(|row| row.map(|v| v as f32)),
-            tone: tone_table(exposure.clamp(-4.0, 4.0) as f32),
+            balance: balance.map(|v| f32::nearest_from(v / least)),
+            to_srgb: to_srgb.map(|row| row.map(f32::nearest_from)),
+            tone: tone_table(f32::nearest_from(exposure.clamp(-4.0, 4.0))),
         })
     }
 }
@@ -239,29 +239,17 @@ pub(super) fn rendered(planes: &Planes, colour: &Colour) -> Option<Picture> {
     Picture::from_raw(width, height, levels)
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "clamped to the table"
-)]
 fn step(linear: f32) -> usize {
-    (linear.clamp(0.0, 1.0) * (STEPS - 1) as f32).round() as usize
+    usize::saturating_from((linear.clamp(0.0, 1.0) * f32::nearest_from(STEPS - 1)).round())
 }
 
 /// Linear light to 16-bit levels: brightened, through the sRGB curve, then
 /// a gentle S for a camera's contrast.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "levels are clamped"
-)]
 fn tone_table(exposure: f32) -> Vec<u16> {
     let gain = exposure.exp2();
     (0..STEPS)
         .map(|index| {
-            let linear = (index as f32 / (STEPS - 1) as f32 * gain).min(1.0);
+            let linear = (f32::nearest_from(index) / f32::nearest_from(STEPS - 1) * gain).min(1.0);
             let encoded = if linear <= 0.003_130_8 {
                 linear * 12.92
             } else {
@@ -269,7 +257,7 @@ fn tone_table(exposure: f32) -> Vec<u16> {
             };
             let curved = encoded * encoded * 2.0f32.mul_add(-encoded, 3.0);
             let level = 0.3f32.mul_add(curved - encoded, encoded);
-            (level * 65_535.0).round().clamp(0.0, 65_535.0) as u16
+            u16::saturating_from((level * 65_535.0).round().clamp(0.0, 65_535.0))
         })
         .collect()
 }

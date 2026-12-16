@@ -3,6 +3,7 @@
 //! the fit.
 
 use image::{DynamicImage, Rgb, RgbImage};
+use sin_cast::SaturatingFrom;
 
 /// The sensor's size, and the JPEG's, which is half of it.
 pub(crate) const WIDE: usize = 128;
@@ -41,7 +42,6 @@ pub(crate) fn seen(colour: [f64; 3]) -> [f64; 3] {
 
 /// The sensor's readings of the scene through `pattern`, from `black` to
 /// `white`, with `edge` covered columns on the left reading black.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "readings are small")]
 pub(crate) fn readings(pattern: [[u8; 2]; 2], (black, white): (f64, f64), edge: usize) -> Vec<u16> {
     let width = WIDE + edge;
     (0..width * LONG)
@@ -52,7 +52,7 @@ pub(crate) fn readings(pattern: [[u8; 2]; 2], (black, white): (f64, f64), edge: 
             } else {
                 seen(scene(x - edge, y))[usize::from(pattern[y % 2][x % 2])]
             };
-            light.mul_add(white - black, black).round() as u16
+            u16::saturating_from(light.mul_add(white - black, black).round())
         })
         .collect()
 }
@@ -62,7 +62,7 @@ pub(crate) fn look() -> RgbImage {
     let (width, height) =
         (u32::try_from(WIDE / 2).unwrap_or(1), u32::try_from(LONG / 2).unwrap_or(1));
     RgbImage::from_fn(width, height, |x, y| {
-        let colour = scene(x as usize * 2, y as usize * 2);
+        let colour = scene(usize::saturating_from(x) * 2, usize::saturating_from(y) * 2);
         Rgb(colour.map(|v| level(srgb(v))))
     })
 }
@@ -71,9 +71,8 @@ fn srgb(v: f64) -> f64 {
     if v <= 0.003_130_8 { v * 12.92 } else { 1.055f64.mul_add(v.powf(1.0 / 2.4), -0.055) }
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
 fn level(v: f64) -> u8 {
-    (v * 255.0).round().clamp(0.0, 255.0) as u8
+    u8::saturating_from((v * 255.0).round().clamp(0.0, 255.0))
 }
 
 /// The file developed with the camera's JPEG as its look, the JPEG being

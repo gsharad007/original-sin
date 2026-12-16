@@ -21,14 +21,14 @@ fn with_ana(names: &[&str], marked: &[&str]) -> Library {
 
 /// The library with Ana's dialog open and every setting changed.
 fn set_up(library: &mut Library) -> GrowOptions {
-    assert_eq!(library.grow(Msg::Open("Ana".into())), [] as [Cmd; 0]);
+    assert_eq!(library.grow(Msg::Open("Ana".into())), Vec::<Cmd>::new());
     assert_eq!(library.growing.person.as_deref(), Some("Ana"));
     let options =
         GrowOptions { size: Size::ALL[0], pace: Pace::ALL[2], blend: false, dates: false };
     let changes =
         [Msg::Size(options.size), Msg::Pace(options.pace), Msg::Blend(false), Msg::Dates(false)];
     for msg in changes {
-        assert_eq!(library.grow(msg), [] as [Cmd; 0]);
+        assert_eq!(library.grow(msg), Vec::<Cmd>::new());
     }
     options
 }
@@ -63,7 +63,7 @@ fn the_length_counts_the_first_and_last_held() {
     assert!((seconds - 3.6).abs() < 1e-9, "a second, then 0.4, then two: {seconds}");
     drop(library.grow(Msg::Close));
     assert_eq!(library.growing.person, None);
-    assert_eq!(library.grow(Msg::Make), [] as [Cmd; 0], "nothing to make once closed");
+    assert_eq!(library.grow(Msg::Make), Vec::<Cmd>::new(), "nothing to make once closed");
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn a_made_video_is_told_and_the_library_read_again() {
     assert_eq!(library.notice, Some(format!("Saved the video as {told}.")));
     assert!(library.tasks.get(Kind::Grow).is_none());
     let failed = library.grow(Msg::Made(Err("Making a video needs ffmpeg.".into())));
-    assert_eq!(failed, [] as [Cmd; 0]);
+    assert_eq!(failed, Vec::<Cmd>::new());
     assert_eq!(library.notice.as_deref(), Some("Making a video needs ffmpeg."));
 }
 
@@ -101,5 +101,5 @@ fn reading_the_library_again_closes_the_dialog() {
     let catalog = library.catalog.clone();
     library.adopt(catalog, None);
     assert_eq!((library.growing.person.as_deref(), library.growing.photos.len()), (None, 0));
-    assert_eq!(library.grow(Msg::Make), [] as [Cmd; 0], "nothing made of photos that moved");
+    assert_eq!(library.grow(Msg::Make), Vec::<Cmd>::new(), "nothing made of photos that moved");
 }

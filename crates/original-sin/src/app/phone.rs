@@ -171,7 +171,7 @@ mod tests {
         let (_, effect) = phone.on(Msg::Copied(Ok(staged(5, 1, false))));
         assert_eq!(effect, Effect::UseSource("/stage".into()));
         assert!(!phone.is_busy() && phone.progress().is_none());
-        assert_eq!(phone.on(Msg::Cancel).0, [] as [Cmd; 0]);
+        assert_eq!(phone.on(Msg::Cancel).0, Vec::<Cmd>::new());
         assert!(phone.imported(Path::new("/other"), true).is_none());
         assert_eq!(phone.imported(Path::new("/stage"), true), Some(Cmd::Forget("/stage".into())));
         assert!(phone.imported(Path::new("/stage"), true).is_none(), "once");

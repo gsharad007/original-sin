@@ -6,6 +6,8 @@
 //! one plain word: the 118 breeds of dog under "dog", seashore and sandbar
 //! under "beach".
 
+use sin_cast::SaturatingFrom;
+
 /// A word for what a photo shows, and how sure the model is, in percent.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Seen {
@@ -384,9 +386,8 @@ fn chance_of(spans: &[Span], chances: &[f32]) -> f32 {
     classes.iter().filter_map(|&class| chances.get(class)).sum()
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "0 to 100")]
 fn percent(chance: f32) -> u8 {
-    (chance.clamp(0.0, 1.0) * 100.0).round() as u8
+    u8::saturating_from((chance.clamp(0.0, 1.0) * 100.0).round())
 }
 
 #[cfg(test)]
@@ -443,8 +444,8 @@ mod tests {
 
     #[test]
     fn unsure_answers_and_wrong_lengths_give_nothing() {
-        assert_eq!(words(&only(978, 0.2)), [] as [Seen; 0]);
-        assert_eq!(words(&[1.0; 10]), [] as [Seen; 0]);
+        assert_eq!(words(&only(978, 0.2)), Vec::<Seen>::new());
+        assert_eq!(words(&[1.0; 10]), Vec::<Seen>::new());
     }
 
     #[test]

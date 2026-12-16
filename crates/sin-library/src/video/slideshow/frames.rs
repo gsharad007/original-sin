@@ -10,6 +10,7 @@ use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer
 use image::{DynamicImage, RgbaImage, imageops};
 
 use crate::collage::filled;
+use sin_cast::SaturatingFrom;
 
 /// How much larger than the frame a zooming card is drawn: the zoom goes
 /// between showing all of it and showing the frame's size of it.
@@ -173,13 +174,8 @@ fn mixed(first: &[u8], second: Option<&[u8]>, (own, other): (u16, u16)) -> Vec<u
 }
 
 /// A share from 0 to 1 as a share of 256.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the share is clamped, so it is between 0 and 256"
-)]
-const fn fixed(share: f64) -> u16 {
-    (share.clamp(0.0, 1.0) * 256.0).round() as u16
+fn fixed(share: f64) -> u16 {
+    u16::saturating_from((share.clamp(0.0, 1.0) * 256.0).round())
 }
 
 /// The card at `progress` through its zoom, as a frame of `size`: the
@@ -207,22 +203,12 @@ fn black((width, height): (u32, u32)) -> Vec<u8> {
     vec![0; 3 * to_index(width) * to_index(height)]
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a float cast saturates, and the value is a rounded channel"
-)]
-const fn byte(value: f32) -> u8 {
-    value.round() as u8
+fn byte(value: f32) -> u8 {
+    u8::saturating_from(value.round())
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a float cast saturates, and frame sizes are far inside u32"
-)]
-const fn pixels(value: f64) -> u32 {
-    value as u32
+fn pixels(value: f64) -> u32 {
+    u32::saturating_from(value)
 }
 
 fn to_index(value: u32) -> usize {

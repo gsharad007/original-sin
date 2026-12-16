@@ -18,6 +18,7 @@ use super::muted;
 use crate::app::Msg;
 use crate::app::library::retouch::{self as edit, Aspect, Brush};
 use crate::app::library::{Library, viewer};
+use sin_cast::SaturatingFrom;
 
 fn send(msg: edit::Msg) -> Msg {
     msg.into()
@@ -198,10 +199,9 @@ fn straighten(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     tuned(ui, dial, |degrees| Adjust::Straighten(tenths(degrees)))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "clamped to the tilt range first")]
 fn tenths(degrees: f64) -> i16 {
     let limit = f64::from(MOST_TILT);
-    (degrees * 10.0).round().clamp(-limit, limit) as i16
+    i16::saturating_from((degrees * 10.0).round().clamp(-limit, limit))
 }
 
 fn automatic(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -245,9 +245,8 @@ fn levels(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
-const fn level(value: f64) -> u8 {
-    value.round().clamp(0.0, 255.0) as u8
+fn level(value: f64) -> u8 {
+    u8::saturating_from(value.round().clamp(0.0, 255.0))
 }
 
 fn colour(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -333,9 +332,8 @@ fn amount(ui: &mut egui::Ui, label: &str, value: i8, make: fn(i8) -> Adjust) -> 
     tuned(ui, Dial::new(label, f64::from(value), -100.0..=100.0), |value| make(signed(value)))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "clamped to the slider range first")]
-const fn signed(value: f64) -> i8 {
-    value.round().clamp(-100.0, 100.0) as i8
+fn signed(value: f64) -> i8 {
+    i8::saturating_from(value.round().clamp(-100.0, 100.0))
 }
 
 /// What a slider shows: its value, range, step and where it rests.

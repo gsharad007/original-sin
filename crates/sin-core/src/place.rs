@@ -1,3 +1,5 @@
+use sin_cast::SaturatingFrom;
+
 const SCALE: f64 = 10_000_000.0;
 const ALTITUDE_SCALE: f64 = 100.0;
 
@@ -8,9 +10,8 @@ pub struct Place {
     altitude: Option<i32>,
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "inputs are range checked before scaling")]
 fn scaled(value: f64, scale: f64) -> i32 {
-    (value * scale).round() as i32
+    i32::saturating_from((value * scale).round())
 }
 
 impl Place {

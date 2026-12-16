@@ -12,6 +12,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::gpx::{Stay, Track, TrackPoint};
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// Points said to be further than this from where the phone was, in
 /// metres, are left out: a cell tower's guess places nothing well.
@@ -158,9 +159,8 @@ impl Moment {
         self.ahead.map(|ahead| (self.utc, ahead))
     }
 
-    #[expect(clippy::cast_possible_truncation, reason = "minutes into a day's segment are small")]
     fn later(self, minutes: f64) -> Self {
-        let seconds = (minutes * 60.0).round() as i64;
+        let seconds = i64::saturating_from((minutes * 60.0).round());
         Self { utc: UtcSecond::from_unix(self.utc.unix() + seconds), ..self }
     }
 }
@@ -176,11 +176,10 @@ fn stamp(text: Option<&str>, millis: Option<&str>) -> Option<Moment> {
 
 /// Degrees from Google's ten-millionths. Some old files wrote southern
 /// and western ones as if unsigned 32-bit numbers.
-#[expect(clippy::cast_precision_loss, reason = "ten-millionths of a degree fit a double exactly")]
 fn e7(latitude: Option<i64>, longitude: Option<i64>) -> Option<(f64, f64)> {
     let signed = |value: i64, most: i64| if value > most { value - (1 << 32) } else { value };
-    let latitude = signed(latitude?, 900_000_000) as f64 / 1e7;
-    let longitude = signed(longitude?, 1_800_000_000) as f64 / 1e7;
+    let latitude = f64::nearest_from(signed(latitude?, 900_000_000)) / 1e7;
+    let longitude = f64::nearest_from(signed(longitude?, 1_800_000_000)) / 1e7;
     Some((latitude, longitude))
 }
 

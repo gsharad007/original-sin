@@ -8,6 +8,7 @@ use crate::app::Msg;
 use crate::app::library::{Library, Status};
 use crate::app::tasks::{self, Kind, Task};
 use crate::text;
+use sin_cast::NearestFrom;
 
 /// Whether there is anything for the status line to show.
 pub(super) fn wanted(library: &Library) -> bool {
@@ -69,7 +70,6 @@ fn row(task: &Task, ui: &mut egui::Ui) -> Option<Msg> {
     stop.then(|| tasks::Msg::Stop(task.kind).into())
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a progress fraction")]
 fn fraction(done: usize, total: usize) -> f32 {
-    if total == 0 { 0.0 } else { done as f32 / total as f32 }
+    if total == 0 { 0.0 } else { f32::nearest_from(done) / f32::nearest_from(total) }
 }

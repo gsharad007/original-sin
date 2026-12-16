@@ -1,6 +1,7 @@
 use image::{GrayImage, Luma};
 
 use super::*;
+use sin_cast::SaturatingFrom;
 
 /// A light line with dark blocks standing for letters, at these columns.
 fn line(width: u32, blocks: &[(u32, u32)]) -> GrayImage {
@@ -42,7 +43,7 @@ fn blank_lines_and_rules_hold_no_words() {
 fn a_word_is_stretched_to_what_the_reader_looks_at() {
     let word = line(40, &[(4, 36)]);
     let levels = planes(&word).expect("planes");
-    assert_eq!(levels.len(), (WIDTH * HEIGHT) as usize);
+    assert_eq!(levels.len(), usize::saturating_from(WIDTH * HEIGHT));
     assert!((levels[0] - scaled_level(230)).abs() < 1e-5, "the paper in the corner");
     assert!(levels.iter().all(|level| (-1.0..=1.0).contains(level)));
     assert!(planes(&GrayImage::new(0, 4)).is_none());

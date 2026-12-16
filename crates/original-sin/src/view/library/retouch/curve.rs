@@ -7,6 +7,7 @@ use sin_catalog::develop::{Adjust, Curve, Develop};
 use super::{adjust, send, tucked};
 use crate::app::Msg;
 use crate::app::library::retouch as edit;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// How near a press must be to a point to take hold of it, in points.
 const GRAB: f32 = 10.0;
@@ -108,9 +109,8 @@ fn place(rect: Rect, [input, output]: [f64; 2]) -> Pos2 {
     Pos2::new(x.mul_add(rect.width(), rect.left()), y.mul_add(-rect.height(), rect.bottom()))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a fraction of the square")]
-const fn single(value: f64) -> f32 {
-    value as f32
+fn single(value: f64) -> f32 {
+    f32::nearest_from(value)
 }
 
 /// The input and output levels under a position.
@@ -120,9 +120,8 @@ fn level(rect: Rect, at: Pos2) -> [u8; 2] {
     [x, y].map(byte)
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped first")]
 fn byte(fraction: f32) -> u8 {
-    (fraction.clamp(0.0, 1.0) * 255.0).round() as u8
+    u8::saturating_from((fraction.clamp(0.0, 1.0) * 255.0).round())
 }
 
 /// The point nearest `at`, if one is near enough to take hold of.

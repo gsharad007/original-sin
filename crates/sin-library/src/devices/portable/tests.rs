@@ -117,7 +117,7 @@ fn devices_are_named_and_a_device_with_two_cards_shows_both() {
     assert_eq!(found[0].1, pixel());
     assert_eq!(pixel().shown(), "Pixel 8 \u{203a} Internal shared storage \u{203a} DCIM");
     assert_eq!((pixel().device(), Portable::new(None, Vec::new()).device()), ("Pixel 8", ""));
-    assert_eq!(find(&Broken, None), [] as [(String, Portable); 0]);
+    assert_eq!(find(&Broken, None), Vec::<(String, Portable)>::new());
 }
 
 #[test]

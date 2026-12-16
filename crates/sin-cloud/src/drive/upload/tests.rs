@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::http::{Body, Transport};
 use crate::oauth::{Client, Session, Tokens};
+use sin_cast::SaturatingFrom;
 
 const HELLO_MD5: &str = "5d41402abc4b2a76b9719d911017c592";
 
@@ -35,7 +36,7 @@ impl Transport for Replies {
     fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure> {
         let body = self.fetch(request)?;
         sink.write_all(&body)?;
-        Ok(body.len() as u64)
+        Ok(u64::saturating_from(body.len()))
     }
 }
 

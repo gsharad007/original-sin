@@ -11,3 +11,4 @@ sin-library L0
 sin-raw L0
 sin-text L0
 sin-things L0
+sin-cast L0

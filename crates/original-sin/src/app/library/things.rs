@@ -166,7 +166,7 @@ mod tests {
     fn nothing_left_to_name_says_so_and_failures_are_told() {
         let mut library = library(&["a.jpg"]);
         library.things = named(&library, "cat");
-        assert_eq!(library.things(Msg::Find), [] as [Cmd; 0]);
+        assert_eq!(library.things(Msg::Find), Vec::<Cmd>::new());
         assert_eq!(library.notice.as_deref(), Some("Every photo has been looked at."));
         drop(library.things(Msg::Found(Err("late".into()))));
         assert_eq!(library.notice.as_deref(), Some("Every photo has been looked at."));
@@ -225,8 +225,8 @@ mod tests {
         library.tasks.start(Kind::Things, 1);
         let commands = library.things(Msg::Found(Ok(named)));
         assert!(matches!(&commands[..], [Cmd::SaveThings(_)]), "saved over the search's copy");
-        assert_eq!(words(&library), [] as [String; 0]);
+        assert_eq!(words(&library), Vec::<String>::new());
         library.tasks.start(Kind::Things, 1);
-        assert_eq!(library.things(Msg::Found(Ok(library.things.clone()))), [] as [Cmd; 0]);
+        assert_eq!(library.things(Msg::Found(Ok(library.things.clone()))), Vec::<Cmd>::new());
     }
 }
