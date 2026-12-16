@@ -27,8 +27,11 @@ pub const WHAT: &str = "print";
 /// top edge leans, clockwise in radians; all in the scan's pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Print {
+    /// The print's middle, across and down.
     pub centre: (f64, f64),
+    /// Its width and height.
     pub size: (f64, f64),
+    /// How far its top edge leans, clockwise in radians.
     pub angle: f64,
 }
 

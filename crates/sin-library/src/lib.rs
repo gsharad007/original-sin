@@ -1,3 +1,6 @@
+//! The app's work on local files: opening a library and its sidecars,
+//! thumbnails and caches, developing, exporting, printing and making new
+//! photos and videos, and devices to import from.
 #![forbid(unsafe_code)]
 
 pub mod backup;

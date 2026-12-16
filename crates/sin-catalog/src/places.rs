@@ -11,11 +11,16 @@ use sin_cast::SaturatingFrom;
 const EARTH_RADIUS_KM: f64 = 6371.0;
 const MAX_DISTANCE_KM: f64 = 40.0;
 
+/// A town, as `GeoNames` lists it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Town {
+    /// Its name.
     pub name: String,
+    /// Its country's name.
     pub country: String,
+    /// Its latitude, in degrees.
     pub latitude: f64,
+    /// Its longitude, in degrees.
     pub longitude: f64,
 }
 
@@ -30,6 +35,8 @@ fn cell_of(latitude: f64, longitude: f64) -> (i32, i32) {
     (i32::saturating_from(latitude.floor()), i32::saturating_from(longitude.floor()))
 }
 
+/// The distance between two points, latitude and longitude in degrees, along
+/// the earth's surface in kilometres.
 #[must_use]
 pub fn distance_km(a: (f64, f64), b: (f64, f64)) -> f64 {
     let (lat1, lat2) = (a.0.to_radians(), b.0.to_radians());
@@ -41,6 +48,7 @@ pub fn distance_km(a: (f64, f64), b: (f64, f64)) -> f64 {
 }
 
 impl Gazetteer {
+    /// A gazetteer of these towns.
     #[must_use]
     pub fn new(towns: Vec<Town>) -> Self {
         let mut cells: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
@@ -50,16 +58,20 @@ impl Gazetteer {
         Self { towns, cells }
     }
 
+    /// How many towns it holds.
     #[must_use]
     pub const fn len(&self) -> usize {
         self.towns.len()
     }
 
+    /// Whether it holds no towns.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.towns.is_empty()
     }
 
+    /// The town nearest `place`, if one is within a degree's cell of it, with
+    /// its distance in kilometres.
     #[must_use]
     pub fn nearest(&self, place: Place) -> Option<(&Town, f64)> {
         let here = (place.latitude(), place.longitude());
@@ -73,6 +85,7 @@ impl Gazetteer {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
+    /// The town and country of `place`: the nearest town, if within 40 km.
     #[must_use]
     pub fn name_of(&self, place: Place) -> Option<PlaceName> {
         let (town, distance) = self.nearest(place)?;
@@ -92,6 +105,7 @@ impl Gazetteer {
             .unwrap_or_default()
     }
 
+    /// The gazetteer `to_text` wrote; lines that are not a town are skipped.
     pub fn from_text(text: &str) -> Self {
         Self::new(text.lines().filter_map(town_from_line).collect())
     }

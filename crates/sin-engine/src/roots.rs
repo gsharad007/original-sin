@@ -2,10 +2,18 @@ use std::path::{Path, PathBuf};
 
 use sin_core::{Roots, RootsError};
 
+/// Why a library and a Takeout cannot be used together.
 #[derive(Debug, thiserror::Error)]
 pub enum RootsFailure {
+    /// A folder is missing or cannot be opened.
     #[error("cannot open {path}: {source}")]
-    Unreachable { path: PathBuf, source: std::io::Error },
+    Unreachable {
+        /// The folder.
+        path: PathBuf,
+        /// Why it could not be opened.
+        source: std::io::Error,
+    },
+    /// One folder holds the other.
     #[error(transparent)]
     Overlap(#[from] RootsError),
 }

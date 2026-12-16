@@ -81,26 +81,26 @@ pub(crate) fn sample(picture: &RgbImage, x: f32, y: f32) -> Rgb<u8> {
     let (left, top) = (x.floor(), y.floor());
     let (fx, fy) = (x - left, y - top);
     let (left, top) = (i64::saturating_from(left), i64::saturating_from(top));
-    let at = |dx: i64, dy: i64| -> [f32; 3] {
-        let (px, py) = (left + dx, top + dy);
-        let inside = px >= 0
-            && py >= 0
-            && px < i64::from(picture.width())
-            && py < i64::from(picture.height());
-        if inside {
-            picture.get_pixel(u32::saturating_from(px), u32::saturating_from(py)).0.map(f32::from)
-        } else {
-            [0.0; 3]
-        }
-    };
-    let mix = |mut from: [f32; 3], to: [f32; 3], share: f32| {
-        from.iter_mut()
-            .zip(to)
-            .for_each(|(value, end)| *value = (end - *value).mul_add(share, *value));
-        from
-    };
-    let (upper, lower) = (mix(at(0, 0), at(1, 0), fx), mix(at(0, 1), at(1, 1), fx));
-    Rgb(mix(upper, lower, fy).map(|value| u8::saturating_from(value.round().clamp(0.0, 255.0))))
+    let at = |dx: i64, dy: i64| pixel_or_black(picture, left + dx, top + dy);
+    let (upper, lower) = (mixed(at(0, 0), at(1, 0), fx), mixed(at(0, 1), at(1, 1), fx));
+    Rgb(mixed(upper, lower, fy).map(|value| u8::saturating_from(value.round().clamp(0.0, 255.0))))
+}
+
+/// The pixel at `x`, `y` as numbers; black outside the picture.
+fn pixel_or_black(picture: &RgbImage, x: i64, y: i64) -> [f32; 3] {
+    let inside =
+        x >= 0 && y >= 0 && x < i64::from(picture.width()) && y < i64::from(picture.height());
+    if inside {
+        picture.get_pixel(u32::saturating_from(x), u32::saturating_from(y)).0.map(f32::from)
+    } else {
+        [0.0; 3]
+    }
+}
+
+/// Each of `from` moved `share` of the way to `to`.
+fn mixed(mut from: [f32; 3], to: [f32; 3], share: f32) -> [f32; 3] {
+    from.iter_mut().zip(to).for_each(|(value, end)| *value = (end - *value).mul_add(share, *value));
+    from
 }
 
 #[cfg(test)]

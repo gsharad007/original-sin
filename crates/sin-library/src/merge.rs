@@ -30,7 +30,10 @@ const AT_ONCE: usize = 3;
 /// The merged picture, and which photo the others were lined up with.
 #[derive(Debug)]
 pub struct Merged {
+    /// The merged picture.
     pub picture: Deep,
+    /// Which of the photos, by its place in the list given, the others were
+    /// lined up with.
     pub reference: usize,
 }
 

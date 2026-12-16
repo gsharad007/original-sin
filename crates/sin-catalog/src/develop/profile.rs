@@ -15,6 +15,7 @@
 pub struct Term(u32);
 
 impl Term {
+    /// The coefficient one.
     pub const ONE: Self = Self(0x3F80_0000);
 
     /// A finite coefficient; nought is kept one way however it is signed.
@@ -24,6 +25,7 @@ impl Term {
         value.is_finite().then(|| Self(value.to_bits()))
     }
 
+    /// The coefficient.
     #[must_use]
     pub fn get(self) -> f64 {
         f64::from(f32::from_bits(self.0))
@@ -85,6 +87,7 @@ impl Bend {
         })
     }
 
+    /// The model's name in lensfun's database.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -141,6 +144,7 @@ impl Fringe {
         }
     }
 
+    /// A model by its name in lensfun's database, its terms to be filled in.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
@@ -150,6 +154,7 @@ impl Fringe {
         })
     }
 
+    /// The model's name in lensfun's database.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -158,6 +163,7 @@ impl Fringe {
         }
     }
 
+    /// Its terms, in lensfun's order.
     #[must_use]
     pub fn terms(self) -> Vec<Term> {
         match self {
@@ -166,6 +172,8 @@ impl Fringe {
         }
     }
 
+    /// The same model with other terms, in lensfun's order; none if there are
+    /// not as many as it takes.
     #[must_use]
     pub fn with(self, terms: &[Term]) -> Option<Self> {
         Some(match self {
@@ -179,7 +187,9 @@ impl Fringe {
 /// was measured on against the one that took the photo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Profile {
+    /// How the lens bends straight lines, if measured.
     pub bend: Option<Bend>,
+    /// How it spreads red and blue from green, if measured.
     pub fringe: Option<Fringe>,
     /// The darkening, as `1 + k1 r^2 + k2 r^4 + k3 r^6` of the light, with
     /// the radius one at the corner.
@@ -211,6 +221,8 @@ impl Profile {
         }
     }
 
+    /// Whether the profile changes the light or the colours read at a point,
+    /// not only where the point is read from.
     #[must_use]
     pub const fn reads_apart(&self) -> bool {
         self.fringe.is_some() || self.shade.is_some()

@@ -1,3 +1,6 @@
+//! The pure core of a merge: the facts read from each file, the judge that
+//! decides which Takeout files the library already holds, and the plan of
+//! copies that follows.
 #![forbid(unsafe_code)]
 
 mod camera;

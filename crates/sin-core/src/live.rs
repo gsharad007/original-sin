@@ -11,11 +11,13 @@ impl LiveId {
     /// a fraction of this, while a video of its own is usually more.
     pub const MOST_VIDEO_BYTES: u64 = 50 << 20;
 
+    /// The identifier with these bytes.
     #[must_use]
     pub const fn from_bytes(bytes: [u8; 16]) -> Self {
         Self(bytes)
     }
 
+    /// The identifier's bytes.
     #[must_use]
     pub const fn to_bytes(self) -> [u8; 16] {
         self.0

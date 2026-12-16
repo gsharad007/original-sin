@@ -3,6 +3,7 @@
 
 use eframe::egui::{self, Button, RichText, ScrollArea, TextEdit};
 use sin_catalog::{Edit, Entry, Flag, Label, Rating, Rotation, Tag};
+use sin_core::Facts;
 
 use super::{field, grid, muted};
 use crate::app::Msg;
@@ -42,19 +43,23 @@ fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
                 .color(crate::theme::ACCENT),
         );
     }
-    let facts = &entry.facts;
     ui.label(muted(when(entry)));
-    let shape = facts
-        .shape
-        .map(|d| format!("{} \u{d7} {} \u{b7} ", d.width(), d.height()))
-        .unwrap_or_default();
-    ui.label(muted(format!("{shape}{}", text::human_bytes(facts.bytes))));
+    ui.label(muted(size_line(&entry.facts)));
     if let Some(camera) = entry.camera() {
         ui.label(muted(camera));
     }
     let picked = shows(entry, ui);
     ui.label(muted(entry.folder().display().to_string()).small());
     picked
+}
+
+/// The photo's width and height, if known, and how many bytes it holds.
+fn size_line(facts: &Facts) -> String {
+    let shape = facts
+        .shape
+        .map(|d| format!("{} \u{d7} {} \u{b7} ", d.width(), d.height()))
+        .unwrap_or_default();
+    format!("{shape}{}", text::human_bytes(facts.bytes))
 }
 
 /// The other files of the photo's stack, which its stars, tags and
@@ -167,14 +172,11 @@ fn flags(flag: Flag, ui: &mut egui::Ui) -> Vec<Msg> {
             .filter(|(label, f)| ui.selectable_label(flag == *f, *label).clicked())
             .map(|(_, f)| apply(Edit::Flag(f)))
             .collect();
-        let left = Edit::Rotate(Rotation::quarter_turns(3));
-        picked.extend(hinted(ui, "\u{27f2}", "Turn left (L)", left));
-        picked.extend(hinted(
-            ui,
-            "\u{27f3}",
-            "Turn right (R)",
-            Edit::Rotate(Rotation::quarter_turns(1)),
-        ));
+        let turns = [("\u{27f2}", "Turn left (L)", 3), ("\u{27f3}", "Turn right (R)", 1)];
+        for (glyph, hint, quarters) in turns {
+            let turn = Edit::Rotate(Rotation::quarter_turns(quarters));
+            picked.extend(hinted(ui, glyph, hint, turn));
+        }
         picked
     })
     .inner

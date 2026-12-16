@@ -6,13 +6,17 @@ use time::Date;
 use crate::meta::Meta;
 use crate::quality::Quality;
 
+/// The town and country a photo was taken in.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlaceName {
+    /// The town.
     pub city: String,
+    /// The country; empty if not known.
     pub country: String,
 }
 
 impl PlaceName {
+    /// The town and the country, as `Paris, France`.
     #[must_use]
     pub fn label(&self) -> String {
         if self.country.is_empty() {
@@ -26,8 +30,11 @@ impl PlaceName {
 /// One photo or video in the library: what the file says, plus what the user said.
 #[derive(Clone, Debug)]
 pub struct Entry {
+    /// What was read from the file.
     pub facts: Facts,
+    /// What the user keeps about it.
     pub meta: Meta,
+    /// The town and country of its place, if known.
     pub place_name: Option<PlaceName>,
     /// Words for what the photo shows, as a model on this computer named
     /// them; never written anywhere but the cache.
@@ -45,6 +52,7 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// A photo of these facts and this record, nothing else known of it.
     #[must_use]
     pub const fn new(facts: Facts, meta: Meta) -> Self {
         Self {
@@ -71,6 +79,7 @@ impl Entry {
         self.copy > 0
     }
 
+    /// The file, relative to the library.
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.facts.path
@@ -84,6 +93,7 @@ impl Entry {
         if self.is_copy() { format!("{name} (copy {})", self.copy) } else { name }
     }
 
+    /// The folder it is in, relative to the library.
     #[must_use]
     pub fn folder(&self) -> &Path {
         self.facts.path.parent().unwrap_or_else(|| Path::new(""))
@@ -104,10 +114,13 @@ impl Entry {
             .or_else(|| self.facts.utc.map(sin_core::UtcSecond::unix))
     }
 
+    /// The day it was taken: the user's correction if any, else as the file
+    /// says.
     pub fn date(&self) -> Option<Date> {
         self.meta.taken.and_then(sin_core::LocalSecond::date).or_else(|| self.facts.calendar_date())
     }
 
+    /// The day it was taken, as `YYYY-MM-DD`.
     #[must_use]
     pub fn iso_date(&self) -> Option<String> {
         self.date().map(|d| format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day()))
@@ -120,20 +133,24 @@ impl Entry {
             .or_else(|| self.facts.stamp().map(sin_core::UtcSecond::unix))
     }
 
+    /// Where it was taken: the user's place if any, else the file's.
     #[must_use]
     pub fn place(&self) -> Option<Place> {
         self.meta.place.or(self.facts.place)
     }
 
+    /// Its caption: the user's if any, else the file's.
     #[must_use]
     pub fn caption(&self) -> Option<&str> {
         self.meta.caption.as_deref().or(self.facts.caption.as_deref())
     }
 
+    /// The camera that took it.
     pub fn camera(&self) -> Option<&str> {
         self.facts.camera.as_ref().map(sin_core::Camera::as_str)
     }
 
+    /// Whether it is a video.
     #[must_use]
     pub fn is_video(&self) -> bool {
         self.facts.kind == MediaKind::Video

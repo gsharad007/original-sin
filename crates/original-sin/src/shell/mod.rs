@@ -71,6 +71,8 @@ fn network() -> Arc<dyn sin_cloud::http::Transport> {
     tests::Canned::new(Err(sin_cloud::http::Failure::Network("tests stay offline".into())))
 }
 
+/// The window: the pure app, the work it starts, and the messages coming
+/// back.
 pub struct Shell {
     app: App,
     inbox: Receiver<Msg>,

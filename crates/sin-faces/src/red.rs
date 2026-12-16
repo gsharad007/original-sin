@@ -18,7 +18,9 @@ use sin_cast::{NearestFrom, SaturatingFrom};
 /// pixels of the picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pupil {
+    /// The middle of the pupil, across and down.
     pub centre: [f32; 2],
+    /// How far from the centre the circle reaches.
     pub radius: f32,
 }
 

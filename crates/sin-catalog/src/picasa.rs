@@ -6,24 +6,36 @@ use std::collections::BTreeMap;
 use crate::meta::{Area, Edit, Face, Rotation, Tag};
 use crate::xml;
 
+/// What a `.picasa.ini` says of one photo.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PicasaFile {
+    /// Whether it is starred.
     pub starred: bool,
+    /// Its caption.
     pub caption: Option<String>,
+    /// Its keywords.
     pub keywords: Vec<String>,
+    /// The IDs of the albums it is in.
     pub albums: Vec<String>,
+    /// Each face marked on it, with the ID of the contact it is.
     pub faces: Vec<(Area, String)>,
+    /// How it is turned.
     pub rotation: Rotation,
 }
 
+/// What one folder's `.picasa.ini` says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PicasaFolder {
+    /// The name of each album, by its ID.
     pub albums: BTreeMap<String, String>,
+    /// The name of each contact, by its ID.
     pub contacts: BTreeMap<String, String>,
+    /// What it says of each photo, by its file name.
     pub files: BTreeMap<String, PicasaFile>,
 }
 
 impl PicasaFolder {
+    /// Reads the text of a `.picasa.ini`; lines it does not know are skipped.
     pub fn parse(text: &str) -> Self {
         let mut folder = Self::default();
         let mut section = String::new();

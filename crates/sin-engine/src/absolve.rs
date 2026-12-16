@@ -13,27 +13,41 @@ use crate::source::Opener;
 
 const MAX_PATCHED_BYTES: u64 = 67_108_864;
 
+/// Why one file could not be copied into the library.
 #[derive(Debug, thiserror::Error)]
 pub enum CopyError {
+    /// The file could not be read, written or checked.
     #[error(transparent)]
     Io(#[from] io::Error),
+    /// The file read back differs from what the scan saw, so the copy was
+    /// removed.
     #[error("copy differs from its source and was discarded")]
     Mismatch,
+    /// The file was copied, but the import ledger could not record it.
     #[error("copied, but the import ledger could not be updated: {0}")]
     Ledger(io::Error),
 }
 
+/// A file copied into the library.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Copied {
+    /// Whether the time, place and caption from its sidecar were written into
+    /// it.
     pub metadata_restored: bool,
 }
 
+/// What became of one copy.
 #[derive(Debug)]
 pub struct Outcome {
+    /// The copy asked for.
     pub job: CopyJob,
+    /// The copy made, or why it failed.
     pub result: Result<Copied, CopyError>,
 }
 
+/// Copies each file from the Takeout into the library, checks it against what
+/// the scan saw and stamps it from its sidecar, reporting progress and
+/// stopping when asked.
 pub fn absolve(
     roots: &Roots,
     jobs: &[CopyJob],

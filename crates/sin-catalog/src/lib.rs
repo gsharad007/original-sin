@@ -1,3 +1,6 @@
+//! The pure catalog: every photo with what the user keeps about it, the edits
+//! and how they are drawn, search, albums, places, events and trips; no files
+//! or network.
 #![forbid(unsafe_code)]
 
 mod albums;

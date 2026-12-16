@@ -15,6 +15,7 @@ pub struct Process {
 }
 
 impl Process {
+    /// The program with these arguments.
     pub fn new<A: Into<OsString>>(
         program: impl Into<OsString>,
         args: impl IntoIterator<Item = A>,

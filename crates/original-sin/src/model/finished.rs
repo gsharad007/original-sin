@@ -8,28 +8,40 @@ use super::command::{Cmd, ScanRequest};
 use super::message::Msg;
 use super::setup::Setup;
 
+/// What the copying did, in numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Summary {
+    /// Files copied.
     pub copied: usize,
+    /// Files that could not be copied.
     pub failed: usize,
+    /// Files planned but not reached, as the work was stopped.
     pub left_out: usize,
+    /// The bytes copied.
     pub bytes: u64,
+    /// Files copied with their sidecar's details written into them.
     pub restored: usize,
 }
 
+/// The copying done.
 #[derive(Debug)]
 pub struct Finished {
+    /// What was merged, and how.
     pub request: ScanRequest,
+    /// What was planned for each Takeout file.
     pub actions: Vec<Action>,
+    /// What became of each copy.
     pub outcomes: Arc<Vec<Outcome>>,
 }
 
 impl Finished {
+    /// The end of copying, with what became of each file.
     #[must_use]
     pub fn new(request: ScanRequest, actions: Vec<Action>, outcomes: Vec<Outcome>) -> Self {
         Self { request, actions, outcomes: Arc::new(outcomes) }
     }
 
+    /// The numbers to show.
     #[must_use]
     pub fn summary(&self) -> Summary {
         let planned = self.actions.iter().filter(|a| matches!(a, Action::Copy(_))).count();

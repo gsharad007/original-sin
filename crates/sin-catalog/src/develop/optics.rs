@@ -33,17 +33,24 @@ pub struct Optics {
 /// One correction set on every chosen photo alike.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Optic {
+    /// Sets the distortion correction.
     Distortion(i8),
+    /// Sets the upright correction.
     Vertical(i8),
+    /// Sets the level correction.
     Horizontal(i8),
+    /// Sets the vignetting correction.
     Vignetting(i8),
+    /// Sets the red fringe correction.
     RedFringe(i8),
+    /// Sets the blue fringe correction.
     BlueFringe(i8),
     /// A lens profile worked out for the photo, or none.
     Profile(Option<Box<Profile>>),
 }
 
 impl Optic {
+    /// Makes the change to `optics`, keeping each value from -100 to 100.
     pub fn apply(&self, optics: &mut Optics) {
         let (slot, value) = match *self {
             Self::Profile(ref profile) => {
@@ -71,6 +78,7 @@ const MOST_VIGNETTING: f64 = 1.0;
 const MOST_FRINGE: f64 = 0.004;
 
 impl Optics {
+    /// Whether no correction is set.
     #[must_use]
     pub fn is_none(&self) -> bool {
         *self == Self::default()
@@ -152,8 +160,11 @@ impl Reading {
 /// and the scale about the middle that red and blue are read at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lens {
+    /// The factor the point's light is multiplied by.
     pub light: f64,
+    /// The scale about the middle that red is read at.
     pub red: f64,
+    /// The scale about the middle that blue is read at.
     pub blue: f64,
 }
 

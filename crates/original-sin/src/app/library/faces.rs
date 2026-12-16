@@ -194,15 +194,7 @@ impl Library {
     fn not_them(&mut self) -> Vec<Cmd> {
         let Some(chosen) = self.faces.chosen else { return Vec::new() };
         let out = self.chosen_in_group(chosen);
-        let mut before = Vec::new();
-        for (path, area) in &out {
-            let Some(entry) = self.catalog.find(path).and_then(|at| self.catalog.get(at)) else {
-                continue;
-            };
-            let content = entry.facts.content;
-            let was = self.faces.index.set_apart(content, *area, true);
-            before.extend(was.map(|was| Guess::Apart(content, *area, was)));
-        }
+        let before = self.set_apart(&out);
         if let Some(group) = self.faces.groups.get_mut(chosen) {
             group.faces.retain(|face| !out.contains(face));
         }
@@ -214,6 +206,21 @@ impl Library {
             self.choose_group(chosen);
         }
         self.remember(Step::guesses(before))
+    }
+
+    /// Marks each face as apart from every group, returning how each was
+    /// before.
+    fn set_apart(&mut self, faces: &[(PathBuf, Area)]) -> Vec<Guess> {
+        let mut before = Vec::new();
+        for (path, area) in faces {
+            let Some(entry) = self.catalog.find(path).and_then(|at| self.catalog.get(at)) else {
+                continue;
+            };
+            let content = entry.facts.content;
+            let was = self.faces.index.set_apart(content, *area, true);
+            before.extend(was.map(|was| Guess::Apart(content, *area, was)));
+        }
+        before
     }
 
     /// The faces of a group on the chosen photos.

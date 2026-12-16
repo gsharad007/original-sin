@@ -28,7 +28,9 @@ struct Made {
 /// A file to send: its name in Drive and what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Upload {
+    /// Its name in Drive.
     pub name: String,
+    /// What it holds.
     pub content: Content,
 }
 

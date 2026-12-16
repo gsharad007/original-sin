@@ -13,28 +13,43 @@ use super::preview::{Preview, is_previewable};
 use super::setup::Setup;
 use super::tally::Tally;
 
+/// Whether the user is being asked to confirm the copying.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Commit {
+    /// Not asked.
     Idle,
+    /// Asked, and not yet answered.
     Confirming,
 }
 
+/// What the scan found, and what the user has chosen.
 #[derive(Debug)]
 pub struct Findings {
+    /// The scan.
     pub scan: Arc<Scan>,
+    /// What was scanned, and how.
     pub request: ScanRequest,
+    /// The user's choice for each file in doubt.
     pub decisions: Decisions,
+    /// What to do with each Takeout file, in the scan's order.
     pub actions: Vec<Action>,
+    /// The counts the screen shows.
     pub tally: Tally,
+    /// Which files the list shows.
     pub filter: Filter,
+    /// The files the list shows, by their place in the scan's order.
     pub visible: Vec<usize>,
+    /// The Takeout file picked.
     pub selected: Option<PathBuf>,
+    /// Whether the user is being asked to confirm the copying.
     pub commit: Commit,
+    /// The picked file's preview.
     pub preview: Preview,
     plan: Plan,
 }
 
 impl Findings {
+    /// The findings of `scan`, every file listed and nothing chosen.
     #[must_use]
     pub fn new(scan: Scan, request: ScanRequest) -> Self {
         let plan = Plan::new(&scan.library, &scan.takeout, scan.judgements.clone(), request.layout);
@@ -74,16 +89,19 @@ impl Findings {
         Some((self.scan.judgements.get(index)?, self.actions.get(index)?))
     }
 
+    /// What the scan read of the Takeout file at `path`.
     #[must_use]
     pub fn takeout_facts(&self, path: &Path) -> Option<&Facts> {
         self.scan.takeout.iter().find(|facts| facts.path() == path)
     }
 
+    /// What the scan read of the library file at `path`.
     #[must_use]
     pub fn library_facts(&self, path: &Path) -> Option<&Facts> {
         self.scan.library.iter().find(|facts| facts.path() == path)
     }
 
+    /// The copies to make.
     #[must_use]
     pub fn jobs(&self) -> Vec<CopyJob> {
         self.actions
@@ -94,6 +112,8 @@ impl Findings {
             .collect()
     }
 
+    /// The next file in doubt after `after`, round to the start; the first
+    /// when none is given.
     #[must_use]
     pub fn next_pending(&self, after: Option<&Path>) -> Option<PathBuf> {
         let count = self.actions.len();
@@ -109,6 +129,7 @@ impl Findings {
         self.scan.judgements.iter().position(|judgement| judgement.takeout == path)
     }
 
+    /// How many files in doubt are better copies of a library photo.
     #[must_use]
     pub fn richer_pending(&self) -> usize {
         self.pending_paths().filter(|path| self.is_richer(path)).count()

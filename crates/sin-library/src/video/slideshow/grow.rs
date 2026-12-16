@@ -48,11 +48,14 @@ const MOST_LEAN: f64 = std::f64::consts::FRAC_PI_4;
 /// How fast the photos follow each other, in frames each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pace {
+    /// The pace as a menu shows it.
     pub name: &'static str,
+    /// How many frames each photo is shown for.
     pub frames: u32,
 }
 
 impl Pace {
+    /// Every pace, in the order a menu shows them.
     pub const ALL: [Self; 3] = [
         Self { name: "Quick", frames: 6 },
         Self { name: "Steady", frames: 12 },
@@ -66,9 +69,12 @@ impl Pace {
     }
 }
 
+/// How a video of one person growing up is made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GrowOptions {
+    /// The video's frame size.
     pub size: Size,
+    /// How fast the photos follow each other.
     pub pace: Pace,
     /// Each face melts into the next; otherwise they cut.
     pub blend: bool,
@@ -87,8 +93,11 @@ impl Default for GrowOptions {
 /// when it was taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grown {
+    /// The photo, with its edits and turn.
     pub item: SheetItem,
+    /// Their face, as the library marked it, before the edits and turn.
     pub face: Area,
+    /// When it was taken, in words.
     pub when: String,
 }
 

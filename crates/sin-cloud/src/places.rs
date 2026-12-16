@@ -9,10 +9,14 @@ use sin_catalog::places::{Gazetteer, parse_countries, parse_towns};
 
 use crate::http::{Failure, Request, Transport};
 
+/// Where the `GeoNames` towns of 5000 people or more are downloaded from.
 pub const TOWNS: &str = "https://download.geonames.org/export/dump/cities5000.zip";
+/// Where the `GeoNames` country names are downloaded from.
 pub const COUNTRIES: &str = "https://download.geonames.org/export/dump/countryInfo.txt";
+/// The credit the place names need wherever they are shown.
 pub const ATTRIBUTION: &str = "Place names \u{a9} GeoNames (CC BY 4.0)";
 
+/// Where the gazetteer is kept within `cache`.
 #[must_use]
 pub fn places_file(cache: &Path) -> PathBuf {
     cache.join("places.tsv")

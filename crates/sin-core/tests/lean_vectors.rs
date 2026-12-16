@@ -1,3 +1,4 @@
+//! The judge gives the verdicts the Lean model gives on the same files.
 #![allow(
     clippy::indexing_slicing,
     reason = "a vector line that is too short stops the test, as a broken expectation does"

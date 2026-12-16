@@ -5,16 +5,20 @@
 pub struct Said {
     /// Stars, from 1 to 5; none at 0.
     pub stars: u8,
+    /// Whether the photo is marked rejected.
     pub rejected: bool,
     /// The colour label's name, as the file gives it.
     pub label: Option<String>,
     /// Keywords, nested ones joined with `/`.
     pub tags: Vec<String>,
+    /// The caption.
     pub caption: Option<String>,
     /// Each person named, with their face's area when the file gives one:
     /// its centre and size in ten-thousandths of the picture.
     pub people: Vec<Person>,
+    /// Who made the photo.
     pub creator: Option<String>,
+    /// Who owns its copyright.
     pub copyright: Option<String>,
     /// Lightroom's or Camera Raw's edits, each setting by its name with its
     /// value as written.
@@ -24,7 +28,10 @@ pub struct Said {
 /// A person a photo names, and where their face is, if it says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Person {
+    /// The person's name.
     pub name: String,
+    /// Their face's centre across and down, width and height, in
+    /// ten-thousandths of the picture.
     pub area: Option<[u16; 4]>,
 }
 

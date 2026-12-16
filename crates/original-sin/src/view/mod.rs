@@ -19,6 +19,7 @@ use crate::theme;
 
 const MAX_CONTENT_WIDTH: f32 = 1120.0;
 
+/// Draws the merge's screen and returns the messages the user's clicks give.
 pub fn view(model: &Model, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
     Panel::top("steps").frame(Frame::new().inner_margin(Margin::symmetric(24, 14))).show(

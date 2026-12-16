@@ -12,9 +12,12 @@ use sin_catalog::map::TileKey;
 
 use crate::http::{Failure, Request, Transport};
 
+/// OpenStreetMap's tile server, the default.
 pub const OPENSTREETMAP: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+/// The credit OpenStreetMap's tiles need wherever they are shown.
 pub const ATTRIBUTION: &str = "\u{a9} OpenStreetMap contributors";
 
+/// A tile server and the folder its tiles are kept in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tiles {
     template: String,
@@ -36,6 +39,7 @@ impl Tiles {
         Self { template: template.to_owned(), folder: cache.join("tiles").join(tag) }
     }
 
+    /// Where the tile is downloaded from.
     #[must_use]
     pub fn url(&self, key: TileKey) -> String {
         self.template
@@ -44,11 +48,13 @@ impl Tiles {
             .replace("{y}", &key.y.to_string())
     }
 
+    /// Where the tile is kept on disk.
     #[must_use]
     pub fn path(&self, key: TileKey) -> PathBuf {
         self.folder.join(key.z.to_string()).join(key.x.to_string()).join(format!("{}.tile", key.y))
     }
 
+    /// The tile's bytes, if it was downloaded before.
     #[must_use]
     pub fn cached(&self, key: TileKey) -> Option<Vec<u8>> {
         fs::read(self.path(key)).ok().filter(|bytes| !bytes.is_empty())

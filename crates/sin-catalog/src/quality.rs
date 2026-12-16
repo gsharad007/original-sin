@@ -29,11 +29,13 @@ pub struct Quality {
 }
 
 impl Quality {
+    /// Whether the photo looks blurry.
     #[must_use]
     pub const fn is_blurry(self) -> bool {
         self.sharpness <= BLURRY
     }
 
+    /// Whether someone's eyes on it look shut.
     #[must_use]
     pub const fn has_closed_eyes(self) -> bool {
         self.eyes_closed > 0

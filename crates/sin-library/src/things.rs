@@ -74,6 +74,7 @@ impl Things {
         Ok(text)
     }
 
+    /// The words the photo with this content was named with, if it was named.
     pub fn get(&self, content: ContentHash) -> Option<&[Seen]> {
         self.known.get(&content).map(Vec::as_slice)
     }
@@ -104,11 +105,13 @@ impl Things {
         words
     }
 
+    /// Whether the photo with this content has yet to be named.
     #[must_use]
     pub fn needs(&self, content: ContentHash) -> bool {
         !self.known.contains_key(&content)
     }
 
+    /// Adds the words of some photos, replacing what was known of them.
     pub fn extend(&mut self, named: impl IntoIterator<Item = (ContentHash, Vec<Seen>)>) {
         self.known.extend(named);
     }
@@ -147,11 +150,13 @@ impl Things {
         differed
     }
 
+    /// How many photos have been named.
     #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    /// Whether no photo has been named.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()

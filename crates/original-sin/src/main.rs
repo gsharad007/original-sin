@@ -1,3 +1,5 @@
+//! Starts the app, opening the photo or folder named on the command line, if
+//! any.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 

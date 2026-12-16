@@ -13,9 +13,12 @@ use crate::scan::Listed;
 use crate::source::is_zip;
 use crate::unreadable::Unreadable;
 
+/// What reading one folder found.
 #[derive(Debug, Default)]
 pub struct Index {
+    /// The facts of each photo and video read.
     pub facts: Vec<Facts>,
+    /// The files that could not be read, and why.
     pub unreadable: Vec<Unreadable>,
 }
 

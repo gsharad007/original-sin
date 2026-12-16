@@ -30,7 +30,9 @@ const DAY: i64 = 86_400;
 /// photos' own clocks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trip {
+    /// The first photo's time.
     pub first: i64,
+    /// The last photo's time.
     pub last: i64,
     /// Photos taken within it, placed or not.
     pub count: usize,
@@ -208,11 +210,7 @@ fn runs(photos: &[Photo<'_>]) -> Vec<Run> {
             last_home = Some(photo.at);
             continue;
         }
-        let latest = open
-            .as_ref()
-            .and_then(|run| run.away.last())
-            .and_then(|&i| photos.get(i))
-            .map(|p| p.at);
+        let latest = open.as_ref().and_then(|run| run.latest(photos));
         if latest.is_some_and(|latest| photo.at - latest > GAP_SECONDS) {
             runs.extend(open.take());
         }
@@ -224,6 +222,11 @@ fn runs(photos: &[Photo<'_>]) -> Vec<Run> {
 }
 
 impl Run {
+    /// When the run's last photo was taken.
+    fn latest(&self, photos: &[Photo<'_>]) -> Option<i64> {
+        self.away.last().and_then(|&i| photos.get(i)).map(|p| p.at)
+    }
+
     /// The trip the run makes, if it is long enough: its first and last
     /// days, without reaching a photo taken at home.
     fn trip(&self, photos: &[Photo<'_>], home_country: Option<&str>) -> Option<Trip> {

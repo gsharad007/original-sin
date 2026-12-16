@@ -136,63 +136,77 @@ fn patches(readings: &Readings, region: Region, look: &RgbImage) -> Option<Vec<P
         .into_par_iter()
         .flat_map_iter(|row| sensor_row(readings, region, (across, down), row))
         .collect();
-    let edges = |count: usize, size: u32| -> Vec<u32> {
-        (0..=count)
-            .map(|i| u32::try_from(i * usize::saturating_from(size) / count).unwrap_or(size))
-            .collect()
-    };
-    let (xs, ys) = (edges(across, wide), edges(down, long));
-    let spans = |edges: &[u32]| -> Vec<(u32, u32)> {
-        edges.iter().copied().zip(edges.iter().copied().skip(1)).collect()
-    };
-    let (columns, rows) = (spans(&xs), spans(&ys));
-    let cells = rows.iter().flat_map(|&row| columns.iter().map(move |&column| (column, row)));
-    for (patch, (column, row)) in patches.iter_mut().zip(cells) {
+    for (patch, (column, row)) in patches.iter_mut().zip(grid((across, down), (wide, long))) {
         (patch.look, patch.spread) = look_patch(look, column, row);
     }
     Some(patches)
 }
 
+/// The cells of a grid `across` by `down` over a picture `wide` by `long`
+/// pixels, row by row: each cell's first and end column, then its first
+/// and end row.
+fn grid((across, down): (usize, usize), (wide, long): (u32, u32)) -> Vec<((u32, u32), (u32, u32))> {
+    let spans = |count: usize, size: u32| -> Vec<(u32, u32)> {
+        let edge =
+            |i: usize| u32::try_from(i * usize::saturating_from(size) / count).unwrap_or(size);
+        (0..count).map(|i| (edge(i), edge(i + 1))).collect()
+    };
+    let (columns, rows) = (spans(across, wide), spans(down, long));
+    rows.iter().flat_map(|&row| columns.iter().map(move |&column| (column, row))).collect()
+}
+
+/// Each colour's sum and count of readings in one patch, and the highest
+/// reading of any.
+type Sums = ([u64; 3], [u64; 3], u16);
+
 /// One row of patches from the sensor: each colour's average reading
 /// and the highest reading of any.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "the hot loop over the sensor: the region lies inside it, as asserted, and filter \
-              colours are below three, as Readings::new checks"
-)]
 fn sensor_row(
     readings: &Readings,
     region: Region,
     (across, down): (usize, usize),
     row: usize,
 ) -> Vec<Patch> {
-    debug_assert!(
-        region.left + region.width <= readings.width
-            && (region.top + region.height) * readings.width <= readings.samples.len(),
-        "the region lies inside the sensor"
-    );
-    let mut sums = vec![([0_u64; 3], [0_u64; 3], 0_u16); across];
+    let mut sums: Vec<Sums> = vec![([0; 3], [0; 3], 0); across];
     let (top, bottom) = (row * region.height / down, (row + 1) * region.height / down);
     for y in region.top + top..region.top + bottom {
-        let line = &readings.samples[y * readings.width..(y + 1) * readings.width];
-        for x in 0..region.width {
-            let (sum, count, peak) = &mut sums[x * across / region.width];
-            let colour = usize::from(filter(readings.pattern, region.left + x, y));
-            let value = line[region.left + x];
-            sum[colour] += u64::from(value);
-            count[colour] += 1;
-            *peak = (*peak).max(value);
-        }
+        add_line(&mut sums, readings, region, y);
     }
-    sums.into_iter()
-        .map(|(sum, count, peak)| Patch {
-            raw: std::array::from_fn(|c| {
-                f64::nearest_from(sum[c]) / f64::nearest_from(count[c].max(1))
-            }),
-            peak,
-            ..Patch::default()
+    sums.into_iter().map(averaged).collect()
+}
+
+/// Adds sensor line `y`, across the region, to the sums of the patches it
+/// crosses.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "hot sensor loop: the line lies inside, as asserted; colours are below three"
+)]
+fn add_line(sums: &mut [Sums], readings: &Readings, region: Region, y: usize) {
+    debug_assert!(
+        region.left + region.width <= readings.width
+            && (y + 1) * readings.width <= readings.samples.len(),
+        "the line lies inside the sensor"
+    );
+    let across = sums.len();
+    let line = &readings.samples[y * readings.width..(y + 1) * readings.width];
+    for x in 0..region.width {
+        let (sum, count, peak) = &mut sums[x * across / region.width];
+        let colour = usize::from(filter(readings.pattern, region.left + x, y));
+        let value = line[region.left + x];
+        sum[colour] += u64::from(value);
+        count[colour] += 1;
+        *peak = (*peak).max(value);
+    }
+}
+
+/// A patch of each colour's average reading, and the highest reading.
+fn averaged((sum, count, peak): Sums) -> Patch {
+    let mean = |c: usize| {
+        sum.get(c).zip(count.get(c)).map_or(0.0, |(&total, &seen)| {
+            f64::nearest_from(total) / f64::nearest_from(seen.max(1))
         })
-        .collect()
+    };
+    Patch { raw: std::array::from_fn(mean), peak, ..Patch::default() }
 }
 
 /// A patch of the JPEG: its average colour from nought to one, and the
@@ -314,14 +328,7 @@ impl Model {
     /// the rest of the matrix scaled so full light is one, and the curve.
     fn colour(&self) -> Option<Colour> {
         let square = self.matrix.map(|row| [row[0], row[1], row[2]]);
-        let inverse = invert(square)?;
-        let white: [f64; 3] = inverse.map(|row| row.iter().sum());
-        if white.iter().any(|&v| v <= 0.0 || !v.is_finite()) {
-            return None;
-        }
-        let balance = white.map(|v| 1.0 / v);
-        let least = balance.iter().copied().fold(f64::INFINITY, f64::min);
-        let balance = balance.map(|v| v / least);
+        let (balance, least) = balance_of(invert(square)?)?;
         // WHY: balanced light of one in every colour is full light: one
         let to_srgb = square.map(|mut row| {
             row.iter_mut()
@@ -353,6 +360,18 @@ impl Model {
             })
             .collect()
     }
+}
+
+/// The white balance an inverse matrix holds, scaled so its least is one,
+/// and that least before scaling; none if a colour gets no light.
+fn balance_of(inverse: [[f64; 3]; 3]) -> Option<([f64; 3], f64)> {
+    let white: [f64; 3] = inverse.map(|row| row.iter().sum());
+    if white.iter().any(|&v| v <= 0.0 || !v.is_finite()) {
+        return None;
+    }
+    let balance = white.map(|v| 1.0 / v);
+    let least = balance.iter().copied().fold(f64::INFINITY, f64::min);
+    Some((balance.map(|v| v / least), least))
 }
 
 /// The matrix each colour of the JPEG is best made from, by least squares

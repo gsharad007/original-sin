@@ -22,16 +22,21 @@ use crate::watermark::{Watermark, stamp};
 /// size of a JPEG at quality 90; at 8 it took 9 s and was 10% smaller.
 const AVIF_SPEED: u8 = 10;
 
+/// The file format of an exported copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
+    /// JPEG: small files that every program opens.
     Jpeg {
+        /// From 1 to 100: higher keeps more detail in larger files.
         quality: u8,
     },
+    /// PNG without loss.
     Png,
     /// WebP without loss: every pixel kept, usually smaller than PNG.
     WebP,
     /// AVIF: much smaller files than JPEG, but slow to make.
     Avif {
+        /// From 1 to 100: higher keeps more detail in larger files.
         quality: u8,
     },
     /// TIFF without loss, for print shops and other editors.
@@ -46,6 +51,8 @@ impl Format {
         matches!(self, Self::Png | Self::Tiff)
     }
 
+    /// The extension a copy in this format gets; an original keeps
+    /// `original`'s.
     #[must_use]
     pub fn extension(self, original: &Path) -> &str {
         match self {
@@ -102,27 +109,42 @@ fn is_deep(image: &DynamicImage) -> bool {
     image.color().bytes_per_pixel() > image.color().channel_count()
 }
 
+/// A photo to export.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportItem {
+    /// The photo, relative to the library.
     pub relative: PathBuf,
+    /// How it is turned.
     pub rotation: Rotation,
+    /// Its edits.
     pub develop: Develop,
+    /// The copy's file name, numbered if the folder already has one of that
+    /// name.
     pub file_name: String,
     /// An XMP packet for the copy to carry, if any; an original file is
     /// copied as it is.
     pub xmp: Option<String>,
 }
 
+/// Where and how photos are exported.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportOptions {
+    /// The folder the copies are written to.
     pub folder: PathBuf,
+    /// The longest side of each copy in pixels; none keeps the size.
     pub longest_side: Option<u32>,
+    /// The copies' format.
     pub format: Format,
+    /// A mark to put on each copy, if any.
     pub watermark: Option<Watermark>,
 }
 
+/// Where one copy was written, or why it could not be.
 pub type Exported = Result<PathBuf, String>;
 
+/// Exports the photos below `root`, several at once, reporting how many are
+/// done; each result is in the order of `items`, and the ones not started
+/// when the work is stopped fail.
 pub fn export(
     root: &Path,
     items: &[ExportItem],

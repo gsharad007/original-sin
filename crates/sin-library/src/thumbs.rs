@@ -24,7 +24,9 @@ const FRESH: Duration = Duration::from_hours(1);
 /// How much the cache holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Usage {
+    /// How many thumbnails.
     pub files: usize,
+    /// How many bytes they take.
     pub bytes: u64,
 }
 

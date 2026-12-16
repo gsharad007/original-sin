@@ -14,8 +14,11 @@ const TILT: i64 = 12;
 /// Where a photo lands: the middle of it, its tilt, and its longest side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
+    /// The middle of the photo, across and down, in pixels.
     pub centre: (f64, f64),
+    /// How far the photo is turned, in degrees.
     pub tilt: f64,
+    /// The photo's longest side, in pixels.
     pub side: u32,
 }
 

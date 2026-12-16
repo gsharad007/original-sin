@@ -20,9 +20,11 @@ pub struct Clip {
     pub duration: f64,
     /// The pictures' shape as they play, already turned.
     pub width: u32,
+    /// The pictures' height, as they play.
     pub height: u32,
     /// Pictures a second.
     pub rate: f64,
+    /// Whether the video has sound.
     pub sound: bool,
 }
 
@@ -123,8 +125,11 @@ pub fn fitted(clip: &Clip, room: (u32, u32)) -> (u32, u32) {
 pub struct Frame {
     /// Seconds from the start of the video.
     pub at: f64,
+    /// The picture's width in pixels.
     pub width: u32,
+    /// The picture's height in pixels.
     pub height: u32,
+    /// The pixels, row by row, four bytes each: red, green, blue and alpha.
     pub rgba: Vec<u8>,
 }
 

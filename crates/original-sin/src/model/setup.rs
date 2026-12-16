@@ -8,12 +8,18 @@ use super::command::{Cmd, ScanRequest, Side};
 use super::message::Msg;
 use super::scanning::Scanning;
 
+/// The choices made before a scan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Setup {
+    /// The library's folder, once chosen.
     pub library: Option<PathBuf>,
+    /// The Takeout's folder or zip, once chosen.
     pub takeout: Option<PathBuf>,
+    /// How copies are put into dated folders.
     pub layout: Layout,
+    /// How hard the scan looks for copies.
     pub depth: Thoroughness,
+    /// Why the last scan could not run, if it could not.
     pub problem: Option<String>,
 }
 
@@ -24,6 +30,7 @@ impl Default for Setup {
 }
 
 impl Setup {
+    /// Nothing chosen yet: copies by day, quick scan.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -35,6 +42,7 @@ impl Setup {
         }
     }
 
+    /// The choices of an earlier request, with why it stopped, if it did.
     #[must_use]
     pub fn from_request(request: ScanRequest, problem: Option<String>) -> Self {
         Self {
@@ -46,6 +54,7 @@ impl Setup {
         }
     }
 
+    /// Whether one chosen folder holds the other.
     #[must_use]
     pub fn overlaps(&self) -> bool {
         self.library
@@ -54,6 +63,8 @@ impl Setup {
             .any(|(library, takeout)| Roots::try_new(library.clone(), takeout.clone()).is_err())
     }
 
+    /// The request to scan, once both folders are chosen and neither holds
+    /// the other.
     #[must_use]
     pub fn request(&self) -> Option<ScanRequest> {
         let (library, takeout) = self.library.clone().zip(self.takeout.clone())?;

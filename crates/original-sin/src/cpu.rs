@@ -9,6 +9,7 @@ pub fn check() -> Result<(), String> {
     check_with(detected)
 }
 
+/// Whether the check passed; if not, tells `report` what is missing.
 pub fn guard(verdict: Result<(), String>, report: impl FnOnce(&str)) -> bool {
     verdict.map_err(|reason| report(&reason)).is_ok()
 }

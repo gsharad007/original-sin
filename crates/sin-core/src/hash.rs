@@ -1,19 +1,24 @@
 use std::fmt;
 
+/// The BLAKE3 hash of a file's bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ContentHash([u8; 32]);
 
 impl ContentHash {
+    /// The hash with these bytes.
     #[must_use]
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }
 
+    /// The hash's bytes.
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
 
+    /// The hash written as 64 hex digits, as `Display` writes it; none if the
+    /// text is not one.
     #[must_use]
     pub fn parse_hex(text: &str) -> Option<Self> {
         let digits = text.trim().as_bytes();
@@ -36,27 +41,35 @@ impl fmt::Display for ContentHash {
     }
 }
 
+/// A 64-bit difference hash of a picture: copies that are resized or
+/// recompressed differ in few bits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct VisualHash(u64);
 
 impl VisualHash {
+    /// The most bits two pictures' hashes may differ in for them to look
+    /// alike.
     pub const LOOKALIKE_MAX_DISTANCE: u32 = 6;
 
+    /// The hash with these bits.
     #[must_use]
     pub const fn from_bits(bits: u64) -> Self {
         Self(bits)
     }
 
+    /// The hash's bits.
     #[must_use]
     pub const fn bits(self) -> u64 {
         self.0
     }
 
+    /// How many bits the two hashes differ in.
     #[must_use]
     pub const fn distance(self, other: Self) -> u32 {
         (self.0 ^ other.0).count_ones()
     }
 
+    /// Whether the two pictures look alike.
     #[must_use]
     pub const fn looks_like(self, other: Self) -> bool {
         self.distance(other) <= Self::LOOKALIKE_MAX_DISTANCE

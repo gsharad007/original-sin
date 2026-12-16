@@ -11,7 +11,9 @@ use sin_cast::SaturatingFrom;
 /// A word for what a photo shows, and how sure the model is, in percent.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Seen {
+    /// The word.
     pub word: String,
+    /// How sure the model is that the photo shows it, from 0 to 100.
     pub sure: u8,
 }
 

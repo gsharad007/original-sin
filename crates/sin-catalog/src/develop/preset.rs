@@ -6,7 +6,9 @@ use super::{Develop, Effects, Optics, properties, take};
 /// A named look.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Preset {
+    /// The look's name.
     pub name: String,
+    /// The edits it gives.
     pub look: Develop,
 }
 

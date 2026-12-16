@@ -46,7 +46,10 @@ const AT_ONCE: usize = 3;
 /// The panorama, and which photo the others were placed against.
 #[derive(Debug)]
 pub struct Stitched {
+    /// The panorama.
     pub picture: Deep,
+    /// Which of the photos, by its place in the list given, the others were
+    /// placed against.
     pub reference: usize,
 }
 
@@ -164,21 +167,10 @@ fn rises(laid: &[Laid]) -> bool {
 
 /// The photos lined up, each turned a quarter first if `turned`.
 fn arrangement(run: &Run<'_>, looks: &[Look], turned: bool) -> Result<Arrangement, String> {
-    let smalls: Vec<Deep> = looks
-        .iter()
-        .map(|look| if turned { imageops::rotate90(&look.small) } else { look.small.clone() })
-        .collect();
-    let lenses: Vec<Lens> = smalls
-        .iter()
-        .zip(looks)
-        .map(|(small, look)| Lens::new(small.dimensions(), look.full_frame))
-        .collect();
+    let (smalls, lenses) = small_views(looks, turned);
     let links = links(&smalls, &lenses);
-    let (anchor, places) = layout::layout(looks.len(), &links).map_err(|alone| {
-        let source = run.sources.get(alone);
-        let name = source.map(|source| source.origin.relative.display().to_string());
-        format!("{} does not overlap the others enough to be stitched.", name.unwrap_or_default())
-    })?;
+    let (anchor, places) =
+        layout::layout(looks.len(), &links).map_err(|alone| apart(run, alone))?;
     let laid = lenses.into_iter().zip(places).map(|(lens, place)| Laid { lens, place }).collect();
     let (Some(look), Some(small)) = (looks.get(anchor), smalls.get(anchor)) else {
         return Err(UNPLACED.to_owned());
@@ -186,6 +178,26 @@ fn arrangement(run: &Run<'_>, looks: &[Look], turned: bool) -> Result<Arrangemen
     let (wide, high) = look.full;
     let enlarged = f64::from(if turned { high } else { wide }) / f64::from(small.width());
     Ok(Arrangement { turned, smalls, laid, anchor, enlarged, links })
+}
+
+/// Each photo small, turned a quarter first if `turned`, with its lens.
+fn small_views(looks: &[Look], turned: bool) -> (Vec<Deep>, Vec<Lens>) {
+    let smalls: Vec<Deep> = looks
+        .iter()
+        .map(|look| if turned { imageops::rotate90(&look.small) } else { look.small.clone() })
+        .collect();
+    let lenses = smalls
+        .iter()
+        .zip(looks)
+        .map(|(small, look)| Lens::new(small.dimensions(), look.full_frame))
+        .collect();
+    (smalls, lenses)
+}
+
+/// Why the photo at `alone` keeps the panorama from being stitched.
+fn apart(run: &Run<'_>, alone: usize) -> String {
+    let name = run.sources.get(alone).map(|source| source.origin.relative.display().to_string());
+    format!("{} does not overlap the others enough to be stitched.", name.unwrap_or_default())
 }
 
 /// Why a panorama fails when its photos could not be laid out.

@@ -159,25 +159,30 @@ impl Points {
         replace(&file(cache), &bytes)
     }
 
+    /// The point of the photo with this content, if it was looked at.
     #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<&Point> {
         self.known.get(&content)
     }
 
+    /// Whether the photo with this content has yet to be looked at.
     #[must_use]
     pub fn needs(&self, content: ContentHash) -> bool {
         !self.known.contains_key(&content)
     }
 
+    /// Adds the points of some photos, replacing what was known of them.
     pub fn extend(&mut self, found: impl IntoIterator<Item = (ContentHash, Point)>) {
         self.known.extend(found);
     }
 
+    /// How many photos have been looked at.
     #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    /// Whether no photo has been looked at.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()

@@ -36,6 +36,7 @@ impl Curve {
         &self.points
     }
 
+    /// Whether the curve leaves every level as it is.
     #[must_use]
     pub const fn is_straight(&self) -> bool {
         self.points.is_empty()
@@ -89,22 +90,26 @@ impl Line {
         }
         let value = value.clamp(0.0, 1.0);
         let k = knots.iter().rposition(|k| k[0] <= value).unwrap_or(0).min(knots.len() - 2);
-        let (Some(&[x0, y0]), Some(&[x1, y1])) = (knots.get(k), knots.get(k + 1)) else {
-            return value;
-        };
+        let (Some(&from), Some(&to)) = (knots.get(k), knots.get(k + 1)) else { return value };
         let (Some(&slope_0), Some(&slope_1)) = (self.slopes.get(k), self.slopes.get(k + 1)) else {
             return value;
         };
-        let h = x1 - x0;
-        let t = (value - x0) / h;
-        let (t2, t3) = (t * t, t * t * t);
-        let start = 2.0f64.mul_add(t3, -3.0 * t2) + 1.0;
-        let start_slope = t3 - 2.0f64.mul_add(t2, -t);
-        let end = (-2.0f64).mul_add(t3, 3.0 * t2);
-        let end_slope = t3 - t2;
-        let tangents = (start_slope * slope_0).mul_add(h, end_slope * h * slope_1);
-        start.mul_add(y0, end * y1) + tangents
+        hermite((from, to), (slope_0, slope_1), value)
     }
+}
+
+/// The cubic Hermite curve between two knots with these slopes, at `value`
+/// between their inputs.
+fn hermite(([x0, y0], [x1, y1]): ([f64; 2], [f64; 2]), slopes: (f64, f64), value: f64) -> f64 {
+    let h = x1 - x0;
+    let t = (value - x0) / h;
+    let (t2, t3) = (t * t, t * t * t);
+    let start = 2.0f64.mul_add(t3, -3.0 * t2) + 1.0;
+    let start_slope = t3 - 2.0f64.mul_add(t2, -t);
+    let end = (-2.0f64).mul_add(t3, 3.0 * t2);
+    let end_slope = t3 - t2;
+    let tangents = (start_slope * slopes.0).mul_add(h, end_slope * h * slopes.1);
+    start.mul_add(y0, end * y1) + tangents
 }
 
 /// The slope at each knot, limited as Fritsch and Carlson do so that the

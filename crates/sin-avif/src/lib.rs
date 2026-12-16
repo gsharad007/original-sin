@@ -46,7 +46,12 @@ pub enum Colours {
     /// The ICC profile the file carries.
     Profile(Vec<u8>),
     /// Colour primaries and a transfer function by their H.273 code points.
-    Cicp { primaries: u8, transfer: u8 },
+    Cicp {
+        /// The code point of the colour primaries.
+        primaries: u8,
+        /// The code point of the transfer function.
+        transfer: u8,
+    },
 }
 
 /// The file-type brands of AV1-coded HEIF files: a still picture or a

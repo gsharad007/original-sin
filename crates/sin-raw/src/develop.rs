@@ -73,8 +73,7 @@ fn multiply(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
 /// The inverse of a 3 by 3 matrix, if it has one.
 #[expect(
     clippy::indexing_slicing,
-    reason = "minors take rows and columns from 0 to 2 and from_fn gives i and j below three, \
-              over 3 by 3 arrays"
+    reason = "3 by 3 arrays: minors and from_fn only use rows and columns 0 to 2"
 )]
 pub(super) fn invert(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     let minor = |r0: usize, r1: usize, c0: usize, c1: usize| {

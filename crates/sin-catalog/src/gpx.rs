@@ -8,9 +8,12 @@ use sin_core::{LocalSecond, Place, UtcSecond};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+/// Where the track was at one moment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TrackPoint {
+    /// When.
     pub at: UtcSecond,
+    /// Where.
     pub place: Place,
 }
 
@@ -18,11 +21,16 @@ pub struct TrackPoint {
 /// history says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stay {
+    /// When the stay began.
     pub from: UtcSecond,
+    /// When it ended.
     pub to: UtcSecond,
+    /// Where it was.
     pub place: Place,
 }
 
+/// Where someone was over time: points of a GPS track, places stayed at, and
+/// the clocks of the places passed through.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Track {
     points: Vec<TrackPoint>,
@@ -83,6 +91,7 @@ const STILL_KM: f64 = 0.25;
 const STILL_SECONDS: i64 = 12 * 3_600;
 
 impl Track {
+    /// A track through these points, in time order.
     #[must_use]
     pub fn new(points: Vec<TrackPoint>) -> Self {
         Self::history(points, Vec::new(), Vec::new(), false)
@@ -119,6 +128,7 @@ impl Track {
         Self::history(points, stays, zones, sparse)
     }
 
+    /// The track a GPX file holds; empty if it holds none.
     pub fn parse_gpx(text: &str) -> Self {
         let mut reader = Reader::from_str(text);
         let mut points = Vec::new();
@@ -141,16 +151,19 @@ impl Track {
         Self::new(points)
     }
 
+    /// Its points, in time order.
     #[must_use]
     pub const fn points(&self) -> &[TrackPoint] {
         self.points.as_slice()
     }
 
+    /// Its stays, in time order.
     #[must_use]
     pub const fn stays(&self) -> &[Stay] {
         self.stays.as_slice()
     }
 
+    /// Whether it has neither points nor stays.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.points.is_empty() && self.stays.is_empty()

@@ -139,27 +139,13 @@ fn strength(grey: &Plane) -> Plane {
 }
 
 /// Which pixels lie at least [`MARGIN`] within the photo's light.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "a summed-area table a row and a column bigger than the photo, as asserted: each \
-              place written or read lies in it"
-)]
 fn usable(sheet: &Sheet) -> Vec<bool> {
     let (width, height) = (i64::from(sheet.grey.width), i64::from(sheet.grey.height));
-    let row = usize::try_from(width).unwrap_or(0);
-    let mut outside = vec![0_u32; (row + 1) * (usize::try_from(height).unwrap_or(0) + 1)];
-    debug_assert_eq!(
-        sheet.inside.len(),
-        row * usize::try_from(height).unwrap_or(0),
-        "a mark for each pixel"
-    );
-    for (at, inside) in sheet.inside.iter().enumerate() {
-        let (x, y) = (at % row.max(1), at / row.max(1));
-        let below = (y + 1) * (row + 1) + x + 1;
-        outside[below] = u32::from(!inside) + outside[below - 1] + outside[below - row - 1]
-            - outside[below - row - 2];
-    }
-    let sum = |x: i64, y: i64| outside[usize::try_from(y * (width + 1) + x).unwrap_or(0)];
+    let outside = outside_table(sheet);
+    let sum = |x: i64, y: i64| {
+        let at = usize::try_from(y * (width + 1) + x).ok();
+        at.and_then(|at| outside.get(at)).copied().unwrap_or(0)
+    };
     (0..sheet.inside.len())
         .map(|at| {
             let (x, y) = sheet.grey.place(at);
@@ -170,6 +156,27 @@ fn usable(sheet: &Sheet) -> Vec<bool> {
             }
         })
         .collect()
+}
+
+/// A summed-area table of the pixels outside the photo's light, a row and
+/// a column bigger than the photo: each place holds how many lie above
+/// and left of it.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "a summed-area table one row and column bigger than the photo, as asserted"
+)]
+fn outside_table(sheet: &Sheet) -> Vec<u32> {
+    let row = usize::saturating_from(sheet.grey.width);
+    let height = usize::saturating_from(sheet.grey.height);
+    let mut outside = vec![0_u32; (row + 1) * (height + 1)];
+    debug_assert_eq!(sheet.inside.len(), row * height, "a mark for each pixel");
+    for (at, inside) in sheet.inside.iter().enumerate() {
+        let (x, y) = (at % row.max(1), at / row.max(1));
+        let below = (y + 1) * (row + 1) + x + 1;
+        outside[below] = u32::from(!inside) + outside[below - 1] + outside[below - row - 1]
+            - outside[below - row - 2];
+    }
+    outside
 }
 
 /// The strongest corner in each cell, where it is a peak, placed between

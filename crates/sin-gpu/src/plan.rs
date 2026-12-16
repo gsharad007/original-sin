@@ -16,8 +16,12 @@ pub struct Plan {
     /// One table per channel, of levels from 0 to 255 that keep their
     /// fractions, read between entries as the CPU's 16 bits are.
     pub tables: [[f32; 256]; 3],
+    /// How much more colourful the picture is made: one leaves it as it is.
     pub saturation: f32,
+    /// How much warmer the picture is made, in levels of 255 added to red and
+    /// taken from blue.
     pub warmth: f32,
+    /// The look the picture is finished in.
     pub finish: Finish,
     /// How far each pixel is pushed from its blurred surroundings.
     pub sharpen: f32,

@@ -1,3 +1,4 @@
+//! Judging Takeout files against the library, quick and deep.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,

@@ -74,17 +74,20 @@ struct Term {
     test: Test,
 }
 
+/// What the search box asks for: words and filters, all of which must match.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Query {
     terms: Vec<Term>,
 }
 
 impl Query {
+    /// The query the text asks for; parts it does not know are left out.
     #[must_use]
     pub fn parse(text: &str) -> Self {
         Self { terms: tokens(text).iter().filter_map(|t| term(t)).collect() }
     }
 
+    /// Whether the query asks for nothing, so every photo matches.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.terms.is_empty()
@@ -109,6 +112,7 @@ impl Query {
         Self { terms: self.terms.iter().filter(|term| !plain(term)).cloned().collect() }
     }
 
+    /// Whether the photo matches every part of the query.
     #[must_use]
     pub fn matches(&self, entry: &Entry, albums: &Albums) -> bool {
         let hay =

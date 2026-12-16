@@ -17,20 +17,28 @@ const STEPS: u8 = 8;
 /// Scanlines sampled per row of pixels.
 const SAMPLES: u8 = 4;
 
+/// Where on a photo the mark goes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Corner {
+    /// The top left corner.
     TopLeft,
+    /// The top right corner.
     TopRight,
+    /// The bottom left corner.
     BottomLeft,
+    /// The bottom right corner.
     #[default]
     BottomRight,
+    /// The middle.
     Centre,
 }
 
 impl Corner {
+    /// Every place, in the order a menu shows them.
     pub const ALL: [Self; 5] =
         [Self::TopLeft, Self::TopRight, Self::BottomLeft, Self::BottomRight, Self::Centre];
 
+    /// The place as a menu shows it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -43,9 +51,12 @@ impl Corner {
     }
 }
 
+/// Text written on a photo, to mark it as the user's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Watermark {
+    /// The words written.
     pub text: String,
+    /// Where they go.
     pub corner: Corner,
 }
 

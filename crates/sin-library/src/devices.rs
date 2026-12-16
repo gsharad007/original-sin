@@ -14,9 +14,12 @@ use portable::Portable;
 
 const SEARCH_DEPTH: usize = 3;
 
+/// A camera, memory card or phone holding photos.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Device {
+    /// The name to show for it.
     pub name: String,
+    /// Where its photos are.
     pub place: Place,
 }
 
@@ -90,6 +93,8 @@ pub fn portables(shell: &dyn portable::Shell) -> Vec<Device> {
         .collect()
 }
 
+/// The cameras, cards and phones among `volumes` and the phones the Windows
+/// shell knows, each with a `DCIM` folder, by name, each place once.
 pub fn find(volumes: impl IntoIterator<Item = PathBuf>) -> Vec<Device> {
     let mut found: Vec<Device> = volumes
         .into_iter()

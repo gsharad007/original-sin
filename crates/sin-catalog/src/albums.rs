@@ -21,6 +21,7 @@ pub(crate) fn key_of(path: &Path) -> String {
 }
 
 impl Albums {
+    /// The albums and searches written as JSON; none if the text is not that.
     #[must_use]
     pub fn from_json(text: &str) -> Self {
         Self::read(text).unwrap_or_default()
@@ -32,6 +33,7 @@ impl Albums {
         serde_json::from_str(text).ok()
     }
 
+    /// The albums and searches as JSON.
     #[must_use]
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_owned())
@@ -43,6 +45,7 @@ impl Albums {
         key_of(path)
     }
 
+    /// Each album's name, in order.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.albums.keys().map(String::as_str)
     }
@@ -59,21 +62,25 @@ impl Albums {
         }
     }
 
+    /// How many photos the album holds.
     pub fn count(&self, name: &str) -> usize {
         self.albums.get(name).map_or(0, BTreeSet::len)
     }
 
+    /// Whether the album holds the photo at `path`.
     #[must_use]
     pub fn contains(&self, name: &str, path: &Path) -> bool {
         self.albums.get(name).is_some_and(|members| members.contains(&key_of(path)))
     }
 
+    /// The names of the albums that hold the photo at `path`.
     #[must_use]
     pub fn albums_of(&self, path: &Path) -> Vec<&str> {
         let key = key_of(path);
         self.albums.iter().filter(|(_, m)| m.contains(&key)).map(|(n, _)| n.as_str()).collect()
     }
 
+    /// The photos the album holds, relative to the library.
     pub fn members(&self, name: &str) -> Vec<PathBuf> {
         self.albums.get(name).map_or_else(Vec::new, |m| m.iter().map(PathBuf::from).collect())
     }
@@ -89,6 +96,7 @@ impl Albums {
         true
     }
 
+    /// Takes the photos out of the album.
     pub fn remove<'a>(&mut self, name: &str, paths: impl IntoIterator<Item = &'a Path>) {
         if let Some(members) = self.albums.get_mut(name) {
             for path in paths {
@@ -97,10 +105,13 @@ impl Albums {
         }
     }
 
+    /// Deletes the album; its photos stay in the library.
     pub fn delete(&mut self, name: &str) {
         self.albums.remove(name);
     }
 
+    /// Renames an album; false if the new name is blank or taken, or there is
+    /// no album of the old one.
     pub fn rename(&mut self, from: &str, to: &str) -> bool {
         let to = to.trim();
         if to.is_empty() || self.albums.contains_key(to) {
@@ -135,14 +146,18 @@ impl Albums {
         held.collect()
     }
 
+    /// Each saved search: its name and its words.
     pub fn searches(&self) -> impl Iterator<Item = (&str, &str)> {
         self.searches.iter().map(|(name, query)| (name.as_str(), query.as_str()))
     }
 
+    /// The words of the saved search of this name.
     pub fn search(&self, name: &str) -> Option<&str> {
         self.searches.get(name).map(String::as_str)
     }
 
+    /// Saves a search under a name, replacing one of that name; false if
+    /// either is blank.
     pub fn save_search(&mut self, name: &str, query: &str) -> bool {
         let (name, query) = (name.trim(), query.trim());
         let valid = !name.is_empty() && !query.is_empty();
@@ -152,6 +167,7 @@ impl Albums {
         valid
     }
 
+    /// Forgets the saved search of this name.
     pub fn forget_search(&mut self, name: &str) {
         self.searches.remove(name);
     }

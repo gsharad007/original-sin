@@ -114,19 +114,26 @@ fn block_values(block: &[u8; 16]) -> [u16; 16] {
         (usize::saturating_from(head >> 22 & 15), usize::saturating_from(head >> 26 & 15));
     let shift = (0..4).find(|&shift| 0x80 << shift > high.saturating_sub(low)).unwrap_or(4);
     let mut bit = 30;
-    std::array::from_fn(|index| {
-        if index == at_high {
-            return u16::try_from(high).unwrap_or(0x7ff);
+    std::array::from_fn(|index| match index {
+        _ if index == at_high => clipped(high),
+        _ if index == at_low => clipped(low),
+        _ => {
+            let value = (seven_bits(block, bit) << shift) + low;
+            bit += 7;
+            clipped(value)
         }
-        if index == at_low {
-            return u16::try_from(low).unwrap_or(0x7ff);
-        }
-        let pair = u32::from(*block.get(bit / 8).unwrap_or(&0))
-            | u32::from(*block.get(bit / 8 + 1).unwrap_or(&0)) << 8;
-        let value = ((pair >> (bit % 8) & 0x7f) << shift) + low;
-        bit += 7;
-        u16::try_from(value.min(0x7ff)).unwrap_or(0x7ff)
     })
+}
+
+/// The seven bits of the block from bit `bit` on, little-endian.
+fn seven_bits(block: &[u8; 16], bit: usize) -> u32 {
+    let byte = |at: usize| u32::from(*block.get(at).unwrap_or(&0));
+    (byte(bit / 8) | byte(bit / 8 + 1) << 8) >> (bit % 8) & 0x7f
+}
+
+/// A level, kept to 11 bits.
+fn clipped(value: u32) -> u16 {
+    u16::try_from(value.min(0x7ff)).unwrap_or(0x7ff)
 }
 
 /// Readings stored as lossless JPEG in tiles, each pixel of the JPEG a

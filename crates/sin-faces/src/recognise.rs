@@ -97,6 +97,7 @@ impl Signature {
             .unwrap_or_default()
     }
 
+    /// The signature written by [`Signature::to_hex`], if `text` is one.
     #[must_use]
     pub fn from_hex(text: &str) -> Option<Self> {
         let bytes = text.as_bytes();

@@ -19,13 +19,19 @@ use crate::trips::{self, Trip};
 /// Map bounds in degrees: south, west, north, east.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
+    /// The southern edge.
     pub south: f64,
+    /// The western edge.
     pub west: f64,
+    /// The northern edge.
     pub north: f64,
+    /// The eastern edge, which may be west of the western one when the bounds
+    /// cross the 180th meridian.
     pub east: f64,
 }
 
 impl Bounds {
+    /// Whether the point lies within the bounds, edges included.
     #[must_use]
     pub fn contains(&self, latitude: f64, longitude: f64) -> bool {
         let across = if self.west <= self.east {
@@ -40,29 +46,50 @@ impl Bounds {
 /// What the sidebar can show.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Collection {
+    /// Every photo.
     All,
+    /// Photos marked favourite.
     Favorites,
+    /// Photos flagged as picks.
     Picked,
+    /// Photos flagged as rejects.
     Rejected,
+    /// Photos taken in this year.
     Year(i32),
+    /// Photos taken in this year and month, from 1 to 12.
     Month(i32, u8),
+    /// Photos whose date is not known.
     Undated,
+    /// Photos in this folder or below it, relative to the library.
     Folder(PathBuf),
+    /// The photos of the album of this name.
     Album(String),
+    /// The photos the saved search of this name finds.
     Search(String),
+    /// Photos with this keyword, or one nested in it.
     Tag(Tag),
+    /// Photos with no keywords.
     Untagged,
+    /// Photos of the person of this name.
     Person(String),
     /// Photos a model named as showing this.
     Thing(String),
+    /// Photos taken by this camera.
     Camera(String),
+    /// Photos taken in this country.
     Country(String),
+    /// Photos taken in this town, of this country.
     Town(String, String),
+    /// Photos whose place is not known.
     Unplaced,
+    /// Photos taken within these bounds on the map.
     Area(Bounds),
+    /// Photos taken on this month, from 1 to 12, and day, in any year.
     OnThisDay(u8, u8),
     /// Photos taken from the first second to the last, as an event found.
     Event(i64, i64),
+    /// Photos that look alike, taken close together, each group kept
+    /// together.
     Duplicates,
     /// Photos that look blurry.
     Blurry,
@@ -70,26 +97,37 @@ pub enum Collection {
     ClosedEyes,
     /// Photos taken in quick runs, each run kept together.
     Bursts,
+    /// Just these photos, relative to the library.
     Paths(Vec<PathBuf>),
 }
 
+/// What photos are sorted by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SortKey {
+    /// When they were taken.
     #[default]
     Date,
+    /// Their file names.
     Name,
+    /// Their stars.
     Rating,
+    /// How many bytes their files hold.
     Size,
+    /// The folders they are in.
     Folder,
 }
 
 impl SortKey {
+    /// Every sort key, in the order a menu shows them.
     pub const ALL: [Self; 5] = [Self::Date, Self::Name, Self::Rating, Self::Size, Self::Folder];
 }
 
+/// How photos are sorted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sort {
+    /// What they are sorted by.
     pub key: SortKey,
+    /// Whether the largest or latest come first.
     pub descending: bool,
 }
 
@@ -99,49 +137,77 @@ impl Default for Sort {
     }
 }
 
+/// The photos of one year, for the sidebar.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Year {
+    /// The year.
     pub year: i32,
+    /// How many photos were taken in it.
     pub count: usize,
+    /// Each month, from 1 to 12, that has photos, with how many.
     pub months: Vec<(u8, usize)>,
 }
 
+/// The photos of one country, for the sidebar.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Country {
+    /// The country's name.
     pub name: String,
+    /// How many photos were taken in it.
     pub count: usize,
+    /// Each town in it that has photos, with how many.
     pub towns: Vec<(String, usize)>,
 }
 
 /// Counts for every sidebar section.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Overview {
+    /// How many photos the library holds.
     pub total: usize,
+    /// How many are favourites.
     pub favorites: usize,
+    /// How many are flagged as picks.
     pub picked: usize,
+    /// How many are flagged as rejects.
     pub rejected: usize,
+    /// How many have no date.
     pub undated: usize,
+    /// How many have no keywords.
     pub untagged: usize,
+    /// How many have no place.
     pub unplaced: usize,
+    /// Each year that has photos, with its months.
     pub years: Vec<Year>,
+    /// Each folder that has photos in it or below it, with how many.
     pub folders: Vec<(PathBuf, usize)>,
+    /// Each keyword, and each it is nested in, with how many photos have it.
     pub tags: Vec<(Tag, usize)>,
+    /// Each person named, with how many photos show them.
     pub people: Vec<(String, usize)>,
+    /// Each camera, with how many photos it took.
     pub cameras: Vec<(String, usize)>,
+    /// Each word a model named photos with, with how many.
     pub things: Vec<(String, usize)>,
     /// Runs of photos taken close together, oldest first.
     pub events: Vec<Event>,
     /// Days away from home, oldest first.
     pub trips: Vec<Trip>,
+    /// Each country that has photos, with its towns.
     pub countries: Vec<Country>,
+    /// Each album, with how many photos it holds.
     pub albums: Vec<(String, usize)>,
+    /// Each saved search: its name and its words.
     pub searches: Vec<(String, String)>,
-    /// Photos judged blurry, with shut eyes, and taken in bursts.
+    /// Photos judged blurry.
     pub blurry: usize,
+    /// Photos judged to have someone's eyes shut.
     pub closed_eyes: usize,
+    /// Photos in bursts.
     pub in_bursts: usize,
 }
 
+/// Every photo in the library, with what is kept about it, sorted by when it
+/// was taken.
 #[derive(Clone, Debug, Default)]
 pub struct Catalog {
     entries: Vec<Entry>,
@@ -153,10 +219,12 @@ pub struct Catalog {
     /// The trips found, kept until a photo's time or place changes: they
     /// take longer to find than the rest of the overview together.
     trips: OnceLock<Vec<Trip>>,
+    /// The albums and saved searches.
     pub albums: Albums,
 }
 
 impl Catalog {
+    /// A catalog of these photos and albums.
     #[must_use]
     pub fn new(entries: Vec<Entry>, albums: Albums) -> Self {
         let mut catalog = Self { entries, albums, ..Self::default() };
@@ -164,14 +232,17 @@ impl Catalog {
         catalog
     }
 
+    /// Every photo, virtual copies too, in the catalog's order.
     pub const fn entries(&self) -> &[Entry] {
         self.entries.as_slice()
     }
 
+    /// How many photos there are, virtual copies too.
     pub const fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether there are no photos.
     pub const fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -182,6 +253,7 @@ impl Catalog {
         self.entries.iter().filter(|entry| !entry.is_copy())
     }
 
+    /// The photo at this place in the catalog's order.
     pub fn get(&self, at: usize) -> Option<&Entry> {
         self.entries.get(at)
     }
@@ -409,6 +481,8 @@ impl Catalog {
         }
     }
 
+    /// Names the town and country of each photo with a place, from
+    /// `gazetteer`.
     pub fn name_places(&mut self, gazetteer: &Gazetteer) {
         let mut renamed = false;
         for entry in &mut self.entries {
@@ -668,10 +742,12 @@ impl Catalog {
         duplicates::nearby(times.collect()).into_iter().filter(same).collect()
     }
 
+    /// Every photo that has a near-duplicate.
     pub fn duplicates(&self) -> BTreeSet<usize> {
         self.duplicate_groups().into_iter().flatten().collect()
     }
 
+    /// The counts the sidebar shows.
     pub fn overview(&self) -> Overview {
         let mut counts = Counts::default();
         self.entries.iter().for_each(|entry| counts.take(entry));

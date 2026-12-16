@@ -11,11 +11,14 @@ pub struct Point {
 }
 
 impl Point {
+    /// The point at these fractions across and down; none if either is out of
+    /// range.
     #[must_use]
     pub fn new(x: f64, y: f64) -> Option<Self> {
         Some(Self { x: tenths(x)?, y: tenths(y)? })
     }
 
+    /// The point across and down, as fractions.
     pub fn parts(self) -> [f64; 2] {
         [self.x, self.y].map(units)
     }
@@ -35,10 +38,12 @@ pub enum Mend {
 /// part of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Patch {
+    /// The spot covered.
     pub spot: Spot,
     /// The middle of the part copied, or `None` to find the part nearby
     /// that matches best each time the photo is drawn.
     pub from: Option<Point>,
+    /// How it is covered.
     pub mend: Mend,
 }
 

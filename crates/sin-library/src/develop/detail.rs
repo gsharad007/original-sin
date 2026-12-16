@@ -257,28 +257,37 @@ fn least_around(plane: &[f32], (width, height): (usize, usize), radius: usize) -
 /// A small plane stretched to a bigger size, blending its four nearest
 /// values.
 fn upscaled(plane: &[f32], from: (usize, usize), to: (usize, usize)) -> Vec<f32> {
-    let at = |column: usize, row: usize| {
-        let at = row.min(from.1.saturating_sub(1)) * from.0 + column.min(from.0.saturating_sub(1));
-        plane.get(at).copied().unwrap_or_default()
-    };
-    let on_small = |index: usize, small: usize, big: usize| {
-        (f32::nearest_from(index) + 0.5)
-            .mul_add(f32::nearest_from(small) / f32::nearest_from(big), -0.5)
-            .max(0.0)
-    };
     (0..to.0 * to.1)
         .into_par_iter()
         .map(|index| {
-            let (fx, fy) =
-                (on_small(index % to.0, from.0, to.0), on_small(index / to.0, from.1, to.1));
-            let (column, row) = (usize::saturating_from(fx), usize::saturating_from(fy));
-            let (across, down) = (fx.fract(), fy.fract());
-            let top = (at(column + 1, row) - at(column, row)).mul_add(across, at(column, row));
-            let under = at(column, row + 1);
-            let bottom = (at(column + 1, row + 1) - under).mul_add(across, under);
-            (bottom - top).mul_add(down, top)
+            let fx = on_small(index % to.0, from.0, to.0);
+            let fy = on_small(index / to.0, from.1, to.1);
+            bilinear(plane, from, (fx, fy))
         })
         .collect()
+}
+
+/// Where the middle of pixel `index` of a side `big` long falls on a side
+/// `small` long, in its pixels.
+fn on_small(index: usize, small: usize, big: usize) -> f32 {
+    (f32::nearest_from(index) + 0.5)
+        .mul_add(f32::nearest_from(small) / f32::nearest_from(big), -0.5)
+        .max(0.0)
+}
+
+/// A plane's value at a point between its pixels, blended from the four
+/// nearest; past an edge, the edge's values carry on.
+fn bilinear(plane: &[f32], size: (usize, usize), (fx, fy): (f32, f32)) -> f32 {
+    let at = |column: usize, row: usize| {
+        let at = row.min(size.1.saturating_sub(1)) * size.0 + column.min(size.0.saturating_sub(1));
+        plane.get(at).copied().unwrap_or_default()
+    };
+    let (column, row) = (usize::saturating_from(fx), usize::saturating_from(fy));
+    let (across, down) = (fx.fract(), fy.fract());
+    let top = (at(column + 1, row) - at(column, row)).mul_add(across, at(column, row));
+    let under = at(column, row + 1);
+    let bottom = (at(column + 1, row + 1) - under).mul_add(across, under);
+    (bottom - top).mul_add(down, top)
 }
 
 /// Squares `radius` from each pixel of a picture of `size`, averaged over.
@@ -379,8 +388,7 @@ fn rows_boxed(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
 /// Up to [`LANES`] rows of [`rows_boxed`].
 #[expect(
     clippy::indexing_slicing,
-    reason = "the hot box filter: rows and out hold count whole rows, as asserted, and each read \
-              is kept inside its row"
+    reason = "hot box filter: rows and out hold whole rows, as asserted; reads stay in a row"
 )]
 fn rows_together(rows: &[f32], width: usize, radius: usize, out: &mut [f32]) {
     let count = rows.len() / width;
@@ -389,22 +397,28 @@ fn rows_together(rows: &[f32], width: usize, radius: usize, out: &mut [f32]) {
         "whole rows in and out"
     );
     let mut sums = [0.0_f64; LANES];
-    for (lane, sum) in sums.iter_mut().enumerate().take(count) {
-        *sum = rows[lane * width..][..=radius.min(width - 1)].iter().map(|&v| f64::from(v)).sum();
+    for (sum, row) in sums.iter_mut().zip(rows.chunks_exact(width)) {
+        *sum = row.iter().take(radius + 1).map(|&v| f64::from(v)).sum();
     }
     for x in 0..width {
         let (low, high) = (x.saturating_sub(radius), (x + radius).min(width - 1));
         let size = f64::nearest_from(high - low + 1);
         for (lane, sum) in sums.iter_mut().enumerate().take(count) {
-            let row = &rows[lane * width..][..width];
             out[lane * width + x] = f32::nearest_from(*sum / size);
-            if let Some(&entering) = row.get(x + radius + 1) {
-                *sum += f64::from(entering);
-            }
-            if x >= radius {
-                *sum -= f64::from(row[x - radius]);
-            }
+            slide(sum, &rows[lane * width..][..width], x, radius);
         }
+    }
+}
+
+/// Moves a running sum along a row from pixel `x` to the next: the value
+/// coming in on the right is added and the one going out on the left taken
+/// away.
+fn slide(sum: &mut f64, row: &[f32], x: usize, radius: usize) {
+    if let Some(&entering) = row.get(x + radius + 1) {
+        *sum += f64::from(entering);
+    }
+    if let Some(&leaving) = x.checked_sub(radius).and_then(|at| row.get(at)) {
+        *sum -= f64::from(leaving);
     }
 }
 

@@ -20,6 +20,7 @@ use super::{ffmpeg, input, quiet};
 /// What a trim stopped by the user says.
 pub const STOPPED: &str = "stopped";
 
+/// How a video is cut.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cut {
     /// Lossless and quick, from the key picture at or before the start.

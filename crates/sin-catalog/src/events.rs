@@ -18,8 +18,11 @@ const MONTHS: [&str; 12] =
 /// Photos taken from `first` to `last`, in seconds by the photos' own clocks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Event {
+    /// The first photo's time.
     pub first: i64,
+    /// The last photo's time.
     pub last: i64,
+    /// How many photos were taken within it.
     pub count: usize,
     /// The town most of its placed photos were taken in, once places are named.
     pub town: Option<String>,

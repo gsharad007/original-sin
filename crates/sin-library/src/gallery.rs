@@ -28,11 +28,16 @@ const PAGE: &str = include_str!("gallery/page.html");
 /// Why a photo was not made: the work was stopped first.
 const STOPPED: &str = "stopped";
 
+/// A photo for the gallery.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryItem {
+    /// The photo, relative to the library.
     pub relative: PathBuf,
+    /// How it is turned.
     pub rotation: Rotation,
+    /// Its edits.
     pub develop: Develop,
+    /// The caption the page shows under it.
     pub caption: String,
     /// When it was taken, as the page shows it.
     pub when: String,
@@ -40,13 +45,16 @@ pub struct GalleryItem {
     pub xmp: Option<String>,
 }
 
+/// How a gallery is made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryOptions {
     /// Where the gallery's own folder is made.
     pub parent: PathBuf,
+    /// The page's title, also the name of the gallery's folder.
     pub title: String,
     /// The longest side of each large photo.
     pub side: u32,
+    /// A mark to put on each photo, if any.
     pub watermark: Option<Watermark>,
 }
 
@@ -54,9 +62,13 @@ pub struct GalleryOptions {
 /// be made, and whether it was stopped before every photo was.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gallery {
+    /// The page to open.
     pub page: PathBuf,
+    /// How many photos the page shows.
     pub shown: usize,
+    /// A line for each photo that could not be made.
     pub problems: Vec<String>,
+    /// Whether the work was stopped before every photo was made.
     pub stopped: bool,
 }
 

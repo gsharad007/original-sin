@@ -34,6 +34,7 @@ pub fn sidecar_of(root: &Path, relative: &Path) -> PathBuf {
     candidates.into_iter().find(|c| c.is_file()).unwrap_or_else(|| appended(&photo, "xmp"))
 }
 
+/// What the photo's sidecar holds, or nothing if it has none.
 #[must_use]
 pub fn read_meta(root: &Path, relative: &Path) -> Meta {
     read_meta_or(root, relative, None)
@@ -138,11 +139,13 @@ pub fn write_meta_of(root: &Path, relative: &Path, copy: u16, meta: &Meta) -> io
     replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
 }
 
+/// Where the library's albums are kept.
 #[must_use]
 pub fn albums_file(root: &Path) -> PathBuf {
     root.join(FOLDER).join(ALBUMS)
 }
 
+/// The library's albums; none if the file is missing or cannot be read.
 #[must_use]
 pub fn load_albums(root: &Path) -> Albums {
     fs::read_to_string(albums_file(root)).map(|text| Albums::from_json(&text)).unwrap_or_default()
@@ -163,6 +166,8 @@ pub fn shares_file(root: &Path) -> PathBuf {
     root.join(FOLDER).join(SHARES)
 }
 
+/// The albums shared through Google Drive; none if the file is missing or
+/// cannot be read.
 #[must_use]
 pub fn load_shares(root: &Path) -> Shares {
     fs::read_to_string(shares_file(root)).map(|text| Shares::from_json(&text)).unwrap_or_default()

@@ -11,18 +11,27 @@ use sin_core::ContentHash;
 use crate::files::create_free;
 use crate::picture::{developed_thumbnail, encode_jpeg, rotated};
 
+/// A photo for a contact sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetItem {
+    /// The photo, relative to the library.
     pub relative: PathBuf,
+    /// The hash of its bytes, which names its thumbnail.
     pub content: ContentHash,
+    /// How it is turned.
     pub rotation: Rotation,
+    /// Its edits.
     pub develop: Develop,
 }
 
+/// How a contact sheet's photos are laid out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
+    /// Photos in each row.
     pub columns: u32,
+    /// The side of each photo's square, in pixels.
     pub cell: u32,
+    /// The space between photos and around them, in pixels.
     pub gap: u32,
 }
 

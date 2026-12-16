@@ -73,14 +73,7 @@ impl Stacks {
             .filter(|&at| entries.get(at).and_then(part) == Some(Part::Cover))
             .collect();
         let [cover] = covers[..] else { return };
-        let Some(main) = entries.get(cover) else { return };
-        let fresh = |at: &usize| *at != cover && !self.covers.contains_key(at);
-        let partners: Vec<usize> = members
-            .iter()
-            .copied()
-            .filter(fresh)
-            .filter(|&at| entries.get(at).is_some_and(|entry| fits(main, entry)))
-            .collect();
+        let partners = self.fresh_partners(entries, members, cover);
         if partners.is_empty() {
             return;
         }
@@ -92,6 +85,19 @@ impl Stacks {
         kept.sort_unstable();
     }
 
+    /// The members, other than `cover` and those already stacked, that fit
+    /// with it.
+    fn fresh_partners(&self, entries: &[Entry], members: &[usize], cover: usize) -> Vec<usize> {
+        let Some(main) = entries.get(cover) else { return Vec::new() };
+        members
+            .iter()
+            .copied()
+            .filter(|at| *at != cover && !self.covers.contains_key(at))
+            .filter(|&at| entries.get(at).is_some_and(|entry| fits(main, entry)))
+            .collect()
+    }
+
+    /// Whether no files are stacked.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.partners.is_empty()

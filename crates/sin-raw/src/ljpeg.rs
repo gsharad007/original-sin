@@ -304,18 +304,21 @@ impl Place {
             (true, 0) => initial,
             (true, _) => at(x - 1, y),
             (false, 0) => at(0, y - 1),
-            (false, _) => {
-                let (left, up, corner) = (at(x - 1, y), at(x, y - 1), at(x - 1, y - 1));
-                match self.predictor {
-                    1 => left,
-                    2 => up,
-                    3 => corner,
-                    4 => left + up - corner,
-                    5 => left + ((up - corner) >> 1),
-                    6 => up + ((left - corner) >> 1),
-                    _ => (left + up) >> 1,
-                }
-            }
+            (false, _) => self.blend(at(x - 1, y), at(x, y - 1), at(x - 1, y - 1)),
+        }
+    }
+
+    /// The predictor's blend of the samples left of, above and above left
+    /// of one (T.81 Table H.1).
+    const fn blend(self, left: i32, up: i32, corner: i32) -> i32 {
+        match self.predictor {
+            1 => left,
+            2 => up,
+            3 => corner,
+            4 => left + up - corner,
+            5 => left + ((up - corner) >> 1),
+            6 => up + ((left - corner) >> 1),
+            _ => (left + up) >> 1,
         }
     }
 }

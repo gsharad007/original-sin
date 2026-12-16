@@ -31,18 +31,9 @@ pub(crate) fn words(line: &GrayImage) -> Vec<Area> {
     let (width, height) = line.dimensions();
     let ink = inked(line);
     let is_ink = |x: u32, y: u32| ink(line.get_pixel(x, y)[0]);
-    let row_ink = |y: u32| (0..width).filter(|&x| is_ink(x, y)).count();
-    let text_rows: Vec<u32> = (0..height)
-        .filter(|&y| {
-            (1..=usize::saturating_from(f32::nearest_from(width) * RULE)).contains(&row_ink(y))
-        })
-        .collect();
-    let (Some(&top), Some(&bottom)) = (text_rows.first(), text_rows.last()) else {
-        return Vec::new();
-    };
+    let Some((top, bottom)) = text_rows((width, height), &is_ink) else { return Vec::new() };
     let tall = bottom - top + 1;
-    let inked_column = |x: u32| (top..=bottom).any(|y| is_ink(x, y));
-    let columns: Vec<bool> = (0..width).map(inked_column).collect();
+    let columns: Vec<bool> = (0..width).map(|x| (top..=bottom).any(|y| is_ink(x, y))).collect();
     let margin = tall * 3 / 20;
     let band = (top.saturating_sub(margin), (bottom + 1 + margin).min(height));
     let space = usize::saturating_from((f32::nearest_from(tall) * SPACE).ceil()).max(2);
@@ -50,6 +41,17 @@ pub(crate) fn words(line: &GrayImage) -> Vec<Area> {
         .into_iter()
         .map(|(left, right)| Area { left, top: band.0, right, bottom: band.1 })
         .collect()
+}
+
+/// The first and last rows of a picture `width` by `height` with text in
+/// them: some ink, but not so much as a rule.
+fn text_rows(
+    (width, height): (u32, u32),
+    is_ink: &impl Fn(u32, u32) -> bool,
+) -> Option<(u32, u32)> {
+    let most = usize::saturating_from(f32::nearest_from(width) * RULE);
+    let is_text = |y: &u32| (1..=most).contains(&(0..width).filter(|&x| is_ink(x, *y)).count());
+    Some(((0..height).find(is_text)?, (0..height).rev().find(is_text)?))
 }
 
 /// Whether a grey level is ink in this picture: on the side of Otsu's
@@ -71,19 +73,25 @@ fn otsu(picture: &GrayImage) -> u8 {
     for (level, count) in (0_u8..=255).zip(counts) {
         below += count;
         below_sum = f64::from(level).mul_add(f64::nearest_from(count), below_sum);
-        let above = total - below;
-        if below == 0 || above == 0 {
-            continue;
-        }
-        let (mean_below, mean_above) =
-            (below_sum / f64::nearest_from(below), (sum - below_sum) / f64::nearest_from(above));
-        let between =
-            f64::nearest_from(below) * f64::nearest_from(above) * (mean_below - mean_above).powi(2);
-        if between > best {
-            (best, threshold) = (between, level);
+        let Some(spread) = between((below, below_sum), (total, sum)) else { continue };
+        if spread > best {
+            (best, threshold) = (spread, level);
         }
     }
     threshold
+}
+
+/// How far apart the levels below a split and those above it lie, from
+/// the count and sum of those below and of all: Otsu's between-class
+/// variance, unscaled. None when either side is empty.
+fn between((below, below_sum): (u64, f64), (total, sum): (u64, f64)) -> Option<f64> {
+    let above = total - below;
+    if below == 0 || above == 0 {
+        return None;
+    }
+    let (below, above) = (f64::nearest_from(below), f64::nearest_from(above));
+    let (mean_below, mean_above) = (below_sum / below, (sum - below_sum) / above);
+    Some(below * above * (mean_below - mean_above).powi(2))
 }
 
 /// How many spots of the picture have each grey level.

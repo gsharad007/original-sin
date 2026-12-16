@@ -7,16 +7,27 @@ use sin_cast::SaturatingFrom;
 /// A tag's values, of one TIFF type.
 #[derive(Clone, Debug)]
 pub enum Value {
+    /// ASCII text, ended by a nul.
     Text(String),
+    /// Bytes.
     Bytes(Vec<u8>),
+    /// Bytes of no stated type.
     Undefined(Vec<u8>),
+    /// Unsigned 16-bit numbers.
     Shorts(Vec<u16>),
+    /// Unsigned 32-bit numbers.
     Longs(Vec<u32>),
+    /// Fractions of unsigned 32-bit numbers, top over bottom.
     Rationals(Vec<(u32, u32)>),
+    /// Signed 16-bit numbers.
     SignedShorts(Vec<i16>),
+    /// Signed 32-bit numbers.
     SignedLongs(Vec<i32>),
+    /// Fractions of signed 32-bit numbers, top over bottom.
     SignedRationals(Vec<(i32, i32)>),
+    /// 32-bit floating point numbers.
     Floats(Vec<f32>),
+    /// 64-bit floating point numbers.
     Doubles(Vec<f64>),
     /// Any type, count and bytes, for files that are wrong.
     Other(u16, u32, Vec<u8>),
@@ -75,6 +86,8 @@ pub struct Tiff {
 }
 
 impl Tiff {
+    /// An empty file with its header: big-endian when `big`, else
+    /// little-endian.
     #[must_use]
     pub fn new(big: bool) -> Self {
         let mut bytes = if big { b"MM\0\x2a".to_vec() } else { b"II\x2a\0".to_vec() };
@@ -149,6 +162,7 @@ impl Tiff {
     }
 }
 
+/// The colours of a 2 by 2 filter of red, green, green and blue, row by row.
 pub const RGGB: [u8; 4] = [0, 1, 1, 2];
 
 /// sRGB from XYZ, so a camera with this matrix sees in sRGB's colours.
@@ -162,10 +176,15 @@ const SRGB_FROM_XYZ: [[f64; 3]; 3] = [
 /// and the pieces of sensor data, in strips or tiles.
 #[derive(Clone, Debug)]
 pub struct Dng {
+    /// Whether the file is big-endian.
     pub big: bool,
+    /// The main directory's tags.
     pub main: Vec<(u16, Value)>,
+    /// The sensor directory's tags.
     pub raw: Vec<(u16, Value)>,
+    /// The sensor data, one piece a strip or a tile.
     pub pieces: Vec<Vec<u8>>,
+    /// Whether the pieces are tiles rather than strips.
     pub tiled: bool,
 }
 
@@ -200,6 +219,7 @@ impl Dng {
         self
     }
 
+    /// The whole file.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         let mut file = Tiff::new(self.big);
@@ -256,20 +276,27 @@ fn round(v: f64) -> i32 {
 /// the camera made, and the maker note's tags.
 #[derive(Clone, Debug, Default)]
 pub struct CameraFile {
+    /// Whether the file is big-endian.
     pub big: bool,
     /// Canon's CR2: the mark after the header, the sensor in the fourth
     /// directory, and a maker note that is a directory of the file.
     /// Otherwise the sensor is a sub-directory and the maker note Nikon's,
     /// a TIFF of its own.
     pub canon: bool,
+    /// The main directory's tags.
     pub main: Vec<(u16, Value)>,
+    /// The sensor directory's tags.
     pub raw: Vec<(u16, Value)>,
+    /// The sensor data, in one strip.
     pub data: Vec<u8>,
+    /// The JPEG the camera made.
     pub jpeg: Vec<u8>,
+    /// The maker note's tags.
     pub note: Vec<(u16, Value)>,
 }
 
 impl CameraFile {
+    /// The whole file.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         let mut file = if self.canon { Tiff::cr2() } else { Tiff::new(self.big) };

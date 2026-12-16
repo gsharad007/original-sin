@@ -18,8 +18,11 @@ pub const SMALLEST: f64 = 0.04;
 /// and when it was taken, in seconds by its own clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grown {
+    /// Where the photo is in the catalog.
     pub at: usize,
+    /// Their face on it.
     pub face: Area,
+    /// When it was taken, in seconds by its own clock.
     pub taken: i64,
 }
 

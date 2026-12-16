@@ -18,12 +18,17 @@ use crate::xml::{self, Attr, Element};
 /// What a photo says of the camera and lens that took it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shot {
+    /// The camera's maker, as it writes it.
     pub camera_maker: String,
+    /// The camera's model, as it writes it.
     pub camera_model: String,
+    /// The lens's maker, as the camera writes it.
     pub lens_maker: String,
+    /// The lens's model, as the camera writes it.
     pub lens_model: String,
     /// The focal length in millimetres.
     pub focal: f64,
+    /// The aperture, as an f-number.
     pub aperture: Option<f64>,
     /// How far away the focus was, in metres.
     pub distance: Option<f64>,
@@ -35,7 +40,9 @@ pub struct Shot {
 /// A profile found for a photo, and the lens it was measured for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
+    /// The lens's name, as the database gives it.
     pub lens: String,
+    /// Its faults at the photo's focal length and aperture.
     pub profile: Profile,
 }
 
@@ -96,11 +103,13 @@ impl Lenses {
         Ok(self.known.len() - before)
     }
 
+    /// How many lenses the database files read describe.
     #[must_use]
     pub const fn len(&self) -> usize {
         self.known.len()
     }
 
+    /// Whether no lens has been read.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.known.is_empty()

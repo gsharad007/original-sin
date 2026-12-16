@@ -13,9 +13,12 @@ use sin_engine::{Cancel, Cancelled, Index, Progress, Unreadable};
 use crate::looks::Looks;
 use crate::sidecar::{copies_in, load_albums, read_meta_of, read_meta_or};
 
+/// A library as opened from disk.
 #[derive(Debug, Default)]
 pub struct Opened {
+    /// Its photos and everything kept about them.
     pub catalog: Catalog,
+    /// The files that could not be read, and why.
     pub unreadable: Vec<Unreadable>,
     /// The folders added to the library, each with whether it is there: a
     /// disk not plugged in is still the library's.

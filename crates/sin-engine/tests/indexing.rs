@@ -1,3 +1,4 @@
+//! Reading one library folder on its own, for browsing.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,

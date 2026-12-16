@@ -9,10 +9,15 @@ use sin_catalog::Edit;
 use sin_catalog::picasa::{PicasaFolder, contacts_xml};
 use walkdir::WalkDir;
 
+/// What a Picasa library holds that this app keeps.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PicasaImport {
+    /// How many folders had a `.picasa.ini`.
     pub folders: usize,
+    /// The stars, captions, rotations and faces of each photo, relative to
+    /// the library.
     pub edits: Vec<(PathBuf, Vec<Edit>)>,
+    /// The photos of each album, by the album's name.
     pub albums: BTreeMap<String, Vec<PathBuf>>,
 }
 
@@ -30,6 +35,8 @@ pub fn default_contacts() -> Option<PathBuf> {
     file.is_file().then_some(file)
 }
 
+/// Reads every `.picasa.ini` below `root`, naming faces from `contacts` as
+/// well as each file's own; unreadable files are skipped.
 #[must_use]
 pub fn read_picasa(root: &Path, contacts: Option<&Path>) -> PicasaImport {
     let global = contacts

@@ -89,23 +89,32 @@ fn one_of_each(entries: &[Entry], chosen: &[usize], alike: &[Vec<usize>]) -> Vec
         .enumerate()
         .flat_map(|(set, members)| members.iter().map(move |&member| (member, set)))
         .collect();
-    let open = chosen
+    let open: Vec<usize> = chosen
         .iter()
         .copied()
-        .filter(|&at| entries.get(at).is_some_and(|e| e.meta.flag != Flag::Rejected));
+        .filter(|&at| entries.get(at).is_some_and(|e| e.meta.flag != Flag::Rejected))
+        .collect();
+    let best = best_of_each(entries, &open, &set_of);
+    open.into_iter()
+        .filter(|at| set_of.get(at).is_none_or(|set| best.get(set) == Some(at)))
+        .collect()
+}
+
+/// The best of `open` in each set, by rank, the earlier of two alike.
+fn best_of_each(
+    entries: &[Entry],
+    open: &[usize],
+    set_of: &HashMap<usize, usize>,
+) -> HashMap<usize, usize> {
+    let key = |at: usize| (entries.get(at).map(rank), std::cmp::Reverse(at));
     let mut best: HashMap<usize, usize> = HashMap::new();
-    for at in open.clone() {
-        if let Some(&set) = set_of.get(&at) {
-            let better = |was: &usize| {
-                (entries.get(at).map(rank), std::cmp::Reverse(at))
-                    > (entries.get(*was).map(rank), std::cmp::Reverse(*was))
-            };
-            if best.get(&set).is_none_or(better) {
-                best.insert(set, at);
-            }
+    for &at in open {
+        let Some(&set) = set_of.get(&at) else { continue };
+        if best.get(&set).is_none_or(|&was| key(at) > key(was)) {
+            best.insert(set, at);
         }
     }
-    open.filter(|at| set_of.get(at).is_none_or(|set| best.get(set) == Some(at))).collect()
+    best
 }
 
 /// The best photo of each of `wanted` stretches of time, each holding as

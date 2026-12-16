@@ -10,9 +10,13 @@ const GAP: u32 = 40;
 /// A space on the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Area {
+    /// Its left edge, in tenths of a millimetre.
     pub x: u32,
+    /// Its top edge, in tenths of a millimetre.
     pub y: u32,
+    /// Its width, in tenths of a millimetre.
     pub width: u32,
+    /// Its height, in tenths of a millimetre.
     pub height: u32,
 }
 

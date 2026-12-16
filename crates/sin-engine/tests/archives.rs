@@ -1,3 +1,4 @@
+//! Reading and copying from a Takeout still packed in zips.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,

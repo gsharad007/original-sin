@@ -58,8 +58,11 @@ pub struct Origin {
     /// That photo, relative to the library: the new one is saved beside
     /// it and named after it.
     pub relative: PathBuf,
+    /// When that photo was taken.
     pub taken: Option<LocalSecond>,
+    /// Where it was taken.
     pub place: Option<Place>,
+    /// The camera that took it.
     pub camera: Option<Camera>,
     /// The packet a copy of it carries ([`sin_catalog::xmp::for_copy`]).
     pub xmp: Option<String>,
@@ -69,7 +72,9 @@ pub struct Origin {
 /// keeps of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Source {
+    /// How the photo is turned.
     pub rotation: Rotation,
+    /// What the new photo keeps of it.
     pub origin: Origin,
 }
 

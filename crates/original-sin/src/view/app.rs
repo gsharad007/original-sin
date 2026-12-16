@@ -17,6 +17,7 @@ const fn tab_name(tab: Tab) -> &'static str {
     }
 }
 
+/// Draws the window and returns the messages the user's clicks give.
 pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
     Panel::top("tabs").frame(Frame::new().inner_margin(Margin::symmetric(16, 10))).show(ui, |ui| {

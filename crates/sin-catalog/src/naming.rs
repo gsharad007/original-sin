@@ -2,6 +2,7 @@
 
 use crate::entry::Entry;
 
+/// The words a naming pattern may hold, each replaced by the photo's own.
 pub const TOKENS: [&str; 6] = ["{name}", "{date}", "{time}", "{seq}", "{camera}", "{rating}"];
 
 fn safe(text: &str) -> String {

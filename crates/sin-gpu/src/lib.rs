@@ -83,6 +83,7 @@ impl Photo {
         Self { view: texture.create_view(&wgpu::TextureViewDescriptor::default()), size, bytes }
     }
 
+    /// The photo's width and height in pixels.
     #[must_use]
     pub const fn size(&self) -> (u32, u32) {
         self.size

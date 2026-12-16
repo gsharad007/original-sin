@@ -46,7 +46,9 @@ pub struct Share {
 /// A copy in the Drive folder: its id, and how it was made.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sent {
+    /// Drive's ID for the copy.
     pub id: String,
+    /// How the copy was made, to tell when it is out of date.
     pub look: String,
 }
 
@@ -54,7 +56,9 @@ pub struct Sent {
 /// would be made now (its edits, turn, details and the copy's settings).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Member {
+    /// The photo's path in the library, with `/`.
     pub key: String,
+    /// How a copy of it would be made now.
     pub look: String,
 }
 
@@ -72,6 +76,7 @@ pub struct Plan {
 }
 
 impl Shares {
+    /// The shares written as JSON; none if the text is not that.
     #[must_use]
     pub fn from_json(text: &str) -> Self {
         Self::read(text).unwrap_or_default()
@@ -83,24 +88,30 @@ impl Shares {
         serde_json::from_str(text).ok()
     }
 
+    /// The shares as JSON.
     #[must_use]
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_owned())
     }
 
+    /// The name of each album shared, in order.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.albums.keys().map(String::as_str)
     }
 
+    /// How the album of this name is shared, if it is.
     #[must_use]
     pub fn get(&self, album: &str) -> Option<&Share> {
         self.albums.get(album)
     }
 
+    /// Records how the album of this name is shared, replacing what was
+    /// there.
     pub fn set(&mut self, album: &str, share: Share) {
         self.albums.insert(album.to_owned(), share);
     }
 
+    /// Whether no album is shared.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.albums.is_empty()

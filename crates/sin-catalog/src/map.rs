@@ -6,37 +6,57 @@ use std::f64::consts::PI;
 use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_core::Place;
 
+/// The side of a map tile, in pixels.
 pub const TILE_SIZE: f64 = 256.0;
+/// The farthest out the map zooms.
 pub const MIN_ZOOM: f64 = 1.0;
+/// The farthest in the map zooms.
 pub const MAX_ZOOM: f64 = 18.0;
 const MAX_LATITUDE: f64 = 85.051_128_78;
 
+/// What the map shows: its centre and how far it is zoomed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MapView {
+    /// The centre's latitude, in degrees.
     pub latitude: f64,
+    /// The centre's longitude, in degrees.
     pub longitude: f64,
+    /// The zoom: each step in shows twice as much detail.
     pub zoom: f64,
 }
 
+/// One map tile, as tile servers number them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TileKey {
+    /// Its zoom level.
     pub z: u8,
+    /// Its column, from the west.
     pub x: u32,
+    /// Its row, from the north.
     pub y: u32,
 }
 
+/// A tile and where to draw it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TileSpot {
+    /// The tile.
     pub key: TileKey,
+    /// Its left edge on screen, in pixels.
     pub left: f64,
+    /// Its top edge on screen, in pixels.
     pub top: f64,
+    /// Its side on screen, in pixels.
     pub size: f64,
 }
 
+/// One marker for photos that would overlap on screen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cluster {
+    /// The marker's place across the screen: the photos' mean, in pixels.
     pub x: f64,
+    /// The marker's place down the screen: the photos' mean, in pixels.
     pub y: f64,
+    /// The photos it stands for, by the ids given.
     pub members: Vec<usize>,
 }
 
@@ -60,6 +80,8 @@ pub fn project(latitude: f64, longitude: f64, zoom: f64) -> (f64, f64) {
     (x, y)
 }
 
+/// The latitude and longitude of a pixel position on the whole world map at
+/// `zoom`.
 #[must_use]
 pub fn unproject(x: f64, y: f64, zoom: f64) -> (f64, f64) {
     let size = world_size(zoom);
@@ -78,6 +100,7 @@ impl MapView {
         project(self.latitude, self.longitude, self.zoom)
     }
 
+    /// Where `place` sits on a screen of `size` pixels.
     #[must_use]
     pub fn to_screen(&self, place: Place, size: (f64, f64)) -> (f64, f64) {
         let (cx, cy) = self.centre();
@@ -85,12 +108,15 @@ impl MapView {
         (x - cx + size.0 / 2.0, y - cy + size.1 / 2.0)
     }
 
+    /// The latitude and longitude under a point of a screen of `size` pixels.
     #[must_use]
     pub fn from_screen(&self, point: (f64, f64), size: (f64, f64)) -> (f64, f64) {
         let (cx, cy) = self.centre();
         unproject(cx + point.0 - size.0 / 2.0, cy + point.1 - size.1 / 2.0, self.zoom)
     }
 
+    /// The view moved by this many pixels across and down, as a drag moves
+    /// it.
     #[must_use]
     pub fn panned(self, dx: f64, dy: f64) -> Self {
         let (cx, cy) = self.centre();

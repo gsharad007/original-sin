@@ -63,25 +63,30 @@ impl Qualities {
         replace(&file(cache), lines.collect::<String>().as_bytes())
     }
 
+    /// How the photo with this content was judged, if it was.
     #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<Quality> {
         self.known.get(&content).copied()
     }
 
+    /// Whether the photo with this content has yet to be judged.
     #[must_use]
     pub fn needs(&self, content: ContentHash) -> bool {
         !self.known.contains_key(&content)
     }
 
+    /// Adds how some photos were judged, replacing what was known of them.
     pub fn extend(&mut self, judged: impl IntoIterator<Item = (ContentHash, Quality)>) {
         self.known.extend(judged);
     }
 
+    /// How many photos have been judged.
     #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    /// Whether no photo has been judged.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()

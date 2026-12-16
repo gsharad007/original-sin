@@ -23,25 +23,34 @@ const MOST_TURN: f32 = 30.0;
 /// Each band's changes, from -100 to 100, nought leaving it be.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Bands {
+    /// How far each band's hue turns.
     pub hue: [i8; 8],
+    /// How much more or less colourful each band is.
     pub saturation: [i8; 8],
+    /// How much lighter or darker each band is.
     pub lightness: [i8; 8],
 }
 
 /// Which of a band's three changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
+    /// The hue, turned.
     Hue,
+    /// How colourful it is.
     Saturation,
+    /// How light it is.
     Lightness,
 }
 
 impl Bands {
+    /// Whether no band is changed.
     #[must_use]
     pub fn is_none(&self) -> bool {
         *self == Self::default()
     }
 
+    /// Sets one change of one band, by its place in [`BANDS`], kept from -100
+    /// to 100; a band past the last is ignored.
     pub fn set(&mut self, band: usize, part: Part, value: i8) {
         let row = match part {
             Part::Hue => &mut self.hue,
@@ -53,6 +62,8 @@ impl Bands {
         }
     }
 
+    /// One change of one band, by its place in [`BANDS`]; nought for a band
+    /// past the last.
     #[must_use]
     pub fn get(&self, band: usize, part: Part) -> i8 {
         let row = match part {

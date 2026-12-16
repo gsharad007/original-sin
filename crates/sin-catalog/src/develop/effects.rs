@@ -18,11 +18,13 @@ impl Tint {
         (strength > 0).then(|| Self { hue: hue % 360, strength: strength.min(100) })
     }
 
+    /// The hue, in degrees round the colour wheel.
     #[must_use]
     pub const fn hue(self) -> u16 {
         self.hue
     }
 
+    /// How much of the photo's own colour gives way, from 1 to 100.
     #[must_use]
     pub const fn strength(self) -> u8 {
         self.strength
@@ -40,6 +42,7 @@ pub struct Effects {
     pub glow: u8,
     /// A blur that grows away from the middle, from 0 to 100.
     pub soft_focus: u8,
+    /// The photo washed in one hue, if at all.
     pub tint: Option<Tint>,
     /// Black and white as if shot through a filter of this hue, in degrees.
     pub filter: Option<u16>,
@@ -49,6 +52,7 @@ pub struct Effects {
 }
 
 impl Effects {
+    /// Whether every effect is off.
     #[must_use]
     pub fn is_none(&self) -> bool {
         *self == Self::default()
@@ -58,16 +62,24 @@ impl Effects {
 /// One effect turned on, off or up, on every chosen photo alike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
+    /// Sets the vignette, from -100 to 100.
     Vignette(i8),
+    /// Sets the grain, up to 100.
     Grain(u8),
+    /// Sets the glow, up to 100.
     Glow(u8),
+    /// Sets the soft focus, up to 100.
     SoftFocus(u8),
+    /// Washes the photo in one hue, or stops.
     Tint(Option<Tint>),
+    /// Turns black and white through a filter of this hue, or stops.
     Filter(Option<u16>),
+    /// Keeps colour only inside this circle, or everywhere.
     Focal(Option<Spot>),
 }
 
 impl Effect {
+    /// Makes the change to `effects`, keeping each value within its range.
     pub fn apply(self, effects: &mut Effects) {
         match self {
             Self::Vignette(amount) => effects.vignette = amount.clamp(-100, 100),

@@ -22,14 +22,20 @@ use crate::sheet::SheetItem;
 /// A sheet of paper, upright, in tenths of a millimetre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Paper {
+    /// The paper's name.
     pub name: &'static str,
+    /// Its width.
     pub width: u32,
+    /// Its height.
     pub height: u32,
 }
 
 impl Paper {
+    /// A4: 210 by 297 mm.
     pub const A4: Self = Self { name: "A4", width: 2100, height: 2970 };
+    /// US Letter: 8.5 by 11 inches.
     pub const LETTER: Self = Self { name: "Letter", width: 2159, height: 2794 };
+    /// Every paper, in the order a menu shows them.
     pub const ALL: [Self; 2] = [Self::A4, Self::LETTER];
 }
 
@@ -37,12 +43,23 @@ impl Paper {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
     /// So many photos across and down every page.
-    Grid { across: u32, down: u32 },
+    Grid {
+        /// Photos across each page.
+        across: u32,
+        /// Photos down each page.
+        down: u32,
+    },
     /// Prints of one size in tenths of a millimetre, as many as fit.
-    Size { width: u32, height: u32 },
+    Size {
+        /// The width of each print.
+        width: u32,
+        /// The height of each print.
+        height: u32,
+    },
 }
 
 impl Layout {
+    /// Every layout offered, with the name a menu shows.
     pub const ALL: [(&'static str, Self); 8] = [
         ("Full page", Self::Grid { across: 1, down: 1 }),
         ("Two a page", Self::Grid { across: 1, down: 2 }),
@@ -54,15 +71,19 @@ impl Layout {
         ("8\u{d7}10 in (20\u{d7}25 cm)", Self::Size { width: 2032, height: 2540 }),
     ];
 
+    /// The layout's name in the menu, or `Custom` if it is not one offered.
     #[must_use]
     pub fn name(self) -> &'static str {
         Self::ALL.iter().find(|(_, layout)| *layout == self).map_or("Custom", |(name, _)| name)
     }
 }
 
+/// How photos are printed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PrintOptions {
+    /// The paper.
     pub paper: Paper,
+    /// How photos are spread over each page.
     pub layout: Layout,
     /// Crop photos to fill their spaces rather than show them whole.
     pub fill: bool,
@@ -75,6 +96,7 @@ impl Default for PrintOptions {
 }
 
 impl PrintOptions {
+    /// How many photos each page holds; at least one.
     #[must_use]
     pub fn per_page(&self) -> usize {
         cells(self.paper, self.layout).len().max(1)
@@ -90,7 +112,9 @@ impl PrintOptions {
 /// The pages, ready to save or print.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Printed {
+    /// The pages as a PDF file.
     pub pdf: Vec<u8>,
+    /// How many pages there are.
     pub pages: usize,
     /// Photos that could not be read, whose spaces stay blank.
     pub missing: usize,

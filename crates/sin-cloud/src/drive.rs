@@ -75,17 +75,27 @@ struct User {
 /// A photo or video in Drive, and where it will land below the target folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteFile {
+    /// Drive's ID for the file.
     pub id: String,
+    /// Where it lands, below the target folder.
     pub relative: PathBuf,
+    /// Its size in bytes, if Drive says.
     pub size: Option<u64>,
+    /// The MD5 checksum of its bytes in hex, if Drive says.
     pub md5: Option<String>,
+    /// When it was last changed, if Drive says.
     pub modified: Option<SystemTime>,
 }
 
+/// What became of one download.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fetched {
+    /// The file was downloaded to this path.
     Saved(PathBuf),
+    /// A file of the same size, and checksum when Drive gives one, was
+    /// already at this path, so it was skipped.
     AlreadyHere(PathBuf),
+    /// The file for this path could not be downloaded, for the reason given.
     Failed(PathBuf, String),
 }
 
@@ -108,6 +118,8 @@ pub fn folder_id(text: &str) -> Option<String> {
     (id.len() >= 10 || (id == after && !id.is_empty() && !text.contains('/'))).then_some(id)
 }
 
+/// Whether a Drive file is a photo or video, by its MIME type or else its
+/// extension; Google's own documents never are.
 #[must_use]
 pub fn is_media(mime_type: &str, name: &str) -> bool {
     let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
@@ -160,10 +172,12 @@ pub struct Drive<'t> {
 }
 
 impl<'t> Drive<'t> {
+    /// Access to the Drive of `session`, through `transport`.
     pub fn new(transport: &'t dyn Transport, session: Session) -> Self {
         Self { transport, session }
     }
 
+    /// The session, with any token refreshed since, to keep for next time.
     #[must_use]
     pub fn into_session(self) -> Session {
         self.session

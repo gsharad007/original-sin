@@ -76,11 +76,13 @@ impl Crop {
         [self.left, self.top, self.right, self.bottom].map(units)
     }
 
+    /// The crop's width, as a fraction of the picture's.
     #[must_use]
     pub fn width(self) -> f64 {
         units(self.right - self.left)
     }
 
+    /// The crop's height, as a fraction of the picture's.
     #[must_use]
     pub fn height(self) -> f64 {
         units(self.bottom - self.top)
@@ -97,6 +99,8 @@ pub struct Spot {
 }
 
 impl Spot {
+    /// The circle at these fractions across and down, of this radius; none if
+    /// any is out of range or the radius is nought.
     #[must_use]
     pub fn new(x: f64, y: f64, radius: f64) -> Option<Self> {
         let spot = Self { x: tenths(x)?, y: tenths(y)?, radius: tenths(radius)? };
@@ -109,17 +113,23 @@ impl Spot {
     }
 }
 
+/// How the colours are finished.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Finish {
+    /// In colour.
     #[default]
     Colour,
+    /// In shades of grey.
     BlackWhite,
+    /// In the warm browns of an old print.
     Sepia,
 }
 
 impl Finish {
+    /// Every finish, in the order a menu shows them.
     pub const ALL: [Self; 3] = [Self::Colour, Self::BlackWhite, Self::Sepia];
 
+    /// The finish as a menu shows it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -141,32 +151,46 @@ impl Finish {
 /// Every adjustment the user made to one photo.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Develop {
+    /// The part of the straightened picture kept, if cropped.
     pub crop: Option<Crop>,
     /// Tenths of a degree, clockwise.
     pub straighten: i16,
+    /// The red eyes fixed.
     pub red_eye: Vec<Spot>,
     /// Blemishes healed or covered, in the order they were made.
     pub patches: Vec<Patch>,
+    /// Whether the darkest and lightest levels are stretched to black and
+    /// white.
     pub auto_contrast: bool,
+    /// Whether a colour cast is taken out.
     pub auto_colour: bool,
     /// The sliders run from -100 to 100, zero meaning untouched.
     pub exposure: i8,
+    /// Contrast.
     pub contrast: i8,
+    /// Light in the shadows.
     pub shadows: i8,
+    /// Light in the middle tones.
     pub midtones: i8,
+    /// Light in the highlights.
     pub highlights: i8,
+    /// How colourful the photo is.
     pub saturation: i8,
+    /// How warm the photo is: above nought more yellow, below more blue.
     pub warmth: i8,
     /// Input levels mapped to black and to white.
     pub black: u8,
+    /// The input level mapped to white.
     pub white: u8,
     /// 0 to 100.
     pub sharpen: u8,
+    /// How the colours are finished.
     pub finish: Finish,
     /// A tone curve, after every other tone adjustment.
     pub curve: Curve,
     /// Light and colour changed in parts of the photo, in order.
     pub local: Vec<Local>,
+    /// Vignette, grain and the other effects.
     pub effects: Effects,
     /// White balance picked from something that should be grey.
     pub neutral: Option<Neutral>,
@@ -219,33 +243,57 @@ impl Default for Develop {
 /// One change to a recipe, applied to every chosen photo alike.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Adjust {
+    /// Crops to this part of the straightened picture, or takes the crop off.
     Crop(Option<Crop>),
+    /// Straightens by this many tenths of a degree clockwise, within the most
+    /// allowed.
     Straighten(i16),
+    /// Fixes a red eye.
     AddRedEye(Spot),
+    /// Takes every red-eye fix away.
     ClearRedEye,
+    /// Heals or covers a blemish.
     AddPatch(Patch),
     /// Takes the last patch away.
     UndoPatch,
+    /// Takes every patch away.
     ClearPatches,
+    /// Turns automatic contrast on or off.
     AutoContrast(bool),
+    /// Turns automatic colour on or off.
     AutoColour(bool),
     /// Automatic contrast and colour together, as Picasa's I'm Feeling Lucky.
     Lucky,
+    /// Sets the exposure slider.
     Exposure(i8),
+    /// Sets the contrast slider.
     Contrast(i8),
+    /// Sets the shadows slider.
     Shadows(i8),
+    /// Sets the midtones slider.
     Midtones(i8),
+    /// Sets the highlights slider.
     Highlights(i8),
+    /// Sets the saturation slider.
     Saturation(i8),
+    /// Sets the warmth slider.
     Warmth(i8),
+    /// Maps these input levels to black and white, if the first is below the
+    /// second.
     Levels(u8, u8),
+    /// Sets sharpening, up to 100.
     Sharpen(u8),
+    /// Finishes in colour, black and white, or sepia.
     Finish(Finish),
+    /// Sets the tone curve.
     Curve(Curve),
+    /// Adds a local adjustment.
     AddLocal(Local),
     /// Replaces the local adjustment at an index.
     SetLocal(usize, Local),
+    /// Takes away the local adjustment at an index.
     RemoveLocal(usize),
+    /// Changes one effect.
     Effect(Effect),
     /// White balance from a picked colour, or none for the camera's own.
     Neutral(Option<Neutral>),
@@ -253,9 +301,13 @@ pub enum Adjust {
     Band(usize, Part, i8),
     /// Every band of hues back as the camera gave it.
     ClearBands,
+    /// Sets noise reduction, up to 100.
     Noise(u8),
+    /// Sets the clarity slider.
     Clarity(i8),
+    /// Sets the dehaze slider.
     Dehaze(i8),
+    /// Changes one lens or perspective correction.
     Optic(Optic),
     /// Replaces the whole recipe: pasting, or resetting with the default.
     All(Develop),
@@ -269,6 +321,7 @@ fn slider(value: i8) -> i8 {
 }
 
 impl Adjust {
+    /// Makes the change to `develop`, keeping each value within its range.
     pub fn apply(&self, develop: &mut Develop) {
         match self {
             Self::Crop(crop) => develop.crop = *crop,
@@ -341,6 +394,7 @@ const fn levels(develop: &mut Develop, black: u8, white: u8) {
 }
 
 impl Develop {
+    /// Whether the photo has no edits.
     #[must_use]
     pub fn is_untouched(&self) -> bool {
         *self == Self::default()
@@ -352,6 +406,7 @@ impl Develop {
         Self { crop: None, ..self.clone() }
     }
 
+    /// The straightening in degrees, clockwise.
     #[must_use]
     pub fn tilt_degrees(&self) -> f64 {
         f64::from(self.straighten) / 10.0
@@ -491,6 +546,7 @@ impl Mapping {
         (px.mul_add(dy, -(py * dx)) / det, ax.mul_add(py, -(ay * px)) / det)
     }
 
+    /// Whether the picture is not turned.
     #[must_use]
     pub fn is_level(&self) -> bool {
         self.turn.is_level()
@@ -533,6 +589,7 @@ pub struct Straighten {
 }
 
 impl Straighten {
+    /// A turn of `degrees` clockwise of a picture of `width` by `height`.
     #[must_use]
     pub fn new(degrees: f64, width: f64, height: f64) -> Self {
         let (sin, cos) = degrees.to_radians().sin_cos();
@@ -541,6 +598,7 @@ impl Straighten {
         Self { cos, sin, scale, centre: (width / 2.0, height / 2.0) }
     }
 
+    /// Whether the turn is none.
     #[must_use]
     pub fn is_level(&self) -> bool {
         self.sin.abs() < 1e-9
@@ -721,6 +779,8 @@ fn level_byte(value: f64) -> u8 {
     u8::saturating_from((value.clamp(0.0, 1.0) * 255.0).round())
 }
 
+/// The last step of developing: saturation, warmth and the finish, pixel by
+/// pixel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grade {
     saturation: f32,
@@ -729,6 +789,7 @@ pub struct Grade {
 }
 
 impl Grade {
+    /// Whether grading leaves every colour as it is.
     #[must_use]
     pub fn is_neutral(&self) -> bool {
         (self.saturation - 1.0).abs() < f32::EPSILON
@@ -743,6 +804,7 @@ impl Grade {
         (self.saturation, self.warmth, self.finish)
     }
 
+    /// The pixel, graded.
     pub fn apply(&self, rgb: [u8; 3]) -> [u8; 3] {
         self.apply_levels(rgb.map(f32::from)).map(byte)
     }

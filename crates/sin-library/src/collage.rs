@@ -40,6 +40,7 @@ pub enum Style {
 }
 
 impl Style {
+    /// Every style, with the name a menu shows.
     pub const ALL: [(&'static str, Self); 3] =
         [("Grid", Self::Grid), ("Mosaic", Self::Mosaic), ("Pile", Self::Pile)];
 }
@@ -47,12 +48,16 @@ impl Style {
 /// The collage's shape, width to height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shape {
+    /// The shape as a menu shows it, such as `3:2`.
     pub name: &'static str,
+    /// Its width, in parts.
     pub width: u32,
+    /// Its height, in parts.
     pub height: u32,
 }
 
 impl Shape {
+    /// Every shape, in the order a menu shows them.
     pub const ALL: [Self; 5] = [
         Self { name: "3:2", width: 3, height: 2 },
         Self { name: "2:3", width: 2, height: 3 },
@@ -69,9 +74,12 @@ impl Shape {
     }
 }
 
+/// How a collage is made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CollageOptions {
+    /// How the photos are laid out.
     pub style: Style,
+    /// The collage's shape.
     pub shape: Shape,
     /// A white background; black otherwise.
     pub white: bool,

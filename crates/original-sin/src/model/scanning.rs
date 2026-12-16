@@ -6,14 +6,19 @@ use super::findings::Findings;
 use super::message::{Msg, ScanEnd};
 use super::setup::Setup;
 
+/// The scan, under way.
 #[derive(Debug)]
 pub struct Scanning {
+    /// What is scanned, and how.
     pub request: ScanRequest,
+    /// How far the scan has got.
     pub progress: Option<Progress>,
+    /// Whether the user has asked it to stop.
     pub cancelling: bool,
 }
 
 impl Scanning {
+    /// The scan of this request, just started.
     #[must_use]
     pub const fn new(request: ScanRequest) -> Self {
         Self { request, progress: None, cancelling: false }

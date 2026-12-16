@@ -259,13 +259,7 @@ impl Grown<'_> {
         let mut iloc = file.iloc.clone();
         iloc.offset_size = iloc.offset_size.max(4);
         iloc.length_size = iloc.length_size.max(4);
-        let packet = Extent {
-            index: 0,
-            offset: u64::try_from(at).ok()?,
-            length: u64::saturating_from(self.data.len()),
-        };
-        let packet =
-            Location { item: self.id, method: 0, reference: 0, base: 0, extents: vec![packet] };
+        let packet = self.location(at)?;
         for location in &mut iloc.items {
             if location.item == self.id {
                 *location = packet.clone();
@@ -277,6 +271,16 @@ impl Grown<'_> {
             iloc.items.push(packet);
         }
         (iloc.version >= 2 || u16::try_from(iloc.items.len()).is_ok()).then_some(iloc)
+    }
+
+    /// The packet's place, written at `at`, as one run.
+    fn location(&self, at: usize) -> Option<Location> {
+        let extent = Extent {
+            index: 0,
+            offset: u64::try_from(at).ok()?,
+            length: u64::saturating_from(self.data.len()),
+        };
+        Some(Location { item: self.id, method: 0, reference: 0, base: 0, extents: vec![extent] })
     }
 }
 

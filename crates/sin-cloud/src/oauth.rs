@@ -24,26 +24,35 @@ const DONE_PAGE: &str = "<!doctype html><title>Original Sin</title><body style=\
 /// The OAuth client the user created in Google Cloud ("Desktop app" type).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Client {
+    /// The client ID.
     pub id: String,
+    /// The client secret.
     pub secret: String,
 }
 
 impl Client {
+    /// Whether a client ID has been given.
     #[must_use]
     pub fn is_set(&self) -> bool {
         !self.id.trim().is_empty()
     }
 }
 
+/// The tokens Google gives on sign-in or refresh.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Tokens {
+    /// The token sent with each request.
     pub access_token: String,
+    /// The token that gets a new access token without signing in again;
+    /// Google gives one only on sign-in.
     #[serde(default)]
     pub refresh_token: Option<String>,
+    /// How many seconds the access token lasts.
     #[serde(default)]
     pub expires_in: Option<u64>,
 }
 
+/// A sign-in waiting for the browser to come back to this computer.
 pub struct Pending {
     listener: TcpListener,
     verifier: String,
@@ -74,6 +83,7 @@ pub fn base64_url(bytes: &[u8]) -> String {
     out
 }
 
+/// The PKCE code challenge of `verifier`: its SHA-256, in URL-safe base64.
 #[must_use]
 pub fn challenge(verifier: &str) -> String {
     base64_url(&Sha256::digest(verifier.as_bytes()))
@@ -233,6 +243,8 @@ pub struct Session {
 }
 
 impl Session {
+    /// A session with these tokens, the access token lasting as long as they
+    /// say, or an hour.
     #[must_use]
     pub fn new(client: Client, tokens: Tokens) -> Self {
         let expires =
@@ -254,6 +266,7 @@ impl Session {
         Ok(Self::new(client, tokens))
     }
 
+    /// The refresh token, to save for next time, if Google gave one.
     #[must_use]
     pub fn refresh_token(&self) -> Option<&str> {
         self.tokens.refresh_token.as_deref()

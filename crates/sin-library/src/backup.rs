@@ -54,7 +54,9 @@ pub struct Summary {
 /// What to back up, where to, and how.
 #[derive(Clone, Copy, Debug)]
 pub struct Plan<'a> {
+    /// The library's folder.
     pub library: &'a Path,
+    /// The folder the copy is kept in.
     pub backup: &'a Path,
     /// When, as a folder name, for the earlier copies of changed files.
     pub stamp: &'a str,

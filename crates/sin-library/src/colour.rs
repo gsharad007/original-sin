@@ -36,7 +36,14 @@ pub enum Source {
     /// Colour primaries and a transfer function by their H.273 code
     /// points, as AVIF files give them without a profile, and the
     /// brightest light the picture holds in nits, if the file says.
-    Cicp { primaries: u8, transfer: u8, brightest: Option<u32> },
+    Cicp {
+        /// The code point of the colour primaries.
+        primaries: u8,
+        /// The code point of the transfer function.
+        transfer: u8,
+        /// The brightest light in the picture, in nits, if the file says.
+        brightest: Option<u32>,
+    },
 }
 
 /// How far a profile's primaries may be from sRGB's and still count as

@@ -11,15 +11,20 @@ use sin_cast::SaturatingFrom;
 use ureq::SendBody;
 use ureq::tls::{TlsConfig, TlsProvider};
 
+/// The User-Agent every request sends: the app, its version and where to
+/// learn about it.
 pub const USER_AGENT: &str = concat!(
     "OriginalSin/",
     env!("CARGO_PKG_VERSION"),
     " (+https://github.com/gsharad007/original-sin)"
 );
 
+/// What a request sends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Body {
+    /// Nothing, sent with a GET.
     Empty,
+    /// Form fields, URL-encoded, sent with a POST.
     Form(Vec<(String, String)>),
     /// JSON, sent with a POST.
     Json(String),
@@ -28,8 +33,11 @@ pub enum Body {
     /// A file's description in JSON, then the file, sent with a POST as one
     /// `multipart/related` body.
     Related {
+        /// The file's description, in JSON.
         metadata: String,
+        /// The file's MIME type.
         mime: String,
+        /// The file.
         content: Content,
     },
 }
@@ -38,7 +46,9 @@ pub enum Body {
 /// sent.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Content {
+    /// Bytes held in memory.
     Bytes(Arc<[u8]>),
+    /// The file at this path.
     File(PathBuf),
 }
 
@@ -70,36 +80,47 @@ impl std::fmt::Debug for Content {
     }
 }
 
+/// One HTTP request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
+    /// Where it goes.
     pub url: String,
+    /// The OAuth access token sent with it, if any.
     pub bearer: Option<String>,
+    /// What it sends.
     pub body: Body,
 }
 
 impl Request {
+    /// A GET of `url`.
     pub fn get(url: impl Into<String>) -> Self {
         Self { url: url.into(), bearer: None, body: Body::Empty }
     }
 
+    /// A POST of these form fields to `url`.
     pub fn form(url: impl Into<String>, fields: &[(&str, &str)]) -> Self {
         let fields = fields.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         Self { url: url.into(), bearer: None, body: Body::Form(fields) }
     }
 
+    /// A POST of this JSON to `url`.
     pub fn json(url: impl Into<String>, json: String) -> Self {
         Self { url: url.into(), bearer: None, body: Body::Json(json) }
     }
 
+    /// A PATCH of this JSON to `url`.
     pub fn patch(url: impl Into<String>, json: String) -> Self {
         Self { url: url.into(), bearer: None, body: Body::Patch(json) }
     }
 
+    /// A POST to `url` of a file's JSON description and then the file, of
+    /// type `mime`.
     pub fn related(url: impl Into<String>, metadata: String, mime: &str, content: Content) -> Self {
         let body = Body::Related { metadata, mime: mime.to_owned(), content };
         Self { url: url.into(), bearer: None, body }
     }
 
+    /// The request, sent with this OAuth access token.
     #[must_use]
     pub fn with_bearer(mut self, token: &str) -> Self {
         self.bearer = Some(token.to_owned());
@@ -107,12 +128,18 @@ impl Request {
     }
 }
 
+/// Why a request failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
+    /// The server could not be reached.
     Network(String),
+    /// The server answered with this error status and body.
     Status(u16, String),
+    /// The server's answer was not what was expected.
     Format(String),
+    /// A file could not be read or written.
     Io(String),
+    /// The user stopped the work.
     Cancelled,
 }
 
@@ -157,6 +184,7 @@ pub trait Transport: Send + Sync {
     fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure>;
 }
 
+/// The real network, over HTTPS.
 pub struct Web {
     agent: ureq::Agent,
 }
@@ -298,6 +326,7 @@ pub fn encode(text: &str) -> String {
         .collect()
 }
 
+/// The text with each `%` escape and `+` decoded, as a URL query writes it.
 #[must_use]
 pub fn decode(text: &str) -> String {
     let bytes = text.as_bytes();

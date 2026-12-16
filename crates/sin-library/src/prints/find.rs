@@ -151,8 +151,7 @@ struct Shape {
 
 #[expect(
     clippy::indexing_slicing,
-    reason = "every place is a pixel of the shape: masks hold width * height values, as asserted, \
-              and at, neighbours and corners keep inside it"
+    reason = "masks hold width * height values, as asserted; every place read is a pixel"
 )]
 impl Shape {
     /// The mask with `value` spread `reach` pixels each way, in a square:

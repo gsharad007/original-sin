@@ -5,9 +5,13 @@ use super::whole;
 /// A space in the collage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
+    /// Its left edge, in pixels.
     pub x: u32,
+    /// Its top edge, in pixels.
     pub y: u32,
+    /// Its width in pixels.
     pub width: u32,
+    /// Its height in pixels.
     pub height: u32,
 }
 

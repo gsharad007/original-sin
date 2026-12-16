@@ -1,3 +1,6 @@
+//! The merge engine: lists a library and a Google Photos Takeout, reads what
+//! each file holds, judges each Takeout file against the library and copies
+//! the ones it lacks.
 #![forbid(unsafe_code)]
 
 mod absolve;

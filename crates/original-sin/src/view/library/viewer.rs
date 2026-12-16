@@ -25,16 +25,22 @@ struct Drawn {
     turns: u8,
 }
 
+/// The bar above the picture: sorting through's while it runs, else the
+/// viewer's own.
+fn top_bar(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Vec<Msg> {
+    match &library.sorting {
+        Some(sorting) => super::sorting::bar(library, sorting, ui),
+        None => bar(library, view, ui),
+    }
+}
+
 pub(super) fn show(
     library: &Library,
     view: &Viewer,
     gallery: &Gallery,
     ui: &mut egui::Ui,
 ) -> Vec<Msg> {
-    let mut picked = match &library.sorting {
-        Some(sorting) => super::sorting::bar(library, sorting, ui),
-        None => bar(library, view, ui),
-    };
+    let mut picked = top_bar(library, view, ui);
     let area = ui.available_rect_before_wrap();
     let response = ui.allocate_rect(area, Sense::click_and_drag());
     preload(library, view, gallery);

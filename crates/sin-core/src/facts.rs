@@ -8,9 +8,12 @@ use crate::place::Place;
 use crate::said::Said;
 use crate::shape::Dimensions;
 
+/// Whether a file is a photo or a video.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaKind {
+    /// A still picture.
     Photo,
+    /// A moving picture.
     Video,
 }
 
@@ -22,6 +25,8 @@ impl MediaKind {
     const VIDEOS: &'static [&'static str] =
         &["mp4", "mov", "m4v", "avi", "mkv", "3gp", "mts", "wmv", "webm"];
 
+    /// The kind of file an extension, in any case, names; none if it is
+    /// neither a photo nor a video.
     #[must_use]
     pub fn from_extension(extension: &str) -> Option<Self> {
         let extension = extension.to_ascii_lowercase();
@@ -34,20 +39,35 @@ impl MediaKind {
     }
 }
 
+/// What was read from one photo or video.
 #[derive(Clone, Debug)]
 pub struct Facts {
+    /// Where the file is, within its folder.
     pub path: PathBuf,
+    /// How many bytes it holds.
     pub bytes: u64,
+    /// Whether it is a photo or a video.
     pub kind: MediaKind,
+    /// The hash of its bytes.
     pub content: ContentHash,
+    /// When it was taken, by the clock of the place it was taken.
     pub local: Option<LocalSecond>,
+    /// When it was taken, in universal time.
     pub utc: Option<UtcSecond>,
+    /// When the file was last changed.
     pub modified: Option<UtcSecond>,
+    /// Its width and height.
     pub shape: Option<Dimensions>,
+    /// The camera that took it.
     pub camera: Option<Camera>,
+    /// The hash of its picture, for finding resized and recompressed copies.
     pub visual: Option<VisualHash>,
+    /// Where it was taken.
     pub place: Option<Place>,
+    /// The caption its sidecar gives.
     pub caption: Option<String>,
+    /// The hashes of the files it was copied from, as the import ledger keeps
+    /// them, when stamping it changed its bytes.
     pub aliases: Vec<ContentHash>,
     /// The stars, tags and people the file itself holds, if any.
     pub said: Option<Box<Said>>,
@@ -63,6 +83,8 @@ impl Facts {
     const RICHER_PIXELS_PERCENT: u64 = 125;
     const RICHER_BYTES_FACTOR: u64 = 2;
 
+    /// A file of the given kind and hash at `path`, of which nothing else is
+    /// known.
     #[must_use]
     pub const fn bare(path: PathBuf, kind: MediaKind, content: ContentHash) -> Self {
         Self {
@@ -85,6 +107,8 @@ impl Facts {
         }
     }
 
+    /// Whether this photo has a quarter more pixels than `other`, or as many
+    /// and twice the bytes: a better copy worth offering.
     #[must_use]
     pub fn richer_than(&self, other: &Self) -> bool {
         let Some((mine, theirs)) = self.shape.zip(other.shape) else { return false };
@@ -95,21 +119,26 @@ impl Facts {
         self.is_photo() && other.is_photo() && (more_pixels || less_squeezed)
     }
 
+    /// Where the file is, within its folder.
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    /// Whether the file is a photo.
     #[must_use]
     pub fn is_photo(&self) -> bool {
         self.kind == MediaKind::Photo
     }
 
+    /// When a photo was taken, by the local clock; none for a video.
     #[must_use]
     pub fn moment(&self) -> Option<LocalSecond> {
         self.local.filter(|_| self.is_photo())
     }
 
+    /// Whether the two could be one picture by their shapes: true unless both
+    /// are known and their aspect ratios differ.
     #[must_use]
     pub fn has_compatible_shape(&self, other: &Self) -> bool {
         self.shape
@@ -117,6 +146,8 @@ impl Facts {
             .is_none_or(|(lhs, rhs)| lhs.aspect().is_compatible(rhs.aspect()))
     }
 
+    /// Whether the two photos were taken at the same second, in compatible
+    /// shapes, by compatible cameras.
     #[must_use]
     pub fn shot_alike(&self, other: &Self) -> bool {
         self.moment().is_some_and(|moment| Some(moment) == other.moment())
@@ -124,6 +155,7 @@ impl Facts {
             && Camera::is_compatible(self.camera.as_ref(), other.camera.as_ref())
     }
 
+    /// Whether the two photos' pictures look alike.
     #[must_use]
     pub fn looks_like(&self, other: &Self) -> bool {
         self.is_photo()
@@ -131,11 +163,14 @@ impl Facts {
             && self.visual.zip(other.visual).is_some_and(|(lhs, rhs)| lhs.looks_like(rhs))
     }
 
+    /// The universal time the file was taken, or else last changed.
     #[must_use]
     pub fn stamp(&self) -> Option<UtcSecond> {
         self.utc.or(self.modified)
     }
 
+    /// The day the file was taken, by the local clock if known, else by its
+    /// universal stamp.
     pub fn calendar_date(&self) -> Option<time::Date> {
         self.local.and_then(LocalSecond::date).or_else(|| self.stamp().and_then(UtcSecond::date))
     }

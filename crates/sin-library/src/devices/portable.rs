@@ -27,6 +27,7 @@ pub struct Portable {
 }
 
 impl Portable {
+    /// The way to a device's DCIM folder from `root`, or This PC when none.
     #[must_use]
     pub const fn new(root: Option<PathBuf>, route: Vec<String>) -> Self {
         Self { root, route }
@@ -144,6 +145,7 @@ fn named(routes: Vec<Vec<String>>, root: Option<&Path>) -> Vec<(String, Portable
 pub struct Staged {
     /// Where the copies are, to import from.
     pub folder: PathBuf,
+    /// Files copied this time.
     pub copied: usize,
     /// Files copied before and still waiting to be imported.
     pub kept: usize,

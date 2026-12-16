@@ -1,3 +1,4 @@
+//! How each merge screen answers the messages it gets.
 mod common;
 
 use std::path::Path;

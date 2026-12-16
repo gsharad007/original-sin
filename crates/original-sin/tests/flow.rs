@@ -1,3 +1,4 @@
+//! The merge's scenarios in `features/`.
 #![allow(
     clippy::needless_pass_by_value,
     clippy::needless_pass_by_ref_mut,

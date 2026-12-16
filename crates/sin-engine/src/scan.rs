@@ -12,30 +12,44 @@ use crate::progress::{Phase, Progress, Report};
 use crate::read::{Read, Side, Source};
 use crate::unreadable::Unreadable;
 
+/// How hard a scan looks for copies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Thoroughness {
+    /// Compares files by their bytes, times and cameras only.
     Quick,
+    /// Also compares the pictures of files still undecided, to find resized,
+    /// recompressed and rotated copies.
     Deep,
 }
 
+/// How to scan.
 #[derive(Clone, Debug)]
 pub struct ScanOptions {
+    /// How hard to look for copies.
     pub depth: Thoroughness,
+    /// Where to keep what was read, to skip unchanged files next time; none
+    /// keeps nothing.
     pub cache_folder: Option<PathBuf>,
 }
 
 impl ScanOptions {
+    /// Options of the given thoroughness that keep nothing between scans.
     #[must_use]
     pub const fn new(depth: Thoroughness) -> Self {
         Self { depth, cache_folder: None }
     }
 }
 
+/// What a scan found.
 #[derive(Debug)]
 pub struct Scan {
+    /// The facts of each file in the library.
     pub library: Vec<Facts>,
+    /// The facts of each file in the Takeout.
     pub takeout: Vec<Facts>,
+    /// The verdict on each Takeout file.
     pub judgements: Vec<Judgement>,
+    /// The files that could not be read, and why.
     pub unreadable: Vec<Unreadable>,
 }
 

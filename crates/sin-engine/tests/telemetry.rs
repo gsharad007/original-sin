@@ -1,3 +1,4 @@
+//! The progress a scan and a copy report.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,

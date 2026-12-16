@@ -36,6 +36,7 @@ const GUESS_ALIKE: f32 = 0.4;
 /// One face in one photo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spotted {
+    /// Where the face is in the photo.
     pub area: Area,
     /// What the face looks like, when the recogniser was there to say.
     pub signature: Option<Signature>,
@@ -49,6 +50,7 @@ pub struct Spotted {
 pub struct Searched {
     /// Whether the recogniser looked at the faces too.
     pub recognised: bool,
+    /// The faces found in it.
     pub faces: Vec<Spotted>,
 }
 
@@ -93,6 +95,7 @@ impl Faces {
         Ok(text)
     }
 
+    /// What searching the photo with this content found, if it was searched.
     #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<&Searched> {
         self.known.get(&content)
@@ -105,6 +108,8 @@ impl Faces {
         self.known.get(&content).is_none_or(|searched| recognising && !searched.recognised)
     }
 
+    /// Adds what searching some photos found, replacing what was known of
+    /// them.
     pub fn extend(&mut self, found: impl IntoIterator<Item = (ContentHash, Searched)>) {
         self.known.extend(found);
     }
@@ -130,11 +135,13 @@ impl Faces {
         kept
     }
 
+    /// How many photos have been searched.
     #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    /// Whether no photo has been searched.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
@@ -227,9 +234,13 @@ fn area_of(face: &Found, (width, height): (u32, u32)) -> Option<Area> {
 /// A face to group: where it is, what it looks like, and who, if named.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
+    /// The photo, relative to the library.
     pub photo: PathBuf,
+    /// Where the face is in it.
     pub area: Area,
+    /// What the face looks like.
     pub signature: Signature,
+    /// The person's name, if the user gave one.
     pub name: Option<String>,
     /// Taken out of a group by the user, so left out of every group.
     pub apart: bool,

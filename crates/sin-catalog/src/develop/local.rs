@@ -9,17 +9,31 @@ use super::{Point, Spot};
 pub enum Area {
     /// Full inside a circle, fading out across its outer half; or, when
     /// `outside`, the other way round.
-    Radial { spot: Spot, outside: bool },
+    Radial {
+        /// The circle, on the camera picture.
+        spot: Spot,
+        /// Whether it works outside the circle rather than in it.
+        outside: bool,
+    },
     /// Full at `from`, fading to nothing at `to`, and nothing past it.
-    Graduated { from: Point, to: Point },
+    Graduated {
+        /// Where it is full.
+        from: Point,
+        /// Where it has faded to nothing.
+        to: Point,
+    },
 }
 
 /// Light and colour changed in one area, each from -100 to 100.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Local {
+    /// Where it works.
     pub area: Area,
+    /// Light, more above nought.
     pub exposure: i8,
+    /// Colour, more above nought.
     pub saturation: i8,
+    /// Warmth, more yellow above nought and more blue below.
     pub warmth: i8,
 }
 

@@ -1,3 +1,4 @@
+//! A scan, the copies after it and a second scan, end to end.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,

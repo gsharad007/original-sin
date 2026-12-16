@@ -111,17 +111,21 @@ pub(super) fn rewrite(bytes: &[u8], make: Make<'_>) -> Result<Option<Vec<u8>>, S
     }
     let out = match (old, place) {
         (Some(entry), Some(place)) if !entry.is_inline() && packet.len() <= place.len() => {
-            let mut out = bytes.to_vec();
-            let length = place.len();
-            out.get_mut(place)
-                .ok_or(UNREADABLE)?
-                .copy_from_slice(&padded(&packet, length - packet.len()));
-            out
+            overwritten(bytes, place, &packet)?
         }
         _ => appended(bytes, order, (&directory, old), &packet)?,
     };
     check(bytes, &out, order, (&directory, old), &packet)?;
     Ok(Some(out))
+}
+
+/// The file with the packet written over the old one, padded to fill its
+/// place.
+fn overwritten(bytes: &[u8], place: Range<usize>, packet: &str) -> Result<Vec<u8>, String> {
+    let mut out = bytes.to_vec();
+    let room = place.len() - packet.len();
+    out.get_mut(place).ok_or(UNREADABLE)?.copy_from_slice(&padded(packet, room));
+    Ok(out)
 }
 
 /// Where the packet in the file is, and what it says without its room.

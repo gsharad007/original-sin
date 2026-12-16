@@ -43,12 +43,16 @@ const GONE: &str = "ffmpeg stopped reading the pictures.";
 /// The video's frame size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
+    /// The size as a menu shows it.
     pub name: &'static str,
+    /// The width in pixels.
     pub width: u32,
+    /// The height in pixels.
     pub height: u32,
 }
 
 impl Size {
+    /// Every size, in the order a menu shows them.
     pub const ALL: [Self; 4] = [
         Self { name: "1080p", width: 1920, height: 1080 },
         Self { name: "720p", width: 1280, height: 720 },
@@ -61,8 +65,10 @@ impl Size {
     }
 }
 
+/// How a slideshow video is made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SlideshowOptions {
+    /// The video's frame size.
     pub size: Size,
     /// How long each photo is shown, in seconds.
     pub seconds: u32,

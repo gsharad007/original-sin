@@ -19,6 +19,7 @@ use crate::files::replace;
 use crate::{colour, heif, scale, video};
 use sin_cast::SaturatingFrom;
 
+/// The longest side of a thumbnail, in pixels.
 pub const THUMB_SIDE: u32 = 256;
 const THUMB_QUALITY: u8 = 82;
 const MAX_PREVIEW_CANDIDATES: usize = 256;
@@ -28,6 +29,7 @@ const LOOK_SIDE: u32 = 768;
 
 const RAW: [&str; 9] = ["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef"];
 
+/// Whether the file is a camera's raw file, by its extension.
 #[must_use]
 pub fn is_raw(path: &Path) -> bool {
     path.extension()
@@ -143,6 +145,7 @@ fn lossless(jpeg: &[u8]) -> bool {
     false
 }
 
+/// The picture turned as `rotation` says.
 #[must_use]
 pub fn rotated(image: DynamicImage, rotation: Rotation) -> DynamicImage {
     match rotation.turns() {
@@ -159,6 +162,7 @@ pub fn fitted(image: DynamicImage, side: u32) -> DynamicImage {
     scale::fitted(&image, side).unwrap_or(image)
 }
 
+/// Where the thumbnail of the photo with this content is kept in `cache`.
 #[must_use]
 pub fn thumbnail_file(cache: &Path, content: ContentHash) -> PathBuf {
     let hex = content.to_string();
@@ -269,6 +273,8 @@ pub fn developed_thumbnail(
     Some(crate::develop::developed(&small, recipe, None))
 }
 
+/// The picture as a JPEG of this quality, from 1 to 100; empty if it cannot
+/// be encoded.
 #[must_use]
 pub fn encode_jpeg(image: &DynamicImage, quality: u8) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -277,6 +283,7 @@ pub fn encode_jpeg(image: &DynamicImage, quality: u8) -> Vec<u8> {
     bytes
 }
 
+/// The picture as a PNG; empty if it cannot be encoded.
 #[must_use]
 pub fn encode_png(image: &DynamicImage) -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
@@ -287,9 +294,13 @@ pub fn encode_png(image: &DynamicImage) -> Vec<u8> {
 /// How many pixels sit at each level, per channel and for brightness.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Histogram {
+    /// Pixels at each level of red.
     pub red: [u32; 256],
+    /// Pixels at each level of green.
     pub green: [u32; 256],
+    /// Pixels at each level of blue.
     pub blue: [u32; 256],
+    /// Pixels at each level of brightness.
     pub luma: [u32; 256],
 }
 
@@ -300,6 +311,7 @@ fn counted(levels: &mut [u32; 256], level: u8) {
     }
 }
 
+/// How many of the picture's pixels sit at each level.
 #[must_use]
 pub fn histogram(image: &RgbaImage) -> Histogram {
     let mut found = Histogram { red: [0; 256], green: [0; 256], blue: [0; 256], luma: [0; 256] };

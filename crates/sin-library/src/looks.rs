@@ -14,6 +14,8 @@ use sin_engine::{Cancel, Cancelled};
 use crate::files::replace;
 use crate::picture::{looks_of, thumbnail};
 
+/// The visual hash of each photo looked at, by its content, kept in the
+/// cache.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Looks {
     known: HashMap<ContentHash, VisualHash>,
@@ -24,6 +26,8 @@ fn file(cache: &Path) -> PathBuf {
 }
 
 impl Looks {
+    /// The hashes saved in `cache`; none if there are none or they cannot be
+    /// read.
     #[must_use]
     pub fn load(cache: &Path) -> Self {
         let text = fs::read_to_string(file(cache)).unwrap_or_default();
@@ -56,21 +60,25 @@ impl Looks {
         replace(&file(cache), text.as_bytes())
     }
 
+    /// The visual hash of the photo with this content, if it was looked at.
     #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<VisualHash> {
         self.known.get(&content).copied()
     }
 
+    /// How many photos have been looked at.
     #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    /// Whether no photo has been looked at.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
     }
 
+    /// Adds the hashes of some photos, replacing what was known of them.
     pub fn extend(&mut self, found: impl IntoIterator<Item = (ContentHash, VisualHash)>) {
         self.known.extend(found);
     }
