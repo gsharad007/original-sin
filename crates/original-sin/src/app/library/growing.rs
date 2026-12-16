@@ -46,6 +46,14 @@ pub struct Making {
     pub music: Option<PathBuf>,
 }
 
+impl Growing {
+    /// Closes the dialog, keeping its settings.
+    pub fn close(&mut self) {
+        self.person = None;
+        self.photos.clear();
+    }
+}
+
 impl Library {
     pub(super) fn grow(&mut self, msg: Msg) -> Vec<Cmd> {
         let options = &mut self.growing.options;
@@ -55,7 +63,7 @@ impl Library {
             Msg::Blend(blend) => options.blend = blend,
             Msg::Dates(dates) => options.dates = dates,
             Msg::Open(person) => self.open_growing(person),
-            Msg::Close => self.growing.person = None,
+            Msg::Close => self.growing.close(),
             Msg::Make => return self.make_growing(),
             Msg::Made(made) => return self.made_growing(made),
         }

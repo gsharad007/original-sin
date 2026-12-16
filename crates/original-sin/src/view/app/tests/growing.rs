@@ -1,6 +1,7 @@
 //! Watch them grow: opened from the button on a person's photos or from
 //! the Tools menu, set up, and made in the background.
 
+use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::{Albums, Area, Catalog, Collection, Face};
@@ -60,4 +61,23 @@ fn anyone_named_twice_can_be_watched_from_the_tools_menu() {
     assert!(harness.query_by_label("Watch Ana grow").is_some());
     press(&mut harness, "Cancel");
     assert_eq!(harness.state().app.library.growing.person, None);
+}
+
+#[test]
+fn keys_go_to_the_dialog_not_the_photos_behind_it() {
+    let mut harness = ana(Collection::Person("Ana".into()));
+    press(&mut harness, "▶ Watch Ana grow");
+    harness.key_press(egui::Key::Num5);
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    let library = &harness.state().app.library;
+    assert!(library.viewer.is_none(), "Enter made the video and opened no photo");
+    assert!(library.catalog.entries().iter().all(|entry| entry.meta.rating.stars() == 0));
+    assert!(
+        harness
+            .state()
+            .sent
+            .iter()
+            .any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::Grow(_))))
+    );
 }

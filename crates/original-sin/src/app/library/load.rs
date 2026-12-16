@@ -203,6 +203,8 @@ impl Library {
         self.status = Status::Open;
         self.viewer = None;
         self.sorting = None;
+        // The dialog holds places in the catalog, which a new one moves.
+        self.growing.close();
         self.history.clear();
         self.details = None;
         self.retouch.leave_photo();

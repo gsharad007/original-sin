@@ -93,3 +93,13 @@ fn a_made_video_is_told_and_the_library_read_again() {
     assert_eq!(failed, [] as [Cmd; 0]);
     assert_eq!(library.notice.as_deref(), Some("Making a video needs ffmpeg."));
 }
+
+#[test]
+fn reading_the_library_again_closes_the_dialog() {
+    let mut library = with_ana(&["a.jpg", "b.jpg"], &["a.jpg", "b.jpg"]);
+    drop(library.grow(Msg::Open("Ana".into())));
+    let catalog = library.catalog.clone();
+    library.adopt(catalog, None);
+    assert_eq!((library.growing.person.as_deref(), library.growing.photos.len()), (None, 0));
+    assert_eq!(library.grow(Msg::Make), [] as [Cmd; 0], "nothing made of photos that moved");
+}

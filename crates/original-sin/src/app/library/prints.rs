@@ -15,7 +15,14 @@ use crate::app::tasks::Kind;
 pub enum Msg {
     Start,
     /// What each scan gave, once all are done or the work was stopped.
-    Split(Box<Vec<Scanned>>),
+    Split(Box<Split>),
+}
+
+/// What splitting gave, and the library the scans are in.
+#[derive(Clone, Debug)]
+pub struct Split {
+    pub root: PathBuf,
+    pub scans: Vec<Scanned>,
 }
 
 /// The scans to split.
@@ -36,8 +43,13 @@ impl Library {
     pub(super) fn split_prints(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Start => self.start_split(),
-            Msg::Split(scanned) => {
-                self.add_prints(*scanned);
+            Msg::Split(split) => {
+                self.tasks.finish(Kind::Split);
+                if self.root.as_ref() == Some(&split.root) {
+                    self.add_prints(split.scans);
+                } else {
+                    self.notice = Some(elsewhere(&split.root));
+                }
                 Vec::new()
             }
         }
@@ -67,12 +79,11 @@ impl Library {
         photos.map(source).collect()
     }
 
-    /// Adds every print saved to the library and chooses them, and tells
-    /// what was found.
-    fn add_prints(&mut self, scanned: Vec<Scanned>) {
-        self.tasks.finish(Kind::Split);
+    /// Adds every print saved to the library, which the scans are in, and
+    /// chooses them, and tells what was found.
+    fn add_prints(&mut self, scans: Vec<Scanned>) {
         let (mut added, mut split, mut bare, mut failed) = (Vec::new(), 0, Vec::new(), Vec::new());
-        for Scanned { scan, prints } in scanned {
+        for Scanned { scan, prints } in scans {
             match prints {
                 Ok(prints) if prints.is_empty() => bare.push(scan.display().to_string()),
                 Ok(prints) => {
@@ -93,6 +104,15 @@ impl Library {
         let meta = facts.said.as_deref().map(Meta::told).unwrap_or_default();
         self.catalog.add(Entry::new(facts, meta))
     }
+}
+
+/// Where prints split in another library than the one open now were
+/// saved.
+fn elsewhere(root: &std::path::Path) -> String {
+    format!(
+        "The prints were saved beside their scans in {}; open that library to see them.",
+        root.display()
+    )
 }
 
 /// How many prints were saved from how many scans, which scans had none,

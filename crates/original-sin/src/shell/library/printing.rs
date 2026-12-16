@@ -16,7 +16,7 @@ use super::super::{Post, cache_folder};
 use crate::app::library::collage::{Making, Msg as collage_msg};
 use crate::app::library::merge::{Merging, Msg as merge_msg};
 use crate::app::library::print::{Destination, Msg, Pages};
-use crate::app::library::prints::{Msg as prints_msg, Scanned, Splitting};
+use crate::app::library::prints::{Msg as prints_msg, Scanned, Split, Splitting};
 use crate::app::library::stitch::{Msg as stitch_msg, Stitching};
 use crate::app::tasks::{self, Kind};
 
@@ -83,7 +83,8 @@ pub(super) fn split(splitting: &Splitting, cancel: &Cancel, post: &Post) {
         scanned.push(Scanned { scan: item.origin.relative.clone(), prints });
         post.send(tasks::Msg::Progress(Kind::Split, scanned.len(), total));
     }
-    post.send(prints_msg::Split(Box::new(scanned)));
+    let root = splitting.root.clone();
+    post.send(prints_msg::Split(Box::new(Split { root, scans: scanned })));
 }
 
 /// Stitches the panorama and saves it beside the photo the others were

@@ -20,6 +20,11 @@ fn scanned(scan: &str, prints: Result<Vec<Facts>, String>) -> Scanned {
     Scanned { scan: scan.into(), prints }
 }
 
+/// What splitting the scans of the library at `root` gave.
+fn split(root: &str, scans: Vec<Scanned>) -> Msg {
+    Msg::Split(Box::new(Split { root: root.into(), scans }))
+}
+
 #[test]
 fn the_chosen_scans_are_split_in_the_order_shown_and_never_videos() {
     let mut library = library(&["a.jpg", "b.jpg", "c.jpg", "d.mp4"]);
@@ -59,7 +64,7 @@ fn three_scans() -> Vec<Scanned> {
 fn the_prints_join_the_library_chosen_and_what_was_found_is_told() {
     let mut library = library(&["scan.jpg", "blank.jpg", "gone.jpg"]);
     library.tasks.start(Kind::Split, 3);
-    drop(library.split_prints(Msg::Split(Box::new(three_scans()))));
+    drop(library.split_prints(split("/lib", three_scans())));
     let first = at(&library, "scan (print 1).jpg");
     assert_eq!(library.selected, [first, at(&library, "scan (print 2).jpg")].into());
     let caption = library.catalog.get(first).and_then(|e| e.meta.caption.clone());
@@ -78,6 +83,18 @@ fn the_prints_join_the_library_chosen_and_what_was_found_is_told() {
 #[test]
 fn stopping_before_any_scan_is_told() {
     let mut library = library(&["scan.jpg"]);
-    drop(library.split_prints(Msg::Split(Box::default())));
+    drop(library.split_prints(split("/lib", Vec::new())));
     assert_eq!(library.notice.as_deref(), Some("Stopped before any scan was split."));
+}
+
+#[test]
+fn prints_of_another_library_are_not_added_to_this_one() {
+    let mut library = library(&["scan.jpg"]);
+    library.tasks.start(Kind::Split, 3);
+    drop(library.split_prints(split("/elsewhere", three_scans())));
+    assert!(library.catalog.find(Path::new("scan (print 1).jpg")).is_none());
+    assert!(library.tasks.get(Kind::Split).is_none());
+    let told = "The prints were saved beside their scans in /elsewhere; open that library to \
+                see them.";
+    assert_eq!(library.notice.as_deref(), Some(told));
 }

@@ -38,7 +38,9 @@ pub struct Print {
 ///
 /// # Errors
 ///
-/// When the scan cannot be read or a print cannot be saved.
+/// When the scan cannot be read or a print cannot be saved; the prints
+/// saved before then are taken back, so a scan is split whole or not at
+/// all.
 pub fn split(root: &Path, source: &Source) -> Result<Vec<Facts>, String> {
     let scan = made::read(root, source)?;
     let named = |error: std::io::Error| format!("{}: {error}", source.origin.relative.display());
@@ -46,7 +48,19 @@ pub fn split(root: &Path, source: &Source) -> Result<Vec<Facts>, String> {
         let what = format!("{WHAT} {}", number + 1);
         made::save(root, &cut(&scan, print), &source.origin, &what, Format::Jpeg).map_err(named)
     };
-    find(&scan).iter().enumerate().map(save).collect()
+    let mut saved: Vec<Facts> = Vec::new();
+    for found in find(&scan).iter().enumerate() {
+        match save(found) {
+            Ok(facts) => saved.push(facts),
+            Err(why) => {
+                for facts in &saved {
+                    drop(std::fs::remove_file(root.join(&facts.path)));
+                }
+                return Err(why);
+            }
+        }
+    }
+    Ok(saved)
 }
 
 /// The print cut out of the scan and turned level.
