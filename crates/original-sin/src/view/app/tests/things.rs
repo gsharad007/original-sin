@@ -6,20 +6,13 @@ use egui_kittest::kittest::Queryable;
 use sin_catalog::Collection;
 use sin_things::Seen;
 
-use super::{State, harness, library_app};
+use super::{State, first_content, harness, idle_app, press};
 use crate::app::library as lib;
-
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
 
 /// The library with its first photo named as showing a dog.
 fn with_a_dog() -> Harness<'static, State> {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
-    let a = app.library.catalog.find(std::path::Path::new("a.jpg")).expect("a");
-    let first = app.library.catalog.entries()[a].facts.content;
+    let mut app = idle_app();
+    let first = first_content(&app);
     let dog = vec![Seen { word: "dog".into(), sure: 90 }, Seen { word: "beagle".into(), sure: 70 }];
     app.library.things.extend([(first, dog)]);
     app.library.see_things();

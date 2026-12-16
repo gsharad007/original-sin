@@ -4,7 +4,7 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, harness, library_app};
+use super::{State, asked_for, harness, library_app};
 use crate::app::Cmd;
 use crate::app::library::{Cmd as LibraryCmd, Purpose};
 
@@ -20,7 +20,7 @@ fn folders_menu() -> Harness<'static, State> {
 }
 
 fn sent(harness: &Harness<'static, State>, wanted: impl Fn(&LibraryCmd) -> bool) -> bool {
-    harness.state().sent.iter().any(|command| matches!(command, Cmd::Library(c) if wanted(c)))
+    asked_for(harness, |command| matches!(command, Cmd::Library(c) if wanted(c)))
 }
 
 #[test]

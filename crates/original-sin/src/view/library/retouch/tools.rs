@@ -5,11 +5,9 @@
 use eframe::egui::{self, CollapsingHeader};
 use sin_catalog::develop::{Adjust, BANDS, Develop, Optic, Part};
 
-use super::{Dial, adjust, amount, level, send, signed, tucked, tuned};
-use crate::app::Msg;
-use crate::app::library::Library;
-use crate::app::library::retouch::{self as edit, Brush};
-use crate::view::library::muted;
+use super::{
+    Brush, Dial, Library, Msg, adjust, amount, edit, level, muted, send, signed, tucked, tuned,
+};
 
 /// A button to pick the white balance from the photo, and one to undo it.
 pub(super) fn white_balance(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {

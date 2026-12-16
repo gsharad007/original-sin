@@ -1,4 +1,4 @@
-use sin_catalog::{Albums, Catalog, Quality};
+use sin_catalog::Quality;
 
 use super::*;
 use crate::app::library::testing::{entry, library};
@@ -17,9 +17,7 @@ fn shots() -> Library {
         shot("d.jpg", "2024:03:01 11:00:00"),
         shot("e.mp4", "2024:03:01 11:00:01"),
     ];
-    let mut library = Library { root: Some("/lib".into()), ..Library::default() };
-    library.adopt(Catalog::new(entries, Albums::default()), None);
-    library
+    crate::app::library::testing::opened(entries)
 }
 
 /// What judging found: b sharpest, c blurry with a blink.
@@ -33,12 +31,17 @@ fn judged(library: &Library) -> Qualities {
     qualities
 }
 
+/// How many photos asking to judge sends to be judged.
+fn sent_to_judge(library: &mut Library) -> usize {
+    let commands = library.judging(Msg::Judge);
+    let Some(Cmd::Judge(judging)) = commands.first() else { panic!("{commands:?}") };
+    judging.photos.len()
+}
+
 #[test]
 fn photos_are_judged_once_in_the_background() {
     let mut library = shots();
-    let commands = library.judging(Msg::Judge);
-    let Some(Cmd::Judge(judging)) = commands.first() else { panic!("{commands:?}") };
-    assert_eq!(judging.photos.len(), 4, "videos are not judged");
+    assert_eq!(sent_to_judge(&mut library), 4, "videos are not judged");
     assert!(library.tasks.is_running(Kind::Judging));
     assert!(library.judging(Msg::Judge).is_empty(), "one at a time");
     let found = judged(&library);
@@ -47,9 +50,7 @@ fn photos_are_judged_once_in_the_background() {
     let notice = library.notice.clone().unwrap_or_default();
     assert_eq!(notice, "1 photo looks blurry, 1 with eyes shut, 3 in bursts.");
     assert_eq!((library.overview.blurry, library.overview.closed_eyes), (1, 1));
-    let commands = library.judging(Msg::Judge);
-    let Some(Cmd::Judge(judging)) = commands.first() else { panic!("{commands:?}") };
-    assert_eq!(judging.photos.len(), 1, "only d is left");
+    assert_eq!(sent_to_judge(&mut library), 1, "only d is left");
 }
 
 #[test]

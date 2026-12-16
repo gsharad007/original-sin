@@ -23,9 +23,8 @@ impl Scanning {
 
     pub(super) fn on(mut self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match self.under_way.take(msg) {
-            Ok(commands) => (Screen::Scanning(self), commands),
             Err(Msg::ScanEnded(end)) => self.end(end),
-            Err(_) => keep(self),
+            taken => (Screen::Scanning(self), taken.unwrap_or_default()),
         }
     }
 
@@ -39,8 +38,4 @@ impl Scanning {
         };
         (screen, vec![])
     }
-}
-
-const fn keep(scanning: Scanning) -> (Screen, Vec<Cmd>) {
-    (Screen::Scanning(scanning), vec![])
 }

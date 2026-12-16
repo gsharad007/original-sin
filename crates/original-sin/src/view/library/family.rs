@@ -1,9 +1,9 @@
 //! The dialog for sharing an album with family: their email addresses, and
 //! whether they may add photos of their own.
 
-use eframe::egui::{self, Id, Modal, RichText, TextEdit};
+use eframe::egui::{self, RichText, TextEdit};
 
-use super::muted;
+use super::{button_row, dialog_over, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::family::{Asking, Msg as Family};
@@ -13,14 +13,8 @@ const ADDRESSES: &str = "Their email addresses, separated by commas";
 
 pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     let Some(album) = library.sharing.album.as_deref() else { return Vec::new() };
-    let shown =
-        Modal::new(Id::unique("family")).show(ui.ctx(), |ui| dialog(album, &library.sharing, ui));
-    let close = shown.should_close();
-    let mut picked = shown.inner;
-    if close {
-        picked.push(Family::Close.into());
-    }
-    picked
+    let ends = (None, Family::Close.into());
+    dialog_over((ui, "family"), ends, |ui| dialog(album, &library.sharing, ui))
 }
 
 fn dialog(album: &str, asking: &Asking, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -56,10 +50,5 @@ fn people(asking: &Asking, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        let share = ui.button("Share").clicked().then(|| Family::Share.into());
-        let close = ui.button("Cancel").clicked().then(|| Family::Close.into());
-        [share, close].into_iter().flatten().collect()
-    })
-    .inner
+    button_row(ui, [("Share", Family::Share.into()), ("Cancel", Family::Close.into())])
 }

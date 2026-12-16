@@ -4,11 +4,7 @@
 use eframe::egui::{self, Button};
 use sin_catalog::develop::{Adjust, Area, Develop, Local};
 
-use super::{Dial, adjust, send, signed, tucked, tuned};
-use crate::app::Msg;
-use crate::app::library::Library;
-use crate::app::library::retouch::{self as edit, Brush};
-use crate::view::library::muted;
+use super::{Brush, Dial, Library, Msg, adjust, edit, muted, send, signed, tucked, tuned};
 
 pub(super) fn show(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     tucked("Local adjustments", ui, |ui| {

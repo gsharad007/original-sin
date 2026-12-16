@@ -1,10 +1,10 @@
 //! The collage dialog: style, shape, background and spacing, with a sketch
 //! of where each photo goes.
 
-use eframe::egui::{self, Color32, Id, Modal, Rect, RichText, Sense, Stroke, StrokeKind, vec2};
+use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind, vec2};
 use sin_library::collage::{CollageOptions, FOLDER, Shape, Spot, Style, grid, mosaic, spots};
 
-use super::{consume_enter, muted};
+use super::{button_row, dialog_over, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::collage::Msg as Collage;
@@ -20,16 +20,8 @@ pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     }
     let shapes = shapes(library);
     let options = library.collaging.options;
-    let shown = Modal::new(Id::unique("collage")).show(ui.ctx(), |ui| dialog(&shapes, options, ui));
-    let close = shown.should_close();
-    let mut picked = shown.inner;
-    if consume_enter(ui) {
-        picked.push(Collage::Make.into());
-    }
-    if close {
-        picked.push(Collage::Close.into());
-    }
-    picked
+    let ends = (Some(Collage::Make.into()), Collage::Close.into());
+    dialog_over((ui, "collage"), ends, |ui| dialog(&shapes, options, ui))
 }
 
 /// Each photo's shape, width over height, as it is shown.
@@ -138,10 +130,5 @@ fn pixel(value: f64) -> u32 {
 }
 
 fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        let make = ui.button("Make collage").clicked().then(|| Collage::Make.into());
-        let close = ui.button("Cancel").clicked().then(|| Collage::Close.into());
-        [make, close].into_iter().flatten().collect()
-    })
-    .inner
+    button_row(ui, [("Make collage", Collage::Make.into()), ("Cancel", Collage::Close.into())])
 }

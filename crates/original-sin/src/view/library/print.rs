@@ -1,9 +1,9 @@
 //! The print dialog: paper, layout, cropping and a sketch of the first page.
 
-use eframe::egui::{self, Color32, ComboBox, Id, Modal, Rect, RichText, Sense, Stroke, vec2};
+use eframe::egui::{self, Color32, ComboBox, Rect, RichText, Sense, Stroke, vec2};
 use sin_library::print::{Layout, Paper, PrintOptions, cells};
 
-use super::{consume_enter, muted};
+use super::{button_row, dialog_over, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::print::Msg as Print;
@@ -19,16 +19,8 @@ pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     }
     let count = library.print_photos().len();
     let options = library.printing.options;
-    let shown = Modal::new(Id::unique("print")).show(ui.ctx(), |ui| dialog(count, options, ui));
-    let close = shown.should_close();
-    let mut picked = shown.inner;
-    if consume_enter(ui) {
-        picked.push(Print::Print.into());
-    }
-    if close {
-        picked.push(Print::Close.into());
-    }
-    picked
+    let ends = (Some(Print::Print.into()), Print::Close.into());
+    dialog_over((ui, "print"), ends, |ui| dialog(count, options, ui))
 }
 
 fn dialog(count: usize, options: PrintOptions, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -95,11 +87,12 @@ fn summary(count: usize, options: PrintOptions) -> String {
 }
 
 fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        let print = ui.button("Print").clicked().then(|| Print::Print.into());
-        let save = ui.button("Save as PDF\u{2026}").clicked().then(|| Print::Save.into());
-        let close = ui.button("Cancel").clicked().then(|| Print::Close.into());
-        [print, save, close].into_iter().flatten().collect()
-    })
-    .inner
+    button_row(
+        ui,
+        [
+            ("Print", Print::Print.into()),
+            ("Save as PDF\u{2026}", Print::Save.into()),
+            ("Cancel", Print::Close.into()),
+        ],
+    )
 }

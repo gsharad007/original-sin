@@ -16,7 +16,7 @@ use std::sync::Mutex;
 
 use image::{DynamicImage, Rgba, RgbaImage, imageops};
 use rayon::prelude::*;
-use sin_catalog::{Area, Develop};
+use sin_catalog::{Area, Develop, Rotation};
 use sin_engine::Cancel;
 use sin_faces::{Detector, Found};
 
@@ -248,7 +248,7 @@ fn placed(face: Area, (develop, turns): (&Develop, u8), photo: &RgbaImage) -> Op
     let at = |(left, up): (f64, f64)| {
         let placed =
             develop.place_point((wide.mul_add(left, across), tall.mul_add(up, down)), camera);
-        let (x, y) = turned(placed, turns);
+        let (x, y) = Rotation::quarter_turns(turns).turn_point(placed);
         (x * width, y * height)
     };
     let (x, y) = at((0.0, 0.0));
@@ -261,16 +261,6 @@ fn placed(face: Area, (develop, turns): (&Develop, u8), photo: &RgbaImage) -> Op
         values.clone().fold(f64::MIN, f64::max) - values.fold(f64::MAX, f64::min)
     };
     Some([x, y, span(|c| c.0), span(|c| c.1)])
-}
-
-/// A point on the photo before quarter turns, as it is after them.
-fn turned((x, y): (f64, f64), turns: u8) -> (f64, f64) {
-    match turns % 4 {
-        1 => (1.0 - y, x),
-        2 => (1.0 - x, 1.0 - y),
-        3 => (y, 1.0 - x),
-        _ => (x, y),
-    }
 }
 
 /// Where a face's eyes are on a photo: the point between them, how far

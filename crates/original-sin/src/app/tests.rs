@@ -56,14 +56,7 @@ fn a_chosen_source_becomes_the_import_folder() {
 fn a_finished_import_reloads_the_open_library() {
     let mut app = with_library("/lib");
     app.library = library(&["a.jpg"]);
-    let request = app.merge.setup_snapshot();
-    let request = crate::model::ScanRequest {
-        library: "/lib".into(),
-        takeout: "/t".into(),
-        layout: request.layout,
-        depth: request.depth,
-    };
-    app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
+    absolving(&mut app, "/t");
     app.track_imports();
     assert!(app.library.tasks.is_running(Kind::Import), "shown in the status line");
     assert!(matches!(&app.step(tasks::Msg::Stop(Kind::Import).into())[..], [Cmd::Merge(_)]));
@@ -158,8 +151,8 @@ fn pixel() -> sin_library::devices::portable::Portable {
     sin_library::devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
 }
 
-/// An import from `takeout` that has just finished, cleanly or not.
-fn imported(app: &mut App, takeout: &str, outcomes: Vec<sin_engine::Outcome>) -> Vec<Cmd> {
+/// The app copying an import from `takeout` into `/lib`.
+fn absolving(app: &mut App, takeout: &str) {
     let request = app.merge.setup_snapshot();
     let request = crate::model::ScanRequest {
         library: "/lib".into(),
@@ -168,6 +161,11 @@ fn imported(app: &mut App, takeout: &str, outcomes: Vec<sin_engine::Outcome>) ->
         depth: request.depth,
     };
     app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
+}
+
+/// An import from `takeout` that has just finished, cleanly or not.
+fn imported(app: &mut App, takeout: &str, outcomes: Vec<sin_engine::Outcome>) -> Vec<Cmd> {
+    absolving(app, takeout);
     app.step(Msg::Merge(merge::Msg::Absolved(outcomes)))
 }
 

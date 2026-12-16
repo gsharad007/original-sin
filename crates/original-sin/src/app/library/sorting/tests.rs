@@ -28,6 +28,14 @@ fn four() -> Library {
     library
 }
 
+/// Starts sorting through, and makes these choices in turn.
+fn sort(library: &mut Library, choices: &[Choice]) {
+    drop(library.sort_through(Msg::Start));
+    for choice in choices {
+        drop(library.sort_through(Msg::Choose(*choice)));
+    }
+}
+
 #[test]
 fn each_choice_moves_on_and_binning_tells_the_space_it_frees() {
     let mut library = four();
@@ -52,10 +60,7 @@ fn each_choice_moves_on_and_binning_tells_the_space_it_frees() {
 #[test]
 fn going_back_puts_the_photo_as_it_was_and_shows_it_again() {
     let mut library = four();
-    drop(library.sort_through(Msg::Start));
-    drop(library.sort_through(Msg::Choose(Choice::Bin)));
-    drop(library.sort_through(Msg::Choose(Choice::Keep)));
-    drop(library.sort_through(Msg::Choose(Choice::Favourite)));
+    sort(&mut library, &[Choice::Bin, Choice::Keep, Choice::Favourite]);
     assert!(library.viewer.is_none());
     drop(library.sort_through(Msg::Back));
     assert_eq!(on_screen(&library).as_deref(), Some("dddd.jpg"));
@@ -98,8 +103,7 @@ fn stopping_shows_what_was_sorted_if_anything_was() {
     drop(library.sort_through(Msg::Start));
     drop(library.sort_through(Msg::Stop));
     assert!(library.sorting.is_none() && library.viewer.is_none());
-    drop(library.sort_through(Msg::Start));
-    drop(library.sort_through(Msg::Choose(Choice::Bin)));
+    sort(&mut library, &[Choice::Bin]);
     drop(library.sort_through(Msg::Stop));
     assert!(library.viewer.is_none());
     assert_eq!(library.sorting.as_ref().map(Sorting::done), Some(1));
@@ -116,9 +120,7 @@ fn stopping_shows_what_was_sorted_if_anything_was() {
 #[test]
 fn binned_photos_go_to_the_trash_only_when_asked_and_still_rejected() {
     let mut library = four();
-    drop(library.sort_through(Msg::Start));
-    drop(library.sort_through(Msg::Choose(Choice::Bin)));
-    drop(library.sort_through(Msg::Choose(Choice::Bin)));
+    sort(&mut library, &[Choice::Bin, Choice::Bin]);
     let ccc = at(&library, "ccc.jpg");
     drop(library.catalog.apply(&[ccc], &Edit::Flag(Flag::Unflagged)));
     drop(library.sort_through(Msg::Stop));
@@ -141,8 +143,7 @@ fn a_raw_and_its_jpeg_are_sorted_and_counted_together() {
     let mut library = Library { root: Some("/lib".into()), ..Library::default() };
     library.adopt(Catalog::new(entries, Albums::default()), None);
     assert_eq!(library.shown.len(), 2, "the pair shows as one photo");
-    drop(library.sort_through(Msg::Start));
-    drop(library.sort_through(Msg::Choose(Choice::Bin)));
+    sort(&mut library, &[Choice::Bin]);
     assert_eq!(flag(&library, "trip/img_1.cr3"), (Flag::Rejected, false));
     assert_eq!(library.sorting_frees(), 14 + 14);
     drop(library.sort_through(Msg::Back));

@@ -263,8 +263,7 @@ fn faces_are_found_even_without_the_recognition_model() {
 #[test]
 fn faces_are_grouped_in_the_background() {
     let (post, inbox) = post();
-    let values: Vec<f32> = (0..128_u8).map(|i| f32::from(i).sin()).collect();
-    let signature = sin_faces::Signature::new(&values).expect("signature");
+    let signature = sin_faces::Signature::made_up(0.0).expect("signature");
     let candidates: Vec<_> = ["a.jpg", "b.jpg"]
         .into_iter()
         .map(|photo| Candidate {

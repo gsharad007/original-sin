@@ -5,23 +5,15 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_library::print::{Layout, Paper, PrintOptions};
 
-use super::{State, harness, library_app};
+use super::{State, harness, idle_app, press, tool_opened};
 use crate::app::Cmd;
 use crate::app::library::print::Destination;
 use crate::app::library::{Cmd as LibraryCmd, Purpose};
 
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
-
 fn opened() -> Harness<'static, State> {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
-    let mut harness = harness(app);
-    press(&mut harness, "Tools");
-    press(&mut harness, "Print\u{2026} (Ctrl+P)");
-    harness
+    let app = idle_app();
+
+    tool_opened(app, "Print\u{2026} (Ctrl+P)")
 }
 
 fn sent_print(harness: &Harness<'static, State>) -> Option<(usize, PrintOptions, Destination)> {
@@ -64,8 +56,7 @@ fn pages_can_be_saved_and_the_dialog_closed() {
 
 #[test]
 fn ctrl_p_opens_the_dialog_and_enter_prints() {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
+    let app = idle_app();
     let mut harness = harness(app);
     harness.key_press_modifiers(Modifiers::COMMAND, Key::P);
     harness.run();
@@ -77,8 +68,7 @@ fn ctrl_p_opens_the_dialog_and_enter_prints() {
 
 #[test]
 fn ctrl_p_flags_nothing_even_when_ctrl_is_let_go_within_the_frame() {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
+    let app = idle_app();
     let picked = app.library.overview.picked;
     let mut harness = harness(app);
     let modifiers = Modifiers::COMMAND;

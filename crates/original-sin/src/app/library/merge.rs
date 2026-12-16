@@ -69,7 +69,13 @@ impl Library {
 
     /// The chosen photos, in the order shown; never videos.
     pub fn chosen_photos(&self) -> Vec<Source> {
-        let chosen = self.shown.iter().filter(|at| self.selected.contains(at));
+        self.photos_shown(|at| self.selected.contains(at))
+    }
+
+    /// The photos shown that `keep` takes, in the order shown; never
+    /// videos.
+    pub(super) fn photos_shown(&self, keep: impl Fn(&usize) -> bool) -> Vec<Source> {
+        let chosen = self.shown.iter().filter(|at| keep(at));
         let photos = chosen.filter_map(|&at| self.catalog.get(at)).filter(|e| !e.is_video());
         photos.map(source).collect()
     }

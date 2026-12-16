@@ -4,9 +4,9 @@
 use eframe::egui::{self, Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use sin_catalog::{Albums, Catalog, Flag};
+use sin_catalog::Flag;
 
-use super::{State, harness};
+use super::{State, app_of, harness, press};
 use crate::app::App;
 use crate::app::library::testing::entry;
 
@@ -14,15 +14,8 @@ use crate::app::library::testing::entry;
 fn three() -> App {
     let photos = [("ccc.jpg", "01"), ("bb.jpg", "02"), ("a.jpg", "03")];
     let photos = photos.map(|(name, day)| entry(name, &format!("2024:03:{day} 10:00:00")));
-    let mut app = App::default();
-    app.library.root = Some("/lib".into());
-    app.library.adopt(Catalog::new(photos.into(), Albums::default()), None);
-    app
-}
 
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
+    app_of(photos.into())
 }
 
 fn sorting() -> Harness<'static, State> {

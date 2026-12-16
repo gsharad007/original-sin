@@ -2,17 +2,11 @@
 //! beside the search box.
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 use sin_library::points::Point;
 
-use super::{State, harness, library_app};
+use super::{State, asked_for, harness, library_app, press};
 use crate::app::library as lib;
 use crate::app::tasks::Kind;
-
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
 
 /// The library searching for `beach`, its first photo looked at when
 /// `looked` is set.
@@ -30,7 +24,7 @@ fn searching(looked: bool) -> Harness<'static, State> {
 fn reads(harness: &Harness<'static, State>, text: Option<&str>) -> bool {
     let wanted = text.map(str::to_owned);
     let read = |c: &crate::app::Cmd| matches!(c, crate::app::Cmd::Library(lib::Cmd::Read(t)) if *t == wanted);
-    harness.state().sent.iter().any(read)
+    asked_for(harness, read)
 }
 
 #[test]

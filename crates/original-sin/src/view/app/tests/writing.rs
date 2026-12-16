@@ -4,20 +4,13 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, harness, library_app};
+use super::{State, first_content, harness, idle_app, press};
 use crate::app::library as lib;
-
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
 
 /// The library with "bakery 1987" read in its first photo.
 fn with_a_sign() -> Harness<'static, State> {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
-    let a = app.library.catalog.find(std::path::Path::new("a.jpg")).expect("a");
-    let first = app.library.catalog.entries()[a].facts.content;
+    let mut app = idle_app();
+    let first = first_content(&app);
     app.library.writing.extend([(first, vec!["bakery".into(), "1987".into()])]);
     app.library.read_photos();
     harness(app)

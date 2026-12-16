@@ -8,24 +8,17 @@ use sin_catalog::{Area, Collection};
 use sin_faces::Signature;
 use sin_library::faces::{Group, Searched, Spotted};
 
-use super::{State, harness, library_app};
+use super::{State, harness, idle_app, press};
 use crate::app::library as lib;
 use crate::gallery::Key as Picture;
 
 const FACE: Area = Area { x: 5000, y: 4000, w: 2000, h: 2500 };
 
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
-
 /// The library with one face found on each photo, those of the two photos
 /// gathered into a group guessed to be Ada.
 fn with_faces() -> Harness<'static, State> {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
-    let values: Vec<f32> = (0..128_u8).map(|i| f32::from(i).sin()).collect();
-    let signature = Signature::new(&values).expect("signature");
+    let mut app = idle_app();
+    let signature = Signature::made_up(0.0).expect("signature");
     let found: Vec<_> = app
         .library
         .catalog

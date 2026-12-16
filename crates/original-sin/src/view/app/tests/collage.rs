@@ -6,22 +6,14 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use sin_library::collage::{CollageOptions, Shape, Style};
 
-use super::{State, harness, library_app};
+use super::{State, idle_app, press, tool_opened};
 use crate::app::Cmd;
 use crate::app::library::Cmd as LibraryCmd;
 
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
-
 fn opened() -> Harness<'static, State> {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
-    let mut harness = harness(app);
-    press(&mut harness, "Tools");
-    press(&mut harness, "Make a collage\u{2026}");
-    harness
+    let app = idle_app();
+
+    tool_opened(app, "Make a collage\u{2026}")
 }
 
 fn sent(harness: &Harness<'static, State>) -> Option<(usize, CollageOptions)> {

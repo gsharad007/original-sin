@@ -1,19 +1,16 @@
 //! A RAW+JPEG pair that is also a Live Photo, shown and handled as one.
 
 use egui_kittest::kittest::Queryable;
-use sin_catalog::{Albums, Catalog};
 
-use super::{App, harness};
+use super::{App, app_of, asked_for, harness};
 use crate::app::library::testing::entry;
 use crate::app::library::{self as lib, viewer};
 
 fn stacked_app() -> App {
     let names = ["trip/img_1.jpg", "trip/img_1.cr3", "trip/img_1.mov", "b.jpg"];
     let entries = names.iter().map(|name| entry(name, "2024:03:01 10:00:00")).collect();
-    let mut app = App::default();
-    app.library.root = Some("/lib".into());
-    app.library.adopt(Catalog::new(entries, Albums::default()), None);
-    app
+
+    app_of(entries)
 }
 
 fn find(app: &App, name: &str) -> usize {
@@ -70,8 +67,9 @@ fn the_viewer_switches_to_the_raw_and_plays_the_live_photo() {
     harness.get_by_label("Live").click();
     harness.run();
     assert_eq!(harness.state().app.library.current(), Some(live));
-    let played = harness.state().sent.iter().any(|command| {
-        matches!(command, crate::app::Cmd::Library(lib::Cmd::Play { path, .. }) if path.ends_with("img_1.mov"))
-    });
+    let played = asked_for(
+        &harness,
+        |command| matches!(command, crate::app::Cmd::Library(lib::Cmd::Play { path, .. }) if path.ends_with("img_1.mov")),
+    );
     assert!(played, "sent {:?}", harness.state().sent);
 }

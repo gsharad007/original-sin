@@ -21,7 +21,9 @@ mod toolbar;
 mod video;
 mod viewer;
 
-use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, ProgressBar, RichText, TextEdit};
+use eframe::egui::{
+    self, CentralPanel, Frame, Id, Margin, Modal, Panel, ProgressBar, RichText, TextEdit,
+};
 
 use crate::app::Msg;
 use crate::app::library::{Field, Library, Status, edit, load};
@@ -39,6 +41,39 @@ pub(crate) fn muted(text: impl Into<String>) -> RichText {
 /// focused photo with it.
 pub(crate) fn consume_enter(ui: &egui::Ui) -> bool {
     ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+}
+
+/// A dialog over the window: what it picks, then `enter` if Enter is
+/// pressed and there is one, then `close` if it was closed.
+pub(super) fn dialog_over(
+    (ui, id): (&egui::Ui, &str),
+    (enter, close): (Option<Msg>, Msg),
+    dialog: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
+) -> Vec<Msg> {
+    let shown = Modal::new(Id::unique(id)).show(ui.ctx(), dialog);
+    let closed = shown.should_close();
+    let mut picked = shown.inner;
+    picked.extend(enter.filter(|_| consume_enter(ui)));
+    picked.extend(closed.then_some(close));
+    picked
+}
+
+/// A row of buttons, and what each clicked one sends.
+pub(super) fn button_row<'a>(
+    ui: &mut egui::Ui,
+    row: impl IntoIterator<Item = (&'a str, Msg)>,
+) -> Vec<Msg> {
+    ui.horizontal(|ui| {
+        row.into_iter()
+            .filter_map(|(label, msg)| ui.button(label).clicked().then_some(msg))
+            .collect()
+    })
+    .inner
+}
+
+/// Whole seconds as minutes and seconds.
+pub(super) fn minutes(seconds: u64) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// A one-line text field bound to a draft; Enter commits it.
@@ -130,15 +165,20 @@ fn failed(why: &str, ui: &mut egui::Ui) -> Vec<Msg> {
     .inner
 }
 
+/// A resizable side panel in the panel colour, this wide to begin with,
+/// and what is picked in it.
+fn side(
+    (panel, width): (Panel, f32),
+    ui: &mut egui::Ui,
+    show: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
+) -> Vec<Msg> {
+    let frame = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10));
+    panel.resizable(true).default_size(width).frame(frame).show(ui, show).inner
+}
+
 fn browser(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = Vec::new();
-    let side = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10));
-    Panel::left("collections").resizable(true).default_size(230.0).frame(side).show(ui, |ui| {
-        picked.extend(sidebar::show(library, ui));
-    });
-    Panel::right("info").resizable(true).default_size(280.0).frame(side).show(ui, |ui| {
-        picked.extend(info::show(library, ui));
-    });
+    let mut picked = side((Panel::left("collections"), 230.0), ui, |ui| sidebar::show(library, ui));
+    picked.extend(side((Panel::right("info"), 280.0), ui, |ui| info::show(library, ui)));
     Panel::top("toolbar").frame(Frame::new().inner_margin(Margin::symmetric(10, 8))).show(
         ui,
         |ui| {
@@ -158,15 +198,14 @@ fn in_viewer(
     gallery: &Gallery,
     ui: &mut egui::Ui,
 ) -> Vec<Msg> {
-    let mut picked = Vec::new();
-    let side = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10));
-    Panel::right("viewer-info").resizable(true).default_size(280.0).frame(side).show(ui, |ui| {
-        picked.extend(retouch::tabs(library, ui));
+    let mut picked = side((Panel::right("viewer-info"), 280.0), ui, |ui| {
+        let mut picked: Vec<Msg> = retouch::tabs(library, ui).into_iter().collect();
         if library.retouch.open {
             picked.extend(retouch::show(library, ui));
         } else {
             picked.extend(info::show(library, ui));
         }
+        picked
     });
     CentralPanel::default()
         .frame(Frame::new().fill(egui::Color32::BLACK).inner_margin(Margin::same(6)))

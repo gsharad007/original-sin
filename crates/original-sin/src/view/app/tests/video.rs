@@ -4,7 +4,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_library::video::trim::Cut;
 
-use super::{State, harness, library_app};
+use super::{State, asked_for, harness, library_app};
 use crate::app::Cmd;
 use crate::app::library::{self as lib, viewer};
 use crate::app::tasks::Kind;
@@ -31,7 +31,7 @@ fn shown(harness: &mut Harness<'static, State>, playing: bool, problem: Option<&
 
 /// Whether the app asked the shell for a command `wanted` picks out.
 fn sent(harness: &Harness<'static, State>, wanted: impl Fn(&lib::Cmd) -> bool) -> bool {
-    harness.state().sent.iter().any(|command| matches!(command, Cmd::Library(c) if wanted(c)))
+    asked_for(harness, |command| matches!(command, Cmd::Library(c) if wanted(c)))
 }
 
 #[test]

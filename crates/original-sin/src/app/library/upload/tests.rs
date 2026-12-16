@@ -1,9 +1,8 @@
 use sin_library::export::Format;
 
 use super::*;
-use crate::app::library::Field;
-use crate::app::library::testing::library;
 use crate::app::library::tools::{self, Tool};
+use crate::app::library::{Field, testing::library};
 
 fn uploaded(sent: usize, failed: &[&str], stopped: bool) -> Uploaded {
     Uploaded {

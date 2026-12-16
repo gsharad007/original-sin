@@ -7,14 +7,9 @@ use egui_kittest::kittest::Queryable;
 use sin_catalog::Flag;
 use sin_library::organise::Job;
 
-use super::{State, a_meta, focused_on_a, harness, library_app};
+use super::{State, a_meta, asked_for, focused_on_a, harness, idle_app, library_app, press};
 use crate::app::library as lib;
 use crate::app::library::tools::Purpose;
-
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
 
 fn key(harness: &mut Harness<'static, State>, key: Key) {
     harness.key_press(key);
@@ -39,7 +34,7 @@ fn the_photo_menu_asks_where_to_move_it() {
     let mut harness = harness(library_app());
     right_click(&mut harness, "b.jpg");
     press(&mut harness, "Move to folder\u{2026}");
-    let asked = harness.state().sent.iter().any(|command| {
+    let asked = asked_for(&harness, |command| {
         matches!(command, crate::app::Cmd::Library(lib::Cmd::PickFolder(Purpose::MoveTo)))
     });
     assert!(asked, "sent {:?}", harness.state().sent);
@@ -75,8 +70,7 @@ fn files_stay_put_while_an_export_reads_them() {
 
 #[test]
 fn enter_says_yes_and_cancel_says_no() {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
+    let app = idle_app();
     let mut harness = harness(app);
     harness.get_by_role_and_label(Role::Button, "a.jpg").click();
     harness.run();
@@ -144,7 +138,7 @@ fn a_virtual_copy_is_made_from_the_menu_and_removed_from_the_edit_panel() {
     let mut harness = super::retouch::editing_a();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::Quote);
     harness.run();
-    super::retouch::press(&mut harness, "Remove this copy\u{2026}");
+    super::retouch::press_in_view(&mut harness, "Remove this copy\u{2026}");
     harness.get_by_label("Remove a.jpg (copy 1)?");
     harness.state_mut().app.library.tasks.finish(crate::app::tasks::Kind::Export);
     press(&mut harness, "Remove");

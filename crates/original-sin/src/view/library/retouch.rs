@@ -152,13 +152,17 @@ fn cropping(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-fn red_eye(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label(muted("Red eyes found are fixed at once. Click the centre of any other red pupil."));
+/// What to do with a spot brush, and a slider for its size.
+fn spot_size(library: &Library, hint: &str, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label(muted(hint));
     let mut size = library.retouch.spot;
-    let mut picked = Vec::new();
-    if ui.add(Slider::new(&mut size, 1..=10).text("Size")).changed() {
-        picked.push(send(edit::Msg::SpotSize(size)));
-    }
+    let sized = ui.add(Slider::new(&mut size, 1..=10).text("Size")).changed();
+    sized.then(|| send(edit::Msg::SpotSize(size))).into_iter().collect()
+}
+
+fn red_eye(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
+    let hint = "Red eyes found are fixed at once. Click the centre of any other red pupil.";
+    let mut picked = spot_size(library, hint, ui);
     ui.horizontal_wrapped(|ui| {
         let find = ui.button("Find red eyes").on_hover_text("Look for red pupils again");
         picked.extend(find.clicked().then(|| send(edit::Msg::FindRedEyes)));
@@ -176,12 +180,7 @@ fn mending(library: &Library, recipe: &Develop, brush: Brush, ui: &mut egui::Ui)
         (_, None) => "Click the part of the photo to copy from.",
         (_, Some(_)) => "Now click the spot to cover with it.",
     };
-    ui.label(muted(hint));
-    let mut size = library.retouch.spot;
-    let mut picked = Vec::new();
-    if ui.add(Slider::new(&mut size, 1..=10).text("Size")).changed() {
-        picked.push(send(edit::Msg::SpotSize(size)));
-    }
+    let mut picked = spot_size(library, hint, ui);
     ui.horizontal_wrapped(|ui| {
         let made = recipe.patches.len();
         let last = ui.add_enabled(made > 0, Button::new("Undo last"));

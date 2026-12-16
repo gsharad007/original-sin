@@ -237,33 +237,18 @@ fn merged_told(merged: &sin_library::conflicts::Merged) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use sin_catalog::Albums;
+
     use sin_engine::Phase;
 
     use super::*;
-    use crate::app::library::testing::{entry, library};
+    use crate::app::library::testing::{self, entry, library};
 
     fn found(names: &[&str]) -> Box<Result<Found, String>> {
         found_in(names.iter().map(|n| entry(n, "2024:01:01 00:00:00")).collect())
     }
 
     fn found_in(entries: Vec<sin_catalog::Entry>) -> Box<Result<Found, String>> {
-        let opened = Opened {
-            catalog: Catalog::new(entries, Albums::default()),
-            unreadable: vec![],
-            folders: vec![],
-        };
-        Box::new(Ok(Found {
-            opened,
-            gazetteer: None,
-            faces: sin_library::faces::Faces::default(),
-            things: sin_library::things::Things::default(),
-            writing: sin_library::writing::Writing::default(),
-            qualities: sin_library::quality::Qualities::default(),
-            points: sin_library::points::Points::default(),
-            merged: sin_library::conflicts::Merged::default(),
-            shares: sin_catalog::Shares::default(),
-        }))
+        Box::new(Ok(testing::found(entries, vec![])))
     }
 
     #[test]

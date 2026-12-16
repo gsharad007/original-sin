@@ -2,13 +2,13 @@
 //! people, and the dialog for the video's size, pace, blending, dates and
 //! music, with how long it will be.
 
-use eframe::egui::{self, Id, Modal, RichText};
+use eframe::egui::{self, RichText};
 use sin_catalog::Collection;
 use sin_library::video::grow::{GrowOptions, Pace};
 use sin_library::video::slideshow::{FOLDER, Size};
 
 use super::movie::{music, row};
-use super::{consume_enter, muted};
+use super::{button_row, dialog_over, minutes, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::growing::Msg as Growing;
@@ -43,16 +43,8 @@ pub(super) fn menu(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     let Some(person) = &library.growing.person else { return Vec::new() };
-    let shown = Modal::new(Id::unique("growing")).show(ui.ctx(), |ui| dialog(library, person, ui));
-    let close = shown.should_close();
-    let mut picked = shown.inner;
-    if consume_enter(ui) {
-        picked.push(Growing::Make.into());
-    }
-    if close {
-        picked.push(Growing::Close.into());
-    }
-    picked
+    let ends = (Some(Growing::Make.into()), Growing::Close.into());
+    dialog_over((ui, "growing"), ends, |ui| dialog(library, person, ui))
 }
 
 fn dialog(library: &Library, person: &str, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -101,17 +93,11 @@ fn settings(options: &GrowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// Seconds as minutes and seconds, to the nearest second.
 fn clock(seconds: f64) -> String {
-    let total = u64::saturating_from(seconds.max(0.0).round());
-    format!("{}:{:02}", total / 60, total % 60)
+    minutes(u64::saturating_from(seconds.max(0.0).round()))
 }
 
 fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        let make = ui.button("Make video").clicked().then(|| Growing::Make.into());
-        let close = ui.button("Cancel").clicked().then(|| Growing::Close.into());
-        [make, close].into_iter().flatten().collect()
-    })
-    .inner
+    button_row(ui, [("Make video", Growing::Make.into()), ("Cancel", Growing::Close.into())])
 }
 
 #[cfg(test)]

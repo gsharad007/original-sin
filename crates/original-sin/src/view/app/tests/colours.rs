@@ -1,15 +1,9 @@
 //! The screen's colours, chosen under Tools.
 
-use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, harness, library_app};
+use super::{harness, library_app, press, tool_opened};
 use crate::app::library::colours::Colours;
-
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
 
 #[test]
 fn the_screens_colours_are_chosen_under_tools() {
@@ -34,9 +28,7 @@ fn the_screens_colours_are_chosen_under_tools() {
 fn the_chosen_profile_is_named() {
     let mut app = library_app();
     app.library.screen = Colours::Profile("/colour/my screen.icc".into());
-    let mut harness = harness(app);
-    press(&mut harness, "Tools");
-    press(&mut harness, "Screen colours");
+    let mut harness = tool_opened(app, "Screen colours");
     harness.get_by_label("Profile: my screen.icc");
     press(&mut harness, "Standard (sRGB)");
     assert_eq!(harness.state().app.library.screen, Colours::Standard);

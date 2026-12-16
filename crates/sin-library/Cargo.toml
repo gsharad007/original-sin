@@ -39,6 +39,7 @@ zune-heic = "0.5.1"
 
 [dev-dependencies]
 proptest = "1"
+sin-faces = { path = "../sin-faces", features = ["fixture"] }
 sin-raw = { path = "../sin-raw", features = ["fixture"] }
 tempfile = "3"
 

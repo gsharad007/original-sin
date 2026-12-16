@@ -78,6 +78,20 @@ fn rotations_wrap_and_refuse_odd_angles() {
 }
 
 #[test]
+fn points_turn_with_the_photo_and_back() {
+    let right = Rotation::quarter_turns(1);
+    assert_eq!(right.turn_point((0.0, 0.0)), (1.0, 0.0), "top left goes to top right");
+    assert_eq!(Rotation::quarter_turns(2).turn_point((0.25, 0.0)), (0.75, 1.0));
+    assert_eq!(Rotation::quarter_turns(3).turn_point((0.0, 0.25)), (0.25, 1.0));
+    for turns in 0..4 {
+        let rotation = Rotation::quarter_turns(turns);
+        for point in [(0.0, 0.0), (1.0, 0.0), (0.25, 0.75)] {
+            assert_eq!(rotation.unturn_point(rotation.turn_point(point)), point, "{turns}");
+        }
+    }
+}
+
+#[test]
 fn tags_normalise_both_separators_and_know_their_family() {
     let tag = Tag::parse(" Places | France/ Paris ").expect("tag");
     assert_eq!(tag.as_str(), "Places/France/Paris");

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use sin_catalog::{Adjust, Albums, Catalog, Develop, Edit, Entry, Rating, Rotation};
+use sin_catalog::{Adjust, Develop, Edit, Entry, Rating, Rotation};
 use sin_core::LocalSecond;
 use sin_library::organise::Job;
 
@@ -11,9 +11,7 @@ use crate::app::library::{Field, Library, Msg, Viewer, browse, edit, organise, v
 fn library() -> Library {
     let names = ["trip/img_1.jpg", "trip/img_1.cr3", "trip/img_1.mov", "trip/img_2.jpg"];
     let entries = names.iter().map(|name| entry(name, "2024:03:01 10:00:00")).collect();
-    let mut library = Library { root: Some("/lib".into()), ..Library::default() };
-    library.adopt(Catalog::new(entries, Albums::default()), None);
-    library
+    crate::app::library::testing::opened(entries)
 }
 
 fn at(library: &Library, name: &str) -> usize {

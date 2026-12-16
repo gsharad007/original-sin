@@ -6,6 +6,7 @@
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
 use sin_cast::NearestFrom;
+use sin_catalog::Rotation;
 use sin_catalog::develop::Crop;
 
 /// The smallest crop, as a fraction of each side.
@@ -48,22 +49,14 @@ impl Frame {
 /// A point on the picture as drawn, turned back to the photo before the
 /// user's quarter turns.
 pub(super) fn unturn((u, v): (f32, f32), turns: u8) -> (f32, f32) {
-    match turns % 4 {
-        1 => (v, 1.0 - u),
-        2 => (1.0 - u, 1.0 - v),
-        3 => (1.0 - v, u),
-        _ => (u, v),
-    }
+    let (x, y) = Rotation::quarter_turns(turns).unturn_point((f64::from(u), f64::from(v)));
+    (f32::nearest_from(x), f32::nearest_from(y))
 }
 
 /// A point on the photo before the user's quarter turns, as drawn after.
 pub(super) fn turn((x, y): (f32, f32), turns: u8) -> (f32, f32) {
-    match turns % 4 {
-        1 => (1.0 - y, x),
-        2 => (1.0 - x, 1.0 - y),
-        3 => (y, 1.0 - x),
-        _ => (x, y),
-    }
+    let (u, v) = Rotation::quarter_turns(turns).turn_point((f64::from(x), f64::from(y)));
+    (f32::nearest_from(u), f32::nearest_from(v))
 }
 
 const fn spanning(a: (f32, f32), b: (f32, f32)) -> Frame {

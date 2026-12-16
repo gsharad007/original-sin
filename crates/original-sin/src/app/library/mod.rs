@@ -440,6 +440,28 @@ pub(crate) mod testing {
             .enumerate()
             .map(|(at, name)| entry(name, &format!("2024:03:{:02} 10:00:00", at + 1)))
             .collect();
+        opened(entries)
+    }
+
+    /// What opening a library finds: these entries, in these folders, and
+    /// nothing kept from earlier runs.
+    pub(crate) fn found(entries: Vec<Entry>, folders: Vec<(PathBuf, bool)>) -> load::Found {
+        let catalog = Catalog::new(entries, Albums::default());
+        load::Found {
+            opened: sin_library::Opened { catalog, unreadable: vec![], folders },
+            gazetteer: None,
+            faces: sin_library::faces::Faces::default(),
+            things: sin_library::things::Things::default(),
+            writing: sin_library::writing::Writing::default(),
+            qualities: sin_library::quality::Qualities::default(),
+            points: sin_library::points::Points::default(),
+            merged: sin_library::conflicts::Merged::default(),
+            shares: sin_catalog::Shares::default(),
+        }
+    }
+
+    /// An open library of these entries, in no album.
+    pub(crate) fn opened(entries: Vec<Entry>) -> Library {
         let mut library = Library { root: Some("/lib".into()), ..Library::default() };
         library.adopt(Catalog::new(entries, Albums::default()), None);
         library

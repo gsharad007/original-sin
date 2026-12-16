@@ -8,14 +8,9 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::shares::Share;
 
-use super::{State, harness, library_app};
+use super::{State, asked_for, harness, library_app, press};
 use crate::app::Cmd;
 use crate::app::library::Cmd as LibraryCmd;
-
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
 
 fn sent_shares(harness: &Harness<'static, State>) -> Option<BTreeSet<String>> {
     harness.state().sent.iter().find_map(|command| match command {
@@ -52,7 +47,7 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
     assert_eq!(sent_shares(&harness), Some(ann));
     let updating =
         |c: &Cmd| matches!(c, Cmd::Library(LibraryCmd::Family(job)) if job.albums.len() == 1);
-    assert!(harness.state().sent.iter().any(updating));
+    assert!(asked_for(&harness, updating));
     assert!(harness.state().app.library.shares.get("Trip").is_some_and(|share| share.can_add));
 }
 

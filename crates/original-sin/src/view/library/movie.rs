@@ -1,10 +1,10 @@
 //! The slideshow video dialog: size, how long each photo shows, fades,
 //! zoom and music, with how long the video will be.
 
-use eframe::egui::{self, Id, Modal, RichText};
+use eframe::egui::{self, RichText};
 use sin_library::video::slideshow::{FOLDER, SECONDS, Size, SlideshowOptions};
 
-use super::{consume_enter, muted};
+use super::{button_row, dialog_over, minutes, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::slideshow::Msg as Slideshow;
@@ -15,16 +15,8 @@ pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     }
     let count = library.slideshow_photos().len();
     let options = &library.slideshowing.options;
-    let shown = Modal::new(Id::unique("slideshow")).show(ui.ctx(), |ui| dialog(count, options, ui));
-    let close = shown.should_close();
-    let mut picked = shown.inner;
-    if consume_enter(ui) {
-        picked.push(Slideshow::Make.into());
-    }
-    if close {
-        picked.push(Slideshow::Close.into());
-    }
-    picked
+    let ends = (Some(Slideshow::Make.into()), Slideshow::Close.into());
+    dialog_over((ui, "slideshow"), ends, |ui| dialog(count, options, ui))
 }
 
 fn dialog(count: usize, options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -94,17 +86,11 @@ pub(super) fn music(options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// How long the video is, as minutes and seconds.
 fn length(count: usize, seconds: u32) -> String {
-    let total = u64::try_from(count).unwrap_or(u64::MAX).saturating_mul(u64::from(seconds));
-    format!("{}:{:02}", total / 60, total % 60)
+    minutes(u64::try_from(count).unwrap_or(u64::MAX).saturating_mul(u64::from(seconds)))
 }
 
 fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        let make = ui.button("Make video").clicked().then(|| Slideshow::Make.into());
-        let close = ui.button("Cancel").clicked().then(|| Slideshow::Close.into());
-        [make, close].into_iter().flatten().collect()
-    })
-    .inner
+    button_row(ui, [("Make video", Slideshow::Make.into()), ("Cancel", Slideshow::Close.into())])
 }
 
 #[cfg(test)]

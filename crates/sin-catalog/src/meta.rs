@@ -113,6 +113,24 @@ impl Rotation {
     pub const fn then(self, other: Self) -> Self {
         Self::quarter_turns(self.0 + other.0)
     }
+
+    /// Where a point on the photo, in fractions of its width and height,
+    /// lands once the photo is turned.
+    #[must_use]
+    pub fn turn_point(self, (x, y): (f64, f64)) -> (f64, f64) {
+        match self.0 {
+            1 => (1.0 - y, x),
+            2 => (1.0 - x, 1.0 - y),
+            3 => (y, 1.0 - x),
+            _ => (x, y),
+        }
+    }
+
+    /// Where a point on the turned photo was before the turn.
+    #[must_use]
+    pub fn unturn_point(self, (u, v): (f64, f64)) -> (f64, f64) {
+        Self::quarter_turns(4 - self.0).turn_point((u, v))
+    }
 }
 
 /// A keyword, possibly nested: `Places/France/Paris`.

@@ -1,9 +1,9 @@
 //! Events: runs of photos taken close together, listed by year.
 
 use egui_kittest::kittest::Queryable;
-use sin_catalog::{Albums, Catalog, Collection};
+use sin_catalog::{Albums, Catalog};
 
-use super::harness;
+use super::{app_of, browses_five, harness};
 use crate::app::App;
 use crate::app::library::testing::entry;
 
@@ -15,10 +15,8 @@ fn party() -> App {
         .map(|(n, at)| entry(&format!("party/{n}.jpg"), &format!("2024:06:01 {at}:00")))
         .collect();
     photos.push(entry("alone.jpg", "2024:06:03 09:00:00"));
-    let mut app = App::default();
-    app.library.root = Some("/lib".into());
-    app.library.adopt(Catalog::new(photos, Albums::default()), None);
-    app
+
+    app_of(photos)
 }
 
 #[test]
@@ -28,11 +26,7 @@ fn events_are_listed_under_their_year_and_browsed() {
     harness.run();
     harness.get_by_label("2024 (1)").click();
     harness.run();
-    harness.get_by_label("1 Jun   5").click();
-    harness.run();
-    let shown = &harness.state().app.library;
-    assert!(matches!(shown.collection, Collection::Event(..)));
-    assert_eq!(shown.shown.len(), 5);
+    browses_five(&mut harness, "1 Jun   5");
 }
 
 #[test]

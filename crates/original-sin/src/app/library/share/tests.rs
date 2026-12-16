@@ -2,9 +2,8 @@ use sin_catalog::Edit;
 use sin_library::watermark::{Corner, Watermark};
 
 use super::*;
-use crate::app::library::Field;
-use crate::app::library::testing::library;
 use crate::app::library::tools::{self, Purpose, Tool};
+use crate::app::library::{Field, testing::library};
 
 fn gallery(shown: usize, problems: &[&str], stopped: bool) -> Gallery {
     Gallery {

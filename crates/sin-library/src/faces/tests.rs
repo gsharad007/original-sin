@@ -5,8 +5,7 @@ use super::*;
 const ASTRONAUT: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/astronaut.jpg");
 
 fn signature(seed: f32) -> Signature {
-    let values: Vec<f32> = (0..128_u8).map(|i| (f32::from(i) + seed).sin()).collect();
-    Signature::new(&values).expect("signature")
+    Signature::made_up(seed).expect("signature")
 }
 
 fn hash(byte: u8) -> ContentHash {

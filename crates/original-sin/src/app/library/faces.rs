@@ -289,8 +289,7 @@ mod tests {
     const AREA: Area = Area { x: 5000, y: 4000, w: 2000, h: 2000 };
 
     fn signature(seed: f32) -> Signature {
-        let values: Vec<f32> = (0..128_u8).map(|i| (f32::from(i) + seed).sin()).collect();
-        Signature::new(&values).expect("signature")
+        Signature::made_up(seed).expect("signature")
     }
 
     /// Two photos with one face each, searched, in an open library.

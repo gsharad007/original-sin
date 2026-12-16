@@ -1,28 +1,13 @@
-use sin_catalog::{Albums, Catalog};
-use sin_library::Opened;
-
 use super::*;
-use crate::app::library::load::{self, Found};
-use crate::app::library::testing::{entry, library};
+use crate::app::library::load::{self};
+use crate::app::library::testing::{self, entry, library};
 use crate::app::library::tools;
 
 /// What reading `/lib` again finds: these photos, and these folders added.
 fn read(library: &mut Library, names: &[&str], folders: &[&str]) -> Vec<Cmd> {
     let entries = names.iter().map(|name| entry(name, "2024:01:01 00:00:00")).collect();
     let folders = folders.iter().map(|folder| (PathBuf::from(folder), true)).collect();
-    let opened =
-        Opened { catalog: Catalog::new(entries, Albums::default()), unreadable: vec![], folders };
-    let found = Found {
-        opened,
-        gazetteer: None,
-        faces: sin_library::faces::Faces::default(),
-        things: sin_library::things::Things::default(),
-        writing: sin_library::writing::Writing::default(),
-        qualities: sin_library::quality::Qualities::default(),
-        points: sin_library::points::Points::default(),
-        merged: sin_library::conflicts::Merged::default(),
-        shares: sin_catalog::Shares::default(),
-    };
+    let found = testing::found(entries, folders);
     library.on(load::Msg::Done("/lib".into(), Box::new(Ok(found))).into())
 }
 

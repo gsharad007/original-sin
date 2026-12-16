@@ -3,7 +3,7 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, harness, library_app};
+use super::{State, asked_for, harness, library_app};
 use crate::app::Cmd;
 use crate::app::library::backup::Place;
 use crate::app::library::{Cmd as LibraryCmd, Purpose};
@@ -39,10 +39,9 @@ fn the_first_backup_asks_for_a_folder() {
     let mut harness = backup_menu(None);
     harness.get_by_label("Back up to a folder\u{2026}").click();
     harness.run();
-    let asked =
-        harness.state().sent.iter().any(|command| {
-            matches!(command, Cmd::Library(LibraryCmd::PickFolder(Purpose::Backup)))
-        });
+    let asked = asked_for(&harness, |command| {
+        matches!(command, Cmd::Library(LibraryCmd::PickFolder(Purpose::Backup)))
+    });
     assert!(asked);
 }
 
@@ -66,9 +65,8 @@ fn a_backup_never_finished_says_so() {
     harness.get_by_label("Back up to another folder\u{2026}").click();
     harness.run();
     assert_eq!(backed_up_to(&harness), []);
-    let asked =
-        harness.state().sent.iter().any(|command| {
-            matches!(command, Cmd::Library(LibraryCmd::PickFolder(Purpose::Backup)))
-        });
+    let asked = asked_for(&harness, |command| {
+        matches!(command, Cmd::Library(LibraryCmd::PickFolder(Purpose::Backup)))
+    });
     assert!(asked);
 }

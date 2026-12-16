@@ -4,10 +4,9 @@
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use sin_catalog::{Albums, Area, Catalog, Collection, Face};
+use sin_catalog::{Area, Collection, Face};
 
-use super::{State, harness};
-use crate::app::App;
+use super::{State, app_of, harness, press};
 use crate::app::library::{self as lib, browse, testing::entry};
 
 /// Three photos of Ana, a day apart, with her photos shown or all.
@@ -18,16 +17,9 @@ fn ana(shown: Collection) -> Harness<'static, State> {
         photo.meta.people.push(Face { name: "Ana".into(), area: Some(area) });
         photo
     });
-    let mut app = App::default();
-    app.library.root = Some("/lib".into());
-    app.library.adopt(Catalog::new(photos.collect(), Albums::default()), None);
+    let mut app = app_of(photos.collect());
     drop(app.library.on(lib::Msg::Browse(browse::Msg::Show(shown))));
     harness(app)
-}
-
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
 }
 
 #[test]

@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 use super::State;
-use super::retouch::{editing_a, middle, press, recipe, slide};
+use super::retouch::{editing_a, middle, press_in_view, recipe, slide};
 use crate::app::library::retouch::Brush;
 
 /// Brings the widget with this label into view and gives its place.
@@ -19,7 +19,7 @@ fn reach(harness: &mut Harness<'static, State>, label: &str) -> egui::Rect {
 
 fn open(harness: &mut Harness<'static, State>, section: &str) {
     reach(harness, section);
-    press(harness, section);
+    press_in_view(harness, section);
 }
 
 /// Moves a slider one step with the keyboard.
@@ -45,7 +45,7 @@ fn effects_turn_on_from_their_sliders_and_boxes() {
     let tint = recipe(&harness).effects.tint.expect("tint");
     assert_eq!((tint.hue(), tint.strength()), (31, 1));
     reach(&mut harness, "Filtered black & white");
-    press(&mut harness, "Filtered black & white");
+    press_in_view(&mut harness, "Filtered black & white");
     nudge(&mut harness, "Filter colour", Key::ArrowLeft);
     assert_eq!(recipe(&harness).effects.filter, Some(29));
 }
@@ -55,7 +55,7 @@ fn the_focal_brush_keeps_the_clicked_part_in_colour() {
     let mut harness = editing_a();
     open(&mut harness, "Effects");
     reach(&mut harness, "\u{1f3af} Focal black & white\u{2026}");
-    press(&mut harness, "\u{1f3af} Focal black & white\u{2026}");
+    press_in_view(&mut harness, "\u{1f3af} Focal black & white\u{2026}");
     assert_eq!(harness.state().app.library.retouch.brush, Some(Brush::Focal));
     let at = middle(&harness);
     harness.hover_at(at);
@@ -68,9 +68,9 @@ fn the_focal_brush_keeps_the_clicked_part_in_colour() {
     nudge(&mut harness, "Focal size", Key::ArrowRight);
     assert!((recipe(&harness).effects.focal.expect("focal").parts()[2] - 0.26).abs() < 1e-3);
     reach(&mut harness, "Done");
-    press(&mut harness, "Done");
+    press_in_view(&mut harness, "Done");
     reach(&mut harness, "Remove");
-    press(&mut harness, "Remove");
+    press_in_view(&mut harness, "Remove");
     assert_eq!(recipe(&harness).effects.focal, None);
 }
 
@@ -98,7 +98,7 @@ fn curve_points_are_dragged_in_and_clicked_away() {
     assert!(recipe(&harness).curve.is_straight(), "a right click takes the point away");
     slide(&mut harness, from, egui::vec2(10.0, 30.0));
     assert!(!recipe(&harness).curve.is_straight());
-    press(&mut harness, "Reset curve");
+    press_in_view(&mut harness, "Reset curve");
     assert!(recipe(&harness).curve.is_straight());
 }
 
@@ -114,16 +114,16 @@ fn click_photo(harness: &mut Harness<'static, State>, at: egui::Pos2) {
 #[test]
 fn heal_and_clone_brushes_patch_the_photo() {
     let mut harness = editing_a();
-    press(&mut harness, "\u{271a} Heal\u{2026}");
+    press_in_view(&mut harness, "\u{271a} Heal\u{2026}");
     let at = middle(&harness);
     click_photo(&mut harness, at);
     assert_eq!(recipe(&harness).patches.len(), 1);
-    press(&mut harness, "Undo last");
+    press_in_view(&mut harness, "Undo last");
     click_photo(&mut harness, at);
-    press(&mut harness, "Undo all patches (1)");
+    press_in_view(&mut harness, "Undo all patches (1)");
     assert_eq!(recipe(&harness).patches, Vec::<sin_catalog::develop::Patch>::new());
-    press(&mut harness, "Done");
-    press(&mut harness, "\u{2398} Clone\u{2026}");
+    press_in_view(&mut harness, "Done");
+    press_in_view(&mut harness, "\u{2398} Clone\u{2026}");
     harness.get_by_label("Click the part of the photo to copy from.");
     click_photo(&mut harness, at);
     harness.get_by_label("Now click the spot to cover with it.");
@@ -137,7 +137,7 @@ fn radial_areas_are_drawn_and_tuned() {
     let mut harness = editing_a();
     open(&mut harness, "Local adjustments");
     reach(&mut harness, "\u{25ce} Radial\u{2026}");
-    press(&mut harness, "\u{25ce} Radial\u{2026}");
+    press_in_view(&mut harness, "\u{25ce} Radial\u{2026}");
     let at = middle(&harness);
     slide(&mut harness, at, egui::vec2(40.0, 0.0));
     assert_eq!(recipe(&harness).local.len(), 1);
@@ -146,11 +146,11 @@ fn radial_areas_are_drawn_and_tuned() {
     let local = recipe(&harness).local[0];
     assert_eq!((local.exposure, local.warmth), (26, -1));
     reach(&mut harness, "Work outside the circle");
-    press(&mut harness, "Work outside the circle");
+    press_in_view(&mut harness, "Work outside the circle");
     let area = recipe(&harness).local[0].area;
     assert!(matches!(area, sin_catalog::develop::Area::Radial { outside: true, .. }));
     reach(&mut harness, "Remove this adjustment");
-    press(&mut harness, "Remove this adjustment");
+    press_in_view(&mut harness, "Remove this adjustment");
     assert_eq!(recipe(&harness).local.len(), 0);
 }
 
@@ -159,14 +159,14 @@ fn graduated_areas_are_drawn_and_chosen_from_the_list() {
     let mut harness = editing_a();
     open(&mut harness, "Local adjustments");
     reach(&mut harness, "\u{1f313} Graduated\u{2026}");
-    press(&mut harness, "\u{1f313} Graduated\u{2026}");
+    press_in_view(&mut harness, "\u{1f313} Graduated\u{2026}");
     let at = middle(&harness);
     slide(&mut harness, at - egui::vec2(0.0, 60.0), egui::vec2(0.0, 50.0));
     assert_eq!(harness.state().app.library.retouch.chosen, Some(0));
     reach(&mut harness, "Done");
-    press(&mut harness, "Done");
+    press_in_view(&mut harness, "Done");
     reach(&mut harness, "Graduated 1");
-    press(&mut harness, "Graduated 1");
+    press_in_view(&mut harness, "Graduated 1");
     assert_eq!(harness.state().app.library.retouch.chosen, None, "a second click hides it");
     let local = recipe(&harness).local;
     assert!(matches!(local[..], [sin_catalog::develop::Local { exposure: -30, .. }]));

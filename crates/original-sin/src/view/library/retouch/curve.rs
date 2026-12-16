@@ -4,8 +4,7 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use sin_catalog::develop::{Adjust, Curve, Develop};
 
-use super::{adjust, send, tucked};
-use crate::app::Msg;
+use super::{Msg, adjust, send, tucked};
 use crate::app::library::retouch as edit;
 use sin_cast::{NearestFrom, SaturatingFrom};
 

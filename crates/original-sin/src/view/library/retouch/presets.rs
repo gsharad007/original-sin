@@ -4,11 +4,8 @@
 use eframe::egui::{self, Button, TextEdit};
 use sin_catalog::develop::Develop;
 
-use super::{send, tucked};
-use crate::app::Msg;
-use crate::app::library::Library;
+use super::{Library, Msg, muted, send, tucked};
 use crate::app::library::retouch::Msg as Edit;
-use crate::view::library::muted;
 
 pub(super) fn show(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     tucked("Presets", ui, |ui| {

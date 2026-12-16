@@ -7,23 +7,15 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_library::video::slideshow::{Size, SlideshowOptions};
 
-use super::{State, harness, library_app};
+use super::{State, asked_for, idle_app, press, tool_opened};
 use crate::app::Cmd;
 use crate::app::library::Cmd as LibraryCmd;
 
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
-
 fn opened(music: Option<PathBuf>) -> Harness<'static, State> {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
+    let mut app = idle_app();
     app.library.slideshowing.options.music = music;
-    let mut harness = harness(app);
-    press(&mut harness, "Tools");
-    press(&mut harness, "Make a slideshow video\u{2026}");
-    harness
+
+    tool_opened(app, "Make a slideshow video\u{2026}")
 }
 
 fn sent(harness: &Harness<'static, State>) -> Option<(usize, SlideshowOptions)> {
@@ -57,7 +49,7 @@ fn music_is_chosen_by_the_system_and_can_be_let_go() {
     harness.get_by_label("tune.mp3");
     press(&mut harness, "Choose\u{2026}");
     let asked = |c: &Cmd| matches!(c, Cmd::Library(LibraryCmd::PickMusic));
-    assert!(harness.state().sent.iter().any(asked));
+    assert!(asked_for(&harness, asked));
     press(&mut harness, "No music");
     assert_eq!(harness.state().app.library.slideshowing.options.music, None);
     press(&mut harness, "Cancel");

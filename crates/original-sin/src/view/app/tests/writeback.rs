@@ -3,7 +3,7 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, focused_on_a};
+use super::{State, asked_for, focused_on_a};
 use crate::app::library as lib;
 
 fn in_files_menu(harness: &mut Harness<'static, State>) {
@@ -25,8 +25,9 @@ fn writing_into_files_is_switched_on_and_done_once_from_the_tools_menu() {
     }
     harness.get_by_label("Write into the chosen photos now").click();
     harness.run();
-    let asked = harness.state().sent.iter().any(|command| {
-        matches!(command, crate::app::Cmd::Library(lib::Cmd::WriteInto { items, .. }) if items.len() == 1)
-    });
+    let asked = asked_for(
+        &harness,
+        |command| matches!(command, crate::app::Cmd::Library(lib::Cmd::WriteInto { items, .. }) if items.len() == 1),
+    );
     assert!(asked, "sent {:?}", harness.state().sent);
 }

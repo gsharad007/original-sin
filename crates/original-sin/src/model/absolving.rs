@@ -27,15 +27,10 @@ impl Absolving {
 
     pub(super) fn on(mut self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match self.under_way.take(msg) {
-            Ok(commands) => (Screen::Absolving(self), commands),
             Err(Msg::Absolved(outcomes)) => {
                 (Screen::Finished(Finished::new(self.request, self.actions, outcomes)), vec![])
             }
-            Err(_) => keep(self),
+            taken => (Screen::Absolving(self), taken.unwrap_or_default()),
         }
     }
-}
-
-const fn keep(absolving: Absolving) -> (Screen, Vec<Cmd>) {
-    (Screen::Absolving(absolving), vec![])
 }

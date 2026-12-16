@@ -75,6 +75,15 @@ impl Signature {
             .then(|| Self(values.map(|v| byte(v / length / largest))))
     }
 
+    /// A made-up signature, the same for the same seed, to try grouping
+    /// without the model.
+    #[cfg(any(test, feature = "fixture"))]
+    #[must_use]
+    pub fn made_up(seed: f32) -> Option<Self> {
+        let values: Vec<f32> = (0..128_u8).map(|i| (f32::from(i) + seed).sin()).collect();
+        Self::new(&values)
+    }
+
     /// How alike two faces look, from -1 to 1.
     #[must_use]
     pub fn similarity(&self, other: &Self) -> f32 {

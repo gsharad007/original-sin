@@ -1,17 +1,11 @@
 //! Culling help: judged from the Tools menu, reviewed in the sidebar.
 
 use egui::accesskit::Role;
-use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use sin_catalog::{Albums, Catalog, Flag, Quality};
+use sin_catalog::{Flag, Quality};
 
-use super::{App, State, harness, library_app};
+use super::{App, app_of, harness, idle_app, library_app, press, tool_opened};
 use crate::app::library::{self as lib, testing::entry};
-
-fn press(harness: &mut Harness<'static, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run();
-}
 
 /// Each photo's content, with what judging found of it.
 fn judge(app: &mut App, found: &[(&str, Quality)]) {
@@ -27,11 +21,8 @@ fn judge(app: &mut App, found: &[(&str, Quality)]) {
 
 #[test]
 fn judging_starts_from_the_tools_menu() {
-    let mut app = library_app();
-    app.library.tasks.finish(crate::app::tasks::Kind::Export);
-    let mut harness = harness(app);
-    press(&mut harness, "Tools");
-    press(&mut harness, "Find blurry photos, shut eyes and bursts");
+    let app = idle_app();
+    let harness = tool_opened(app, "Find blurry photos, shut eyes and bursts");
     let sent = &harness.state().sent;
     assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::Judge(_)))));
 }
@@ -58,9 +49,7 @@ fn a_burst() -> App {
         entry
     };
     let entries = vec![shot("a.jpg", 0), shot("b.jpg", 1), shot("c.jpg", 2)];
-    let mut app = App::default();
-    app.library.root = Some("/lib".into());
-    app.library.adopt(Catalog::new(entries, Albums::default()), None);
+    let mut app = app_of(entries);
     let quality = |sharpness| Quality { sharpness, faces: 0, eyes_closed: 0 };
     judge(&mut app, &[("a.jpg", quality(30)), ("b.jpg", quality(90)), ("c.jpg", quality(30))]);
     app

@@ -4,11 +4,8 @@
 use eframe::egui::{self, Color32, Sense, Vec2};
 use sin_catalog::develop::{Adjust, Develop, Effect, Spot, Tint, hue_colour};
 
-use super::{Dial, adjust, level, send, signed, tucked, tuned};
-use crate::app::Msg;
-use crate::app::library::Library;
-use crate::app::library::retouch::{self as edit, Brush, FOCAL_SIZE};
-use crate::view::library::muted;
+use super::{Brush, Dial, Library, Msg, adjust, edit, level, muted, send, signed, tucked, tuned};
+use crate::app::library::retouch::FOCAL_SIZE;
 use sin_cast::SaturatingFrom;
 
 /// The hue a tint starts at: a warm orange.

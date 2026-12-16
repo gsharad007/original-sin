@@ -7,7 +7,6 @@ use sin_catalog::{Entry, Meta};
 use sin_core::Facts;
 use sin_library::made::Source;
 
-use super::merge::source;
 use super::{Cmd, Library, plural};
 use crate::app::tasks::Kind;
 
@@ -74,9 +73,7 @@ impl Library {
     /// The photos the work applies to, in the order shown; never videos.
     fn scans(&self) -> Vec<Source> {
         let targets = self.targets();
-        let chosen = self.shown.iter().filter(|at| targets.contains(at));
-        let photos = chosen.filter_map(|&at| self.catalog.get(at)).filter(|e| !e.is_video());
-        photos.map(source).collect()
+        self.photos_shown(|at| targets.contains(at))
     }
 
     /// Adds every print saved to the library, which the scans are in, and
