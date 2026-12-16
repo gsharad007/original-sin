@@ -151,7 +151,7 @@ fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
 pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let made = making(ui);
     let picked = vec![
-        item(ui, "Geotag from a GPX track…", tools::Msg::Run(Tool::Geotag)),
+        item(ui, "Geotag from a track or location history…", tools::Msg::Run(Tool::Geotag)),
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
         find_faces(ui),

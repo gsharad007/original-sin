@@ -308,8 +308,11 @@ fn coordinates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn track(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label(muted("Camera clock ahead of UTC, in hours (e.g. 2 for Paris in summer)"));
-    let mut picked = field(library, ui, Field::Clock, "0");
+    ui.label(muted(
+        "Camera clock ahead of UTC, in hours (e.g. 2 for Paris in summer); \
+         blank for the photos' own time or the history's",
+    ));
+    let mut picked = field(library, ui, Field::Clock, "auto");
     picked.extend(ui.button("Geotag from track").clicked().then(|| tools::Msg::ApplyTrack.into()));
     picked
 }

@@ -1,4 +1,5 @@
-//! Geotagging from a GPS track: match each photo's capture time to the track.
+//! Geotagging from a GPS track or a location history: match each photo's
+//! capture time to where the track was.
 
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -12,9 +13,26 @@ pub struct TrackPoint {
     pub place: Place,
 }
 
+/// A place someone stayed at from one time to another, as a location
+/// history says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stay {
+    pub from: UtcSecond,
+    pub to: UtcSecond,
+    pub place: Place,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Track {
     points: Vec<TrackPoint>,
+    stays: Vec<Stay>,
+    /// From when the clocks where the track went were how many seconds
+    /// ahead of universal time, oldest first, as a location history
+    /// recorded them; GPX files say nothing of it.
+    zones: Vec<(UtcSecond, i64)>,
+    /// Whether its points come every few minutes, as a phone's location
+    /// history records them, rather than every few seconds.
+    sparse: bool,
 }
 
 /// How the camera clock relates to the track's UTC clock.
@@ -26,9 +44,15 @@ pub struct Clock {
     pub max_gap: i64,
 }
 
+impl Clock {
+    /// How far a photo may be from a point of a GPS logger's track and
+    /// still be placed by it.
+    pub const GPS_REACH: i64 = 300;
+}
+
 impl Default for Clock {
     fn default() -> Self {
-        Self { ahead_of_utc: 0, max_gap: 300 }
+        Self { ahead_of_utc: 0, max_gap: Self::GPS_REACH }
     }
 }
 
@@ -47,11 +71,50 @@ enum Field {
     Elevation,
 }
 
+/// How far a photo may be from a point of a sparse track and still be
+/// placed by it.
+const SPARSE_REACH: i64 = 30 * 60;
+/// Two points at most this far apart, in kilometres, are one place: who
+/// was there before and after was there between.
+const STILL_KM: f64 = 0.25;
+/// The longest time between two points at one place that is taken as
+/// having stayed there.
+const STILL_SECONDS: i64 = 12 * 3_600;
+
 impl Track {
-    pub fn new(mut points: Vec<TrackPoint>) -> Self {
+    pub fn new(points: Vec<TrackPoint>) -> Self {
+        Self::history(points, Vec::new(), Vec::new(), false)
+    }
+
+    /// A track of points, places stayed at and the clocks recorded along
+    /// it, put in order.
+    pub(crate) fn history(
+        mut points: Vec<TrackPoint>,
+        mut stays: Vec<Stay>,
+        mut zones: Vec<(UtcSecond, i64)>,
+        sparse: bool,
+    ) -> Self {
         points.sort_by_key(|p| p.at);
         points.dedup_by_key(|p| p.at);
-        Self { points }
+        stays.retain(|stay| stay.from <= stay.to);
+        stays.sort_by_key(|stay| (stay.from, stay.to));
+        zones.sort_unstable();
+        zones.dedup_by(|later, earlier| later.1 == earlier.1);
+        Self { points, stays, zones, sparse }
+    }
+
+    /// Several tracks as one, such as a month of location history each.
+    #[must_use]
+    pub fn join(tracks: impl IntoIterator<Item = Self>) -> Self {
+        let (mut points, mut stays, mut zones, mut sparse) =
+            (Vec::new(), Vec::new(), Vec::new(), false);
+        for track in tracks {
+            points.extend(track.points);
+            stays.extend(track.stays);
+            zones.extend(track.zones);
+            sparse |= track.sparse;
+        }
+        Self::history(points, stays, zones, sparse)
     }
 
     pub fn parse_gpx(text: &str) -> Self {
@@ -80,28 +143,79 @@ impl Track {
         self.points.as_slice()
     }
 
-    pub const fn is_empty(&self) -> bool {
-        self.points.is_empty()
+    pub const fn stays(&self) -> &[Stay] {
+        self.stays.as_slice()
     }
 
+    pub const fn is_empty(&self) -> bool {
+        self.points.is_empty() && self.stays.is_empty()
+    }
+
+    /// From the first moment it knows of to the last.
     pub fn span(&self) -> Option<(UtcSecond, UtcSecond)> {
-        Some((self.points.first()?.at, self.points.last()?.at))
+        let starts = self.points.iter().map(|p| p.at).chain(self.stays.iter().map(|s| s.from));
+        let ends = self.points.iter().map(|p| p.at).chain(self.stays.iter().map(|s| s.to));
+        Some((starts.min()?, ends.max()?))
+    }
+
+    /// How far a photo may be from a point and still be placed by it.
+    pub const fn reach(&self) -> i64 {
+        if self.sparse { SPARSE_REACH } else { Clock::GPS_REACH }
+    }
+
+    /// How many seconds ahead of universal time the clocks were where the
+    /// track was when they read `local`, if the track recorded its clocks.
+    pub fn ahead_at(&self, local: LocalSecond) -> Option<i64> {
+        let zones = &self.zones;
+        zones.iter().enumerate().find_map(|(at, &(from, ahead))| {
+            let moment = local.unix() - ahead;
+            let started = at == 0 || from.unix() <= moment;
+            let ended = zones.get(at + 1).is_some_and(|(next, _)| next.unix() <= moment);
+            (started && !ended).then_some(ahead)
+        })
     }
 
     /// Where the camera was when it took a photo at `local`, if the track knows.
     pub fn locate(&self, local: LocalSecond, clock: Clock) -> Option<Place> {
         let at = local.unix() - clock.ahead_of_utc;
+        self.locate_at(UtcSecond::from_unix(at), clock.max_gap)
+    }
+
+    /// Where the track was at a moment of universal time, if it knows: a
+    /// place stayed at then, a point then or between two close ones, the
+    /// one place before and after, or the nearest point within `max_gap`
+    /// seconds.
+    pub fn locate_at(&self, at: UtcSecond, max_gap: i64) -> Option<Place> {
+        if let Some(stay) = self.stay_at(at) {
+            return Some(stay.place);
+        }
+        let at = at.unix();
         let after = self.points.partition_point(|p| p.at.unix() < at);
         let next = self.points.get(after);
         let previous = after.checked_sub(1).and_then(|i| self.points.get(i));
         match (previous, next) {
             (_, Some(next)) if next.at.unix() == at => Some(next.place),
-            (Some(a), Some(b)) if b.at.unix() - a.at.unix() <= clock.max_gap => {
+            (Some(a), Some(b)) if b.at.unix() - a.at.unix() <= max_gap || still(a, b) => {
                 interpolate(a, b, at)
             }
-            _ => nearest([previous, next], at, clock.max_gap),
+            _ => nearest([previous, next], at, max_gap),
         }
     }
+
+    fn stay_at(&self, at: UtcSecond) -> Option<&Stay> {
+        let started = self.stays.partition_point(|stay| stay.from <= at);
+        self.stays[..started].iter().rev().take(8).find(|stay| at <= stay.to)
+    }
+}
+
+/// Whether two points were at one place, not long apart.
+fn still(a: &TrackPoint, b: &TrackPoint) -> bool {
+    let (from, to) = (a.place, b.place);
+    b.at.unix() - a.at.unix() <= STILL_SECONDS
+        && crate::places::distance_km(
+            (from.latitude(), from.longitude()),
+            (to.latitude(), to.longitude()),
+        ) <= STILL_KM
 }
 
 fn nearest(candidates: [Option<&TrackPoint>; 2], at: i64, max_gap: i64) -> Option<Place> {
@@ -234,6 +348,61 @@ mod tests {
         assert_eq!(track.locate(local("2024:05:01 10:30:00"), Clock::default()), None);
         assert_eq!(track.locate(local("2025:01:01 00:00:00"), Clock::default()), None);
         assert_eq!(Track::default().locate(local("2025:01:01 00:00:00"), Clock::default()), None);
+    }
+
+    fn point(at: i64, latitude: f64, longitude: f64) -> TrackPoint {
+        let place = Place::try_new(latitude, longitude, None).expect("place");
+        TrackPoint { at: UtcSecond::from_unix(at), place }
+    }
+
+    #[test]
+    fn a_photo_between_two_far_apart_points_at_one_place_is_placed_there() {
+        let track = Track::new(vec![point(0, 48.0, 2.0), point(4 * 3_600, 48.0005, 2.0)]);
+        assert!(close(track.locate_at(UtcSecond::from_unix(7_200), 300), 48.000_25, 2.0));
+        let moved = Track::new(vec![point(0, 48.0, 2.0), point(4 * 3_600, 48.1, 2.0)]);
+        assert_eq!(moved.locate_at(UtcSecond::from_unix(7_200), 300), None);
+        let days = Track::new(vec![point(0, 48.0, 2.0), point(13 * 3_600, 48.0, 2.0)]);
+        assert_eq!(days.locate_at(UtcSecond::from_unix(7_200), 300), None);
+    }
+
+    #[test]
+    fn a_place_stayed_at_places_photos_taken_while_there() {
+        let place = Place::try_new(1.0, 2.0, None).expect("place");
+        let stay = Stay { from: UtcSecond::from_unix(100), to: UtcSecond::from_unix(900), place };
+        let backwards =
+            Stay { from: UtcSecond::from_unix(50), to: UtcSecond::from_unix(10), place };
+        let track =
+            Track::history(vec![point(1_000, 5.0, 5.0)], vec![stay, backwards], vec![], true);
+        assert_eq!(track.stays(), [stay]);
+        assert_eq!(track.locate_at(UtcSecond::from_unix(500), 60), Some(place));
+        assert_eq!(track.locate_at(UtcSecond::from_unix(20), 60), None);
+        assert!(close(track.locate_at(UtcSecond::from_unix(960), 60), 5.0, 5.0));
+        assert_eq!(track.span(), Some((UtcSecond::from_unix(100), UtcSecond::from_unix(1_000))));
+    }
+
+    #[test]
+    fn months_of_history_join_into_one_track() {
+        let zone = |at: i64, ahead: i64| (UtcSecond::from_unix(at), ahead);
+        let may = Track::history(vec![point(10, 1.0, 1.0)], vec![], vec![zone(10, 3_600)], true);
+        let june = Track::history(vec![point(20, 2.0, 2.0)], vec![], vec![zone(20, 7_200)], true);
+        let gps = Track::new(vec![point(5, 0.5, 0.5)]);
+        let joined = Track::join([june, may, gps.clone()]);
+        assert_eq!(joined.points().len(), 3);
+        assert_eq!((joined.reach(), gps.reach()), (1_800, 300));
+        assert_eq!(joined.zones, [zone(10, 3_600), zone(20, 7_200)]);
+    }
+
+    #[test]
+    fn the_clocks_a_history_recorded_tell_photos_apart_across_a_change() {
+        let zone = |at: i64, ahead: i64| (UtcSecond::from_unix(at), ahead);
+        let zones = vec![zone(0, 3_600), zone(50_000, 3_600), zone(100_000, -18_000)];
+        let track = Track::history(vec![point(0, 1.0, 1.0)], vec![], zones, true);
+        assert_eq!(track.zones.len(), 2);
+        let local = |seconds: i64| LocalSecond::from_unix(seconds);
+        assert_eq!(track.ahead_at(local(3_600)), Some(3_600));
+        assert_eq!(track.ahead_at(local(-50_000)), Some(3_600));
+        assert_eq!(track.ahead_at(local(200_000)), Some(-18_000));
+        assert_eq!(Track::new(vec![point(0, 1.0, 1.0)]).ahead_at(local(0)), None);
     }
 
     #[test]

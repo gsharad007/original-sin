@@ -11,8 +11,11 @@ pub(super) fn pick_zip() -> Option<PathBuf> {
     rfd::FileDialog::new().add_filter("Takeout zip", &["zip"]).pick_file()
 }
 
-pub(super) fn pick_gpx() -> Option<PathBuf> {
-    rfd::FileDialog::new().add_filter("GPS track", &["gpx"]).pick_file()
+/// GPS tracks and location histories, as many as the user picks.
+pub(super) fn pick_tracks() -> Option<Vec<PathBuf>> {
+    rfd::FileDialog::new()
+        .add_filter("GPS track or location history", &["gpx", "json"])
+        .pick_files()
 }
 
 pub(super) fn pick_music() -> Option<PathBuf> {

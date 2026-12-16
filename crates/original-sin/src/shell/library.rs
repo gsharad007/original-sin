@@ -20,7 +20,7 @@ use sin_library::writing::Writing;
 use sin_library::{Looks, picture, write_meta_of};
 use sin_things::Namer;
 
-use super::system::{open_path, pick_folder, pick_gpx, pick_music, pick_profile};
+use super::system::{open_path, pick_folder, pick_music, pick_profile, pick_tracks};
 use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::judging::Judging;
@@ -203,8 +203,23 @@ fn picasa(root: &Path, post: &Post) {
     post.send(tools::Msg::Picasa(Box::new(found)));
 }
 
+/// The tracks in the files picked, as one: GPX files, and Google location
+/// histories, which can be a month a file.
+fn read_tracks(files: &[PathBuf]) -> Result<Track, String> {
+    let tracks = files.iter().map(|file| read_track(file)).collect::<Result<Vec<_>, _>>()?;
+    Ok(Track::join(tracks))
+}
+
 fn read_track(file: &Path) -> Result<Track, String> {
-    std::fs::read_to_string(file).map(|text| Track::parse_gpx(&text)).map_err(|e| e.to_string())
+    let named = |why: String| format!("{}: {why}", file.display());
+    let is_json = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    if is_json {
+        let reader = std::fs::File::open(file).map_err(|e| named(e.to_string()))?;
+        sin_catalog::history::parse(std::io::BufReader::new(reader)).map_err(named)
+    } else {
+        let text = std::fs::read_to_string(file).map_err(|e| named(e.to_string()))?;
+        Ok(Track::parse_gpx(&text))
+    }
 }
 
 fn export(
@@ -305,8 +320,8 @@ fn pick_song(post: &Post) {
 }
 
 fn pick_track(post: &Post) {
-    if let Some(file) = pick_gpx() {
-        post.send(tools::Msg::Track(read_track(&file)));
+    if let Some(files) = pick_tracks() {
+        post.send(tools::Msg::Track(read_tracks(&files)));
     }
 }
 

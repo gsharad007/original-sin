@@ -1,12 +1,14 @@
-//! Batch tools: export, contact sheets, GPX geotagging, Picasa import,
-//! look-alike detection and naming places.
+//! Batch tools: export, contact sheets, geotagging from a GPS track or a
+//! location history, Picasa import, look-alike detection and naming places.
+
+mod geotag;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use sin_catalog::gpx::{Clock, Track};
+use sin_catalog::gpx::Track;
 use sin_catalog::places::Gazetteer;
-use sin_catalog::{Collection, Edit, naming};
+use sin_catalog::{Collection, naming};
 use sin_core::{ContentHash, MediaKind, VisualHash};
 use sin_library::PicasaImport;
 use sin_library::export::{ExportItem, ExportOptions, Format};
@@ -252,44 +254,6 @@ impl Library {
             .collect()
     }
 
-    fn took_track(&mut self, track: Result<Track, String>) {
-        match track {
-            Ok(track) if !track.is_empty() => {
-                self.notice = Some(format!(
-                    "Loaded a track of {} points. Choose photos and press Geotag.",
-                    track.points().len()
-                ));
-                self.track = Some(track);
-            }
-            Ok(_) => self.notice = Some("That file holds no timed track points.".into()),
-            Err(why) => self.notice = Some(format!("Could not read the track: {why}")),
-        }
-    }
-
-    /// Places each chosen photo where the track was when it was taken.
-    fn apply_track(&mut self) -> Vec<Cmd> {
-        let Some(track) = self.track.clone() else { return Vec::new() };
-        let hours: f64 = self.drafts.clock.trim().replace(',', ".").parse().unwrap_or(0.0);
-        let seconds = (hours * 3600.0).round();
-        let clock = Clock { ahead_of_utc: seconds_as_i64(seconds), ..Clock::default() };
-        let (mut changed, mut placed) = (Vec::new(), 0);
-        for at in self.batch() {
-            let place = self
-                .catalog
-                .get(at)
-                .and_then(sin_catalog::Entry::local)
-                .and_then(|t| track.locate(t, clock));
-            if let Some(place) = place {
-                let stack = self.with_partners(vec![at], false);
-                let moved = self.catalog.apply(&stack, &Edit::Place(Some(place)));
-                placed += usize::from(moved.iter().any(|(changed, _)| *changed == at));
-                changed.extend(moved);
-            }
-        }
-        self.notice = Some(format!("Placed {placed} photos from the track."));
-        self.remember(Step::metas(changed))
-    }
-
     fn took_picasa(&mut self, import: &PicasaImport) -> Vec<Cmd> {
         self.tasks.finish(Kind::Picasa);
         let mut changed = Vec::new();
@@ -353,11 +317,6 @@ impl Library {
             Err(why) => self.notice = Some(format!("Could not get place names: {why}")),
         }
     }
-}
-
-#[expect(clippy::cast_possible_truncation, reason = "clamped to a day either way first")]
-const fn seconds_as_i64(seconds: f64) -> i64 {
-    seconds.clamp(-86_400.0, 86_400.0) as i64
 }
 
 fn picasa_notice(import: &PicasaImport, changed: usize) -> String {

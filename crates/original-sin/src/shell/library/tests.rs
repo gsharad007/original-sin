@@ -133,6 +133,22 @@ fn tracks_are_read_from_gpx_files() {
 }
 
 #[test]
+fn location_histories_are_read_from_json_and_joined_with_tracks() {
+    let folder = tempfile::tempdir().expect("temp");
+    let walk = folder.path().join("walk.gpx");
+    std::fs::write(&walk, r#"<gpx><trk><trkseg><trkpt lat="1" lon="2"><time>2024-01-01T00:00:00Z</time></trkpt></trkseg></trk></gpx>"#)
+        .expect("gpx");
+    let history = folder.path().join("Records.JSON");
+    std::fs::write(&history, r#"{"locations": [{"latitudeE7": 10000000, "longitudeE7": 20000000, "timestamp": "2024-01-02T00:00:00Z"}]}"#)
+        .expect("json");
+    let both = read_tracks(&[walk, history.clone()]).expect("tracks");
+    assert_eq!(both.points().len(), 2);
+    std::fs::write(&history, "{not json").expect("json");
+    let refused = read_tracks(&[history]).expect_err("bad json");
+    assert!(refused.contains("Records.JSON"), "{refused}");
+}
+
+#[test]
 fn a_failed_sidecar_write_names_the_photo() {
     let folder = tempfile::tempdir().expect("temp");
     std::fs::create_dir(folder.path().join("a.jpg.xmp")).expect("blocker");

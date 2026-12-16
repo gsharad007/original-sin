@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use sin_catalog::Edit;
 use sin_catalog::gpx::TrackPoint;
 use sin_catalog::places::Town;
 use sin_core::{Place, UtcSecond};
@@ -124,5 +125,4 @@ fn opening_and_showing_files() {
         run(&mut library, Msg::Run(Tool::OpenFile)),
         [Cmd::OpenPath("/lib/day/a.jpg".into())]
     );
-    assert_eq!(seconds_as_i64(1e12), 86_400);
 }

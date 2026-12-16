@@ -1,0 +1,90 @@
+use sin_catalog::{Albums, Catalog};
+use sin_core::{Place, UtcSecond};
+
+use super::*;
+use crate::app::library::testing::{entry, library};
+use crate::app::library::tools::Msg;
+
+/// A phone's timeline: in Barcelona, two hours ahead of universal time,
+/// from 9 to noon on the day the test photos are taken.
+const TIMELINE: &str = r#"{"semanticSegments": [
+  {"startTime": "2024-03-01T09:00:00.000+02:00", "endTime": "2024-03-01T12:00:00.000+02:00",
+   "visit": {"topCandidate": {"placeLocation": {"latLng": "41.4036°, 2.1744°"}}}}]}"#;
+
+fn timeline() -> Track {
+    sin_catalog::history::parse(TIMELINE.as_bytes()).expect("a timeline")
+}
+
+fn barcelona() -> Place {
+    Place::try_new(41.4036, 2.1744, None).expect("place")
+}
+
+fn geotag(library: &mut Library, track: Track) -> Vec<Cmd> {
+    drop(library.tool(Msg::Track(Ok(track))));
+    library.tool(Msg::ApplyTrack)
+}
+
+#[test]
+fn with_no_clock_typed_photos_are_put_on_the_clocks_the_history_recorded() {
+    let mut library = library(&["a.jpg"]);
+    let commands = geotag(&mut library, timeline());
+    assert!(matches!(&commands[..], [Cmd::Write { items, .. }] if items.len() == 1));
+    assert_eq!(library.catalog.entries()[0].meta.place, Some(barcelona()));
+    assert_eq!(library.notice.as_deref(), Some("Placed 1 photo from the track."));
+}
+
+#[test]
+fn a_clock_typed_wins_over_what_the_history_recorded() {
+    let mut library = library(&["a.jpg"]);
+    library.drafts.clock = "-5".into();
+    assert_eq!(geotag(&mut library, timeline()), [] as [Cmd; 0]);
+    assert_eq!(library.catalog.entries()[0].meta.place, None);
+    assert_eq!(
+        library.notice.as_deref(),
+        Some("Placed 0 photos from the track. 1 were taken where it does not reach.")
+    );
+}
+
+#[test]
+fn a_photo_that_knows_its_universal_time_is_placed_by_it() {
+    let mut photo = entry("a.jpg", "2024:03:01 23:30:00");
+    photo.facts.utc = Some(UtcSecond::from_unix(1_709_280_000));
+    let mut library = Library { root: Some("/lib".into()), ..Library::default() };
+    library.adopt(Catalog::new(vec![photo], Albums::default()), None);
+    drop(geotag(&mut library, timeline()));
+    assert_eq!(library.catalog.entries()[0].meta.place, Some(barcelona()));
+}
+
+#[test]
+fn photos_that_have_a_place_keep_it() {
+    let mut library = library(&["a.jpg", "b.jpg"]);
+    let home = Place::try_new(51.5, -0.12, None).expect("place");
+    drop(library.catalog.apply(&[0], &Edit::Place(Some(home))));
+    drop(geotag(&mut library, timeline()));
+    assert_eq!(library.catalog.entries()[0].meta.place, Some(home));
+    assert!(library.notice.as_deref().is_some_and(|n| n.contains("1 had a place already")));
+}
+
+#[test]
+fn a_loaded_history_says_what_it_holds_and_when() {
+    let mut library = library(&["a.jpg"]);
+    drop(library.tool(Msg::Track(Ok(timeline()))));
+    assert_eq!(
+        library.notice.as_deref(),
+        Some("Loaded 0 points and 1 place stayed at from 2024. Choose photos and press Geotag.")
+    );
+    let two_years = r#"{"locations": [
+      {"latitudeE7": 10, "longitudeE7": 10, "timestamp": "2019-05-01T10:00:00Z"},
+      {"latitudeE7": 20, "longitudeE7": 20, "timestamp": "2023-05-01T10:00:00Z"}]}"#;
+    let track = sin_catalog::history::parse(two_years.as_bytes()).expect("records");
+    assert_eq!(loaded(&track), "Loaded a track of 2 points from 2019 to 2023.");
+}
+
+#[test]
+fn camera_clocks_are_typed_in_hours() {
+    assert_eq!(typed_clock(" 2 "), Some(7_200));
+    assert_eq!(typed_clock("-5,5"), Some(-19_800));
+    assert_eq!(typed_clock("99"), Some(86_400));
+    assert_eq!(seconds_as_i64(-1e12), -86_400);
+    assert_eq!((typed_clock(""), typed_clock("soon"), typed_clock("NaN")), (None, None, None));
+}
