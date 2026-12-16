@@ -2,6 +2,7 @@ use sin_catalog::Edit;
 use sin_library::watermark::{Corner, Watermark};
 
 use super::*;
+use crate::app::library::Field;
 use crate::app::library::testing::library;
 use crate::app::library::tools::{self, Purpose, Tool};
 
@@ -35,9 +36,9 @@ fn a_gallery_asks_where_then_makes_the_photos_shown_with_captions_and_days() {
 #[test]
 fn the_export_settings_size_and_stamp_it_and_a_typed_title_names_it() {
     let mut library = library(&["a.jpg"]);
-    library.drafts.side = "1200".into();
-    library.drafts.watermark = "\u{a9} Me".into();
-    library.drafts.share_title = " Summer ".into();
+    *library.draft_mut(Field::Side) = "1200".into();
+    *library.draft_mut(Field::Watermark) = "\u{a9} Me".into();
+    *library.draft_mut(Field::ShareTitle) = " Summer ".into();
     let started = library.make_gallery("/lib".into(), "/out".into(), &[0]);
     let [Cmd::Gallery(making)] = started.as_slice() else { panic!("{started:?}") };
     let stamp = Watermark { text: "\u{a9} Me".into(), corner: Corner::default() };

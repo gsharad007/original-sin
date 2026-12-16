@@ -148,22 +148,13 @@ impl Tiles {
     fn grid(items: &Items<'_>, id: u32) -> Option<Self> {
         let (rows, columns, size) = layout(&items.data(id)?)?;
         let tiles = items.linked(*b"dimg", id);
-        (tiles.len() == usize::saturating_from(rows) * usize::saturating_from(columns))
-            .then_some(())?;
+        let whole = tiles.len() == usize::saturating_from(rows) * usize::saturating_from(columns);
+        whole.then_some(())?;
         let tile = tile_size(items, tiles)?;
-        let covers = u64::from(tile.0) * u64::from(columns) >= u64::from(size.0)
-            && u64::from(tile.1) * u64::from(rows) >= u64::from(size.1);
-        covers.then_some(())?;
+        covers((rows, columns), tile, size).then_some(())?;
         let pictures = tiles.par_iter().map(|&tile| picture(items.data(tile)?));
         let pictures = pictures.collect::<Option<Vec<_>>>()?;
-        let first = pictures.first()?;
-        let alike = |picture: &Picture| {
-            (picture.width(), picture.height()) == tile
-                && picture.bit_depth() == first.bit_depth()
-                && picture.pixel_layout() == first.pixel_layout()
-                && usual(picture)
-        };
-        pictures.iter().all(alike).then_some(Self { pictures, columns, size })
+        alike(&pictures, tile).then_some(Self { pictures, columns, size })
     }
 
     fn tile(&self) -> (u32, u32) {
@@ -195,18 +186,41 @@ fn usual(picture: &Picture) -> bool {
 }
 
 /// A grid's rows, columns and size, from its `ImageGrid` description.
+/// Whether tiles of `tile` size, `rows` by `columns`, cover the picture.
+fn covers((rows, columns): (u32, u32), tile: (u32, u32), size: (u32, u32)) -> bool {
+    u64::from(tile.0) * u64::from(columns) >= u64::from(size.0)
+        && u64::from(tile.1) * u64::from(rows) >= u64::from(size.1)
+}
+
+/// Whether every tile has the tile size, the first's depth and layout, and
+/// a form this reader draws.
+fn alike(pictures: &[Picture], tile: (u32, u32)) -> bool {
+    let Some(first) = pictures.first() else { return false };
+    let like = |picture: &Picture| {
+        (picture.width(), picture.height()) == tile
+            && picture.bit_depth() == first.bit_depth()
+            && picture.pixel_layout() == first.pixel_layout()
+    };
+    pictures.iter().all(|picture| like(picture) && usual(picture))
+}
+
 fn layout(grid: &[u8]) -> Option<(u32, u32, (u32, u32))> {
     (*grid.first()? == 0).then_some(())?;
     let wide = grid.get(1)? & 1 == 1;
     let rows = u32::from(*grid.get(2)?) + 1;
     let columns = u32::from(*grid.get(3)?) + 1;
-    let size = if wide {
-        (long(grid, 4)?, long(grid, 8)?)
-    } else {
-        (u32::from(word(grid, 4)?), u32::from(word(grid, 6)?))
-    };
+    let size = grid_size(grid, wide)?;
     let pixels = u64::from(size.0) * u64::from(size.1);
     (pixels > 0 && pixels <= u64::from(MOST_PIXELS)).then_some((rows, columns, size))
+}
+
+/// The picture's width and height, in 32 bits when `wide`, else in 16.
+fn grid_size(grid: &[u8], wide: bool) -> Option<(u32, u32)> {
+    if wide {
+        Some((long(grid, 4)?, long(grid, 8)?))
+    } else {
+        Some((u32::from(word(grid, 4)?), u32::from(word(grid, 6)?)))
+    }
 }
 
 /// The one picture in `av1`, coded data for a single frame. The decoder

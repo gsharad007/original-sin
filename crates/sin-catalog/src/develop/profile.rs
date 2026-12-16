@@ -250,25 +250,47 @@ impl Profile {
         let [bend, fringe, shade, sizes] = text.split(';').collect::<Vec<_>>()[..] else {
             return None;
         };
-        let bend = match model_and_terms(bend)? {
-            (None, _) => None,
-            (Some(model), terms) => Some(Bend::named(model)?.with(&terms)?),
-        };
-        let fringe = match model_and_terms(fringe)? {
-            (None, _) => None,
-            (Some(model), terms) => Some(Fringe::named(model)?.with(&terms)?),
-        };
-        let shade = match model_and_terms(shade)? {
-            (None, _) => None,
-            (Some("pa"), terms) => Some(terms.try_into().ok()?),
-            _ => return None,
-        };
+        let (bend, fringe) = (bend_of(bend).ok()?, fringe_of(fringe).ok()?);
+        let shade = shade_of(shade).ok()?;
         let [scale, aspect] = terms_of(sizes.split_whitespace())?.try_into().ok()?;
         Some(Self { bend, fringe, shade, scale, aspect })
     }
 }
 
 /// A part of the written text: its model, or none for a dash, and terms.
+/// A part of a written profile that could not be read.
+struct Unread;
+
+/// The distortion part as written, `-` for none.
+fn bend_of(part: &str) -> Result<Option<Bend>, Unread> {
+    match model_and_terms(part).ok_or(Unread)? {
+        (None, _) => Ok(None),
+        (Some(model), terms) => {
+            Bend::named(model).and_then(|b| b.with(&terms)).map(Some).ok_or(Unread)
+        }
+    }
+}
+
+/// The fringe part as written, `-` for none.
+fn fringe_of(part: &str) -> Result<Option<Fringe>, Unread> {
+    match model_and_terms(part).ok_or(Unread)? {
+        (None, _) => Ok(None),
+        (Some(model), terms) => {
+            Fringe::named(model).and_then(|f| f.with(&terms)).map(Some).ok_or(Unread)
+        }
+    }
+}
+
+/// The vignetting part as written, `-` for none; only lensfun's `pa`
+/// model is read.
+fn shade_of(part: &str) -> Result<Option<[Term; 3]>, Unread> {
+    match model_and_terms(part).ok_or(Unread)? {
+        (None, _) => Ok(None),
+        (Some("pa"), terms) => terms.try_into().map(Some).map_err(|_| Unread),
+        _ => Err(Unread),
+    }
+}
+
 fn model_and_terms(part: &str) -> Option<(Option<&str>, Vec<Term>)> {
     let mut words = part.split_whitespace();
     let model = words.next()?;

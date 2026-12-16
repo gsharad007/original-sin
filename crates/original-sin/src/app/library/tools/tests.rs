@@ -6,6 +6,7 @@ use sin_catalog::places::Town;
 use sin_core::{Place, UtcSecond};
 
 use super::*;
+use crate::app::library::Field;
 use crate::app::library::testing::library;
 
 fn run(library: &mut Library, msg: Msg) -> Vec<Cmd> {
@@ -16,7 +17,7 @@ fn run(library: &mut Library, msg: Msg) -> Vec<Cmd> {
 fn export_asks_for_a_folder_then_names_each_file() {
     let mut library = library(&["a.jpg", "b.jpg"]);
     assert_eq!(run(&mut library, Msg::Run(Tool::Export)), [Cmd::PickFolder(Purpose::Export)]);
-    library.drafts.template = "{seq}-{name}".into();
+    *library.draft_mut(Field::Template) = "{seq}-{name}".into();
     drop(run(&mut library, Msg::Format(Format::Png)));
     let commands = run(&mut library, Msg::Picked(Purpose::Export, "/out".into()));
     let [Cmd::Export { items, options, .. }] = &commands[..] else { panic!("export expected") };
@@ -52,7 +53,7 @@ fn a_track_places_photos_taken_along_it() {
     let taken = library.catalog.entries()[0].facts.local.expect("dated");
     let at = UtcSecond::from_unix(taken.unix() - 3600);
     drop(run(&mut library, Msg::Track(Ok(Track::new(vec![TrackPoint { at, place }])))));
-    library.drafts.clock = "1".into();
+    *library.draft_mut(Field::Clock) = "1".into();
     let commands = run(&mut library, Msg::ApplyTrack);
     assert!(matches!(&commands[..], [Cmd::Write { items, .. }] if items.len() == 1));
     assert_eq!(library.catalog.entries()[0].meta.place, Some(place));

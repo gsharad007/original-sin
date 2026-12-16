@@ -52,18 +52,25 @@ impl Region {
     /// it when it is as big as the sensor, else as much as its shape allows.
     pub(super) fn of(width: usize, height: usize, look: (u32, u32)) -> Option<Self> {
         let (wide, long) = (usize::try_from(look.0).ok()?, usize::try_from(look.1).ok()?);
-        if wide == 0 || long == 0 || width == 0 || height == 0 {
+        if [wide, long, width, height].contains(&0) {
             return None;
         }
-        let near = |a: usize, b: usize| a <= b && a * 100 >= b * 97;
-        let (w, h) = if near(wide, width) && near(long, height) {
-            (wide, long)
-        } else if width * long > height * wide {
-            ((height * wide).div_ceil(long).min(width), height)
-        } else {
-            (width, (width * long).div_ceil(wide).min(height))
-        };
+        let (w, h) = shaped((width, height), (wide, long));
         Some(Self { left: (width - w) / 2, top: (height - h) / 2, width: w, height: h })
+    }
+}
+
+/// The size of the part of the sensor that has the shape of the camera's
+/// own picture: all it shows when the two nearly agree, else the middle cut
+/// to its shape.
+fn shaped((width, height): (usize, usize), (wide, long): (usize, usize)) -> (usize, usize) {
+    let near = |a: usize, b: usize| a <= b && a * 100 >= b * 97;
+    if near(wide, width) && near(long, height) {
+        (wide, long)
+    } else if width * long > height * wide {
+        ((height * wide).div_ceil(long).min(width), height)
+    } else {
+        (width, (width * long).div_ceil(wide).min(height))
     }
 }
 

@@ -41,15 +41,70 @@ pub enum Kind {
 
 impl Kind {
     /// What the status line calls the work while it runs.
-    #[expect(clippy::too_many_lines, reason = "one row per kind reads best as a table")]
     #[must_use]
     pub const fn name(self) -> &'static str {
+        if self.keeps_the_library() {
+            self.keeping_name()
+        } else if self.looks_at_photos() {
+            self.looking_name()
+        } else if self.makes_from_photos() {
+            self.making_name()
+        } else {
+            self.sharing_name()
+        }
+    }
+
+    /// Whether the work reads, saves, brings in or backs up the library.
+    const fn keeps_the_library(self) -> bool {
+        matches!(
+            self,
+            Self::Open
+                | Self::Save
+                | Self::Thumbnails
+                | Self::Organise
+                | Self::Compare
+                | Self::Import
+                | Self::Drive
+                | Self::Phone
+                | Self::Backup
+        )
+    }
+
+    /// Whether the work looks at the photos to learn about them.
+    const fn looks_at_photos(self) -> bool {
+        matches!(
+            self,
+            Self::LookAlikes
+                | Self::Places
+                | Self::Picasa
+                | Self::Faces
+                | Self::Things
+                | Self::Writing
+                | Self::Judging
+                | Self::Learn
+        )
+    }
+
+    /// The names of work that reads, saves and brings in the library;
+    /// backing up is the last of them.
+    const fn keeping_name(self) -> &'static str {
         match self {
             Self::Open => "Reading the library",
             Self::Save => "Saving changes",
             Self::Thumbnails => "Making thumbnails",
-            Self::Export => "Exporting",
-            Self::Sheet => "Making contact sheets",
+            Self::Organise => "Moving files",
+            Self::Compare => "Comparing with the library",
+            Self::Import => "Importing",
+            Self::Drive => "Downloading from Google Drive",
+            Self::Phone => "Copying from a phone or camera",
+            _ => "Backing up the library",
+        }
+    }
+
+    /// The names of work that looks at the photos; learning to search by
+    /// description is the last of them.
+    const fn looking_name(self) -> &'static str {
+        match self {
             Self::LookAlikes => "Comparing how photos look",
             Self::Places => "Getting place names",
             Self::Picasa => "Reading Picasa files",
@@ -57,7 +112,16 @@ impl Kind {
             Self::Things => "Looking at what photos show",
             Self::Writing => "Reading the text in photos",
             Self::Judging => "Looking for blurry photos and shut eyes",
-            Self::Learn => "Looking at photos to search by description",
+            _ => "Looking at photos to search by description",
+        }
+    }
+
+    /// The names of work that makes something new of the photos; a web
+    /// gallery is the last of them.
+    const fn making_name(self) -> &'static str {
+        match self {
+            Self::Export => "Exporting",
+            Self::Sheet => "Making contact sheets",
             Self::Print => "Making pages",
             Self::Collage => "Making a collage",
             Self::Merge => "Merging exposures",
@@ -65,16 +129,17 @@ impl Kind {
             Self::Split => "Finding prints on scans",
             Self::Slideshow => "Making a slideshow video",
             Self::Grow => "Making a growing-up video",
-            Self::Organise => "Moving files",
-            Self::Compare => "Comparing with the library",
-            Self::Import => "Importing",
-            Self::Drive => "Downloading from Google Drive",
-            Self::Phone => "Copying from a phone or camera",
-            Self::Backup => "Backing up the library",
-            Self::Gallery => "Making a web gallery",
-            Self::Upload => "Uploading to Google Drive",
-            Self::Family => "Updating shared albums",
+            _ => "Making a web gallery",
+        }
+    }
+
+    /// The names of work that trims a video or shares photos; shared
+    /// albums are the last of them.
+    const fn sharing_name(self) -> &'static str {
+        match self {
             Self::Trim => "Trimming a video",
+            Self::Upload => "Uploading to Google Drive",
+            _ => "Updating shared albums",
         }
     }
 
@@ -300,7 +365,49 @@ impl Tasks {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
+
+    #[test]
+    fn every_kind_of_work_has_a_name_of_its_own() {
+        let every = [
+            Kind::Open,
+            Kind::Save,
+            Kind::Thumbnails,
+            Kind::Export,
+            Kind::Sheet,
+            Kind::LookAlikes,
+            Kind::Places,
+            Kind::Picasa,
+            Kind::Faces,
+            Kind::Things,
+            Kind::Writing,
+            Kind::Judging,
+            Kind::Learn,
+            Kind::Print,
+            Kind::Collage,
+            Kind::Merge,
+            Kind::Stitch,
+            Kind::Split,
+            Kind::Slideshow,
+            Kind::Grow,
+            Kind::Organise,
+            Kind::Compare,
+            Kind::Import,
+            Kind::Drive,
+            Kind::Phone,
+            Kind::Backup,
+            Kind::Gallery,
+            Kind::Upload,
+            Kind::Family,
+            Kind::Trim,
+        ];
+        let names: HashSet<&str> = every.iter().map(|kind| kind.name()).collect();
+        assert_eq!(names.len(), every.len(), "no two kinds share a name");
+        assert_eq!(Kind::Backup.name(), "Backing up the library");
+        assert_eq!(Kind::Family.name(), "Updating shared albums");
+    }
 
     #[test]
     fn different_work_runs_side_by_side_but_each_kind_once() {

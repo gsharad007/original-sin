@@ -6,6 +6,7 @@ use sin_catalog::{Albums, Catalog, Collection, Flag, Label, Meta, Rating, Tag};
 use sin_core::Place;
 
 use super::*;
+use crate::app::library::Field;
 use crate::app::library::testing::entry;
 use crate::app::library::{Status, Viewer};
 use crate::app::tasks::Kind;
@@ -399,7 +400,7 @@ fn camera_details_show_once_read() {
 #[test]
 fn dates_are_fixed_from_the_tools_menu() {
     let mut harness = focused_on_a();
-    harness.state_mut().app.library.drafts.taken = "2001-02-03 04:05".into();
+    *harness.state_mut().app.library.draft_mut(Field::Taken) = "2001-02-03 04:05".into();
     harness.get_by_label("Tools").click();
     harness.run();
     harness.get_by_label_contains("Fix dates").hover();

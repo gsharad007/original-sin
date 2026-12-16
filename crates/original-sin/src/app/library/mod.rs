@@ -34,7 +34,7 @@ pub(crate) mod viewer;
 pub(crate) mod writeback;
 pub(crate) mod writing;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use sin_catalog::gpx::Track;
@@ -74,29 +74,8 @@ pub enum Status {
     Failed(String),
 }
 
-/// Text the user is typing, kept until committed.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Drafts {
-    pub tag: String,
-    pub person: String,
-    pub album: String,
-    pub caption: String,
-    pub search_name: String,
-    pub latitude: String,
-    pub longitude: String,
-    pub clock: String,
-    pub template: String,
-    pub side: String,
-    pub shift: String,
-    pub taken: String,
-    pub watermark: String,
-    /// The title of web galleries and Drive folders.
-    pub share_title: String,
-    pub creator: String,
-    pub copyright: String,
-    /// The name to save the creator and copyright under.
-    pub rights_name: String,
-}
+/// Text the user is typing into each field, kept until committed.
+pub(crate) type Drafts = HashMap<Field, String>;
 
 #[derive(Debug)]
 pub struct Library {
@@ -212,7 +191,10 @@ impl Default for Library {
             thumb_usage: None,
             card: None,
             backups: backup::Backups::new(),
-            drafts: Drafts { template: "{name}".into(), side: "2048".into(), ..Drafts::default() },
+            drafts: Drafts::from([
+                (Field::Template, "{name}".to_owned()),
+                (Field::Side, "2048".to_owned()),
+            ]),
             format: Format::Jpeg { quality: 90 },
             corner: Corner::BottomRight,
             tasks: Tasks::default(),
@@ -450,36 +432,108 @@ pub enum Cmd {
 
 impl Cmd {
     /// The kind of background work the command starts, if any.
-    #[expect(clippy::too_many_lines, reason = "one row per command reads best as a table")]
     #[must_use]
     pub const fn kind(&self) -> Option<Kind> {
+        if self.keeps_the_library() {
+            Some(self.keeping_kind())
+        } else if self.looks_or_shares() {
+            Some(self.looking_kind())
+        } else if self.makes_something() {
+            Some(self.making_kind())
+        } else {
+            None
+        }
+    }
+
+    /// Whether the command reads, keeps or exports the library.
+    const fn keeps_the_library(&self) -> bool {
+        matches!(
+            self,
+            Self::Open { .. }
+                | Self::Export { .. }
+                | Self::Sheet { .. }
+                | Self::ReadPicasa { .. }
+                | Self::Analyse { .. }
+                | Self::Places
+                | Self::Organise { .. }
+                | Self::MakeThumbnails { .. }
+                | Self::Backup { .. }
+        )
+    }
+
+    /// Whether the command looks at the photos or shares them.
+    const fn looks_or_shares(&self) -> bool {
+        matches!(
+            self,
+            Self::FindFaces(_)
+                | Self::FindThings(_)
+                | Self::ReadWriting(_)
+                | Self::Judge(_)
+                | Self::Look(_)
+                | Self::Gallery(_)
+                | Self::Upload(_)
+                | Self::Family(_)
+        )
+    }
+
+    /// Whether the command makes pages or videos.
+    const fn makes_something(&self) -> bool {
+        matches!(
+            self,
+            Self::Print(_)
+                | Self::Collage(_)
+                | Self::Merge(_)
+                | Self::Stitch(_)
+                | Self::Split(_)
+                | Self::Slideshow(_)
+                | Self::Grow(_)
+                | Self::Trim(_)
+        )
+    }
+
+    /// The kind of work that reads, keeps or exports the library; a backup
+    /// is the last of them.
+    const fn keeping_kind(&self) -> Kind {
         match self {
-            Self::Open { .. } => Some(Kind::Open),
-            Self::Export { .. } => Some(Kind::Export),
-            Self::Sheet { .. } => Some(Kind::Sheet),
-            Self::ReadPicasa { .. } => Some(Kind::Picasa),
-            Self::Analyse { .. } => Some(Kind::LookAlikes),
-            Self::Places => Some(Kind::Places),
-            Self::FindFaces(_) => Some(Kind::Faces),
-            Self::FindThings(_) => Some(Kind::Things),
-            Self::ReadWriting(_) => Some(Kind::Writing),
-            Self::Judge(_) => Some(Kind::Judging),
-            Self::Print(_) => Some(Kind::Print),
-            Self::Collage(_) => Some(Kind::Collage),
-            Self::Merge(_) => Some(Kind::Merge),
-            Self::Stitch(_) => Some(Kind::Stitch),
-            Self::Split(_) => Some(Kind::Split),
-            Self::Slideshow(_) => Some(Kind::Slideshow),
-            Self::Grow(_) => Some(Kind::Grow),
-            Self::Organise { .. } => Some(Kind::Organise),
-            Self::MakeThumbnails { .. } => Some(Kind::Thumbnails),
-            Self::Backup { .. } => Some(Kind::Backup),
-            Self::Gallery(_) => Some(Kind::Gallery),
-            Self::Upload(_) => Some(Kind::Upload),
-            Self::Family(_) => Some(Kind::Family),
-            Self::Look(_) => Some(Kind::Learn),
-            Self::Trim(_) => Some(Kind::Trim),
-            _ => None,
+            Self::Open { .. } => Kind::Open,
+            Self::Export { .. } => Kind::Export,
+            Self::Sheet { .. } => Kind::Sheet,
+            Self::ReadPicasa { .. } => Kind::Picasa,
+            Self::Analyse { .. } => Kind::LookAlikes,
+            Self::Places => Kind::Places,
+            Self::Organise { .. } => Kind::Organise,
+            Self::MakeThumbnails { .. } => Kind::Thumbnails,
+            _ => Kind::Backup,
+        }
+    }
+
+    /// The kind of work that looks at the photos or shares them; shared
+    /// albums are the last of them.
+    const fn looking_kind(&self) -> Kind {
+        match self {
+            Self::FindFaces(_) => Kind::Faces,
+            Self::FindThings(_) => Kind::Things,
+            Self::ReadWriting(_) => Kind::Writing,
+            Self::Judge(_) => Kind::Judging,
+            Self::Look(_) => Kind::Learn,
+            Self::Gallery(_) => Kind::Gallery,
+            Self::Upload(_) => Kind::Upload,
+            _ => Kind::Family,
+        }
+    }
+
+    /// The kind of work that makes pages and videos; trimming is the last
+    /// of them.
+    const fn making_kind(&self) -> Kind {
+        match self {
+            Self::Print(_) => Kind::Print,
+            Self::Collage(_) => Kind::Collage,
+            Self::Merge(_) => Kind::Merge,
+            Self::Stitch(_) => Kind::Stitch,
+            Self::Split(_) => Kind::Split,
+            Self::Slideshow(_) => Kind::Slideshow,
+            Self::Grow(_) => Kind::Grow,
+            _ => Kind::Trim,
         }
     }
 }
@@ -510,6 +564,18 @@ impl Library {
             Msg::Writing(msg) => self.writing(msg),
             Msg::Judging(msg) => self.judging(msg),
             Msg::Colours(msg) => self.colours(msg),
+            Msg::Describe(msg) => self.describe(msg),
+            Msg::Folders(msg) => self.folders(msg),
+            Msg::Rights(msg) => self.rights(msg),
+            Msg::Video(msg) => self.video(msg),
+            Msg::Writeback(msg) => self.writeback(msg),
+            other => self.on_making(other),
+        }
+    }
+
+    /// What making pages, collages, merged photos, videos and backups say.
+    fn on_making(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
             Msg::Print(msg) => self.print(msg),
             Msg::Collage(msg) => self.collage(msg),
             Msg::Merge(msg) => self.merge(msg),
@@ -518,11 +584,6 @@ impl Library {
             Msg::Slideshow(msg) => self.slideshow(msg),
             Msg::Growing(msg) => self.grow(msg),
             Msg::Backup(msg) => self.backup(msg),
-            Msg::Describe(msg) => self.describe(msg),
-            Msg::Folders(msg) => self.folders(msg),
-            Msg::Rights(msg) => self.rights(msg),
-            Msg::Video(msg) => self.video(msg),
-            Msg::Writeback(msg) => self.writeback(msg),
             other => self.on_sharing(other),
         }
     }

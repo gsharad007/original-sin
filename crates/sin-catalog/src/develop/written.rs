@@ -232,21 +232,31 @@ fn slider_of(local: &str, amount: i16) -> Option<Adjust> {
 
 /// The curve or an effect, as a change to the recipe.
 fn effect_of(local: &str, text: &str, whole: Option<i16>) -> Option<Adjust> {
-    let amount = whole.and_then(|v| u8::try_from(v.clamp(0, 100)).ok()).unwrap_or(0);
-    let hue = whole.and_then(|v| u16::try_from(v).ok());
-    let effect = match local {
-        "Curve" => return Some(Adjust::Curve(curve_of(text))),
-        "Noise" => return Some(Adjust::Noise(amount)),
+    match local {
+        "Curve" => Some(Adjust::Curve(curve_of(text))),
+        "Noise" => Some(Adjust::Noise(amount_of(whole))),
+        _ => effect_named(local, text, whole).map(Adjust::Effect),
+    }
+}
+
+/// A strength from 0 to 100, none written being none at all.
+fn amount_of(whole: Option<i16>) -> u8 {
+    whole.and_then(|v| u8::try_from(v.clamp(0, 100)).ok()).unwrap_or(0)
+}
+
+/// The effect a key names, read from its whole number or its text.
+fn effect_named(local: &str, text: &str, whole: Option<i16>) -> Option<Effect> {
+    let amount = amount_of(whole);
+    Some(match local {
         "Vignette" => Effect::Vignette(i8::try_from(whole.unwrap_or(0).clamp(-100, 100)).ok()?),
         "Grain" => Effect::Grain(amount),
         "Glow" => Effect::Glow(amount),
         "SoftFocus" => Effect::SoftFocus(amount),
         "Tint" => Effect::Tint(tint_of(text)),
-        "Filter" => Effect::Filter(hue),
+        "Filter" => Effect::Filter(whole.and_then(|v| u16::try_from(v).ok())),
         "Focal" => Effect::Focal(spot_of(text)),
         _ => return None,
-    };
-    Some(Adjust::Effect(effect))
+    })
 }
 
 fn neutral_of(text: &str) -> Option<Neutral> {

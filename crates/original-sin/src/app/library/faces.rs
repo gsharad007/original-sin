@@ -73,16 +73,25 @@ impl Library {
             Msg::Found(found) if self.tasks.is_running(Kind::Faces) => self.found_faces(found),
             // WHY: a search abandoned when another library opened
             Msg::Found(_) => Vec::new(),
-            Msg::Grouped(groups) => self.no_command(|library| {
-                library.faces.groups = groups;
-                library.faces.chosen = None;
-            }),
-            Msg::Choose(at) => self.no_command(|library| library.choose_group(at)),
-            Msg::Draft(text) => self.no_command(|library| library.faces.draft = text),
             Msg::Name(name) => self.name_group(&name),
-            Msg::Boxes(on) => self.no_command(|library| library.faces.boxes = on),
-            Msg::Pick(area) => self.no_command(|library| library.faces.picked = area),
             Msg::NotThem => self.not_them(),
+            other => self.no_command(|library| library.set_faces(other)),
+        }
+    }
+
+    /// The groups found, the group chosen, the name typed, the boxes shown
+    /// and the face picked.
+    fn set_faces(&mut self, msg: Msg) {
+        match msg {
+            Msg::Grouped(groups) => {
+                self.faces.groups = groups;
+                self.faces.chosen = None;
+            }
+            Msg::Choose(at) => self.choose_group(at),
+            Msg::Draft(text) => self.faces.draft = text,
+            Msg::Boxes(on) => self.faces.boxes = on,
+            Msg::Pick(area) => self.faces.picked = area,
+            _ => {}
         }
     }
 

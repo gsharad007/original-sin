@@ -33,7 +33,7 @@ fn a_typed_creator_and_copyright_land_on_the_chosen_photos() {
     library.focus = Some(0);
     library.sync_drafts();
     assert_eq!(
-        (library.drafts.creator.as_str(), library.drafts.copyright.as_str()),
+        (library.draft(Field::Creator), library.draft(Field::Copyright)),
         ("", "\u{a9} 2026 Ann Lee")
     );
 }
@@ -45,13 +45,13 @@ fn a_template_sets_both_at_once_and_one_undo_takes_both_back() {
     drop(library.edit(edit::Msg::Draft(Field::Copyright, "\u{a9} Ann".into())));
     assert_eq!(typed(&mut library, Field::RightsName, "Mine"), Vec::<Cmd>::new());
     assert_eq!(library.templates, [template("Mine", "Ann", "\u{a9} Ann")]);
-    assert_eq!(library.drafts.rights_name, "");
+    assert_eq!(library.draft(Field::RightsName), "");
     assert_eq!(rights_of(&library, 0), (None, None), "saving sets nothing");
-    library.drafts.creator.clear();
+    library.draft_mut(Field::Creator).clear();
     let commands = library.rights(Msg::Use("Mine".into()));
     assert!(matches!(&commands[..], [Cmd::Write { items, .. }] if items.len() == 1));
     assert_eq!(rights_of(&library, 0), (Some("Ann".into()), Some("\u{a9} Ann".into())));
-    assert_eq!(library.drafts.creator, "Ann");
+    assert_eq!(library.draft(Field::Creator), "Ann");
     drop(library.edit(edit::Msg::Undo));
     assert_eq!(rights_of(&library, 0), (None, None));
     assert_eq!(library.rights(Msg::Use("Nobody".into())), Vec::<Cmd>::new());
@@ -60,11 +60,11 @@ fn a_template_sets_both_at_once_and_one_undo_takes_both_back() {
 #[test]
 fn templates_are_kept_by_name_and_need_something_in_them() {
     let mut library = library(&["a.jpg"]);
-    library.drafts.copyright = "\u{a9} Acme".into();
+    *library.draft_mut(Field::Copyright) = "\u{a9} Acme".into();
     drop(typed(&mut library, Field::RightsName, "work"));
-    library.drafts.copyright = "\u{a9} Acme Ltd".into();
+    *library.draft_mut(Field::Copyright) = "\u{a9} Acme Ltd".into();
     drop(typed(&mut library, Field::RightsName, "work"));
-    library.drafts.creator = "Bo".into();
+    *library.draft_mut(Field::Creator) = "Bo".into();
     drop(typed(&mut library, Field::RightsName, "Home"));
     assert_eq!(
         library.templates,
@@ -72,11 +72,11 @@ fn templates_are_kept_by_name_and_need_something_in_them() {
     );
     drop(library.rights(Msg::Forget("work".into())));
     assert_eq!(library.templates.len(), 1);
-    library.drafts.creator.clear();
-    library.drafts.copyright.clear();
+    library.draft_mut(Field::Creator).clear();
+    library.draft_mut(Field::Copyright).clear();
     drop(typed(&mut library, Field::RightsName, "Empty"));
     assert!(library.notice.is_some() && library.templates.len() == 1);
-    assert_eq!(library.drafts.rights_name, "Empty", "kept to try again");
+    assert_eq!(library.draft(Field::RightsName), "Empty", "kept to try again");
 }
 
 #[test]

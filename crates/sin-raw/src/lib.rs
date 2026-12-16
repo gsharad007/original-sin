@@ -116,14 +116,17 @@ fn from_camera(
     let sensor = readings.sensor(fitted.black, white);
     let planes = develop::demosaic(sensor, fitted.colour.balance, half);
     let picture = develop::rendered(&planes, &fitted.colour)?;
-    let scale = if half { 2 } else { 1 };
+    cut_to(&picture, region, if half { 2 } else { 1 })
+}
+
+/// The picture cut to the region, measured on a sensor `scale` times as
+/// wide.
+fn cut_to(picture: &Picture, region: Region, scale: usize) -> Option<Picture> {
     let part = |v: usize| u32::try_from(v / scale).ok();
     let (x, y) = (part(region.left)?, part(region.top)?);
-    let (w, h) = (
-        part(region.width)?.min(picture.width() - x),
-        part(region.height)?.min(picture.height() - y),
-    );
-    Some(imageops::crop_imm(&picture, x, y, w.max(1), h.max(1)).to_image())
+    let w = part(region.width)?.min(picture.width() - x);
+    let h = part(region.height)?.min(picture.height() - y);
+    Some(imageops::crop_imm(picture, x, y, w.max(1), h.max(1)).to_image())
 }
 
 /// The camera's colours: the matrix for daylight where there is one, the

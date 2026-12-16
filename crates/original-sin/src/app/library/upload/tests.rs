@@ -1,6 +1,7 @@
 use sin_library::export::Format;
 
 use super::*;
+use crate::app::library::Field;
 use crate::app::library::testing::library;
 use crate::app::library::tools::{self, Tool};
 
@@ -18,7 +19,7 @@ fn uploaded(sent: usize, failed: &[&str], stopped: bool) -> Uploaded {
 fn an_upload_takes_the_photos_shown_made_as_the_export_settings_say() {
     let mut library = library(&["a.jpg", "clip.mp4", "b.jpg"]);
     library.format = Format::Png;
-    library.drafts.share_title = "Trip".into();
+    *library.draft_mut(Field::ShareTitle) = "Trip".into();
     let started = library.tool(tools::Msg::Run(Tool::Upload));
     let [Cmd::Upload(uploading)] = started.as_slice() else { panic!("{started:?}") };
     let names: Vec<_> = uploading.items.iter().map(|i| i.file_name.as_str()).collect();

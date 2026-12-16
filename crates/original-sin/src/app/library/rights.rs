@@ -87,14 +87,14 @@ impl Library {
     pub(super) fn save_template(&mut self, name: &str) -> Vec<Cmd> {
         let template = Template {
             name: name.to_owned(),
-            creator: self.drafts.creator.trim().to_owned(),
-            copyright: self.drafts.copyright.trim().to_owned(),
+            creator: self.draft(Field::Creator).trim().to_owned(),
+            copyright: self.draft(Field::Copyright).trim().to_owned(),
         };
         if template.creator.is_empty() && template.copyright.is_empty() {
             self.notice = Some("Type a creator or a copyright to save first.".to_owned());
             return Vec::new();
         }
-        self.drafts.rights_name.clear();
+        self.draft_mut(Field::RightsName).clear();
         self.templates.retain(|kept| kept.name != name);
         self.templates.push(template);
         self.templates.sort_by_key(|template| template.name.to_lowercase());
@@ -107,8 +107,8 @@ impl Library {
             return Vec::new();
         };
         let some = |text: String| Some(text).filter(|text| !text.is_empty());
-        self.drafts.creator.clone_from(&template.creator);
-        self.drafts.copyright.clone_from(&template.copyright);
+        self.draft_mut(Field::Creator).clone_from(&template.creator);
+        self.draft_mut(Field::Copyright).clone_from(&template.copyright);
         let edits =
             [Edit::Creator(some(template.creator)), Edit::Copyright(some(template.copyright))];
         self.apply_all(&edits)

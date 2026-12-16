@@ -48,17 +48,20 @@ pub fn parse_shift(text: &str) -> Option<i64> {
 }
 
 fn token_seconds(token: &str) -> Option<i64> {
-    let unit = token.chars().last()?;
-    let (number, scale) = match unit.to_ascii_lowercase() {
-        'd' => (token.strip_suffix(unit)?, 86_400),
-        'h' => (token.strip_suffix(unit)?, 3_600),
-        'm' => (token.strip_suffix(unit)?, 60),
-        's' => (token.strip_suffix(unit)?, 1),
-        _ => (token, 3_600),
-    };
+    let (number, scale) = number_and_unit(token);
     let value: f64 = number.replace(',', ".").parse().ok()?;
     let seconds = (value * f64::from(scale)).round();
     (seconds.is_finite() && seconds.abs() < 1e12).then(|| whole(seconds))
+}
+
+/// The number before a unit of days, hours, minutes or seconds, and the
+/// seconds in that unit; hours when no unit is given.
+fn number_and_unit(token: &str) -> (&str, i32) {
+    const UNITS: [(char, i32); 4] = [('d', 86_400), ('h', 3_600), ('m', 60), ('s', 1)];
+    let unit = |&(letter, scale): &(char, i32)| {
+        token.strip_suffix(|c: char| c.to_ascii_lowercase() == letter).map(|number| (number, scale))
+    };
+    UNITS.iter().find_map(unit).unwrap_or((token, 3_600))
 }
 
 fn whole(seconds: f64) -> i64 {

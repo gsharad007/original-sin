@@ -192,25 +192,40 @@ pub(super) fn raw_directory<'a, 'b>(directories: &'b [Ifd<'a>]) -> Option<&'b If
     directories.iter().find(sensor)
 }
 
+/// The width and height a directory gives its image.
+pub(super) fn shape_of(raw: &Ifd<'_>) -> Option<(usize, usize)> {
+    let size = |tag: u16| usize::try_from(raw.number_at(tag, 0)?).ok();
+    Some((size(256)?, size(257)?))
+}
+
 /// The sensor data of the directory, read from the file.
 pub(super) fn read(file: &[u8], order: Order, ifd: &Ifd<'_>) -> Option<Sensor> {
     let shape = Shape::of(ifd)?;
     let layout = layout(ifd, shape.samples)?;
     let levels = Levels::of(ifd, shape.samples)?;
     let pieces = pieces(file, ifd, &shape)?;
-    let stored_bits = pieces.iter().map(|piece| piece.bytes.len()).sum::<usize>().saturating_mul(8);
-    let count = shape.row() * shape.height;
-    // WHY: a file claiming more samples than its data could hold is refused before room is made
-    let samples = match ifd.number_at(COMPRESSION, 0)? {
-        1 if stored_bits >= count * usize::saturating_from(shape.bits) => {
-            uncompressed(order, &pieces, &shape)
-        }
-        7 if stored_bits >= count => lossless(&pieces, &shape)?,
-        _ => return None,
-    };
+    let samples = samples(ifd.number_at(COMPRESSION, 0)?, (order, &pieces), &shape)?;
     let (samples, shape) = active(ifd, samples, shape);
     let light = levels.light(&samples, &shape);
     Some(Sensor { width: shape.width, height: shape.height, layout, light })
+}
+
+/// The samples, decoded as the compression says.
+fn samples(
+    compression: u64,
+    (order, pieces): (Order, &[Piece<'_>]),
+    shape: &Shape,
+) -> Option<Vec<u16>> {
+    let stored_bits = pieces.iter().map(|piece| piece.bytes.len()).sum::<usize>().saturating_mul(8);
+    let count = shape.row() * shape.height;
+    // WHY: a file claiming more samples than its data could hold is refused before room is made
+    match compression {
+        1 if stored_bits >= count * usize::saturating_from(shape.bits) => {
+            Some(uncompressed(order, pieces, shape))
+        }
+        7 if stored_bits >= count => lossless(pieces, shape),
+        _ => None,
+    }
 }
 
 /// The size of the data and how it is laid out in the file.
@@ -224,17 +239,23 @@ struct Shape {
 
 impl Shape {
     fn of(ifd: &Ifd<'_>) -> Option<Self> {
-        let width = usize::try_from(ifd.number_at(WIDTH, 0)?).ok()?;
-        let height = usize::try_from(ifd.number_at(HEIGHT, 0)?).ok()?;
-        let samples = usize::try_from(ifd.number_at(SAMPLES, 0).unwrap_or(1)).ok()?;
-        let bits = u32::try_from(ifd.number_at(BITS, 0).unwrap_or(16)).ok()?;
-        let fits = width > 0 && height > 0 && width.checked_mul(height)? <= MOST_PIXELS;
-        (fits && matches!(samples, 1 | 3) && (8..=16).contains(&bits)).then_some(Self {
-            width,
-            height,
-            samples,
-            bits,
-        })
+        let number = |tag: u16| ifd.number_at(tag, 0);
+        let width = usize::try_from(number(WIDTH)?).ok()?;
+        let height = usize::try_from(number(HEIGHT)?).ok()?;
+        let samples = usize::try_from(number(SAMPLES).unwrap_or(1)).ok()?;
+        let bits = u32::try_from(number(BITS).unwrap_or(16)).ok()?;
+        Some(Self { width, height, samples, bits }).filter(Self::is_sound)
+    }
+
+    /// Whether this reader takes the shape: some pixels but not too many,
+    /// one or three samples each, of 8 to 16 bits.
+    fn is_sound(&self) -> bool {
+        let pixels = self.width.checked_mul(self.height);
+        self.width > 0
+            && self.height > 0
+            && pixels.is_some_and(|pixels| pixels <= MOST_PIXELS)
+            && matches!(self.samples, 1 | 3)
+            && (8..=16).contains(&self.bits)
     }
 
     const fn row(&self) -> usize {

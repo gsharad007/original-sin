@@ -24,22 +24,25 @@ pub(super) fn boxes(bytes: &[u8], range: Range<usize>) -> Option<Vec<Boxed>> {
     let mut found = Vec::new();
     let mut at = range.start;
     while at < range.end {
-        let mut header = Reader { bytes, at };
-        let (size, kind) = (header.u32()?, header.array::<4>()?);
-        let size = match size {
-            0 => return None,
-            1 => usize::try_from(header.u64()?).ok()?,
-            size => usize::try_from(size).ok()?,
-        };
-        let body = header.at + if &kind == b"uuid" { 16 } else { 0 };
-        let end = at.checked_add(size)?;
-        if body > end || end > range.end {
-            return None;
-        }
-        found.push(Boxed { kind, start: at, body, end });
-        at = end;
+        let boxed = box_at(bytes, at).filter(|boxed| boxed.end <= range.end)?;
+        at = boxed.end;
+        found.push(boxed);
     }
     Some(found)
+}
+
+/// The box that starts at `at`, if its size holds its header.
+fn box_at(bytes: &[u8], at: usize) -> Option<Boxed> {
+    let mut header = Reader { bytes, at };
+    let (size, kind) = (header.u32()?, header.array::<4>()?);
+    let size = match size {
+        0 => return None,
+        1 => usize::try_from(header.u64()?).ok()?,
+        size => usize::try_from(size).ok()?,
+    };
+    let body = header.at + if &kind == b"uuid" { 16 } else { 0 };
+    let end = at.checked_add(size)?;
+    (body <= end).then_some(Boxed { kind, start: at, body, end })
 }
 
 /// A box of `kind` holding `body`.
@@ -186,15 +189,15 @@ impl Iloc {
         let method = if self.version >= 1 { reader.u16()? & 15 } else { 0 };
         let (reference, base) = (reader.u16()?, reader.sized(self.base_size)?);
         let count = reader.u16()?;
-        let extents = (0..count)
-            .map(|_| {
-                let index = if self.version >= 1 { reader.sized(self.index_size)? } else { 0 };
-                let (offset, length) =
-                    (reader.sized(self.offset_size)?, reader.sized(self.length_size)?);
-                Some(Extent { index, offset, length })
-            })
-            .collect::<Option<Vec<_>>>()?;
+        let extents = (0..count).map(|_| self.extent(reader)).collect::<Option<Vec<_>>>()?;
         Some(Location { item, method: u8::try_from(method).ok()?, reference, base, extents })
+    }
+
+    /// One extent of an item's place.
+    fn extent(&self, reader: &mut Reader<'_>) -> Option<Extent> {
+        let index = if self.version >= 1 { reader.sized(self.index_size)? } else { 0 };
+        let (offset, length) = (reader.sized(self.offset_size)?, reader.sized(self.length_size)?);
+        Some(Extent { index, offset, length })
     }
 
     pub(super) fn write(&self) -> Option<Vec<u8>> {

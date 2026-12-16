@@ -324,13 +324,6 @@ impl Adjust {
     /// Makes the change to `develop`, keeping each value within its range.
     pub fn apply(&self, develop: &mut Develop) {
         match self {
-            Self::Crop(crop) => develop.crop = *crop,
-            Self::Straighten(tilt) => develop.straighten = (*tilt).clamp(-MOST_TILT, MOST_TILT),
-            Self::AddRedEye(spot) => develop.red_eye.push(*spot),
-            Self::ClearRedEye => develop.red_eye.clear(),
-            Self::AddPatch(patch) => develop.patches.push(*patch),
-            Self::UndoPatch => drop(develop.patches.pop()),
-            Self::ClearPatches => develop.patches.clear(),
             Self::Curve(curve) => develop.curve.clone_from(curve),
             Self::AddLocal(local) => develop.local.push(local.clamped()),
             Self::SetLocal(at, local) => set_local(develop, *at, *local),
@@ -339,15 +332,40 @@ impl Adjust {
             Self::Optic(optic) => optic.apply(&mut develop.optics),
             Self::All(all) => develop.clone_from(all),
             Self::Look(look) => *develop = develop.with_look(look),
+            other => other.apply_retouch(develop),
+        }
+    }
+
+    /// The crop, the tilt, red eyes and healing patches.
+    fn apply_retouch(&self, develop: &mut Develop) {
+        match self {
+            Self::Crop(crop) => develop.crop = *crop,
+            Self::Straighten(tilt) => develop.straighten = (*tilt).clamp(-MOST_TILT, MOST_TILT),
+            Self::AddRedEye(spot) => develop.red_eye.push(*spot),
+            Self::ClearRedEye => develop.red_eye.clear(),
+            Self::AddPatch(patch) => develop.patches.push(*patch),
+            Self::UndoPatch => drop(develop.patches.pop()),
+            Self::ClearPatches => develop.patches.clear(),
             tone => tone.apply_tone(develop),
         }
     }
 
+    /// The automatic fixes, levels, sharpening and finish.
     fn apply_tone(&self, develop: &mut Develop) {
         match self {
             Self::AutoContrast(on) => develop.auto_contrast = *on,
             Self::AutoColour(on) => develop.auto_colour = *on,
             Self::Lucky => (develop.auto_contrast, develop.auto_colour) = (true, true),
+            Self::Levels(black, white) => levels(develop, *black, *white),
+            Self::Sharpen(v) => develop.sharpen = (*v).min(100),
+            Self::Finish(finish) => develop.finish = *finish,
+            other => other.apply_slider(develop),
+        }
+    }
+
+    /// The light and colour sliders.
+    fn apply_slider(&self, develop: &mut Develop) {
+        match self {
             Self::Exposure(v) => develop.exposure = slider(*v),
             Self::Contrast(v) => develop.contrast = slider(*v),
             Self::Shadows(v) => develop.shadows = slider(*v),
@@ -355,9 +373,6 @@ impl Adjust {
             Self::Highlights(v) => develop.highlights = slider(*v),
             Self::Saturation(v) => develop.saturation = slider(*v),
             Self::Warmth(v) => develop.warmth = slider(*v),
-            Self::Levels(black, white) => levels(develop, *black, *white),
-            Self::Sharpen(v) => develop.sharpen = (*v).min(100),
-            Self::Finish(finish) => develop.finish = *finish,
             other => other.apply_detail(develop),
         }
     }
@@ -529,7 +544,7 @@ impl Mapping {
     /// The point of the developed picture, as fractions, over a camera
     /// position in pixels. The bend is undone first; cropping and
     /// straightening are both a turn, a stretch and a shift, so three
-    /// points of [`Self::straight`] undo them.
+    /// points of `straight` undo them.
     #[must_use]
     pub fn place(&self, point: (f64, f64)) -> (f64, f64) {
         let (x, y) = self.warp.map_or(point, |warp| warp.place(point));

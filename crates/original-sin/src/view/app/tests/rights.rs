@@ -4,6 +4,7 @@
 use egui_kittest::kittest::Queryable;
 
 use super::{a_meta, focused_on_a};
+use crate::app::library::Field;
 use crate::app::library::rights::{CopyDetails, Template};
 
 #[test]
@@ -21,7 +22,7 @@ fn a_saved_template_sets_the_creator_and_copyright_and_can_be_forgotten() {
         (meta.creator.as_deref(), meta.copyright.as_deref()),
         (Some("Ann"), Some("\u{a9} Acme"))
     );
-    assert_eq!(harness.state().app.library.drafts.creator, "Ann");
+    assert_eq!(harness.state().app.library.draft(Field::Creator), "Ann");
     harness.get_by_label("Forget Work").click();
     harness.run();
     assert_eq!(harness.state().app.library.templates, Vec::<Template>::new());

@@ -26,27 +26,37 @@ pub(crate) fn live_id(exif: &exif::Exif) -> Option<LiveId> {
 
 /// The content identifier in the bytes of a maker note.
 fn content_identifier(note: &[u8]) -> Option<LiveId> {
+    let read = Reader { note, big: big_endian(note)? };
+    let entry = entry_for(&read, CONTENT_IDENTIFIER)?;
+    (read.u16_at(entry + 2)? == ASCII).then_some(())?;
+    LiveId::parse(std::str::from_utf8(ascii_at(&read, entry)?).ok()?)
+}
+
+/// Whether the note's numbers are big-endian, after Apple's header; none
+/// if the note is not Apple's.
+fn big_endian(note: &[u8]) -> Option<bool> {
     if !note.starts_with(HEADER) {
         return None;
     }
-    let big = match note.get(12..DIRECTORY)? {
-        b"MM" => true,
-        b"II" => false,
-        _ => return None,
-    };
-    let read = Reader { note, big };
-    let count = usize::from(read.u16_at(DIRECTORY)?).min(MOST_ENTRIES);
-    let entry = (0..count)
-        .map(|index| DIRECTORY + 2 + 12 * index)
-        .find(|&at| read.u16_at(at) == Some(CONTENT_IDENTIFIER))?;
-    let length = usize::try_from(read.u32_at(entry + 4)?).ok()?;
-    if read.u16_at(entry + 2)? != ASCII {
-        return None;
+    match note.get(12..DIRECTORY)? {
+        b"MM" => Some(true),
+        b"II" => Some(false),
+        _ => None,
     }
+}
+
+/// Where the directory's entry for the tag starts.
+fn entry_for(read: &Reader<'_>, tag: u16) -> Option<usize> {
+    let count = usize::from(read.u16_at(DIRECTORY)?).min(MOST_ENTRIES);
+    (0..count).map(|index| DIRECTORY + 2 + 12 * index).find(|&at| read.u16_at(at) == Some(tag))
+}
+
+/// The text an ASCII entry points to.
+fn ascii_at<'a>(read: &Reader<'a>, entry: usize) -> Option<&'a [u8]> {
+    let length = usize::try_from(read.u32_at(entry + 4)?).ok()?;
     // WHY: an identifier is never short enough to be kept in the entry itself
     let at = usize::try_from(read.u32_at(entry + 8)?).ok()?;
-    let text = note.get(at..at.checked_add(length)?)?;
-    LiveId::parse(std::str::from_utf8(text).ok()?)
+    read.note.get(at..at.checked_add(length)?)
 }
 
 /// Numbers in the note, in its byte order.

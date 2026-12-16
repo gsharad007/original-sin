@@ -50,18 +50,20 @@ const CURVE: usize = 0x4000;
 pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     let main = found.first()?;
     let raw = sensor::raw_directory(found)?;
-    let size = |tag: u16| usize::try_from(raw.number_at(tag, 0)?).ok();
-    let (width, height) = (size(256)?, size(257)?);
+    let shape = sensor::shape_of(raw)?;
     let bits = u32::try_from(raw.number_at(258, 0)?).ok().filter(|b| (12..=16).contains(b))?;
     let note = maker_note(bytes, main).and_then(|(_, note)| note_directory(note));
-    let samples = samples(strip(bytes, raw)?, raw, note.as_ref(), (width, height), bits)?;
-    let readings = Readings::new((width, height), pattern(raw)?, samples)?;
-    let black = note
-        .as_ref()
-        .and_then(|note| note.numbers(BLACK))
-        .and_then(|levels| by_colour(&levels))
-        .map(|levels| (levels.map(|v| v / f32::from(1_u16 << (14 - bits.min(14)))), true));
-    Some(Camera { readings, black: black.unwrap_or(([0.0; 3], false)), bits })
+    let samples = samples(strip(bytes, raw)?, raw, note.as_ref(), shape, bits)?;
+    let readings = Readings::new(shape, pattern(raw)?, samples)?;
+    Some(Camera { readings, black: black_of(note.as_ref(), bits), bits })
+}
+
+/// The black levels the maker note gives, scaled to the readings' bits;
+/// none known if it gives none.
+fn black_of(note: Option<&Ifd<'_>>, bits: u32) -> ([f32; 3], bool) {
+    let levels = note.and_then(|note| note.numbers(BLACK)).and_then(|levels| by_colour(&levels));
+    let scale = f32::from(1_u16 << (14 - bits.min(14)));
+    levels.map_or(([0.0; 3], false), |levels| (levels.map(|v| v / scale), true))
 }
 
 /// The readings, stored as they are or compressed as the note says.
@@ -108,17 +110,14 @@ impl Scheme {
     fn of(meta: &[u8], order: Order, bits: u32) -> Option<Self> {
         let (version, minor) = (*meta.first()?, *meta.get(1)?);
         let lossless = version == 0x46;
-        // WHY: some cameras keep the rest further on
-        let at = if version == 0x49 || minor == 0x58 { 2112 } else { 2 };
         let short = |offset: usize| order.u16(meta, offset).map(i32::from);
-        let first = [[short(at)?, short(at + 2)?], [short(at + 4)?, short(at + 6)?]];
-        let points = usize::try_from(short(at + 8)?).ok()?;
-        let point = |index: usize| short(at + 10 + index * 2);
+        let at = start(version, minor);
+        let from = |offset: usize| short(at + offset);
+        let first = predictors(&from)?;
         let spread = version == 0x44 && minor == 0x20;
-        let (curve, changes) = curve((spread, !lossless), points, bits, point)?;
-        let split = if changes { usize::try_from(short(562)?).ok()? } else { 0 };
-        let table = usize::from(lossless) * 2 + if bits == 14 { 3 } else { 0 };
-        Some(Self { table, split, first, curve })
+        let (curve, changes) = listed_curve(&from, (spread, !lossless), bits)?;
+        let split = if changes { split_of(&short)? } else { 0 };
+        Some(Self { table: table_for(lossless, bits), split, first, curve })
     }
 
     /// Every reading, row by row.
@@ -169,6 +168,37 @@ impl Scheme {
 /// The curve the readings pass through: given by points spread evenly
 /// (when `spread`, the lossy kind whose table changes part way down), or
 /// listed point by point (when `listed`), else straight.
+/// Where the predictors and curve start in the metadata.
+const fn start(version: u8, minor: u8) -> usize {
+    // WHY: some cameras keep the rest further on
+    if version == 0x49 || minor == 0x58 { 2112 } else { 2 }
+}
+
+/// The first predictors of the two rows, two colours each.
+fn predictors(from: &impl Fn(usize) -> Option<i32>) -> Option<[[i32; 2]; 2]> {
+    Some([[from(0)?, from(2)?], [from(4)?, from(6)?]])
+}
+
+/// The row from which the second Huffman table is used.
+fn split_of(short: &impl Fn(usize) -> Option<i32>) -> Option<usize> {
+    usize::try_from(short(562)?).ok()
+}
+
+/// Which of the four Huffman tables the readings use.
+fn table_for(lossless: bool, bits: u32) -> usize {
+    usize::from(lossless) * 2 + if bits == 14 { 3 } else { 0 }
+}
+
+/// The curve whose point count and points follow the predictors.
+fn listed_curve(
+    from: &impl Fn(usize) -> Option<i32>,
+    how: (bool, bool),
+    bits: u32,
+) -> Option<(Vec<u16>, bool)> {
+    let points = usize::try_from(from(8)?).ok()?;
+    curve(how, points, bits, |index| from(10 + index * 2))
+}
+
 fn curve(
     (spread, listed): (bool, bool),
     points: usize,
@@ -184,11 +214,21 @@ fn curve(
         return Some((curve, true));
     }
     if listed && points <= CURVE + 1 {
-        for (index, slot) in curve.iter_mut().enumerate().take(points) {
-            *slot = u16::try_from(point(index)?).ok()?;
-        }
+        fill_listed(&mut curve, points, point)?;
     }
     Some((curve, false))
+}
+
+/// The first `points` places of the curve, each as listed.
+fn fill_listed(
+    curve: &mut [u16],
+    points: usize,
+    point: impl Fn(usize) -> Option<i32>,
+) -> Option<()> {
+    for (index, slot) in curve.iter_mut().enumerate().take(points) {
+        *slot = u16::try_from(point(index)?).ok()?;
+    }
+    Some(())
 }
 
 /// A curve given by points every `step` readings, straight between them.

@@ -41,21 +41,11 @@ struct File {
 impl File {
     fn read(bytes: &[u8]) -> Option<Self> {
         let top = boxes(bytes, 0..bytes.len())?;
-        let mut metas = top.iter().copied().filter(|b| &b.kind == b"meta");
-        let (meta, None) = (metas.next()?, metas.next()) else { return None };
-        let children = boxes(bytes, meta.body.checked_add(4)?..meta.end)?;
+        let (meta, children) = meta_and_children(bytes, &top)?;
         let find = |kind: &[u8; 4]| children.iter().copied().find(|b| &b.kind == kind);
         let iloc = Iloc::read(bytes, find(b"iloc")?)?;
-        let iinf = find(b"iinf")?;
-        let skip = if bytes.get(iinf.body)? == &0 { 6 } else { 8 };
-        let entries = boxes(bytes, iinf.body.checked_add(skip)?..iinf.end)?;
-        let infos = entries.into_iter().filter(|b| &b.kind == b"infe");
-        let infos = infos.map(|b| Info::read(bytes, b)).collect::<Option<Vec<_>>>()?;
-        let pitm = find(b"pitm")?;
-        let mut reader = Reader { bytes: bytes.get(..pitm.end)?, at: pitm.body };
-        let wide = reader.u8()? != 0;
-        reader.take(3)?;
-        let primary = reader.id(wide)?;
+        let infos = infos(bytes, find(b"iinf")?)?;
+        let primary = primary(bytes, find(b"pitm")?)?;
         Some(Self { top, meta, children, iloc, infos, primary })
     }
 
@@ -78,14 +68,43 @@ impl File {
         };
         let mut data = Vec::new();
         for extent in &location.extents {
-            let start = usize::try_from(location.base.checked_add(extent.offset)?).ok()?;
-            let start = within.start.checked_add(start)?;
-            let length = usize::try_from(extent.length).ok()?;
-            let end = if length == 0 { within.end } else { start.checked_add(length)? };
-            data.extend_from_slice(bytes.get(start..end).filter(|_| end <= within.end)?);
+            data.extend_from_slice(bytes.get(span(location.base, extent, &within)?)?);
         }
         Some(data)
     }
+}
+
+/// The one `meta` box at the top of the file and the boxes inside it.
+fn meta_and_children(bytes: &[u8], top: &[Boxed]) -> Option<(Boxed, Vec<Boxed>)> {
+    let mut metas = top.iter().copied().filter(|b| &b.kind == b"meta");
+    let (meta, None) = (metas.next()?, metas.next()) else { return None };
+    Some((meta, boxes(bytes, meta.body.checked_add(4)?..meta.end)?))
+}
+
+/// The item infos the `iinf` box lists.
+fn infos(bytes: &[u8], iinf: Boxed) -> Option<Vec<Info>> {
+    let skip = if bytes.get(iinf.body)? == &0 { 6 } else { 8 };
+    let entries = boxes(bytes, iinf.body.checked_add(skip)?..iinf.end)?;
+    let infos = entries.into_iter().filter(|b| &b.kind == b"infe");
+    infos.map(|b| Info::read(bytes, b)).collect()
+}
+
+/// The primary item's id, from the `pitm` box.
+fn primary(bytes: &[u8], pitm: Boxed) -> Option<u32> {
+    let mut reader = Reader { bytes: bytes.get(..pitm.end)?, at: pitm.body };
+    let wide = reader.u8()? != 0;
+    reader.take(3)?;
+    reader.id(wide)
+}
+
+/// Where an extent lies, from the location's base, inside `within`; to its
+/// end when its length is nought.
+fn span(base: u64, extent: &Extent, within: &Range<usize>) -> Option<Range<usize>> {
+    let start = usize::try_from(base.checked_add(extent.offset)?).ok()?;
+    let start = within.start.checked_add(start)?;
+    let length = usize::try_from(extent.length).ok()?;
+    let end = if length == 0 { within.end } else { start.checked_add(length)? };
+    (end <= within.end).then_some(start..end)
 }
 
 /// The file with the packet `make` gives in its XMP item, or `None` if it
@@ -145,24 +164,38 @@ fn moved(
     old: Option<&Location>,
     packet: &str,
 ) -> Option<(Vec<u8>, Option<Range<usize>>)> {
-    let simple = |b: &Boxed| matches!(&b.kind, b"ftyp" | b"meta" | b"mdat" | b"free" | b"skip");
-    if !file.top.iter().all(simple) || old.is_some_and(|old| in_place(old).is_none()) {
+    if !movable(file, old) {
         return None;
     }
     let data = padded(packet, ROOM);
     let (meta, delta) = grown(bytes, file, old, &data)?;
     let mut out = [bytes.get(..file.meta.start)?, &meta, bytes.get(file.meta.end..)?].concat();
     let blanked = match old.and_then(in_place) {
-        Some(place) => {
-            let start = moved_to(place.start, file.meta, delta)?;
-            let now = start..start.checked_add(place.len())?;
-            out.get_mut(now.clone())?.fill(b' ');
-            Some(now)
-        }
+        Some(place) => Some(blank(&mut out, place, (file.meta, delta))?),
         None => None,
     };
     out.extend(boxed(*b"mdat", &data)?);
     Some((out, blanked))
+}
+
+/// Whether the file holds only boxes this writer moves safely, and the
+/// packet already written, if any, lies in one piece.
+fn movable(file: &File, old: Option<&Location>) -> bool {
+    let simple = |b: &Boxed| matches!(&b.kind, b"ftyp" | b"meta" | b"mdat" | b"free" | b"skip");
+    file.top.iter().all(simple) && old.is_none_or(|old| in_place(old).is_some())
+}
+
+/// Blanks the old packet where it now lies, once the `meta` box before it
+/// grew by `delta`.
+fn blank(
+    out: &mut [u8],
+    place: Range<usize>,
+    (meta, delta): (Boxed, isize),
+) -> Option<Range<usize>> {
+    let start = moved_to(place.start, meta, delta)?;
+    let now = start..start.checked_add(place.len())?;
+    out.get_mut(now.clone())?.fill(b' ');
+    Some(now)
 }
 
 /// The new `meta` box, with the packet's item placed at the end of the
@@ -195,6 +228,11 @@ fn new_id(file: &File) -> Option<u32> {
 /// The `iinf` box with an `infe` box for the packet added, and the `iref`
 /// box with a reference from it to the picture.
 fn added(bytes: &[u8], file: &File, id: u32) -> Option<(Vec<u8>, Vec<u8>)> {
+    Some((infos_with(bytes, file, id)?, references_with(bytes, file, id)?))
+}
+
+/// The `iinf` box with an info for the packet `id` added.
+fn infos_with(bytes: &[u8], file: &File, id: u32) -> Option<Vec<u8>> {
     let iinf = file.child(*b"iinf")?;
     let version = *bytes.get(iinf.body)?;
     let mut body = bytes.get(iinf.body..iinf.body + 4)?.to_vec();
@@ -202,8 +240,12 @@ fn added(bytes: &[u8], file: &File, id: u32) -> Option<(Vec<u8>, Vec<u8>)> {
     let skip = if version == 0 { 6 } else { 8 };
     body.extend_from_slice(bytes.get(iinf.body + skip..iinf.end)?);
     body.extend(Info::xmp(id)?);
-    let iref = file.child(*b"iref");
-    let mut references = match iref {
+    boxed(*b"iinf", &body)
+}
+
+/// The `iref` box with the packet `id` said to describe the primary item.
+fn references_with(bytes: &[u8], file: &File, id: u32) -> Option<Vec<u8>> {
+    let mut references = match file.child(*b"iref") {
         Some(iref) => bytes.get(iref.body..iref.end)?.to_vec(),
         None => vec![0; 4],
     };
@@ -213,7 +255,7 @@ fn added(bytes: &[u8], file: &File, id: u32) -> Option<(Vec<u8>, Vec<u8>)> {
     reference.extend_from_slice(&1_u16.to_be_bytes());
     put_id(&mut reference, wide, file.primary)?;
     references.extend(boxed(*b"cdsc", &reference)?);
-    Some((boxed(*b"iinf", &body)?, boxed(*b"iref", &references)?))
+    boxed(*b"iref", &references)
 }
 
 /// Where a place in the file goes once the `meta` box grows by `delta`:
@@ -305,18 +347,34 @@ fn check(
     (packet, old): (&str, Option<Moved>),
 ) -> Option<()> {
     let new = File::read(out)?;
+    let (written, text) = sole_packet(out, &new)?;
+    (unpadded(&text) == unpadded(packet) && new.primary == file.primary).then_some(())?;
+    same_items(bytes, out, (file, &new), written)?;
+    let Some(moved) = old else { return same_boxes(bytes, out, file, &new) };
+    same_but_blanked(bytes, out, (file, &new), moved)
+}
+
+/// The id and text of the one XMP packet the written file holds.
+fn sole_packet(out: &[u8], new: &File) -> Option<(u32, String)> {
     let packets: Vec<&Info> = new.infos.iter().filter(|info| info.xmp).collect();
     let [written] = packets[..] else { return None };
-    let text = String::from_utf8(new.data(out, new.xmp()?)?).ok()?;
-    (unpadded(&text) == unpadded(packet) && new.primary == file.primary).then_some(())?;
-    same_items(bytes, out, (file, &new), written.id)?;
-    let Some(Moved { before, now }) = old else { return same_boxes(bytes, out, file, &new) };
+    Some((written.id, String::from_utf8(new.data(out, new.xmp()?)?).ok()?))
+}
+
+/// Whether the old packet is blanked or rewritten where it was, and the
+/// boxes are otherwise the same.
+fn same_but_blanked(
+    bytes: &[u8],
+    out: &[u8],
+    (file, new): (&File, &File),
+    Moved { before, now }: Moved,
+) -> Option<()> {
     let blanked = out.get(now.clone())?.iter().all(|&byte| byte == b' ');
     let rewritten = new.xmp().and_then(in_place) == Some(now.clone());
     (blanked || rewritten).then_some(())?;
     let mut restored = out.to_vec();
     restored.get_mut(now)?.copy_from_slice(bytes.get(before)?);
-    same_boxes(bytes, &restored, file, &new)
+    same_boxes(bytes, &restored, file, new)
 }
 
 /// Whether every item but the packet holds the same bytes, or is placed

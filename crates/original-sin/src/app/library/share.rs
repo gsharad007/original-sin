@@ -8,6 +8,7 @@ use sin_catalog::{Collection, Entry};
 use sin_library::gallery::{Gallery, GalleryItem, GalleryOptions};
 
 use super::{Cmd, Library};
+use crate::app::library::Field;
 use crate::app::tasks::Kind;
 use crate::text;
 
@@ -54,7 +55,13 @@ impl Library {
         let options = GalleryOptions {
             parent,
             title: self.share_title(),
-            side: self.drafts.side.trim().parse().ok().filter(|&side| side > 0).unwrap_or(SIDE),
+            side: self
+                .draft(Field::Side)
+                .trim()
+                .parse()
+                .ok()
+                .filter(|&side| side > 0)
+                .unwrap_or(SIDE),
             watermark: self.watermark(),
         };
         self.start(Kind::Gallery, items.len(), Cmd::Gallery(Making { root, items, options }))
@@ -63,7 +70,7 @@ impl Library {
     /// The title typed for galleries and uploads, else the name of what is
     /// shown.
     pub fn share_title(&self) -> String {
-        let typed = self.drafts.share_title.trim();
+        let typed = self.draft(Field::ShareTitle).trim();
         if typed.is_empty() { title_of(&self.collection) } else { typed.to_owned() }
     }
 

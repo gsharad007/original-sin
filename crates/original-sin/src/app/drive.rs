@@ -94,22 +94,31 @@ impl Drive {
 
     fn command(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
+            Msg::SignIn if self.client.is_set() && !self.is_busy() => self.sign_in(),
+            Msg::List => self.list(),
+            Msg::Download => self.download(),
+            Msg::Cancel if self.is_busy() => vec![Cmd::Cancel],
+            other => {
+                self.settle(other);
+                Vec::new()
+            }
+        }
+    }
+
+    /// What is typed, signing in and out, and the files listed.
+    fn settle(&mut self, msg: Msg) {
+        match msg {
             Msg::ClientId(id) => self.client.id = id,
             Msg::ClientSecret(secret) => self.client.secret = secret,
             Msg::Link(link) => self.link = link,
-            Msg::SignIn if self.client.is_set() && !self.is_busy() => return self.sign_in(),
             Msg::SignedIn(result) => self.signed_in(result),
             Msg::SignOut => {
                 *self =
                     Self { client: self.client.clone(), link: self.link.clone(), ..Self::default() }
             }
-            Msg::List => return self.list(),
             Msg::Listed(result) => self.listed(result),
-            Msg::Download => return self.download(),
-            Msg::Cancel if self.is_busy() => return vec![Cmd::Cancel],
             _ => {}
         }
-        Vec::new()
     }
 
     fn sign_in(&mut self) -> Vec<Cmd> {

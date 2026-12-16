@@ -62,11 +62,20 @@ impl Value {
             Self::Shorts(v) => (3, v.len(), each(v, u64::from), 2),
             Self::Longs(v) => (4, v.len(), each(v, u64::from), 4),
             Self::Rationals(v) => (5, v.len(), pairs(v, |v| v), 4),
+            other => other.signed_words(),
+        }
+    }
+
+    /// The kind, count, words and width of signed and floating values;
+    /// nothing for the kinds above.
+    fn signed_words(&self) -> (u16, usize, Vec<u64>, usize) {
+        match self {
             Self::SignedShorts(v) => (8, v.len(), each(v, |v| u64::from(v.cast_unsigned())), 2),
             Self::SignedLongs(v) => (9, v.len(), each(v, |v| u64::from(v.cast_unsigned())), 4),
             Self::SignedRationals(v) => (10, v.len(), pairs(v, i32::cast_unsigned), 4),
             Self::Floats(v) => (11, v.len(), each(v, |v| u64::from(v.to_bits())), 4),
             Self::Doubles(v) => (12, v.len(), each(v, f64::to_bits), 8),
+            _ => (7, 0, Vec::new(), 1),
         }
     }
 }

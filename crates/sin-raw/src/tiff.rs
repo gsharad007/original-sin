@@ -130,22 +130,26 @@ impl<'a> Ifd<'a> {
 
     fn real(&self, entry: &Entry<'_>, at: usize) -> Option<f64> {
         let order = self.order;
-        let fraction = |top: f64, bottom: f64| (bottom != 0.0).then(|| top / bottom);
         match entry.kind {
-            5 => fraction(
-                f64::from(order.u32(entry.data, at)?),
-                f64::from(order.u32(entry.data, at + 4)?),
-            ),
-            10 => fraction(
-                f64::from(order.u32(entry.data, at)?.cast_signed()),
-                f64::from(order.u32(entry.data, at + 4)?.cast_signed()),
-            ),
+            5 | 10 => self.fraction(entry, at),
             11 => Some(f64::from(f32::from_bits(order.u32(entry.data, at)?))),
             12 => Some(f64::from_bits(order.u64(entry.data, at)?)),
             8 => order.u16(entry.data, at).map(|v| f64::from(v.cast_signed())),
             9 => order.u32(entry.data, at).map(|v| f64::from(v.cast_signed())),
             _ => self.number(entry, at).map(f64::nearest_from),
         }
+    }
+
+    /// A rational, signed when its kind is 10; none over nought.
+    fn fraction(&self, entry: &Entry<'_>, at: usize) -> Option<f64> {
+        let word = |offset: usize| self.order.u32(entry.data, at + offset);
+        let (top, bottom) = (word(0)?, word(4)?);
+        let (top, bottom) = if entry.kind == 10 {
+            (f64::from(top.cast_signed()), f64::from(bottom.cast_signed()))
+        } else {
+            (f64::from(top), f64::from(bottom))
+        };
+        (bottom != 0.0).then(|| top / bottom)
     }
 
     pub(super) fn number_at(&self, tag: u16, index: usize) -> Option<u64> {
@@ -177,12 +181,16 @@ fn whole(value: f64) -> u64 {
 /// else where its offset points; none when they would run past the end.
 fn entry(bytes: &[u8], order: Order, place: usize) -> Option<Entry<'_>> {
     let kind = order.u16(bytes, place + 2)?;
-    let count = usize::try_from(order.u32(bytes, place + 4)?).ok()?;
+    let count = size_at(bytes, order, place + 4)?;
     let length = count.checked_mul(width(kind)?)?;
-    let start =
-        if length <= 4 { place + 8 } else { usize::try_from(order.u32(bytes, place + 8)?).ok()? };
+    let start = if length <= 4 { Some(place + 8) } else { size_at(bytes, order, place + 8) }?;
     let data = bytes.get(start..start.checked_add(length)?)?;
     Some(Entry { kind, count, at: start, data })
+}
+
+/// The 32-bit count or offset at `at`.
+fn size_at(bytes: &[u8], order: Order, at: usize) -> Option<usize> {
+    usize::try_from(order.u32(bytes, at)?).ok()
 }
 
 /// Every directory in the file: the chain from the header, and the

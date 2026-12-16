@@ -308,18 +308,25 @@ fn chunks(bytes: &[u8]) -> Option<Vec<Chunk>> {
     let mut found = Vec::new();
     let mut at = PNG_SIGNATURE.len();
     while found.last().is_none_or(|chunk: &Chunk| &chunk.kind != b"IEND") {
-        let length =
-            usize::try_from(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?)).ok()?;
-        let end = at.checked_add(12)?.checked_add(length)?;
-        let body = bytes.get(at + 4..end - 4)?;
-        let crc = u32::from_be_bytes(bytes.get(end - 4..end)?.try_into().ok()?);
-        if crc32(body) != crc {
-            return None;
-        }
-        found.push(Chunk { kind: body.get(..4)?.try_into().ok()?, start: at, end });
-        at = end;
+        let chunk = chunk_at(bytes, at)?;
+        at = chunk.end;
+        found.push(chunk);
     }
     Some(found)
+}
+
+/// The PNG chunk that starts at `at`, if whole and its check sum agrees.
+fn chunk_at(bytes: &[u8], at: usize) -> Option<Chunk> {
+    let length = usize::try_from(be_u32(bytes, at)?).ok()?;
+    let end = at.checked_add(12)?.checked_add(length)?;
+    let body = bytes.get(at + 4..end - 4)?;
+    (crc32(body) == be_u32(bytes, end - 4)?).then_some(())?;
+    Some(Chunk { kind: body.get(..4)?.try_into().ok()?, start: at, end })
+}
+
+/// The big-endian 32-bit number at `at`.
+fn be_u32(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))
 }
 
 fn png(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {

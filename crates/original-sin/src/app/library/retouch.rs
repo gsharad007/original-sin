@@ -249,6 +249,18 @@ impl Library {
 
     fn settle(&mut self, msg: Msg) {
         match msg {
+            Msg::Copy => self.copy_edits(),
+            Msg::PresetName(name) => self.retouch.preset_name = name,
+            Msg::SavePreset => self.save_preset(),
+            Msg::ForgetPreset(at) => self.forget_preset(at),
+            other => self.set_panel(other),
+        }
+    }
+
+    /// The panel opened or closed, and the brush, crop, spot and slider
+    /// chosen in it.
+    fn set_panel(&mut self, msg: Msg) {
+        match msg {
             Msg::Panel(open) => {
                 self.retouch.open = open;
                 self.retouch.leave_photo();
@@ -260,10 +272,6 @@ impl Library {
             Msg::SpotSize(size) => self.retouch.spot = size.clamp(1, 10),
             Msg::Choose(chosen) => self.retouch.chosen = chosen,
             Msg::Original(on) => self.retouch.original = on,
-            Msg::Copy => self.copy_edits(),
-            Msg::PresetName(name) => self.retouch.preset_name = name,
-            Msg::SavePreset => self.save_preset(),
-            Msg::ForgetPreset(at) => self.forget_preset(at),
             _ => {}
         }
     }

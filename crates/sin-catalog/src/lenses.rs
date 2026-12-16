@@ -177,25 +177,38 @@ impl Glass {
         words: &[String],
         (mounts, crop): (&[String], Option<f64>),
     ) -> Option<u32> {
-        let reaches = self.focal.is_none_or(|(low, high)| {
-            shot.focal <= 0.0 || (low * 0.99..=high * 1.01).contains(&shot.focal)
-        });
-        reaches.then_some(())?;
-        let crop_score = crop.map_or(Some(0), |crop| crop_score(crop, self.crop));
-        let mount_score = if mounts.is_empty() || self.mounts.is_empty() {
-            Some(0)
-        } else {
-            let at =
-                mounts.iter().position(|m| self.mounts.iter().any(|g| g.eq_ignore_ascii_case(m)));
-            at.map(|at| if at == 0 { 10 } else { 9 })
-        };
-        let maker = folded(&shot.lens_maker);
-        let maker_score = if maker.is_empty() || self.maker.is_empty() {
+        self.reaches(shot.focal).then_some(())?;
+        let crop_score = crop.map_or(Some(0), |crop| crop_score(crop, self.crop))?;
+        let mount_score = self.mount_score(mounts)?;
+        let maker_score = self.maker_score(&shot.lens_maker)?;
+        Some(crop_score + mount_score + maker_score + named_score(words, &self.words)?)
+    }
+
+    /// Whether the lens reaches the focal length, when both are known.
+    fn reaches(&self, focal: f64) -> bool {
+        self.focal
+            .is_none_or(|(low, high)| focal <= 0.0 || (low * 0.99..=high * 1.01).contains(&focal))
+    }
+
+    /// Ten if the lens fits the camera's own mount, nine if another it
+    /// takes, none if neither; nothing if either is not known.
+    fn mount_score(&self, mounts: &[String]) -> Option<u32> {
+        if mounts.is_empty() || self.mounts.is_empty() {
+            return Some(0);
+        }
+        let at = mounts.iter().position(|m| self.mounts.iter().any(|g| g.eq_ignore_ascii_case(m)));
+        at.map(|at| if at == 0 { 10 } else { 9 })
+    }
+
+    /// Ten if the makers agree, none if they differ; nothing if either is
+    /// not known.
+    fn maker_score(&self, maker: &str) -> Option<u32> {
+        let maker = folded(maker);
+        if maker.is_empty() || self.maker.is_empty() {
             Some(0)
         } else {
             (maker == self.maker).then_some(10)
-        };
-        Some(crop_score? + mount_score? + maker_score? + named_score(words, &self.words)?)
+        }
     }
 }
 

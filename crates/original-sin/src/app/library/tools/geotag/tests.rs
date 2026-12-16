@@ -2,6 +2,7 @@ use sin_catalog::{Albums, Catalog};
 use sin_core::{Place, UtcSecond};
 
 use super::*;
+use crate::app::library::Field;
 use crate::app::library::testing::{entry, library};
 use crate::app::library::tools::Msg;
 
@@ -42,7 +43,7 @@ fn with_no_clock_typed_photos_are_put_on_the_clocks_the_history_recorded() {
 #[test]
 fn a_clock_typed_wins_over_what_the_history_recorded() {
     let mut library = library(&["a.jpg"]);
-    library.drafts.clock = "-5".into();
+    *library.draft_mut(Field::Clock) = "-5".into();
     assert_eq!(geotag(&mut library, timeline()), Vec::<Cmd>::new());
     assert_eq!(library.catalog.entries()[0].meta.place, None);
     assert_eq!(

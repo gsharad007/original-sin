@@ -86,16 +86,18 @@ struct Directory {
 fn first(bytes: &[u8], order: Order) -> Option<Directory> {
     let at = usize::try_from(order.u32(bytes, 4)?).ok()?;
     let count = usize::from(order.u16(bytes, at)?);
-    let entry = |n: usize| {
-        let at = at + 2 + n * ENTRY;
-        let value = bytes.get(at + 8..at + ENTRY)?.try_into().ok()?;
-        let (tag, kind, count) =
-            (order.u16(bytes, at)?, order.u16(bytes, at + 2)?, order.u32(bytes, at + 4)?);
-        Some(Entry { at, tag, kind, count, value })
-    };
+    let entry = |n: usize| entry_at(bytes, order, at + 2 + n * ENTRY);
     let entries = (0..count).map(entry).collect::<Option<Vec<_>>>()?;
     let next = at + 2 + count * ENTRY;
     Some(Directory { entries, next: bytes.get(next..next + 4)?.try_into().ok()? })
+}
+
+/// The directory entry at `at`.
+fn entry_at(bytes: &[u8], order: Order, at: usize) -> Option<Entry> {
+    let value = bytes.get(at + 8..at + ENTRY)?.try_into().ok()?;
+    let (tag, kind, count) =
+        (order.u16(bytes, at)?, order.u16(bytes, at + 2)?, order.u32(bytes, at + 4)?);
+    Some(Entry { at, tag, kind, count, value })
 }
 
 /// The file with the packet `make` gives in tag 700, or `None` if it

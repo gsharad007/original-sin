@@ -47,11 +47,6 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::Sheet { root, items, folder } => detach(move || sheets(&root, &items, &folder, &post)),
         Cmd::ReadPicasa { root } => detach(move || picasa(&root, &post)),
         Cmd::Analyse { root, photos } => detach(move || analyse(&root, &photos, &cancel, &post)),
-        Cmd::Details { root, path, content, develop } => {
-            detach(move || details(&root, (path, develop), content, &post));
-        }
-        Cmd::Sample { root, path, point } => detach(move || sample(&root, path, point, &post)),
-        Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
         other => learn(other, post, cancel, web),
     }
 }
@@ -74,16 +69,10 @@ fn learn(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     }
 }
 
-/// Pages to print, collages, merged exposures, panoramas, backups and red
-/// eyes to fix, each on a worker thread.
+/// Pages to print, collages, merged exposures, panoramas, backups and
+/// galleries, each on a worker thread.
 fn make(command: Cmd, cancel: Cancel, post: Post) {
     match command {
-        Cmd::FindRedEyes { root, path, turns } => {
-            detach(move || red_eyes(&root, path, turns, &post));
-        }
-        Cmd::FindLensProfiles { root, photos } => {
-            detach(move || lens_profiles(&root, photos, &post));
-        }
         Cmd::Print(pages) => detach(move || printing::print(&pages, &cancel, &post)),
         Cmd::Collage(making) => detach(move || printing::collage(&making, &cancel, &post)),
         Cmd::Merge(merging) => detach(move || printing::merge(&merging, &cancel, &post)),
@@ -91,6 +80,25 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Split(splitting) => detach(move || printing::split(&splitting, &cancel, &post)),
         Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
         Cmd::Gallery(making) => detach(move || sharing::gallery(&making, &cancel, &post)),
+        other => photo_details(other, cancel, post),
+    }
+}
+
+/// A photo's details, a colour sampled from it, faces grouped, red eyes
+/// found and lens profiles looked up, each on a worker thread.
+fn photo_details(command: Cmd, cancel: Cancel, post: Post) {
+    match command {
+        Cmd::Details { root, path, content, develop } => {
+            detach(move || details(&root, (path, develop), content, &post));
+        }
+        Cmd::Sample { root, path, point } => detach(move || sample(&root, path, point, &post)),
+        Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
+        Cmd::FindRedEyes { root, path, turns } => {
+            detach(move || red_eyes(&root, path, turns, &post));
+        }
+        Cmd::FindLensProfiles { root, photos } => {
+            detach(move || lens_profiles(&root, photos, &post));
+        }
         other => videos_and_folders(other, cancel, post),
     }
 }

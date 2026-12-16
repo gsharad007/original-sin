@@ -378,23 +378,32 @@ const fn constant(code: u8) -> Option<Value> {
 /// A number, some text or a name read from the file, if the code is one.
 fn scalar(code: u8, file: &mut impl Read) -> Result<Option<Value>, Error> {
     let value = match code {
-        b'K' => Value::Int(i64::from(byte(file)?)),
-        b'M' => Value::Int(i64::from(u16::from_le_bytes(take(file)?))),
-        b'J' => Value::Int(i64::from(i32::from_le_bytes(take(file)?))),
-        0x8a => long(file)?,
+        b'K' | b'M' | b'J' | 0x8a => integer(code, file)?,
         b'G' => Value::Float(f64::from_be_bytes(take(file)?)),
-        b'X' | b'T' => {
-            let size = u32::from_le_bytes(take(file)?);
-            utf8(sized(file, usize::try_from(size).map_err(|_| bad("size"))?)?)?
-        }
-        0x8c | b'U' => {
-            let size = byte(file)?;
-            utf8(sized(file, usize::from(size))?)?
-        }
+        b'X' | b'T' | 0x8c | b'U' => string(code, file)?,
         b'c' => Value::Name(format!("{}.{}", line(file)?, line(file)?)),
         _ => return Ok(None),
     };
     Ok(Some(value))
+}
+
+/// A whole number of one, two or four bytes, or of as many as it says.
+fn integer(code: u8, file: &mut impl Read) -> Result<Value, Error> {
+    Ok(match code {
+        b'K' => Value::Int(i64::from(byte(file)?)),
+        b'M' => Value::Int(i64::from(u16::from_le_bytes(take(file)?))),
+        b'J' => Value::Int(i64::from(i32::from_le_bytes(take(file)?))),
+        _ => long(file)?,
+    })
+}
+
+/// Text whose length is given in four bytes or in one.
+fn string(code: u8, file: &mut impl Read) -> Result<Value, Error> {
+    let size = match code {
+        b'X' | b'T' => usize::try_from(u32::from_le_bytes(take(file)?)).map_err(|_| bad("size"))?,
+        _ => usize::from(byte(file)?),
+    };
+    utf8(sized(file, size)?)
 }
 
 fn long(file: &mut impl Read) -> Result<Value, Error> {
@@ -429,12 +438,7 @@ fn calls(machine: &mut Machine, code: u8, file: &mut impl Read) -> Result<(), Er
         b'R' => machine.reduce()?,
         b'Q' => machine.persistent()?,
         // WHY: setting an object's state keeps the object as it is
-        b'b' | b'0' => drop(machine.pop()?),
-        0x81 => {
-            drop(machine.pop()?);
-            drop(machine.pop()?);
-            machine.stack.push(Value::Other);
-        }
+        b'b' | b'0' | 0x81 => discard(machine, code)?,
         _ => return memo(machine, code, file),
     }
     Ok(())
@@ -442,16 +446,33 @@ fn calls(machine: &mut Machine, code: u8, file: &mut impl Read) -> Result<(), Er
 
 fn memo(machine: &mut Machine, code: u8, file: &mut impl Read) -> Result<(), Error> {
     match code {
-        b'q' => machine.remember(u32::from(byte(file)?)),
-        b'r' => machine.remember(u32::from_le_bytes(take(file)?)),
-        0x94 => {
-            let at = u32::try_from(machine.memo.len()).map_err(|_| bad("memo"))?;
-            machine.remember(at)
-        }
+        b'q' | b'r' | 0x94 => remember(machine, code, file),
         b'h' => machine.recall(u32::from(byte(file)?)),
         b'j' => machine.recall(u32::from_le_bytes(take(file)?)),
         _ => Err(bad(&format!("pickle code {code:#04x}"))),
     }
+}
+
+/// Keeps the top of the stack under the place given in one byte or four,
+/// or under the next free place.
+fn remember(machine: &mut Machine, code: u8, file: &mut impl Read) -> Result<(), Error> {
+    let at = match code {
+        b'q' => u32::from(byte(file)?),
+        b'r' => u32::from_le_bytes(take(file)?),
+        _ => u32::try_from(machine.memo.len()).map_err(|_| bad("memo"))?,
+    };
+    machine.remember(at)
+}
+
+/// Drops what setting a state or popping takes; making a new object leaves
+/// a stand-in for it.
+fn discard(machine: &mut Machine, code: u8) -> Result<(), Error> {
+    drop(machine.pop()?);
+    if code == 0x81 {
+        drop(machine.pop()?);
+        machine.stack.push(Value::Other);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -177,18 +177,30 @@ fn shared(iprp: &[u8]) -> (Vec<Found<'_>>, Vec<(u32, Vec<u16>)>) {
 fn associations(ipma: &[u8]) -> Option<Vec<(u32, Vec<u16>)>> {
     let short_ids = *ipma.first()? == 0;
     let wide = ipma.get(3)? & 1 == 1;
-    let size = if wide { 2 } else { 1 };
     let mut at = 8;
     let mut all = Vec::new();
     for _ in 0..long(ipma, 4)? {
-        let item = if short_ids { word(ipma, at).map(u32::from) } else { long(ipma, at) }?;
-        at += if short_ids { 2 } else { 4 };
-        let count = usize::from(*ipma.get(at)?);
-        let indices = ipma.get(at + 1..at + 1 + count * size)?;
-        all.push((item, indices.chunks_exact(size).map(|index| index_of(index, wide)).collect()));
-        at += 1 + count * size;
+        let (item, next) = association(ipma, at, (short_ids, wide))?;
+        all.push(item);
+        at = next;
     }
     Some(all)
+}
+
+/// One item's property indices, read at `at`, and where the next item
+/// starts.
+fn association(
+    ipma: &[u8],
+    at: usize,
+    (short_ids, wide): (bool, bool),
+) -> Option<((u32, Vec<u16>), usize)> {
+    let item = if short_ids { word(ipma, at).map(u32::from) } else { long(ipma, at) }?;
+    let at = at + if short_ids { 2 } else { 4 };
+    let size = if wide { 2 } else { 1 };
+    let count = usize::from(*ipma.get(at)?);
+    let indices = ipma.get(at + 1..at + 1 + count * size)?;
+    let indices = indices.chunks_exact(size).map(|index| index_of(index, wide)).collect();
+    Some(((item, indices), at + 1 + count * size))
 }
 
 /// Where each item's pieces are, from `iloc`, in a file of `length`
@@ -267,15 +279,22 @@ impl Widths {
         let count = at.take(2)?;
         tally.pieces += count;
         (tally.pieces <= MOST_PIECES).then_some(())?;
-        let mut pieces = Vec::new();
-        for _ in 0..count {
-            at.take(self.index)?;
-            let from = base.saturating_add(at.take(self.offset)?);
-            let run = at.take(self.length)?;
-            tally.add(from, run)?;
-            pieces.push((from, (run != 0).then_some(run)));
-        }
+        let piece = |_| self.piece(at, (base, tally));
+        let pieces = (0..count).map(piece).collect::<Option<Vec<_>>>()?;
         Some((Place { id, in_idat: method == 1, pieces }, reference == 0 && method < 2))
+    }
+
+    /// One piece of an item's place, from `base`, counted in the tally.
+    fn piece(
+        &self,
+        at: &mut Numbers<'_>,
+        (base, tally): (u64, &mut Tally),
+    ) -> Option<(u64, Option<u64>)> {
+        at.take(self.index)?;
+        let from = base.saturating_add(at.take(self.offset)?);
+        let run = at.take(self.length)?;
+        tally.add(from, run)?;
+        Some((from, (run != 0).then_some(run)))
     }
 
     /// The fewest bytes an item can take: its id, how it is stored, its

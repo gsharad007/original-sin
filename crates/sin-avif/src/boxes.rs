@@ -253,13 +253,22 @@ pub(super) fn boxes(bytes: &[u8]) -> impl Iterator<Item = Found<'_>> {
 
 fn next_box(bytes: &[u8]) -> Option<(Found<'_>, &[u8])> {
     let kind: [u8; 4] = bytes.get(4..8)?.try_into().ok()?;
-    let (header, size) = match long(bytes, 0)? {
-        0 => (8, bytes.len()),
-        1 => (16, usize::try_from(u64::from_be_bytes(bytes.get(8..16)?.try_into().ok()?)).ok()?),
-        size => (8, usize::try_from(size).ok()?),
-    };
+    let (header, size) = header_and_size(bytes)?;
     let body = bytes.get(header..size)?;
     Some(((kind, body), bytes.get(size..)?))
+}
+
+/// How long the box's header is, and the whole box: size 0 runs to the
+/// end, size 1 is given again in 64 bits.
+fn header_and_size(bytes: &[u8]) -> Option<(usize, usize)> {
+    match long(bytes, 0)? {
+        0 => Some((8, bytes.len())),
+        1 => {
+            let size = u64::from_be_bytes(bytes.get(8..16)?.try_into().ok()?);
+            Some((16, usize::try_from(size).ok()?))
+        }
+        size => Some((8, usize::try_from(size).ok()?)),
+    }
 }
 
 /// The first box of `kind` in `bytes`.

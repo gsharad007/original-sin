@@ -215,7 +215,7 @@ fn words(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
 fn caption(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
     ui.label(RichText::new("Caption").strong());
-    let mut text = library.drafts.caption.clone();
+    let mut text = library.draft(Field::Caption).to_owned();
     let typed = ui.add(
         TextEdit::multiline(&mut text).desired_rows(2).hint_text("Say something about this photo"),
     );

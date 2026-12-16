@@ -173,20 +173,26 @@ impl Findings {
 
     fn step(self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match msg {
-            Msg::Show(filter) => keep(self.show(filter)),
-            Msg::Select(path) => keep(Self { selected: Some(path), ..self }),
-            Msg::Decide(choice) => keep(self.decide_selected(choice)),
-            Msg::DecideAll(choice) => keep(self.decide_all(choice)),
-            Msg::ImportAllRicher => keep(self.import_all_richer()),
-            Msg::PreviewReady(path, bytes) => keep(self.preview_ready(&path, bytes)),
-            Msg::AskCommit if self.tally.copies > 0 => {
-                keep(Self { commit: Commit::Confirming, ..self })
-            }
-            Msg::DropCommit => keep(Self { commit: Commit::Idle, ..self }),
             Msg::Commit if self.commit == Commit::Confirming => self.absolve(),
             Msg::ExportReport => self.export(),
             Msg::Restart => (Screen::Setup(Setup::from_request(self.request, None)), vec![]),
-            _ => keep(self),
+            other => keep(self.review(other)),
+        }
+    }
+
+    /// The findings after a choice, a selection, a preview or a step
+    /// towards committing that stays on this screen.
+    fn review(self, msg: Msg) -> Self {
+        match msg {
+            Msg::Show(filter) => self.show(filter),
+            Msg::Select(path) => Self { selected: Some(path), ..self },
+            Msg::Decide(choice) => self.decide_selected(choice),
+            Msg::DecideAll(choice) => self.decide_all(choice),
+            Msg::ImportAllRicher => self.import_all_richer(),
+            Msg::PreviewReady(path, bytes) => self.preview_ready(&path, bytes),
+            Msg::AskCommit if self.tally.copies > 0 => Self { commit: Commit::Confirming, ..self },
+            Msg::DropCommit => Self { commit: Commit::Idle, ..self },
+            _ => self,
         }
     }
 

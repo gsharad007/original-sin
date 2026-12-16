@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 
 use super::super::history::Step;
 use super::super::{Cmd, Library, plural};
+use crate::app::library::Field;
 use sin_cast::SaturatingFrom;
 
 /// What geotagging did with the photos it was given.
@@ -36,7 +37,7 @@ impl Library {
     /// it was taken; photos that have a place keep it.
     pub(super) fn apply_track(&mut self) -> Vec<Cmd> {
         let Some(track) = self.track.clone() else { return Vec::new() };
-        let typed = typed_clock(&self.drafts.clock);
+        let typed = typed_clock(self.draft(Field::Clock));
         let (mut tally, mut changed) = (Tally::default(), Vec::new());
         for at in self.batch() {
             changed.extend(self.place_on_track(at, &track, typed, &mut tally));

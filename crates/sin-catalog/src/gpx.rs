@@ -65,6 +65,33 @@ impl Default for Clock {
     }
 }
 
+/// The points read so far, the one being read and the field inside it.
+struct Gathering {
+    /// The points read whole.
+    points: Vec<TrackPoint>,
+    /// The point whose fields are being read.
+    pending: Option<Pending>,
+    /// The field whose text comes next.
+    field: Field,
+}
+
+impl Gathering {
+    /// Takes in one event of the file.
+    fn take(&mut self, event: Event<'_>) {
+        match event {
+            Event::Start(tag) if is_point(&tag) => self.pending = Some(start_point(&tag)),
+            Event::Empty(tag) if is_point(&tag) => self.points.extend(finish(&start_point(&tag))),
+            Event::Start(tag) => self.field = field_of(&tag),
+            Event::Text(text) => fill(self.pending.as_mut(), self.field, &text),
+            Event::End(tag) if is_point_name(tag.local_name().as_ref()) => {
+                self.points.extend(self.pending.take().as_ref().and_then(finish));
+            }
+            Event::End(_) => self.field = Field::None,
+            _ => {}
+        }
+    }
+}
+
 #[derive(Default)]
 struct Pending {
     latitude: Option<f64>,
@@ -129,26 +156,17 @@ impl Track {
     }
 
     /// The track a GPX file holds; empty if it holds none.
+    #[must_use]
     pub fn parse_gpx(text: &str) -> Self {
         let mut reader = Reader::from_str(text);
-        let mut points = Vec::new();
-        let mut pending: Option<Pending> = None;
-        let mut field = Field::None;
+        let mut gathering = Gathering { points: Vec::new(), pending: None, field: Field::None };
         while let Ok(event) = reader.read_event() {
-            match event {
-                Event::Start(tag) if is_point(&tag) => pending = Some(start_point(&tag)),
-                Event::Empty(tag) if is_point(&tag) => points.extend(finish(&start_point(&tag))),
-                Event::Start(tag) => field = field_of(&tag),
-                Event::Text(text) => fill(pending.as_mut(), field, &text),
-                Event::End(tag) if is_point_name(tag.local_name().as_ref()) => {
-                    points.extend(pending.take().as_ref().and_then(finish));
-                }
-                Event::End(_) => field = Field::None,
-                Event::Eof => break,
-                _ => {}
+            if matches!(event, Event::Eof) {
+                break;
             }
+            gathering.take(event);
         }
-        Self::new(points)
+        Self::new(gathering.points)
     }
 
     /// Its points, in time order.

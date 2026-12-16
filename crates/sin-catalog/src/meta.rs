@@ -358,17 +358,25 @@ impl Edit {
             Self::Flag(flag) => meta.flag = *flag,
             Self::Label(label) => meta.label = *label,
             Self::Favorite(favorite) => meta.favorite = *favorite,
+            Self::Place(place) => meta.place = *place,
+            Self::Rotate(turn) => meta.rotation = meta.rotation.then(*turn),
+            Self::Taken(taken) => meta.taken = *taken,
+            Self::Develop(adjust) => adjust.apply(&mut meta.develop),
+            words => words.apply_words(meta),
+        }
+    }
+
+    /// The tags, caption, people, creator and copyright.
+    fn apply_words(&self, meta: &mut Meta) {
+        match self {
             Self::AddTag(tag) => drop(meta.tags.insert(tag.clone())),
             Self::RemoveTag(tag) => meta.tags.retain(|kept| !kept.is_within(tag)),
             Self::Caption(caption) => meta.caption = tidy(caption.as_deref()),
-            Self::Place(place) => meta.place = *place,
-            Self::Rotate(turn) => meta.rotation = meta.rotation.then(*turn),
             Self::AddPerson(face) => add_person(meta, face),
             Self::RemovePerson(name) => meta.people.retain(|f| !f.name.eq_ignore_ascii_case(name)),
-            Self::Taken(taken) => meta.taken = *taken,
-            Self::Develop(adjust) => adjust.apply(&mut meta.develop),
             Self::Creator(creator) => meta.creator = tidy(creator.as_deref()),
             Self::Copyright(copyright) => meta.copyright = tidy(copyright.as_deref()),
+            _ => {}
         }
     }
 

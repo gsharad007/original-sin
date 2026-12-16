@@ -180,18 +180,29 @@ fn keyed(body: &str) -> Option<Test> {
     if value.is_empty() {
         return None;
     }
-    match key.to_lowercase().as_str() {
-        "tag" | "keyword" => Some(Test::Tag(value)),
-        "person" | "people" | "face" => Some(Test::Person(value)),
-        "camera" => Some(Test::Camera(value)),
-        "thing" | "shows" => Some(Test::Thing(value)),
-        "text" | "says" | "reads" => Some(Test::Written(value)),
-        "in" | "folder" => Some(Test::Folder(value)),
-        "album" => Some(Test::Album(value)),
-        "place" | "near" => Some(Test::Place(value)),
-        key => marked(key, value),
+    let key = key.to_lowercase();
+    match KEYS.iter().find(|(words, _)| words.contains(&key.as_str())) {
+        Some((_, test)) => Some(test(value)),
+        None => marked(&key, value),
     }
 }
+
+/// Words before a colon that search one kind of text, and the test they
+/// make of the words after it.
+type KeyTest = (&'static [&'static str], fn(String) -> Test);
+
+/// The words before a colon that search a kind of text, and the test each
+/// makes of the words after it.
+const KEYS: [KeyTest; 8] = [
+    (&["tag", "keyword"], Test::Tag),
+    (&["person", "people", "face"], Test::Person),
+    (&["camera"], Test::Camera),
+    (&["thing", "shows"], Test::Thing),
+    (&["text", "says", "reads"], Test::Written),
+    (&["in", "folder"], Test::Folder),
+    (&["album"], Test::Album),
+    (&["place", "near"], Test::Place),
+];
 
 /// A filter on how the photo is marked or dated.
 fn marked(key: &str, value: String) -> Option<Test> {
@@ -206,22 +217,24 @@ fn marked(key: &str, value: String) -> Option<Test> {
 }
 
 fn state(value: &str) -> Option<State> {
-    Some(match value {
-        "fav" | "favorite" | "favourite" | "starred" => State::Favorite,
-        "pick" | "picked" => State::Picked,
-        "reject" | "rejected" => State::Rejected,
-        "geotagged" | "gps" | "location" | "placed" => State::Geotagged,
-        "video" | "movie" => State::Video,
-        "photo" | "picture" => State::Photo,
-        "tagged" | "tags" => State::Tagged,
-        "captioned" | "caption" => State::Captioned,
-        "dated" | "date" => State::Dated,
-        "people" | "faces" => State::People,
-        "blurry" | "blurred" | "soft" => State::Blurry,
-        "blinking" | "blink" | "eyes-closed" | "closed-eyes" => State::Blinking,
-        _ => return None,
-    })
+    STATES.iter().find(|(words, _)| words.contains(&value)).map(|(_, state)| *state)
 }
+
+/// The words after `is:` and the state each names.
+const STATES: [(&[&str], State); 12] = [
+    (&["fav", "favorite", "favourite", "starred"], State::Favorite),
+    (&["pick", "picked"], State::Picked),
+    (&["reject", "rejected"], State::Rejected),
+    (&["geotagged", "gps", "location", "placed"], State::Geotagged),
+    (&["video", "movie"], State::Video),
+    (&["photo", "picture"], State::Photo),
+    (&["tagged", "tags"], State::Tagged),
+    (&["captioned", "caption"], State::Captioned),
+    (&["dated", "date"], State::Dated),
+    (&["people", "faces"], State::People),
+    (&["blurry", "blurred", "soft"], State::Blurry),
+    (&["blinking", "blink", "eyes-closed", "closed-eyes"], State::Blinking),
+];
 
 fn passes(test: &Test, entry: &Entry, albums: &Albums, hay: Option<&str>) -> bool {
     let date = || entry.iso_date().unwrap_or_default();
@@ -280,6 +293,15 @@ fn is(state: State, entry: &Entry) -> bool {
         State::Favorite => entry.meta.favorite,
         State::Picked => entry.meta.flag == Flag::Picked,
         State::Rejected => entry.meta.flag == Flag::Rejected,
+        State::Blurry => entry.quality.is_some_and(Quality::is_blurry),
+        State::Blinking => entry.quality.is_some_and(Quality::has_closed_eyes),
+        other => has(other, entry),
+    }
+}
+
+/// Whether the photo has what the state asks of its details and kind.
+fn has(state: State, entry: &Entry) -> bool {
+    match state {
         State::Geotagged => entry.place().is_some(),
         State::Video => entry.is_video(),
         State::Photo => !entry.is_video(),
@@ -287,8 +309,7 @@ fn is(state: State, entry: &Entry) -> bool {
         State::Captioned => entry.caption().is_some(),
         State::Dated => entry.date().is_some(),
         State::People => !entry.meta.people.is_empty(),
-        State::Blurry => entry.quality.is_some_and(Quality::is_blurry),
-        State::Blinking => entry.quality.is_some_and(Quality::has_closed_eyes),
+        _ => false,
     }
 }
 

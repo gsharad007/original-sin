@@ -13,7 +13,7 @@ use super::history::Step;
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Field {
     Tag,
     Person,
@@ -72,70 +72,52 @@ impl Library {
         }
     }
 
+    /// The text typed so far into a field.
     pub fn draft(&self, field: Field) -> &str {
-        let drafts = &self.drafts;
-        match field {
-            Field::Tag => &drafts.tag,
-            Field::Person => &drafts.person,
-            Field::Album => &drafts.album,
-            Field::Caption => &drafts.caption,
-            Field::SearchName => &drafts.search_name,
-            Field::Latitude => &drafts.latitude,
-            Field::Longitude => &drafts.longitude,
-            Field::Clock => &drafts.clock,
-            Field::Template => &drafts.template,
-            Field::Side => &drafts.side,
-            Field::Shift => &drafts.shift,
-            Field::Taken => &drafts.taken,
-            Field::Watermark => &drafts.watermark,
-            Field::ShareTitle => &drafts.share_title,
-            Field::Creator => &drafts.creator,
-            Field::Copyright => &drafts.copyright,
-            Field::RightsName => &drafts.rights_name,
-        }
+        self.drafts.get(&field).map_or("", String::as_str)
     }
 
-    pub(crate) const fn draft_mut(&mut self, field: Field) -> &mut String {
-        let drafts = &mut self.drafts;
-        match field {
-            Field::Tag => &mut drafts.tag,
-            Field::Person => &mut drafts.person,
-            Field::Album => &mut drafts.album,
-            Field::Caption => &mut drafts.caption,
-            Field::SearchName => &mut drafts.search_name,
-            Field::Latitude => &mut drafts.latitude,
-            Field::Longitude => &mut drafts.longitude,
-            Field::Clock => &mut drafts.clock,
-            Field::Template => &mut drafts.template,
-            Field::Side => &mut drafts.side,
-            Field::Shift => &mut drafts.shift,
-            Field::Taken => &mut drafts.taken,
-            Field::Watermark => &mut drafts.watermark,
-            Field::ShareTitle => &mut drafts.share_title,
-            Field::Creator => &mut drafts.creator,
-            Field::Copyright => &mut drafts.copyright,
-            Field::RightsName => &mut drafts.rights_name,
-        }
+    /// The text typed so far into a field, to change.
+    pub(crate) fn draft_mut(&mut self, field: Field) -> &mut String {
+        self.drafts.entry(field).or_default()
     }
 
     fn commit(&mut self, field: Field) -> Vec<Cmd> {
         let text = self.draft_mut(field).trim().to_owned();
         match field {
+            Field::Tag | Field::Person | Field::Caption => self.commit_to_photos(field, text),
+            Field::Latitude | Field::Longitude => self.place_from_drafts(),
+            Field::Shift | Field::Taken => self.fix_dates(field, &text),
+            Field::Creator | Field::Copyright => self.commit_rights(field, text),
+            _ if text.is_empty() => Vec::new(),
+            _ => self.commit_name(field, &text),
+        }
+    }
+
+    /// Tags, a person or a caption put on the photos edited; a person is
+    /// only put with a name.
+    fn commit_to_photos(&mut self, field: Field, text: String) -> Vec<Cmd> {
+        match field {
             Field::Tag => self.edits_then_clear(field, &tag_edits(&text)),
-            Field::Person if !text.is_empty() => {
-                let area = self.faces.picked.take().filter(|_| self.viewer.is_some());
-                self.edits_then_clear(field, &[Edit::AddPerson(Face { name: text, area })])
-            }
-            Field::Album if !text.is_empty() => self.join_album(&text),
             Field::Caption => {
                 let caption = Some(text).filter(|t| !t.is_empty());
                 self.edit(Msg::Apply(Edit::Caption(caption)))
             }
-            Field::SearchName if !text.is_empty() => self.save_search(&text),
-            Field::Latitude | Field::Longitude => self.place_from_drafts(),
-            Field::Shift | Field::Taken => self.fix_dates(field, &text),
-            Field::Creator | Field::Copyright => self.commit_rights(field, text),
-            Field::RightsName if !text.is_empty() => self.save_template(&text),
+            _ if text.is_empty() => Vec::new(),
+            _ => {
+                let area = self.faces.picked.take().filter(|_| self.viewer.is_some());
+                self.edits_then_clear(field, &[Edit::AddPerson(Face { name: text, area })])
+            }
+        }
+    }
+
+    /// An album joined, a search saved or creator and copyright saved,
+    /// under the name typed.
+    fn commit_name(&mut self, field: Field, name: &str) -> Vec<Cmd> {
+        match field {
+            Field::Album => self.join_album(name),
+            Field::SearchName => self.save_search(name),
+            Field::RightsName => self.save_template(name),
             _ => Vec::new(),
         }
     }
@@ -172,7 +154,8 @@ impl Library {
 
     fn place_from_drafts(&mut self) -> Vec<Cmd> {
         let parse = |text: &str| text.trim().replace(',', ".").parse::<f64>().ok();
-        let (latitude, longitude) = (parse(&self.drafts.latitude), parse(&self.drafts.longitude));
+        let (latitude, longitude) =
+            (parse(self.draft(Field::Latitude)), parse(self.draft(Field::Longitude)));
         let place = latitude.zip(longitude).and_then(|(lat, lon)| Place::try_new(lat, lon, None));
         place.map_or_else(Vec::new, |place| self.edit(Msg::Apply(Edit::Place(Some(place)))))
     }
@@ -183,7 +166,7 @@ impl Library {
     }
 
     fn join_album(&mut self, name: &str) -> Vec<Cmd> {
-        self.drafts.album.clear();
+        self.draft_mut(Field::Album).clear();
         let paths = self.target_paths();
         self.change_albums(|albums| {
             albums.add(name, paths.iter().map(PathBuf::as_path));
@@ -191,7 +174,7 @@ impl Library {
     }
 
     fn save_search(&mut self, name: &str) -> Vec<Cmd> {
-        self.drafts.search_name.clear();
+        self.draft_mut(Field::SearchName).clear();
         let query = self.query.clone();
         self.change_albums(|albums| {
             albums.save_search(name, &query);
@@ -264,7 +247,7 @@ mod tests {
     fn typed_tags_people_and_captions_land_on_the_focus() {
         let mut library = library(&["a.jpg"]);
         assert_eq!(written(&typed(&mut library, Field::Tag, "beach, Places/France")), 1);
-        assert_eq!(library.drafts.tag, "");
+        assert_eq!(library.draft(Field::Tag), "");
         drop(typed(&mut library, Field::Person, "Ada"));
         drop(typed(&mut library, Field::Caption, "At the sea"));
         let meta = &library.catalog.entries()[0].meta;
@@ -283,7 +266,7 @@ mod tests {
         drop(typed(&mut library, Field::Taken, "2020-01-02 03:04"));
         assert_eq!(library.catalog.entries()[0].iso_date().as_deref(), Some("2020-01-02"));
         assert_eq!(typed(&mut library, Field::Shift, "soon"), Vec::<Cmd>::new());
-        assert!(library.notice.is_some() && library.drafts.shift == "soon");
+        assert!(library.notice.is_some() && library.draft(Field::Shift) == "soon");
         drop(library.edit(Msg::Apply(Edit::Taken(None))));
         assert_eq!(library.catalog.entries()[0].moment(), camera);
     }

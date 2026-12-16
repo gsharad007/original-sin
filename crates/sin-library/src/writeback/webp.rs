@@ -39,25 +39,34 @@ impl Chunk {
 
 /// Every chunk of the RIFF file, and where the file says it ends.
 fn chunks(bytes: &[u8]) -> Option<(Vec<Chunk>, usize)> {
-    let riff = u32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?);
-    let end = usize::try_from(riff).ok()?.checked_add(8)?;
-    if !is_webp(bytes) || end > bytes.len() {
-        return None;
-    }
+    let end = riff_end(bytes)?;
     let mut found = Vec::new();
     let mut at = 12;
     while at < end {
-        let kind = bytes.get(at..at + 4)?.try_into().ok()?;
-        let size = u32::from_le_bytes(bytes.get(at + 4..at + 8)?.try_into().ok()?);
-        let size = usize::try_from(size).ok()?;
-        let padded = at.checked_add(8)?.checked_add(size)?.checked_add(size & 1)?;
-        if padded > end {
-            return None;
-        }
-        found.push(Chunk { kind, start: at, size, end: padded });
-        at = padded;
+        let chunk = chunk_at(bytes, at).filter(|chunk| chunk.end <= end)?;
+        at = chunk.end;
+        found.push(chunk);
     }
     Some((found, end))
+}
+
+/// Where the RIFF container ends, if the file is a WebP that holds it all.
+fn riff_end(bytes: &[u8]) -> Option<usize> {
+    let end = usize::try_from(le_u32(bytes, 4)?).ok()?.checked_add(8)?;
+    (is_webp(bytes) && end <= bytes.len()).then_some(end)
+}
+
+/// The chunk that starts at `at`, with its padding to an even length.
+fn chunk_at(bytes: &[u8], at: usize) -> Option<Chunk> {
+    let kind = bytes.get(at..at + 4)?.try_into().ok()?;
+    let size = usize::try_from(le_u32(bytes, at + 4)?).ok()?;
+    let end = at.checked_add(8)?.checked_add(size)?.checked_add(size & 1)?;
+    Some(Chunk { kind, start: at, size, end })
+}
+
+/// The little-endian 32-bit number at `at`.
+fn le_u32(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))
 }
 
 /// The file with the packet `make` gives in its `XMP ` chunk, or `None` if
@@ -126,18 +135,27 @@ fn header(found: &[Chunk], bytes: &[u8]) -> Result<Vec<u8>, String> {
 /// from the start of its `VP8 ` or `VP8L` data.
 fn canvas(kind: [u8; 4], data: &[u8]) -> Option<(u32, u32, bool)> {
     match &kind {
-        b"VP8 " if data.get(3..6) == Some(&[0x9D, 0x01, 0x2A]) => {
-            let side = |at: usize| {
-                Some(u32::from(u16::from_le_bytes([*data.get(at)?, *data.get(at + 1)?]) & 0x3FFF))
-            };
-            Some((side(6)?, side(8)?, false)).filter(|&(w, h, _)| w > 0 && h > 0)
-        }
-        b"VP8L" if data.first() == Some(&0x2F) => {
-            let bits = u32::from_le_bytes(data.get(1..5)?.try_into().ok()?);
-            Some(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1, (bits >> 28) & 1 == 1))
-        }
+        b"VP8 " => lossy_canvas(data),
+        b"VP8L" => lossless_canvas(data),
         _ => None,
     }
+}
+
+/// The width and height a VP8 key frame gives, after its start code.
+fn lossy_canvas(data: &[u8]) -> Option<(u32, u32, bool)> {
+    (data.get(3..6) == Some(&[0x9D, 0x01, 0x2A])).then_some(())?;
+    let side = |at: usize| {
+        Some(u32::from(u16::from_le_bytes([*data.get(at)?, *data.get(at + 1)?]) & 0x3FFF))
+    };
+    Some((side(6)?, side(8)?, false)).filter(|&(w, h, _)| w > 0 && h > 0)
+}
+
+/// The width, height and transparency a VP8L header gives, after its
+/// signature.
+fn lossless_canvas(data: &[u8]) -> Option<(u32, u32, bool)> {
+    (data.first() == Some(&0x2F)).then_some(())?;
+    let bits = le_u32(data, 1)?;
+    Some(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1, (bits >> 28) & 1 == 1))
 }
 
 /// A chunk holding `data`, padded to an even length.

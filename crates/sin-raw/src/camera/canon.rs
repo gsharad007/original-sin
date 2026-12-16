@@ -20,17 +20,10 @@ pub(super) fn is_cr2(bytes: &[u8]) -> bool {
 
 pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     let main = found.first()?;
-    let raw =
-        found.iter().find(|ifd| ifd.has(SLICES) || ifd.has(FILTER)).or_else(|| found.get(3))?;
-    let decoded = ljpeg::decode(strip(bytes, raw)?)?;
+    let raw = raw_of(found)?;
     // WHY: three components are the small raw sizes, not colours through a filter
-    if decoded.components == 3 {
-        return None;
-    }
-    let slices = raw
-        .numbers(SLICES)
-        .filter(|slices| slices.len() == 3 && slices.first().is_some_and(|&first| first > 0));
-    let (width, samples) = unsliced(&decoded, slices.as_deref())?;
+    let decoded = ljpeg::decode(strip(bytes, raw)?).filter(|decoded| decoded.components != 3)?;
+    let (width, samples) = unsliced(&decoded, slices_of(raw).as_deref())?;
     let height = samples.len() / width;
     let readings = Readings::new((width, height), pattern(raw), samples)?;
     let area = maker_note(bytes, main).and_then(|(at, _)| area(bytes, main, at));
@@ -38,6 +31,17 @@ pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     let black = black(&readings, left, (top, size.1));
     let bits = u32::from(decoded.precision);
     Some(Camera { readings: readings.cropped((left, top), size)?, black, bits })
+}
+
+/// The directory that holds the sensor's readings.
+fn raw_of<'b, 'a>(found: &'b [Ifd<'a>]) -> Option<&'b Ifd<'a>> {
+    found.iter().find(|ifd| ifd.has(SLICES) || ifd.has(FILTER)).or_else(|| found.get(3))
+}
+
+/// How the readings are cut into slices, when the file says so plainly.
+fn slices_of(raw: &Ifd<'_>) -> Option<Vec<u64>> {
+    let plain = |slices: &Vec<u64>| slices.len() == 3 && slices.first().is_some_and(|&f| f > 0);
+    raw.numbers(SLICES).filter(plain)
 }
 
 /// The sensor's rows from the decoded frame. Its samples fill each slice

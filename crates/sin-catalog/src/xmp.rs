@@ -159,17 +159,33 @@ impl Found {
     fn take(&mut self, name: &crate::xml::Name, value: &Value<'_>) {
         let ns = name.ns.as_deref().unwrap_or_default();
         match (ns, name.local.as_str()) {
-            (XMP, "Rating") => self.rating(&value.text()),
-            (XMP, "Label") => self.meta.label = Label::parse(&value.text()),
-            (DC, "description") => self.meta.caption = tidy(Some(&value.text())),
-            (DC, "creator") => self.meta.creator = tidy(Some(&value.items().join("; "))),
-            (DC, "rights") => self.meta.copyright = tidy(Some(&value.text())),
-            (DC, "subject") => self.flat.extend(value.items()),
+            (XMP, local) => self.basic(local, value),
+            (DC, local) => self.dublin_core(local, value),
             (LR, "hierarchicalSubject") | (DIGIKAM, "TagsList") => self.nested(value),
             (MWG_RS, "Regions") => self.regions(value),
             (SIN, _) => self.ours(&name.local, value),
             (EXIF, _) => self.gps(&name.local, &value.text()),
             (CRS | TIFF, local) => self.lightroom(ns, local, value),
+            _ => {}
+        }
+    }
+
+    /// The rating and colour label of XMP's basic schema.
+    fn basic(&mut self, local: &str, value: &Value<'_>) {
+        match local {
+            "Rating" => self.rating(&value.text()),
+            "Label" => self.meta.label = Label::parse(&value.text()),
+            _ => {}
+        }
+    }
+
+    /// The caption, creator, copyright and keywords of Dublin Core.
+    fn dublin_core(&mut self, local: &str, value: &Value<'_>) {
+        match local {
+            "description" => self.meta.caption = tidy(Some(&value.text())),
+            "creator" => self.meta.creator = tidy(Some(&value.items().join("; "))),
+            "rights" => self.meta.copyright = tidy(Some(&value.text())),
+            "subject" => self.flat.extend(value.items()),
             _ => {}
         }
     }

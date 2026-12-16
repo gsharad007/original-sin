@@ -1,6 +1,7 @@
 use sin_core::Place;
 
 use super::*;
+use crate::app::library::Field;
 use crate::app::library::testing::library;
 use crate::app::tasks::Kind;
 use crate::model::Setup;
@@ -219,7 +220,7 @@ fn library_messages_reach_the_library() {
     drop(app.step(library::tools::Msg::Run(library::tools::Tool::OpenFile).into()));
     drop(app.step(library::load::Msg::Reload.into()));
     drop(app.step(library::edit::Msg::Draft(library::Field::Tag, "x".into()).into()));
-    assert_eq!(app.library.drafts.tag, "x");
+    assert_eq!(app.library.draft(Field::Tag), "x");
     assert!(matches!(
         app.step(merge::Msg::BrowseZip.into())[..],
         [Cmd::Merge(merge::Cmd::PickZip)]

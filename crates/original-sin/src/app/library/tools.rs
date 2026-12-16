@@ -17,6 +17,7 @@ use sin_library::watermark::{Corner, Watermark};
 
 use super::history::Step;
 use super::{Cmd, Library};
+use crate::app::library::Field;
 use crate::app::tasks::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,11 +133,8 @@ impl Library {
             return Vec::new();
         }
         match tool {
-            Tool::Export => vec![Cmd::PickFolder(Purpose::Export)],
-            Tool::ContactSheet => vec![Cmd::PickFolder(Purpose::ContactSheet)],
-            Tool::Gallery => vec![Cmd::PickFolder(Purpose::Gallery)],
+            Tool::Export | Tool::ContactSheet | Tool::Gallery | Tool::Geotag => vec![picker(tool)],
             Tool::Upload => self.start_upload(root),
-            Tool::Geotag => vec![Cmd::PickGpx],
             Tool::Picasa => self.start(Kind::Picasa, 0, Cmd::ReadPicasa { root }),
             Tool::LookAlikes => self.find_look_alikes(root),
             Tool::NamePlaces => self.start(Kind::Places, 0, Cmd::Places),
@@ -202,7 +200,7 @@ impl Library {
     }
 
     pub(super) fn export_options(&self, folder: PathBuf) -> ExportOptions {
-        let side = self.drafts.side.trim().parse().ok().filter(|&side| side > 0);
+        let side = self.draft(Field::Side).trim().parse().ok().filter(|&side| side > 0);
         ExportOptions {
             folder,
             longest_side: side,
@@ -213,13 +211,13 @@ impl Library {
 
     /// The watermark typed in the export settings, if any.
     pub(super) fn watermark(&self) -> Option<Watermark> {
-        let text = self.drafts.watermark.trim();
+        let text = self.draft(Field::Watermark).trim();
         (!text.is_empty()).then(|| Watermark { text: text.to_owned(), corner: self.corner })
     }
 
     pub(super) fn export_items(&self, batch: &[usize]) -> Vec<ExportItem> {
         let template =
-            Some(self.drafts.template.trim()).filter(|t| !t.is_empty()).unwrap_or("{name}");
+            Some(self.draft(Field::Template).trim()).filter(|t| !t.is_empty()).unwrap_or("{name}");
         let entries = batch.iter().filter_map(|&at| self.catalog.get(at));
         let photos = entries.filter(|e| self.format == Format::Original || !e.is_video());
         photos
@@ -316,6 +314,17 @@ impl Library {
             }
             Err(why) => self.notice = Some(format!("Could not get place names: {why}")),
         }
+    }
+}
+
+/// What a tool that first asks for a folder or a track asks with; the
+/// track is the last of them.
+const fn picker(tool: Tool) -> Cmd {
+    match tool {
+        Tool::Export => Cmd::PickFolder(Purpose::Export),
+        Tool::ContactSheet => Cmd::PickFolder(Purpose::ContactSheet),
+        Tool::Gallery => Cmd::PickFolder(Purpose::Gallery),
+        _ => Cmd::PickGpx,
     }
 }
 

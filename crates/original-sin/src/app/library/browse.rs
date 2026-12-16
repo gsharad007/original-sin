@@ -3,8 +3,10 @@
 use std::collections::{BTreeSet, HashSet};
 
 use sin_catalog::{Collection, Query, SortKey};
+use sin_core::Place;
 
 use super::{Library, THUMB_SIZES};
+use crate::app::library::Field;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Click {
@@ -53,6 +55,19 @@ impl Library {
     pub(super) fn browse(&mut self, msg: Msg) {
         let reshow = reshows(&msg);
         match msg {
+            Msg::Click(click) => self.click(click),
+            Msg::SelectAll => self.selected = self.shown.iter().copied().collect(),
+            Msg::SelectNone => self.selected.clear(),
+            other => self.show_as(other),
+        }
+        if reshow {
+            self.reselect();
+        }
+    }
+
+    /// The collection, search, order, size and grouping the grid shows.
+    fn show_as(&mut self, msg: Msg) {
+        match msg {
             Msg::Show(collection) => {
                 self.collection = collection;
                 self.viewer = None;
@@ -62,14 +77,9 @@ impl Library {
             Msg::SortBy(key) => self.sort.key = key,
             Msg::Reverse => self.sort.descending = !self.sort.descending,
             Msg::ThumbSize(size) => self.thumb_size = size.clamp(THUMB_SIZES.0, THUMB_SIZES.1),
-            Msg::Click(click) => self.click(click),
-            Msg::SelectAll => self.selected = self.shown.iter().copied().collect(),
-            Msg::SelectNone => self.selected.clear(),
             Msg::SeparatePairs(apart) => self.separate_pairs = apart,
             Msg::Highlights(on) => self.highlights = on.then_some(0),
-        }
-        if reshow {
-            self.reselect();
+            _ => {}
         }
     }
 
@@ -162,11 +172,17 @@ impl Library {
         let caption = entry.and_then(|e| e.caption()).unwrap_or_default().to_owned();
         let place = entry.and_then(sin_catalog::Entry::place);
         let meta = entry.map(|e| &e.meta);
-        self.drafts.creator = meta.and_then(|m| m.creator.clone()).unwrap_or_default();
-        self.drafts.copyright = meta.and_then(|m| m.copyright.clone()).unwrap_or_default();
-        self.drafts.caption = caption;
-        self.drafts.latitude = place.map(|p| format!("{:.6}", p.latitude())).unwrap_or_default();
-        self.drafts.longitude = place.map(|p| format!("{:.6}", p.longitude())).unwrap_or_default();
+        let creator = meta.and_then(|m| m.creator.clone()).unwrap_or_default();
+        let copyright = meta.and_then(|m| m.copyright.clone()).unwrap_or_default();
+        let degrees = |of: fn(Place) -> f64| place.map(|p| format!("{:.6}", of(p)));
+        let (latitude, longitude) = (degrees(Place::latitude), degrees(Place::longitude));
+        self.drafts.extend([
+            (Field::Creator, creator),
+            (Field::Copyright, copyright),
+            (Field::Caption, caption),
+            (Field::Latitude, latitude.unwrap_or_default()),
+            (Field::Longitude, longitude.unwrap_or_default()),
+        ]);
     }
 }
 

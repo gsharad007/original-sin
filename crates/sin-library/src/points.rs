@@ -8,7 +8,7 @@
 //! kilobyte a photo.
 //!
 //! A point also earns the photo words such as "birthday" or "sunset",
-//! from [`labels`], worked out once as the point is made.
+//! from `labels`, worked out once as the point is made.
 
 mod labels;
 

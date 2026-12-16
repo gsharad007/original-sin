@@ -69,19 +69,26 @@ fn photoshop(header: &[u8]) -> Option<Vec<u8>> {
 /// One of Photoshop's image resources by its number.
 fn resource(mut resources: &[u8], wanted: u16) -> Option<&[u8]> {
     while let Some(rest) = resources.strip_prefix(b"8BIM") {
-        let id = u16::from_be_bytes([*rest.first()?, *rest.get(1)?]);
-        let name = usize::from(*rest.get(2)?);
-        let after_name = 2 + (1 + name).next_multiple_of(2);
-        let size: [u8; 4] = rest.get(after_name..after_name + 4)?.try_into().ok()?;
-        let size = usize::try_from(u32::from_be_bytes(size)).ok()?;
-        let start = after_name + 4;
-        let data = rest.get(start..start.checked_add(size)?)?;
+        let (id, data, next) = resource_at(rest)?;
         if id == wanted {
             return Some(data);
         }
-        resources = rest.get(start + size.next_multiple_of(2)..).unwrap_or_default();
+        resources = next;
     }
     None
+}
+
+/// The id and data of the resource `rest` starts with, and what follows
+/// it.
+fn resource_at(rest: &[u8]) -> Option<(u16, &[u8], &[u8])> {
+    let id = u16::from_be_bytes([*rest.first()?, *rest.get(1)?]);
+    let name = usize::from(*rest.get(2)?);
+    let after_name = 2 + (1 + name).next_multiple_of(2);
+    let size: [u8; 4] = rest.get(after_name..after_name + 4)?.try_into().ok()?;
+    let size = usize::try_from(u32::from_be_bytes(size)).ok()?;
+    let start = after_name + 4;
+    let data = rest.get(start..start.checked_add(size)?)?;
+    Some((id, data, rest.get(start + size.next_multiple_of(2)..).unwrap_or_default()))
 }
 
 /// The IPTC record a TIFF or raw file keeps in its tag 33723.

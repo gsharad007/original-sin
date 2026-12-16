@@ -118,20 +118,23 @@ fn md5_of(content: &Content) -> Result<String, Failure> {
 /// The media type Drive is told a file has, from its name.
 fn mime_of(name: &str) -> &'static str {
     let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-    match extension.as_str() {
-        "jpg" | "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "tif" | "tiff" => "image/tiff",
-        "gif" => "image/gif",
-        "heic" | "heif" | "hif" => "image/heif",
-        "dng" => "image/x-adobe-dng",
-        "mp4" | "m4v" => "video/mp4",
-        "mov" => "video/quicktime",
-        _ => "application/octet-stream",
-    }
+    let known = MIMES.iter().find(|(extensions, _)| extensions.contains(&extension.as_str()));
+    known.map_or("application/octet-stream", |(_, mime)| mime)
 }
+
+/// The extensions of each kind of file Drive is told about.
+const MIMES: [(&[&str], &str); 10] = [
+    (&["jpg", "jpeg"], "image/jpeg"),
+    (&["png"], "image/png"),
+    (&["webp"], "image/webp"),
+    (&["avif"], "image/avif"),
+    (&["tif", "tiff"], "image/tiff"),
+    (&["gif"], "image/gif"),
+    (&["heic", "heif", "hif"], "image/heif"),
+    (&["dng"], "image/x-adobe-dng"),
+    (&["mp4", "m4v"], "video/mp4"),
+    (&["mov"], "video/quicktime"),
+];
 
 #[cfg(test)]
 mod tests;

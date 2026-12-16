@@ -99,20 +99,30 @@ pub(super) enum Handle {
 /// What a press at `point` takes hold of; `reach` is how near counts, in
 /// fractions across and down.
 pub(super) fn grab_at(frame: Frame, point: (f32, f32), reach: (f32, f32)) -> Handle {
-    let near = |a: f32, b: f32, reach: f32| (a - b).abs() <= reach;
     let (x, y) = point;
     let across = (frame.top - reach.1..=frame.bottom + reach.1).contains(&y);
     let down = (frame.left - reach.0..=frame.right + reach.0).contains(&x);
-    let (left, right) = (near(x, frame.left, reach.0), near(x, frame.right, reach.0));
-    let (top, bottom) = (near(y, frame.top, reach.1), near(y, frame.bottom, reach.1));
-    let side = |far: bool, low: Handle, high: Handle| if far { high } else { low };
-    match (left || right, top || bottom) {
-        (true, true) => Handle::Corner(right, bottom),
-        (true, false) if across => side(right, Handle::Left, Handle::Right),
-        (false, true) if down => side(bottom, Handle::Top, Handle::Bottom),
+    let column = near_edge(x, (frame.left, frame.right), reach.0);
+    let row = near_edge(y, (frame.top, frame.bottom), reach.1);
+    match (column, row) {
+        (Some(right), Some(bottom)) => Handle::Corner(right, bottom),
+        (Some(right), None) if across => side(right, Handle::Left, Handle::Right),
+        (None, Some(bottom)) if down => side(bottom, Handle::Top, Handle::Bottom),
         _ if frame.contains(point) => Handle::Move,
         _ => Handle::New,
     }
+}
+
+/// Whether `at` is within `reach` of the far edge (true) or the near one
+/// (false), the far edge first; none if of neither.
+fn near_edge(at: f32, (low, high): (f32, f32), reach: f32) -> Option<bool> {
+    let near = |edge: f32| (at - edge).abs() <= reach;
+    if near(high) { Some(true) } else { near(low).then_some(false) }
+}
+
+/// The handle on the far side if `far`, else the one on the near side.
+const fn side(far: bool, low: Handle, high: Handle) -> Handle {
+    if far { high } else { low }
 }
 
 /// A grab in progress: what was held, the box then, and where the press was.

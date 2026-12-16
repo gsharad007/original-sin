@@ -7,7 +7,7 @@
 //! uncalibrated, interoperability R03), which counts too.
 //!
 //! Pictures of high dynamic range, by the PQ or HLG transfer, are brought
-//! down to an ordinary screen's range as they are turned (see [`hdr`]).
+//! down to an ordinary screen's range as they are turned (see `hdr`).
 //!
 //! A [`Screen`] turns sRGB into a screen's own profile, last, for screens
 //! that show more than sRGB.

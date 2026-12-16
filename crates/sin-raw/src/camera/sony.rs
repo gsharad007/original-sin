@@ -23,21 +23,41 @@ const USUAL_BLACK: f32 = 512.0;
 pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     let main = found.first()?;
     let raw = sensor::raw_directory(found)?;
-    let size = |tag: u16| usize::try_from(raw.number_at(tag, 0)?).ok();
-    let (width, height) = (size(256)?, size(257)?);
-    let count = width.checked_mul(height)?;
-    let (samples, bits) = match (raw.number_at(259, 0)?, raw.number_at(258, 0)?) {
-        (COMPRESSED, 8) => {
-            let curve = curve(raw.numbers(CURVE).or_else(|| main.numbers(CURVE)).as_deref());
-            (compressed(strip(bytes, raw)?, (width, height), &curve)?, 12)
-        }
-        (1, bits @ (12 | 14)) => (words(raw.order(), strip(bytes, raw)?, count)?, bits),
-        (LOSSLESS, _) => tiled(bytes, raw, (width, height))?,
-        _ => return None,
-    };
+    let shape = sensor::shape_of(raw)?;
+    let (samples, bits) = samples(bytes, (main, raw), shape)?;
     let bits = u32::try_from(bits).ok()?;
-    let readings = Readings::new((width, height), pattern(raw)?, samples)?;
+    let readings = Readings::new(shape, pattern(raw)?, samples)?;
     Some(Camera { readings, black: black(main, raw, bits), bits })
+}
+
+/// The readings and their bits, by how the file keeps them.
+fn samples(
+    bytes: &[u8],
+    (main, raw): (&Ifd<'_>, &Ifd<'_>),
+    shape: (usize, usize),
+) -> Option<(Vec<u16>, u64)> {
+    match (raw.number_at(259, 0)?, raw.number_at(258, 0)?) {
+        (COMPRESSED, 8) => compressed_of(bytes, (main, raw), shape),
+        (1, bits @ (12 | 14)) => Some((plain(bytes, raw, shape)?, bits)),
+        (LOSSLESS, _) => tiled(bytes, raw, shape),
+        _ => None,
+    }
+}
+
+/// Readings packed in Sony's lossy blocks, through the tone curve, as
+/// twelve bits.
+fn compressed_of(
+    bytes: &[u8],
+    (main, raw): (&Ifd<'_>, &Ifd<'_>),
+    shape: (usize, usize),
+) -> Option<(Vec<u16>, u64)> {
+    let curve = curve(raw.numbers(CURVE).or_else(|| main.numbers(CURVE)).as_deref());
+    Some((compressed(strip(bytes, raw)?, shape, &curve)?, 12))
+}
+
+/// Readings kept whole, one word each.
+fn plain(bytes: &[u8], raw: &Ifd<'_>, (width, height): (usize, usize)) -> Option<Vec<u16>> {
+    words(raw.order(), strip(bytes, raw)?, width.checked_mul(height)?)
 }
 
 /// The black level of each colour, from either directory, else the usual
@@ -141,23 +161,26 @@ fn clipped(value: u32) -> u16 {
 fn tiled(bytes: &[u8], raw: &Ifd<'_>, (width, height): (usize, usize)) -> Option<(Vec<u16>, u64)> {
     let size = |tag: u16| usize::try_from(raw.number_at(tag, 0)?).ok().filter(|&v| v > 0);
     let (wide, long) = (size(322)?, size(323)?);
-    let offsets = raw.numbers(324)?;
-    let counts = raw.numbers(325)?;
     let across = width.div_ceil(wide);
     let mut out = vec![0_u16; width * height];
     let mut bits = 14;
-    for (index, (offset, count)) in offsets.into_iter().zip(counts).enumerate() {
-        let start = usize::try_from(offset).ok()?;
-        let tile = bytes.get(start..start.checked_add(usize::try_from(count).ok()?)?)?;
-        let decoded = ljpeg::decode(tile)?;
-        if decoded.components != 4 {
-            return None;
-        }
+    for (index, tile) in tile_bytes(bytes, raw)?.into_iter().enumerate() {
+        let decoded = ljpeg::decode(tile).filter(|decoded| decoded.components == 4)?;
         bits = u64::from(decoded.precision);
         let corner = (index % across * wide, index / across * long);
         place(&mut out, &decoded, corner, (width, height));
     }
     Some((out, bits))
+}
+
+/// The bytes of each tile, in order; none if one lies outside the file.
+fn tile_bytes<'a>(bytes: &'a [u8], raw: &Ifd<'_>) -> Option<Vec<&'a [u8]>> {
+    let (offsets, counts) = (raw.numbers(324)?, raw.numbers(325)?);
+    let tile = |(offset, count): (u64, u64)| {
+        let start = usize::try_from(offset).ok()?;
+        bytes.get(start..start.checked_add(usize::try_from(count).ok()?)?)
+    };
+    offsets.into_iter().zip(counts).map(tile).collect()
 }
 
 /// One tile's readings put in place, as much of it as lies on the sensor.
