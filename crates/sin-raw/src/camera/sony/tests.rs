@@ -186,7 +186,7 @@ fn tiled_arw(tiles: &[Vec<u8>]) -> CameraFile {
     let tile = |v: usize| Value::Longs(vec![u32::try_from(v).expect("small")]);
     file.raw.extend([(322, tile(TILE.0)), (323, tile(TILE.1)), (325, Value::Longs(sizes.clone()))]);
     file.raw.push((324, Value::Longs(starts(0))));
-    // The tiles go where the data goes, which moves only with its size.
+    // WHY: the tiles go where the data goes, which moves only with its size
     let bytes = file.bytes();
     let found = tiff::directories(&bytes).expect("a TIFF");
     let first = sensor::raw_directory(&found).and_then(|raw| raw.number_at(273, 0));

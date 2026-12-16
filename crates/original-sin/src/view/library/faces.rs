@@ -74,7 +74,7 @@ fn how_many(faces: usize) -> String {
 pub(super) fn not_them(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let in_group = library.faces.chosen.is_some_and(|at| !library.chosen_in_group(at).is_empty());
     let hover = "Takes the chosen photos' faces out of this group, so they are not named with \
-                 it. They are not put in a group again, and can still be named in the viewer.";
+                    it. They are not put in a group again, and can still be named in the viewer.";
     let button = ui.add_enabled(in_group, Button::new("Not this person")).on_hover_text(hover);
     let button = button.on_disabled_hover_text("Choose the photos of someone else first");
     button.clicked().then(|| faces::Msg::NotThem.into())

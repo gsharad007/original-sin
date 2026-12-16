@@ -203,7 +203,7 @@ impl Library {
         self.status = Status::Open;
         self.viewer = None;
         self.sorting = None;
-        // The dialog holds places in the catalog, which a new one moves.
+        // WHY: the dialog holds places in the catalog, which a new catalog moves
         self.growing.close();
         self.history.clear();
         self.details = None;
@@ -221,7 +221,7 @@ fn merged_told(merged: &sin_library::conflicts::Merged) -> Option<String> {
         let files = if files == 1 { "1 file".to_owned() } else { format!("{files} files") };
         format!(
             "Merged {files} that two computers changed at once; the copies the sync service \
-             kept are in the bin."
+                kept are in the bin."
         )
     });
     match (said, merged.failed.first()) {

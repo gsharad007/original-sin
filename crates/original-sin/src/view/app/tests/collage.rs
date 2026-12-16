@@ -20,7 +20,7 @@ fn opened() -> Harness<'static, State> {
     app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let mut harness = harness(app);
     press(&mut harness, "Tools");
-    press(&mut harness, "Make a collage…");
+    press(&mut harness, "Make a collage\u{2026}");
     harness
 }
 

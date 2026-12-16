@@ -292,7 +292,6 @@ impl Model {
     fn colour(&self) -> Option<Colour> {
         let square = self.matrix.map(|row| [row[0], row[1], row[2]]);
         let inverse = invert(square)?;
-        // The camera's colours of white, and the balance that evens them.
         let white: [f64; 3] = std::array::from_fn(|c| inverse[c].iter().sum());
         if white.iter().any(|&v| v <= 0.0 || !v.is_finite()) {
             return None;
@@ -300,7 +299,7 @@ impl Model {
         let balance = white.map(|v| 1.0 / v);
         let least = balance.iter().copied().fold(f64::INFINITY, f64::min);
         let balance = balance.map(|v| v / least);
-        // Balanced light of one in every colour is full light: one.
+        // WHY: balanced light of one in every colour is full light: one
         let to_srgb = square.map(|row| std::array::from_fn(|k| row[k] / balance[k] / least));
         let tone = self.table(least);
         Some(Colour {

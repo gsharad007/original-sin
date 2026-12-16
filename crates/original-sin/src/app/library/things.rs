@@ -38,7 +38,7 @@ impl Library {
         match msg {
             Msg::Find => self.find_things(),
             Msg::Found(found) if self.tasks.is_running(Kind::Things) => self.found_things(found),
-            // From a search since abandoned for another library.
+            // WHY: a search abandoned when another library opened
             Msg::Found(_) => Vec::new(),
             Msg::Forget(word) => self.forget_word(&word),
         }

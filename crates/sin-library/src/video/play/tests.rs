@@ -32,7 +32,7 @@ fn ffprobe_lines_say_the_shape_rate_length_and_sound() {
     assert_eq!((clip.width, clip.height, clip.duration, clip.sound), (1080, 1920, 12.5, true));
     assert!((clip.rate - 29.97).abs() < 0.01);
     let old = "codec_type=video\nwidth=640\nheight=480\navg_frame_rate=0/0\nTAG:rotate=180\n\
-               duration=2\n";
+                duration=2\n";
     let clip = read_probe(old).expect("a clip");
     assert_eq!((clip.width, clip.height, clip.rate, clip.sound), (640, 480, RATE, false));
     assert_eq!(rate("240/1"), Some(MOST_RATE));

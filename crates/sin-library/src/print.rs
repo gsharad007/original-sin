@@ -49,9 +49,9 @@ impl Layout {
         ("Four a page", Self::Grid { across: 2, down: 2 }),
         ("Nine a page", Self::Grid { across: 3, down: 3 }),
         ("Twenty a page", Self::Grid { across: 4, down: 5 }),
-        ("4×6 in (10×15 cm)", Self::Size { width: 1016, height: 1524 }),
-        ("5×7 in (13×18 cm)", Self::Size { width: 1270, height: 1778 }),
-        ("8×10 in (20×25 cm)", Self::Size { width: 2032, height: 2540 }),
+        ("4\u{d7}6 in (10\u{d7}15 cm)", Self::Size { width: 1016, height: 1524 }),
+        ("5\u{d7}7 in (13\u{d7}18 cm)", Self::Size { width: 1270, height: 1778 }),
+        ("8\u{d7}10 in (20\u{d7}25 cm)", Self::Size { width: 2032, height: 2540 }),
     ];
 
     pub fn name(self) -> &'static str {
@@ -124,7 +124,7 @@ pub fn render(
 
 fn draw(root: &Path, item: &SheetItem, space: Area, fill: bool) -> Option<Placed> {
     let source = root.join(&item.relative);
-    // Twice the space's longest side leaves room to crop a panorama.
+    // WHY: twice the space's longest side leaves room to crop a panorama
     let side = 2 * dots(space.width.max(space.height));
     let picture = decode_at(&fs::read(&source).ok()?, &source, side)?;
     let developed = developed(&picture, &item.develop, Some(side));
@@ -216,7 +216,7 @@ mod tests {
         let second = save(b"%PDF-1.7", &folder, "photos.pdf").expect("saved");
         assert_ne!(first, second);
         assert_eq!(fs::read(first).expect("read"), b"%PDF-1.7");
-        assert_eq!(Layout::ALL[5].1.name(), "4×6 in (10×15 cm)");
+        assert_eq!(Layout::ALL[5].1.name(), "4\u{d7}6 in (10\u{d7}15 cm)");
         assert_eq!(Layout::Grid { across: 7, down: 7 }.name(), "Custom");
     }
 }

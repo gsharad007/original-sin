@@ -250,7 +250,7 @@ fn related_post(
 fn related(metadata: &str, mime: &str, boundary: &str) -> (String, String) {
     let head = format!(
         "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{metadata}\r\n\
-         --{boundary}\r\nContent-Type: {mime}\r\n\r\n"
+            --{boundary}\r\nContent-Type: {mime}\r\n\r\n"
     );
     (head, format!("\r\n--{boundary}--\r\n"))
 }
@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn components_survive_encoding() {
-        let text = "a b&c=d/é~";
+        let text = "a b&c=d/\u{e9}~";
         assert_eq!(encode(text), "a%20b%26c%3Dd%2F%C3%A9~");
         assert_eq!(decode(&encode(text)), text);
         assert_eq!(decode("a+b%2"), "a b%2");

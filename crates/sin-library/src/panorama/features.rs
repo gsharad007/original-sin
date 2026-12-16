@@ -2,7 +2,7 @@
 //! the light around it, and matched between photos.
 //!
 //! Corners are where light changes both across and down (Harris and
-//! Stephens, 1988), and each is described by an 8 × 8 grid of the light
+//! Stephens, 1988), and each is described by an 8 x 8 grid of the light
 //! around it, made even in brightness and contrast (after Brown, Szeliski
 //! and Winder's MOPS, 2005). On the cylinder neighbouring photos differ
 //! by little more than a slide, so the grids are not turned or scaled.
@@ -141,7 +141,6 @@ fn strength(grey: &Plane) -> Plane {
 fn usable(sheet: &Sheet) -> Vec<bool> {
     let (width, height) = (i64::from(sheet.grey.width), i64::from(sheet.grey.height));
     let row = usize::try_from(width).unwrap_or(0);
-    // Pixels outside the light, summed over every rectangle from the top left.
     let mut outside = vec![0_u32; (row + 1) * (usize::try_from(height).unwrap_or(0) + 1)];
     for (at, inside) in sheet.inside.iter().enumerate() {
         let (x, y) = (at % row.max(1), at / row.max(1));

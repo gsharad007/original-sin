@@ -10,10 +10,10 @@
 ; MediaKind::PHOTOS).
 
 #ifndef AppVersion
-  #define AppVersion "0.0.0"
+    #define AppVersion "0.0.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\..\target\release"
+    #define SourceDir "..\..\target\release"
 #endif
 
 #define AppName "Original Sin"

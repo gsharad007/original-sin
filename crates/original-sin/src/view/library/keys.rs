@@ -201,14 +201,14 @@ fn viewing(library: &Library, now: f64, fitted: f32) -> [(Key, viewer::Msg); 11]
     ]
 }
 
-/// While sorting: → or P keeps, ← or X bins, ↑ or F makes a favourite,
-/// ↓, Backspace or Ctrl+Z goes back and Esc stops. Stars, labels, turning,
+/// While sorting: the right arrow or P keeps, the left arrow or X bins, the up
+/// arrow or F makes a favourite, the down arrow, Backspace or Ctrl+Z goes back and Esc stops. Stars, labels, turning,
 /// zoom and compare work as ever.
 fn sorting(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> {
     use crate::app::library::edit::Msg as Edit;
     use crate::app::library::sorting::Msg as Sort;
     let back = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::Z));
-    // One choice a frame, so two keys at once do not sort two photos.
+    // WHY: one choice a frame, so two keys at once do not sort two photos
     let chosen = SORTING.into_iter().find(|(key, _)| pressed(ui, *key)).map(|(_, msg)| msg);
     let chosen = chosen.or_else(|| back.then_some(Sort::Back));
     let mut picked: Vec<Msg> = chosen.map(Msg::from).into_iter().collect();

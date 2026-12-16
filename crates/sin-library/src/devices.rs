@@ -143,7 +143,7 @@ mod tests {
     fn cards_and_phones_with_a_dcim_folder_are_found() {
         let mounts = tempfile::tempdir().expect("temp");
         let card = folder(mounts.path(), "EOS_DIGITAL/DCIM");
-        // Windows refuses a colon in a name, as GVFS uses on Linux.
+        // WHY: Windows refuses a colon in a name, as GVFS uses on Linux
         let mtp = if cfg!(windows) { "host=Google_Pixel_8" } else { "mtp:host=Google_Pixel_8" };
         let phone = folder(mounts.path(), &format!("{mtp}/Internal shared storage/DCIM"));
         folder(mounts.path(), "USB_STICK/music");
@@ -192,7 +192,7 @@ mod tests {
         let found = portables(&OnePhone);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "Pixel 8");
-        assert_eq!(found[0].shown(), "Pixel 8 › Internal shared storage › DCIM");
+        assert_eq!(found[0].shown(), "Pixel 8 \u{203a} Internal shared storage \u{203a} DCIM");
         assert!(matches!(found[0].place, Place::Portable(_)));
     }
 

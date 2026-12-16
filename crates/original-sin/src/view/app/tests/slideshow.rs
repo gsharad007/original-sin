@@ -22,7 +22,7 @@ fn opened(music: Option<PathBuf>) -> Harness<'static, State> {
     app.library.slideshowing.options.music = music;
     let mut harness = harness(app);
     press(&mut harness, "Tools");
-    press(&mut harness, "Make a slideshow video…");
+    press(&mut harness, "Make a slideshow video\u{2026}");
     harness
 }
 
@@ -55,7 +55,7 @@ fn the_dialog_sets_size_pace_fades_and_zoom_then_makes_the_video() {
 fn music_is_chosen_by_the_system_and_can_be_let_go() {
     let mut harness = opened(Some(PathBuf::from("/music/tune.mp3")));
     harness.get_by_label("tune.mp3");
-    press(&mut harness, "Choose…");
+    press(&mut harness, "Choose\u{2026}");
     let asked = |c: &Cmd| matches!(c, Cmd::Library(LibraryCmd::PickMusic));
     assert!(harness.state().sent.iter().any(asked));
     press(&mut harness, "No music");

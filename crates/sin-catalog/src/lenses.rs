@@ -131,7 +131,7 @@ impl Lenses {
         let scored = self.known.iter().rev();
         let scored =
             scored.filter_map(|glass| Some((glass.score(shot, &words, (&mounts, crop))?, glass)));
-        // The first best, as lensfun's stable sort leaves it.
+        // WHY: the first best, as lensfun's stable sort leaves it
         scored.max_by_key(|(score, _)| *score).map(|(_, glass)| glass)
     }
 
@@ -151,7 +151,7 @@ impl Lenses {
             |glass: &&Glass| glass.mounts.iter().any(|m| m.eq_ignore_ascii_case(&camera.mount));
         let mut fitting = self.known.iter().filter(fits);
         let first = fitting.next().filter(|_| !declared)?;
-        // The standard setting before any converter fitted to the front.
+        // WHY: the standard setting, before any converter fitted to the front
         Some(fitting.chain([first]).find(|g| g.name.contains("(Standard)")).unwrap_or(first))
     }
 }

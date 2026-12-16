@@ -35,7 +35,7 @@ impl Library {
             Msg::Done(judged) if self.tasks.is_running(Kind::Judging) => {
                 self.no_command(|library| library.judged(judged))
             }
-            // From judging since abandoned for another library.
+            // WHY: judging abandoned when another library opened
             Msg::Done(_) => Vec::new(),
             Msg::KeepBest => self.keep_best(),
         }

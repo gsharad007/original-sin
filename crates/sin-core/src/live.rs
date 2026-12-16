@@ -82,7 +82,7 @@ mod tests {
             "8E7D0E6C1-B7E-4C8B-9E2A-1A2B3C4D5E6F",
             "8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6G",
             "+E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F",
-            "8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5É",
+            "8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5\u{c9}",
             "8E7D0E6C 1B7E 4C8B 9E2A 1A2B3C4D5E6F",
         ];
         for text in wrong {

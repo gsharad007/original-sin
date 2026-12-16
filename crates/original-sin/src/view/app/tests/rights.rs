@@ -10,14 +10,17 @@ use crate::app::library::rights::{CopyDetails, Template};
 fn a_saved_template_sets_the_creator_and_copyright_and_can_be_forgotten() {
     let mut harness = focused_on_a();
     let template =
-        Template { name: "Work".into(), creator: "Ann".into(), copyright: "© Acme".into() };
+        Template { name: "Work".into(), creator: "Ann".into(), copyright: "\u{a9} Acme".into() };
     harness.state_mut().app.library.templates.push(template);
     harness.get_by_label("Creator and copyright").click();
     harness.run();
     harness.get_by_label("Work").click();
     harness.run();
     let meta = a_meta(&harness);
-    assert_eq!((meta.creator.as_deref(), meta.copyright.as_deref()), (Some("Ann"), Some("© Acme")));
+    assert_eq!(
+        (meta.creator.as_deref(), meta.copyright.as_deref()),
+        (Some("Ann"), Some("\u{a9} Acme"))
+    );
     assert_eq!(harness.state().app.library.drafts.creator, "Ann");
     harness.get_by_label("Forget Work").click();
     harness.run();

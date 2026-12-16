@@ -14,7 +14,14 @@ path = "src/main.rs"
 
 [dependencies]
 cpal = "0.18"
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11", "accesskit"] }
+eframe = { version = "0.38", default-features = false, features = [
+  "default_fonts",
+  "glow",
+  "persistence",
+  "wayland",
+  "x11",
+  "accesskit",
+] }
 egui_extras = { version = "0.38", features = ["file", "image"] }
 csv = "1"
 egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
@@ -49,9 +56,7 @@ harness = false
 [build-dependencies]
 winresource = "0.1.34"
 
-# The Linux package, built by `cargo deb -p original-sin` after a release
-# build. It installs the program, its desktop entry and its icons, so file
-# managers offer "Open with Original Sin" for photos.
+# WHY: cargo deb builds the Linux package from this; the desktop entry offers Open with
 [package.metadata.deb]
 maintainer = "gsharad007 (https://github.com/gsharad007/original-sin)"
 copyright = "2026, gsharad007. All rights reserved."
@@ -65,9 +70,29 @@ Browse, rate, tag, map, edit and import photos from phones, cameras, Google \
 Drive and Google Takeout. Originals always win: imports only add what the \
 library lacks, and edits are kept beside the photos."""
 assets = [
-    ["target/release/original-sin", "usr/bin/", "755"],
-    ["../../packaging/linux/original-sin.desktop", "usr/share/applications/", "644"],
-    ["../../packaging/icon/original-sin-256.png", "usr/share/icons/hicolor/256x256/apps/original-sin.png", "644"],
-    ["../../packaging/icon/original-sin.svg", "usr/share/icons/hicolor/scalable/apps/original-sin.svg", "644"],
-    ["../../README.md", "usr/share/doc/original-sin/README.md", "644"],
+  [
+    "target/release/original-sin",
+    "usr/bin/",
+    "755",
+  ],
+  [
+    "../../packaging/linux/original-sin.desktop",
+    "usr/share/applications/",
+    "644",
+  ],
+  [
+    "../../packaging/icon/original-sin-256.png",
+    "usr/share/icons/hicolor/256x256/apps/original-sin.png",
+    "644",
+  ],
+  [
+    "../../packaging/icon/original-sin.svg",
+    "usr/share/icons/hicolor/scalable/apps/original-sin.svg",
+    "644",
+  ],
+  [
+    "../../README.md",
+    "usr/share/doc/original-sin/README.md",
+    "644",
+  ],
 ]

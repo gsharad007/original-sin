@@ -18,11 +18,11 @@ fn the_screens_colours_are_chosen_under_tools() {
     press(&mut harness, "Screen colours");
     press(&mut harness, "Wide (Display P3)");
     assert_eq!(harness.state().app.library.screen, Colours::Wide);
-    if harness.query_by_label("The screen's own profile…").is_none() {
+    if harness.query_by_label("The screen's own profile\u{2026}").is_none() {
         press(&mut harness, "Tools");
         press(&mut harness, "Screen colours");
     }
-    press(&mut harness, "The screen's own profile…");
+    press(&mut harness, "The screen's own profile\u{2026}");
     let sent = &harness.state().sent;
     let asked = |c: &crate::app::Cmd| {
         matches!(c, crate::app::Cmd::Library(crate::app::library::Cmd::PickProfile))

@@ -178,7 +178,7 @@ fn hlg_pictures_show_as_on_a_display_of_1000_nits() {
     let out = shown(deep_row(&signals), &hlg);
     let greys: Vec<u16> = out.iter().map(|pixel| pixel[1]).collect();
     assert!(greys.windows(2).all(|two| two[0] < two[1]) && greys[4] == 65535, "{greys:?}");
-    // Three quarters of the signal is paper white, 203 nits, as in BT.2408.
+    // WHY: three quarters of the signal is paper white, 203 nits, as in BT.2408
     let perceptual = Source::Cicp { primaries: 9, transfer: 16, brightest: None };
     let paper = shown(deep_row(&[pq(203.0)]), &perceptual)[0][1];
     assert!(greys[3].abs_diff(paper) < 400, "{} against {paper}", greys[3]);
@@ -186,13 +186,11 @@ fn hlg_pictures_show_as_on_a_display_of_1000_nits() {
 
 #[test]
 fn bright_colours_keep_their_hue() {
-    // Orange in BT.709's primaries, far brighter than white.
     let source = Source::Cicp { primaries: 1, transfer: 16, brightest: Some(4000) };
     let light = [2000.0, 1000.0, 0.0].map(|nits| coded(hdr::pq_signal(nits)));
     let [r, g, b] = shown(deep_row(&[light]), &source)[0];
     let ratio = linear(g) / linear(r);
     assert!((ratio - 0.5).abs() < 0.01 && b == 0, "{r} {g} {b}: still orange, not yellow");
-    // BT.2020's green, past what sRGB shows, comes in whole, not clipped.
     let green = Source::Cicp { primaries: 9, transfer: 16, brightest: None };
     let [r, g, b] = shown(deep_row(&[[0, coded(hdr::pq_signal(500.0)), 0]]), &green)[0];
     assert!(g == 65535 && r == 0 && b < 20_000, "{r} {g} {b}");

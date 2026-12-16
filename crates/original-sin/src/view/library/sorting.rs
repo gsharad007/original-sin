@@ -17,19 +17,19 @@ const SWIPE: f32 = 0.2;
 
 /// Each choice's button, colour, word on the photo and keys.
 const CHOICES: [(Choice, &str, Color32, &str, &str); 3] = [
-    (Choice::Bin, "✖ Bin", crate::theme::DANGER, "BIN", "⬅ or X"),
-    (Choice::Favourite, "♥ Favourite", FAVOURITE, "FAVOURITE", "⬆ or F"),
-    (Choice::Keep, "✔ Keep", KEEP, "KEEP", "➡ or P"),
+    (Choice::Bin, "\u{2716} Bin", crate::theme::DANGER, "BIN", "\u{2b05} or X"),
+    (Choice::Favourite, "\u{2665} Favourite", FAVOURITE, "FAVOURITE", "\u{2b06} or F"),
+    (Choice::Keep, "\u{2714} Keep", KEEP, "KEEP", "\u{27a1} or P"),
 ];
 
-const BACK: (&str, &str) = ("⟲ Back", "⬇, Backspace or Ctrl+Z");
+const BACK: (&str, &str) = ("\u{27f2} Back", "\u{2b07}, Backspace or Ctrl+Z");
 
 /// The button that starts sorting, above the grid, and what it does.
 pub(super) const START: (&str, &str) = (
-    "👆 Sort through",
-    "One photo at a time: keep (➡), bin (⬅) or make a favourite (⬆), or drag it that \
-     way, moving on after each. Goes through the chosen photos, or all shown, that are \
-     neither picked nor rejected yet.",
+    "\u{1f446} Sort through",
+    "One photo at a time: keep (\u{27a1}), bin (\u{2b05}) or make a favourite (\u{2b06}), or drag it that \
+        way, moving on after each. Goes through the chosen photos, or all shown, that are \
+        neither picked nor rejected yet.",
 );
 
 /// The bar over the photo: the three choices, going back, stopping, and
@@ -64,12 +64,12 @@ fn progress(library: &Library, sorting: &Sorting, ui: &mut egui::Ui) {
     ui.label(muted(format!("{at}   {}", tally(library, sorting))));
 }
 
-/// "3 kept · 1 favourite · 2 binned, freeing 12 MB".
+/// "3 kept", "1 favourite" and "2 binned, freeing 12 MB", joined by middle dots.
 fn tally(library: &Library, sorting: &Sorting) -> String {
     let favourites = sorting.count(Choice::Favourite);
     let favourites = if favourites == 1 { "favourite" } else { "favourites" };
     let mut said = format!(
-        "{} kept · {} {favourites} · {} binned",
+        "{} kept \u{b7} {} {favourites} \u{b7} {} binned",
         text::count(sorting.count(Choice::Keep)),
         text::count(sorting.count(Choice::Favourite)),
         text::count(sorting.count(Choice::Bin)),
@@ -120,9 +120,7 @@ fn leaning((x, y): (f32, f32), size: Vec2) -> Option<(Choice, f32)> {
 
 /// The word for a choice over the photo, plainer the less far it leans.
 fn sign(choice: Choice, far: f32, pane: Rect, ui: &egui::Ui) {
-    let Some((_, _, colour, word, _)) = CHOICES.into_iter().find(|c| c.0 == choice) else {
-        return;
-    };
+    let Some((_, _, colour, word, _)) = CHOICES.into_iter().find(|c| c.0 == choice) else { return };
     let colour = colour.gamma_multiply(far.min(1.0));
     let at = pane.center_top() + Vec2::new(0.0, 48.0);
     ui.painter().text(at, Align2::CENTER_CENTER, word, FontId::proportional(40.0), colour);
@@ -172,7 +170,7 @@ fn heading(sorting: &Sorting) -> String {
 
 fn buttons(binned: usize, left: usize, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
-    let trash = format!("Move {} to the trash…", text::photos(binned));
+    let trash = format!("Move {} to the trash\u{2026}", text::photos(binned));
     if binned > 0 && ui.button(trash).clicked() {
         picked.push(Sort::Trash.into());
     }
@@ -207,7 +205,7 @@ mod tests {
         let ctx = egui::Context::default();
         let font = FontId::proportional(14.0);
         let mut said: Vec<&str> = CHOICES.iter().flat_map(|c| [c.1, c.3, c.4]).collect();
-        said.extend([BACK.0, BACK.1, START.0, START.1, "Move 2 photos to the trash…"]);
+        said.extend([BACK.0, BACK.1, START.0, START.1, "Move 2 photos to the trash\u{2026}"]);
         for words in said {
             assert!(ctx.fonts_mut(|fonts| fonts.has_glyphs(&font, words)), "{words}");
         }

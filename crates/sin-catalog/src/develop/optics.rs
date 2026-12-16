@@ -177,8 +177,7 @@ impl Warp {
     fn new(optics: &Optics, width: f64, height: f64) -> Self {
         let part = |amount: i8, most: f64| f64::from(amount) / 100.0 * most;
         let unit = width.hypot(height) / 2.0;
-        // The keystone narrows the far edge by its share of the distance
-        // from the middle to that edge.
+        // WHY: the keystone narrows the far edge by its share of the way from the middle
         let (top, side) = (height / 2.0 / unit, width / 2.0 / unit);
         let mut warp = Self {
             centre: (width / 2.0, height / 2.0),
@@ -317,8 +316,6 @@ mod tests {
         let warp = optics(&Optic::Vertical(50)).warp(600.0, 400.0).expect("bends");
         let width = |y: f64| warp.source((600.0, y)).0 - warp.source((0.0, y)).0;
         assert!(width(0.0) < width(400.0), "the top is read from less of the picture");
-        // Three points on an upright line of the corrected picture lie on
-        // one line of the camera picture.
         let [a, b, c] = [0.0, 200.0, 400.0].map(|y| warp.source((150.0, y)));
         let cross = (b.0 - a.0).mul_add(c.1 - a.1, -((b.1 - a.1) * (c.0 - a.0)));
         assert!(cross.abs() < 1e-6, "{cross}");

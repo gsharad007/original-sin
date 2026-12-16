@@ -32,7 +32,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
                 ui.separator();
             }
             ui.label(notice);
-            let dismiss = ui.small_button("✖").on_hover_text("Dismiss");
+            let dismiss = ui.small_button("\u{2716}").on_hover_text("Dismiss");
             picked.extend(dismiss.clicked().then(|| tasks::Msg::Dismiss.into()));
         }
         picked
@@ -62,7 +62,7 @@ fn row(task: &Task, ui: &mut egui::Ui) -> Option<Msg> {
     }
     ui.add(bar);
     if task.stopping {
-        ui.label(muted("Stopping…"));
+        ui.label(muted("Stopping\u{2026}"));
         return None;
     }
     let stop = task.kind.stoppable() && ui.small_button("Stop").clicked();

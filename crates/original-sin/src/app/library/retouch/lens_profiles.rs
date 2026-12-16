@@ -29,7 +29,7 @@ impl Library {
         if photos.is_empty() {
             return Vec::new();
         }
-        self.notice = Some("Looking for lens profiles…".to_owned());
+        self.notice = Some("Looking for lens profiles\u{2026}".to_owned());
         vec![Cmd::FindLensProfiles { root, photos }]
     }
 
@@ -109,7 +109,7 @@ mod tests {
         let [Cmd::FindLensProfiles { photos, .. }] = &commands[..] else { panic!("{commands:?}") };
         let names: Vec<_> = photos.iter().map(|(path, copy)| (path.to_str(), *copy)).collect();
         assert_eq!(names, [(Some("a.jpg"), 0), (Some("c.jpg"), 0)]);
-        assert_eq!(library.notice.as_deref(), Some("Looking for lens profiles…"));
+        assert_eq!(library.notice.as_deref(), Some("Looking for lens profiles\u{2026}"));
         library.selected.clear();
         library.focus = None;
         assert_eq!(library.retouch(Msg::FindLensProfiles), [], "nothing chosen");

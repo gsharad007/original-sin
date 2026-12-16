@@ -7,9 +7,15 @@ use crate::app::library::tools::Msg;
 
 /// A phone's timeline: in Barcelona, two hours ahead of universal time,
 /// from 9 to noon on the day the test photos are taken.
-const TIMELINE: &str = r#"{"semanticSegments": [
-  {"startTime": "2024-03-01T09:00:00.000+02:00", "endTime": "2024-03-01T12:00:00.000+02:00",
-   "visit": {"topCandidate": {"placeLocation": {"latLng": "41.4036°, 2.1744°"}}}}]}"#;
+const TIMELINE: &str = concat!(
+    r#"{"semanticSegments": [
+    {"startTime": "2024-03-01T09:00:00.000+02:00", "endTime": "2024-03-01T12:00:00.000+02:00",
+        "visit": {"topCandidate": {"placeLocation": {"latLng": "41.4036"#,
+    "\u{b0}",
+    r#", 2.1744"#,
+    "\u{b0}",
+    r#""}}}}]}"#
+);
 
 fn timeline() -> Track {
     sin_catalog::history::parse(TIMELINE.as_bytes()).expect("a timeline")
@@ -74,8 +80,8 @@ fn a_loaded_history_says_what_it_holds_and_when() {
         Some("Loaded 0 points and 1 place stayed at from 2024. Choose photos and press Geotag.")
     );
     let two_years = r#"{"locations": [
-      {"latitudeE7": 10, "longitudeE7": 10, "timestamp": "2019-05-01T10:00:00Z"},
-      {"latitudeE7": 20, "longitudeE7": 20, "timestamp": "2023-05-01T10:00:00Z"}]}"#;
+            {"latitudeE7": 10, "longitudeE7": 10, "timestamp": "2019-05-01T10:00:00Z"},
+            {"latitudeE7": 20, "longitudeE7": 20, "timestamp": "2023-05-01T10:00:00Z"}]}"#;
     let track = sin_catalog::history::parse(two_years.as_bytes()).expect("records");
     assert_eq!(loaded(&track), "Loaded a track of 2 points from 2019 to 2023.");
 }

@@ -451,7 +451,6 @@ mod tests {
     fn sensor_data_kept_as_lossless_jpeg_is_no_preview() {
         let mut raw = b"II*\0 a raw file ".to_vec();
         raw.extend(jpeg(32, 24));
-        // A lossless frame of 4096 by 4096, after its Huffman table.
         raw.extend([
             0xFF, 0xD8, 0xFF, 0xC4, 0, 3, 0, 0xFF, 0xC3, 0, 11, 12, 16, 0, 16, 0, 1, 1, 0x11, 0,
         ]);
@@ -481,7 +480,7 @@ mod tests {
     fn avif_photos_show_upright_in_srgb_whole_or_scaled() {
         let deep = include_bytes!("../../sin-avif/tests/fixtures/deep.avif");
         let shown = decode(deep, Path::new("deep.avif")).expect("decoded");
-        // The Display P3 colours turned by LittleCMS instead.
+        // WHY: the Display P3 colours turned by LittleCMS instead
         assert!(near(&shown, (32, 24), [136, 132, 119], 4));
         assert!(near(&shown, (6, 6), [255, 0, 0], 4), "P3 red is past sRGB's");
         assert!(near(&shown, (60, 44), [20, 49, 227], 4));
@@ -495,18 +494,13 @@ mod tests {
     fn high_dynamic_range_photos_are_brought_down_not_clipped() {
         let pq = include_bytes!("../../sin-avif/tests/fixtures/pq.avif");
         let shown = decode(pq, Path::new("pq.avif")).expect("decoded").into_rgb16();
-        // Eight grey bands, from half a nit to 1000, in a file that holds
-        // light up to 2000 nits: each brighter than the last, none white.
-        // The spline flattens as it nears the brightest, so the top bands
-        // come closer together.
+        // WHY: eight bands from half a nit to 1000 of 2000; the spline flattens near the top
         let bands: Vec<u16> = (0..8).map(|band| shown.get_pixel(band * 8 + 4, 10).0[1]).collect();
         assert!(bands.windows(2).all(|two| two[0] + 300 < two[1]), "{bands:?}");
         assert!(bands[7] < 65_500, "{bands:?}");
         let [r, g, b] = shown.get_pixel(52, 2).0;
         assert!(r > g && g > b, "{r} {g} {b}: the orange patch stays orange");
-        // A 10-bit HEIC from libheif in HLG, of signals from 0 to 1: three
-        // quarters is paper white, which shows a little under the screen's
-        // white, and the whole signal is white.
+        // WHY: libheif's 10-bit HLG of 0 to 1; three quarters is paper white, a little under white
         let hlg = include_bytes!("../tests/fixtures/hlg.heic");
         let shown = decode(hlg, Path::new("hlg.heic")).expect("decoded").into_rgb16();
         let bands: Vec<u16> = (0..8).map(|band| shown.get_pixel(band * 8 + 4, 8).0[1]).collect();

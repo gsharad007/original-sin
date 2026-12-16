@@ -22,7 +22,7 @@ fn body(library: &Library, at: usize, entry: &Entry, ui: &mut egui::Ui) -> Vec<M
         return Vec::new();
     }
     let Some(details) = library.current_details() else {
-        ui.label(muted("Reading…"));
+        ui.label(muted("Reading\u{2026}"));
         return vec![tools::Msg::WantDetails(at).into()];
     };
     if let Some(histogram) = &details.histogram {

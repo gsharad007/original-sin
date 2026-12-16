@@ -121,6 +121,6 @@ fn files_are_read_from_disk_and_named_by_type() {
     let types = ["a.HEIC", "b.dng", "c.mov", "d.tif", "e.webp", "f.avif", "g.png", "h", "i.mp4"];
     let named = types.map(mime_of).join(" ");
     let wanted = "image/heif image/x-adobe-dng video/quicktime image/tiff image/webp image/avif \
-                  image/png application/octet-stream video/mp4";
+                    image/png application/octet-stream video/mp4";
     assert_eq!(named, wanted);
 }

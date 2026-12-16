@@ -38,7 +38,7 @@ pub fn probe(path: &Path) -> Result<Clip, String> {
 
 fn probe_with(program: &Path, path: &Path) -> Result<Clip, String> {
     let entries = "format=duration:stream=codec_type,width,height,avg_frame_rate:\
-                   stream_side_data=rotation:stream_tags=rotate";
+                    stream_side_data=rotation:stream_tags=rotate";
     let output = quiet(&mut Command::new(program))
         .args(["-v", "error", "-show_entries", entries, "-of", "default=noprint_wrappers=1"])
         .arg(input(path))

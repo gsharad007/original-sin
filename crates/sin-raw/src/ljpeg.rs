@@ -235,7 +235,7 @@ fn start_scan(body: &[u8], frame: &mut Frame) -> Option<()> {
         .collect::<Option<_>>()?;
     let after = 1 + count * 2;
     frame.predictor = *body.get(after)?;
-    // A point transform, which loses the low bits, is not lossless.
+    // WHY: a point transform, which loses the low bits, is not lossless
     let transform = *body.get(after + 2)? & 15;
     ((1..=7).contains(&frame.predictor) && transform == 0).then_some(())
 }

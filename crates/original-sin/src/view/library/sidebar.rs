@@ -97,9 +97,9 @@ fn smart(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let (month, day) = library.today;
     let rows = [
         ("All photos", o.total, Collection::All),
-        ("♥ Favourites", o.favorites, Collection::Favorites),
-        ("⚑ Picked", o.picked, Collection::Picked),
-        ("✖ Rejected", o.rejected, Collection::Rejected),
+        ("\u{2665} Favourites", o.favorites, Collection::Favorites),
+        ("\u{2691} Picked", o.picked, Collection::Picked),
+        ("\u{2716} Rejected", o.rejected, Collection::Rejected),
         ("Untagged", o.untagged, Collection::Untagged),
         ("No place", o.unplaced, Collection::Unplaced),
         ("No date", o.undated, Collection::Undated),
@@ -164,7 +164,7 @@ fn albums(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// Sharing the album with family, or no longer, and deleting it.
 fn album_actions(name: &str, shared: bool) -> Vec<(&'static str, Msg)> {
-    let share = if shared { "Share with more people…" } else { "Share with family…" };
+    let share = if shared { "Share with more people\u{2026}" } else { "Share with family\u{2026}" };
     let mut actions = vec![(share, family::Msg::Open(name.to_owned()).into())];
     if shared {
         actions.push(("Stop keeping it shared", family::Msg::Stop(name.to_owned()).into()));
@@ -233,7 +233,8 @@ fn events_in(library: &Library, ui: &mut egui::Ui, events: &[&Event]) -> Vec<Msg
         CollapsingHeader::new(format!("{year} ({})", events.len())).id_salt(("events", year));
     section(ui, header, |ui| {
         let rows = events.iter().map(|event| {
-            let town = event.town.as_ref().map(|town| format!(" · {town}")).unwrap_or_default();
+            let town =
+                event.town.as_ref().map(|town| format!(" \u{b7} {town}")).unwrap_or_default();
             let text = format!("{}{town}   {}", event.days(), event.count);
             let collection = Collection::Event(event.first, event.last);
             let row = ui.selectable_label(library.collection == collection, text);
@@ -260,9 +261,9 @@ fn trips_in(library: &Library, ui: &mut egui::Ui, trips: &[&Trip]) -> Vec<Msg> {
     section(ui, header, |ui| {
         let rows = trips.iter().map(|trip| {
             let name = trip.name.as_deref().unwrap_or("Away");
-            let text = format!("{name} · {}   {}", trip.days(), trip.count);
+            let text = format!("{name} \u{b7} {}   {}", trip.days(), trip.count);
             let far = format!(
-                "{} · {} km from home",
+                "{} \u{b7} {} km from home",
                 trip.title(),
                 text::count(trip.farthest_km as usize)
             );

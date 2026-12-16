@@ -24,7 +24,7 @@ pub fn details(root: &Path, relative: &Path) -> Vec<(String, String)> {
     let Ok(bytes) = fs::read(root.join(relative)) else { return Vec::new() };
     let mut found = Vec::new();
     if let Ok(size) = imagesize::blob_size(&bytes) {
-        found.push(("Pixels".to_owned(), format!("{} × {}", size.width, size.height)));
+        found.push(("Pixels".to_owned(), format!("{} \u{d7} {}", size.width, size.height)));
     }
     found.extend(exif_details(&bytes));
     found
@@ -73,7 +73,7 @@ mod tests {
         let jpeg = crate::picture::encode_jpeg(&image, 80);
         fs::write(root.path().join("a.jpg"), with_model(&jpeg)).expect("write");
         let found = details(root.path(), Path::new("a.jpg"));
-        assert!(found.contains(&("Pixels".to_owned(), "12 × 8".to_owned())));
+        assert!(found.contains(&("Pixels".to_owned(), "12 \u{d7} 8".to_owned())));
         assert!(found.contains(&("Camera".to_owned(), "TestCam".to_owned())));
     }
 

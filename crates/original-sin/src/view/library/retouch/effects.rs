@@ -95,7 +95,7 @@ fn focal(library: &Library, focal: Option<Spot>, ui: &mut egui::Ui) -> Vec<Msg> 
         picked.extend(ui.button("Done").clicked().then(|| send(edit::Msg::Brush(None))));
     } else {
         ui.horizontal_wrapped(|ui| {
-            let pick = ui.button("🎯 Focal black & white…");
+            let pick = ui.button("\u{1f3af} Focal black & white\u{2026}");
             let pick = pick.on_hover_text("Keep one part in colour; click it on the photo");
             picked.extend(pick.clicked().then(|| send(edit::Msg::Brush(Some(Brush::Focal)))));
             if focal.is_some() && ui.button("Remove").clicked() {

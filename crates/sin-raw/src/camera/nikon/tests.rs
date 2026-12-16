@@ -161,8 +161,7 @@ fn lossy_rows_change_table_at_the_split_and_pass_through_the_curve() {
     curve[100] = 777;
     let scheme = Scheme { table: 0, split: 1, first: [[100; 2]; 2], curve };
     let mut writer = Writer::default();
-    // Nothing changes along the rows, coded in the first table then the
-    // second, which give nought codes of different lengths.
+    // WHY: the two tables give nought codes of different lengths
     for table in [0, 0, 0, 0, 1, 1, 1, 1] {
         put(&mut writer, &codes(table), 0);
     }
@@ -179,7 +178,7 @@ fn differences_shifted_by_lossy_tables_put_back_a_half_step() {
     assert_eq!(difference_of(0, &[0xFF]), 0);
     assert_eq!(difference_of(3, &[0b1010_0000]), 5);
     assert_eq!(difference_of(3, &[0b0100_0000]), -5);
-    // Nine bits less a shift of three: six read, the low three a half step.
+    // WHY: nine bits less a shift of three: six read, the low three a half step
     assert_eq!(difference_of(0x39, &[0b1000_0000]), (64 + 1) << 3 >> 1);
     assert_eq!(difference_of(0x39, &[0b0000_0000]), (1 << 3 >> 1) - 512);
 }

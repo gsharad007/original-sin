@@ -1,4 +1,4 @@
-/- A small xorshift generator, the same in every run, for test vectors. -/
+/-! A small xorshift generator, the same in every run, for test vectors. -/
 namespace OriginalSin
 
 structure Gen where

@@ -35,8 +35,11 @@ fn brushes(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// The buttons that take up the radial or graduated brush.
 fn choices(ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal_wrapped(|ui| {
-        let radial = ui.button("◎ Radial…").on_hover_text("Change a round part of the photo");
-        let graduated = ui.button("🌓 Graduated…").on_hover_text("Fade a change across the photo");
+        let radial =
+            ui.button("\u{25ce} Radial\u{2026}").on_hover_text("Change a round part of the photo");
+        let graduated = ui
+            .button("\u{1f313} Graduated\u{2026}")
+            .on_hover_text("Fade a change across the photo");
         [(radial, Brush::Radial), (graduated, Brush::Graduated)]
             .into_iter()
             .filter(|(button, _)| button.clicked())

@@ -28,7 +28,7 @@ fn the_folders_are_listed_and_one_can_be_added() {
     let mut harness = folders_menu();
     harness.get_by_label("/lib (the library's own)");
     harness.get_by_label("/stick (not there)");
-    harness.get_by_label("Add a folder…").click();
+    harness.get_by_label("Add a folder\u{2026}").click();
     harness.run();
     assert!(sent(&harness, |c| matches!(c, LibraryCmd::PickFolder(Purpose::AddFolder))));
 }

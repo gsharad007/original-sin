@@ -83,7 +83,7 @@ fn the_guess_names_the_group_in_one_click() {
     assert_eq!(named(&harness, "Ada"), 2);
 }
 
-/// Photo b open in the viewer, with a 400 × 300 picture loaded.
+/// Photo b open in the viewer, with a 400 x 300 picture loaded.
 fn viewing_b() -> Harness<'static, State> {
     let mut harness = with_faces();
     let entries = harness.state().app.library.catalog.entries();

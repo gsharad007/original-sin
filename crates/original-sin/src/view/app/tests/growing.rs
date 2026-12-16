@@ -33,7 +33,7 @@ fn press(harness: &mut Harness<'static, State>, label: &str) {
 #[test]
 fn her_photos_offer_a_video_of_her_growing_made_in_the_background() {
     let mut harness = ana(Collection::Person("Ana".into()));
-    press(&mut harness, "▶ Watch Ana grow");
+    press(&mut harness, "\u{25b6} Watch Ana grow");
     assert!(harness.query_by_label("Watch Ana grow").is_some());
     assert!(harness.query_by_label_contains("3 photos, one a day at most").is_some());
     assert!(harness.query_by_label_contains("About 0:04 long").is_some());
@@ -54,7 +54,7 @@ fn her_photos_offer_a_video_of_her_growing_made_in_the_background() {
 #[test]
 fn anyone_named_twice_can_be_watched_from_the_tools_menu() {
     let mut harness = ana(Collection::All);
-    assert!(harness.query_by_label("▶ Watch Ana grow").is_none(), "only on her own photos");
+    assert!(harness.query_by_label("\u{25b6} Watch Ana grow").is_none(), "only on her own photos");
     press(&mut harness, "Tools");
     press(&mut harness, "Watch someone grow");
     press(&mut harness, "Ana");
@@ -66,7 +66,7 @@ fn anyone_named_twice_can_be_watched_from_the_tools_menu() {
 #[test]
 fn keys_go_to_the_dialog_not_the_photos_behind_it() {
     let mut harness = ana(Collection::Person("Ana".into()));
-    press(&mut harness, "▶ Watch Ana grow");
+    press(&mut harness, "\u{25b6} Watch Ana grow");
     harness.key_press(egui::Key::Num5);
     harness.key_press(egui::Key::Enter);
     harness.run();

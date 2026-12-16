@@ -37,7 +37,7 @@ fn dialog(count: usize, options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Ms
     ui.add_space(4.0);
     ui.label(muted(format!(
         "About {} long. Saved as a video in the library's {FOLDER} folder; the photos stay \
-         as they are.",
+            as they are.",
         length(count, options.seconds)
     )));
     ui.add_space(10.0);
@@ -85,7 +85,7 @@ pub(super) fn music(options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.label("Music");
         let name = options.music.as_ref().and_then(|music| music.file_name());
         ui.label(name.map_or_else(|| "None".to_owned(), |n| n.to_string_lossy().into_owned()));
-        let choose = ui.button("Choose…").clicked().then(|| Slideshow::ChooseMusic.into());
+        let choose = ui.button("Choose\u{2026}").clicked().then(|| Slideshow::ChooseMusic.into());
         let quiet = options.music.is_some() && ui.button("No music").clicked();
         [choose, quiet.then(|| Slideshow::Music(None).into())].into_iter().flatten().collect()
     })

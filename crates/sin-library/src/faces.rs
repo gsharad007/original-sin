@@ -416,8 +416,6 @@ mod tests {
 
     #[test]
     fn unnamed_faces_gather_and_are_guessed_from_named_ones() {
-        // Signatures a quarter turn apart in phase are unlike; half a turn
-        // apart, opposite.
         let (quarter, half) = (std::f32::consts::FRAC_PI_2, std::f32::consts::PI);
         let faces = [
             candidate("a.jpg", 1.0, None),

@@ -11,6 +11,7 @@
 //! and mirroring are applied, so the Exif orientation it may also carry
 //! must not be applied again. Turning its colours into sRGB is left to the
 //! caller, from the profile or primaries it comes with.
+#![forbid(unsafe_code)]
 
 mod boxes;
 mod items;
@@ -413,7 +414,7 @@ impl Reader {
 
 impl Decoded {
     fn new(colour: Tiles, alpha: Option<Tiles>, premultiplied: bool, said: &Properties) -> Self {
-        // An alpha plane is used only if it is laid out as the colour is.
+        // WHY: an alpha plane is used only if it is laid out as the colour is
         let alpha = alpha.filter(|alpha| {
             (alpha.columns, alpha.size, alpha.tile(), alpha.pictures.len())
                 == (colour.columns, colour.size, colour.tile(), colour.pictures.len())

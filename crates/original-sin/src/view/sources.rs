@@ -19,7 +19,8 @@ pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.label(RichText::new("Phones and cameras").strong());
         ui.horizontal_wrapped(|ui| {
             for device in &app.devices {
-                let chip = ui.button(format!("📷  {}", device.name)).on_hover_text(device.shown());
+                let chip =
+                    ui.button(format!("\u{1f4f7}  {}", device.name)).on_hover_text(device.shown());
                 picked.extend(chip.clicked().then(|| chosen(device)));
             }
             if app.devices.is_empty() {
@@ -50,7 +51,7 @@ fn copying(phone: &Phone, ui: &mut egui::Ui) {
         phone::Stage::Idle => {}
         phone::Stage::Copying { device, done, total } => {
             ui.label(format!(
-                "Copying {} of {} from {device}…",
+                "Copying {} of {} from {device}\u{2026}",
                 text::count(*done),
                 text::count(*total)
             ));
@@ -84,7 +85,7 @@ fn drive(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 const OWN_CLIENT: &str = "Uses your own Google Cloud OAuth client (type: Desktop app). It reads \
-                          your Drive, and adds files to it only when you upload.";
+                            your Drive, and adds files to it only when you upload.";
 
 fn sign_in(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label(muted(OWN_CLIENT));
@@ -100,7 +101,7 @@ fn sign_in(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
     }
     let ready = drive.client.is_set() && !drive.is_busy();
     picked.extend(
-        ui.add_enabled(ready, egui::Button::new("Sign in with Google…"))
+        ui.add_enabled(ready, egui::Button::new("Sign in with Google\u{2026}"))
             .clicked()
             .then(|| DriveMsg::SignIn.into()),
     );
@@ -145,8 +146,8 @@ fn stage(stage: &Stage, ui: &mut egui::Ui) -> Vec<Msg> {
 fn describe(stage: &Stage) -> String {
     match stage {
         Stage::Idle | Stage::Failed(_) => String::new(),
-        Stage::SigningIn => "Finish signing in in your browser…".to_owned(),
-        Stage::Listing => "Looking through the folder…".to_owned(),
+        Stage::SigningIn => "Finish signing in in your browser\u{2026}".to_owned(),
+        Stage::Listing => "Looking through the folder\u{2026}".to_owned(),
         Stage::Listed(files) => listed(files),
         Stage::Downloading { done, total, failed } => {
             format!("Downloading {done} of {total} ({failed} failed)")

@@ -3,7 +3,7 @@
 //! The scanner's lid shows as a plain background around the prints, so
 //! whatever differs from it, or has a clear edge, is part of a print. Each
 //! print is fitted with the smallest rectangle that holds it, at whatever
-//! angle it lies, and cut out level: upright as it lay, to within 45°.
+//! angle it lies, and cut out level: upright as it lay, to within 45 degrees.
 
 mod find;
 
@@ -69,7 +69,7 @@ pub fn cut(scan: &Deep, print: &Print) -> Deep {
     let (half_w, half_h) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
     let (mut x, y) = print.centre;
     if print.angle == 0.0 {
-        // Level prints are cut on whole pixels, so nothing is blurred.
+        // WHY: level prints are cut on whole pixels, so nothing is blurred
         x = (x - half_w).round() + half_w;
     }
     let centre = (x, (y - half_h).round() + half_h);

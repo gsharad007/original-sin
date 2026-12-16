@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn letters_are_filled_with_soft_edges() {
-        let mask = letters("© Ada 2024", 40.0).expect("mask");
+        let mask = letters("\u{a9} Ada 2024", 40.0).expect("mask");
         assert!(mask.width > 100 && mask.height >= 40);
         assert!(mask.cover.iter().any(|&c| c > 0.99), "solid strokes");
         assert!(mask.cover.iter().any(|&c| c > 0.05 && c < 0.95), "smooth edges");

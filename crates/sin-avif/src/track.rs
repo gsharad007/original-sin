@@ -40,7 +40,7 @@ fn frame(file: &[u8], trak: &[u8]) -> Option<(Vec<u8>, Properties)> {
 fn entry(stsd: &[u8]) -> Option<Properties> {
     let (kind, body) = boxes(stsd.get(8..)?).next()?;
     (kind == *b"av01").then_some(())?;
-    // A visual sample entry's own fields take 78 bytes; its boxes follow.
+    // WHY: a visual sample entry's own fields take 78 bytes; its boxes follow
     let mut properties = Properties::default();
     for found in boxes(body.get(78..)?) {
         if found.0 == *b"colr" {

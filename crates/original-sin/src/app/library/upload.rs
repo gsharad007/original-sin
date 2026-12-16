@@ -109,7 +109,7 @@ pub fn told(uploaded: &Uploaded) -> String {
     } else {
         format!("{} files", text::count(uploaded.sent))
     };
-    let folder = format!("the Google Drive folder “{}”", uploaded.title);
+    let folder = format!("the Google Drive folder \u{201c}{}\u{201d}", uploaded.title);
     if uploaded.stopped {
         return format!("Upload stopped. {files} reached {folder} before it did.");
     }

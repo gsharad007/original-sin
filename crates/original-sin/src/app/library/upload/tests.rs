@@ -45,12 +45,12 @@ fn a_finished_upload_opens_its_folder_and_says_what_was_left_out() {
     assert!(!library.tasks.is_running(Kind::Upload));
     assert_eq!(
         library.notice.as_deref(),
-        Some("Uploaded 2 files to the Google Drive folder “Trip”.")
+        Some("Uploaded 2 files to the Google Drive folder \u{201c}Trip\u{201d}.")
     );
     let one = told(&uploaded(1, &["a.jpg: busy"], false));
     assert_eq!(
         one,
-        "Uploaded 1 file to the Google Drive folder “Trip”. One could not be sent: a.jpg: busy"
+        "Uploaded 1 file to the Google Drive folder \u{201c}Trip\u{201d}. One could not be sent: a.jpg: busy"
     );
     let two = told(&uploaded(0, &["a", "b"], false));
     assert!(two.ends_with("2 could not be sent, the first: a"));
@@ -60,7 +60,7 @@ fn a_finished_upload_opens_its_folder_and_says_what_was_left_out() {
 fn a_stopped_or_failed_upload_opens_nothing() {
     let mut library = library(&["a.jpg"]);
     assert_eq!(library.upload(Msg::Uploaded(Ok(uploaded(1, &[], true)))), []);
-    let stopped = "Upload stopped. 1 file reached the Google Drive folder “Trip” before it did.";
+    let stopped = "Upload stopped. 1 file reached the Google Drive folder \u{201c}Trip\u{201d} before it did.";
     assert_eq!(library.notice.as_deref(), Some(stopped));
     assert_eq!(library.upload(Msg::Uploaded(Err("offline".into()))), []);
     assert_eq!(library.notice.as_deref(), Some("Could not upload to Google Drive: offline"));

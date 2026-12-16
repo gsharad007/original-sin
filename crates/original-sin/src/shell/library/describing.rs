@@ -81,7 +81,7 @@ pub(crate) fn reader(post: Post, find: Find) -> Sender<Option<String>> {
 fn read(reader: &mut Option<Reader>, text: &str, find: Find) -> Result<Vec<f32>, String> {
     if reader.is_none() {
         let (model, vocabulary) = find().ok_or(
-            "First let the app look at the photos: Tools › Learn to search by description.",
+            "First let the app look at the photos: Tools \u{203a} Learn to search by description.",
         )?;
         let words = std::fs::read(vocabulary).map_err(|error| error.to_string())?;
         *reader = Some(Reader::open(&model, &words).map_err(|error| error.to_string())?);
@@ -126,7 +126,7 @@ mod tests {
         let offline = Canned::new(Err(Failure::Network("offline".into())));
         super::look(look, (offline.as_ref(), &Cancel::default()), &post);
         let Msg::Learnt(learnt) = heard(&inbox) else { panic!("learnt") };
-        // Unless this computer downloaded the model before.
+        // WHY: a computer that downloaded the model before learns it offline
         if let Err(why) = learnt {
             assert!(why.contains("did not download"), "{why}");
         }

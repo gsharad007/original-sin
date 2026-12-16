@@ -23,8 +23,7 @@ const fn sort_name(key: SortKey) -> &'static str {
 
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
-    // One row: Tools and history on the left, order and size on the right,
-    // laid out from the right edge so the search box takes what is left.
+    // WHY: laid out from the right edge so the search box takes what is left
     ui.horizontal(|ui| {
         ui.menu_button("Tools", |ui| picked.extend(menu::tools(library, ui)));
         picked.extend(history(library, ui));
@@ -60,7 +59,7 @@ fn stacking(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     }
     let on = !library.separate_pairs;
     let hover = "Shows a RAW+JPEG pair, or a Live Photo and its video, as one photo. \
-                 Stars, tags and moves then apply to the whole stack.";
+                    Stars, tags and moves then apply to the whole stack.";
     let clicked = ui.selectable_label(on, "Stack pairs").on_hover_text(hover).clicked();
     clicked.then(|| browse::Msg::SeparatePairs(on).into())
 }
@@ -71,7 +70,7 @@ fn keep_best(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
         return None;
     }
     let hover = "Rejects every photo of each burst but the one marked Best: eyes open, \
-                 then sharpest. Photos you picked or rejected are left as they are.";
+                    then sharpest. Photos you picked or rejected are left as they are.";
     let button = ui.small_button("Keep the best of each burst").on_hover_text(hover);
     button.clicked().then(|| judging::Msg::KeepBest.into())
 }
@@ -80,9 +79,9 @@ fn keep_best(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
 fn highlights(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let on = library.highlights.is_some();
     let hover = "Shows only the best and most varied photos: those you love, then the \
-                 best of each stretch of time, one of each burst or set of look-alikes, \
-                 and no rejected, blurry or shut-eyed photos, screenshots or documents.";
-    let clicked = ui.selectable_label(on, "✨ Highlights").on_hover_text(hover).clicked();
+                    best of each stretch of time, one of each burst or set of look-alikes, \
+                    and no rejected, blurry or shut-eyed photos, screenshots or documents.";
+    let clicked = ui.selectable_label(on, "\u{2728} Highlights").on_hover_text(hover).clicked();
     clicked.then(|| browse::Msg::Highlights(!on).into())
 }
 
@@ -102,7 +101,11 @@ fn summary(library: &Library) -> String {
         format!("{} {noun} of {}", crate::text::count(shown), crate::text::photos(all))
     };
     let photos = library.highlights.map_or_else(|| crate::text::photos(shown), highlights);
-    if chosen == 0 { photos } else { format!("{photos} · {} chosen", crate::text::count(chosen)) }
+    if chosen == 0 {
+        photos
+    } else {
+        format!("{photos} \u{b7} {} chosen", crate::text::count(chosen))
+    }
 }
 
 fn history(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -136,8 +139,8 @@ fn search(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
 fn describe(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let on = library.by_description;
     let hover = "Find photos by what they show, in your own words: the photos most \
-                 like the description come first. Filters such as year:2023 still apply.";
-    let clicked = ui.selectable_label(on, "✨ Describe").on_hover_text(hover).clicked();
+                    like the description come first. Filters such as year:2023 still apply.";
+    let clicked = ui.selectable_label(on, "\u{2728} Describe").on_hover_text(hover).clicked();
     clicked.then(|| describe::Msg::Switch(!on).into())
 }
 
@@ -155,7 +158,7 @@ fn save_search(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// The order and the button that reverses it, added right to left.
 fn order(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let arrow = if library.sort.descending { "⬇" } else { "⬆" };
+    let arrow = if library.sort.descending { "\u{2b07}" } else { "\u{2b06}" };
     let reverse = ui.button(arrow).on_hover_text("Reverse the order").clicked();
     let mut picked: Vec<Msg> = reverse.then(|| browse::Msg::Reverse.into()).into_iter().collect();
     let sort = ComboBox::from_id_salt("sort").selected_text(sort_name(library.sort.key));
@@ -179,9 +182,9 @@ mod tests {
         assert_eq!(summary(&library), "20,000 photos");
         library.shown = vec![7];
         library.selected = [7].into();
-        assert_eq!(summary(&library), "1 photo · 1 chosen");
+        assert_eq!(summary(&library), "1 photo \u{b7} 1 chosen");
         library.highlights = Some(2_400);
-        assert_eq!(summary(&library), "1 highlight of 2,400 photos · 1 chosen");
+        assert_eq!(summary(&library), "1 highlight of 2,400 photos \u{b7} 1 chosen");
     }
 
     #[test]

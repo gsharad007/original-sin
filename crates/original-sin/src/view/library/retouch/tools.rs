@@ -17,7 +17,7 @@ pub(super) fn white_balance(library: &Library, recipe: &Develop, ui: &mut egui::
     let mut picked = Vec::new();
     ui.horizontal_wrapped(|ui| {
         let pick = ui
-            .selectable_label(picking, "Pick white balance…")
+            .selectable_label(picking, "Pick white balance\u{2026}")
             .on_hover_text("Click a part of the photo that should be grey or white");
         let brush = (!picking).then_some(Brush::Neutral);
         picked.extend(pick.clicked().then(|| send(edit::Msg::Brush(brush))));
@@ -83,7 +83,7 @@ fn profile(profiled: bool, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal_wrapped(|ui| {
         let find = ui.button("Use lens profile").on_hover_text(
             "Correct distortion, colour fringes and dark corners as measured for the lens. \
-             Uses the lens profiles darktable, RawTherapee or lensfun install.",
+                Uses the lens profiles darktable, RawTherapee or lensfun install.",
         );
         picked.extend(find.clicked().then(|| send(edit::Msg::FindLensProfiles)));
         if profiled && ui.button("Remove profile").clicked() {

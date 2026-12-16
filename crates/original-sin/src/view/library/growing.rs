@@ -15,13 +15,13 @@ use crate::app::library::growing::Msg as Growing;
 
 /// What the button and menu say over them.
 const HOVER: &str = "Makes a video of one person through the years: a photo from each day \
-                     their face is named, oldest first, each turned and scaled so their eyes \
-                     stay in one place.";
+                        their face is named, oldest first, each turned and scaled so their eyes \
+                        stay in one place.";
 
 /// While one person's photos are shown: a video of them growing up.
 pub(super) fn button(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let Collection::Person(name) = &library.collection else { return None };
-    let clicked = ui.button(format!("▶ Watch {name} grow")).on_hover_text(HOVER).clicked();
+    let clicked = ui.button(format!("\u{25b6} Watch {name} grow")).on_hover_text(HOVER).clicked();
     clicked.then(|| Growing::Open(name.clone()).into())
 }
 
@@ -64,7 +64,7 @@ fn dialog(library: &Library, person: &str, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.add_space(4.0);
     ui.label(muted(format!(
         "About {} long. Saved as a video in the library's {FOLDER} folder; the photos stay \
-         as they are.",
+            as they are.",
         clock(library.growing_seconds())
     )));
     ui.add_space(10.0);
@@ -133,6 +133,6 @@ mod tests {
     fn the_button_draws_with_the_fonts_there_are() {
         let ctx = egui::Context::default();
         let font = FontId::proportional(14.0);
-        assert!(ctx.fonts_mut(|fonts| fonts.has_glyphs(&font, "▶ Watch Ana grow")));
+        assert!(ctx.fonts_mut(|fonts| fonts.has_glyphs(&font, "\u{25b6} Watch Ana grow")));
     }
 }

@@ -7,8 +7,8 @@
 //! copies and put in the system's bin, so nothing either computer said is
 //! lost.
 //!
-//! Dropbox, Nextcloud and ownCloud name the copy `name (… conflicted copy
-//! ….ext`, and Syncthing `name.sync-conflict-….ext`. Sidecars, the albums,
+//! Dropbox, Nextcloud and ownCloud name the copy `name (... conflicted copy
+//! ...).ext`, and Syncthing `name.sync-conflict-....ext`. Sidecars, the albums,
 //! the shared albums, the added folders and the list of what was imported
 //! are merged; photos themselves are left for the user to choose between.
 

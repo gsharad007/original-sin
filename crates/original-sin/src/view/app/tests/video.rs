@@ -38,7 +38,7 @@ fn sent(harness: &Harness<'static, State>, wanted: impl Fn(&lib::Cmd) -> bool) -
 fn the_play_button_plays_the_video_in_the_viewer() {
     let mut harness = viewing_the_clip();
     harness.run();
-    harness.get_by_label("▶ Play").click();
+    harness.get_by_label("\u{25b6} Play").click();
     harness.run();
     let played = sent(
         &harness,
@@ -66,7 +66,7 @@ fn the_playing_video_pauses_and_mutes() {
     let mut harness = viewing_the_clip();
     shown(&mut harness, true, None);
     harness.get_by_label("0:00 / 0:02");
-    harness.get_by_label("⏸").click();
+    harness.get_by_label("\u{23f8}").click();
     harness.run();
     assert!(sent(&harness, |command| *command == lib::Cmd::Pause));
     harness.get_by_label("Mute").click();
@@ -82,7 +82,7 @@ fn a_marked_part_is_saved_as_a_new_video() {
     harness.get_by_label("Mark a part to keep it as a new video");
     harness.get_by_label("[ Start").click();
     harness.run();
-    harness.get_by_label("0:00.5 – 0:02.0");
+    harness.get_by_label("0:00.5 \u{2013} 0:02.0");
     harness.get_by_label("Exact").click();
     harness.run();
     harness.get_by_label("Save the part").click();

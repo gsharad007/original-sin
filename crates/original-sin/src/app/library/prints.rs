@@ -126,7 +126,7 @@ fn told(prints: usize, scans: usize, bare: &[String], failed: &[String]) -> Stri
     if !bare.is_empty() {
         said.push(format!(
             "No prints were found on {}. Prints are found against the scanner's plain lid: \
-             leave a gap around each.",
+                leave a gap around each.",
             bare.join(", ")
         ));
     }

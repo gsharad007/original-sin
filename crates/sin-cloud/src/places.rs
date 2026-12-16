@@ -11,7 +11,7 @@ use crate::http::{Failure, Request, Transport};
 
 pub const TOWNS: &str = "https://download.geonames.org/export/dump/cities5000.zip";
 pub const COUNTRIES: &str = "https://download.geonames.org/export/dump/countryInfo.txt";
-pub const ATTRIBUTION: &str = "Place names © GeoNames (CC BY 4.0)";
+pub const ATTRIBUTION: &str = "Place names \u{a9} GeoNames (CC BY 4.0)";
 
 pub fn places_file(cache: &Path) -> PathBuf {
     cache.join("places.tsv")

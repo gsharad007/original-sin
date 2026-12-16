@@ -24,7 +24,7 @@ const FEWEST: usize = 12;
 pub(super) type Point = (f64, f64);
 
 /// A turn, a scale and a slide of the plane, taking `(u, v)` to
-/// `(a u − b v + x, b u + a v + y)`.
+/// `(a u - b v + x, b u + a v + y)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Similarity {
     pub(super) a: f64,

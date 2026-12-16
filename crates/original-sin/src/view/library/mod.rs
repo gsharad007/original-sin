@@ -92,7 +92,7 @@ fn closed(ui: &mut egui::Ui) -> Vec<Msg> {
         ));
         ui.label(muted("tags, ratings and captions go into small .xmp files beside each photo."));
         ui.add_space(12.0);
-        ui.button("Choose library folder…")
+        ui.button("Choose library folder\u{2026}")
             .clicked()
             .then(|| merge::Msg::Browse(Side::Library).into())
     })
@@ -121,7 +121,7 @@ fn failed(why: &str, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.label(RichText::new(format!("Could not open the library: {why}")).color(theme::DANGER));
         let again = ui.button("Try again").clicked().then(|| load::Msg::Reload.into());
         let other = ui
-            .button("Choose another folder…")
+            .button("Choose another folder\u{2026}")
             .clicked()
             .then(|| merge::Msg::Browse(Side::Library).into());
         again.into_iter().chain(other).collect()

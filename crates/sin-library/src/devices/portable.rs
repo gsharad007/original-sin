@@ -31,10 +31,10 @@ impl Portable {
         Self { root, route }
     }
 
-    /// The way to the photos, for showing: `Pixel 8 › Internal shared
-    /// storage › DCIM`.
+    /// The way to the photos, for showing: `Pixel 8 > Internal shared
+    /// storage > DCIM`, each `>` a single angle quote.
     pub fn shown(&self) -> String {
-        self.route.join(" › ")
+        self.route.join(" \u{203a} ")
     }
 
     /// The device's name.
@@ -123,7 +123,7 @@ fn named(routes: Vec<Vec<String>>, root: Option<&Path>) -> Vec<(String, Portable
         *per_device.entry(route[0].clone()).or_default() += 1;
     }
     let name = |route: &[String]| match route {
-        [device, card, _, ..] if per_device[device] > 1 => format!("{device} – {card}"),
+        [device, card, _, ..] if per_device[device] > 1 => format!("{device} \u{2013} {card}"),
         _ => route[0].clone(),
     };
     let root = root.map(Path::to_path_buf);
@@ -339,28 +339,28 @@ if ($root -eq '') { $top = $shell.Namespace(17) } else { $top = $shell.Namespace
 if ($null -eq $top) { throw "Windows could not open $root" }
 
 function Is-Folder($item) {
-  if (-not $item.IsFolder) { return $false }
-  return (-not $item.IsFileSystem) -or [IO.Directory]::Exists($item.Path)
+    if (-not $item.IsFolder) { return $false }
+    return (-not $item.IsFileSystem) -or [IO.Directory]::Exists($item.Path)
 }
 
 function Name-Of($item) {
-  if (Is-Folder $item) { return [string]$item.Name }
-  $name = $null
-  try { $name = $item.ExtendedProperty('System.FileName') } catch {}
-  if (-not $name) { $name = $item.Name }
-  return [string]$name
+    if (Is-Folder $item) { return [string]$item.Name }
+    $name = $null
+    try { $name = $item.ExtendedProperty('System.FileName') } catch {}
+    if (-not $name) { $name = $item.Name }
+    return [string]$name
 }
 
 function Open-Route($folder, $names) {
-  foreach ($name in $names) {
-    $next = $null
-    foreach ($item in $folder.Items()) {
-      if ((Is-Folder $item) -and (Name-Of $item) -eq $name) { $next = $item.GetFolder; break }
+    foreach ($name in $names) {
+        $next = $null
+        foreach ($item in $folder.Items()) {
+            if ((Is-Folder $item) -and (Name-Of $item) -eq $name) { $next = $item.GetFolder; break }
+        }
+        if ($null -eq $next) { throw "$name is not there any more. Is the device still plugged in and unlocked?" }
+        $folder = $next
     }
-    if ($null -eq $next) { throw "$name is not there any more. Is the device still plugged in and unlocked?" }
-    $folder = $next
-  }
-  return $folder
+    return $folder
 }
 "#;
 
@@ -368,33 +368,33 @@ function Open-Route($folder, $names) {
 /// This PC, drives with letters are left to the drive search.
 const FIND: &str = r#"
 function Find-Dcim($folder, $route, $depth) {
-  foreach ($item in $folder.Items()) {
-    if (-not (Is-Folder $item)) { continue }
-    $name = Name-Of $item
-    $here = @($route) + $name
-    if ($name -eq 'DCIM') { [Console]::Out.WriteLine(($here -join "`t")) }
-    elseif ($depth -gt 1) { Find-Dcim $item.GetFolder $here ($depth - 1) }
-  }
+    foreach ($item in $folder.Items()) {
+        if (-not (Is-Folder $item)) { continue }
+        $name = Name-Of $item
+        $here = @($route) + $name
+        if ($name -eq 'DCIM') { [Console]::Out.WriteLine(($here -join "`t")) }
+        elseif ($depth -gt 1) { Find-Dcim $item.GetFolder $here ($depth - 1) }
+    }
 }
 $base = Open-Route $top $route
 foreach ($device in $base.Items()) {
-  if (-not (Is-Folder $device)) { continue }
-  if ($root -eq '' -and $device.IsFileSystem) { continue }
-  Find-Dcim $device.GetFolder @(Name-Of $device) 2
+    if (-not (Is-Folder $device)) { continue }
+    if ($root -eq '' -and $device.IsFileSystem) { continue }
+    Find-Dcim $device.GetFolder @(Name-Of $device) 2
 }
 "#;
 
 /// Lists every file under the DCIM folder as `size<tab>path`.
 const LIST: &str = r#"
 function List($folder, $prefix) {
-  foreach ($item in $folder.Items()) {
-    $name = Name-Of $item
-    if (Is-Folder $item) { List $item.GetFolder ($prefix + $name + '/') ; continue }
-    $size = $null
-    try { $size = $item.ExtendedProperty('System.Size') } catch {}
-    if ($null -eq $size) { $size = $item.Size }
-    [Console]::Out.WriteLine("$size`t$prefix$name")
-  }
+    foreach ($item in $folder.Items()) {
+        $name = Name-Of $item
+        if (Is-Folder $item) { List $item.GetFolder ($prefix + $name + '/') ; continue }
+        $size = $null
+        try { $size = $item.ExtendedProperty('System.Size') } catch {}
+        if ($null -eq $size) { $size = $item.Size }
+        [Console]::Out.WriteLine("$size`t$prefix$name")
+    }
 }
 List (Open-Route $top $route) ''
 "#;
@@ -407,42 +407,42 @@ $dest = $in.ReadLine()
 $source = Open-Route $top $route
 $folders = @{ '' = $source }
 function Folder-For($dir) {
-  if (-not $folders.ContainsKey($dir)) {
-    $folders[$dir] = Open-Route $source @($dir -split '/' | Where-Object { $_ -ne '' })
-  }
-  return $folders[$dir]
+    if (-not $folders.ContainsKey($dir)) {
+        $folders[$dir] = Open-Route $source @($dir -split '/' | Where-Object { $_ -ne '' })
+    }
+    return $folders[$dir]
 }
 function Wait-For($file, $size) {
-  $clock = [Diagnostics.Stopwatch]::StartNew()
-  $limit = 60000 + $size / 1000
-  while ($true) {
-    if ([IO.File]::Exists($file) -and (New-Object IO.FileInfo $file).Length -eq $size) {
-      try { [IO.File]::Open($file, 'Open', 'Read', 'None').Close(); return } catch {}
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $limit = 60000 + $size / 1000
+    while ($true) {
+        if ([IO.File]::Exists($file) -and (New-Object IO.FileInfo $file).Length -eq $size) {
+            try { [IO.File]::Open($file, 'Open', 'Read', 'None').Close(); return } catch {}
+        }
+        if ($clock.ElapsedMilliseconds -gt $limit) { throw 'Copying took too long.' }
+        Start-Sleep -Milliseconds 100
     }
-    if ($clock.ElapsedMilliseconds -gt $limit) { throw 'Copying took too long.' }
-    Start-Sleep -Milliseconds 100
-  }
 }
 while ($null -ne ($line = $in.ReadLine())) {
-  if ($line -eq '') { continue }
-  $size, $relative = $line -split "`t", 2
-  $cut = $relative.LastIndexOf('/')
-  $dir = if ($cut -ge 0) { $relative.Substring(0, $cut) } else { '' }
-  $name = $relative.Substring($cut + 1)
-  try {
-    $item = $null
-    foreach ($candidate in (Folder-For $dir).Items()) {
-      if (-not (Is-Folder $candidate) -and (Name-Of $candidate) -eq $name) { $item = $candidate; break }
+    if ($line -eq '') { continue }
+    $size, $relative = $line -split "`t", 2
+    $cut = $relative.LastIndexOf('/')
+    $dir = if ($cut -ge 0) { $relative.Substring(0, $cut) } else { '' }
+    $name = $relative.Substring($cut + 1)
+    try {
+        $item = $null
+        foreach ($candidate in (Folder-For $dir).Items()) {
+            if (-not (Is-Folder $candidate) -and (Name-Of $candidate) -eq $name) { $item = $candidate; break }
+        }
+        if ($null -eq $item) { throw 'It is not on the device any more.' }
+        $target = Join-Path $dest ($dir -replace '/', '\')
+        [void][IO.Directory]::CreateDirectory($target)
+        $shell.Namespace($target).CopyHere($item, 1556)
+        Wait-For (Join-Path $target $name) ([long]$size)
+        [Console]::Out.WriteLine("ok`t$relative")
+    } catch {
+        [Console]::Out.WriteLine("no`t$relative`t$($_.Exception.Message -replace '\s+', ' ')")
     }
-    if ($null -eq $item) { throw 'It is not on the device any more.' }
-    $target = Join-Path $dest ($dir -replace '/', '\')
-    [void][IO.Directory]::CreateDirectory($target)
-    $shell.Namespace($target).CopyHere($item, 1556)
-    Wait-For (Join-Path $target $name) ([long]$size)
-    [Console]::Out.WriteLine("ok`t$relative")
-  } catch {
-    [Console]::Out.WriteLine("no`t$relative`t$($_.Exception.Message -replace '\s+', ' ')")
-  }
 }
 "#;
 

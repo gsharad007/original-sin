@@ -140,11 +140,11 @@ fn preload(library: &Library, view: &Viewer, gallery: &Gallery) {
 }
 
 const fn buttons(view: &Viewer, now: f64) -> [(&'static str, viewer::Msg); 7] {
-    let playing = if view.slideshow.is_some() { "⏸ Stop" } else { "▶ Slideshow" };
+    let playing = if view.slideshow.is_some() { "\u{23f8} Stop" } else { "\u{25b6} Slideshow" };
     [
-        ("⬅ Back", viewer::Msg::Close),
-        ("◀", viewer::Msg::Step(-1)),
-        ("▶", viewer::Msg::Step(1)),
+        ("\u{2b05} Back", viewer::Msg::Close),
+        ("\u{25c0}", viewer::Msg::Step(-1)),
+        ("\u{25b6}", viewer::Msg::Step(1)),
         ("Fit", viewer::Msg::Zoom(Zoom::Fit)),
         ("100%", viewer::Msg::Zoom(Zoom::Scale(1.0))),
         (playing, viewer::Msg::Slideshow { now, interval: 4.0 }),
@@ -220,7 +220,7 @@ fn draw(
     let Some(entry) = library.catalog.get(at) else { return nothing };
     let (rotation, recipe) = (entry.meta.rotation, library.shown_develop(at));
     let Some(texture) = picture_of(library, gallery, (at, view), &recipe) else {
-        picture::placeholder(ui, area.shrink(40.0), if entry.is_video() { "" } else { "…" });
+        picture::placeholder(ui, area.shrink(40.0), if entry.is_video() { "" } else { "\u{2026}" });
         return nothing;
     };
     let size = texture.resolution_vec2();
@@ -319,7 +319,7 @@ fn pressed(
             .current()
             .and_then(|at| library.catalog.get(at)?.meta.develop.effects.focal)
             .map_or(retouch::FOCAL_SIZE, |spot| spot.parts()[2]),
-        // A small ring, as the colour is read from a few pixels.
+        // WHY: a small ring, as the colour is read from a few pixels
         Brush::Neutral => 0.01,
         _ => f64::from(library.retouch.spot) / 100.0,
     };

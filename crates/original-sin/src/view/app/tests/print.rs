@@ -20,7 +20,7 @@ fn opened() -> Harness<'static, State> {
     app.library.tasks.finish(crate::app::tasks::Kind::Export);
     let mut harness = harness(app);
     press(&mut harness, "Tools");
-    press(&mut harness, "Print… (Ctrl+P)");
+    press(&mut harness, "Print\u{2026} (Ctrl+P)");
     harness
 }
 
@@ -52,7 +52,7 @@ fn the_dialog_sets_paper_layout_and_cropping_then_prints() {
 #[test]
 fn pages_can_be_saved_and_the_dialog_closed() {
     let mut harness = opened();
-    press(&mut harness, "Save as PDF…");
+    press(&mut harness, "Save as PDF\u{2026}");
     let picked = &harness.state().sent;
     let pick =
         |command: &Cmd| matches!(command, Cmd::Library(LibraryCmd::PickFolder(Purpose::Pdf)));

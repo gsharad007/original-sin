@@ -79,7 +79,7 @@ impl Library {
                 self.catalog.forget_likeness();
                 self.notice = Some(
                     "Photos can be found by description: turn on Describe beside the search box. \
-                     Birthdays, sunsets, screenshots and more are now under Things."
+                        Birthdays, sunsets, screenshots and more are now under Things."
                         .to_owned(),
                 );
                 self.see_things();
@@ -91,7 +91,7 @@ impl Library {
     fn switch(&mut self, on: bool) -> Vec<Cmd> {
         if on && self.points.is_empty() {
             self.notice = Some(
-                "First let the app look at the photos: Tools › Learn to search by description."
+                "First let the app look at the photos: Tools \u{203a} Learn to search by description."
                     .to_owned(),
             );
             return Vec::new();

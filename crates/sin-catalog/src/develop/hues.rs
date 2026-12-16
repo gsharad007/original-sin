@@ -203,7 +203,6 @@ mod tests {
         assert!(near(red, [red[0]; 3], 0.5), "red loses its colour: {red:?}");
         let blue = [30.0, 60.0, 220.0];
         assert!(near(bands.apply(blue), blue, 0.5), "blue is another band");
-        // Halfway from red to orange, half the change.
         let between = bands.apply([220.0, 77.5, 30.0]);
         assert!(between[0] - between[2] > 50.0 && between[0] - between[2] < 150.0, "{between:?}");
         assert_eq!(bands.get(0, Part::Saturation), -100);

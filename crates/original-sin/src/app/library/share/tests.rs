@@ -36,11 +36,11 @@ fn a_gallery_asks_where_then_makes_the_photos_shown_with_captions_and_days() {
 fn the_export_settings_size_and_stamp_it_and_a_typed_title_names_it() {
     let mut library = library(&["a.jpg"]);
     library.drafts.side = "1200".into();
-    library.drafts.watermark = "© Me".into();
+    library.drafts.watermark = "\u{a9} Me".into();
     library.drafts.share_title = " Summer ".into();
     let started = library.make_gallery("/lib".into(), "/out".into(), &[0]);
     let [Cmd::Gallery(making)] = started.as_slice() else { panic!("{started:?}") };
-    let stamp = Watermark { text: "© Me".into(), corner: Corner::default() };
+    let stamp = Watermark { text: "\u{a9} Me".into(), corner: Corner::default() };
     assert_eq!((making.options.side, making.options.watermark.as_ref()), (1200, Some(&stamp)));
     assert_eq!(making.options.title, "Summer");
 }

@@ -78,7 +78,7 @@ fn samples(
         COMPRESSED => {
             let note = note?;
             let scheme = Scheme::of(note.bytes(LINEARIZATION)?, note.order(), bits)?;
-            // Every reading takes a bit at least.
+            // WHY: every reading takes a bit at least
             (data.len().saturating_mul(8) >= count).then_some(())?;
             scheme.decode(data, (width, height))
         }
@@ -108,7 +108,7 @@ impl Scheme {
     fn of(meta: &[u8], order: Order, bits: u32) -> Option<Self> {
         let (version, minor) = (*meta.first()?, *meta.get(1)?);
         let lossless = version == 0x46;
-        // Some cameras keep the rest further on.
+        // WHY: some cameras keep the rest further on
         let at = if version == 0x49 || minor == 0x58 { 2112 } else { 2 };
         let short = |offset: usize| order.u16(meta, offset).map(i32::from);
         let first = [[short(at)?, short(at + 2)?], [short(at + 4)?, short(at + 6)?]];

@@ -13,7 +13,7 @@ use sin_catalog::map::TileKey;
 use crate::http::{Failure, Request, Transport};
 
 pub const OPENSTREETMAP: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-pub const ATTRIBUTION: &str = "© OpenStreetMap contributors";
+pub const ATTRIBUTION: &str = "\u{a9} OpenStreetMap contributors";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tiles {

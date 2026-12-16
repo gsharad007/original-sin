@@ -93,7 +93,7 @@ fn the_default_crop_is_kept_and_halved_for_small_pictures() {
 
 #[test]
 fn the_daylight_matrix_is_chosen_over_another() {
-    // Under tungsten this camera would see red as blue.
+    // WHY: under tungsten this camera would see red as blue
     let swapped = vec![(0, 1), (0, 1), (1, 1), (0, 1), (1, 1), (0, 1), (1, 1), (0, 1), (0, 1)];
     let red = seeing(4, 4, |_, _| [0.5, 0.05, 0.05]);
     let dng =

@@ -75,10 +75,10 @@ impl Aspect {
             Self::Free => "Any shape",
             Self::Photo => "As the photo",
             Self::Square => "Square",
-            Self::FourByThree => "4 × 3",
-            Self::ThreeByTwo => "3 × 2 (6 × 4 print)",
-            Self::SixteenByNine => "16 × 9",
-            Self::FiveByFour => "5 × 4 (10 × 8 print)",
+            Self::FourByThree => "4 \u{d7} 3",
+            Self::ThreeByTwo => "3 \u{d7} 2 (6 \u{d7} 4 print)",
+            Self::SixteenByNine => "16 \u{d7} 9",
+            Self::FiveByFour => "5 \u{d7} 4 (10 \u{d7} 8 print)",
         }
     }
 
@@ -374,7 +374,7 @@ impl Library {
         let Some(neutral) = colour.and_then(Neutral::picked) else {
             self.notice = Some(
                 "That part is too dark or too bright to balance the colours to. Pick a grey or \
-                 white part with some light in it."
+                    white part with some light in it."
                     .to_owned(),
             );
             return Vec::new();

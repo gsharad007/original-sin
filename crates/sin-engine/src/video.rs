@@ -237,8 +237,7 @@ fn data_text(data: &[u8]) -> Option<String> {
 fn apple_keys(moov: &[u8]) -> HashMap<String, String> {
     let in_user = child(moov, b"udta").and_then(|user| child(user, b"meta"));
     let Some(meta) = child(moov, b"meta").or(in_user) else { return HashMap::new() };
-    // In MP4 files `meta` starts with a version and flags; in QuickTime
-    // files it holds its boxes straight away.
+    // WHY: MP4's meta starts with a version and flags; QuickTime's holds its boxes at once
     let meta = if meta.starts_with(&[0, 0, 0, 0]) { &meta[4..] } else { meta };
     let names: Vec<String> = child(meta, b"keys")
         .and_then(|keys| keys.get(8..))

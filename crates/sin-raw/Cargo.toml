@@ -13,7 +13,7 @@ image = { version = "0.25", default-features = false }
 rayon = "1"
 
 [features]
-# DNGs written a byte at a time, for other crates' tests.
+# WHY: DNGs written a byte at a time, for other crates' tests
 fixture = []
 
 [lints]

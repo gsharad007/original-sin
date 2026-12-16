@@ -34,3 +34,4 @@ OriginalSin.ShareProofs OriginalSin.Shares.merge_keeps_candidate
 OriginalSin.ShareProofs OriginalSin.Shares.merge_forgets_no_copy
 OriginalSin.ShareProofs OriginalSin.Shares.merged_copies_not_stale
 OriginalSin.ShareProofs OriginalSin.Shares.merged_never_fetches_ours
+OriginalSin.ShareProofs OriginalSin.Shares.merge_keeps_their_copy

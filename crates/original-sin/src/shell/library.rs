@@ -108,7 +108,7 @@ fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::RemoveFolder { root, folder } => {
             detach(move || watching::remove(&root, &folder, &post));
         }
-        // Writes, organising and thumbnails go to the shell's own workers.
+        // WHY: writes, organising and thumbnails go to the shell's own workers
         _ => {}
     }
 }

@@ -2,6 +2,7 @@
 //! out of Google Drive, map tiles, the place-name gazetteer and the face
 //! recognition model. All of it goes through [`http::Transport`], so it is
 //! tested without a network.
+#![forbid(unsafe_code)]
 
 pub mod drive;
 pub mod http;

@@ -110,11 +110,14 @@ fn basics(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn brushes(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal_wrapped(|ui| {
-        let crop = ui.button("✂ Crop…").on_hover_text("Drag a box on the photo");
-        let eyes =
-            ui.button("👁 Red-eye…").on_hover_text("Fixes the red eyes it finds; click any others");
-        let heal = ui.button("✚ Heal…").on_hover_text("Click each blemish to hide it");
-        let clone = ui.button("⎘ Clone…").on_hover_text("Cover a spot with another part");
+        let crop = ui.button("\u{2702} Crop\u{2026}").on_hover_text("Drag a box on the photo");
+        let eyes = ui
+            .button("\u{1f441} Red-eye\u{2026}")
+            .on_hover_text("Fixes the red eyes it finds; click any others");
+        let heal =
+            ui.button("\u{271a} Heal\u{2026}").on_hover_text("Click each blemish to hide it");
+        let clone =
+            ui.button("\u{2398} Clone\u{2026}").on_hover_text("Cover a spot with another part");
         let mut picked = Vec::new();
         let chosen = [(crop, Brush::Crop), (eyes, Brush::RedEye), (heal, Brush::Heal)];
         for (button, brush) in chosen.into_iter().chain([(clone, Brush::Clone)]) {
@@ -191,7 +194,7 @@ fn mending(library: &Library, recipe: &Develop, brush: Brush, ui: &mut egui::Ui)
 
 fn straighten(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     let limit = f64::from(MOST_TILT) / 10.0;
-    let dial = Dial::new("Straighten °", recipe.tilt_degrees(), -limit..=limit).step(0.1);
+    let dial = Dial::new("Straighten \u{b0}", recipe.tilt_degrees(), -limit..=limit).step(0.1);
     tuned(ui, dial, |degrees| Adjust::Straighten(tenths(degrees)))
 }
 
@@ -203,7 +206,8 @@ fn tenths(degrees: f64) -> i16 {
 
 fn automatic(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
-    let lucky = ui.button("✨ I'm feeling lucky").on_hover_text("Automatic contrast and colour");
+    let lucky =
+        ui.button("\u{2728} I'm feeling lucky").on_hover_text("Automatic contrast and colour");
     picked.extend(lucky.clicked().then(|| adjust(Adjust::Lucky)));
     ui.horizontal_wrapped(|ui| {
         let (mut contrast, mut colour) = (recipe.auto_contrast, recipe.auto_colour);
@@ -315,7 +319,7 @@ fn copies(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
             make.clicked().then(|| Organise::VirtualCopy.into()).into_iter().collect();
         let viewed = library.current().and_then(|at| library.catalog.get(at));
         if viewed.is_some_and(sin_catalog::Entry::is_copy)
-            && ui.button("Remove this copy…").clicked()
+            && ui.button("Remove this copy\u{2026}").clicked()
         {
             picked.push(Organise::Trash.into());
         }

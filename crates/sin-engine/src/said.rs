@@ -35,7 +35,7 @@ pub(crate) fn said(bytes: &[u8], exif: Option<&Exif>) -> Option<Box<Said>> {
 /// Whether a credit is a camera's or a converter's stand-in, such as
 /// "unknown", rather than a name.
 fn is_placeholder(text: &str) -> bool {
-    const STAND_INS: [&str; 7] = ["unknown", "none", "n/a", "-", "copyright", "(c)", "©"];
+    const STAND_INS: [&str; 7] = ["unknown", "none", "n/a", "-", "copyright", "(c)", "\u{a9}"];
     STAND_INS.iter().any(|stand_in| text.trim().eq_ignore_ascii_case(stand_in))
 }
 

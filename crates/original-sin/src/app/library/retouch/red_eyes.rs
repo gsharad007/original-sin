@@ -27,7 +27,7 @@ impl Library {
             return Vec::new();
         }
         let (path, turns) = (entry.path().to_path_buf(), entry.meta.rotation.turns());
-        self.notice = Some("Looking for red eyes…".to_owned());
+        self.notice = Some("Looking for red eyes\u{2026}".to_owned());
         vec![Cmd::FindRedEyes { root, path, turns }]
     }
 
@@ -107,7 +107,7 @@ mod tests {
         let commands = library.retouch(Msg::Brush(Some(Brush::RedEye)));
         let [Cmd::FindRedEyes { path, turns, .. }] = &commands[..] else { panic!("{commands:?}") };
         assert_eq!((path.to_str(), *turns), (Some("a.jpg"), 0));
-        assert_eq!(library.notice.as_deref(), Some("Looking for red eyes…"));
+        assert_eq!(library.notice.as_deref(), Some("Looking for red eyes\u{2026}"));
         drop(library.retouch(found("a.jpg", Ok(vec![spot(0.3)]))));
         assert_eq!(library.retouch(Msg::Brush(Some(Brush::RedEye))), [], "fixed already");
         assert!(matches!(&library.retouch(Msg::FindRedEyes)[..], [Cmd::FindRedEyes { .. }]));

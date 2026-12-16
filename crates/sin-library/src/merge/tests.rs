@@ -111,7 +111,7 @@ fn fusing_keeps_the_shadows_of_the_bright_photo_and_the_highlights_of_the_dark()
     let middle = &pictures[1];
     assert_eq!(patch(middle, 64), (65535.0, 0.0), "the middle exposure loses the sky");
     let (sky, texture) = patch(&fused, 64);
-    assert!(sky < 64_000.0 && texture > 500.0, "the sky keeps its texture: {sky} ± {texture}");
+    assert!(sky < 64_000.0 && texture > 500.0, "the sky keeps its texture: {sky} \u{b1} {texture}");
     let ((dark, _), (lifted, _)) = (patch(middle, 256), patch(&fused, 256));
     assert!(lifted > dark + 2000.0, "shadows come up: {dark} to {lifted}");
 }

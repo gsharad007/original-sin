@@ -88,7 +88,6 @@ mod tests {
 
     #[test]
     fn a_picture_claiming_to_be_huge_is_refused_unread() {
-        // A GIF header saying 60000 by 60000 pixels: 14 GB once decoded.
         let mut huge = b"GIF89a".to_vec();
         huge.extend([0x60, 0xEA, 0x60, 0xEA, 0x00, 0x00, 0x00]);
         huge.extend(b",\0\0\0\0\x60\xEA\x60\xEA\0\x02\x02\x44\x01\0;");

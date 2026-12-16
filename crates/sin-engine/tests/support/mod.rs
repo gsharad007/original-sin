@@ -130,7 +130,7 @@ fn rationals(parts: &[(u32, u32)]) -> Value {
     Value::Rational(parts.iter().map(|&(num, denom)| exif::Rational { num, denom }).collect())
 }
 
-/// 51°30'N 0°7'30"W, 35 m below sea level (to test the altitude reference).
+/// 51 deg 30'N 0 deg 7'30"W, 35 m below sea level (to test the altitude reference).
 pub fn with_gps(jpeg: &[u8]) -> Vec<u8> {
     let gps = |tag: Tag, value: Value| Field { tag, ifd_num: In::PRIMARY, value };
     let fields = [

@@ -132,7 +132,6 @@ fn every_kind_of_value_is_read_and_nothing_is_called() {
         Value::Float(2.5),
         Value::Text("hi".into()),
         Value::Text("u".into()),
-        // Remembered, taken off, then recalled.
         Value::Text("t".into()),
         Value::Dict(vec![(Value::Int(1), Value::Int(2))]),
         Value::Tuple(vec![Value::Int(7)]),

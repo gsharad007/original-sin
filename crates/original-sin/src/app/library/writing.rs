@@ -30,7 +30,7 @@ impl Library {
             Msg::Done(read) if self.tasks.is_running(Kind::Writing) => {
                 self.no_command(|library| library.writing_read(read))
             }
-            // From a reading since abandoned for another library.
+            // WHY: a reading abandoned when another library opened
             Msg::Done(_) => Vec::new(),
         }
     }

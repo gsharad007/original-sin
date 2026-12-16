@@ -52,7 +52,7 @@ fn what_is_told_names_the_counts_the_kept_copies_and_failures() {
     assert_eq!(
         done,
         "Backed up to /backup: 12 new, 3 changed, 1,204 already there. Every copy was read \
-         back and checked. The earlier copies of changed files are in .original-sin-backup."
+            back and checked. The earlier copies of changed files are in .original-sin-backup."
     );
     let stopped = told(&report(Ok(Summary { stopped: true, ..summary(1, 0, 0) })));
     assert_eq!(stopped, "Backup stopped. 1 file copied to /backup before it did.");
@@ -61,7 +61,7 @@ fn what_is_told_names_the_counts_the_kept_copies_and_failures() {
     let said = told(&report(Ok(Summary { failed, ..summary(0, 0, 0) })));
     assert!(said.ends_with(
         " 7 files could not be backed up: 0.jpg (full), 1.jpg (full), 2.jpg (full), \
-         3.jpg (full), 4.jpg (full) and 2 more."
+            3.jpg (full), 4.jpg (full) and 2 more."
     ));
     assert_eq!(told(&report(Err("no disk".into()))), "Nothing was backed up: no disk");
 }

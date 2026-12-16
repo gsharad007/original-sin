@@ -16,8 +16,8 @@ use crate::http::{Failure, Request, Transport};
 
 /// SFace (Apache-2.0) from the OpenCV model zoo, pinned to one commit.
 pub const FACE_MODEL: &str = "https://media.githubusercontent.com/media/opencv/opencv_zoo/\
-     48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/\
-     face_recognition_sface_2021dec.onnx";
+        48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/\
+        face_recognition_sface_2021dec.onnx";
 const FACE_MODEL_SHA256: &str = "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79";
 const FACE_MODEL_BYTES: u64 = 38_696_353;
 /// How big the download is, for telling the user before it starts.
@@ -26,8 +26,8 @@ pub const FACE_MODEL_MEGABYTES: u64 = FACE_MODEL_BYTES.div_ceil(1_000_000);
 /// PP-ResNet50 (Apache-2.0) from the OpenCV model zoo, pinned to the same
 /// commit, which names what photos show.
 pub const THINGS_MODEL: &str = "https://media.githubusercontent.com/media/opencv/opencv_zoo/\
-     48b10fa505aeb51fbd127fc60a5c660040e823b7/models/image_classification_ppresnet/\
-     image_classification_ppresnet50_2022jan.onnx";
+        48b10fa505aeb51fbd127fc60a5c660040e823b7/models/image_classification_ppresnet/\
+        image_classification_ppresnet50_2022jan.onnx";
 const THINGS_MODEL_SHA256: &str =
     "ad5486b0de6c2171ea4d28c734c2fb7c5f64fcdbd97180a0ef515cf4b766a405";
 const THINGS_MODEL_BYTES: u64 = 102_567_035;
@@ -37,14 +37,14 @@ pub const THINGS_MODEL_MEGABYTES: u64 = THINGS_MODEL_BYTES.div_ceil(1_000_000);
 /// DB from PP-OCRv3 (Apache-2.0), from the OpenCV model zoo at the same
 /// commit, which finds where text is in a photo.
 const TEXT_FINDER: &str = "https://media.githubusercontent.com/media/opencv/opencv_zoo/\
-     48b10fa505aeb51fbd127fc60a5c660040e823b7/models/text_detection_ppocr/\
-     text_detection_en_ppocrv3_2023may.onnx";
+        48b10fa505aeb51fbd127fc60a5c660040e823b7/models/text_detection_ppocr/\
+        text_detection_en_ppocrv3_2023may.onnx";
 const TEXT_FINDER_SHA256: &str = "03f550c6b406fda8bf54bd8327815f6c7e2edd98cea02348c93d879254366587";
 const TEXT_FINDER_BYTES: u64 = 2_423_490;
 /// CRNN (Apache-2.0), from the same place, which reads the words found.
 const TEXT_READER: &str = "https://media.githubusercontent.com/media/opencv/opencv_zoo/\
-     48b10fa505aeb51fbd127fc60a5c660040e823b7/models/text_recognition_crnn/\
-     text_recognition_CRNN_EN_2021sep.onnx";
+        48b10fa505aeb51fbd127fc60a5c660040e823b7/models/text_recognition_crnn/\
+        text_recognition_CRNN_EN_2021sep.onnx";
 const TEXT_READER_SHA256: &str = "a84b1f6e11a65c2d733cb0cc1f014aae3f99051e3f11447dc282faa678eee544";
 const TEXT_READER_BYTES: u64 = 33_823_087;
 /// How big the two downloads are, for telling the user before they start.
@@ -53,12 +53,12 @@ pub const TEXT_MEGABYTES: u64 = (TEXT_FINDER_BYTES + TEXT_READER_BYTES).div_ceil
 /// `OpenCLIP`'s `ViT-B-32` trained on LAION-400M (MIT), from its own GitHub
 /// release, which compares photos with typed descriptions.
 pub const CLIP_MODEL: &str = "https://github.com/mlfoundations/open_clip/releases/download/\
-     v0.2-weights/vit_b_32-quickgelu-laion400m_e32-46683a32.pt";
+        v0.2-weights/vit_b_32-quickgelu-laion400m_e32-46683a32.pt";
 const CLIP_MODEL_SHA256: &str = "46683a32721d5c68911153698992361285d20ca690bb4f317c11e45c03d798fa";
 const CLIP_MODEL_BYTES: u64 = 605_159_845;
 /// CLIP's vocabulary, from the same project at a release tag.
 const CLIP_VOCABULARY: &str = "https://raw.githubusercontent.com/mlfoundations/open_clip/\
-     v2.24.0/src/open_clip/bpe_simple_vocab_16e6.txt.gz";
+        v2.24.0/src/open_clip/bpe_simple_vocab_16e6.txt.gz";
 const CLIP_VOCABULARY_SHA256: &str =
     "924691ac288e54409236115652ad4aa250f48203de50a9e4722a6ecd48d6804a";
 const CLIP_VOCABULARY_BYTES: u64 = 1_356_917;

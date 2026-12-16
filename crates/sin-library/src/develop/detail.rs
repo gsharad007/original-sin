@@ -88,8 +88,7 @@ pub(super) fn denoise(pixels: &mut Deep, amount: u8, scale: f64) {
     #[expect(clippy::cast_possible_truncation, reason = "a small factor")]
     let noise = MOST_NOISE * strength * scale.min(1.0) as f32;
     let smooth = window(NOISE_REACH.0).guide(&luma).smoothed(noise * noise);
-    // Colour is smoothed far more, as the eye sees its noise more and its
-    // detail less, along the edges of the brightness.
+    // WHY: the eye sees colour noise more and colour detail less, so it is smoothed more
     let colour = window(NOISE_REACH.1).guide(&luma);
     let [red, blue] = [0, 2].map(|c| {
         let apart: Vec<f32> = planes.rgb[c].par_iter().zip(&luma).map(|(v, y)| v - y).collect();
@@ -133,7 +132,7 @@ pub(super) fn clarify(pixels: &mut Deep, amount: i8) {
     let (size, luma) = (planes.size(), planes.brightness());
     let smooth = Window::new(size, (size.0.max(size.1) / 60).max(2)).guide(&luma).smoothed(0.01);
     pixels.par_chunks_mut(4).zip(luma.par_iter().zip(&smooth)).for_each(|(pixel, (&y, &base))| {
-        // Most in the middle tones, so that the ends do not clip.
+        // WHY: most in the middle tones, so that the ends do not clip
         let lift = strength * (y - base) * 4.0 * y * (1.0 - y);
         for value in &mut pixel[..3] {
             *value = level(f32::from(*value) / 65_535.0 + lift);
@@ -152,7 +151,6 @@ pub(super) fn dehaze(pixels: &mut Deep, amount: i8) {
     let light = sky(&small);
     let strength = f32::from(amount.clamp(-100, 100)) / 100.0;
     if strength < 0.0 {
-        // Haze laid over evenly, towards the light of the sky.
         for (plane, &sky) in planes.rgb.iter_mut().zip(&light) {
             plane.par_iter_mut().for_each(|v| *v = (sky - *v).mul_add(-strength * 0.5, *v));
         }

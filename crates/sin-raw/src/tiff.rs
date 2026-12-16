@@ -115,7 +115,7 @@ impl<'a> Ifd<'a> {
             8 => order.u16(entry.data, at).and_then(|v| u64::try_from(v.cast_signed()).ok()),
             9 => order.u32(entry.data, at).and_then(|v| u64::try_from(v.cast_signed()).ok()),
             5 | 10 | 11 | 12 => self.real(entry, at).filter(|v| *v >= 0.0).map(whole),
-            // Text and signed bytes are no numbers here.
+            // WHY: text and signed bytes are no numbers here
             _ => None,
         }
     }
@@ -202,7 +202,7 @@ pub(super) fn directories(bytes: &[u8]) -> Option<Vec<Ifd<'_>>> {
         }
         seen.push(at);
         let Some((ifd, next)) = Ifd::read(bytes, order, at) else { continue };
-        // Its sub-directories are read next, in order, then the chain.
+        // WHY: its sub-directories are read next, in order, then the chain
         waiting.push(next);
         let mut subs = ifd.numbers(SUB_IFDS).unwrap_or_default();
         subs.truncate(MOST_DIRECTORIES);

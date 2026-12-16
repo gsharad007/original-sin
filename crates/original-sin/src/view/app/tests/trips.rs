@@ -45,7 +45,7 @@ fn trips_are_listed_under_their_year_by_name_and_browsed() {
     harness.run();
     harness.get_by_label_contains("2024 (1)").click();
     harness.run();
-    harness.get_by_label("Lisbon · 3–4 Jun   5").click();
+    harness.get_by_label("Lisbon \u{b7} 3\u{2013}4 Jun   5").click();
     harness.run();
     let shown = &harness.state().app.library;
     assert!(matches!(shown.collection, Collection::Event(..)));

@@ -78,11 +78,10 @@ fn shell() -> Shell {
 
 #[test]
 fn the_window_draws_every_tab_and_takes_background_messages() {
-    // Work started as the window opens (the update check, looking for a
-    // graphics card) answers in whichever frame it finishes.
+    // WHY: work started as the window opens answers in whichever frame it finishes
     let builder = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_max_steps(32);
     let mut harness = builder.build_eframe(|cc| Shell::new(cc, None));
-    harness.get_by_label("Choose library folder…");
+    harness.get_by_label("Choose library folder\u{2026}");
     harness.get_by_label("Import").click();
     harness.run();
     harness.get_by_label("Import from");
@@ -90,8 +89,7 @@ fn the_window_draws_every_tab_and_takes_background_messages() {
     harness.run();
     let outbox = harness.state().outbox.clone();
     outbox.send(merge::Msg::Picked(Side::Library, "/photos".into()).into()).expect("sent");
-    // One frame takes the message in; running to rest would wait on the
-    // background work it starts, which depends on how busy the machine is.
+    // WHY: running to rest would wait on background work that depends on the machine
     harness.step();
     assert_eq!(harness.state().app.library_root(), Some("/photos".into()));
 }

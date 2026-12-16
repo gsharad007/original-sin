@@ -257,9 +257,9 @@ mod tests {
             creator: "Ann\tLee".into(),
             copyright: copyright.into(),
         };
-        app.library.templates = vec![template("Work", "© Acme"), template("Mine", "")];
+        app.library.templates = vec![template("Work", "\u{a9} Acme"), template("Mine", "")];
         let flattened = vec![
-            Template { creator: "Ann Lee".into(), ..template("Work", "© Acme") },
+            Template { creator: "Ann Lee".into(), ..template("Work", "\u{a9} Acme") },
             Template { creator: "Ann Lee".into(), ..template("Mine", "") },
         ];
         let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();

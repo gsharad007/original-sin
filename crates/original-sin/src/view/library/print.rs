@@ -97,7 +97,7 @@ fn summary(count: usize, options: PrintOptions) -> String {
 fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
         let print = ui.button("Print").clicked().then(|| Print::Print.into());
-        let save = ui.button("Save as PDF…").clicked().then(|| Print::Save.into());
+        let save = ui.button("Save as PDF\u{2026}").clicked().then(|| Print::Save.into());
         let close = ui.button("Cancel").clicked().then(|| Print::Close.into());
         [print, save, close].into_iter().flatten().collect()
     })

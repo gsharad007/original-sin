@@ -184,15 +184,12 @@ pub(super) fn read(file: &[u8], order: Order, ifd: &Ifd<'_>) -> Option<Sensor> {
     let pieces = pieces(file, ifd, &shape)?;
     let stored_bits = pieces.iter().map(|piece| piece.bytes.len()).sum::<usize>().saturating_mul(8);
     let count = shape.row() * shape.height;
-    // Stored as they are, every bit must be there; packed, each sample takes
-    // a bit at least. A file claiming more than its data could hold is
-    // refused before room is made for it.
+    // WHY: a file claiming more samples than its data could hold is refused before room is made
     let samples = match ifd.number_at(COMPRESSION, 0)? {
         1 if stored_bits >= count * shape.bits as usize => uncompressed(order, &pieces, &shape),
         7 if stored_bits >= count => lossless(&pieces, &shape)?,
         _ => return None,
     };
-    // The filter pattern, black levels and crop count from the active area.
     let (samples, shape) = active(ifd, samples, shape);
     let light = levels.light(&samples, &shape);
     Some(Sensor { width: shape.width, height: shape.height, layout, light })

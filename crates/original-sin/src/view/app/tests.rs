@@ -99,7 +99,7 @@ fn the_library_shows_collections_grid_and_details() {
     harness.get_by_label("Trip   1");
     harness.get_by_label("Timeline").click();
     harness.run();
-    harness.get_by_label("♥ Favourites   1").click();
+    harness.get_by_label("\u{2665} Favourites   1").click();
     harness.run();
     assert_eq!(harness.state().app.library.collection, Collection::Favorites);
 }
@@ -196,7 +196,7 @@ fn thumbnails_made_ahead_show_how_far_they_have_got() {
         matches!(c, crate::app::Cmd::Library(lib::Cmd::Stop(Kind::Thumbnails)))
     };
     assert!(harness.state().sent.iter().any(stop));
-    harness.get_by_label("Stopping…");
+    harness.get_by_label("Stopping\u{2026}");
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn the_status_line_shows_the_first_task_and_the_rest_on_asking() {
     harness.get_by_label("1 of 3");
     assert!(harness.query_by_label("Saving changes").is_none());
     harness.get_by_label("Hello");
-    harness.get_by_label("✖").click();
+    harness.get_by_label("\u{2716}").click();
     harness.run();
     assert!(harness.state().app.library.notice.is_none());
     harness.get_by_label("1 more").click();
@@ -257,7 +257,7 @@ fn the_photo_menu_rates_and_opens_the_editor() {
     harness.run();
     harness.get_by_label("Rating").hover();
     harness.run();
-    harness.get_by_label("★★★ (3)").click();
+    harness.get_by_label("\u{2605}\u{2605}\u{2605} (3)").click();
     harness.run();
     assert_eq!(Some(a_meta(&harness).rating), Rating::new(3));
     harness.get_by_role_and_label(Role::Button, "a.jpg").click_secondary();
@@ -289,7 +289,7 @@ fn a_web_gallery_is_titled_in_its_settings_and_asks_where_to_go() {
     harness.get_by_label_contains("Sharing settings").hover();
     harness.run();
     harness.get_by_label_contains("Title of web galleries and Drive folders");
-    harness.get_by_label("Make a web gallery…").click();
+    harness.get_by_label("Make a web gallery\u{2026}").click();
     harness.run();
     let asked = harness.state().sent.iter().any(|command| {
         matches!(
@@ -319,9 +319,10 @@ fn a_meta(harness: &Harness<'static, State>) -> Meta {
 #[test]
 fn the_info_panel_judges_the_photo() {
     let mut harness = focused_on_a();
-    // Each button shows a tooltip once hovered; in this order no tooltip
-    // covers the next button.
-    for control in ["Ada  ✖", "Clear place", "✖ Reject", "⟳", "♥", "★"] {
+    // WHY: in this order no hovered button's tooltip covers the next button
+    for control in
+        ["Ada  \u{2716}", "Clear place", "\u{2716} Reject", "\u{27f3}", "\u{2665}", "\u{2605}"]
+    {
         harness.get_all_by_label(control).next().expect(control).click();
         harness.run();
     }
@@ -329,7 +330,7 @@ fn the_info_panel_judges_the_photo() {
     assert!(!meta.favorite && meta.flag == Flag::Rejected && meta.place.is_none(), "{meta:?}");
     assert_eq!(meta.people, [] as [sin_catalog::Face; 0]);
     assert_ne!(meta.rating.stars(), 4);
-    harness.get_all_by_label("■").next().expect("label").click();
+    harness.get_all_by_label("\u{25a0}").next().expect("label").click();
     harness.run();
     assert_ne!(a_meta(&harness).label, Some(Label::Green));
 }
@@ -337,13 +338,14 @@ fn the_info_panel_judges_the_photo() {
 #[test]
 fn the_info_panel_files_and_places_the_photo() {
     let mut harness = focused_on_a();
-    let controls = ["Places/France  ✖", "Trip  ✖", "+ Trip", "Type coordinates", "Set place"];
+    let controls =
+        ["Places/France  \u{2716}", "Trip  \u{2716}", "+ Trip", "Type coordinates", "Set place"];
     for control in controls.into_iter().chain(["Geotag from track"]) {
         harness.get_by_label(control).click();
         harness.run();
     }
     assert!(a_meta(&harness).tags.is_empty());
-    harness.get_by_label("⬇").click();
+    harness.get_by_label("\u{2b07}").click();
     harness.run();
     assert!(!harness.state().app.library.sort.descending);
     harness.get_by_label("Save search").click();
@@ -377,7 +379,7 @@ fn camera_details_show_once_read() {
     let mut harness = focused_on_a();
     harness.get_by_label("Camera details").click();
     harness.run();
-    harness.get_by_label("Reading…");
+    harness.get_by_label("Reading\u{2026}");
     let mut histogram = sin_library::picture::Histogram {
         red: [1; 256],
         green: [2; 256],
@@ -429,13 +431,13 @@ fn the_toolbar_fits_beside_the_info_panel() {
     }
     let edge = harness.get_all_by_label("Resize panel").map(|n| n.rect().min.x).fold(0.0, f32::max);
     assert!(edge > 800.0, "the info panel grew to start at {edge}");
-    for control in ["Tools", "Save search", "⬇"] {
+    for control in ["Tools", "Save search", "\u{2b07}"] {
         assert!(harness.get_by_label(control).rect().max.x <= edge, "{control} is hidden");
     }
     for role in [Role::ComboBox, Role::Slider] {
         assert!(harness.get_by_role(role).rect().max.x <= edge, "{role:?} is hidden");
     }
-    let rows = ["Tools", "⬇"].map(|control| harness.get_by_label(control).rect().center().y);
+    let rows = ["Tools", "\u{2b07}"].map(|control| harness.get_by_label(control).rect().center().y);
     assert!((rows[0] - rows[1]).abs() < 4.0, "the toolbar is one row: {rows:?}");
 }
 
@@ -454,7 +456,7 @@ fn the_viewer_steps_zooms_and_compares() {
     harness.key_press(Key::Space);
     harness.run();
     assert!(harness.state().app.library.viewer.as_ref().is_some_and(|v| v.slideshow.is_some()));
-    harness.get_by_label("⬅ Back").click();
+    harness.get_by_label("\u{2b05} Back").click();
     harness.run();
     assert!(harness.state().app.library.viewer.is_none());
 }
@@ -475,7 +477,7 @@ fn opening_failed_and_closed_libraries_explain_themselves() {
     harness.run();
     harness.state_mut().app.library.status = Status::Closed;
     harness.run();
-    harness.get_by_label("Choose library folder…");
+    harness.get_by_label("Choose library folder\u{2026}");
 }
 
 #[test]
@@ -497,12 +499,12 @@ fn import_offers_devices_and_google_drive() {
     let folder = sin_library::devices::Place::Folder("/media/cam/DCIM".into());
     app.devices = vec![sin_library::devices::Device { name: "Camera".into(), place: folder }];
     let mut harness = harness(app);
-    harness.get_by_label("📷  Camera").click();
+    harness.get_by_label("\u{1f4f7}  Camera").click();
     harness.run();
     assert_eq!(harness.state().app.merge.setup_snapshot().takeout, Some("/media/cam/DCIM".into()));
     harness.get_by_label("Google Drive").click();
     harness.run();
-    harness.get_by_label("Sign in with Google…");
+    harness.get_by_label("Sign in with Google\u{2026}");
 }
 
 #[test]
@@ -511,9 +513,9 @@ fn a_windows_phone_is_copied_from_and_says_how_it_went() {
     let place = sin_library::devices::Place::Portable(pixel_route());
     app.devices = vec![sin_library::devices::Device { name: "Pixel 8".into(), place }];
     let mut harness = harness(app);
-    harness.get_by_label("📷  Pixel 8").click();
+    harness.get_by_label("\u{1f4f7}  Pixel 8").click();
     harness.run_steps(3);
-    harness.get_by_label("Copying 0 of 0 from Pixel 8…");
+    harness.get_by_label("Copying 0 of 0 from Pixel 8\u{2026}");
     let mut staged = sin_library::devices::portable::Staged { stopped: true, ..Default::default() };
     staged.failed.push("a.jpg: It is locked.".into());
     drop(harness.state_mut().app.step(crate::app::phone::Msg::Copied(Ok(staged)).into()));
@@ -607,7 +609,7 @@ fn a_visit_without_a_library_offers_to_choose_one() {
     let mut app = App::default();
     drop(app.open_path("/elsewhere/b.jpg".into(), false));
     let mut harness = harness(app);
-    harness.get_by_label("Choose your library…").click();
+    harness.get_by_label("Choose your library\u{2026}").click();
     harness.run_steps(2);
     let asked = harness.state().sent.iter().any(|command| {
         matches!(

@@ -11,7 +11,7 @@ use crate::app::Cmd;
 use crate::app::library::{self as lib, Brush, Cmd as LibraryCmd};
 use crate::gallery::Key as Picture;
 
-/// The first photo open in the viewer, with a 400 × 300 picture loaded.
+/// The first photo open in the viewer, with a 400 x 300 picture loaded.
 pub(super) fn editing_a() -> Harness<'static, State> {
     let mut app = library_app();
     let a = app.library.catalog.entries().iter().position(|e| e.name() == "a.jpg");
@@ -62,7 +62,7 @@ pub(super) fn middle(harness: &Harness<'static, State>) -> egui::Pos2 {
 fn one_click_fixes_finishes_and_moving_edits() {
     let mut harness = editing_a();
     assert!(harness.state().app.library.retouch.open);
-    press(&mut harness, "✨ I'm feeling lucky");
+    press(&mut harness, "\u{2728} I'm feeling lucky");
     assert!(recipe(&harness).auto_contrast && recipe(&harness).auto_colour);
     for label in ["Sepia", "Copy edits", "Reset all"] {
         press(&mut harness, label);
@@ -84,7 +84,7 @@ fn sliders_save_what_the_keys_set() {
     harness.key_press(Key::ArrowRight);
     harness.run();
     assert_eq!(recipe(&harness).exposure, 1);
-    harness.get_by_role_and_label(Role::Slider, "Straighten °").focus();
+    harness.get_by_role_and_label(Role::Slider, "Straighten \u{b0}").focus();
     harness.run();
     harness.key_press(Key::ArrowLeft);
     harness.run();
@@ -114,7 +114,7 @@ fn holding_the_button_shows_the_original() {
 #[test]
 fn the_crop_box_moves_with_the_pointer_and_enter_applies_it() {
     let mut harness = editing_a();
-    press(&mut harness, "✂ Crop…");
+    press(&mut harness, "\u{2702} Crop\u{2026}");
     assert_eq!(harness.state().app.library.retouch.brush, Some(Brush::Crop));
     let start = Crop::new(0.25, 0.25, 0.75, 0.75).expect("crop");
     drop(harness.state_mut().app.step(lib::retouch::Msg::DrawCrop(start).into()));
@@ -132,7 +132,7 @@ fn the_crop_box_moves_with_the_pointer_and_enter_applies_it() {
 #[test]
 fn the_crop_shape_is_chosen_and_a_crop_can_be_removed() {
     let mut harness = editing_a();
-    press(&mut harness, "✂ Crop…");
+    press(&mut harness, "\u{2702} Crop\u{2026}");
     harness.get_by_role(Role::ComboBox).click();
     harness.run();
     press(&mut harness, "Square");
@@ -156,7 +156,7 @@ fn looks(harness: &Harness<'static, State>) -> usize {
 #[test]
 fn red_eye_clicks_add_fixes_until_done() {
     let mut harness = editing_a();
-    harness.get_by_label("👁 Red-eye…").click();
+    harness.get_by_label("\u{1f441} Red-eye\u{2026}").click();
     harness.run();
     assert_eq!(looks(&harness), 1, "taking up the brush looks for red eyes");
     press(&mut harness, "Find red eyes");
@@ -247,7 +247,7 @@ fn sample_asked(harness: &Harness<'static, State>) -> Option<(std::path::PathBuf
 #[test]
 fn white_balance_is_picked_with_one_click_on_the_photo() {
     let mut harness = editing_a();
-    press(&mut harness, "Pick white balance…");
+    press(&mut harness, "Pick white balance\u{2026}");
     assert_eq!(harness.state().app.library.retouch.brush, Some(Brush::Neutral));
     harness.get_by_label("Click a part that should be grey or white.");
     click_middle(&mut harness);
@@ -286,10 +286,11 @@ fn a_look_is_kept_as_a_preset_and_given_from_the_panel() {
     assert!(recipe(&harness).is_untouched());
     press(&mut harness, "Old photo");
     assert_eq!(recipe(&harness).finish, Finish::Sepia);
-    // The forget button on the preset's own row; the task list has one too.
+    // WHY: the task list has a forget button too; this is the one on the preset's row
     let row = harness.get_by_label("Old photo").rect().center().y;
-    let forget =
-        harness.get_all_by_label("✖").find(|node| (node.rect().center().y - row).abs() < 4.0);
+    let forget = harness
+        .get_all_by_label("\u{2716}")
+        .find(|node| (node.rect().center().y - row).abs() < 4.0);
     forget.expect("on the preset's row").click();
     harness.run();
     assert_eq!(harness.state().app.library.retouch.presets, []);

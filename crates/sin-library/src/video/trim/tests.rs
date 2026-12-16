@@ -94,7 +94,7 @@ mod stand_in {
         let said = folder.join("args");
         let body = format!(
             "echo \"$@\" > '{}'\necho partial > '{}'\necho out_time_us=N/A\n\
-             echo out_time_us=500000\nexec sleep 10",
+                echo out_time_us=500000\nexec sleep 10",
             said.display(),
             to.display()
         );

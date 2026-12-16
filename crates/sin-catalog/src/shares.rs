@@ -138,9 +138,10 @@ impl Share {
     pub fn plan(&self, members: &[Member], there: &BTreeSet<String>) -> Plan {
         let mut plan = self.sending(members, there);
         let kept: BTreeSet<&str> = members.iter().map(|member| member.key.as_str()).collect();
-        let gone = self.sent.iter().filter(|(key, sent)| {
-            !kept.contains(key.as_str()) && there.contains(&sent.id) //
-        });
+        let gone = self
+            .sent
+            .iter()
+            .filter(|(key, sent)| !kept.contains(key.as_str()) && there.contains(&sent.id));
         plan.remove.extend(gone.map(|(_, sent)| sent.id.clone()));
         plan.remove.extend(self.stale.iter().filter(|id| there.contains(*id)).cloned());
         let ours: BTreeSet<&str> = self.sent.values().map(|sent| sent.id.as_str()).collect();

@@ -113,9 +113,9 @@ fn staged(shell: &dyn Shell, into: &Path) -> Staged {
 fn devices_are_named_and_a_device_with_two_cards_shows_both() {
     let found = find(&Fake::default(), None);
     let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["Pixel 8", "Canon – SD", "Canon – CF"]);
+    assert_eq!(names, ["Pixel 8", "Canon \u{2013} SD", "Canon \u{2013} CF"]);
     assert_eq!(found[0].1, pixel());
-    assert_eq!(pixel().shown(), "Pixel 8 › Internal shared storage › DCIM");
+    assert_eq!(pixel().shown(), "Pixel 8 \u{203a} Internal shared storage \u{203a} DCIM");
     assert_eq!((pixel().device(), Portable::new(None, Vec::new()).device()), ("Pixel 8", ""));
     assert_eq!(find(&Broken, None), [] as [(String, Portable); 0]);
 }

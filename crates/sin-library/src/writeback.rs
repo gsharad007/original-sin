@@ -324,7 +324,7 @@ fn png(bytes: &[u8], meta: &Meta) -> Result<Option<Vec<u8>>, String> {
 /// An `iTXt` chunk holding `packet`, uncompressed.
 fn png_chunk(packet: &str) -> Result<Vec<u8>, String> {
     let mut data = PNG_XMP.to_vec();
-    // No compression, then no language and no translated keyword.
+    // WHY: no compression, then no language and no translated keyword
     data.extend_from_slice(&[0, 0, 0, 0]);
     data.extend_from_slice(packet.as_bytes());
     let length = u32::try_from(data.len()).map_err(|_| "there is too much to say")?;

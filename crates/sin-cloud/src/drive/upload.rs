@@ -89,8 +89,8 @@ impl Drive<'_> {
     }
 }
 
-const NOT_ALLOWED: &str = "this sign-in may not add files to Drive. Sign out under Import › \
-                           Google Drive and sign in again, allowing it to add files";
+const NOT_ALLOWED: &str = "this sign-in may not add files to Drive. Sign out under Import \u{203a} \
+                            Google Drive and sign in again, allowing it to add files";
 
 /// Failures that may pass if the file is sent again.
 const fn passing(failure: &Failure) -> bool {

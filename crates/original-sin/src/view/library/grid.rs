@@ -147,9 +147,9 @@ fn thumbnail(library: &Library, gallery: &Gallery, ui: &egui::Ui, entry: &Entry,
             let drawn = faces::Drawn { size, turns, recipe: &entry.meta.develop, rect };
             faces::mark_grouped(library, entry.path(), &drawn, &ui.painter_at(image));
         }
-        None if entry.is_video() => picture::placeholder(ui, image, "▶"),
+        None if entry.is_video() => picture::placeholder(ui, image, "\u{25b6}"),
         None if gallery.has_failed(&Key::thumb(entry)) => picture::placeholder(ui, image, "?"),
-        None => picture::placeholder(ui, image, "…"),
+        None => picture::placeholder(ui, image, "\u{2026}"),
     }
 }
 
@@ -198,8 +198,8 @@ fn mark(painter: &egui::Painter, (at, align): (egui::Pos2, Align2), text: &str, 
 
 const fn flag_mark(flag: Flag) -> Option<(&'static str, Color32)> {
     match flag {
-        Flag::Picked => Some(("⚑", Color32::from_rgb(52, 211, 153))),
-        Flag::Rejected => Some(("✖", theme::DANGER)),
+        Flag::Picked => Some(("\u{2691}", Color32::from_rgb(52, 211, 153))),
+        Flag::Rejected => Some(("\u{2716}", theme::DANGER)),
         Flag::Unflagged => None,
     }
 }
@@ -208,13 +208,13 @@ fn badges(painter: &egui::Painter, entry: &Entry, image: Rect) {
     let meta = &entry.meta;
     if meta.favorite {
         let corner = (image.right_top() + vec2(-4.0, 2.0), Align2::RIGHT_TOP);
-        mark(painter, corner, "♥", Color32::from_rgb(244, 63, 94));
+        mark(painter, corner, "\u{2665}", Color32::from_rgb(244, 63, 94));
     }
     if let Some((text, color)) = flag_mark(meta.flag) {
         mark(painter, (image.left_top() + vec2(4.0, 2.0), Align2::LEFT_TOP), text, color);
     }
     if meta.rating.stars() > 0 {
-        let stars = "★".repeat(usize::from(meta.rating.stars()));
+        let stars = "\u{2605}".repeat(usize::from(meta.rating.stars()));
         let corner = (image.left_bottom() + vec2(4.0, -2.0), Align2::LEFT_BOTTOM);
         mark(painter, corner, &stars, Color32::from_rgb(251, 191, 36));
     }
@@ -225,7 +225,7 @@ fn badges(painter: &egui::Painter, entry: &Entry, image: Rect) {
 fn bottom_marks(painter: &egui::Painter, entry: &Entry, image: Rect) {
     if entry.is_video() {
         let corner = (image.right_bottom() + vec2(-4.0, -2.0), Align2::RIGHT_BOTTOM);
-        mark(painter, corner, "▶", Color32::WHITE);
+        mark(painter, corner, "\u{25b6}", Color32::WHITE);
     }
     if let Some(label) = entry.meta.label {
         let stripe = Rect::from_min_max(
@@ -253,7 +253,7 @@ fn short(name: &str, width: f32) -> String {
         return name.to_owned();
     }
     let kept: String = name.chars().take(limit.saturating_sub(1)).collect();
-    format!("{kept}…")
+    format!("{kept}\u{2026}")
 }
 
 fn respond(library: &Library, at: usize, response: &egui::Response, ui: &egui::Ui) -> Vec<Msg> {
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn long_names_are_shortened_to_fit() {
         assert_eq!(short("a.jpg", 140.0), "a.jpg");
-        assert!(short("a-very-long-file-name-indeed.jpg", 70.0).ends_with('…'));
+        assert!(short("a-very-long-file-name-indeed.jpg", 70.0).ends_with('\u{2026}'));
         assert_eq!(columns(100.0, 50.0), 1);
         assert_eq!(columns(100.0, 432.0), 4);
     }

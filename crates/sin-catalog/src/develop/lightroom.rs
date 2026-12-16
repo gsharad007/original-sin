@@ -4,7 +4,7 @@
 //! Only process version 2012 and later settings are read: their names end
 //! in 2012, or are Dehaze, Vibrance, Saturation and the like that kept
 //! their meaning. Exposure is in stops, 66 of this app's units each, so the
-//! slider's ±100 holds a stop and a half. Lightroom's contrast is an S
+//! slider's +/-100 holds a stop and a half. Lightroom's contrast is an S
 //! curve where this app's is a straight slope, so it is halved. Blacks
 //! taken down and whites taken up become this app's levels; the other way
 //! there is nothing to match. Temperature is read only as the shift a JPEG

@@ -173,7 +173,7 @@ fn the_panorama_shows_the_world_as_the_middle_photo_sees_it_turning() {
     let (picture, plan) = drawn(&[turned(35.0), turned(-35.0), turned(0.0)]);
     assert_eq!(picture.dimensions(), plan.size);
     let (width, height) = picture.dimensions();
-    assert!(width > 750 && height > 280, "{width} × {height}");
+    assert!(width > 750 && height > 280, "{width} \u{d7} {height}");
     let (lined, off) = (error(&picture, &plan, 0.0), error(&picture, &plan, 1.0));
     assert!(lined < 0.01 && lined < off / 2.0, "{lined} against {off} a pixel off");
 }
@@ -195,7 +195,7 @@ fn photos_taken_tilting_up_make_a_tall_panorama() {
     let (root, sources) = library(&views);
     let stitched = stitch(root.path(), &sources, &Cancel::default(), &|_| {}).expect("stitched");
     let (width, height) = stitched.picture.dimensions();
-    assert!(height > width && height > 600, "{width} × {height}");
+    assert!(height > width && height > 600, "{width} \u{d7} {height}");
     assert_eq!(stitched.reference, 1);
 }
 

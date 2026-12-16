@@ -4,42 +4,42 @@ use crate::develop::Term;
 /// A made-up database in lensfun's format: a full-frame mount that also
 /// takes an older one, two cameras on it, and a compact camera.
 const DATABASE: &str = r#"<lensdatabase version="1">
-  <mount><name>Testar Z</name><compat>Testar Old</compat></mount>
-  <camera><maker>Testco</maker><model>Testco Z5</model><mount>Testar Z</mount><cropfactor>1.0</cropfactor></camera>
-  <camera><maker>Testco</maker><model>Testco Z50</model><mount>Testar Z</mount><cropfactor>1.5</cropfactor></camera>
-  <camera><maker>Pocketco</maker><model>Pocket One</model><model lang="en">One</model><mount>pocketOne</mount><cropfactor>4.8</cropfactor></camera>
-  <lens>
-    <maker>Testco</maker>
-    <model>Testco Z 24-70mm f/4 S</model>
-    <mount>Testar Z</mount>
-    <cropfactor>1.0</cropfactor>
-    <calibration>
-      <distortion model="ptlens" focal="24" a="0.01" b="-0.04" c="0.02"/>
-      <distortion model="ptlens" focal="35" a="0.005" b="-0.01" c="0.0"/>
-      <distortion model="ptlens" focal="50" a="0.002" b="0.004" c="-0.003"/>
-      <distortion model="ptlens" focal="70" a="0.001" b="0.008" c="-0.004"/>
-      <tca model="poly3" focal="24" vr="1.0004" vb="0.9997" br="0.00002"/>
-      <tca model="poly3" focal="70" vr="1.0001" vb="0.9999"/>
-      <vignetting model="pa" focal="24" aperture="4" distance="1000" k1="-0.5" k2="0.1" k3="-0.02"/>
-      <vignetting model="pa" focal="24" aperture="8" distance="1000" k1="-0.2" k2="0.02" k3="0"/>
-      <vignetting model="pa" focal="70" aperture="4" distance="1000" k1="-0.3" k2="0.05" k3="0"/>
-    </calibration>
-  </lens>
-  <lens>
-    <maker>Oldco</maker>
-    <model>Oldco 50mm f/1.8</model>
-    <mount>Testar Old</mount>
-    <cropfactor>1.5</cropfactor>
-    <aspect-ratio>4:3</aspect-ratio>
-    <calibration><distortion model="poly3" focal="50" k1="-0.01"/></calibration>
-  </lens>
-  <lens>
-    <maker>Pocketco</maker>
-    <model>Pocketco Pocket One &amp; compatibles (Standard)</model>
-    <mount>pocketOne</mount>
-    <cropfactor>4.8</cropfactor>
-    <calibration><distortion model="poly5" focal="5" k1="-0.03" k2="0.01"/></calibration>
-  </lens>
+    <mount><name>Testar Z</name><compat>Testar Old</compat></mount>
+    <camera><maker>Testco</maker><model>Testco Z5</model><mount>Testar Z</mount><cropfactor>1.0</cropfactor></camera>
+    <camera><maker>Testco</maker><model>Testco Z50</model><mount>Testar Z</mount><cropfactor>1.5</cropfactor></camera>
+    <camera><maker>Pocketco</maker><model>Pocket One</model><model lang="en">One</model><mount>pocketOne</mount><cropfactor>4.8</cropfactor></camera>
+    <lens>
+        <maker>Testco</maker>
+        <model>Testco Z 24-70mm f/4 S</model>
+        <mount>Testar Z</mount>
+        <cropfactor>1.0</cropfactor>
+        <calibration>
+            <distortion model="ptlens" focal="24" a="0.01" b="-0.04" c="0.02"/>
+            <distortion model="ptlens" focal="35" a="0.005" b="-0.01" c="0.0"/>
+            <distortion model="ptlens" focal="50" a="0.002" b="0.004" c="-0.003"/>
+            <distortion model="ptlens" focal="70" a="0.001" b="0.008" c="-0.004"/>
+            <tca model="poly3" focal="24" vr="1.0004" vb="0.9997" br="0.00002"/>
+            <tca model="poly3" focal="70" vr="1.0001" vb="0.9999"/>
+            <vignetting model="pa" focal="24" aperture="4" distance="1000" k1="-0.5" k2="0.1" k3="-0.02"/>
+            <vignetting model="pa" focal="24" aperture="8" distance="1000" k1="-0.2" k2="0.02" k3="0"/>
+            <vignetting model="pa" focal="70" aperture="4" distance="1000" k1="-0.3" k2="0.05" k3="0"/>
+        </calibration>
+    </lens>
+    <lens>
+        <maker>Oldco</maker>
+        <model>Oldco 50mm f/1.8</model>
+        <mount>Testar Old</mount>
+        <cropfactor>1.5</cropfactor>
+        <aspect-ratio>4:3</aspect-ratio>
+        <calibration><distortion model="poly3" focal="50" k1="-0.01"/></calibration>
+    </lens>
+    <lens>
+        <maker>Pocketco</maker>
+        <model>Pocketco Pocket One &amp; compatibles (Standard)</model>
+        <mount>pocketOne</mount>
+        <cropfactor>4.8</cropfactor>
+        <calibration><distortion model="poly5" focal="5" k1="-0.03" k2="0.01"/></calibration>
+    </lens>
 </lensdatabase>"#;
 
 fn lenses() -> Lenses {
@@ -120,7 +120,6 @@ fn between_measured_focal_lengths_the_bend_follows_lensfuns_spline() {
     let (y1, y2, y3, y4) = (0.01 * 24.0, 0.005 * 35.0, 0.002 * 50.0, 0.001 * 70.0);
     let expected = fit::tests::spline(Some(y1), y2, y3, Some(y4), t) / 40.0;
     assert!((a.get() - expected).abs() < 1e-7, "{} {expected}", a.get());
-    // Beyond the last measured, the nearest is used as it is.
     let wide = lenses.find(&shot("Testco Z5", ZOOM, 70.0, None)).expect("found");
     assert_eq!(wide.profile.bend, Some(Bend::PtLens([term(0.001), term(0.008), term(-0.004)])));
 }
@@ -147,13 +146,8 @@ fn a_compact_camera_that_names_no_lens_uses_its_own() {
 #[test]
 fn a_lens_measured_on_two_sensors_is_chosen_by_the_cameras() {
     let mut lenses = lenses();
-    // The same zoom measured again on the smaller sensor, as the
-    // database lists many lenses.
     let smaller = DATABASE
-        .replace(
-            "<cropfactor>1.0</cropfactor>\n    <calibration>",
-            "<cropfactor>1.5</cropfactor>\n    <calibration>",
-        )
+        .replace("<cropfactor>1.0</cropfactor>\n", "<cropfactor>1.5</cropfactor>\n")
         .replace(r#"focal="24" a="0.01""#, r#"focal="24" a="0.03""#);
     assert_eq!(lenses.add(&smaller), Ok(3));
     assert_eq!(lenses.len(), 6);

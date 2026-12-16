@@ -103,7 +103,7 @@ pub fn told(report: &Report) -> String {
             [summary.added, summary.replaced, summary.unchanged].map(text::count);
         format!(
             "Backed up to {folder}: {added} new, {replaced} changed, {unchanged} already \
-             there. Every copy was read back and checked."
+                there. Every copy was read back and checked."
         )
     };
     said + &kept(summary.replaced) + &failures(&summary.failed)

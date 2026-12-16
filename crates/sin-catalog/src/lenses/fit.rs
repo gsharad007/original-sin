@@ -185,9 +185,7 @@ fn along<M: Copy>(
     }
     let [far_below, below] = nearest(&same, |f| f < focal, |a, b| a > b);
     let [far_above, above] = nearest(&same, |f| f > focal, |a, b| a < b);
-    let (Some(below), Some(above)) = (below, above) else {
-        return below.or(above).map(|(_, m)| m);
-    };
+    let (Some(below), Some(above)) = (below, above) else { return below.or(above).map(|(_, m)| m) };
     let t = (focal - below.0) / (above.0 - below.0);
     let mixed = spline([far_below, Some(below), Some(above), far_above], (focal, t), terms, scaled);
     with(first, &mixed?)
@@ -238,7 +236,6 @@ fn nearest<M: Copy>(
 fn hermite(y1: Option<f64>, y2: f64, y3: f64, y4: Option<f64>, t: f64) -> f64 {
     let before = y1.map_or(y3 - y2, |y1| (y3 - y1) * 0.5);
     let after = y4.map_or(y3 - y2, |y4| (y4 - y2) * 0.5);
-    // The four Hermite bases at t, in Horner's form.
     let (t2, rest) = (t * t, t - 1.0);
     let start = (2.0f64.mul_add(t, -3.0) * t2).mul_add(y2, y2);
     let end = ((-2.0f64).mul_add(t, 3.0) * t2).mul_add(y3, start);

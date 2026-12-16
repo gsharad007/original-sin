@@ -54,8 +54,8 @@ fn effects_turn_on_from_their_sliders_and_boxes() {
 fn the_focal_brush_keeps_the_clicked_part_in_colour() {
     let mut harness = editing_a();
     open(&mut harness, "Effects");
-    reach(&mut harness, "🎯 Focal black & white…");
-    press(&mut harness, "🎯 Focal black & white…");
+    reach(&mut harness, "\u{1f3af} Focal black & white\u{2026}");
+    press(&mut harness, "\u{1f3af} Focal black & white\u{2026}");
     assert_eq!(harness.state().app.library.retouch.brush, Some(Brush::Focal));
     let at = middle(&harness);
     harness.hover_at(at);
@@ -114,7 +114,7 @@ fn click_photo(harness: &mut Harness<'static, State>, at: egui::Pos2) {
 #[test]
 fn heal_and_clone_brushes_patch_the_photo() {
     let mut harness = editing_a();
-    press(&mut harness, "✚ Heal…");
+    press(&mut harness, "\u{271a} Heal\u{2026}");
     let at = middle(&harness);
     click_photo(&mut harness, at);
     assert_eq!(recipe(&harness).patches.len(), 1);
@@ -123,7 +123,7 @@ fn heal_and_clone_brushes_patch_the_photo() {
     press(&mut harness, "Undo all patches (1)");
     assert_eq!(recipe(&harness).patches, [] as [sin_catalog::develop::Patch; 0]);
     press(&mut harness, "Done");
-    press(&mut harness, "⎘ Clone…");
+    press(&mut harness, "\u{2398} Clone\u{2026}");
     harness.get_by_label("Click the part of the photo to copy from.");
     click_photo(&mut harness, at);
     harness.get_by_label("Now click the spot to cover with it.");
@@ -136,8 +136,8 @@ fn heal_and_clone_brushes_patch_the_photo() {
 fn radial_areas_are_drawn_and_tuned() {
     let mut harness = editing_a();
     open(&mut harness, "Local adjustments");
-    reach(&mut harness, "◎ Radial…");
-    press(&mut harness, "◎ Radial…");
+    reach(&mut harness, "\u{25ce} Radial\u{2026}");
+    press(&mut harness, "\u{25ce} Radial\u{2026}");
     let at = middle(&harness);
     slide(&mut harness, at, egui::vec2(40.0, 0.0));
     assert_eq!(recipe(&harness).local.len(), 1);
@@ -158,8 +158,8 @@ fn radial_areas_are_drawn_and_tuned() {
 fn graduated_areas_are_drawn_and_chosen_from_the_list() {
     let mut harness = editing_a();
     open(&mut harness, "Local adjustments");
-    reach(&mut harness, "🌓 Graduated…");
-    press(&mut harness, "🌓 Graduated…");
+    reach(&mut harness, "\u{1f313} Graduated\u{2026}");
+    press(&mut harness, "\u{1f313} Graduated\u{2026}");
     let at = middle(&harness);
     slide(&mut harness, at - egui::vec2(0.0, 60.0), egui::vec2(0.0, 50.0));
     assert_eq!(harness.state().app.library.retouch.chosen, Some(0));

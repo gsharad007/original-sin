@@ -76,7 +76,7 @@ mod tests {
             Reading { root: root.path().into(), photos: vec![], known: Writing::default() };
         let offline = Canned::new(Err(Failure::Network("offline".into())));
         super::read(reading, (offline.as_ref(), &Cancel::default()), &post);
-        // Unless this computer downloaded the models before.
+        // WHY: a computer that downloaded the models before reads offline
         if let Err(why) = heard(&inbox) {
             assert!(why.contains("did not download"), "{why}");
         }

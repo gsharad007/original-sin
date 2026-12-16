@@ -780,8 +780,7 @@ mod tests {
 
     #[test]
     fn fringe_corrections_move_red_and_blue_against_green() {
-        // A sharp upright edge near the right side, big enough that the
-        // fringe, a fraction of a pixel, shows.
+        // WHY: big enough that the fringe, a fraction of a pixel, shows
         let edge = DynamicImage::ImageRgba8(RgbaImage::from_fn(800, 600, |x, _| {
             let level = if x < 700 { 40 } else { 220 };
             Rgba([level, level, level, 255])

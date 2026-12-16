@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#![forbid(unsafe_code)]
 
 use eframe::egui::ViewportBuilder;
 use original_sin::shell::Shell;
@@ -31,8 +32,7 @@ fn main() -> eframe::Result {
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON) {
         viewport = viewport.with_icon(icon);
     }
-    // Settings stay where earlier versions kept them, named after the app,
-    // not after the window's app id.
+    // WHY: settings stay where earlier versions kept them, under the app's name, not its id
     let persistence_path = eframe::storage_dir(NAME).map(|folder| folder.join("app.ron"));
     let options = eframe::NativeOptions { viewport, persistence_path, ..Default::default() };
     let given = std::env::args_os().nth(1).and_then(|path| std::path::absolute(path).ok());

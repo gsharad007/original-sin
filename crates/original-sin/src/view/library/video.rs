@@ -44,7 +44,7 @@ pub(super) fn controls(
 
 /// Before playing: the picture of the video with a button to play it.
 fn start(pane: Rect, ui: &mut egui::Ui) -> Vec<Msg> {
-    let button = Button::new(RichText::new("▶ Play").size(22.0)).corner_radius(26.0);
+    let button = Button::new(RichText::new("\u{25b6} Play").size(22.0)).corner_radius(26.0);
     let at = Rect::from_center_size(pane.center(), Vec2::new(150.0, 52.0));
     let mut picked: Vec<Msg> = ui
         .put(at, button)
@@ -79,8 +79,11 @@ fn cannot_play(problem: &str, pane: Rect, ui: &mut egui::Ui) -> Vec<Msg> {
 fn playing_row(library: &Library, showing: &Showing, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
         let mut picked = Vec::new();
-        let (label, msg) =
-            if showing.playing { ("⏸", Video::Pause) } else { ("▶", Video::Play(showing.at)) };
+        let (label, msg) = if showing.playing {
+            ("\u{23f8}", Video::Pause)
+        } else {
+            ("\u{25b6}", Video::Play(showing.at))
+        };
         picked.extend(
             ui.button(label).on_hover_text("Play or pause (Space)").clicked().then(|| msg.into()),
         );
@@ -159,7 +162,7 @@ fn saving(
     ui: &mut egui::Ui,
 ) -> Vec<Msg> {
     let (from, to) = (from.unwrap_or(0.0), to.unwrap_or(showing.duration));
-    let part = format!("{} – {}", clock(from, true), clock(to, true));
+    let part = format!("{} \u{2013} {}", clock(from, true), clock(to, true));
     ui.label(RichText::new(part).color(Color32::WHITE));
     let clear = ui.small_button("Clear").on_hover_text("Clear the marks").clicked();
     let mut picked: Vec<Msg> = clear.then(|| Video::Unmark.into()).into_iter().collect();

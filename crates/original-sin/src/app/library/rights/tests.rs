@@ -24,8 +24,8 @@ fn a_typed_creator_and_copyright_land_on_the_chosen_photos() {
     let mut library = library(&["a.jpg", "b.jpg"]);
     library.selected = [0, 1].into();
     assert!(matches!(&typed(&mut library, Field::Creator, " Ann Lee ")[..], [Cmd::Write { .. }]));
-    drop(typed(&mut library, Field::Copyright, "© 2026 Ann Lee"));
-    let both = (Some("Ann Lee".to_owned()), Some("© 2026 Ann Lee".to_owned()));
+    drop(typed(&mut library, Field::Copyright, "\u{a9} 2026 Ann Lee"));
+    let both = (Some("Ann Lee".to_owned()), Some("\u{a9} 2026 Ann Lee".to_owned()));
     assert_eq!((rights_of(&library, 0), rights_of(&library, 1)), (both.clone(), both));
     drop(typed(&mut library, Field::Creator, ""));
     assert_eq!(rights_of(&library, 1).0, None);
@@ -34,7 +34,7 @@ fn a_typed_creator_and_copyright_land_on_the_chosen_photos() {
     library.sync_drafts();
     assert_eq!(
         (library.drafts.creator.as_str(), library.drafts.copyright.as_str()),
-        ("", "© 2026 Ann Lee")
+        ("", "\u{a9} 2026 Ann Lee")
     );
 }
 
@@ -42,15 +42,15 @@ fn a_typed_creator_and_copyright_land_on_the_chosen_photos() {
 fn a_template_sets_both_at_once_and_one_undo_takes_both_back() {
     let mut library = library(&["a.jpg"]);
     drop(library.edit(edit::Msg::Draft(Field::Creator, "Ann".into())));
-    drop(library.edit(edit::Msg::Draft(Field::Copyright, "© Ann".into())));
+    drop(library.edit(edit::Msg::Draft(Field::Copyright, "\u{a9} Ann".into())));
     assert_eq!(typed(&mut library, Field::RightsName, "Mine"), [] as [Cmd; 0]);
-    assert_eq!(library.templates, [template("Mine", "Ann", "© Ann")]);
+    assert_eq!(library.templates, [template("Mine", "Ann", "\u{a9} Ann")]);
     assert_eq!(library.drafts.rights_name, "");
     assert_eq!(rights_of(&library, 0), (None, None), "saving sets nothing");
     library.drafts.creator.clear();
     let commands = library.rights(Msg::Use("Mine".into()));
     assert!(matches!(&commands[..], [Cmd::Write { items, .. }] if items.len() == 1));
-    assert_eq!(rights_of(&library, 0), (Some("Ann".into()), Some("© Ann".into())));
+    assert_eq!(rights_of(&library, 0), (Some("Ann".into()), Some("\u{a9} Ann".into())));
     assert_eq!(library.drafts.creator, "Ann");
     drop(library.edit(edit::Msg::Undo));
     assert_eq!(rights_of(&library, 0), (None, None));
@@ -60,15 +60,15 @@ fn a_template_sets_both_at_once_and_one_undo_takes_both_back() {
 #[test]
 fn templates_are_kept_by_name_and_need_something_in_them() {
     let mut library = library(&["a.jpg"]);
-    library.drafts.copyright = "© Acme".into();
+    library.drafts.copyright = "\u{a9} Acme".into();
     drop(typed(&mut library, Field::RightsName, "work"));
-    library.drafts.copyright = "© Acme Ltd".into();
+    library.drafts.copyright = "\u{a9} Acme Ltd".into();
     drop(typed(&mut library, Field::RightsName, "work"));
     library.drafts.creator = "Bo".into();
     drop(typed(&mut library, Field::RightsName, "Home"));
     assert_eq!(
         library.templates,
-        [template("Home", "Bo", "© Acme Ltd"), template("work", "", "© Acme Ltd")]
+        [template("Home", "Bo", "\u{a9} Acme Ltd"), template("work", "", "\u{a9} Acme Ltd")]
     );
     drop(library.rights(Msg::Forget("work".into())));
     assert_eq!(library.templates.len(), 1);
@@ -82,7 +82,7 @@ fn templates_are_kept_by_name_and_need_something_in_them() {
 #[test]
 fn templates_and_what_copies_carry_stay_when_another_library_opens() {
     let mut library = library(&["a.jpg"]);
-    library.templates.push(template("Work", "Ann", "© Acme"));
+    library.templates.push(template("Work", "Ann", "\u{a9} Acme"));
     library.copy_details = CopyDetails::WithPlace;
     drop(library.on(crate::app::library::load::Msg::Open("/other".into()).into()));
     assert_eq!((library.templates.len(), library.copy_details), (1, CopyDetails::WithPlace));

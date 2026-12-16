@@ -22,8 +22,7 @@ pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     let raw =
         found.iter().find(|ifd| ifd.has(SLICES) || ifd.has(FILTER)).or_else(|| found.get(3))?;
     let decoded = ljpeg::decode(strip(bytes, raw)?)?;
-    // Three components are the small raw sizes, which are not colours
-    // through a filter.
+    // WHY: three components are the small raw sizes, not colours through a filter
     if decoded.components == 3 {
         return None;
     }

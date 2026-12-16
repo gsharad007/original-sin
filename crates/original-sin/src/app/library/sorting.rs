@@ -114,7 +114,7 @@ impl Library {
         let Some(&first) = photos.first() else {
             self.notice = Some(
                 "Every photo here is picked or rejected already. Unflag photos (U) to sort \
-                 them again."
+                    them again."
                     .to_owned(),
             );
             return;

@@ -8,7 +8,7 @@ pub(crate) const LIBRARY_HINT: &str =
     "The originals: the folder your photos live in. Nothing in it is ever changed.";
 pub(crate) const TAKEOUT_TITLE: &str = "Import from";
 pub(crate) const TAKEOUT_HINT: &str = "A phone, camera card, folder, Drive download or Google Takeout \
-     (.zip read in place). Only ever read; copies already in your library are skipped.";
+        (.zip read in place). Only ever read; copies already in your library are skipped.";
 pub(crate) const DROP_HERE: &str = "Drop a folder here";
 pub(crate) const BROWSE: &str = "Folder...";
 pub(crate) const BROWSE_ZIP: &str = "Zip file...";
@@ -39,7 +39,7 @@ pub(crate) const OPEN_LIBRARY: &str = "Open library folder";
 pub(crate) const SCAN_AGAIN: &str = "Scan again";
 pub(crate) const STEPS: [&str; 4] = ["Choose", "Scan", "Judge", "Absolve"];
 pub(crate) const DRIVE_FIRST: &str = "To upload or share albums, first add your Google client under \
-     Import › Google Drive. You will be asked to sign in when the work starts.";
+        Import \u{203a} Google Drive. You will be asked to sign in when the work starts.";
 
 pub(crate) fn photos(count: usize) -> String {
     if count == 1 { "1 photo".to_owned() } else { format!("{} photos", self::count(count)) }

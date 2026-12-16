@@ -27,7 +27,7 @@ fn press(harness: &mut Harness<'static, State>, label: &str) {
 
 fn sorting() -> Harness<'static, State> {
     let mut harness = harness(three());
-    press(&mut harness, "👆 Sort through");
+    press(&mut harness, "\u{1f446} Sort through");
     harness
 }
 
@@ -41,15 +41,15 @@ fn flag(harness: &Harness<'static, State>, name: &str) -> Flag {
 fn photos_are_sorted_by_button_and_the_binned_go_to_the_trash_when_asked() {
     let mut harness = sorting();
     assert!(harness.query_by_label_contains("Photo 1 of 3").is_some());
-    press(&mut harness, "✖ Bin");
+    press(&mut harness, "\u{2716} Bin");
     assert_eq!(flag(&harness, "a.jpg"), Flag::Rejected);
     assert!(harness.query_by_label_contains("Photo 2 of 3").is_some());
     assert!(harness.query_by_label_contains("1 binned, freeing 5 B").is_some());
-    press(&mut harness, "✔ Keep");
-    press(&mut harness, "♥ Favourite");
+    press(&mut harness, "\u{2714} Keep");
+    press(&mut harness, "\u{2665} Favourite");
     assert!(harness.state().app.library.viewer.is_none());
     assert!(harness.query_by_label("Sorted all 3 photos").is_some());
-    press(&mut harness, "Move 1 photo to the trash…");
+    press(&mut harness, "Move 1 photo to the trash\u{2026}");
     assert!(harness.query_by_label("Sorted all 3 photos").is_none());
     assert!(harness.query_by_label("Move a.jpg to the trash?").is_some());
 }

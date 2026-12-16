@@ -82,7 +82,7 @@ impl Library {
         if photos.len() < 2 {
             self.notice = Some(format!(
                 "Watching {person} grow needs their face marked in photos from at least two \
-                 days: find faces under Tools, then name theirs."
+                    days: find faces under Tools, then name theirs."
             ));
             return;
         }

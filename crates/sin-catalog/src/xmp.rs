@@ -596,7 +596,7 @@ mod tests {
             taken: crate::when::parse("2023-07-14 21:30:05"),
             develop: developed(),
             creator: Some("Ann Lee; Bo".into()),
-            copyright: Some("© 2023 Ann Lee".into()),
+            copyright: Some("\u{a9} 2023 Ann Lee".into()),
         }
     }
 
@@ -644,11 +644,15 @@ mod tests {
         let written = write(None, &rich());
         assert!(written.contains("<rdf:li>Ann Lee</rdf:li><rdf:li>Bo</rdf:li>"), "{written}");
         assert!(written.contains("xmpRights:Marked=\"True\""));
-        let other = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator><rdf:Seq><rdf:li>Ann</rdf:li><rdf:li>Bo</rdf:li></rdf:Seq></dc:creator><dc:rights><rdf:Alt><rdf:li xml:lang="x-default">© Ann</rdf:li></rdf:Alt></dc:rights></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        let other = concat!(
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator><rdf:Seq><rdf:li>Ann</rdf:li><rdf:li>Bo</rdf:li></rdf:Seq></dc:creator><dc:rights><rdf:Alt><rdf:li xml:lang="x-default">"#,
+            "\u{a9}",
+            r#" Ann</rdf:li></rdf:Alt></dc:rights></rdf:Description></rdf:RDF></x:xmpmeta>"#
+        );
         let meta = read(other);
         assert_eq!(
             (meta.creator.as_deref(), meta.copyright.as_deref()),
-            (Some("Ann; Bo"), Some("© Ann"))
+            (Some("Ann; Bo"), Some("\u{a9} Ann"))
         );
     }
 

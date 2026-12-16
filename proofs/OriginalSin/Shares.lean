@@ -1,4 +1,4 @@
-/-
+/-!
 A model of how a shared album is brought up to date with its Drive folder
 (`sin_catalog::shares`), and of how two copies of its record are merged
 when a sync service kept both. Photos, Drive files and looks are numbers.
@@ -18,7 +18,7 @@ with the key the file was saved under; `stale` holds ids of our copies
 that were replaced but not yet put in the bin. -/
 structure Share where
   sent : List Sent
-  received : List (Nat × Nat)
+  received : List (Prod Nat Nat)
   stale : List Nat
   deriving DecidableEq, Repr
 
@@ -44,30 +44,35 @@ def Share.came (s : Share) : List Nat := s.received.map Prod.snd
 def Share.taken (s : Share) : List Nat := s.received.map Prod.fst
 
 /-- The copy sent of a photo, if any. -/
-def Share.copyOf (s : Share) (key : Nat) : Option Sent := s.sent.find? (·.key == key)
+def Share.copyOf (s : Share) (key : Nat) : Option Sent := s.sent.find? (fun c => c.key == key)
 
 /-- Whether a photo needs a copy sent: it has none in the folder, or the
 one there was made differently. -/
 def needsSending (s : Share) (there : List Nat) (m : Member) : Bool :=
   match s.copyOf m.key with
-  | some c => !(c.id ∈ there && c.look == m.look)
+  | some c => !(decide (Membership.mem there c.id) && c.look == m.look)
   | none => true
 
 /-- The copy in the folder that a new one replaces, if any. -/
 def replaced (s : Share) (there : List Nat) (m : Member) : Option Nat :=
   match s.copyOf m.key with
-  | some c => if c.id ∈ there && c.look != m.look then some c.id else none
+  | some c => if decide (Membership.mem there c.id) && c.look != m.look then some c.id else none
   | none => none
 
 /-- `Share::plan`: photos to send, copies to put in the bin, and files
 others added to bring in. Photos that came from the folder are never
 sent back to it. -/
 def plan (s : Share) (members : List Member) (there : List Nat) : Plan :=
-  let live := members.filter (fun m => m.key ∉ s.came)
-  let gone := s.sent.filter (fun c => c.key ∉ members.map Member.key && c.id ∈ there)
+  let live := members.filter (fun m => decide (Not (Membership.mem s.came m.key)))
+  let gone := s.sent.filter (fun c =>
+    decide (Not (Membership.mem (members.map Member.key) c.key)) &&
+      decide (Membership.mem there c.id))
   { send := (live.filter (needsSending s there)).map Member.key
-    remove := live.filterMap (replaced s there) ++ gone.map Sent.id ++ s.stale.filter (· ∈ there)
-    fetch := there.filter (fun id => id ∉ s.ours && id ∉ s.stale && id ∉ s.taken) }
+    remove := live.filterMap (replaced s there) ++ gone.map Sent.id ++
+      s.stale.filter (fun x => decide (Membership.mem there x))
+    fetch := there.filter (fun id =>
+      decide (Not (Membership.mem s.ours id)) && decide (Not (Membership.mem s.stale id)) &&
+        decide (Not (Membership.mem s.taken id))) }
 
 /-- Copies the other record names of photos this one has sent none of. -/
 def fresh (a b : Share) : List Sent := b.sent.filter (fun c => (a.copyOf c.key).isNone)
@@ -85,8 +90,8 @@ stale; a copy this one still names is never stale. -/
 def merge (a b : Share) : Share :=
   let sent := a.sent ++ fresh a b
   { sent
-    received := a.received ++ b.received.filter (fun r => r.1 ∉ a.taken)
+    received := a.received ++ b.received.filter (fun r => decide (Not (Membership.mem a.taken r.1)))
     stale := ((a.stale ++ b.stale ++ (lost a b).map Sent.id).filter
-      (· ∉ sent.map Sent.id)).eraseDups }
+      (fun x => decide (Not (Membership.mem (sent.map Sent.id) x)))).eraseDups }
 
 end OriginalSin.Shares

@@ -38,7 +38,7 @@ fn right_click(harness: &mut Harness<'static, State>, photo: &str) {
 fn the_photo_menu_asks_where_to_move_it() {
     let mut harness = harness(library_app());
     right_click(&mut harness, "b.jpg");
-    press(&mut harness, "Move to folder…");
+    press(&mut harness, "Move to folder\u{2026}");
     let asked = harness.state().sent.iter().any(|command| {
         matches!(command, crate::app::Cmd::Library(lib::Cmd::PickFolder(Purpose::MoveTo)))
     });
@@ -55,7 +55,7 @@ fn delete_asks_before_anything_goes_to_the_trash() {
     key(&mut harness, Key::Escape);
     assert!(!harness.state().app.library.organising.asking() && job(&harness).is_none());
     right_click(&mut harness, "a.jpg");
-    press(&mut harness, "Move to trash… (Del)");
+    press(&mut harness, "Move to trash\u{2026} (Del)");
     press(&mut harness, "Move to trash");
     assert_eq!(job(&harness), Some(Job::Trash(vec!["a.jpg".into()])));
     assert_eq!(harness.state().app.library.catalog.len(), 2);
@@ -144,7 +144,7 @@ fn a_virtual_copy_is_made_from_the_menu_and_removed_from_the_edit_panel() {
     let mut harness = super::retouch::editing_a();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::Quote);
     harness.run();
-    super::retouch::press(&mut harness, "Remove this copy…");
+    super::retouch::press(&mut harness, "Remove this copy\u{2026}");
     harness.get_by_label("Remove a.jpg (copy 1)?");
     harness.state_mut().app.library.tasks.finish(crate::app::tasks::Kind::Export);
     press(&mut harness, "Remove");

@@ -138,8 +138,7 @@ fn colours(bytes: &[u8]) -> Option<colour::Source> {
     let nclx = context.declared_nclx(primary).ok().flatten()?;
     let (primaries, transfer) =
         (u8::try_from(nclx.primaries).ok()?, u8::try_from(nclx.transfer).ok()?);
-    // heic-rs reads no light levels, so a PQ picture is taken to hold up
-    // to 1000 nits, as most are mastered to.
+    // WHY: heic-rs reads no light levels, so PQ is taken as mastered to 1000 nits, as most are
     Some(colour::Source::Cicp { primaries, transfer, brightest: None })
 }
 
@@ -155,11 +154,11 @@ mod tests {
 
     use super::*;
 
-    /// A 96 × 64 gradient saved by libheif with the Exif orientation 6
-    /// (turn 90° clockwise), which it also stored as a HEIF rotation, as
+    /// A 96 x 64 gradient saved by libheif with the Exif orientation 6
+    /// (turn 90 degrees clockwise), which it also stored as a HEIF rotation, as
     /// phones do. It carries a date, a camera model and a place.
     const TURNED: &[u8] = include_bytes!("../tests/fixtures/turned.heic");
-    /// A 48 × 32 picture coded at 10 bits, which only the fallback reads.
+    /// A 48 x 32 picture coded at 10 bits, which only the fallback reads.
     const DEEP: &[u8] = include_bytes!("../tests/fixtures/deep.heic");
 
     #[test]

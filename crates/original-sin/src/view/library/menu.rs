@@ -68,9 +68,9 @@ fn files(ui: &mut egui::Ui) -> [Option<Msg>; 5] {
     [
         open,
         show,
-        item(ui, "Move to folder…", organise::Msg::Move),
-        item(ui, "Rename… (F2)", organise::Msg::Rename),
-        item(ui, "Move to trash… (Del)", organise::Msg::Trash),
+        item(ui, "Move to folder\u{2026}", organise::Msg::Move),
+        item(ui, "Rename\u{2026} (F2)", organise::Msg::Rename),
+        item(ui, "Move to trash\u{2026} (Del)", organise::Msg::Trash),
     ]
 }
 
@@ -82,7 +82,7 @@ fn edits(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
         picked.extend(retouch::open_editor(at).map(Some));
     }
     picked.extend([
-        fix(ui, "✨ I'm feeling lucky", Adjust::Lucky),
+        fix(ui, "\u{2728} I'm feeling lucky", Adjust::Lucky),
         fix(ui, "Auto contrast", Adjust::AutoContrast(true)),
         fix(ui, "Auto colour", Adjust::AutoColour(true)),
         fix(ui, "Black & white", Adjust::Finish(Finish::BlackWhite)),
@@ -102,7 +102,7 @@ fn copies(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
     ui.separator();
     let mut picked = vec![item(ui, "Make virtual copy (Ctrl+')", organise::Msg::VirtualCopy)];
     if library.only_copies() {
-        picked.push(item(ui, "Remove virtual copy…", organise::Msg::Trash));
+        picked.push(item(ui, "Remove virtual copy\u{2026}", organise::Msg::Trash));
     }
     picked
 }
@@ -140,7 +140,7 @@ fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
             let label = if stars == 0 {
                 "No stars (0)".to_owned()
             } else {
-                format!("{} ({stars})", "★".repeat(usize::from(stars)))
+                format!("{} ({stars})", "\u{2605}".repeat(usize::from(stars)))
             };
             Rating::new(stars).and_then(|rating| apply(ui, &label, Edit::Rate(rating)))
         })
@@ -152,7 +152,7 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let made = making(ui);
     let growing = super::growing::menu(library, ui);
     let picked = vec![
-        item(ui, "Geotag from a track or location history…", tools::Msg::Run(Tool::Geotag)),
+        item(ui, "Geotag from a track or location history\u{2026}", tools::Msg::Run(Tool::Geotag)),
         item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
         item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
         find_faces(ui),
@@ -172,14 +172,14 @@ pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// videos and galleries.
 fn making(ui: &mut egui::Ui) -> [Option<Msg>; 11] {
     [
-        item(ui, "Export copies…", tools::Msg::Run(Tool::Export)),
-        item(ui, "Print… (Ctrl+P)", print::Msg::Open),
-        item(ui, "Make a collage…", collage::Msg::Open),
+        item(ui, "Export copies\u{2026}", tools::Msg::Run(Tool::Export)),
+        item(ui, "Print\u{2026} (Ctrl+P)", print::Msg::Open),
+        item(ui, "Make a collage\u{2026}", collage::Msg::Open),
         item(ui, "Merge exposures (HDR)", merge::Msg::Start),
         item(ui, "Stitch a panorama", stitch::Msg::Start),
         split_prints(ui),
-        item(ui, "Make a slideshow video…", slideshow::Msg::Open),
-        item(ui, "Contact sheet…", tools::Msg::Run(Tool::ContactSheet)),
+        item(ui, "Make a slideshow video\u{2026}", slideshow::Msg::Open),
+        item(ui, "Contact sheet\u{2026}", tools::Msg::Run(Tool::ContactSheet)),
         web_gallery(ui),
         upload(ui),
         update_shared(ui),
@@ -189,8 +189,8 @@ fn making(ui: &mut egui::Ui) -> [Option<Msg>; 11] {
 /// Splitting the chosen scans into their prints.
 fn split_prints(ui: &mut egui::Ui) -> Option<Msg> {
     let hover = "Finds each print laid on the scanner in the chosen scans, straightens it \
-                 and saves it beside the scan as a photo of its own. Leave a gap around \
-                 each print.";
+                    and saves it beside the scan as a photo of its own. Leave a gap around \
+                    each print.";
     let button = ui.button("Split scanned prints").on_hover_text(hover);
     button.clicked().then(|| prints::Msg::Start.into())
 }
@@ -219,9 +219,9 @@ fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn in_files(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut on = library.write_back.in_photos();
     let hover = "Also writes stars, labels, tags, captions, people, places, dates, creator \
-                 and copyright into JPEG, PNG, WebP, TIFF, HEIC and AVIF photos, where other \
-                 programs see them. The picture itself is never changed, and sidecars are \
-                 still written. Raw files and videos keep their details in sidecars only.";
+                    and copyright into JPEG, PNG, WebP, TIFF, HEIC and AVIF photos, where other \
+                    programs see them. The picture itself is never changed, and sidecars are \
+                    still written. Raw files and videos keep their details in sidecars only.";
     let toggle = ui.checkbox(&mut on, "Write details into the photos too");
     let mut picked: Vec<Msg> = toggle
         .on_hover_text(hover)
@@ -246,9 +246,9 @@ fn library_folders(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     for (folder, there) in &library.folders {
         picked.extend(added_folder(folder, *there, ui));
     }
-    let add = ui.button("Add a folder…").on_hover_text(
+    let add = ui.button("Add a folder\u{2026}").on_hover_text(
         "Shows the photos in another folder, such as one on a second disk, with the \
-         rest. They stay where they are, and the library keeps the folder in its list.",
+            rest. They stay where they are, and the library keeps the folder in its list.",
     );
     picked.extend(add.clicked().then(|| folders::Msg::Add.into()));
     ui.label(super::muted("New photos in any of these are picked up as they arrive."));
@@ -272,9 +272,9 @@ fn added_folder(folder: &std::path::Path, there: bool, ui: &mut egui::Ui) -> Opt
 /// Backing up: where to, when last, and the ways to run it.
 fn backup(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     const HOW: &str = "Copies what is new or changed, reads every copy back to check it, \
-                       and never deletes anything from the backup.";
+                        and never deletes anything from the backup.";
     let Some(place) = library.backup_place() else {
-        let first = ui.button("Back up to a folder…").on_hover_text(HOW);
+        let first = ui.button("Back up to a folder\u{2026}").on_hover_text(HOW);
         return first.clicked().then(|| backup::Msg::Choose.into()).into_iter().collect();
     };
     ui.label(super::muted(format!("To {}", place.folder.display())));
@@ -290,9 +290,9 @@ fn backup_again(how: &str, ui: &mut egui::Ui) -> Vec<Msg> {
     let now = ui.button("Back up now").on_hover_text(how);
     let deep = ui.button("Check every copy, then back up").on_hover_text(
         "Also reads every copy already in the backup and compares it with the library, \
-         to find copies that went bad. Slower.",
+            to find copies that went bad. Slower.",
     );
-    let elsewhere = ui.button("Back up to another folder…");
+    let elsewhere = ui.button("Back up to another folder\u{2026}");
     [(now, backup::Msg::Run { deep: false }), (deep, backup::Msg::Run { deep: true })]
         .into_iter()
         .chain([(elsewhere, backup::Msg::Choose)])
@@ -341,10 +341,10 @@ fn screen_profile(screen: &Colours, ui: &mut egui::Ui) -> Option<Msg> {
             let name = file.file_name().unwrap_or(file.as_os_str());
             format!("Profile: {}", name.to_string_lossy())
         }
-        _ => "The screen's own profile…".to_owned(),
+        _ => "The screen's own profile\u{2026}".to_owned(),
     };
     let hover = "An ICC profile from the screen's maker or a calibration. Windows keeps them in \
-                 C:\\Windows\\System32\\spool\\drivers\\color, Linux in ~/.local/share/icc.";
+                    C:\\Windows\\System32\\spool\\drivers\\color, Linux in ~/.local/share/icc.";
     let own = ui.radio(matches!(screen, Colours::Profile(_)), label).on_hover_text(hover);
     own.clicked().then(|| colours::Msg::PickProfile.into())
 }
@@ -357,9 +357,9 @@ fn size(bytes: u64) -> String {
 /// Naming what photos show, with what it fetches the first time.
 fn find_things(ui: &mut egui::Ui) -> Option<Msg> {
     let hover = format!(
-        "Looks at every photo and names what it shows (dog, beach, church, pizza…), \
-         so you can search for it and browse it under Things. The first time, it \
-         downloads a {} MB model from GitHub. Your photos never leave this computer.",
+        "Looks at every photo and names what it shows (dog, beach, church, pizza\u{2026}), \
+            so you can search for it and browse it under Things. The first time, it \
+            downloads a {} MB model from GitHub. Your photos never leave this computer.",
         sin_cloud::models::THINGS_MODEL_MEGABYTES
     );
     let button = ui.button("Find what photos show").on_hover_text(hover);
@@ -370,9 +370,9 @@ fn find_things(ui: &mut egui::Ui) -> Option<Msg> {
 fn read_writing(ui: &mut egui::Ui) -> Option<Msg> {
     let hover = format!(
         "Reads the words written in every photo (signs, shirts, menus, \
-         whiteboards), so you can find a photo by them with text:word in the \
-         search box. The first time, it downloads {} MB of models from GitHub. \
-         Your photos never leave this computer.",
+            whiteboards), so you can find a photo by them with text:word in the \
+            search box. The first time, it downloads {} MB of models from GitHub. \
+            Your photos never leave this computer.",
         sin_cloud::models::TEXT_MEGABYTES
     );
     let button = ui.button("Read text in photos").on_hover_text(hover);
@@ -382,9 +382,9 @@ fn read_writing(ui: &mut egui::Ui) -> Option<Msg> {
 /// Judging photos for blur and shut eyes, with nothing to fetch.
 fn find_flaws(ui: &mut egui::Ui) -> Option<Msg> {
     let hover = "Looks at every photo for blur and for eyes shut, and finds photos \
-                 taken in quick runs, so you can choose which to keep under Blurry, \
-                 Eyes shut and Bursts. Nothing is downloaded and your photos never \
-                 leave this computer.";
+                    taken in quick runs, so you can choose which to keep under Blurry, \
+                    Eyes shut and Bursts. Nothing is downloaded and your photos never \
+                    leave this computer.";
     let button = ui.button("Find blurry photos, shut eyes and bursts").on_hover_text(hover);
     button.clicked().then(|| judging::Msg::Judge.into())
 }
@@ -393,9 +393,9 @@ fn find_flaws(ui: &mut egui::Ui) -> Option<Msg> {
 fn learn_descriptions(ui: &mut egui::Ui) -> Option<Msg> {
     let hover = format!(
         "Looks at every photo once, so you can find photos by describing them \
-         (kids on a beach at sunset) with Describe beside the search box. The first \
-         time, it downloads a {} MB model from GitHub. Your photos never leave this \
-         computer.",
+            (kids on a beach at sunset) with Describe beside the search box. The first \
+            time, it downloads a {} MB model from GitHub. Your photos never leave this \
+            computer.",
         sin_cloud::models::CLIP_MEGABYTES
     );
     let button = ui.button("Learn to search by description").on_hover_text(hover);
@@ -406,8 +406,8 @@ fn learn_descriptions(ui: &mut egui::Ui) -> Option<Msg> {
 fn find_faces(ui: &mut egui::Ui) -> Option<Msg> {
     let hover = format!(
         "Finds faces in every photo and gathers look-alikes under Unnamed faces. \
-         The first time, it downloads a {} MB face model from GitHub. \
-         Your photos never leave this computer.",
+            The first time, it downloads a {} MB face model from GitHub. \
+            Your photos never leave this computer.",
         sin_cloud::models::FACE_MODEL_MEGABYTES
     );
     let button = ui.button("Find and group faces").on_hover_text(hover);
@@ -469,7 +469,7 @@ fn copy_details(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn web_gallery(ui: &mut egui::Ui) -> Option<Msg> {
     let hint = "A page of the photos with their captions, in a new folder, to open in any \
                 browser, copy to a stick or put on a website. It needs no internet.";
-    let made = ui.button("Make a web gallery…").on_hover_text(hint).clicked();
+    let made = ui.button("Make a web gallery\u{2026}").on_hover_text(hint).clicked();
     made.then(|| tools::Msg::Run(Tool::Gallery).into())
 }
 
@@ -477,7 +477,7 @@ fn web_gallery(ui: &mut egui::Ui) -> Option<Msg> {
 fn upload(ui: &mut egui::Ui) -> Option<Msg> {
     let hint = "Copies made as the export settings say, in a new folder in your Google \
                 Drive. Set up Google Drive under Import first.";
-    let sent = ui.button("Upload to Google Drive…").on_hover_text(hint).clicked();
+    let sent = ui.button("Upload to Google Drive\u{2026}").on_hover_text(hint).clicked();
     sent.then(|| tools::Msg::Run(Tool::Upload).into())
 }
 
@@ -497,7 +497,7 @@ fn sharing_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let picked = field(library, ui, Field::ShareTitle, &library.share_title());
     ui.label(super::muted(
         "Galleries take their size and watermark from the export settings; uploads also \
-         take the format and file names.",
+            take the format and file names.",
     ));
     picked
 }
@@ -505,7 +505,7 @@ fn sharing_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// A line of text stamped on every copy, in the corner chosen.
 fn watermark(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label("Watermark (empty for none)");
-    let mut picked = field(library, ui, Field::Watermark, "© Your Name");
+    let mut picked = field(library, ui, Field::Watermark, "\u{a9} Your Name");
     ui.horizontal_wrapped(|ui| {
         for corner in Corner::ALL {
             if ui.radio(library.corner == corner, corner.name()).clicked() {

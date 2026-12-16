@@ -8,7 +8,7 @@ use super::{TURNED, boxed, picture};
 use crate::decode;
 use crate::items::Items;
 
-/// The AV1 picture of a fixture, 64 × 48.
+/// The AV1 picture of a fixture, 64 x 48.
 fn av1() -> Vec<u8> {
     let items = Items::read(TURNED).expect("items");
     items.data(items.primary).expect("its picture")
@@ -25,7 +25,7 @@ fn count(n: usize) -> [u8; 2] {
 
 /// A file whose `items` are stored in `idat` (version 1 of `iloc`), with
 /// `primary` shown, items referring to others by `links`, and those in
-/// `sized` 64 × 48 by `ispe`.
+/// `sized` 64 x 48 by `ispe`.
 fn built(primary: u16, items: &[Item], links: &[Link<'_>], sized: &[u16]) -> Vec<u8> {
     let pitm = boxed(*b"pitm", &[&[0, 0, 0, 0][..], &primary.to_be_bytes()].concat());
     let inside = [pitm, stored(items).concat(), iref(links), iprp(sized)].concat();
@@ -58,7 +58,7 @@ fn iref(links: &[Link<'_>]) -> Vec<u8> {
     boxed(*b"iref", &iref)
 }
 
-/// Properties giving the items `sized` a size of 64 × 48.
+/// Properties giving the items `sized` a size of 64 x 48.
 fn iprp(sized: &[u16]) -> Vec<u8> {
     let ispe = [&[0; 4][..], &64_u32.to_be_bytes(), &48_u32.to_be_bytes()].concat();
     let items = u32::try_from(sized.len()).expect("few").to_be_bytes();

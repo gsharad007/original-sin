@@ -199,9 +199,9 @@ fn encode(
         let (sender, cards) = sync_channel(2);
         scope.spawn(move || deal(plan, cancel, &sender));
         let show = Show { timing: plan.timing, size: plan.size };
-        let shown = stdin.ok_or_else(|| GONE.to_owned()).and_then(|stdin| {
-            show.all(cards, stdin, (cancel, report)) //
-        });
+        let shown = stdin
+            .ok_or_else(|| GONE.to_owned())
+            .and_then(|stdin| show.all(cards, stdin, (cancel, report)));
         let status = wait(&mut child, cancel);
         ended(shown, status, &said.join().unwrap_or_default())
     })

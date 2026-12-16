@@ -7,18 +7,18 @@ use super::*;
 
 /// A made-up database in lensfun's format.
 const DATABASE: &str = r#"<lensdatabase version="1">
-  <mount><name>Testar Z</name></mount>
-  <camera><maker>Testco</maker><model>Testco Z5</model><mount>Testar Z</mount><cropfactor>1.0</cropfactor></camera>
-  <lens>
-    <maker>Testco</maker>
-    <model>Testco Z 35mm f/1.8</model>
-    <mount>Testar Z</mount>
-    <cropfactor>1.0</cropfactor>
-    <calibration>
-      <distortion model="ptlens" focal="35" a="0.01" b="-0.03" c="0.01"/>
-      <vignetting model="pa" focal="35" aperture="1.8" distance="1000" k1="-0.6" k2="0.2" k3="0"/>
-    </calibration>
-  </lens>
+    <mount><name>Testar Z</name></mount>
+    <camera><maker>Testco</maker><model>Testco Z5</model><mount>Testar Z</mount><cropfactor>1.0</cropfactor></camera>
+    <lens>
+        <maker>Testco</maker>
+        <model>Testco Z 35mm f/1.8</model>
+        <mount>Testar Z</mount>
+        <cropfactor>1.0</cropfactor>
+        <calibration>
+            <distortion model="ptlens" focal="35" a="0.01" b="-0.03" c="0.01"/>
+            <vignetting model="pa" focal="35" aperture="1.8" distance="1000" k1="-0.6" k2="0.2" k3="0"/>
+        </calibration>
+    </lens>
 </lensdatabase>"#;
 
 fn ascii(tag: Tag, text: &str) -> Field {

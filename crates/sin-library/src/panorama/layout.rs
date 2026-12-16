@@ -157,7 +157,7 @@ impl Normal {
         Self { matrix: vec![vec![0.0; size]; size], right: vec![0.0; size] }
     }
 
-    /// Adds the equation `row · unknowns = value`.
+    /// Adds the equation `dot(row, unknowns) = value`.
     pub(super) fn add(&mut self, row: &[f64], value: f64) {
         for (at, &term) in row.iter().enumerate().filter(|(_, term)| **term != 0.0) {
             for (slot, &other) in self.matrix[at].iter_mut().zip(row) {

@@ -18,12 +18,12 @@ fn near(place: Option<Place>, latitude: f64, longitude: f64) -> bool {
 }
 
 const RECORDS: &str = r#"{"locations": [
-  {"latitudeE7": 488584000, "longitudeE7": 22945000, "accuracy": 20, "altitude": 35,
-   "timestamp": "2019-05-01T10:00:00.250Z"},
-  {"latitudeE7": 488600000, "longitudeE7": 22950000, "accuracy": 5000,
-   "timestamp": "2019-05-01T10:01:00Z"},
-  {"latitudeE7": 4294067296, "longitudeE7": 4284967296, "timestampMs": "1556705100000"},
-  {"activity": [], "timestamp": "2019-05-01T10:06:00Z"}
+    {"latitudeE7": 488584000, "longitudeE7": 22945000, "accuracy": 20, "altitude": 35,
+        "timestamp": "2019-05-01T10:00:00.250Z"},
+    {"latitudeE7": 488600000, "longitudeE7": 22950000, "accuracy": 5000,
+        "timestamp": "2019-05-01T10:01:00Z"},
+    {"latitudeE7": 4294067296, "longitudeE7": 4284967296, "timestampMs": "1556705100000"},
+    {"activity": [], "timestamp": "2019-05-01T10:06:00Z"}
 ]}"#;
 
 #[test]
@@ -40,16 +40,16 @@ fn records_give_points_and_leave_out_rough_ones() {
 }
 
 const SEMANTIC: &str = r#"{"timelineObjects": [
-  {"placeVisit": {"location": {"latitudeE7": 515007000, "longitudeE7": -1246000, "name": "Big Ben"},
+    {"placeVisit": {"location": {"latitudeE7": 515007000, "longitudeE7": -1246000, "name": "Big Ben"},
     "duration": {"startTimestamp": "2020-07-04T09:00:00Z", "endTimestamp": "2020-07-04T11:30:00Z"}}},
-  {"placeVisit": {"centerLatE7": 515033000, "centerLngE7": -1196000,
+    {"placeVisit": {"centerLatE7": 515033000, "centerLngE7": -1196000,
     "duration": {"startTimestampMs": "1593867600000", "endTimestampMs": "1593871200000"}}},
-  {"activitySegment": {"startLocation": {"latitudeE7": 515007000, "longitudeE7": -1246000},
+    {"activitySegment": {"startLocation": {"latitudeE7": 515007000, "longitudeE7": -1246000},
     "endLocation": {"latitudeE7": 515033000, "longitudeE7": -1196000},
     "duration": {"startTimestamp": "2020-07-04T11:30:00Z", "endTimestamp": "2020-07-04T11:50:00Z"},
     "waypointPath": {"waypoints": [{"latE7": 1, "lngE7": 1}]},
     "simplifiedRawPath": {"points": [{"latE7": 515020000, "lngE7": -1220000,
-      "timestamp": "2020-07-04T11:40:00Z", "accuracyMeters": 10}]}}}
+            "timestamp": "2020-07-04T11:40:00Z", "accuracyMeters": 10}]}}}
 ]}"#;
 
 #[test]
@@ -65,25 +65,51 @@ fn semantic_files_give_places_stayed_at_and_the_way_between() {
     assert!(near(track.locate_at(walking, track.reach()), 51.502, -0.122));
 }
 
-const ANDROID: &str = r#"{"semanticSegments": [
-  {"startTime": "2024-08-10T09:00:00.000+02:00", "endTime": "2024-08-10T12:00:00.000+02:00",
-   "startTimeTimezoneUtcOffsetMinutes": 120,
-   "visit": {"hierarchyLevel": 0, "probability": 0.9,
-     "topCandidate": {"placeId": "x", "placeLocation": {"latLng": "41.4036°, 2.1744°"}}}},
-  {"startTime": "2024-08-10T12:00:00.000+02:00", "endTime": "2024-08-10T12:30:00.000+02:00",
-   "activity": {"start": {"latLng": "41.4036°, 2.1744°"}, "end": {"latLng": "41.3851°, 2.1734°"},
-     "topCandidate": {"type": "WALKING"}}},
-  {"startTime": "2024-08-10T12:00:00.000+02:00", "endTime": "2024-08-10T14:00:00.000+02:00",
-   "timelinePath": [{"point": "41.3900°, 2.1740°", "time": "2024-08-10T12:15:00.000+02:00"}]}
- ],
- "rawSignals": [
-  {"position": {"LatLng": "41.3851°, 2.1734°", "accuracyMeters": 12, "altitudeMeters": 20.5,
-    "source": "WIFI", "timestamp": "2024-08-10T13:00:00.000+02:00"}},
-  {"position": {"LatLng": "41.0°, 2.0°", "accuracyMeters": 3000,
-    "timestamp": "2024-08-10T13:30:00.000+02:00"}},
-  {"wifiScan": {"deliveryTime": "2024-08-10T13:00:00.000+02:00"}}
- ],
- "userLocationProfile": {"frequentPlaces": []}}"#;
+const ANDROID: &str = concat!(
+    r#"{"semanticSegments": [
+    {"startTime": "2024-08-10T09:00:00.000+02:00", "endTime": "2024-08-10T12:00:00.000+02:00",
+        "startTimeTimezoneUtcOffsetMinutes": 120,
+        "visit": {"hierarchyLevel": 0, "probability": 0.9,
+            "topCandidate": {"placeId": "x", "placeLocation": {"latLng": "41.4036"#,
+    "\u{b0}",
+    r#", 2.1744"#,
+    "\u{b0}",
+    r#""}}}},
+    {"startTime": "2024-08-10T12:00:00.000+02:00", "endTime": "2024-08-10T12:30:00.000+02:00",
+        "activity": {"start": {"latLng": "41.4036"#,
+    "\u{b0}",
+    r#", 2.1744"#,
+    "\u{b0}",
+    r#""}, "end": {"latLng": "41.3851"#,
+    "\u{b0}",
+    r#", 2.1734"#,
+    "\u{b0}",
+    r#""},
+            "topCandidate": {"type": "WALKING"}}},
+    {"startTime": "2024-08-10T12:00:00.000+02:00", "endTime": "2024-08-10T14:00:00.000+02:00",
+        "timelinePath": [{"point": "41.3900"#,
+    "\u{b0}",
+    r#", 2.1740"#,
+    "\u{b0}",
+    r#"", "time": "2024-08-10T12:15:00.000+02:00"}]}
+    ],
+    "rawSignals": [
+        {"position": {"LatLng": "41.3851"#,
+    "\u{b0}",
+    r#", 2.1734"#,
+    "\u{b0}",
+    r#"", "accuracyMeters": 12, "altitudeMeters": 20.5,
+            "source": "WIFI", "timestamp": "2024-08-10T13:00:00.000+02:00"}},
+        {"position": {"LatLng": "41.0"#,
+    "\u{b0}",
+    r#", 2.0"#,
+    "\u{b0}",
+    r#"", "accuracyMeters": 3000,
+            "timestamp": "2024-08-10T13:30:00.000+02:00"}},
+        {"wifiScan": {"deliveryTime": "2024-08-10T13:00:00.000+02:00"}}
+    ],
+    "userLocationProfile": {"frequentPlaces": []}}"#
+);
 
 #[test]
 fn a_phone_timeline_gives_visits_walks_paths_and_signals() {
@@ -106,15 +132,15 @@ fn a_phone_timeline_says_what_the_clocks_read_there() {
 }
 
 const IPHONE: &str = "\u{feff}\n  [
-  {\"endTime\": \"2023-02-01T12:00:00.000-05:00\", \"startTime\": \"2023-02-01T10:00:00.000-05:00\",
-   \"visit\": {\"hierarchyLevel\": \"0\", \"topCandidate\": {\"probability\": \"0.8\",
-     \"placeLocation\": \"geo:40.748400,-73.985700\"}}},
-  {\"endTime\": \"2023-02-01T13:00:00.000-05:00\", \"startTime\": \"2023-02-01T12:00:00.000-05:00\",
-   \"activity\": {\"start\": \"geo:40.748400,-73.985700\", \"end\": \"geo:40.758000,-73.985500\"}},
-  {\"endTime\": \"2023-02-01T14:00:00.000-05:00\", \"startTime\": \"2023-02-01T12:00:00.000-05:00\",
-   \"timelinePath\": [{\"point\": \"geo:40.752000,-73.985600\",
-     \"durationMinutesOffsetFromStartTime\": \"30\"},
-     {\"point\": \"geo:40.753000,-73.985600\", \"durationMinutesOffsetFromStartTime\": 45}]}
+    {\"endTime\": \"2023-02-01T12:00:00.000-05:00\", \"startTime\": \"2023-02-01T10:00:00.000-05:00\",
+        \"visit\": {\"hierarchyLevel\": \"0\", \"topCandidate\": {\"probability\": \"0.8\",
+            \"placeLocation\": \"geo:40.748400,-73.985700\"}}},
+    {\"endTime\": \"2023-02-01T13:00:00.000-05:00\", \"startTime\": \"2023-02-01T12:00:00.000-05:00\",
+        \"activity\": {\"start\": \"geo:40.748400,-73.985700\", \"end\": \"geo:40.758000,-73.985500\"}},
+    {\"endTime\": \"2023-02-01T14:00:00.000-05:00\", \"startTime\": \"2023-02-01T12:00:00.000-05:00\",
+        \"timelinePath\": [{\"point\": \"geo:40.752000,-73.985600\",
+            \"durationMinutesOffsetFromStartTime\": \"30\"},
+            {\"point\": \"geo:40.753000,-73.985600\", \"durationMinutesOffsetFromStartTime\": 45}]}
 ]";
 
 #[test]
@@ -150,8 +176,8 @@ fn times_in_z_say_nothing_of_the_clock() {
 
 #[test]
 fn places_are_read_in_both_ways_of_writing_them() {
-    assert!(near(coordinates("48.8584°, 2.2945°"), 48.8584, 2.2945));
+    assert!(near(coordinates("48.8584\u{b0}, 2.2945\u{b0}"), 48.8584, 2.2945));
     assert!(near(coordinates(" geo:-33.8568,151.2153 "), -33.8568, 151.2153));
-    assert_eq!(coordinates("48.8584°"), None);
-    assert_eq!(coordinates("91°, 0°"), None);
+    assert_eq!(coordinates("48.8584\u{b0}"), None);
+    assert_eq!(coordinates("91\u{b0}, 0\u{b0}"), None);
 }

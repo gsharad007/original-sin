@@ -11,12 +11,14 @@ def genItem (id : Nat) (g : Gen) : Prod Item Gen :=
   let (camera, g) := g.below 3
   let (visual, g) := g.below 5
   let (scale, g) := g.below 2
-  ({ id, content, photo := kind != 0,
-     moment := if moment == 0 then none else some (moment - 1),
-     shape := [1000, 1333, 1343, 1344, 1500].getD shape 1000,
-     camera := if camera == 0 then none else some (camera - 1),
-     visual := if visual == 0 then none else some ([0, 3, 6, 13].getD (visual - 1) 0),
-     scale }, g)
+  let item : Item := {
+    id, content, photo := kind != 0,
+    moment := if moment == 0 then none else some (moment - 1),
+    shape := [1000, 1333, 1343, 1344, 1500].getD shape 1000,
+    camera := if camera == 0 then none else some (camera - 1),
+    visual := if visual == 0 then none else some ([0, 3, 6, 13].getD (visual - 1) 0),
+    scale }
+  (item, g)
 
 def genItems : Nat -> Nat -> Gen -> Prod (List Item) Gen
   | 0, _, g => ([], g)

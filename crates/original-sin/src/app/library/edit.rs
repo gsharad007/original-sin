@@ -149,7 +149,9 @@ impl Library {
             _ => when::parse(text).map(|t| self.catalog.apply(&targets, &Edit::Taken(Some(t)))),
         };
         let Some(before) = before else {
-            self.notice = Some(format!("“{text}” is not a time or a shift like +2h or -1d 30m."));
+            self.notice = Some(format!(
+                "\u{201c}{text}\u{201d} is not a time or a shift like +2h or -1d 30m."
+            ));
             return Vec::new();
         };
         self.draft_mut(field).clear();

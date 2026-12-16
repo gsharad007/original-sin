@@ -13,9 +13,7 @@ fn look() -> Option<Look> {
     Some(Look { picture, size: (128, 96) })
 }
 
-// Any bytes read as a raw file (a DNG, or a camera's own format fitted to
-// its JPEG), whole and at a small size, must neither panic nor ask for
-// more memory than the file could fill.
+// WHY: no panic, and no more memory asked for than the file could fill
 fuzz_target!(|data: &[u8]| {
     if let Some(picture) = sin_raw::develop(data, None, look) {
         assert!(picture.width() > 0 && picture.height() > 0);

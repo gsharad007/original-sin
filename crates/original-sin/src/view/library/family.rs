@@ -25,7 +25,9 @@ pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
 
 fn dialog(album: &str, asking: &Asking, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.set_max_width(440.0);
-    ui.label(RichText::new(format!("Share “{album}” with family")).strong().size(16.0));
+    ui.label(
+        RichText::new(format!("Share \u{201c}{album}\u{201d} with family")).strong().size(16.0),
+    );
     ui.add_space(6.0);
     let mut picked = people(asking, ui);
     let mut can_add = asking.can_add;
@@ -35,9 +37,9 @@ fn dialog(album: &str, asking: &Asking, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.add_space(4.0);
     ui.label(muted(
         "A folder of copies, made as the export settings say, is put in your Google Drive \
-         and shared with them; Google emails each of them a link. Update shared albums \
-         sends what changed and brings in what they added, into the library's Shared \
-         albums folder.",
+            and shared with them; Google emails each of them a link. Update shared albums \
+            sends what changed and brings in what they added, into the library's Shared \
+            albums folder.",
     ));
     ui.add_space(10.0);
     picked.extend(buttons(ui));

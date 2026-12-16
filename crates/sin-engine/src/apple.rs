@@ -43,7 +43,7 @@ fn content_identifier(note: &[u8]) -> Option<LiveId> {
     if read.u16_at(entry + 2)? != ASCII {
         return None;
     }
-    // An identifier is never short enough to be kept in the entry itself.
+    // WHY: an identifier is never short enough to be kept in the entry itself
     let at = usize::try_from(read.u32_at(entry + 8)?).ok()?;
     let text = note.get(at..at.checked_add(length)?)?;
     LiveId::parse(std::str::from_utf8(text).ok()?)

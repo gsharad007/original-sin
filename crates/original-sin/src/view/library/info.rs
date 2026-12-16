@@ -44,8 +44,10 @@ fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     }
     let facts = &entry.facts;
     ui.label(muted(when(entry)));
-    let shape =
-        facts.shape.map(|d| format!("{} × {} · ", d.width(), d.height())).unwrap_or_default();
+    let shape = facts
+        .shape
+        .map(|d| format!("{} \u{d7} {} \u{b7} ", d.width(), d.height()))
+        .unwrap_or_default();
     ui.label(muted(format!("{shape}{}", text::human_bytes(facts.bytes))));
     if let Some(camera) = entry.camera() {
         ui.label(muted(camera));
@@ -105,7 +107,7 @@ fn flaws(entry: &Entry, ui: &mut egui::Ui) {
         });
     }
     if !found.is_empty() {
-        ui.label(muted(found.join(" · ")))
+        ui.label(muted(found.join(" \u{b7} ")))
             .on_hover_text("Judged on this computer. Search with is:blurry or is:blinking.");
     }
 }
@@ -129,7 +131,7 @@ fn judgement(entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = ui
         .horizontal(|ui| {
             let mut picked = stars(meta.rating, ui);
-            let heart = if meta.favorite { "♥" } else { "♡" };
+            let heart = if meta.favorite { "\u{2665}" } else { "\u{2661}" };
             picked.extend(hinted(ui, heart, "Favourite (F)", Edit::Favorite(!meta.favorite)));
             picked
         })
@@ -144,7 +146,7 @@ fn stars(rating: Rating, ui: &mut egui::Ui) -> Vec<Msg> {
     (1..=Rating::MAX)
         .filter(|&stars| {
             let lit = rating.stars() >= stars;
-            ui.add(Button::new(if lit { "★" } else { "☆" }).frame(false))
+            ui.add(Button::new(if lit { "\u{2605}" } else { "\u{2606}" }).frame(false))
                 .on_hover_text(format!("{stars} stars"))
                 .clicked()
         })
@@ -155,16 +157,24 @@ fn stars(rating: Rating, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn flags(flag: Flag, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
-        let choices =
-            [("⚑ Pick", Flag::Picked), ("✖ Reject", Flag::Rejected), ("Unflag", Flag::Unflagged)];
+        let choices = [
+            ("\u{2691} Pick", Flag::Picked),
+            ("\u{2716} Reject", Flag::Rejected),
+            ("Unflag", Flag::Unflagged),
+        ];
         let mut picked: Vec<Msg> = choices
             .into_iter()
             .filter(|(label, f)| ui.selectable_label(flag == *f, *label).clicked())
             .map(|(_, f)| apply(Edit::Flag(f)))
             .collect();
         let left = Edit::Rotate(Rotation::quarter_turns(3));
-        picked.extend(hinted(ui, "⟲", "Turn left (L)", left));
-        picked.extend(hinted(ui, "⟳", "Turn right (R)", Edit::Rotate(Rotation::quarter_turns(1))));
+        picked.extend(hinted(ui, "\u{27f2}", "Turn left (L)", left));
+        picked.extend(hinted(
+            ui,
+            "\u{27f3}",
+            "Turn right (R)",
+            Edit::Rotate(Rotation::quarter_turns(1)),
+        ));
         picked
     })
     .inner
@@ -175,7 +185,7 @@ fn labels(current: Option<Label>, ui: &mut egui::Ui) -> Vec<Msg> {
         Label::ALL
             .into_iter()
             .filter(|&label| {
-                let mark = if current == Some(label) { "⬛" } else { "■" };
+                let mark = if current == Some(label) { "\u{2b1b}" } else { "\u{25a0}" };
                 let text = RichText::new(mark).color(grid::label_color(label)).size(18.0);
                 ui.add(Button::new(text).frame(false)).on_hover_text(label.name()).clicked()
             })
@@ -226,9 +236,9 @@ fn owner(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn owner_fields(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = field(library, ui, Field::Creator, "Who took it (Enter to set)");
-    picked.extend(field(library, ui, Field::Copyright, "© Your Name (Enter to set)"));
+    picked.extend(field(library, ui, Field::Copyright, "\u{a9} Your Name (Enter to set)"));
     picked.extend(ui.horizontal_wrapped(|ui| templates(library, ui)).inner);
-    picked.extend(field(library, ui, Field::RightsName, "Save these two as… (Enter)"));
+    picked.extend(field(library, ui, Field::RightsName, "Save these two as\u{2026} (Enter)"));
     picked
 }
 
@@ -236,11 +246,11 @@ fn owner_fields(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn templates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked: Vec<Msg> = Vec::new();
     for template in &library.templates {
-        let says = format!("Set {} · {}", template.creator, template.copyright);
+        let says = format!("Set {} \u{b7} {}", template.creator, template.copyright);
         if ui.button(&template.name).on_hover_text(says).clicked() {
             picked.push(rights::Msg::Use(template.name.clone()).into());
         }
-        let forget = ui.small_button("✖").on_hover_text("Forget this template");
+        let forget = ui.small_button("\u{2716}").on_hover_text("Forget this template");
         let label = format!("Forget {}", template.name);
         forget.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
         if forget.clicked() {
@@ -267,7 +277,7 @@ fn chips<'a>(
 ) -> Vec<Msg> {
     ui.horizontal_wrapped(|ui| {
         names
-            .filter(|name| ui.button(format!("{name}  ✖")).on_hover_text(hover).clicked())
+            .filter(|name| ui.button(format!("{name}  \u{2716}")).on_hover_text(hover).clicked())
             .filter_map(&remove)
             .collect()
     })
@@ -279,7 +289,7 @@ fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label(RichText::new("Place").strong());
     let mut picked = Vec::new();
     if let Some(place) = entry.place() {
-        let named = entry.place_name.as_ref().map(|name| format!("{} · ", name.label()));
+        let named = entry.place_name.as_ref().map(|name| format!("{} \u{b7} ", name.label()));
         let at = format!("{:.4}, {:.4}", place.latitude(), place.longitude());
         ui.label(muted(format!("{}{at}", named.unwrap_or_default())));
     }
@@ -296,8 +306,7 @@ fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn coordinates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
-    // Two equal columns: two full-width fields in one row would push the
-    // panel wider every frame.
+    // WHY: two full-width fields in one row would push the panel wider every frame
     ui.columns(2, |columns| {
         picked.extend(field(library, &mut columns[0], Field::Latitude, "Latitude"));
         picked.extend(field(library, &mut columns[1], Field::Longitude, "Longitude"));
@@ -310,7 +319,7 @@ fn coordinates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn track(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label(muted(
         "Camera clock ahead of UTC, in hours (e.g. 2 for Paris in summer); \
-         blank for the photos' own time or the history's",
+            blank for the photos' own time or the history's",
     ));
     let mut picked = field(library, ui, Field::Clock, "auto");
     picked.extend(ui.button("Geotag from track").clicked().then(|| tools::Msg::ApplyTrack.into()));

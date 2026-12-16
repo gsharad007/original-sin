@@ -207,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn the_librarys_own_go_only_when_over_the_limit() {
+    fn files_of_the_library_go_only_when_over_the_limit() {
         let cache = tempfile::tempdir().expect("temp");
         let photos: Vec<_> =
             (0..10).map(|at| make(cache.path(), at, 100, u64::from(10 - at))).collect();

@@ -42,8 +42,8 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
     let mut harness = harness(app);
     harness.get_by_label("Trip   1").click_secondary();
     harness.run();
-    press(&mut harness, "Share with family…");
-    harness.get_by_label("Share “Trip” with family");
+    press(&mut harness, "Share with family\u{2026}");
+    harness.get_by_label("Share \u{201c}Trip\u{201d} with family");
     harness.get_by_label("They may add photos of their own").click();
     harness.run();
     write(&mut harness, "ann@example.com");
@@ -77,7 +77,7 @@ fn the_dialog_can_be_left_without_sharing() {
     let mut harness = harness(library_app());
     harness.get_by_label("Trip   1").click_secondary();
     harness.run();
-    press(&mut harness, "Share with family…");
+    press(&mut harness, "Share with family\u{2026}");
     press(&mut harness, "Cancel");
     assert_eq!(harness.state().app.library.sharing.album, None);
     assert!(harness.state().app.library.shares.is_empty());

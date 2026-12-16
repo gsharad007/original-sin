@@ -36,13 +36,13 @@ impl Event {
         day(self.first).year()
     }
 
-    /// Its days without the year, unless it spans two: `3 May`, `3–5 May`,
-    /// `30 Apr – 2 May`, `28 Dec 2023 – 2 Jan 2024`.
+    /// Its days without the year, unless it spans two: `3 May`, `3-5 May`,
+    /// `30 Apr - 2 May`, `28 Dec 2023 - 2 Jan 2024`, each `-` an en dash.
     pub fn days(&self) -> String {
         days(self.first, self.last)
     }
 
-    /// Its days with the year: `3–5 May 2023`.
+    /// Its days with the year: `3-5 May 2023`, the `-` an en dash.
     pub fn title(&self) -> String {
         title(self.first, self.last)
     }
@@ -56,11 +56,11 @@ pub(crate) fn days(first: i64, last: i64) -> String {
     if start == end {
         short(start)
     } else if start.year() != end.year() {
-        format!("{} – {}", long(start), long(end))
+        format!("{} \u{2013} {}", long(start), long(end))
     } else if start.month() == end.month() {
-        format!("{}–{}", start.day(), short(end))
+        format!("{}\u{2013}{}", start.day(), short(end))
     } else {
-        format!("{} – {}", short(start), short(end))
+        format!("{} \u{2013} {}", short(start), short(end))
     }
 }
 
@@ -204,11 +204,11 @@ mod tests {
     fn days_are_written_as_briefly_as_they_can_be() {
         let day = 24 * HOUR;
         assert_eq!(span(MORNING, MORNING + HOUR).days(), "3 May");
-        assert_eq!(span(MORNING, MORNING + 2 * day).title(), "3–5 May 2023");
-        assert_eq!(span(MORNING - 3 * day, MORNING).days(), "30 Apr – 3 May");
-        let new_year = 1_703_754_000; // 2023-12-28 09:00
+        assert_eq!(span(MORNING, MORNING + 2 * day).title(), "3\u{2013}5 May 2023");
+        assert_eq!(span(MORNING - 3 * day, MORNING).days(), "30 Apr \u{2013} 3 May");
+        let new_year = 1_703_754_000;
         let across = span(new_year, new_year + 5 * day);
-        assert_eq!(across.days(), "28 Dec 2023 – 2 Jan 2024");
+        assert_eq!(across.days(), "28 Dec 2023 \u{2013} 2 Jan 2024");
         assert_eq!(across.title(), across.days());
         assert_eq!(across.year(), 2023);
     }

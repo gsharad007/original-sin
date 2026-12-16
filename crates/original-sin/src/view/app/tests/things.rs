@@ -44,7 +44,7 @@ fn things_are_listed_and_shown_with_the_photo() {
     harness.get_by_role_and_label(Role::Button, "a.jpg").click();
     harness.run();
     harness.get_by_label("Shows");
-    harness.get_by_label("dog  ✖");
+    harness.get_by_label("dog  \u{2716}");
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn a_wrong_word_is_taken_off_from_the_details() {
     harness.state_mut().app.library.focus =
         harness.state().app.library.catalog.find(std::path::Path::new("a.jpg"));
     harness.run();
-    press(&mut harness, "beagle  ✖");
+    press(&mut harness, "beagle  \u{2716}");
     let a = &harness.state().app.library.catalog;
     let a = a.find(std::path::Path::new("a.jpg")).and_then(|at| a.get(at)).expect("a");
     assert_eq!(a.things, ["dog"]);

@@ -70,7 +70,7 @@ impl Library {
         match msg {
             Msg::Find => self.find_faces(),
             Msg::Found(found) if self.tasks.is_running(Kind::Faces) => self.found_faces(found),
-            // From a search since abandoned for another library.
+            // WHY: a search abandoned when another library opened
             Msg::Found(_) => Vec::new(),
             Msg::Grouped(groups) => self.no_command(|library| {
                 library.faces.groups = groups;

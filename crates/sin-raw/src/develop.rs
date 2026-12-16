@@ -42,7 +42,7 @@ impl Colour {
         exposure: f64,
     ) -> Option<Self> {
         let camera_from_srgb = multiply(camera_from_xyz, XYZ_FROM_SRGB);
-        // Each row scaled to add to one, so sRGB white is the camera's white.
+        // WHY: each row scaled to add to one, so sRGB white is the camera's white
         let rows = camera_from_srgb.map(|row| {
             let sum: f64 = row.iter().sum();
             (sum.abs() > f64::EPSILON).then(|| row.map(|v| v / sum))

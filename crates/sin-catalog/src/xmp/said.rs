@@ -95,22 +95,24 @@ mod tests {
 
     #[test]
     fn lightroom_stars_labels_keywords_and_credits_are_said() {
-        let text = packet(
+        let text = packet(concat!(
             r#"<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:lr="http://ns.adobe.com/lightroom/1.0/" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmp:Rating="4" xmp:Label="Red" crs:Exposure2012="+0.50">
             <dc:subject><rdf:Bag><rdf:li>Paris</rdf:li><rdf:li>Places</rdf:li><rdf:li>dog</rdf:li></rdf:Bag></dc:subject>
             <lr:hierarchicalSubject><rdf:Bag><rdf:li>Places|Paris</rdf:li></rdf:Bag></lr:hierarchicalSubject>
             <dc:description><rdf:Alt><rdf:li xml:lang="x-default">Eiffel tower</rdf:li></rdf:Alt></dc:description>
             <dc:creator><rdf:Seq><rdf:li>Ann Lee</rdf:li></rdf:Seq></dc:creator>
-            <dc:rights><rdf:Alt><rdf:li xml:lang="x-default">© Ann Lee</rdf:li></rdf:Alt></dc:rights>
-            </rdf:Description>"#,
-        );
+            <dc:rights><rdf:Alt><rdf:li xml:lang="x-default">"#,
+            "\u{a9}",
+            r#" Ann Lee</rdf:li></rdf:Alt></dc:rights>
+            </rdf:Description>"#
+        ));
         let said = said(&text);
         assert_eq!((said.stars, said.rejected), (4, false));
         assert_eq!(said.label.as_deref(), Some("Red"));
         assert_eq!(said.tags, ["Places/Paris", "dog"]);
         assert_eq!(said.caption.as_deref(), Some("Eiffel tower"));
         assert_eq!(said.creator.as_deref(), Some("Ann Lee"));
-        assert_eq!(said.copyright.as_deref(), Some("© Ann Lee"));
+        assert_eq!(said.copyright.as_deref(), Some("\u{a9} Ann Lee"));
     }
 
     #[test]

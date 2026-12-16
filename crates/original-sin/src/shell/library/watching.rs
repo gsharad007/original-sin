@@ -68,8 +68,7 @@ mod tests {
         let root = tempfile::tempdir().expect("root");
         let (post, inbox) = post();
         let watching = watch(vec![root.path().to_path_buf()], Duration::from_millis(20), post);
-        // The watch takes stock on its own thread: photos keep arriving
-        // until one comes after it did.
+        // WHY: the watch takes stock on its own thread, so photos are sent until one is seen
         let noticed = (0..100).find_map(|at| {
             std::fs::write(root.path().join(format!("{at}.jpg")), b"new").expect("photo");
             inbox.recv_timeout(Duration::from_millis(100)).ok()

@@ -45,10 +45,10 @@ fn learning_starts_from_the_tools_menu() {
 #[test]
 fn describe_reads_the_words_until_switched_off() {
     let mut harness = searching(true);
-    press(&mut harness, "✨ Describe");
+    press(&mut harness, "\u{2728} Describe");
     assert!(harness.state().app.library.by_description);
     assert!(reads(&harness, Some("beach")));
-    press(&mut harness, "✨ Describe");
+    press(&mut harness, "\u{2728} Describe");
     assert!(!harness.state().app.library.by_description);
     assert!(reads(&harness, None));
 }
@@ -56,7 +56,7 @@ fn describe_reads_the_words_until_switched_off() {
 #[test]
 fn describe_waits_until_the_photos_are_looked_at() {
     let mut harness = searching(false);
-    press(&mut harness, "✨ Describe");
+    press(&mut harness, "\u{2728} Describe");
     let library = &harness.state().app.library;
     assert!(!library.by_description);
     assert!(library.notice.as_deref().is_some_and(|n| n.contains("Learn to search")));

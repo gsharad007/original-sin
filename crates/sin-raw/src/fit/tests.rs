@@ -28,7 +28,7 @@ fn the_jpeg_lies_in_the_middle_of_the_sensor() {
 #[test]
 fn a_fit_to_the_cameras_jpeg_takes_in_its_white_balance() {
     let fitted = fit(&sensor(0.0), whole(), &look(), ([0.0; 3], true), 4095.0).expect("fits");
-    // The light was half as red and three quarters as blue as white.
+    // WHY: the light was half as red and three quarters as blue as white
     let expected = [1.0 / 0.55, 1.0, 1.0 / 0.75];
     let near = fitted
         .colour
@@ -45,8 +45,7 @@ fn a_fit_to_the_cameras_jpeg_takes_in_its_white_balance() {
 #[test]
 fn a_black_level_that_is_off_is_found() {
     let fitted = fit(&sensor(300.0), whole(), &look(), ([0.0; 3], false), 4095.0).expect("fits");
-    // The tone curve takes up some of what is left, so the black need not
-    // be exact for the picture to match.
+    // WHY: the tone curve takes up some of what is left, so the black need not be exact
     assert!(
         fitted.black.iter().all(|&black| (200.0..340.0).contains(&black)),
         "{:?}",

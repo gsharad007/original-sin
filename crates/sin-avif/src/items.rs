@@ -146,7 +146,7 @@ fn kind_of(infe: &[u8]) -> Option<(u32, [u8; 4])> {
         3 => (long(infe, 4)?, 8),
         _ => return None,
     };
-    // A protected item cannot be read without what protects it.
+    // WHY: a protected item cannot be read without what protects it
     (word(infe, at)? == 0).then_some(())?;
     Some((id, infe.get(at + 2..at + 6)?.try_into().ok()?))
 }

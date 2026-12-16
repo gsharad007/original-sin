@@ -32,11 +32,11 @@ impl Term {
 /// a corrected radius `r` to the camera picture's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Bend {
-    /// `r (1 - k1 + k1 r²)`.
+    /// `r (1 - k1 + k1 r^2)`.
     Poly3([Term; 1]),
-    /// `r (1 + k1 r² + k2 r⁴)`.
+    /// `r (1 + k1 r^2 + k2 r^4)`.
     Poly5([Term; 2]),
-    /// `r (a r³ + b r² + c r + 1 - a - b - c)`, as Hugin and `PTLens`.
+    /// `r (a r^3 + b r^2 + c r + 1 - a - b - c)`, as Hugin and `PTLens`.
     PtLens([Term; 3]),
 }
 
@@ -117,7 +117,7 @@ pub enum Fringe {
     /// Red and blue read at `kr` and `kb` times the distance: the terms
     /// are kr and kb.
     Linear([Term; 2]),
-    /// Each read at `r (b r² + c r + v)`: the terms are vr, vb, cr, cb, br
+    /// Each read at `r (b r^2 + c r + v)`: the terms are vr, vb, cr, cb, br
     /// and bb.
     Poly3([Term; 6]),
 }
@@ -171,7 +171,7 @@ impl Fringe {
 pub struct Profile {
     pub bend: Option<Bend>,
     pub fringe: Option<Fringe>,
-    /// The darkening, as `1 + k1 r² + k2 r⁴ + k3 r⁶` of the light, with
+    /// The darkening, as `1 + k1 r^2 + k2 r^4 + k3 r^6` of the light, with
     /// the radius one at the corner.
     pub shade: Option<[Term; 3]>,
     /// The crop factor of the camera the lens was measured on over the
@@ -190,9 +190,7 @@ impl Profile {
     pub fn fitted(self, (width, height): (f64, f64)) -> Fitted {
         let (long, short) = (width.max(height), width.min(height).max(1.0));
         let measured = self.aspect.get().hypot(1.0);
-        // Points are measured so that one is half the shorter side of the
-        // camera the lens was measured on: through the half-diagonal,
-        // since crop factors compare diagonals.
+        // WHY: one unit is half the measuring camera's short side; crop factors compare diagonals
         let correction = self.scale.get() * measured / (long / short).hypot(1.0);
         Fitted {
             profile: self,
@@ -350,15 +348,12 @@ mod tests {
 
     #[test]
     fn one_is_half_the_short_side_of_the_camera_measured_on() {
-        // A 3:2 picture from the camera the lens was measured on: one
-        // unit from the middle is half its height.
+        // WHY: on the measuring camera's 3:2 picture one unit from the middle is half its height
         let fitted = profile(Some(Bend::Poly3([term(0.1)]))).fitted((600.0, 400.0));
         let (_, _, r) = fitted.centred((300.0, 400.0));
         assert!((r - 1.0).abs() < 1e-12);
-        // A camera with twice the crop factor sees half as far out.
         let half = Profile { scale: term(0.5), ..fitted.profile }.fitted((600.0, 400.0));
         assert!((half.centred((300.0, 400.0)).2 - 0.5).abs() < 1e-12);
-        // A 4:3 picture of the same diagonal reaches as far at its corner.
         let square = profile(None).fitted((800.0, 600.0));
         let wide = profile(None).fitted((600.0 * 1.2, 400.0 * 1.2));
         let corner = |f: &Fitted, (w, h): (f64, f64)| f.centred((w, h)).2;
@@ -383,7 +378,6 @@ mod tests {
             let expected = (-200.0f64).mul_add(bend.factor(1.0), 200.0);
             assert!((from.1 - expected).abs() < 1e-9, "{bend:?}");
         }
-        // Hugin's three terms keep the radius one where it is.
         let pt = Bend::PtLens([term(0.02), term(-0.07), term(0.05)]);
         assert!((pt.factor(1.0) - 1.0).abs() < 1e-7);
     }

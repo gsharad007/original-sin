@@ -45,7 +45,7 @@ fn blurry_photos_and_shut_eyes_are_listed_and_told() {
     press(&mut harness, "Blurry   1");
     harness.get_by_role_and_label(Role::Button, "a.jpg").click();
     harness.run();
-    harness.get_by_label("Looks blurry · 2 people's eyes look shut");
+    harness.get_by_label("Looks blurry \u{b7} 2 people's eyes look shut");
     press(&mut harness, "Eyes shut   2");
     assert_eq!(harness.state().app.library.shown.len(), 2);
 }

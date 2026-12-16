@@ -64,15 +64,15 @@ def is_directive(number: int, line: str, text: str) -> bool:
     return usage or requires or DIRECTIVE.match(text) is not None or PINNED.search(line) is not None
 
 
-def is_doc(line: str, docs: bool) -> bool:
+def is_doc(line: str, *, docs: bool) -> bool:
     return docs and (DOC_LINE.match(line) is not None or LEAN_DOC.match(line) is not None)
 
 
-def verdict(syntax: Syntax, number: int, line: str, text: str, docs: bool) -> str | None:
+def verdict(syntax: Syntax, number: int, line: str, text: str, *, docs: bool) -> str | None:
     if WAIVER.search(text):
         return "inline lint waiver: record the exception in the tool's config"
     if syntax.marker == "//" and text.startswith(("/", "!")):
-        return None if is_doc(line, docs) else "doc comment: attach docs with #[doc = include_str!(...)]"
+        return None if is_doc(line, docs=docs) else "doc comment: attach docs with #[doc = include_str!(...)]"
     if is_directive(number, line, text) or ALLOWED.match(text) or SOURCE.search(text):
         return None
     return "comment: delete it, or keep one HACK:, WORKAROUND:, WHY: or source-link line"
@@ -85,43 +85,45 @@ def is_docstring(lines: list[str], index: int) -> bool:
     return not code or DEFINITION.match(code[-1]) is not None
 
 
-def line_findings(name: str, lines: list[str], index: int, docs: bool) -> Iterator[str]:
+def line_findings(name: str, lines: list[str], index: int, *, docs: bool) -> Iterator[str]:
     syntax = syntax_of(name)
     line = lines[index]
     if syntax is None:
         return
     block = syntax.block is not None and first_match(syntax, syntax.block, line) is not None
-    if block and not is_doc(line, docs):
+    if block and not is_doc(line, docs=docs):
         yield "block comment: use one line"
     if name.endswith(".py") and is_docstring(lines, index):
         yield "docstring: delete it"
     text = comment_text(syntax, line)
-    reason = None if text is None else verdict(syntax, index + 1, line, text, docs)
+    reason = None if text is None else verdict(syntax, index + 1, line, text, docs=docs)
     if reason is not None:
         yield reason
 
 
-def is_comment_only(name: str, number: int, line: str, docs: bool) -> bool:
+def is_comment_only(name: str, number: int, line: str, *, docs: bool) -> bool:
     syntax = syntax_of(name)
-    if syntax is None or not line.lstrip().startswith(syntax.marker) or is_doc(line, docs):
+    if syntax is None or not line.lstrip().startswith(syntax.marker) or is_doc(line, docs=docs):
         return False
     text = comment_text(syntax, line)
     return text is not None and not is_directive(number, line, text)
 
 
-def run_starts(name: str, lines: list[str], docs: bool) -> Iterator[int]:
+def run_starts(name: str, lines: list[str], *, docs: bool) -> Iterator[int]:
     for index in range(1, len(lines)):
-        first = is_comment_only(name, index, lines[index - 1], docs)
-        pair = first and is_comment_only(name, index + 1, lines[index], docs)
-        starts = index == 1 or not is_comment_only(name, index - 1, lines[index - 2], docs)
+        first = is_comment_only(name, index, lines[index - 1], docs=docs)
+        pair = first and is_comment_only(name, index + 1, lines[index], docs=docs)
+        starts = index == 1 or not is_comment_only(name, index - 1, lines[index - 2], docs=docs)
         if pair and starts:
             yield index
 
 
 def findings(name: str, text: str, *, docs: bool = False) -> list[tuple[int, str]]:
     lines = text.splitlines()
-    found = [(index + 1, reason) for index in range(len(lines)) for reason in line_findings(name, lines, index, docs)]
-    found += [(start, "comment over one line: keep one line") for start in run_starts(name, lines, docs)]
+    found = [
+        (index + 1, reason) for index in range(len(lines)) for reason in line_findings(name, lines, index, docs=docs)
+    ]
+    found += [(start, "comment over one line: keep one line") for start in run_starts(name, lines, docs=docs)]
     return sorted(set(found))
 
 

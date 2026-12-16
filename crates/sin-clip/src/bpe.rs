@@ -176,7 +176,7 @@ mod tests {
     fn every_byte_has_its_own_printable_stand_in() {
         let chars = byte_chars();
         assert_eq!(chars[usize::from(b'a')], 'a');
-        assert_eq!(chars[usize::from(b' ')], 'Ġ');
+        assert_eq!(chars[usize::from(b' ')], '\u{120}');
         let distinct: std::collections::HashSet<_> = chars.iter().collect();
         assert_eq!(distinct.len(), 256);
         assert!(Bpe::from_gzip(b"not gzip").is_err());

@@ -83,7 +83,7 @@ fn another_gallery_of_the_same_name_gets_its_own_folder() {
 #[test]
 fn photos_are_turned_and_stamped_and_stopping_leaves_them_out() {
     let (root, out) = (photo_root(), tempfile::tempdir().expect("temp"));
-    let watermark = Some(Watermark { text: "© Me".into(), corner: Corner::BottomRight });
+    let watermark = Some(Watermark { text: "\u{a9} Me".into(), corner: Corner::BottomRight });
     let turned = GalleryItem { rotation: Rotation::quarter_turns(1), ..item("wide.jpg", "") };
     let options = GalleryOptions { watermark, ..options(out.path()) };
     let gallery = run(root.path(), &[turned], &options);

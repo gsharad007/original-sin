@@ -188,7 +188,7 @@ impl Clean {
 fn span(whole: u32, (top, bottom): (u32, u32), (off, under): (i32, u32)) -> Option<(u32, u32)> {
     (bottom > 0 && under > 0 && top % bottom == 0).then_some(())?;
     let length = top / bottom;
-    // Wide enough that no file's numbers overflow.
+    // WHY: wide enough that no file's numbers overflow
     let twice = (i128::from(whole) - i128::from(length)) * i128::from(under) + 2 * i128::from(off);
     let parts = 2 * i128::from(under);
     (twice % parts == 0).then_some(())?;

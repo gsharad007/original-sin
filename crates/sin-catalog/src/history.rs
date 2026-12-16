@@ -188,13 +188,13 @@ fn flat(latitude: f64, longitude: f64) -> Option<Place> {
     Place::try_new(latitude, longitude, None)
 }
 
-/// A place written as `48.8584°, 2.2945°` on Android or `geo:48.8584,2.2945`
+/// A place written as `48.8584\u{b0}, 2.2945\u{b0}` on Android or `geo:48.8584,2.2945`
 /// on iPhone.
 fn coordinates(text: &str) -> Option<Place> {
     let text = text.trim();
     let text = text.strip_prefix("geo:").unwrap_or(text);
     let (latitude, longitude) = text.split_once(',')?;
-    let degrees = |part: &str| part.trim().trim_end_matches('°').trim().parse::<f64>().ok();
+    let degrees = |part: &str| part.trim().trim_end_matches('\u{b0}').trim().parse::<f64>().ok();
     flat(degrees(latitude)?, degrees(longitude)?)
 }
 

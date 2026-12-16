@@ -58,8 +58,8 @@ fn days_away_from_home_are_a_trip_named_where_they_went() {
     assert_eq!(trip.name.as_deref(), Some("Lisbon"));
     assert_eq!(trip.count, 9);
     assert!((1_550..1_600).contains(&trip.farthest_km), "{}", trip.farthest_km);
-    assert_eq!((trip.days(), trip.year()), ("1–2 Feb".to_owned(), 2023));
-    assert_eq!(trip.title(), "1–2 Feb 2023");
+    assert_eq!((trip.days(), trip.year()), ("1\u{2013}2 Feb".to_owned(), 2023));
+    assert_eq!(trip.title(), "1\u{2013}2 Feb 2023");
 }
 
 #[test]

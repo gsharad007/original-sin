@@ -96,7 +96,7 @@ fn tiles_stored_as_they_are_or_as_lossless_jpeg_make_one_picture() {
         .iter()
         .map(|&at| tile(&all, 6, at, (4, 2)).iter().flat_map(|v| v.to_le_bytes()).collect());
     let plain = tiles(Dng::bayer(6, 4, RGGB, &[]), 4, 2, plain.collect());
-    // Packed as DNG converters do: two samples to a pixel, half as wide.
+    // WHY: packed as DNG converters do: two samples to a pixel, half as wide
     let packed = places.iter().map(|&at| encode(2, 2, &tile(&all, 6, at, (4, 2)), PLAIN)).collect();
     let packed = tiles(Dng::bayer(6, 4, RGGB, &[]), 4, 2, packed).with(
         COMPRESSION,
@@ -132,8 +132,7 @@ fn only_the_active_area_is_kept_with_its_black_levels_and_table() {
         .with(WHITE_LEVEL, Value::Shorts(vec![41]), false);
     let sensor = sensor(&dng).expect("reads");
     assert_eq!((sensor.width, sensor.height), (2, 2));
-    // 1 → 11 less 1 is a quarter; 2 → 21 is half; 3 → 31 less 1 is three
-    // quarters; 50 is past the table, so its last value: 31 of 41.
+    // WHY: 1 -> 11 less 1 is a quarter, 2 -> 21 a half, 3 -> 31 less 1; 50 takes the last
     assert_eq!(sensor.light, [0.25, 21.0 / 41.0, 0.75, 31.0 / 41.0]);
 }
 

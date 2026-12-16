@@ -196,7 +196,6 @@ fn what_is_not_lossless_jpeg_is_refused() {
     let frame = good.windows(2).position(|pair| pair == [0xFF, 0xC3]).expect("frame");
     let mut baseline = good.clone();
     baseline[frame + 1] = 0xC0;
-    // Baseline JPEG, precision one, five components, or cut short.
     let broken = [
         b"not a jpeg".to_vec(),
         baseline,
@@ -212,8 +211,6 @@ fn what_is_not_lossless_jpeg_is_refused() {
 #[test]
 fn scans_not_read_here_are_refused() {
     let good = encode(4, 1, &wandering(8, 16), PLAIN);
-    // Two components where the frame has one, a missing table, a
-    // predictor of nought, and a point transform.
     let broken = [
         changed(&good, 0xDA, 0, 2),
         changed(&good, 0xDA, 2, 0x10),

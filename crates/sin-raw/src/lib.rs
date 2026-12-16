@@ -5,6 +5,7 @@
 //! the camera's own colour matrix and white balance. Canon's CR2, Nikon's
 //! NEF and Sony's ARW carry no such matrix, so their colours are fitted to
 //! the JPEG the camera put inside them. Other raw files are not read here.
+#![forbid(unsafe_code)]
 
 mod camera;
 mod develop;
@@ -127,7 +128,7 @@ fn from_camera(
 /// white balance as shot, and the brightening the camera asks for.
 fn colour(main: &Ifd<'_>, raw: &Ifd<'_>) -> Option<Colour> {
     let reals = |tag: u16| main.reals(tag).or_else(|| raw.reals(tag));
-    // Daylight, flash, fine weather, cloud, shade and D50 to D75.
+    // WHY: daylight, flash, fine weather, cloud, shade and D50 to D75
     let daylight = |tag: u16| {
         let illuminant = main.number_at(tag, 0).or_else(|| raw.number_at(tag, 0));
         matches!(illuminant, Some(1 | 4 | 9 | 10 | 11 | 20 | 21 | 22 | 23))

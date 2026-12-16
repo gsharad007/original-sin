@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn a_made_copy_carries_its_details_but_an_original_is_left_as_it_is() {
         let (root, out) = setup();
-        let meta = sin_catalog::Meta { copyright: Some("© Me".into()), ..Default::default() };
+        let meta = sin_catalog::Meta { copyright: Some("\u{a9} Me".into()), ..Default::default() };
         let item = ExportItem { xmp: Some(sin_catalog::xmp::write(None, &meta)), ..item("c", 0) };
         let options = |format| ExportOptions {
             folder: out.path().into(),
@@ -360,7 +360,7 @@ mod tests {
         };
         let made = copy_of(root.path(), &item, &options(Format::Png)).expect("made");
         let found = sin_catalog::xmp::embedded(&made).map(sin_catalog::xmp::read);
-        assert_eq!(found.and_then(|meta| meta.copyright).as_deref(), Some("© Me"));
+        assert_eq!(found.and_then(|meta| meta.copyright).as_deref(), Some("\u{a9} Me"));
         let original = copy_of(root.path(), &item, &options(Format::Original)).expect("copied");
         assert_eq!(original, fs::read(root.path().join("a.jpg")).expect("read"));
     }
@@ -419,7 +419,7 @@ mod tests {
             folder: out.path().into(),
             longest_side: None,
             format: Format::Png,
-            watermark: Some(Watermark { text: "© Ada".into(), corner: Corner::BottomRight }),
+            watermark: Some(Watermark { text: "\u{a9} Ada".into(), corner: Corner::BottomRight }),
         };
         let crop = sin_catalog::develop::Crop::new(0.0, 0.0, 0.5, 1.0);
         let edited =

@@ -140,8 +140,8 @@ impl Library {
             return Vec::new();
         }
         self.notice = Some(format!(
-            "“{album}” is no longer kept up to date. Its Drive folder stays shared as it \
-             is; remove it in Google Drive to stop sharing it."
+            "\u{201c}{album}\u{201d} is no longer kept up to date. Its Drive folder stays shared as it \
+                is; remove it in Google Drive to stop sharing it."
         ));
         self.save_shares()
     }
@@ -267,7 +267,7 @@ pub fn told(updates: &[Update]) -> String {
     let received = sum(|u| u.received.len());
     let failed: Vec<&String> = updates.iter().flat_map(|u| &u.failed).collect();
     let albums = if updates.len() == 1 {
-        format!("“{}”", updates[0].name)
+        format!("\u{201c}{}\u{201d}", updates[0].name)
     } else {
         format!("{} shared albums", text::count(updates.len()))
     };

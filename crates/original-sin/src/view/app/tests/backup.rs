@@ -37,7 +37,7 @@ fn backed_up_to(harness: &Harness<'static, State>) -> Vec<(String, bool)> {
 #[test]
 fn the_first_backup_asks_for_a_folder() {
     let mut harness = backup_menu(None);
-    harness.get_by_label("Back up to a folder…").click();
+    harness.get_by_label("Back up to a folder\u{2026}").click();
     harness.run();
     let asked =
         harness.state().sent.iter().any(|command| {
@@ -63,7 +63,7 @@ fn a_backup_never_finished_says_so() {
     let place = Place { folder: "/disk/photos".into(), last: None };
     let mut harness = backup_menu(Some(place));
     harness.get_by_label("Not backed up in full yet");
-    harness.get_by_label("Back up to another folder…").click();
+    harness.get_by_label("Back up to another folder\u{2026}").click();
     harness.run();
     assert_eq!(backed_up_to(&harness), []);
     let asked =

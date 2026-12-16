@@ -90,12 +90,12 @@ fn a_jpegs_packet_comes_first_and_its_iptc_and_exif_fill_the_rest() {
 fn picasa_iptc_reads_as_latin_1_unless_it_is_utf_8() {
     let latin = record(None, &[(25, b"Caf\xe9"), (80, b"Ann"), (80, b"Bob"), (116, b"(c) Ann")]);
     let said = read(&jpeg(&[photoshop_segment(&latin)])).expect("said");
-    assert_eq!(said.tags, ["Café"]);
+    assert_eq!(said.tags, ["Caf\u{e9}"]);
     assert_eq!(said.creator.as_deref(), Some("Ann; Bob"));
     assert_eq!(said.copyright.as_deref(), Some("(c) Ann"));
-    let utf8 = record(Some(b"\x1b%G"), &[(25, "Zoë".as_bytes()), (25, b"bad \xff")]);
+    let utf8 = record(Some(b"\x1b%G"), &[(25, "Zo\u{eb}".as_bytes()), (25, b"bad \xff")]);
     let said = read(&jpeg(&[photoshop_segment(&utf8)])).expect("said");
-    assert_eq!(said.tags, ["Zoë", "bad \u{fffd}"]);
+    assert_eq!(said.tags, ["Zo\u{eb}", "bad \u{fffd}"]);
 }
 
 #[test]

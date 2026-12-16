@@ -4,8 +4,7 @@ use super::boxes::{Axis, Cicp, Clean, Properties, boxes, brands, fits, index_of}
 use super::sound::sound;
 use super::*;
 
-// 64 × 48 gradients with a red block at the top left and a blue one at the
-// bottom right. All but the last were saved by libavif 1.4 through Pillow.
+// WHY: gradients with red and blue blocks, saved by libavif 1.4 through Pillow but the last
 /// The Exif orientation 6, which Pillow stores as a quarter turn (`irot`).
 const TURNED: &[u8] = include_bytes!("../tests/fixtures/turned.avif");
 /// The Exif orientation 5: a quarter turn, then a mirror (`imir`).
@@ -17,15 +16,14 @@ const GREY: &[u8] = include_bytes!("../tests/fixtures/grey.avif");
 /// From ffmpeg with libaom: 10 bits, 4:2:2, video levels, BT.709 matrix and
 /// Display P3 primaries.
 const DEEP: &[u8] = include_bytes!("../tests/fixtures/deep.avif");
-// The next three were saved by avifenc 1.0.4 from 192 × 128 and 100 × 70
-// gradients with the same red and blue blocks.
-/// A grid of 3 × 2 tiles of 64 × 64, its size then cut to 180 × 120 so the
+// WHY: the next three were saved by avifenc 1.0.4 from gradients with the same blocks
+/// A grid of 3 x 2 tiles of 64 x 64, its size then cut to 180 x 120 so the
 /// last column and row overhang it.
 const GRID: &[u8] = include_bytes!("../tests/fixtures/grid.avif");
-/// A grid of 2 × 2 tiles, 4:4:4, the right half at half alpha in a grid of
+/// A grid of 2 x 2 tiles, 4:4:4, the right half at half alpha in a grid of
 /// its own.
 const GRID_ALPHA: &[u8] = include_bytes!("../tests/fixtures/grid_alpha.avif");
-/// 100 × 70, with a clean aperture of 80 × 50 at its centre.
+/// 100 x 70, with a clean aperture of 80 x 50 at its centre.
 const CLEAN: &[u8] = include_bytes!("../tests/fixtures/clean.avif");
 /// Five frames from Pillow 13 (libavif 1.4), the first kept as a still
 /// picture too, as libavif keeps it.
@@ -89,12 +87,10 @@ fn grey_and_ten_bit_pictures_are_read() {
     let deep = picture(DEEP);
     assert_eq!(deep.color(), ColorType::Rgb16, "the extra bits are kept");
     assert_eq!(deep.dimensions(), (64, 48));
-    // Still in Display P3, as libavif's 8-bit output is.
+    // WHY: still in Display P3, as libavif's 8-bit output is
     assert!(near(&deep, (32, 24), [135, 132, 120, 255], 2));
     assert!(near(&deep, (6, 6), [235, 48, 28, 255], 2));
-    // Worked out from the samples by the BT.709 matrix the file names.
-    // libavif gives 208 for blue: its libyuv path cuts the blue weight to
-    // fit in 8 bits.
+    // WHY: from the BT.709 matrix; libavif gives 208 as libyuv cuts blue's weight to 8 bits
     assert!(near(&deep, (60, 44), [27, 48, 218, 255], 1));
     let colours = decode(DEEP).expect("decodes").colours;
     assert_eq!(colours, Some(Colours::Cicp { primaries: 12, transfer: 13 }));
@@ -286,7 +282,7 @@ fn grids_are_put_together_and_cut_to_their_size() {
 fn the_clean_aperture_is_what_shows() {
     let clean = picture(CLEAN);
     assert_eq!(clean.dimensions(), (80, 50));
-    // libavif's whole picture at 10, 10 and 89, 59.
+    // WHY: libavif's whole picture at 10, 10 and 89, 59
     assert!(near(&clean, (0, 0), [231, 20, 21, 255], 1), "the red block's corner");
     assert!(near(&clean, (79, 49), [21, 30, 220, 255], 1), "the blue block's");
     assert!(near(&clean, (40, 25), [128, 129, 121, 255], 1));
@@ -307,11 +303,10 @@ fn the_clean_aperture_is_what_shows() {
 fn an_animated_avif_shows_its_first_frame() {
     let first = picture(ANIMATED);
     assert_eq!(first.dimensions(), (64, 48));
-    // libavif's first frame: the red block at the left, on dark blue.
+    // WHY: libavif's first frame, the red block at the left on dark blue
     assert!(
         near(&first, (8, 8), [229, 20, 21, 255], 2) && near(&first, (40, 30), [19, 1, 198, 255], 2)
     );
-    // Without its still picture, the first frame is read from its track.
     let mut tracked = ANIMATED.to_vec();
     let meta = tracked.windows(4).position(|kind| kind == b"meta").expect("a meta box");
     tracked[meta..meta + 4].copy_from_slice(b"free");

@@ -44,8 +44,7 @@ fn png(bytes: Vec<u8>, packet: &str) -> Vec<u8> {
         return bytes;
     }
     let mut data = PNG_XMP.to_vec();
-    // The keyword's end, no compression, then no language and no
-    // translated keyword, each ended.
+    // WHY: the keyword's end, no compression, no language, no translated keyword, each ended
     data.extend_from_slice(&[0, 0, 0, 0, 0]);
     data.extend_from_slice(packet.as_bytes());
     let Ok(length) = u32::try_from(data.len()) else { return bytes };
@@ -86,7 +85,7 @@ mod tests {
     use super::*;
     use crate::export::{Format, encode};
 
-    const PACKET: &str = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">© Ann</rdf:li></rdf:Alt></dc:rights></rdf:Description></rdf:RDF></x:xmpmeta>";
+    const PACKET: &str = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">\u{a9} Ann</rdf:li></rdf:Alt></dc:rights></rdf:Description></rdf:RDF></x:xmpmeta>";
 
     fn picture(format: Format) -> Vec<u8> {
         encode(&DynamicImage::ImageRgb8(RgbImage::new(8, 6)), format).expect("encoded")
@@ -98,7 +97,7 @@ mod tests {
         for format in formats {
             let with = embed(picture(format), Some(PACKET));
             let found = xmp::embedded(&with).map(xmp::read).expect("a packet");
-            assert_eq!(found.copyright.as_deref(), Some("© Ann"), "{format:?}");
+            assert_eq!(found.copyright.as_deref(), Some("\u{a9} Ann"), "{format:?}");
             let back = image::load_from_memory(&with).expect("still a picture");
             assert_eq!((back.width(), back.height()), (8, 6));
         }

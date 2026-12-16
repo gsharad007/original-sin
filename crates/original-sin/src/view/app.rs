@@ -107,7 +107,7 @@ fn leave_visit(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
     if app.library_root().is_some() {
         ui.button("Back to your library").clicked().then_some(Msg::LeaveVisit)
     } else {
-        let choose = ui.button("Choose your library…").clicked();
+        let choose = ui.button("Choose your library\u{2026}").clicked();
         choose.then(|| crate::model::Msg::Browse(crate::model::Side::Library).into())
     }
 }

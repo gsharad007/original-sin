@@ -60,7 +60,7 @@ impl Tone {
             HLG => hlg_scene,
             _ => return None,
         };
-        // Primaries H.273 defines; moxcms takes reserved ones too.
+        // WHY: primaries H.273 defines; moxcms takes reserved ones too
         matches!(primaries, 1 | 4..=12 | 22).then_some(())?;
         let from = colorants(CicpColorPrimaries::try_from(primaries).ok()?);
         let to = colorants(CicpColorPrimaries::Bt709);

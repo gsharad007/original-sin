@@ -34,7 +34,6 @@ fn whole_numbers_are_read_in_either_order() {
         assert_eq!((ifd.numbers(1), ifd.numbers(2)), (Some(vec![7, 8]), Some(vec![300, 65535])));
         assert_eq!((ifd.number_at(3, 0), ifd.number_at(3, 1)), (Some(70_000), None));
         assert_eq!(ifd.numbers(8), Some(vec![2]), "a float, rounded down");
-        // Below nought, or a fraction over nought, is no whole number.
         for tag in [4, 5, 6, 7, 9] {
             assert_eq!(ifd.numbers(tag), None, "tag {tag}");
         }
@@ -61,7 +60,7 @@ fn real_numbers_are_read_in_either_order() {
 
 #[test]
 fn text_and_signed_bytes_are_no_numbers() {
-    // The fuzzer found these sent reading a number round in a loop.
+    // WHY: the fuzzer found these sent reading a number round in a loop
     let entries =
         [(1, Value::Other(2, 4, b"abc\0".to_vec())), (2, Value::Other(6, 1, vec![0xFF, 0, 0, 0]))];
     let bytes = one(false, &entries);

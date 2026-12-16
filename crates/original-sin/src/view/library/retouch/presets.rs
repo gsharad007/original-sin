@@ -32,7 +32,8 @@ fn kept(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.horizontal(|ui| {
             let give = ui.button(&preset.name).on_hover_text("Give this look to the photo");
             picked.extend(give.clicked().then(|| send(Edit::ApplyPreset(at))));
-            let forget = ui.small_button("✖").on_hover_text(format!("Forget {}", preset.name));
+            let forget =
+                ui.small_button("\u{2716}").on_hover_text(format!("Forget {}", preset.name));
             picked.extend(forget.clicked().then(|| send(Edit::ForgetPreset(at))));
         });
     }

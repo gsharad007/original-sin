@@ -74,8 +74,8 @@ fn the_prints_join_the_library_chosen_and_what_was_found_is_told() {
         library.notice.as_deref(),
         Some(
             "Saved 2 prints from 1 scan beside them. No prints were found on blank.jpg. Prints \
-             are found against the scanner's plain lid: leave a gap around each. gone.jpg \
-             could not be read."
+                are found against the scanner's plain lid: leave a gap around each. gone.jpg \
+                could not be read."
         )
     );
 }

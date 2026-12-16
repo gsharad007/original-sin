@@ -122,7 +122,7 @@ fn what_family_added_joins_the_album_and_is_kept() {
     assert!(albums.contains("Trip", &added));
     assert_eq!(
         library.notice.as_deref(),
-        Some("Updated “Trip”. 2 photos sent, 1 photo added by family.")
+        Some("Updated \u{201c}Trip\u{201d}. 2 photos sent, 1 photo added by family.")
     );
     assert!(library.tasks.get(Kind::Family).is_none());
 }
@@ -167,7 +167,7 @@ fn the_notice_counts_albums_and_tells_what_could_not_be_done() {
     };
     assert_eq!(
         told(std::slice::from_ref(&one)),
-        "Updated “Trip”. 1 photo taken out. Not done: a.jpg: busy"
+        "Updated \u{201c}Trip\u{201d}. 1 photo taken out. Not done: a.jpg: busy"
     );
     let two = Update {
         name: "Party".into(),

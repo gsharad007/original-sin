@@ -428,7 +428,7 @@ fn calls(machine: &mut Machine, code: u8, file: &mut impl Read) -> Result<(), Er
         0x80 => drop(byte(file)?),
         b'R' => machine.reduce()?,
         b'Q' => machine.persistent()?,
-        // Setting an object's state keeps the object as it is.
+        // WHY: setting an object's state keeps the object as it is
         b'b' | b'0' => drop(machine.pop()?),
         0x81 => {
             drop(machine.pop()?);

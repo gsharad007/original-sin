@@ -342,7 +342,7 @@ mod tests {
             caption: Some("  At the tower ".to_owned()),
             people: vec![Person { name: "Ann".to_owned(), area: Some([1, 2, 3, 4]) }],
             creator: Some(String::new()),
-            copyright: Some("© Ann".to_owned()),
+            copyright: Some("\u{a9} Ann".to_owned()),
             edits: vec![("Exposure2012".to_owned(), "+1.00".to_owned())],
         };
         let meta = Meta::told(&said);
@@ -352,7 +352,7 @@ mod tests {
         assert_eq!(meta.caption.as_deref(), Some("At the tower"));
         let ann = Face { name: "Ann".to_owned(), area: Some(Area { x: 1, y: 2, w: 3, h: 4 }) };
         assert_eq!(meta.people, [ann]);
-        assert_eq!((meta.creator, meta.copyright.as_deref()), (None, Some("© Ann")));
+        assert_eq!((meta.creator, meta.copyright.as_deref()), (None, Some("\u{a9} Ann")));
         assert_eq!(meta.develop.exposure, 66, "Lightroom's stop of exposure");
     }
 
@@ -442,12 +442,12 @@ mod tests {
             Edit::Place(place),
             Edit::Rotate(Rotation::quarter_turns(1)),
             Edit::Creator(Some(" Ann ".into())),
-            Edit::Copyright(Some("© Ann".into())),
+            Edit::Copyright(Some("\u{a9} Ann".into())),
         ];
         let meta = edits.iter().fold(Meta::default(), |meta, edit| edit.applied(&meta));
         assert_eq!(
             (meta.creator.as_deref(), meta.copyright.as_deref()),
-            (Some("Ann"), Some("© Ann"))
+            (Some("Ann"), Some("\u{a9} Ann"))
         );
         assert_eq!(meta.flag, Flag::Picked);
         assert_eq!(meta.label, Some(Label::Blue));
