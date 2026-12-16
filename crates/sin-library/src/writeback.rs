@@ -181,10 +181,11 @@ fn unpadded(text: &str) -> String {
         return text.to_owned();
     };
     let close = close + CLOSE.len();
-    if close <= end && text[close..end].trim().is_empty() {
-        format!("{}\n{}", &text[..close], &text[end..])
-    } else {
-        text.to_owned()
+    match (text.get(..close), text.get(close..end), text.get(end..)) {
+        (Some(head), Some(between), Some(tail)) if between.trim().is_empty() => {
+            format!("{head}\n{tail}")
+        }
+        _ => text.to_owned(),
     }
 }
 

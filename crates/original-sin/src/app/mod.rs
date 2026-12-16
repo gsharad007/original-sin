@@ -250,12 +250,11 @@ impl App {
                     self.library.notice = self.told(kind).or_else(|| self.library.notice.take());
                 }
                 (false, None) => {}
-                (running, Some(total)) => {
-                    if !running {
-                        tasks.start(kind, total);
-                    }
+                (false, Some(total)) => {
+                    tasks.start(kind, total);
                     tasks.progress(kind, done, total);
                 }
+                (true, Some(total)) => tasks.progress(kind, done, total),
             }
         }
     }

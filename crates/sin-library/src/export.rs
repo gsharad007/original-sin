@@ -154,7 +154,8 @@ fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Export
 pub fn look_of(item: &ExportItem, options: &ExportOptions) -> String {
     let settings = (options.longest_side, options.format, &options.watermark);
     let said = format!("{item:?}|{settings:?}");
-    blake3::hash(said.as_bytes()).to_hex()[..32].to_owned()
+    let hex = blake3::hash(said.as_bytes()).to_hex();
+    hex.get(..32).unwrap_or(&hex).to_owned()
 }
 
 /// A copy as the options make it, in memory: edited, sized, stamped and

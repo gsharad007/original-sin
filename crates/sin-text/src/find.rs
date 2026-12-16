@@ -159,9 +159,9 @@ mod tests {
         let mut map = vec![0.0; SIDE * SIDE];
         for (area, likely) in boxes {
             for y in area.top..area.bottom {
-                for x in area.left..area.right {
-                    map[usize::saturating_from(y) * SIDE + usize::saturating_from(x)] = *likely;
-                }
+                let row = usize::saturating_from(y) * SIDE;
+                (area.left..area.right)
+                    .for_each(|x| map[row + usize::saturating_from(x)] = *likely);
             }
         }
         map

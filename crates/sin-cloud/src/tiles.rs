@@ -28,10 +28,11 @@ impl Tiles {
     pub fn new(template: &str, cache: &Path) -> Self {
         let template = if template.trim().is_empty() { OPENSTREETMAP } else { template.trim() };
         let digest = Sha256::digest(template.as_bytes());
-        let tag = digest.iter().take(4).fold(String::new(), |mut tag, byte| {
-            let _ = write!(tag, "{byte:02x}");
-            tag
-        });
+        let tag = digest
+            .iter()
+            .take(4)
+            .try_fold(String::new(), |mut tag, byte| write!(tag, "{byte:02x}").map(|()| tag))
+            .unwrap_or_default();
         Self { template: template.to_owned(), folder: cache.join("tiles").join(tag) }
     }
 

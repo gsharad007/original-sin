@@ -162,7 +162,8 @@ pub fn fitted(image: DynamicImage, side: u32) -> DynamicImage {
 #[must_use]
 pub fn thumbnail_file(cache: &Path, content: ContentHash) -> PathBuf {
     let hex = content.to_string();
-    cache.join(crate::thumbs::FOLDER).join(&hex[..2]).join(format!("{hex}.jpg"))
+    let shelf = hex.get(..2).unwrap_or_default();
+    cache.join(crate::thumbs::FOLDER).join(shelf).join(format!("{hex}.jpg"))
 }
 
 /// A small picture of the photo, from the cache when it was made before.

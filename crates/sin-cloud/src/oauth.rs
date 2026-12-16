@@ -123,19 +123,24 @@ impl Pending {
         self.listener.set_nonblocking(true)?;
         let deadline = crate::clock::instant() + wait;
         while crate::clock::instant() < deadline {
-            match self.listener.accept() {
-                Ok((stream, _)) => {
-                    if let Some(code) = self.answer(stream)? {
-                        return Ok(code);
-                    }
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-                Err(e) => return Err(e.into()),
+            if let Some(code) = self.accept_once()? {
+                return Ok(code);
             }
         }
         Err(Failure::Cancelled)
+    }
+
+    /// The code from one browser that called back, or none after a short
+    /// wait when none has.
+    fn accept_once(&self) -> Result<Option<String>, Failure> {
+        match self.listener.accept() {
+            Ok((stream, _)) => self.answer(stream),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(100));
+                Ok(None)
+            }
+            Err(e) => Err(e.into()),
+        }
     }
 
     fn answer(&self, mut stream: TcpStream) -> Result<Option<String>, Failure> {

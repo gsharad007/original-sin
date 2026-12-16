@@ -309,7 +309,7 @@ pub(crate) fn coordinate(text: &str) -> Option<f64> {
         'N' | 'E' => 1.0,
         _ => return text.parse().ok(),
     };
-    let body = &text[..text.len() - last.len_utf8()];
+    let body = text.strip_suffix(last)?;
     let parts: Vec<f64> = body.split(',').map(|p| p.trim().parse().ok()).collect::<Option<_>>()?;
     let value =
         parts.iter().zip([1.0, 60.0, 3600.0]).map(|(part, scale)| part / scale).sum::<f64>();

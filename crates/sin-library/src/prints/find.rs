@@ -165,9 +165,7 @@ impl Shape {
             for i in 0..length {
                 count += usize::from(i + reach < length && mask[at(line, i + reach)] == value);
                 count -= usize::from(i > reach && mask[at(line, i - reach - 1)] == value);
-                if count > 0 {
-                    out[at(line, i)] = value;
-                }
+                out[at(line, i)] = (count > 0) == value;
             }
         }
         out
@@ -214,20 +212,24 @@ impl Shape {
             if !mask[start] || seen[start] {
                 continue;
             }
-            seen[start] = true;
-            let (mut stack, mut region) = (vec![start], Vec::new());
-            while let Some(at) = stack.pop() {
-                region.push(at);
-                let new: Vec<usize> =
-                    self.neighbours(at).filter(|&n| mask[n] && !seen[n]).collect();
-                for next in new {
-                    seen[next] = true;
-                    stack.push(next);
-                }
-            }
-            regions.push(region);
+            regions.push(self.region_from(start, mask, &mut seen));
         }
         regions
+    }
+
+    /// The marked pixels joined to `start`, each marked in `seen`.
+    fn region_from(&self, start: usize, mask: &[bool], seen: &mut [bool]) -> Vec<usize> {
+        seen[start] = true;
+        let (mut stack, mut region) = (vec![start], Vec::new());
+        while let Some(at) = stack.pop() {
+            region.push(at);
+            let new: Vec<usize> = self.neighbours(at).filter(|&n| mask[n] && !seen[n]).collect();
+            for &next in &new {
+                seen[next] = true;
+            }
+            stack.extend(new);
+        }
+        region
     }
 
     /// The smallest rectangle that holds the region, if it is large and

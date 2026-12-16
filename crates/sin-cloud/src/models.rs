@@ -215,10 +215,12 @@ impl Published<'_> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::with_capacity(2 * bytes.len()), |mut hex, byte| {
-        let _ = write!(hex, "{byte:02x}");
-        hex
-    })
+    bytes
+        .iter()
+        .try_fold(String::with_capacity(2 * bytes.len()), |mut hex, byte| {
+            write!(hex, "{byte:02x}").map(|()| hex)
+        })
+        .unwrap_or_default()
 }
 
 /// Writes to the file and hashes what passes through.

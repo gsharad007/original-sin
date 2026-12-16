@@ -39,11 +39,9 @@ pub fn xmp_text(when: LocalSecond) -> String {
 #[must_use]
 pub fn parse_shift(text: &str) -> Option<i64> {
     let text = text.trim();
-    let (sign, body) = match text.chars().next()? {
-        '-' => (-1, &text[1..]),
-        '+' => (1, &text[1..]),
-        _ => (1, text),
-    };
+    let (sign, body) = text
+        .strip_prefix('-')
+        .map_or_else(|| (1, text.strip_prefix('+').unwrap_or(text)), |body| (-1, body));
     let mut total = 0_i64;
     for token in body.split_whitespace() {
         total = total.checked_add(token_seconds(token)?)?;
@@ -54,10 +52,10 @@ pub fn parse_shift(text: &str) -> Option<i64> {
 fn token_seconds(token: &str) -> Option<i64> {
     let unit = token.chars().last()?;
     let (number, scale) = match unit.to_ascii_lowercase() {
-        'd' => (&token[..token.len() - 1], 86_400),
-        'h' => (&token[..token.len() - 1], 3_600),
-        'm' => (&token[..token.len() - 1], 60),
-        's' => (&token[..token.len() - 1], 1),
+        'd' => (token.strip_suffix(unit)?, 86_400),
+        'h' => (token.strip_suffix(unit)?, 3_600),
+        'm' => (token.strip_suffix(unit)?, 60),
+        's' => (token.strip_suffix(unit)?, 1),
         _ => (token, 3_600),
     };
     let value: f64 = number.replace(',', ".").parse().ok()?;

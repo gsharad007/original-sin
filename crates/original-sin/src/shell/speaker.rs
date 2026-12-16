@@ -86,6 +86,7 @@ impl Shared {
         for (slot, sample) in out.iter_mut().zip(queue.drain(..taken)) {
             *slot = T::from_sample(sample * gain);
         }
+        drop(queue);
         out[taken..].fill(silence);
         self.played.fetch_add(u64::saturating_from(taken), Ordering::SeqCst);
     }
@@ -97,10 +98,7 @@ impl Shared {
         loop {
             let samples = sound.read(4096);
             if samples.is_empty() {
-                if mine() {
-                    self.ended.store(true, Ordering::SeqCst);
-                }
-                return;
+                break;
             }
             while mine() && self.queued() > ahead {
                 thread::sleep(Duration::from_millis(10));
@@ -110,6 +108,9 @@ impl Shared {
                 return;
             }
             queue.extend(samples);
+        }
+        if mine() {
+            self.ended.store(true, Ordering::SeqCst);
         }
     }
 }

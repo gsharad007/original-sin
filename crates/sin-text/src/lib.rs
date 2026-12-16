@@ -76,12 +76,10 @@ impl Reader {
         let grey = imageops::grayscale(picture);
         let mut found: Vec<String> = Vec::new();
         for line in self.lines(picture)? {
-            for word in self.line(&grey, line)? {
-                if !found.contains(&word) {
-                    found.push(word);
-                }
-            }
+            found.extend(self.line(&grey, line)?);
         }
+        let mut seen = std::collections::HashSet::new();
+        found.retain(|word| seen.insert(word.clone()));
         Ok(found)
     }
 

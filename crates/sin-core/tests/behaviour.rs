@@ -1,4 +1,10 @@
-#![allow(clippy::needless_pass_by_value, clippy::needless_pass_by_ref_mut, clippy::expect_used)]
+#![allow(
+    clippy::needless_pass_by_value,
+    clippy::needless_pass_by_ref_mut,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "cucumber hands steps the world and their arguments in its own shapes, and a scenario stops at the first broken expectation"
+)]
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -129,7 +135,11 @@ fn verdicts_are(scene: &mut Scene, step: &Step) {
         .map(|j| (shown(&j.takeout), describe(&j.verdict)))
         .map(|(path, (verdict, detail))| [path, verdict.to_owned(), detail])
         .collect();
-    assert_eq!(actual, expected(step, ["takeout", "verdict", "detail"]));
+    assert_eq!(
+        actual,
+        expected(step, ["takeout", "verdict", "detail"]),
+        "each takeout gets the verdict in the table"
+    );
 }
 
 #[then("the plan is")]
@@ -143,7 +153,11 @@ fn plan_is(scene: &mut Scene, step: &Step) {
             Action::Decide { path, .. } => [shown(path), "decide".into(), String::new()],
         })
         .collect();
-    assert_eq!(actual, expected(step, ["takeout", "action", "destination"]));
+    assert_eq!(
+        actual,
+        expected(step, ["takeout", "action", "destination"]),
+        "each takeout gets the action in the table"
+    );
 }
 
 fn expected(step: &Step, columns: [&str; 3]) -> Vec<[String; 3]> {
@@ -154,12 +168,12 @@ fn expected(step: &Step, columns: [&str; 3]) -> Vec<[String; 3]> {
 
 #[then(expr = "{string} is the sidecar for {string}")]
 fn is_sidecar(_: &mut Scene, json: String, media: String) {
-    assert!(is_sidecar_for(&media, &json));
+    assert!(is_sidecar_for(&media, &json), "the JSON file belongs to the photo");
 }
 
 #[then(expr = "{string} is not the sidecar for {string}")]
 fn is_not_sidecar(_: &mut Scene, json: String, media: String) {
-    assert!(!is_sidecar_for(&media, &json));
+    assert!(!is_sidecar_for(&media, &json), "the JSON file does not belong to the photo");
 }
 
 #[when(expr = "roots are chosen with library {string} and takeout {string}")]
@@ -170,7 +184,11 @@ fn roots_chosen(scene: &mut Scene, library: String, takeout: String) {
 #[then(expr = "the roots are {word}")]
 fn roots_outcome(scene: &mut Scene, outcome: String) {
     let accepted = scene.roots.as_ref().is_some_and(Result::is_ok);
-    assert_eq!(accepted, outcome == "accepted");
+    assert_eq!(
+        accepted,
+        outcome == "accepted",
+        "the folders are accepted or refused as the table says"
+    );
 }
 
 fn main() {

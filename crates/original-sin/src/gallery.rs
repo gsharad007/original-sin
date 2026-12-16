@@ -147,17 +147,21 @@ impl Gallery {
             && let Some(oldest) = order.pop_front()
         {
             self.textures.remove(&oldest);
-            if let Some((kind, path)) = oldest.photo() {
-                let place = (kind, path.to_path_buf());
-                if self.latest.get(&place) == Some(&oldest) {
-                    self.latest.remove(&place);
-                }
-            }
+            self.forget_latest(&oldest);
         }
         if let Some((kind, path)) = key.photo() {
             self.latest.insert((kind, path.to_path_buf()), key.clone());
         }
         self.textures.insert(key, texture);
+    }
+
+    /// Forgets `oldest` as its photo's latest picture, if it is.
+    fn forget_latest(&mut self, oldest: &Key) {
+        let Some((kind, path)) = oldest.photo() else { return };
+        let place = (kind, path.to_path_buf());
+        if self.latest.get(&place) == Some(oldest) {
+            self.latest.remove(&place);
+        }
     }
 
     pub fn fail(&mut self, key: Key) {

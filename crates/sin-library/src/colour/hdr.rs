@@ -95,9 +95,7 @@ impl Tone {
         image.par_chunks_mut(PIXELS * channels).for_each(|band| {
             for pixel in band.chunks_exact_mut(channels) {
                 let shown = self.shown([pixel[0], pixel[1], pixel[2]]);
-                for (slot, value) in pixel.iter_mut().zip(shown) {
-                    *slot = srgb_sample(value);
-                }
+                pixel.iter_mut().zip(shown).for_each(|(slot, value)| *slot = srgb_sample(value));
             }
         });
         image

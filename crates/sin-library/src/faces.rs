@@ -72,22 +72,20 @@ impl Faces {
     }
 
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
+        let text = self.to_text().map_err(std::io::Error::other)?;
+        replace(&file(cache), text.as_bytes())
+    }
+
+    fn to_text(&self) -> Result<String, std::fmt::Error> {
         let mut text = String::new();
         for (content, searched) in &self.known {
-            let _ = write!(text, "{content}\t{}", if searched.recognised { "r" } else { "-" });
+            write!(text, "{content}\t{}", if searched.recognised { "r" } else { "-" })?;
             for face in &searched.faces {
-                let Area { x, y, w, h } = face.area;
-                let _ = write!(text, "\t{x},{y},{w},{h}");
-                if let Some(signature) = &face.signature {
-                    let _ = write!(text, ":{}", signature.to_hex());
-                }
-                if face.apart {
-                    text.push('!');
-                }
+                write_face(&mut text, face)?;
             }
             text.push('\n');
         }
-        replace(&file(cache), text.as_bytes())
+        Ok(text)
     }
 
     #[must_use]
@@ -119,13 +117,8 @@ impl Faces {
     pub fn take(&mut self, mut newer: Self) -> bool {
         let mut kept = false;
         for (content, searched) in &self.known {
-            let Some(found) = newer.known.get_mut(content) else { continue };
-            for face in searched.faces.iter().filter(|face| face.apart) {
-                let same = found.faces.iter_mut().find(|f| same_face(f.area, face.area));
-                if let Some(same) = same.filter(|same| !same.apart) {
-                    same.apart = true;
-                    kept = true;
-                }
+            if let Some(found) = newer.known.get_mut(content) {
+                kept |= keep_apart(found, searched);
             }
         }
         *self = newer;
@@ -290,6 +283,34 @@ pub fn same_face(a: Area, b: Area) -> bool {
         && near(b.w, a.w)
         && near(a.h, b.h)
         && near(b.h, a.h)
+}
+
+/// Writes one face's line part: its area, signature and whether it is set
+/// apart.
+fn write_face(text: &mut String, face: &Spotted) -> std::fmt::Result {
+    let Area { x, y, w, h } = face.area;
+    write!(text, "\t{x},{y},{w},{h}")?;
+    if let Some(signature) = &face.signature {
+        write!(text, ":{}", signature.to_hex())?;
+    }
+    if face.apart {
+        text.push('!');
+    }
+    Ok(())
+}
+
+/// Sets apart in `found` the faces `searched` had set apart, saying whether
+/// any were not apart already.
+fn keep_apart(found: &mut Searched, searched: &Searched) -> bool {
+    let mut kept = false;
+    for face in searched.faces.iter().filter(|face| face.apart) {
+        let same = found.faces.iter_mut().find(|f| same_face(f.area, face.area));
+        if let Some(same) = same.filter(|same| !same.apart) {
+            same.apart = true;
+            kept = true;
+        }
+    }
+    kept
 }
 
 #[cfg(test)]

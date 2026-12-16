@@ -255,11 +255,11 @@ fn colour(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(amount(ui, "Saturation", recipe.saturation, Adjust::Saturation));
         picked.extend(amount(ui, "Warmth", recipe.warmth, Adjust::Warmth));
         ui.horizontal_wrapped(|ui| {
-            for finish in Finish::ALL {
-                if ui.radio(recipe.finish == finish, finish.name()).clicked() {
-                    picked.push(adjust(Adjust::Finish(finish)));
-                }
-            }
+            let clicked: Vec<Finish> = Finish::ALL
+                .into_iter()
+                .filter(|&finish| ui.radio(recipe.finish == finish, finish.name()).clicked())
+                .collect();
+            picked.extend(clicked.into_iter().map(|finish| adjust(Adjust::Finish(finish))));
         });
         picked.extend(tools::hues(recipe, ui));
         picked

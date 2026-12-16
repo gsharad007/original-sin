@@ -10,6 +10,10 @@ const NAME: &str = "Original Sin";
 /// The window's icon: an apple, the original sin.
 const ICON: &[u8] = include_bytes!("../../../packaging/icon/original-sin-256.png");
 
+#[expect(
+    clippy::print_stderr,
+    reason = "the reason also reaches a terminal the app was started from"
+)]
 fn alert(reason: &str) {
     eprintln!("{reason}");
     rfd::MessageDialog::new()

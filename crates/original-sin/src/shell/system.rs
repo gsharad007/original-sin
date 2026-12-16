@@ -42,6 +42,10 @@ pub(super) const fn opener() -> &'static str {
 }
 
 /// Opens a folder in the file manager, or a file in its default app.
+#[expect(
+    clippy::print_stderr,
+    reason = "the opener runs outside the app, which has no screen to report it on"
+)]
 pub(super) fn open_path(path: &Path) {
     if let Err(error) = try_open(path) {
         eprintln!("could not open {}: {error}", path.display());

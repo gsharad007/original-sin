@@ -459,13 +459,7 @@ impl Writer {
         let (jobs, inbox) = channel::<Write>();
         detach(move || {
             for job in inbox {
-                match job {
-                    Write::Files(root, job) => {
-                        let outcomes = organise::carry_out(&root, &job, &bin);
-                        post.send(organising::Msg::Done(outcomes));
-                    }
-                    Write::Save(job) => post.send(edit::Msg::Saved(save(job))),
-                }
+                write(job, &post, bin);
             }
         });
         Self { jobs }
@@ -531,6 +525,16 @@ fn save_record(job: Save) -> Result<usize, String> {
         _ => Ok(()),
     };
     saved.map(|()| 0).map_err(|e| format!("albums: {e}"))
+}
+
+/// Does one write the writer was given, and says how it went.
+fn write(job: Write, post: &Post, bin: Binner) {
+    match job {
+        Write::Files(root, job) => {
+            post.send(organising::Msg::Done(organise::carry_out(&root, &job, &bin)));
+        }
+        Write::Save(job) => post.send(edit::Msg::Saved(save(job))),
+    }
 }
 
 fn save(job: Save) -> Result<usize, String> {

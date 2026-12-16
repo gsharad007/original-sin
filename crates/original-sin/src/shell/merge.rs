@@ -88,6 +88,10 @@ fn absolve_in_background(
     post.send(Msg::Absolved(outcomes));
 }
 
+#[expect(
+    clippy::print_stderr,
+    reason = "the report is saved after the merge has ended, with no screen left to say it failed"
+)]
 fn save_report(actions: &[Action], outcomes: &Arc<Vec<Outcome>>) {
     let Some(path) = save_file("original-sin-report.csv") else { return };
     if let Err(error) = write_report_file(&path, actions, outcomes) {

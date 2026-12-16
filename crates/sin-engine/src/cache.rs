@@ -190,7 +190,8 @@ fn key_of(item: &Item) -> Key {
 
 pub(crate) fn file_for(folder: &Path, root: &Path) -> PathBuf {
     let digest = blake3::hash(root.to_string_lossy().as_bytes());
-    folder.join(format!("{}.scan", &digest.to_hex()[..16]))
+    let hex = digest.to_hex();
+    folder.join(format!("{}.scan", hex.get(..16).unwrap_or(&hex)))
 }
 
 impl Cache {

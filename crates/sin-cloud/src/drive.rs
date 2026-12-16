@@ -237,15 +237,12 @@ impl<'t> Drive<'t> {
             if stop.load(Ordering::Relaxed) {
                 return Err(Failure::Cancelled);
             }
-            for item in self.children(&id)? {
-                if item.mime_type == FOLDER {
-                    if seen.insert(item.id.clone()) {
-                        pending.push((item.id, at.join(safe_name(&item.name))));
-                    }
-                } else if is_media(&item.mime_type, &item.name) {
-                    found.push(item.into_remote(&at));
-                }
-            }
+            let (folders, files): (Vec<Item>, Vec<Item>) =
+                self.children(&id)?.into_iter().partition(|item| item.mime_type == FOLDER);
+            let new = folders.into_iter().filter(|folder| seen.insert(folder.id.clone()));
+            pending.extend(new.map(|folder| (folder.id, at.join(safe_name(&folder.name)))));
+            let media = files.into_iter().filter(|file| is_media(&file.mime_type, &file.name));
+            found.extend(media.map(|file| file.into_remote(&at)));
         }
         found.sort_by(|a, b| a.relative.cmp(&b.relative));
         Ok(found)

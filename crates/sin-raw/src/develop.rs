@@ -160,9 +160,7 @@ impl Mosaic<'_> {
                     sums[colour] += self.light[(by + dy) * self.width + bx + dx];
                     counts[colour] += 1.0;
                 }
-                std::array::from_fn::<f32, 3, _>(|c| {
-                    if counts[c] > 0.0 { sums[c] / counts[c] } else { 0.0 }
-                })
+                std::array::from_fn::<f32, 3, _>(|c| sums[c] / counts[c].max(1.0))
             })
             .collect();
         Planes { width, height, rgb }

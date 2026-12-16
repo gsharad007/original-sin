@@ -81,11 +81,7 @@ fn compressed(data: &[u8], (width, height): (usize, usize), curve: &[u16]) -> Op
         let target = &mut out[row * width..(row + 1) * width];
         for (group, pair) in line.as_chunks::<32>().0.iter().enumerate() {
             for (side, block) in pair.as_chunks::<16>().0.iter().enumerate() {
-                for (index, value) in block_values(block).into_iter().enumerate() {
-                    let column = group * 32 + side + index * 2;
-                    let level = usize::from(value) << 1;
-                    target[column] = curve.get(level).copied().unwrap_or(u16::MAX) >> 2;
-                }
+                put_block(target, group * 32 + side, block, curve);
             }
         }
     }
@@ -93,6 +89,15 @@ fn compressed(data: &[u8], (width, height): (usize, usize), curve: &[u16]) -> Op
 }
 
 /// The sixteen readings of one block, eleven bits each.
+/// Writes one block's levels through `curve`, every other column from
+/// `first`.
+fn put_block(target: &mut [u16], first: usize, block: &[u8; 16], curve: &[u16]) {
+    for (index, value) in block_values(block).into_iter().enumerate() {
+        let level = usize::from(value) << 1;
+        target[first + index * 2] = curve.get(level).copied().unwrap_or(u16::MAX) >> 2;
+    }
+}
+
 fn block_values(block: &[u8; 16]) -> [u16; 16] {
     let word =
         |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|k| *block.get(at + k).unwrap_or(&0)));

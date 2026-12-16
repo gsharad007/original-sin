@@ -80,16 +80,17 @@ mod tests {
         assert_eq!(fs::read(&path).expect("read"), b"first");
     }
 
+    fn write_one(folder: &Path) -> PathBuf {
+        create_free(folder, "a.jpg", b"x").expect("write")
+    }
+
     #[test]
     fn many_writers_of_one_name_all_land() {
         let folder = tempfile::tempdir().expect("temp");
         let written = std::sync::Mutex::new(std::collections::BTreeSet::new());
         std::thread::scope(|scope| {
             for _ in 0..8 {
-                scope.spawn(|| {
-                    let path = create_free(folder.path(), "a.jpg", b"x").expect("write");
-                    written.lock().expect("lock").insert(path);
-                });
+                scope.spawn(|| written.lock().expect("lock").insert(write_one(folder.path())));
             }
         });
         assert_eq!(written.into_inner().expect("lock").len(), 8);

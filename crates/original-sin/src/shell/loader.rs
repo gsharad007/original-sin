@@ -385,6 +385,7 @@ fn base(
     if bases.len() > BASES {
         bases.pop_front();
     }
+    drop(bases);
     Some(decoded)
 }
 

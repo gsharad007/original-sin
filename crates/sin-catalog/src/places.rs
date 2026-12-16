@@ -87,11 +87,13 @@ impl Gazetteer {
     /// Compact text form for the cache: one town per line, tab separated.
     #[must_use]
     pub fn to_text(&self) -> String {
-        self.towns.iter().fold(String::new(), |mut out, t| {
-            let _ =
-                writeln!(out, "{}\t{}\t{:.5}\t{:.5}", t.name, t.country, t.latitude, t.longitude);
-            out
-        })
+        self.towns
+            .iter()
+            .try_fold(String::new(), |mut out, t| {
+                writeln!(out, "{}\t{}\t{:.5}\t{:.5}", t.name, t.country, t.latitude, t.longitude)
+                    .map(|()| out)
+            })
+            .unwrap_or_default()
     }
 
     pub fn from_text(text: &str) -> Self {

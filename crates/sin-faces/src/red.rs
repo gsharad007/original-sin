@@ -94,18 +94,22 @@ impl Window {
             if !self.red[start] || std::mem::replace(&mut seen[start], true) {
                 continue;
             }
-            let (mut patch, mut waiting) = (Vec::new(), vec![start]);
-            while let Some(at) = waiting.pop() {
-                patch.push(at);
-                for next in self.beside(at) {
-                    if self.red[next] && !std::mem::replace(&mut seen[next], true) {
-                        waiting.push(next);
-                    }
-                }
-            }
-            patches.push(patch);
+            patches.push(self.patch_from(start, &mut seen));
         }
         patches
+    }
+
+    /// The red pixels joined to `start`, each marked in `seen`.
+    fn patch_from(&self, start: usize, seen: &mut [bool]) -> Vec<usize> {
+        let (mut patch, mut waiting) = (Vec::new(), vec![start]);
+        while let Some(at) = waiting.pop() {
+            patch.push(at);
+            let fresh = self
+                .beside(at)
+                .filter(|&next| self.red[next] && !std::mem::replace(&mut seen[next], true));
+            waiting.extend(fresh);
+        }
+        patch
     }
 
     fn beside(&self, at: usize) -> impl Iterator<Item = usize> + use<> {

@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test crate uses a different part of the shared support")]
 
 use std::path::PathBuf;
 

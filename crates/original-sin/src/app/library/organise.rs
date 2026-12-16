@@ -218,12 +218,11 @@ impl Library {
             let extension = entry.path().extension().unwrap_or_default().to_string_lossy();
             let name = naming::file_name(&renaming.template, entry, seq + 1, &extension);
             let renamed = entry.path().with_file_name(name);
-            for partner in self.with_partners(vec![at], false).into_iter().filter(|&p| p != at) {
-                names.extend(self.catalog.get(partner).map(|partner| {
-                    let extension = partner.path().extension().unwrap_or_default();
-                    (partner.path().to_path_buf(), renamed.with_extension(extension))
-                }));
-            }
+            let partners = self.with_partners(vec![at], false).into_iter().filter(|&p| p != at);
+            names.extend(partners.filter_map(|p| self.catalog.get(p)).map(|partner| {
+                let extension = partner.path().extension().unwrap_or_default();
+                (partner.path().to_path_buf(), renamed.with_extension(extension))
+            }));
             names.push((entry.path().to_path_buf(), renamed));
         }
         names

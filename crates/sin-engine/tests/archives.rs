@@ -1,4 +1,9 @@
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a test stops at the first broken expectation"
+)]
 
 use std::fs;
 use std::path::Path;

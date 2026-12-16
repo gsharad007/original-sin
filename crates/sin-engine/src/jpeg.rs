@@ -41,8 +41,8 @@ impl<'a> Iterator for Walk<'a> {
                 }
                 0x00 | 0x01 | 0xD0..=0xD7 => self.at = at + 2,
                 _ => {
-                    let &[high, low] = self.bytes.get(at + 2..at + 4)? else { return None };
-                    let length = usize::from(u16::from_be_bytes([high, low]));
+                    let size = <[u8; 2]>::try_from(self.bytes.get(at + 2..at + 4)?).ok()?;
+                    let length = usize::from(u16::from_be_bytes(size));
                     let end = (at + 2 + length).min(self.bytes.len());
                     self.at = end.max(at + 4);
                     return Some((marker, self.bytes.get(at + 4..end).unwrap_or_default()));

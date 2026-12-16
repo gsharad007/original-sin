@@ -77,10 +77,10 @@ mod tests {
         let face = detector.find(&picture).expect("ran")[0];
         let eyes = vec![face.marks[0], face.marks[1]];
         for &[x, y] in &eyes {
-            for py in whole(y) - 2..=whole(y) + 2 {
-                for px in whole(x) - 2..=whole(x) + 2 {
-                    picture.put_pixel(px, py, Rgb([200, 30, 40]));
-                }
+            let (x, y) = (whole(x), whole(y));
+            let spot = (y - 2..=y + 2).flat_map(|py| (x - 2..=x + 2).map(move |px| (px, py)));
+            for (px, py) in spot {
+                picture.put_pixel(px, py, Rgb([200, 30, 40]));
             }
         }
         (picture, eyes)

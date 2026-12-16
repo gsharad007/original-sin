@@ -13,7 +13,7 @@ fn named(prefix: char, number: &str) -> String {
 }
 
 fn number(name: &str) -> u32 {
-    name[1..].parse().unwrap_or(u32::MAX)
+    name.get(1..).and_then(|digits| digits.parse().ok()).unwrap_or(u32::MAX)
 }
 
 /// The items of a comma-separated list, each split at its colons.

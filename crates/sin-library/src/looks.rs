@@ -41,10 +41,13 @@ impl Looks {
     }
 
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
-        let text = self.known.iter().fold(String::new(), |mut out, (content, looks)| {
-            let _ = writeln!(out, "{content}\t{:016x}", looks.bits());
-            out
-        });
+        let text = self
+            .known
+            .iter()
+            .try_fold(String::new(), |mut out, (content, looks)| {
+                writeln!(out, "{content}\t{:016x}", looks.bits()).map(|()| out)
+            })
+            .map_err(std::io::Error::other)?;
         replace(&file(cache), text.as_bytes())
     }
 

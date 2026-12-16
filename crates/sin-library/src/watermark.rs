@@ -174,9 +174,7 @@ impl Outline {
         for (row, line) in cover.chunks_exact_mut(usize::try_from(width).unwrap_or(1)).enumerate() {
             for sample in 0..SAMPLES {
                 let y = (f32::from(sample) + 0.5).mul_add(share, row_of(row));
-                for (from, to) in self.spans(y) {
-                    add_span(line, from, to, share);
-                }
+                self.spans(y).into_iter().for_each(|(from, to)| add_span(line, from, to, share));
             }
         }
         Mask { width, height, cover }

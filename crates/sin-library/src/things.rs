@@ -50,18 +50,23 @@ impl Things {
     }
 
     pub fn save(&self, cache: &Path) -> std::io::Result<()> {
+        let text = self.to_text().map_err(std::io::Error::other)?;
+        replace(&file(cache), text.as_bytes())
+    }
+
+    fn to_text(&self) -> Result<String, std::fmt::Error> {
         let mut text = String::new();
         for (content, seen) in &self.known {
-            let _ = write!(text, "{content}");
+            write!(text, "{content}")?;
             for Seen { word, sure } in seen {
-                let _ = write!(text, "\t{word}={sure}");
+                write!(text, "\t{word}={sure}")?;
             }
             text.push('\n');
         }
         for (content, words) in &self.off {
-            let _ = writeln!(text, "-{content}\t{}", words.join("\t"));
+            writeln!(text, "-{content}\t{}", words.join("\t"))?;
         }
-        replace(&file(cache), text.as_bytes())
+        Ok(text)
     }
 
     pub fn get(&self, content: ContentHash) -> Option<&[Seen]> {

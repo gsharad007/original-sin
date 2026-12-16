@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use sin_core::{MediaKind, UtcSecond};
 use walkdir::WalkDir;
 
-use crate::source::{is_zip, open_archive};
+use crate::source::{Archive, is_zip, open_archive};
 use crate::unreadable::Unreadable;
 
 #[derive(Clone, Debug)]
@@ -87,15 +87,20 @@ impl Listing {
     }
 
     fn with_archive(mut self, archive: &Path, root: &Path, relative: &Path) -> Self {
+        let prefix = if archive == root { Path::new("") } else { relative };
         match open_archive(archive) {
-            Ok(mut handle) => (0..handle.len()).for_each(|index| {
-                if let Ok(entry) = handle.by_index_raw(index) {
-                    self.take_entry(&entry, if archive == root { Path::new("") } else { relative });
-                }
-            }),
+            Ok(mut handle) => self.take_entries(&mut handle, prefix),
             Err(error) => self.unreadable.push(Unreadable::new(archive, &error)),
         }
         self
+    }
+
+    fn take_entries(&mut self, handle: &mut Archive, prefix: &Path) {
+        for index in 0..handle.len() {
+            if let Ok(entry) = handle.by_index_raw(index) {
+                self.take_entry(&entry, prefix);
+            }
+        }
     }
 
     fn take_entry<R: std::io::Read>(&mut self, entry: &zip::read::ZipFile<'_, R>, prefix: &Path) {

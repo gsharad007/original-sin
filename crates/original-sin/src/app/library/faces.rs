@@ -4,9 +4,9 @@
 
 use std::path::PathBuf;
 
-use sin_catalog::{Area, Collection, Edit, Face};
+use sin_catalog::{Area, Collection, Edit, Entry, Face};
 use sin_core::ContentHash;
-use sin_library::faces::{Candidate, Faces as Index, Group, same_face};
+use sin_library::faces::{Candidate, Faces as Index, Group, Spotted, same_face};
 
 use super::history::{Guess, Step};
 use super::{Cmd, Library, plural};
@@ -145,26 +145,13 @@ impl Library {
     /// Every face with a signature, named where a sidecar names it; a
     /// virtual copy's faces are its photo's.
     fn candidates(&self) -> Vec<Candidate> {
-        let mut candidates = Vec::new();
-        for entry in self.catalog.files() {
-            let Some(searched) = self.faces.index.get(entry.facts.content) else { continue };
-            for spotted in &searched.faces {
-                let Some(signature) = spotted.signature.clone() else { continue };
-                let named = entry
-                    .meta
-                    .people
-                    .iter()
-                    .find(|face| face.area.is_some_and(|area| same_face(area, spotted.area)));
-                candidates.push(Candidate {
-                    photo: entry.path().to_path_buf(),
-                    area: spotted.area,
-                    signature,
-                    name: named.map(|face| face.name.clone()),
-                    apart: spotted.apart,
-                });
-            }
-        }
-        candidates
+        self.catalog
+            .files()
+            .filter_map(|entry| Some((entry, self.faces.index.get(entry.facts.content)?)))
+            .flat_map(|(entry, searched)| {
+                searched.faces.iter().filter_map(move |spotted| candidate(entry, spotted))
+            })
+            .collect()
     }
 
     /// The faces to outline on a photo: those found by searching, named
@@ -254,11 +241,29 @@ impl Library {
     }
 }
 
+/// The face `spotted` on the photo `entry` as one to group, named where a
+/// sidecar names it, if it has a signature.
+fn candidate(entry: &Entry, spotted: &Spotted) -> Option<Candidate> {
+    let signature = spotted.signature.clone()?;
+    let named = entry
+        .meta
+        .people
+        .iter()
+        .find(|face| face.area.is_some_and(|area| same_face(area, spotted.area)));
+    Some(Candidate {
+        photo: entry.path().to_path_buf(),
+        area: spotted.area,
+        signature,
+        name: named.map(|face| face.name.clone()),
+        apart: spotted.apart,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use sin_catalog::Catalog;
     use sin_faces::Signature;
-    use sin_library::faces::{Searched, Spotted};
+    use sin_library::faces::Searched;
 
     use super::*;
     use crate::app::library::testing::entry;

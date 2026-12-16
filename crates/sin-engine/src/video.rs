@@ -278,11 +278,11 @@ fn iso6709(text: &str) -> Option<Place> {
 
 /// The text split before each sign: `+1-2+3` gives `+1`, `-2`, `+3`.
 fn signed_parts(text: &str) -> impl Iterator<Item = String> + '_ {
-    let mut starts: Vec<usize> = text.match_indices(['+', '-']).map(|(at, _)| at).collect();
-    starts.push(text.len());
-    (1..starts.len()).map(move |end| {
-        let part = &text[starts[end - 1]..starts[end]];
-        part.find(|c: char| c.is_ascii_alphabetic()).map_or(part, |stop| &part[..stop]).to_owned()
+    text.match_indices(['+', '-']).filter_map(move |(at, _)| {
+        let (sign, rest) = text.split_at_checked(at)?.1.split_at_checked(1)?;
+        let rest = rest.split(['+', '-']).next().unwrap_or_default();
+        let digits = rest.split(|c: char| c.is_ascii_alphabetic()).next().unwrap_or_default();
+        Some(format!("{sign}{digits}"))
     })
 }
 

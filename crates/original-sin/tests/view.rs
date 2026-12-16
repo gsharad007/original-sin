@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, reason = "a test stops at the first broken expectation")]
 
 mod common;
 

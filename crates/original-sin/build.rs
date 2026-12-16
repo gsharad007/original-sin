@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 const ICON: &str = "../../packaging/icon/original-sin.ico";
 
+#[expect(clippy::print_stderr, reason = "a build script reports through cargo's output")]
 fn main() -> ExitCode {
     println!("cargo:rerun-if-changed={ICON}");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {

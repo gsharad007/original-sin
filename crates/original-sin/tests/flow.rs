@@ -1,4 +1,10 @@
-#![allow(clippy::needless_pass_by_value, clippy::needless_pass_by_ref_mut, clippy::expect_used)]
+#![allow(
+    clippy::needless_pass_by_value,
+    clippy::needless_pass_by_ref_mut,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "cucumber hands steps the world and their arguments in its own shapes, and a scenario stops at the first broken expectation"
+)]
 
 use std::path::PathBuf;
 
@@ -48,7 +54,11 @@ fn folders_chosen(scene: &mut Scene, library: String, takeout: String) {
 #[then(expr = "scanning is {word}")]
 fn scanning_is(scene: &mut Scene, word: String) {
     let Screen::Setup(setup) = &scene.model.screen else { panic!("not on setup") };
-    assert_eq!(setup.request().is_some(), word == "possible");
+    assert_eq!(
+        setup.request().is_some(),
+        word == "possible",
+        "scanning can start only once both folders are chosen"
+    );
 }
 
 #[given("the scan has started")]
@@ -60,7 +70,7 @@ fn start_scan(scene: &mut Scene) {
 #[then("a scan command is issued")]
 fn scan_command(scene: &mut Scene) {
     let scans = scene.commands.iter().filter(|c| matches!(c, Cmd::Scan(_))).count();
-    assert_eq!(scans, 1);
+    assert_eq!(scans, 1, "one scan command");
 }
 
 #[when(
@@ -84,18 +94,19 @@ fn findings_show(scene: &mut Scene, import: usize, review: usize, covered: usize
     let tally = findings(scene).tally;
     assert_eq!(
         (tally.to_import, tally.needs_review, tally.already_have),
-        (import, review, covered)
+        (import, review, covered),
+        "the tally of the findings"
     );
 }
 
 #[then(expr = "{int} photos are still undecided")]
 fn undecided(scene: &mut Scene, count: usize) {
-    assert_eq!(findings(scene).tally.undecided, count);
+    assert_eq!(findings(scene).tally.undecided, count, "photos still undecided");
 }
 
 #[then(expr = "{int} photos will be copied")]
 fn will_copy(scene: &mut Scene, count: usize) {
-    assert_eq!(findings(scene).tally.copies, count);
+    assert_eq!(findings(scene).tally.copies, count, "photos to be copied");
 }
 
 #[when("I show the photos needing review")]
@@ -106,8 +117,12 @@ fn show_review(scene: &mut Scene) {
 #[then("the first doubtful photo is selected")]
 fn first_selected(scene: &mut Scene) {
     let findings = findings(scene);
-    assert_eq!(findings.selected, findings.next_pending(None));
-    assert!(findings.selected.is_some());
+    assert_eq!(
+        findings.selected,
+        findings.next_pending(None),
+        "the first doubtful photo is selected"
+    );
+    assert!(findings.selected.is_some(), "a photo is selected");
 }
 
 #[when("I keep the original")]
@@ -138,8 +153,11 @@ fn ask(scene: &mut Scene) {
 
 #[then("absolution has not started")]
 fn not_started(scene: &mut Scene) {
-    assert!(matches!(scene.model.screen, Screen::Findings(_)));
-    assert!(scene.commands.iter().all(|c| !matches!(c, Cmd::Absolve { .. })));
+    assert!(matches!(scene.model.screen, Screen::Findings(_)), "the findings stay on screen");
+    assert!(
+        scene.commands.iter().all(|c| !matches!(c, Cmd::Absolve { .. })),
+        "nothing is absolved yet"
+    );
 }
 
 #[then(expr = "absolution starts with {int} copies")]
@@ -148,7 +166,7 @@ fn started(scene: &mut Scene, copies: usize) {
         .commands
         .iter()
         .find_map(|c| if let Cmd::Absolve { jobs, .. } = c { Some(jobs.len()) } else { None });
-    assert_eq!(jobs, Some(copies));
+    assert_eq!(jobs, Some(copies), "the copies absolution starts with");
 }
 
 #[when("I cancel the scan")]
@@ -164,8 +182,8 @@ fn cancelled(scene: &mut Scene) {
 #[then(expr = "the setup remembers {string} and {string}")]
 fn remembers(scene: &mut Scene, library: String, takeout: String) {
     let Screen::Setup(setup) = &scene.model.screen else { panic!("not on setup") };
-    assert_eq!(setup.library, Some(PathBuf::from(library)));
-    assert_eq!(setup.takeout, Some(PathBuf::from(takeout)));
+    assert_eq!(setup.library, Some(PathBuf::from(library)), "the library is remembered");
+    assert_eq!(setup.takeout, Some(PathBuf::from(takeout)), "the Takeout is remembered");
 }
 
 #[when(expr = "the copy finishes with {int} successes and {int} failure")]
@@ -195,8 +213,11 @@ fn copy_finishes(scene: &mut Scene, successes: usize, failures: usize) {
 fn summary(scene: &mut Scene, copied: usize, failed: usize) {
     let Screen::Finished(finished) = &scene.model.screen else { panic!("not finished") };
     let summary = finished.summary();
-    assert_eq!((summary.copied, summary.failed), (copied, failed));
-    assert!(finished.actions.iter().any(|a| matches!(a, Action::Copy(_))));
+    assert_eq!((summary.copied, summary.failed), (copied, failed), "the summary of the copy");
+    assert!(
+        finished.actions.iter().any(|a| matches!(a, Action::Copy(_))),
+        "the finished work kept its copies"
+    );
 }
 
 #[given(expr = "a finished scan with {int} higher-quality Takeout copies")]
@@ -213,7 +234,7 @@ fn import_richer(scene: &mut Scene) {
 
 #[then(expr = "{int} higher-quality copies are waiting for a decision")]
 fn richer_waiting(scene: &mut Scene, count: usize) {
-    assert_eq!(findings(scene).richer_pending(), count);
+    assert_eq!(findings(scene).richer_pending(), count, "higher-quality copies waiting");
 }
 
 #[then("a preview of the selected Takeout photo is requested")]
@@ -223,7 +244,7 @@ fn preview_requested(scene: &mut Scene) {
         .commands
         .iter()
         .any(|c| matches!(c, Cmd::LoadPreview { path, .. } if Some(path) == selected.as_ref()));
-    assert!(asked);
+    assert!(asked, "a preview was asked for");
 }
 
 #[when(expr = "the preview of the selected photo arrives with {int} bytes")]
@@ -236,7 +257,10 @@ fn preview_arrives(scene: &mut Scene, size: usize) {
 fn preview_ready(scene: &mut Scene) {
     let findings = findings(scene);
     let path = findings.selected.clone().expect("selection");
-    assert!(matches!(&findings.preview, original_sin::model::Preview::Ready(of, _) if *of == path));
+    assert!(
+        matches!(&findings.preview, original_sin::model::Preview::Ready(of, _) if *of == path),
+        "the preview shown is of the selected photo"
+    );
 }
 
 #[when("I browse for a Takeout zip")]
@@ -246,13 +270,13 @@ fn browse_zip(scene: &mut Scene) {
 
 #[then("a zip picker is opened")]
 fn zip_picker(scene: &mut Scene) {
-    assert!(scene.commands.iter().any(|c| matches!(c, Cmd::PickZip)));
+    assert!(scene.commands.iter().any(|c| matches!(c, Cmd::PickZip)), "a zip is asked for");
 }
 
 #[then(expr = "the summary says {int} photos had their metadata restored")]
 fn restored(scene: &mut Scene, count: usize) {
     let Screen::Finished(finished) = &scene.model.screen else { panic!("not finished") };
-    assert_eq!(finished.summary().restored, count);
+    assert_eq!(finished.summary().restored, count, "photos restored");
 }
 
 fn main() {

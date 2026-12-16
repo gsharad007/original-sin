@@ -80,20 +80,16 @@ impl Lenses {
         let document = xml::parse(text).ok_or("This is not readable XML.")?;
         let root = document.root().filter(|root| root.name.local == "lensdatabase");
         let root = root.ok_or("This is not a lens database.")?;
-        let mut added = 0;
+        let before = self.known.len();
         for element in root.elements() {
             match element.name.local.as_str() {
                 "mount" => self.mounts.extend(mount(element)),
                 "camera" => self.cameras.extend(body(element)),
-                "lens" => {
-                    let Some(glass) = glass(element) else { continue };
-                    self.known.push(glass);
-                    added += 1;
-                }
+                "lens" => self.known.extend(glass(element)),
                 _ => {}
             }
         }
-        Ok(added)
+        Ok(self.known.len() - before)
     }
 
     #[must_use]

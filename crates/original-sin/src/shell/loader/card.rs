@@ -122,6 +122,7 @@ impl Card {
         while too_many(photos.len(), taken(&photos)) {
             photos.pop_front();
         }
+        drop(photos);
         Some(photo)
     }
 

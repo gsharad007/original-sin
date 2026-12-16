@@ -27,8 +27,10 @@ impl Replies {
 impl Transport for Replies {
     fn fetch(&self, request: &Request) -> Result<Vec<u8>, Failure> {
         self.sent.lock().expect("sent").push(request.clone());
-        let mut answers = self.answers.lock().expect("answers");
-        let next = (!answers.is_empty()).then(|| answers.remove(0));
+        let next = {
+            let mut answers = self.answers.lock().expect("answers");
+            (!answers.is_empty()).then(|| answers.remove(0))
+        };
         next.unwrap_or_else(|| Err(Failure::Network("no more answers".into())))
             .map(String::into_bytes)
     }

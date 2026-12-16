@@ -2,9 +2,8 @@
 //! a signature, and faces of one person have signatures that point the
 //! same way. The model is 39 MB, so it is downloaded once on request.
 
-use std::fmt::Write as _;
-
 use image::RgbImage;
+use std::fmt::Write as _;
 use tract_onnx::prelude::*;
 
 use crate::align::{SIDE, aligned};
@@ -82,10 +81,12 @@ impl Signature {
     /// The signature as text, for saving.
     #[must_use]
     pub fn to_hex(&self) -> String {
-        self.0.iter().fold(String::with_capacity(2 * LENGTH), |mut hex, value| {
-            let _ = write!(hex, "{:02x}", value.to_ne_bytes()[0]);
-            hex
-        })
+        self.0
+            .iter()
+            .try_fold(String::with_capacity(2 * LENGTH), |mut hex, value| {
+                write!(hex, "{:02x}", value.to_ne_bytes()[0]).map(|()| hex)
+            })
+            .unwrap_or_default()
     }
 
     #[must_use]

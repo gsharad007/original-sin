@@ -84,13 +84,12 @@ fn is_record(name: &str) -> bool {
 /// name is one.
 pub(crate) fn original_name(name: &str) -> Option<String> {
     let (stem, extension) = name.rsplit_once('.')?;
-    if let Some(at) = stem.find(".sync-conflict-") {
-        return Some(format!("{}.{extension}", &stem[..at]));
+    if let Some((original, _)) = stem.split_once(".sync-conflict-") {
+        return Some(format!("{original}.{extension}"));
     }
-    let open = stem.rfind(" (")?;
-    let inside = stem[open + 2..].strip_suffix(')')?;
-    let conflicted = inside.to_ascii_lowercase().contains("conflicted copy");
-    conflicted.then(|| format!("{}.{extension}", &stem[..open]))
+    let (original, inside) = stem.rsplit_once(" (")?;
+    let conflicted = inside.strip_suffix(')')?.to_ascii_lowercase().contains("conflicted copy");
+    conflicted.then(|| format!("{original}.{extension}"))
 }
 
 /// Merges the copy into the original and puts the copy in the bin; with

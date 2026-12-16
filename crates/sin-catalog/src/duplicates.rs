@@ -108,10 +108,9 @@ pub(crate) fn alike(items: &[(usize, VisualHash)]) -> Vec<Vec<usize>> {
     }
     for members in buckets.values() {
         for (i, &a) in members.iter().enumerate() {
-            for &b in &members[i + 1..] {
-                if items[a].1.looks_like(items[b].1) {
-                    groups.join(a, b);
-                }
+            let later = members.iter().skip(i + 1);
+            for &b in later.filter(|&&b| items[a].1.looks_like(items[b].1)) {
+                groups.join(a, b);
             }
         }
     }

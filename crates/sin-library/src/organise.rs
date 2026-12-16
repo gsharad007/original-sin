@@ -101,18 +101,19 @@ fn relocate(places: Places<'_>, from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// Moves or copies each sidecar; on a failure, puts back those already moved.
+/// Puts back the sidecars already carried, as far as it can.
+fn undo(carried: &[Carried]) {
+    for back in carried {
+        drop(if back.copy { fs::remove_file(&back.to) } else { move_new(&back.to, &back.from) });
+    }
+}
+
 fn carry(carried: &[Carried]) -> Result<(), String> {
     for (done, sidecar) in carried.iter().enumerate() {
         let result =
             if sidecar.copy { copy_new(&sidecar.from, &sidecar.to) } else { sidecar.shift() };
         if let Err(error) = result {
-            for back in &carried[..done] {
-                drop(if back.copy {
-                    fs::remove_file(&back.to)
-                } else {
-                    move_new(&back.to, &back.from)
-                });
-            }
+            undo(carried.get(..done).unwrap_or_default());
             return Err(format!("{}: {error}", sidecar.from.display()));
         }
     }

@@ -95,10 +95,9 @@ fn universal(exif: &exif::Exif, local: LocalSecond) -> Option<UtcSecond> {
 /// `+09:00` or `-05:30` in seconds.
 fn offset_seconds(text: &str) -> Option<i64> {
     let text = text.trim().trim_end_matches('\0');
-    let (sign, rest) = match text.as_bytes().first()? {
-        b'+' => (1, &text[1..]),
-        b'-' => (-1, &text[1..]),
-        _ => return None,
+    let (sign, rest) = match text.strip_prefix('+') {
+        Some(rest) => (1, rest),
+        None => (-1, text.strip_prefix('-')?),
     };
     let (hours, minutes) = rest.split_once(':')?;
     let (hours, minutes) = (hours.parse::<i64>().ok()?, minutes.parse::<i64>().ok()?);

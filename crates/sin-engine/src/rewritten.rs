@@ -50,10 +50,13 @@ impl Rewritten {
         let mut rewritten = Self::load(folder);
         let first = rewritten.first(first);
         rewritten.first.insert(now, first);
-        let mut text = String::new();
-        for (now, first) in &rewritten.first {
-            let _ = writeln!(text, "{now}\t{first}");
-        }
+        let text = rewritten
+            .first
+            .iter()
+            .try_fold(String::new(), |mut text, (now, first)| {
+                writeln!(text, "{now}\t{first}").map(|()| text)
+            })
+            .map_err(std::io::Error::other)?;
         fs::create_dir_all(folder)?;
         let partial = file(folder).with_extension("partial");
         fs::write(&partial, text)?;

@@ -333,11 +333,10 @@ mod tests {
             let mut seen = Vec::new();
             let mut buffer = [0u8; 4096];
             while !complete(&seen) {
-                let read = stream.read(&mut buffer).expect("read");
-                if read == 0 {
-                    break;
+                match stream.read(&mut buffer).expect("read") {
+                    0 => break,
+                    read => seen.extend_from_slice(&buffer[..read]),
                 }
-                seen.extend_from_slice(&buffer[..read]);
             }
             stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}").expect("answer");
             String::from_utf8_lossy(&seen).into_owned()

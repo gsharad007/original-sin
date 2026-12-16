@@ -1,4 +1,10 @@
-#![allow(dead_code, unreachable_pub, clippy::expect_used, clippy::unwrap_used)]
+#![allow(
+    dead_code,
+    unreachable_pub,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "each test crate uses a different part of the shared support, and a test stops at the first broken expectation"
+)]
 
 use std::fs;
 use std::io::Cursor;
