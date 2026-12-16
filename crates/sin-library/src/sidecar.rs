@@ -25,6 +25,7 @@ fn appended(photo: &Path, extension: &str) -> PathBuf {
 
 /// The sidecar of a photo: an existing `IMG_1.JPG.xmp` or `IMG_1.xmp`, or
 /// where a new `IMG_1.JPG.xmp` would go.
+#[must_use]
 pub fn sidecar_of(root: &Path, relative: &Path) -> PathBuf {
     let photo = root.join(relative);
     let candidates = ["xmp", "XMP"]
@@ -33,11 +34,13 @@ pub fn sidecar_of(root: &Path, relative: &Path) -> PathBuf {
     candidates.into_iter().find(|c| c.is_file()).unwrap_or_else(|| appended(&photo, "xmp"))
 }
 
+#[must_use]
 pub fn read_meta(root: &Path, relative: &Path) -> Meta {
     read_meta_or(root, relative, None)
 }
 
 /// What the photo's sidecar holds or, if it has none, what the photo says.
+#[must_use]
 pub fn read_meta_or(root: &Path, relative: &Path, said: Option<&Said>) -> Meta {
     fs::read_to_string(sidecar_of(root, relative))
         .map_or_else(|_| said.map(Meta::told).unwrap_or_default(), |text| xmp::read(&text))
@@ -76,6 +79,7 @@ pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
 
 /// The sidecar of a photo's virtual copy, which holds all the copy is:
 /// `IMG_1.JPG.copy2.xmp` for copy 2 of `IMG_1.JPG`.
+#[must_use]
 pub fn copy_sidecar(root: &Path, relative: &Path, copy: u16) -> PathBuf {
     appended(&root.join(relative), &format!("copy{copy}.xmp"))
 }
@@ -102,6 +106,7 @@ pub(crate) fn copies_in(root: &Path, folder: &Path) -> Vec<(PathBuf, u16)> {
 }
 
 /// What the photo's sidecar holds, or for a virtual copy its own.
+#[must_use]
 pub fn read_meta_of(root: &Path, relative: &Path, copy: u16) -> Meta {
     if copy == 0 {
         return read_meta(root, relative);
@@ -125,10 +130,12 @@ pub fn write_meta_of(root: &Path, relative: &Path, copy: u16, meta: &Meta) -> io
     replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
 }
 
+#[must_use]
 pub fn albums_file(root: &Path) -> PathBuf {
     root.join(FOLDER).join(ALBUMS)
 }
 
+#[must_use]
 pub fn load_albums(root: &Path) -> Albums {
     fs::read_to_string(albums_file(root)).map(|text| Albums::from_json(&text)).unwrap_or_default()
 }
@@ -138,10 +145,12 @@ pub fn save_albums(root: &Path, albums: &Albums) -> io::Result<()> {
 }
 
 /// Where the record of albums shared through Google Drive is kept.
+#[must_use]
 pub fn shares_file(root: &Path) -> PathBuf {
     root.join(FOLDER).join(SHARES)
 }
 
+#[must_use]
 pub fn load_shares(root: &Path) -> Shares {
     fs::read_to_string(shares_file(root)).map(|text| Shares::from_json(&text)).unwrap_or_default()
 }

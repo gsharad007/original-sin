@@ -54,6 +54,7 @@ pub struct Organising {
 
 impl Organising {
     /// Whether a dialog is open, so keys go to it alone.
+    #[must_use]
     pub const fn asking(&self) -> bool {
         self.ask.is_some() || self.renaming.is_some()
     }

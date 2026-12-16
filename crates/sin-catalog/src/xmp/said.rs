@@ -15,6 +15,7 @@ const MP: &str = "http://ns.microsoft.com/photo/1.2/";
 const MP_REG: &str = "http://ns.microsoft.com/photo/1.2/t/Region#";
 
 /// What the packet embedded in a photo says of it.
+#[must_use]
 pub fn said(text: &str) -> Said {
     let Some(document) = xml::parse(text) else { return Said::default() };
     let mut found = Found::default();

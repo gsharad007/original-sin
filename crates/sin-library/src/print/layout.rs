@@ -29,6 +29,7 @@ pub struct Fit {
 }
 
 /// The spaces on every page, row by row.
+#[must_use]
 pub fn cells(paper: Paper, layout: Layout) -> Vec<Area> {
     let room = (paper.width.saturating_sub(2 * MARGIN), paper.height.saturating_sub(2 * MARGIN));
     let (across, down, width, height) = shape(room, layout);
@@ -85,6 +86,7 @@ fn sized(room: (u32, u32), (width, height): (u32, u32)) -> (u32, u32, u32, u32) 
 
 /// Turns a photo of `pixels` to suit `space`, then shows it whole and
 /// centred, or crops it to fill the space.
+#[must_use]
 pub fn fit(pixels: (u32, u32), space: Area, fill: bool) -> Fit {
     let wide = |w: u32, h: u32| w > h;
     let turn = pixels.0 != pixels.1
@@ -127,6 +129,7 @@ fn narrow(value: u64) -> u32 {
 }
 
 /// Pixels across `tenths` of a millimetre printed at 300 dots an inch.
+#[must_use]
 pub fn dots(tenths: u32) -> u32 {
     narrow(u64::from(tenths) * 300 / 254)
 }

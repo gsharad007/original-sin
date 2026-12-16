@@ -22,6 +22,7 @@ pub struct Spot {
 /// Spots for `count` photos: a grid's spaces, each photo larger than its
 /// space and nudged and tilted by its place in the pile, never at random,
 /// so the same photos always make the same pile.
+#[must_use]
 pub fn spots(count: usize, size: (u32, u32)) -> Vec<Spot> {
     (0_i64..)
         .zip(grid(count, size, 0))

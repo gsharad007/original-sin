@@ -96,16 +96,19 @@ impl Lenses {
         Ok(added)
     }
 
+    #[must_use]
     pub const fn len(&self) -> usize {
         self.known.len()
     }
 
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.known.is_empty()
     }
 
     /// The profile of the lens that took `shot`, worked out for its focal
     /// length, aperture and camera.
+    #[must_use]
     pub fn find(&self, shot: &Shot) -> Option<Found> {
         let camera = self.camera(shot);
         let glass = self.lens(shot, camera)?;

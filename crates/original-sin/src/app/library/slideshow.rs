@@ -11,7 +11,7 @@ use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 
 /// A slideshow holds no more photos than this; past it, the first are used.
-pub const MOST: usize = 1000;
+pub(crate) const MOST: usize = 1000;
 
 #[derive(Clone, Debug)]
 pub enum Msg {

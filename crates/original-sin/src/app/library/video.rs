@@ -57,7 +57,8 @@ pub struct Trimming {
     clippy::cast_sign_loss,
     reason = "a video's length in tenths of a second fits, and it is never negative"
 )]
-pub fn tenths(seconds: f64) -> usize {
+#[must_use]
+pub(crate) fn tenths(seconds: f64) -> usize {
     (seconds.max(0.0) * 10.0).round() as usize
 }
 

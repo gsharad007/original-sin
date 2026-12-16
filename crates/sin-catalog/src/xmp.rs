@@ -324,6 +324,7 @@ pub(crate) fn coordinate_text(value: f64, positive: char, negative: char) -> Str
 }
 
 /// Reads the metadata from an XMP packet or sidecar. Unknown content is ignored.
+#[must_use]
 pub fn read(text: &str) -> Meta {
     let Some(document) = xml::parse(text) else { return Meta::default() };
     let mut found = Found::default();
@@ -337,6 +338,7 @@ pub fn read(text: &str) -> Meta {
 
 /// The first XMP packet embedded in a photo, if any: a JPEG's, PNG's,
 /// TIFF's, raw file's, HEIC's or WebP's.
+#[must_use]
 pub fn embedded(bytes: &[u8]) -> Option<&str> {
     const END: &[u8] = b"</x:xmpmeta>";
     let start = memchr::memmem::find(bytes, b"<x:xmpmeta")?;

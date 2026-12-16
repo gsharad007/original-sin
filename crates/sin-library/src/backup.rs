@@ -131,6 +131,7 @@ const NOT_THERE: &str = "the folder is not there: plug its disk in to back it up
 /// Where a folder added to the library goes in the backup: under
 /// [`OTHER_FOLDERS`], by its full path, with a drive or share named by its
 /// letters and digits alone.
+#[must_use]
 pub fn place_of(backup: &Path, folder: &Path) -> PathBuf {
     let parts = folder.components().filter_map(|part| match part {
         Component::Prefix(prefix) => {

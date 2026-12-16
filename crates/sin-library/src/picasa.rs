@@ -23,12 +23,14 @@ fn is_ini(path: &Path) -> bool {
 }
 
 /// Picasa's global contacts on Windows, if it was ever installed.
+#[must_use]
 pub fn default_contacts() -> Option<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
     let file = Path::new(&local).join("Google/Picasa2/contacts/contacts.xml");
     file.is_file().then_some(file)
 }
 
+#[must_use]
 pub fn read_picasa(root: &Path, contacts: Option<&Path>) -> PicasaImport {
     let global = contacts
         .and_then(|f| fs::read_to_string(f).ok())

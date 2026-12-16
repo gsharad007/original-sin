@@ -71,11 +71,13 @@ const MOST_VIGNETTING: f64 = 1.0;
 const MOST_FRINGE: f64 = 0.004;
 
 impl Optics {
+    #[must_use]
     pub fn is_none(&self) -> bool {
         *self == Self::default()
     }
 
     /// The bend for a picture of `width` by `height`, when there is one.
+    #[must_use]
     pub fn warp(&self, width: f64, height: f64) -> Option<Warp> {
         let profiled = self.profile.as_ref().is_some_and(|profile| profile.bend.is_some());
         let bends = self.distortion != 0 || self.vertical != 0 || self.horizontal != 0;
@@ -85,12 +87,14 @@ impl Optics {
     /// How a point of the camera picture of `width` by `height`, in
     /// pixels, is read: what its light is multiplied by, and how far red
     /// and blue are read from the middle, as multiples of its distance.
+    #[must_use]
     pub fn lens(&self, point: (f64, f64), size: (f64, f64)) -> Lens {
         self.reading(size).lens(point)
     }
 
     /// The reading of a camera picture of `width` by `height`, worked out
     /// once for all its points.
+    #[must_use]
     pub fn reading(&self, (width, height): (f64, f64)) -> Reading {
         let part = |amount: i8, most: f64| f64::from(amount) / 100.0 * most;
         Reading {
@@ -105,6 +109,7 @@ impl Optics {
 
     /// Whether reading a point needs [`Self::lens`]: its light or colours
     /// change across the picture.
+    #[must_use]
     pub const fn reads_apart(&self) -> bool {
         let profiled = match &self.profile {
             Some(profile) => profile.reads_apart(),
@@ -130,6 +135,7 @@ impl Reading {
     /// How a point of the camera picture, in pixels, is read: what its
     /// light is multiplied by, and how far red and blue are read from the
     /// middle, as multiples of its distance.
+    #[must_use]
     pub fn lens(&self, (x, y): (f64, f64)) -> Lens {
         let (dx, dy) = ((x - self.centre.0) / self.unit, (y - self.centre.1) / self.unit);
         let reach = dx.mul_add(dx, dy * dy);
@@ -194,6 +200,7 @@ impl Warp {
 
     /// The camera-picture position, in pixels, under a point of the
     /// corrected picture in pixels.
+    #[must_use]
     pub fn source(&self, (x, y): (f64, f64)) -> (f64, f64) {
         let (u, v) = ((x - self.centre.0) / self.unit, (y - self.centre.1) / self.unit);
         let (u, v) = (u / self.zoom, v / self.zoom);
@@ -206,6 +213,7 @@ impl Warp {
 
     /// The point of the corrected picture, in pixels, over a camera
     /// position in pixels: the way back from [`Self::source`].
+    #[must_use]
     pub fn place(&self, point: (f64, f64)) -> (f64, f64) {
         let (x, y) = self.profile.map_or(point, |profile| profile.place(point));
         let (su, sv) = ((x - self.centre.0) / self.unit, (y - self.centre.1) / self.unit);
@@ -238,6 +246,7 @@ impl Warp {
     }
 
     /// How much the bent picture is enlarged.
+    #[must_use]
     pub const fn zoom(&self) -> f64 {
         self.zoom
     }

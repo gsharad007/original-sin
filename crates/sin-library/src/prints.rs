@@ -64,6 +64,7 @@ pub fn split(root: &Path, source: &Source) -> Result<Vec<Facts>, String> {
 }
 
 /// The print cut out of the scan and turned level.
+#[must_use]
 pub fn cut(scan: &Deep, print: &Print) -> Deep {
     let (width, height) = (pixels(print.size.0), pixels(print.size.1));
     let (half_w, half_h) = (f64::from(width) / 2.0, f64::from(height) / 2.0);

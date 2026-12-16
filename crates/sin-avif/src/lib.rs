@@ -60,12 +60,14 @@ const TRIES: usize = 64;
 /// Whether the bytes are an AVIF file, by the brands in its `ftyp` box.
 /// AVIF files name the HEIF brand `mif1` too, so this is asked before any
 /// HEIC decoder is tried.
+#[must_use]
 pub fn is_avif(bytes: &[u8]) -> bool {
     boxes::brands(bytes).any(|brand| BRANDS.contains(&brand))
 }
 
 /// The picture, turned as the file says, or `None` when it cannot be read.
 /// An animated AVIF gives its first frame.
+#[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Avif> {
     sound::sound(bytes).then_some(())?;
     let still = Items::read(bytes).and_then(|items| still(&items));

@@ -26,6 +26,7 @@ const LOVED_STARS: u8 = 4;
     clippy::cast_precision_loss,
     reason = "counts of photos are far below where a double loses whole numbers"
 )]
+#[must_use]
 pub fn how_many(count: usize) -> usize {
     let wanted = (3.0 * (count as f64).sqrt()).ceil() as usize;
     wanted.clamp(FEWEST, MOST).min(count)
@@ -34,6 +35,7 @@ pub fn how_many(count: usize) -> usize {
 /// How good a photo looks as a highlight. What the user said of it counts
 /// most; a photo with people, edited or captioned counts more; blur, shut
 /// eyes, screenshots and documents count against it.
+#[must_use]
 pub fn score(entry: &Entry) -> i32 {
     let meta = &entry.meta;
     let shows = |word: &str| entry.things.iter().any(|thing| thing == word);
@@ -68,6 +70,7 @@ fn rank(entry: &Entry) -> (i32, bool, u16) {
 
 /// The highlights of `chosen`, in its order. `alike` are sets of photos
 /// close enough that one of each will do, such as bursts and look-alikes.
+#[must_use]
 pub fn pick(entries: &[Entry], chosen: &[usize], alike: &[Vec<usize>]) -> Vec<usize> {
     let wanted = how_many(chosen.len());
     let candidates = one_of_each(entries, chosen, alike);

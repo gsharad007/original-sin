@@ -7,6 +7,7 @@ pub struct Dimensions {
 }
 
 impl Dimensions {
+    #[must_use]
     pub const fn try_new(width: u32, height: u32) -> Option<Self> {
         match (NonZeroU32::new(width), NonZeroU32::new(height)) {
             (Some(width), Some(height)) => Some(Self { width, height }),
@@ -14,18 +15,22 @@ impl Dimensions {
         }
     }
 
+    #[must_use]
     pub const fn width(self) -> u32 {
         self.width.get()
     }
 
+    #[must_use]
     pub const fn height(self) -> u32 {
         self.height.get()
     }
 
+    #[must_use]
     pub fn pixels(self) -> u64 {
         u64::from(self.width()) * u64::from(self.height())
     }
 
+    #[must_use]
     pub fn aspect(self) -> AspectRatio {
         let (long, short) = (self.width().max(self.height()), self.width().min(self.height()));
         AspectRatio(u64::from(long) * 1000 / u64::from(short))

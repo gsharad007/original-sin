@@ -13,11 +13,13 @@ pub const TOWNS: &str = "https://download.geonames.org/export/dump/cities5000.zi
 pub const COUNTRIES: &str = "https://download.geonames.org/export/dump/countryInfo.txt";
 pub const ATTRIBUTION: &str = "Place names \u{a9} GeoNames (CC BY 4.0)";
 
+#[must_use]
 pub fn places_file(cache: &Path) -> PathBuf {
     cache.join("places.tsv")
 }
 
 /// The gazetteer saved by an earlier download, if any.
+#[must_use]
 pub fn load(cache: &Path) -> Option<Gazetteer> {
     let text = fs::read_to_string(places_file(cache)).ok()?;
     Some(Gazetteer::from_text(&text)).filter(|g| !g.is_empty())

@@ -72,6 +72,7 @@ pub fn developed(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> R
 }
 
 /// As [`developed`], at 16 bits a channel, for a copy that keeps them.
+#[must_use]
 pub fn developed_deep(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> Deep {
     let mut pixels = deepened(image, recipe, side);
     if recipe.is_untouched() || pixels.width() == 0 || pixels.height() == 0 {
@@ -103,6 +104,7 @@ fn finished(mut pixels: Deep, recipe: &Develop, scale: f64) -> Deep {
 }
 
 /// 16-bit pixels rounded to 8 bits.
+#[must_use]
 pub fn narrowed(pixels: &Deep) -> RgbaImage {
     let bytes: Vec<u8> = pixels
         .as_raw()
@@ -115,6 +117,7 @@ pub fn narrowed(pixels: &Deep) -> RgbaImage {
 /// As [`developed`], drawn on the graphics card from `photo`, the same
 /// picture as `image` already on it. `None` when the card cannot draw the
 /// recipe, or failed: then the CPU should.
+#[must_use]
 pub fn developed_on(
     gpu: &Gpu,
     photo: &Photo,
@@ -378,6 +381,7 @@ fn graded(grade: &Grade, rgb: [u16; 3]) -> [u16; 3] {
 }
 
 /// How many pixels sit at each 8-bit level of red, green and blue.
+#[must_use]
 pub fn levels(pixels: &Deep) -> Levels {
     let counted = pixels.par_chunks(BATCH).map(|batch| {
         let mut found = [[0; 256]; 3];

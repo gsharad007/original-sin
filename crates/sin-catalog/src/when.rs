@@ -6,6 +6,7 @@ use sin_core::LocalSecond;
 
 /// A wall-clock time. The date is required; a missing time means midnight,
 /// missing seconds mean zero, and a time zone or fraction is ignored.
+#[must_use]
 pub fn parse(text: &str) -> Option<LocalSecond> {
     let text = text.trim().replace('T', " ");
     let (date, time) = text.split_once(' ').unwrap_or((text.as_str(), ""));
@@ -27,12 +28,14 @@ pub fn parse(text: &str) -> Option<LocalSecond> {
 }
 
 /// How XMP writes a time: `2024-03-01T10:00:00`.
+#[must_use]
 pub fn xmp_text(when: LocalSecond) -> String {
     when.to_string().replace(' ', "T")
 }
 
 /// Seconds in a shift like `+2h`, `-1d 30m` or `90s`. Units are d, h, m and
 /// s; a bare number is hours. One sign at the front applies to everything.
+#[must_use]
 pub fn parse_shift(text: &str) -> Option<i64> {
     let text = text.trim();
     let (sign, body) = match text.chars().next()? {

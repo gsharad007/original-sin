@@ -49,10 +49,12 @@ impl Writing {
     }
 
     /// The words written in a photo; none if it was never read.
+    #[must_use]
     pub fn words(&self, content: ContentHash) -> Vec<String> {
         self.known.get(&content).cloned().unwrap_or_default()
     }
 
+    #[must_use]
     pub fn needs(&self, content: ContentHash) -> bool {
         !self.known.contains_key(&content)
     }
@@ -61,10 +63,12 @@ impl Writing {
         self.known.extend(read);
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
     }

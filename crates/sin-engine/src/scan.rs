@@ -25,6 +25,7 @@ pub struct ScanOptions {
 }
 
 impl ScanOptions {
+    #[must_use]
     pub const fn new(depth: Thoroughness) -> Self {
         Self { depth, cache_folder: None }
     }

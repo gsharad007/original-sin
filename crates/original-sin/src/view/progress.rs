@@ -30,7 +30,7 @@ fn meter(ui: &mut egui::Ui, progress: Option<Progress>, cancelling: bool) -> Vec
     .collect()
 }
 
-#[allow(clippy::cast_precision_loss, reason = "display-only fraction")]
+#[expect(clippy::cast_precision_loss, reason = "display-only fraction")]
 fn ratio(done: usize, total: usize) -> f32 {
     if total == 0 { 0.0 } else { done as f32 / total as f32 }
 }

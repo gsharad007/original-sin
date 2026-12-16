@@ -30,6 +30,7 @@ const LEAST_CONTRAST: f32 = 24.0;
 /// Whether the face's eyes look open; `None` when the face is too small,
 /// too flat or too turned away to tell. Shut means both eyes look shut,
 /// so a wink or one eye in shadow does not count.
+#[must_use]
 pub fn eyes_open(picture: &RgbImage, face: &Found) -> Option<bool> {
     let [right, left] = [face.marks[0], face.marks[1]];
     let span = (left[0] - right[0]).hypot(left[1] - right[1]);

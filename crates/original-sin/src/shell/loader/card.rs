@@ -10,7 +10,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use image::{DynamicImage, RgbaImage};
 use sin_catalog::Develop;
@@ -148,7 +148,7 @@ impl Card {
 }
 
 fn timed<T>(work: impl FnOnce() -> T) -> (T, Duration) {
-    let start = Instant::now();
+    let start = crate::shell::clock::instant();
     let done = work();
     (done, start.elapsed())
 }

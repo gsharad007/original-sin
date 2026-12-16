@@ -25,6 +25,7 @@ pub enum CopyDetails {
 impl CopyDetails {
     pub const ALL: [Self; 3] = [Self::WithoutPlace, Self::WithPlace, Self::Leave];
 
+    #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Leave => "Nothing",
@@ -34,6 +35,7 @@ impl CopyDetails {
     }
 
     /// How the setting is stored.
+    #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
             Self::Leave => "none",
@@ -42,6 +44,7 @@ impl CopyDetails {
         }
     }
 
+    #[must_use]
     pub fn from_key(key: &str) -> Self {
         Self::ALL.into_iter().find(|details| details.key() == key).unwrap_or_default()
     }

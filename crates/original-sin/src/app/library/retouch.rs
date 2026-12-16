@@ -20,7 +20,7 @@ mod lens_profiles;
 mod presets;
 mod red_eyes;
 
-pub use lens_profiles::Photo;
+pub(crate) use lens_profiles::Photo;
 
 /// What a press on the photo in the viewer does while editing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +44,7 @@ pub enum Brush {
 
 /// How big focal black and white's circle starts, as a fraction of the
 /// photo's shorter side.
-pub const FOCAL_SIZE: f64 = 0.25;
+pub(crate) const FOCAL_SIZE: f64 = 0.25;
 
 /// Shapes the crop can be held to, in the photo's own orientation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,6 +70,7 @@ impl Aspect {
         Self::FiveByFour,
     ];
 
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Free => "Any shape",
@@ -84,6 +85,7 @@ impl Aspect {
 
     /// Width over height on screen for a picture of `shape`, or `None` when
     /// any shape will do. Long sides follow the picture's long side.
+    #[must_use]
     pub fn ratio(self, shape: (f64, f64)) -> Option<f64> {
         let long = match self {
             Self::Free => return None,

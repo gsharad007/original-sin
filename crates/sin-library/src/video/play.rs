@@ -106,6 +106,7 @@ fn rate(text: &str) -> Option<f64> {
     clippy::cast_sign_loss,
     reason = "a side is never more than the video's own, which fits"
 )]
+#[must_use]
 pub fn fitted(clip: &Clip, room: (u32, u32)) -> (u32, u32) {
     let scale = (f64::from(room.0) / f64::from(clip.width))
         .min(f64::from(room.1) / f64::from(clip.height))

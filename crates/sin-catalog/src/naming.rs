@@ -31,6 +31,7 @@ fn clock(entry: &Entry) -> String {
 /// The export file name for `entry`, numbered `sequence` within its batch.
 /// A virtual copy's `{name}` says which copy it is, so it never takes its
 /// photo's name.
+#[must_use]
 pub fn file_name(template: &str, entry: &Entry, sequence: usize, extension: &str) -> String {
     let stem =
         entry.path().file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();

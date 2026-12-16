@@ -21,20 +21,24 @@ pub(crate) fn key_of(path: &Path) -> String {
 }
 
 impl Albums {
+    #[must_use]
     pub fn from_json(text: &str) -> Self {
         Self::read(text).unwrap_or_default()
     }
 
     /// The albums the text holds, or nothing when it cannot be read.
+    #[must_use]
     pub fn read(text: &str) -> Option<Self> {
         serde_json::from_str(text).ok()
     }
 
+    #[must_use]
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_owned())
     }
 
     /// How an album names a photo at this path in the library.
+    #[must_use]
     pub fn key(path: &Path) -> String {
         key_of(path)
     }
@@ -59,10 +63,12 @@ impl Albums {
         self.albums.get(name).map_or(0, BTreeSet::len)
     }
 
+    #[must_use]
     pub fn contains(&self, name: &str, path: &Path) -> bool {
         self.albums.get(name).is_some_and(|members| members.contains(&key_of(path)))
     }
 
+    #[must_use]
     pub fn albums_of(&self, path: &Path) -> Vec<&str> {
         let key = key_of(path);
         self.albums.iter().filter(|(_, m)| m.contains(&key)).map(|(n, _)| n.as_str()).collect()

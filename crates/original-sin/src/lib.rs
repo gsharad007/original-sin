@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-pub mod app;
+mod app;
 pub mod cpu;
-pub mod gallery;
+mod gallery;
 pub mod model;
 mod settings;
 pub mod shell;

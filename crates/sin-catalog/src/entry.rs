@@ -13,6 +13,7 @@ pub struct PlaceName {
 }
 
 impl PlaceName {
+    #[must_use]
     pub fn label(&self) -> String {
         if self.country.is_empty() {
             self.city.clone()
@@ -44,6 +45,7 @@ pub struct Entry {
 }
 
 impl Entry {
+    #[must_use]
     pub const fn new(facts: Facts, meta: Meta) -> Self {
         Self {
             facts,
@@ -64,27 +66,32 @@ impl Entry {
     }
 
     /// Whether this is a virtual copy rather than the photo itself.
+    #[must_use]
     pub const fn is_copy(&self) -> bool {
         self.copy > 0
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         &self.facts.path
     }
 
     /// The file's name, and which copy for a virtual copy.
+    #[must_use]
     pub fn name(&self) -> String {
         let name = self.facts.path.file_name().map(|n| n.to_string_lossy().into_owned());
         let name = name.unwrap_or_default();
         if self.is_copy() { format!("{name} (copy {})", self.copy) } else { name }
     }
 
+    #[must_use]
     pub fn folder(&self) -> &Path {
         self.facts.path.parent().unwrap_or_else(|| Path::new(""))
     }
 
     /// When the photo was taken by its own clock: the user's correction if
     /// there is one, else the camera's.
+    #[must_use]
     pub fn local(&self) -> Option<sin_core::LocalSecond> {
         self.meta.taken.or(self.facts.local)
     }
@@ -101,6 +108,7 @@ impl Entry {
         self.meta.taken.and_then(sin_core::LocalSecond::date).or_else(|| self.facts.calendar_date())
     }
 
+    #[must_use]
     pub fn iso_date(&self) -> Option<String> {
         self.date().map(|d| format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day()))
     }
@@ -112,10 +120,12 @@ impl Entry {
             .or_else(|| self.facts.stamp().map(sin_core::UtcSecond::unix))
     }
 
+    #[must_use]
     pub fn place(&self) -> Option<Place> {
         self.meta.place.or(self.facts.place)
     }
 
+    #[must_use]
     pub fn caption(&self) -> Option<&str> {
         self.meta.caption.as_deref().or(self.facts.caption.as_deref())
     }
@@ -124,6 +134,7 @@ impl Entry {
         self.facts.camera.as_ref().map(sin_core::Camera::as_str)
     }
 
+    #[must_use]
     pub fn is_video(&self) -> bool {
         self.facts.kind == MediaKind::Video
     }

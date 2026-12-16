@@ -31,15 +31,18 @@ impl Curve {
     }
 
     /// The points the user placed, by input level.
+    #[must_use]
     pub fn points(&self) -> &[[u8; 2]] {
         &self.points
     }
 
+    #[must_use]
     pub const fn is_straight(&self) -> bool {
         self.points.is_empty()
     }
 
     /// Every point the line passes through, the ends included.
+    #[must_use]
     pub fn knots(&self) -> Vec<[u8; 2]> {
         let first = self.points.first().is_none_or(|p| p[0] > 0);
         let last = self.points.last().is_none_or(|p| p[0] < u8::MAX);
@@ -49,12 +52,14 @@ impl Curve {
     }
 
     /// The output for an input, both from 0 to 1.
+    #[must_use]
     pub fn at(&self, value: f64) -> f64 {
         self.line().at(value)
     }
 
     /// The smooth line through the knots, worked out once to be read at
     /// many levels.
+    #[must_use]
     pub fn line(&self) -> Line {
         if self.is_straight() {
             return Line::default();
@@ -76,6 +81,7 @@ pub struct Line {
 
 impl Line {
     /// The output for an input, both from 0 to 1.
+    #[must_use]
     pub fn at(&self, value: f64) -> f64 {
         let knots = &self.knots;
         if knots.len() < 2 {

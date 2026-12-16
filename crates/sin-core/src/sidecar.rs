@@ -1,5 +1,6 @@
 const SUPPLEMENTAL: &str = "supplemental-metadata";
 
+#[must_use]
 pub fn is_sidecar_for(media: &str, json: &str) -> bool {
     json.strip_suffix(".json").is_some_and(|stem| {
         [

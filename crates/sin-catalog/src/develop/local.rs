@@ -26,6 +26,7 @@ pub struct Local {
 impl Local {
     /// A fresh adjustment: a graduated one darkens, as for a bright sky,
     /// and a radial one lightens, as for a face.
+    #[must_use]
     pub const fn new(area: Area) -> Self {
         let exposure = match area {
             Area::Radial { .. } => 25,

@@ -65,7 +65,7 @@ fn embed(pdf: &mut Pdf, next: &mut Ref, placed: &Placed) -> Ref {
 }
 
 /// Tenths of a millimetre in PDF points, 72 to the inch.
-#[allow(clippy::cast_precision_loss, reason = "page sizes are far below 2^24 tenths")]
+#[expect(clippy::cast_precision_loss, reason = "page sizes are far below 2^24 tenths")]
 fn points(tenths: u32) -> f32 {
     tenths as f32 * 72.0 / 254.0
 }

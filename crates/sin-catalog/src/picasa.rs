@@ -73,6 +73,7 @@ impl PicasaFolder {
     }
 
     /// Album name to the files in this folder that belong to it.
+    #[must_use]
     pub fn album_members(&self) -> BTreeMap<String, Vec<String>> {
         let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (file, found) in &self.files {
@@ -131,6 +132,7 @@ fn face(entry: &str) -> Option<(Area, String)> {
 }
 
 /// The id-to-name map of Picasa's global `contacts.xml`.
+#[must_use]
 pub fn contacts_xml(text: &str) -> BTreeMap<String, String> {
     let Some(document) = xml::parse(text) else { return BTreeMap::new() };
     let Some(root) = document.root() else { return BTreeMap::new() };

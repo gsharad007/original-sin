@@ -30,6 +30,7 @@ pub struct Faces {
 
 impl Faces {
     /// The group on show, if any.
+    #[must_use]
     pub fn chosen_group(&self) -> Option<&Group> {
         self.chosen.and_then(|at| self.groups.get(at))
     }

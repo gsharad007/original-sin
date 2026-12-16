@@ -8,6 +8,7 @@ use crate::verdict::{Doubt, Judgement, Tier, Verdict};
 
 type Moments<'a> = BTreeMap<LocalSecond, Vec<&'a Facts>>;
 
+#[must_use]
 pub fn judge(library: &[Facts], takeout: &[Facts]) -> Vec<Judgement> {
     let (reps, mut verdicts) = collapse_copies(takeout);
     let rest = split_exact(library, reps, &mut verdicts);

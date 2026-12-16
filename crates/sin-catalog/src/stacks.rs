@@ -49,6 +49,7 @@ pub struct Stacks {
 impl Stacks {
     /// The stacks among `entries`, by position: first the files of a
     /// folder sharing a Live Photo identifier, then those sharing a name.
+    #[must_use]
     pub fn find(entries: &[Entry]) -> Self {
         let mut stacks = Self::default();
         let live = |entry: &Entry| entry.facts.live;
@@ -87,6 +88,7 @@ impl Stacks {
         kept.sort_unstable();
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.partners.is_empty()
     }
@@ -97,12 +99,14 @@ impl Stacks {
     }
 
     /// The cover a partner is kept with.
+    #[must_use]
     pub fn cover_of(&self, partner: usize) -> Option<usize> {
         self.covers.get(&partner).copied()
     }
 
     /// Every file in the stack `at` belongs to, cover first; just `at`
     /// when it is in none.
+    #[must_use]
     pub fn members(&self, at: usize) -> Vec<usize> {
         let cover = self.cover_of(at).unwrap_or(at);
         std::iter::once(cover).chain(self.partners(cover).iter().copied()).collect()
@@ -119,12 +123,14 @@ impl Stacks {
     }
 
     /// How many stacks there are.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.partners.len()
     }
 }
 
 /// What a file can be in a stack, by its extension.
+#[must_use]
 pub fn part(entry: &Entry) -> Option<Part> {
     let extension = entry.path().extension()?.to_string_lossy().to_lowercase();
     let is_in = |names: &[&str]| names.contains(&extension.as_str());

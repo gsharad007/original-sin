@@ -51,6 +51,7 @@ const SMALLEST_SPAN: f32 = 16.0;
 const MARGIN: f32 = 1.4;
 
 /// The red pupils of a face, none if its eyes are too small to tell.
+#[must_use]
 pub fn red_pupils(picture: &RgbImage, face: &Found) -> Vec<Pupil> {
     let [right, left] = [face.marks[0], face.marks[1]];
     let span = (left[0] - right[0]).hypot(left[1] - right[1]);

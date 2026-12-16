@@ -1,12 +1,12 @@
 //! The whole app: a library browser, the import wizard (phones, cameras,
 //! folders, Google Drive and Takeout), and a map, tied together.
 
-pub mod drive;
-pub mod library;
-pub mod map;
-pub mod phone;
-pub mod tasks;
-pub mod updates;
+pub(crate) mod drive;
+pub(crate) mod library;
+pub(crate) mod map;
+pub(crate) mod phone;
+pub(crate) mod tasks;
+pub(crate) mod updates;
 
 use std::path::{Path, PathBuf};
 
@@ -76,6 +76,7 @@ pub enum Cmd {
 }
 
 impl App {
+    #[must_use]
     pub fn new(merge: merge::Model) -> Self {
         Self { merge, ..Self::default() }
     }

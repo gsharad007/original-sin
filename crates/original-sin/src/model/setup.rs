@@ -24,6 +24,7 @@ impl Default for Setup {
 }
 
 impl Setup {
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             library: None,
@@ -34,6 +35,7 @@ impl Setup {
         }
     }
 
+    #[must_use]
     pub fn from_request(request: ScanRequest, problem: Option<String>) -> Self {
         Self {
             library: Some(request.library),
@@ -44,6 +46,7 @@ impl Setup {
         }
     }
 
+    #[must_use]
     pub fn overlaps(&self) -> bool {
         self.library
             .iter()
@@ -51,6 +54,7 @@ impl Setup {
             .any(|(library, takeout)| Roots::try_new(library.clone(), takeout.clone()).is_err())
     }
 
+    #[must_use]
     pub fn request(&self) -> Option<ScanRequest> {
         let (library, takeout) = self.library.clone().zip(self.takeout.clone())?;
         (!self.overlaps()).then_some(ScanRequest {

@@ -82,6 +82,7 @@ const STILL_KM: f64 = 0.25;
 const STILL_SECONDS: i64 = 12 * 3_600;
 
 impl Track {
+    #[must_use]
     pub fn new(points: Vec<TrackPoint>) -> Self {
         Self::history(points, Vec::new(), Vec::new(), false)
     }
@@ -139,19 +140,23 @@ impl Track {
         Self::new(points)
     }
 
+    #[must_use]
     pub const fn points(&self) -> &[TrackPoint] {
         self.points.as_slice()
     }
 
+    #[must_use]
     pub const fn stays(&self) -> &[Stay] {
         self.stays.as_slice()
     }
 
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.points.is_empty() && self.stays.is_empty()
     }
 
     /// From the first moment it knows of to the last.
+    #[must_use]
     pub fn span(&self) -> Option<(UtcSecond, UtcSecond)> {
         let starts = self.points.iter().map(|p| p.at).chain(self.stays.iter().map(|s| s.from));
         let ends = self.points.iter().map(|p| p.at).chain(self.stays.iter().map(|s| s.to));
@@ -159,12 +164,14 @@ impl Track {
     }
 
     /// How far a photo may be from a point and still be placed by it.
+    #[must_use]
     pub const fn reach(&self) -> i64 {
         if self.sparse { SPARSE_REACH } else { Clock::GPS_REACH }
     }
 
     /// How many seconds ahead of universal time the clocks were where the
     /// track was when they read `local`, if the track recorded its clocks.
+    #[must_use]
     pub fn ahead_at(&self, local: LocalSecond) -> Option<i64> {
         let zones = &self.zones;
         zones.iter().enumerate().find_map(|(at, &(from, ahead))| {
@@ -176,6 +183,7 @@ impl Track {
     }
 
     /// Where the camera was when it took a photo at `local`, if the track knows.
+    #[must_use]
     pub fn locate(&self, local: LocalSecond, clock: Clock) -> Option<Place> {
         let at = local.unix() - clock.ahead_of_utc;
         self.locate_at(UtcSecond::from_unix(at), clock.max_gap)
@@ -185,6 +193,7 @@ impl Track {
     /// place stayed at then, a point then or between two close ones, the
     /// one place before and after, or the nearest point within `max_gap`
     /// seconds.
+    #[must_use]
     pub fn locate_at(&self, at: UtcSecond, max_gap: i64) -> Option<Place> {
         if let Some(stay) = self.stay_at(at) {
             return Some(stay.place);
@@ -228,7 +237,7 @@ fn nearest(candidates: [Option<&TrackPoint>; 2], at: i64, max_gap: i64) -> Optio
         .map(|(_, place)| place)
 }
 
-#[allow(clippy::cast_precision_loss, reason = "second differences within a track are small")]
+#[expect(clippy::cast_precision_loss, reason = "second differences within a track are small")]
 fn interpolate(a: &TrackPoint, b: &TrackPoint, at: i64) -> Option<Place> {
     let share = (at - a.at.unix()) as f64 / (b.at.unix() - a.at.unix()) as f64;
     let mix = |x: f64, y: f64| (y - x).mul_add(share, x);

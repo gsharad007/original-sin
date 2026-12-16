@@ -8,7 +8,7 @@ use egui_kittest::kittest::Queryable;
 
 use super::State;
 use super::retouch::{editing_a, middle, press, recipe, slide};
-use crate::app::library::Brush;
+use crate::app::library::retouch::Brush;
 
 /// Brings the widget with this label into view and gives its place.
 fn reach(harness: &mut Harness<'static, State>, label: &str) -> egui::Rect {

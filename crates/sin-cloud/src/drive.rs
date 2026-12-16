@@ -90,6 +90,7 @@ pub enum Fetched {
 
 /// The folder ID in a Drive link, or the text itself if it already is one.
 /// An empty text, `root` or `My Drive` means the whole of My Drive.
+#[must_use]
 pub fn folder_id(text: &str) -> Option<String> {
     let text = text.trim();
     if text.is_empty() || text.eq_ignore_ascii_case("root") || text.eq_ignore_ascii_case("my drive")
@@ -106,6 +107,7 @@ pub fn folder_id(text: &str) -> Option<String> {
     (id.len() >= 10 || (id == after && !id.is_empty() && !text.contains('/'))).then_some(id)
 }
 
+#[must_use]
 pub fn is_media(mime_type: &str, name: &str) -> bool {
     let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
     mime_type.starts_with("image/")
@@ -115,6 +117,7 @@ pub fn is_media(mime_type: &str, name: &str) -> bool {
 }
 
 /// A Drive name made safe as one path component on every system.
+#[must_use]
 pub fn safe_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -160,6 +163,7 @@ impl<'t> Drive<'t> {
         Self { transport, session }
     }
 
+    #[must_use]
     pub fn into_session(self) -> Session {
         self.session
     }

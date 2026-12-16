@@ -20,6 +20,7 @@ impl<Side> Root<Side> {
         Self { path, side: PhantomData }
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -52,10 +53,12 @@ impl Roots {
         Ok(Self { library: Root::new(library), takeout: Root::new(takeout) })
     }
 
+    #[must_use]
     pub const fn library(&self) -> &Root<Library> {
         &self.library
     }
 
+    #[must_use]
     pub const fn takeout(&self) -> &Root<Takeout> {
         &self.takeout
     }

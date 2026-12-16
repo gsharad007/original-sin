@@ -2,7 +2,7 @@
 
 use super::Library;
 
-pub const ZOOM_RANGE: (f32, f32) = (0.05, 16.0);
+pub(crate) const ZOOM_RANGE: (f32, f32) = (0.05, 16.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Zoom {
@@ -27,9 +27,10 @@ pub struct Viewer {
 }
 
 /// How many photos the viewer shows at once when comparing.
-pub const MOST_COMPARED: usize = 4;
+pub(crate) const MOST_COMPARED: usize = 4;
 
 impl Viewer {
+    #[must_use]
     pub const fn new(at: usize) -> Self {
         Self { at, zoom: Zoom::Fit, pan: (0.0, 0.0), slideshow: None, compare: Vec::new() }
     }

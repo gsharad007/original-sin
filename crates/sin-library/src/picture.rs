@@ -27,6 +27,7 @@ const LOOK_SIDE: u32 = 768;
 
 const RAW: [&str; 9] = ["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef"];
 
+#[must_use]
 pub fn is_raw(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
@@ -36,6 +37,7 @@ pub fn is_raw(path: &Path) -> bool {
 /// Decodes a photo and applies its own orientation. A raw file is
 /// developed from its sensor data where that is read, else shows the
 /// largest JPEG preview the camera embedded in it.
+#[must_use]
 pub fn decode(bytes: &[u8], path: &Path) -> Option<DynamicImage> {
     if sin_avif::is_avif(bytes) {
         decode_avif(bytes)
@@ -110,6 +112,7 @@ fn container_orientation(bytes: &[u8]) -> Option<Orientation> {
 
 /// The largest embedded JPEG in a raw file, by pixel count. Lossless
 /// JPEG, in which some cameras keep the sensor data, is no picture.
+#[must_use]
 pub fn embedded_preview(bytes: &[u8]) -> Option<&[u8]> {
     let starts =
         bytes.windows(3).enumerate().filter(|(_, w)| *w == [0xFF, 0xD8, 0xFF]).map(|(at, _)| at);
@@ -155,6 +158,7 @@ pub fn fitted(image: DynamicImage, side: u32) -> DynamicImage {
     scale::fitted(&image, side).unwrap_or(image)
 }
 
+#[must_use]
 pub fn thumbnail_file(cache: &Path, content: ContentHash) -> PathBuf {
     let hex = content.to_string();
     cache.join(crate::thumbs::FOLDER).join(&hex[..2]).join(format!("{hex}.jpg"))
@@ -185,6 +189,7 @@ pub fn thumbnail(
 
 /// Makes the photo's thumbnail and keeps it in the cache, unless it is kept
 /// there already. False when the photo cannot be read or the cache written.
+#[must_use]
 pub fn keep_thumbnail(root: &Path, relative: &Path, content: ContentHash, cache: &Path) -> bool {
     let file = thumbnail_file(cache, content);
     if file.exists() {
@@ -200,6 +205,7 @@ fn small(path: &Path) -> Option<DynamicImage> {
 }
 
 /// The photo decoded and scaled down to fit `side`, ready to be developed.
+#[must_use]
 pub fn base(root: &Path, relative: &Path, side: u32) -> Option<DynamicImage> {
     Some(fitted(picture(&root.join(relative), side)?, side))
 }
@@ -216,6 +222,7 @@ fn picture(path: &Path, side: u32) -> Option<DynamicImage> {
 
 /// Decodes a photo at no less than `side` across where it is much bigger,
 /// which for a JPEG skips most of the work, else whole.
+#[must_use]
 pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
     if is_raw(path) {
         return raw_at(bytes, side).or_else(|| decode_plain(bytes));
@@ -240,6 +247,7 @@ fn raw_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
 
 /// A small picture of the photo with its edits. A cropped photo is made from
 /// the whole file so the crop keeps its detail; others from the thumbnail.
+#[must_use]
 pub fn developed_thumbnail(
     root: &Path,
     relative: &Path,
@@ -258,6 +266,7 @@ pub fn developed_thumbnail(
     Some(crate::develop::developed(&small, recipe, None))
 }
 
+#[must_use]
 pub fn encode_jpeg(image: &DynamicImage, quality: u8) -> Vec<u8> {
     let mut bytes = Vec::new();
     let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
@@ -265,6 +274,7 @@ pub fn encode_jpeg(image: &DynamicImage, quality: u8) -> Vec<u8> {
     bytes
 }
 
+#[must_use]
 pub fn encode_png(image: &DynamicImage) -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
     drop(image.write_to(&mut bytes, ImageFormat::Png));
@@ -280,6 +290,7 @@ pub struct Histogram {
     pub luma: [u32; 256],
 }
 
+#[must_use]
 pub fn histogram(image: &RgbaImage) -> Histogram {
     let mut found = Histogram { red: [0; 256], green: [0; 256], blue: [0; 256], luma: [0; 256] };
     for pixel in image.pixels() {
@@ -294,6 +305,7 @@ pub fn histogram(image: &RgbaImage) -> Histogram {
 
 /// The average colour of the square `reach` pixels either side of a point
 /// given as fractions of the picture, on the scale of 0 to 255.
+#[must_use]
 pub fn colour_at(image: &DynamicImage, (x, y): (f64, f64), reach: u32) -> Option<[f64; 3]> {
     let pixels = image.to_rgba16();
     let (width, height) = pixels.dimensions();
@@ -318,12 +330,14 @@ pub fn colour_at(image: &DynamicImage, (x, y): (f64, f64), reach: u32) -> Option
 }
 
 /// Rec. 601 brightness of a colour.
+#[must_use]
 pub fn luma(r: u8, g: u8, b: u8) -> u8 {
     let weighted = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114;
     u8::try_from(weighted / 1000).unwrap_or(u8::MAX)
 }
 
 /// The look-alike hash of a thumbnail, the same measure deep scans use.
+#[must_use]
 pub fn looks_of(thumbnail: &RgbaImage) -> VisualHash {
     sin_engine::visual_hash_of(&DynamicImage::ImageRgba8(thumbnail.clone()))
 }

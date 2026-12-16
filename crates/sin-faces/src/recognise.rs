@@ -58,6 +58,7 @@ pub struct Signature([i8; LENGTH]);
 impl Signature {
     /// From the model's numbers; `None` unless there are 128 of them and
     /// they are not all zero.
+    #[must_use]
     pub fn new(values: &[f32]) -> Option<Self> {
         let values: &[f32; LENGTH] = values.try_into().ok()?;
         let length = values.iter().map(|v| v * v).sum::<f32>().sqrt();
@@ -67,6 +68,7 @@ impl Signature {
     }
 
     /// How alike two faces look, from -1 to 1.
+    #[must_use]
     pub fn similarity(&self, other: &Self) -> f32 {
         let dot: i32 =
             self.0.iter().zip(&other.0).map(|(a, b)| i32::from(*a) * i32::from(*b)).sum();
@@ -78,6 +80,7 @@ impl Signature {
     }
 
     /// The signature as text, for saving.
+    #[must_use]
     pub fn to_hex(&self) -> String {
         self.0.iter().fold(String::with_capacity(2 * LENGTH), |mut hex, value| {
             let _ = write!(hex, "{:02x}", value.to_ne_bytes()[0]);
@@ -85,6 +88,7 @@ impl Signature {
         })
     }
 
+    #[must_use]
     pub fn from_hex(text: &str) -> Option<Self> {
         let bytes = text.as_bytes();
         if bytes.len() != 2 * LENGTH {

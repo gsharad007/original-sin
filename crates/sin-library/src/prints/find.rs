@@ -35,6 +35,7 @@ const LEVEL: f64 = 0.002;
 
 /// The prints on the scan, in reading order: top to bottom, and left to
 /// right along each row.
+#[must_use]
 pub fn find(scan: &Deep) -> Vec<Print> {
     let Some((small, factor)) = shrunk(scan) else { return Vec::new() };
     let shape = Shape { width: index(small.width()), height: index(small.height()) };

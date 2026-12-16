@@ -31,6 +31,7 @@ pub fn latest(transport: &dyn Transport, repo: &str) -> Result<Release, Failure>
 /// Whether `candidate` is a later version than `current`, comparing the
 /// dotted numbers in turn. Anything that is not plain numbers is never
 /// newer.
+#[must_use]
 pub fn is_newer(candidate: &str, current: &str) -> bool {
     match (numbers(candidate), numbers(current)) {
         (Some(candidate), Some(current)) => candidate > current,

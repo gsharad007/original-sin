@@ -26,6 +26,7 @@ pub fn installed() -> &'static Lenses {
 }
 
 /// The lenses of the database files in `folders`.
+#[must_use]
 pub fn read(folders: &[PathBuf]) -> Lenses {
     let mut lenses = Lenses::default();
     for folder in folders {
@@ -119,6 +120,7 @@ pub fn profile_for(root: &Path, relative: &Path, lenses: &Lenses) -> Result<Foun
 }
 
 /// What the photo's details say of the camera and lens that took it.
+#[must_use]
 pub fn shot(root: &Path, relative: &Path) -> Option<Shot> {
     let bytes = fs::read(root.join(relative)).ok()?;
     let exif = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)).ok()?;

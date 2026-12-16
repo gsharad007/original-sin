@@ -13,14 +13,17 @@ pub struct Tint {
 impl Tint {
     /// `hue` in degrees round the colour wheel; `strength` from 1 to 100,
     /// how much of the photo's own colour gives way.
+    #[must_use]
     pub fn new(hue: u16, strength: u8) -> Option<Self> {
         (strength > 0).then(|| Self { hue: hue % 360, strength: strength.min(100) })
     }
 
+    #[must_use]
     pub const fn hue(self) -> u16 {
         self.hue
     }
 
+    #[must_use]
     pub const fn strength(self) -> u8 {
         self.strength
     }
@@ -46,6 +49,7 @@ pub struct Effects {
 }
 
 impl Effects {
+    #[must_use]
     pub fn is_none(&self) -> bool {
         *self == Self::default()
     }
@@ -78,6 +82,7 @@ impl Effect {
 }
 
 /// A hue at full strength: red, green and blue from 0 to 1.
+#[must_use]
 pub fn hue_colour(hue: u16) -> [f64; 3] {
     let rise = f64::from(hue % 60) / 60.0;
     let fall = 1.0 - rise;

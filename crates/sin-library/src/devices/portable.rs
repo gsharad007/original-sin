@@ -27,12 +27,14 @@ pub struct Portable {
 }
 
 impl Portable {
+    #[must_use]
     pub const fn new(root: Option<PathBuf>, route: Vec<String>) -> Self {
         Self { root, route }
     }
 
     /// The way to the photos, for showing: `Pixel 8 > Internal shared
     /// storage > DCIM`, each `>` a single angle quote.
+    #[must_use]
     pub fn shown(&self) -> String {
         self.route.join(" \u{203a} ")
     }
@@ -62,6 +64,7 @@ pub enum Script {
 
 impl Script {
     /// The PowerShell that does it.
+    #[must_use]
     pub fn text(self) -> String {
         let task = match self {
             Self::Find => FIND,
@@ -148,6 +151,7 @@ pub struct Staged {
 
 impl Staged {
     /// How many files wait in the staging folder to be imported.
+    #[must_use]
     pub const fn waiting(&self) -> usize {
         self.copied + self.kept
     }

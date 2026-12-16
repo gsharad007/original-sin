@@ -24,6 +24,7 @@ pub struct Tiles {
 impl Tiles {
     /// Tiles from `template` (with `{z}`, `{x}` and `{y}`), cached below
     /// `cache`, in a folder of their own per server.
+    #[must_use]
     pub fn new(template: &str, cache: &Path) -> Self {
         let template = if template.trim().is_empty() { OPENSTREETMAP } else { template.trim() };
         let digest = Sha256::digest(template.as_bytes());
@@ -34,6 +35,7 @@ impl Tiles {
         Self { template: template.to_owned(), folder: cache.join("tiles").join(tag) }
     }
 
+    #[must_use]
     pub fn url(&self, key: TileKey) -> String {
         self.template
             .replace("{z}", &key.z.to_string())
@@ -41,10 +43,12 @@ impl Tiles {
             .replace("{y}", &key.y.to_string())
     }
 
+    #[must_use]
     pub fn path(&self, key: TileKey) -> PathBuf {
         self.folder.join(key.z.to_string()).join(key.x.to_string()).join(format!("{}.tile", key.y))
     }
 
+    #[must_use]
     pub fn cached(&self, key: TileKey) -> Option<Vec<u8>> {
         fs::read(self.path(key)).ok().filter(|bytes| !bytes.is_empty())
     }

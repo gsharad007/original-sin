@@ -67,7 +67,7 @@ pub enum Purpose {
     AddFolder,
 }
 
-pub type Looks = Vec<(ContentHash, VisualHash)>;
+pub(crate) type Looks = Vec<(ContentHash, VisualHash)>;
 
 #[derive(Debug)]
 pub enum Msg {

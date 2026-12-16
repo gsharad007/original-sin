@@ -52,12 +52,14 @@ impl Develop {
 
 impl Preset {
     /// The look of `recipe`, kept as `name`.
+    #[must_use]
     pub fn new(name: &str, recipe: &Develop) -> Self {
         Self { name: flat(name), look: recipe.look() }
     }
 
     /// The preset as one line: its name, then each setting as
     /// `Name=value`, apart by tabs.
+    #[must_use]
     pub fn to_line(&self) -> String {
         let settings = properties(&self.look)
             .into_iter()

@@ -33,6 +33,7 @@ impl Plan {
     /// in a square of `side`, never enlarged. `levels` are the counts of
     /// the part shown, needed only by the automatic fixes. `None` when the
     /// card cannot draw the recipe: red-eye and the effects stay on the CPU.
+    #[must_use]
     pub fn new(
         recipe: &Develop,
         (width, height): (u32, u32),

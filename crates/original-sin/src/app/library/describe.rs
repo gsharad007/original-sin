@@ -16,7 +16,7 @@ use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 
 /// How far below the best match a photo may be and still be shown.
-pub const KEPT: f32 = 0.07;
+pub(crate) const KEPT: f32 = 0.07;
 
 /// Photos to look at, skipping those looked at before.
 #[derive(Clone, Debug, PartialEq, Eq)]

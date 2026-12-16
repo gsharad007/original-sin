@@ -128,7 +128,7 @@ const fn pile_box(spot: &Spot) -> (u32, u32, u32, u32) {
     (left, top, width, height)
 }
 
-#[allow(clippy::cast_precision_loss, reason = "collage sizes are far below 2^24 pixels")]
+#[expect(clippy::cast_precision_loss, reason = "collage sizes are far below 2^24 pixels")]
 const fn points(value: u32) -> f32 {
     value as f32
 }

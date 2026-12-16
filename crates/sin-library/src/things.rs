@@ -70,6 +70,7 @@ impl Things {
 
     /// The words for a photo, surest first, less those taken off; none if
     /// it was never named.
+    #[must_use]
     pub fn words(&self, content: ContentHash) -> Vec<String> {
         self.words_and(content, [])
     }
@@ -93,6 +94,7 @@ impl Things {
         words
     }
 
+    #[must_use]
     pub fn needs(&self, content: ContentHash) -> bool {
         !self.known.contains_key(&content)
     }
@@ -135,10 +137,12 @@ impl Things {
         differed
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
     }

@@ -27,6 +27,7 @@ fn file(folder: &Path) -> PathBuf {
 impl Rewritten {
     /// One line per rewrite: the hash now, then the first, apart by a tab.
     /// Broken lines are skipped.
+    #[must_use]
     pub fn load(folder: &Path) -> Self {
         let text = fs::read_to_string(file(folder)).unwrap_or_default();
         let pair = |line: &str| {
@@ -38,6 +39,7 @@ impl Rewritten {
 
     /// The photo's first hash: the one it had before this app wrote into
     /// it, or `content` if it never did.
+    #[must_use]
     pub fn first(&self, content: ContentHash) -> ContentHash {
         self.first.get(&content).copied().unwrap_or(content)
     }
@@ -60,6 +62,7 @@ impl Rewritten {
 }
 
 /// The hash the library knows a file's bytes by.
+#[must_use]
 pub fn hash_of(bytes: &[u8]) -> ContentHash {
     ContentHash::from_bytes(*blake3::hash(bytes).as_bytes())
 }

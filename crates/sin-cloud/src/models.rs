@@ -125,6 +125,7 @@ pub fn fetch_text_models(
 }
 
 /// Where the text models are kept, whether or not they are there yet.
+#[must_use]
 pub fn text_files(cache: &Path) -> (PathBuf, PathBuf) {
     (PPOCR.file(cache), CRNN.file(cache))
 }
@@ -137,11 +138,13 @@ pub fn fetch_clip(transport: &dyn Transport, cache: &Path) -> Result<(PathBuf, P
 
 /// Where the description model and its vocabulary are kept, whether or
 /// not they are there yet.
+#[must_use]
 pub fn clip_files(cache: &Path) -> (PathBuf, PathBuf) {
     (CLIP.file(cache), CLIP_WORDS.file(cache))
 }
 
 /// The description model's files if both were downloaded before.
+#[must_use]
 pub fn clip(cache: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((CLIP.present(cache)?, CLIP_WORDS.present(cache)?))
 }
@@ -152,12 +155,14 @@ pub fn fetch_things_model(transport: &dyn Transport, cache: &Path) -> Result<Pat
 }
 
 /// Where the model is kept, whether or not it is there yet.
+#[must_use]
 pub fn face_model_file(cache: &Path) -> PathBuf {
     SFACE.file(cache)
 }
 
 /// The model's file if it was downloaded before: present and the right
 /// size. Its hash was checked when it came down.
+#[must_use]
 pub fn face_model(cache: &Path) -> Option<PathBuf> {
     SFACE.present(cache)
 }

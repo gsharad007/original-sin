@@ -55,6 +55,7 @@ pub(crate) fn is_read(name: &str) -> bool {
 }
 
 /// The recipe Lightroom's settings come to, if they change anything.
+#[must_use]
 pub fn recipe(settings: &[(String, String)]) -> Option<Develop> {
     let found = Settings(settings);
     if found.is_true("AlreadyApplied") {

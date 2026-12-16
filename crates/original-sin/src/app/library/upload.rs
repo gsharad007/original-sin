@@ -103,7 +103,8 @@ impl Library {
 }
 
 /// What to tell the user once an upload ends.
-pub fn told(uploaded: &Uploaded) -> String {
+#[must_use]
+pub(crate) fn told(uploaded: &Uploaded) -> String {
     let files = if uploaded.sent == 1 {
         "1 file".to_owned()
     } else {

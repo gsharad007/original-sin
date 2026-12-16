@@ -14,6 +14,7 @@ pub struct Click {
 }
 
 impl Click {
+    #[must_use]
     pub const fn plain(at: usize) -> Self {
         Self { at, toggle: false, range: false }
     }

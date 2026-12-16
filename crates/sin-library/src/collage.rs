@@ -61,6 +61,7 @@ impl Shape {
     ];
 
     /// Its size in pixels, the longest side [`LONG`].
+    #[must_use]
     pub fn pixels(self) -> (u32, u32) {
         let (width, height) = (self.width.max(1), self.height.max(1));
         if width >= height { (LONG, LONG * height / width) } else { (LONG * width / height, LONG) }

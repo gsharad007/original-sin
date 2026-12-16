@@ -31,6 +31,7 @@ pub enum Cut {
 
 /// A name for the trimmed copy beside `path` that nothing has yet:
 /// `clip (trimmed).mp4`, then `clip (trimmed 2).mp4` and on.
+#[must_use]
 pub fn trimmed_name(path: &Path) -> PathBuf {
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let extension = path.extension().map(|e| format!(".{}", e.to_string_lossy()));

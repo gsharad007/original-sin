@@ -316,7 +316,8 @@ fn work(shared: &Shared, sender: &Sender<(Key, Option<ColorImage>)>, ctx: &egui:
 fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
     let cache = shared.cache.as_deref();
     if let Some(cache) = cache {
-        picture::keep_thumbnail(&photo.root, &photo.path, photo.content, cache);
+        // WHY: a photo that cannot be read is tried again when it is shown
+        let _made = picture::keep_thumbnail(&photo.root, &photo.path, photo.content, cache);
     }
     let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
     let last = queue.ahead.finish(photo.round).and_then(|(done, total, tell)| {

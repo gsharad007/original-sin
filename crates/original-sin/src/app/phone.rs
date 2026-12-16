@@ -73,11 +73,13 @@ impl Phone {
         }
     }
 
+    #[must_use]
     pub const fn is_busy(&self) -> bool {
         matches!(self.stage, Stage::Copying { .. })
     }
 
     /// How far copying has got, while it goes on.
+    #[must_use]
     pub const fn progress(&self) -> Option<(usize, usize)> {
         match self.stage {
             Stage::Copying { done, total, .. } => Some((done, total)),
@@ -119,7 +121,8 @@ impl Phone {
 }
 
 /// What the status line says when copying ends.
-pub fn told(stage: &Stage) -> Option<String> {
+#[must_use]
+pub(crate) fn told(stage: &Stage) -> Option<String> {
     match stage {
         Stage::Done { device, staged } if staged.copied + staged.failed.len() == 0 => {
             Some(format!("Nothing new on {device}."))

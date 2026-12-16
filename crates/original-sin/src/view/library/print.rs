@@ -80,7 +80,7 @@ fn sketch(options: PrintOptions, ui: &mut egui::Ui) {
     }
 }
 
-#[allow(clippy::cast_precision_loss, reason = "page sizes are far below 2^24 tenths")]
+#[expect(clippy::cast_precision_loss, reason = "page sizes are far below 2^24 tenths")]
 const fn tenths(value: u32) -> f32 {
     value as f32
 }

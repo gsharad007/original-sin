@@ -270,6 +270,7 @@ impl Transport for Web {
 }
 
 /// Percent-encodes a URL component (RFC 3986 unreserved characters pass).
+#[must_use]
 pub fn encode(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
@@ -281,6 +282,7 @@ pub fn encode(text: &str) -> String {
         .collect()
 }
 
+#[must_use]
 pub fn decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

@@ -31,6 +31,7 @@ pub(crate) fn visual_hash(bytes: &[u8]) -> Option<VisualHash> {
 }
 
 /// The 64-bit difference hash of an already decoded and oriented picture.
+#[must_use]
 pub fn visual_hash_of(decoded: &DynamicImage) -> VisualHash {
     let grey = decoded.resize_exact(COLUMNS, ROWS, FilterType::Triangle).to_luma8();
     let bits =

@@ -15,6 +15,7 @@ pub struct Absolving {
 }
 
 impl Absolving {
+    #[must_use]
     pub const fn new(request: ScanRequest, actions: Vec<Action>) -> Self {
         Self { request, actions, progress: None, cancelling: false }
     }

@@ -82,10 +82,12 @@ impl Drive {
         }
     }
 
+    #[must_use]
     pub const fn is_busy(&self) -> bool {
         matches!(self.stage, Stage::SigningIn | Stage::Listing | Stage::Downloading { .. })
     }
 
+    #[must_use]
     pub fn folder(&self) -> Option<String> {
         folder_id(&self.link)
     }

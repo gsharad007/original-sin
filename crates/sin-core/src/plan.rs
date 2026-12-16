@@ -51,6 +51,7 @@ pub struct Plan {
 }
 
 impl Plan {
+    #[must_use]
     pub fn new(
         library: &[Facts],
         takeout: &[Facts],
@@ -66,6 +67,7 @@ impl Plan {
         Self { items, layout, taken_names }
     }
 
+    #[must_use]
     pub fn actions(&self, decisions: &Decisions) -> Vec<Action> {
         let mut taken = self.taken_names.clone();
         self.items

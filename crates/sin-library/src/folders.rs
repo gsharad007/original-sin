@@ -76,6 +76,7 @@ fn check(root: &Path, folders: &[PathBuf], folder: &Path) -> Result<(), String> 
 
 /// Whether a photo's path is inside one of the added folders: a full path
 /// under one of them that never steps back up.
+#[must_use]
 pub fn within(folders: &[PathBuf], path: &Path) -> bool {
     let plain = !path.components().any(|part| matches!(part, Component::ParentDir));
     plain && folders.iter().any(|folder| path.starts_with(folder) && path != folder)

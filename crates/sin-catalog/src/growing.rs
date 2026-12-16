@@ -40,6 +40,7 @@ pub struct Grown {
 
 impl Grown {
     /// The month and year it was taken: "May 2024".
+    #[must_use]
     pub fn when(&self) -> String {
         let date = day(self.taken);
         format!("{} {}", MONTHS[usize::from(u8::from(date.month())) - 1], date.year())
@@ -49,6 +50,7 @@ impl Grown {
 /// The photos of `name` to watch grow, oldest first: dated photos, not
 /// copies, videos or rejected, where their face is marked; one a day, at
 /// most [`MOST`].
+#[must_use]
 pub fn photos(entries: &[Entry], name: &str) -> Vec<Grown> {
     let mut found: Vec<(Grown, Rank)> = entries
         .iter()

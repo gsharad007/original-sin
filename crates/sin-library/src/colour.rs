@@ -210,6 +210,7 @@ impl Screen {
     }
 
     /// The picture as the screen should be given it.
+    #[must_use]
     pub fn show(&self, picture: RgbaImage) -> RgbaImage {
         each_row(picture, Some(self.turn.as_ref())).unwrap_or_else(|picture| picture)
     }

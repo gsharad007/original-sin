@@ -42,6 +42,7 @@ pub enum Kind {
 impl Kind {
     /// What the status line calls the work while it runs.
     #[expect(clippy::too_many_lines, reason = "one row per kind reads best as a table")]
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Open => "Reading the library",
@@ -79,6 +80,7 @@ impl Kind {
 
     /// Whether the work can be stopped part way. Saving and moving files
     /// always finish, so that sidecars and files agree.
+    #[must_use]
     pub const fn stoppable(self) -> bool {
         !matches!(self, Self::Save | Self::Organise | Self::Places)
     }
@@ -180,17 +182,20 @@ pub enum Msg {
 
 impl Tasks {
     /// Whether work of this kind may start now.
+    #[must_use]
     pub fn can_start(&self, kind: Kind) -> bool {
         self.why_not(kind).is_none()
     }
 
     /// Why work of this kind may not start now, if it may not.
+    #[must_use]
     pub fn why_not(&self, kind: Kind) -> Option<String> {
         let same = self.get(kind).map(|task| format!("{} is already under way.", task.name));
         same.or_else(|| self.clash(kind))
     }
 
     /// What other work is in the way of this kind, if any.
+    #[must_use]
     pub fn clash(&self, kind: Kind) -> Option<String> {
         let other = self.running.iter().find(|task| task.kind.clashes_with(kind));
         other.map(|task| format!("{} has to finish first.", task.name))
@@ -268,6 +273,7 @@ impl Tasks {
         self.running.retain(|task| task.kind != kind);
     }
 
+    #[must_use]
     pub fn get(&self, kind: Kind) -> Option<&Task> {
         self.running.iter().find(|task| task.kind == kind)
     }
@@ -276,14 +282,17 @@ impl Tasks {
         self.running.iter_mut().find(|task| task.kind == kind)
     }
 
+    #[must_use]
     pub fn is_running(&self, kind: Kind) -> bool {
         self.get(kind).is_some()
     }
 
+    #[must_use]
     pub fn running(&self) -> &[Task] {
         &self.running
     }
 
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.running.is_empty()
     }

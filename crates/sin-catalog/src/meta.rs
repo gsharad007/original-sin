@@ -11,10 +11,12 @@ pub struct Rating(u8);
 impl Rating {
     pub const MAX: u8 = 5;
 
+    #[must_use]
     pub const fn new(stars: u8) -> Option<Self> {
         if stars <= Self::MAX { Some(Self(stars)) } else { None }
     }
 
+    #[must_use]
     pub const fn stars(self) -> u8 {
         self.0
     }
@@ -32,6 +34,7 @@ pub enum Label {
 impl Label {
     pub const ALL: [Self; 5] = [Self::Red, Self::Yellow, Self::Green, Self::Blue, Self::Purple];
 
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Red => "Red",
@@ -42,6 +45,7 @@ impl Label {
         }
     }
 
+    #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|label| label.name().eq_ignore_ascii_case(text.trim()))
     }
@@ -60,18 +64,22 @@ pub enum Flag {
 pub struct Rotation(u8);
 
 impl Rotation {
+    #[must_use]
     pub const fn quarter_turns(turns: u8) -> Self {
         Self(turns % 4)
     }
 
+    #[must_use]
     pub const fn turns(self) -> u8 {
         self.0
     }
 
+    #[must_use]
     pub const fn degrees(self) -> u16 {
         self.0 as u16 * 90
     }
 
+    #[must_use]
     pub fn from_degrees(degrees: i64) -> Option<Self> {
         let turns = u8::try_from(degrees.rem_euclid(360) / 90).ok()?;
         (degrees % 90 == 0).then_some(Self(turns))
@@ -94,10 +102,12 @@ impl Tag {
         (!parts.is_empty()).then(|| Self(parts.join("/")))
     }
 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
+    #[must_use]
     pub fn leaf(&self) -> &str {
         self.0.rsplit('/').next().unwrap_or(&self.0)
     }
@@ -106,19 +116,23 @@ impl Tag {
         self.0.split('/')
     }
 
+    #[must_use]
     pub fn depth(&self) -> usize {
         self.segments().count()
     }
 
+    #[must_use]
     pub fn joined(&self, separator: char) -> String {
         self.0.replace('/', &separator.to_string())
     }
 
+    #[must_use]
     pub fn is_within(&self, other: &Self) -> bool {
         self == other
             || self.0.strip_prefix(other.as_str()).is_some_and(|rest| rest.starts_with('/'))
     }
 
+    #[must_use]
     pub fn parent(&self) -> Option<Self> {
         self.0.rsplit_once('/').map(|(parent, _)| Self(parent.to_owned()))
     }
@@ -142,16 +156,18 @@ pub struct Area {
 impl Area {
     pub const SCALE: f64 = 10_000.0;
 
+    #[must_use]
     pub fn from_fractions(x: f64, y: f64, w: f64, h: f64) -> Option<Self> {
         Some(Self { x: scaled(x)?, y: scaled(y)?, w: scaled(w)?, h: scaled(h)? })
     }
 
+    #[must_use]
     pub fn fractions(self) -> [f64; 4] {
         [self.x, self.y, self.w, self.h].map(|v| f64::from(v) / Self::SCALE)
     }
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "the value is checked to lie in 0..=1 before scaling"
@@ -189,6 +205,7 @@ pub struct Meta {
 }
 
 impl Meta {
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
@@ -205,10 +222,12 @@ impl Meta {
         self
     }
 
+    #[must_use]
     pub fn names(&self) -> BTreeSet<&str> {
         self.people.iter().map(|face| face.name.as_str()).collect()
     }
 
+    #[must_use]
     pub fn has_person(&self, name: &str) -> bool {
         self.people.iter().any(|face| face.name.eq_ignore_ascii_case(name))
     }
@@ -259,6 +278,7 @@ impl Edit {
     /// Whether the edit goes to the files stacked with a photo too: what
     /// is said of it and how it is turned do; how its picture is drawn,
     /// and faces marked on it, do not.
+    #[must_use]
     pub const fn shared_in_stacks(&self) -> bool {
         !matches!(self, Self::Develop(_) | Self::AddPerson(_) | Self::RemovePerson(_))
     }
@@ -283,6 +303,7 @@ impl Edit {
         }
     }
 
+    #[must_use]
     pub fn applied(&self, meta: &Meta) -> Meta {
         let mut changed = meta.clone();
         self.apply(&mut changed);

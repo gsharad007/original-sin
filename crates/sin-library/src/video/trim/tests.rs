@@ -60,7 +60,6 @@ fn a_stopped_or_failed_trim_leaves_nothing_behind() {
 #[cfg(unix)]
 mod stand_in {
     use std::os::unix::fs::PermissionsExt;
-    use std::time::Instant;
 
     use super::*;
 
@@ -107,7 +106,7 @@ mod stand_in {
         let to = folder.path().join("out.mp4");
         let stuck = stuck(folder.path(), &to);
         let cancel = Cancel::default();
-        let started = Instant::now();
+        let started = crate::clock::instant();
         let stopper = cancel.clone();
         thread::spawn(move || {
             thread::sleep(Duration::from_millis(300));

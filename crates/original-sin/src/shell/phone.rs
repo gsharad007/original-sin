@@ -34,7 +34,7 @@ fn staging(device: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use super::*;
     use crate::shell::tests::{post, wait_for};
@@ -68,8 +68,8 @@ mod tests {
         std::fs::create_dir_all(&staged).expect("mkdir");
         std::fs::write(staged.join("a.jpg"), "a").expect("write");
         run(Cmd::Forget(staged.clone()), post, &mut Cancel::default());
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while staged.join("a.jpg").exists() && Instant::now() < deadline {
+        let deadline = crate::shell::clock::instant() + Duration::from_secs(20);
+        while staged.join("a.jpg").exists() && crate::shell::clock::instant() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(!staged.join("a.jpg").exists());

@@ -18,6 +18,7 @@ const TEMPLATE: [[f32; 2]; 5] = [
 
 /// The face whose marks are given, cut from the picture: scaled, turned and
 /// moved so its marks fall as near the template's as they can.
+#[must_use]
 pub fn aligned(picture: &RgbImage, marks: &[[f32; 2]; 5]) -> RgbImage {
     let fit = Similarity::fitted(marks, &TEMPLATE);
     RgbImage::from_fn(SIDE, SIDE, |x, y| {

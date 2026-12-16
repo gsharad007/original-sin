@@ -24,6 +24,7 @@ fn file(cache: &Path) -> PathBuf {
 }
 
 impl Looks {
+    #[must_use]
     pub fn load(cache: &Path) -> Self {
         let text = fs::read_to_string(file(cache)).unwrap_or_default();
         let known = text
@@ -47,14 +48,17 @@ impl Looks {
         replace(&file(cache), text.as_bytes())
     }
 
+    #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<VisualHash> {
         self.known.get(&content).copied()
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
     }

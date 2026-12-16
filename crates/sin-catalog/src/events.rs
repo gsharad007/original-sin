@@ -27,22 +27,26 @@ pub struct Event {
 
 impl Event {
     /// Whether a photo taken at `moment` falls within it.
+    #[must_use]
     pub const fn holds(&self, moment: i64) -> bool {
         self.first <= moment && moment <= self.last
     }
 
     /// The year it started.
+    #[must_use]
     pub fn year(&self) -> i32 {
         day(self.first).year()
     }
 
     /// Its days without the year, unless it spans two: `3 May`, `3-5 May`,
     /// `30 Apr - 2 May`, `28 Dec 2023 - 2 Jan 2024`, each `-` an en dash.
+    #[must_use]
     pub fn days(&self) -> String {
         days(self.first, self.last)
     }
 
     /// Its days with the year: `3-5 May 2023`, the `-` an en dash.
+    #[must_use]
     pub fn title(&self) -> String {
         title(self.first, self.last)
     }

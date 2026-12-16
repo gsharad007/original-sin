@@ -22,6 +22,7 @@ impl MediaKind {
     const VIDEOS: &'static [&'static str] =
         &["mp4", "mov", "m4v", "avi", "mkv", "3gp", "mts", "wmv", "webm"];
 
+    #[must_use]
     pub fn from_extension(extension: &str) -> Option<Self> {
         let extension = extension.to_ascii_lowercase();
         let is_in = |names: &[&str]| names.contains(&extension.as_str());
@@ -62,6 +63,7 @@ impl Facts {
     const RICHER_PIXELS_PERCENT: u64 = 125;
     const RICHER_BYTES_FACTOR: u64 = 2;
 
+    #[must_use]
     pub const fn bare(path: PathBuf, kind: MediaKind, content: ContentHash) -> Self {
         Self {
             path,
@@ -83,6 +85,7 @@ impl Facts {
         }
     }
 
+    #[must_use]
     pub fn richer_than(&self, other: &Self) -> bool {
         let Some((mine, theirs)) = self.shape.zip(other.shape) else { return false };
         let (mine, theirs) = (u128::from(mine.pixels()), u128::from(theirs.pixels()));
@@ -92,36 +95,43 @@ impl Facts {
         self.is_photo() && other.is_photo() && (more_pixels || less_squeezed)
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    #[must_use]
     pub fn is_photo(&self) -> bool {
         self.kind == MediaKind::Photo
     }
 
+    #[must_use]
     pub fn moment(&self) -> Option<LocalSecond> {
         self.local.filter(|_| self.is_photo())
     }
 
+    #[must_use]
     pub fn has_compatible_shape(&self, other: &Self) -> bool {
         self.shape
             .zip(other.shape)
             .is_none_or(|(lhs, rhs)| lhs.aspect().is_compatible(rhs.aspect()))
     }
 
+    #[must_use]
     pub fn shot_alike(&self, other: &Self) -> bool {
         self.moment().is_some_and(|moment| Some(moment) == other.moment())
             && self.has_compatible_shape(other)
             && Camera::is_compatible(self.camera.as_ref(), other.camera.as_ref())
     }
 
+    #[must_use]
     pub fn looks_like(&self, other: &Self) -> bool {
         self.is_photo()
             && other.is_photo()
             && self.visual.zip(other.visual).is_some_and(|(lhs, rhs)| lhs.looks_like(rhs))
     }
 
+    #[must_use]
     pub fn stamp(&self) -> Option<UtcSecond> {
         self.utc.or(self.modified)
     }

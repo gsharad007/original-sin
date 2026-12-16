@@ -8,7 +8,8 @@ use sin_catalog::develop::{Crop, Develop, Finish, Part};
 
 use super::{State, a_meta, harness, library_app};
 use crate::app::Cmd;
-use crate::app::library::{self as lib, Brush, Cmd as LibraryCmd};
+use crate::app::library::retouch::Brush;
+use crate::app::library::{self as lib, Cmd as LibraryCmd};
 use crate::gallery::Key as Picture;
 
 /// The first photo open in the viewer, with a 400 x 300 picture loaded.

@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use image::{ImageFormat, Rgb, RgbImage};
 use sin_catalog::Develop;
@@ -28,8 +28,8 @@ fn listener() -> (Tell, std::sync::mpsc::Receiver<Told>) {
 
 fn settle(loader: &mut Loader, gallery: &mut Gallery, ctx: &egui::Context, want: usize) {
     // WHY: a software graphics card shared by tests running together can be slow
-    let deadline = Instant::now() + Duration::from_secs(90);
-    while !loader.pending.is_empty() && Instant::now() < deadline {
+    let deadline = crate::shell::clock::instant() + Duration::from_secs(90);
+    while !loader.pending.is_empty() && crate::shell::clock::instant() < deadline {
         std::thread::sleep(Duration::from_millis(20));
         loader.deliver(gallery, ctx);
     }
@@ -178,8 +178,8 @@ fn until(
     done: impl Fn(&Gallery) -> bool,
 ) {
     // WHY: a software graphics card shared by tests running together can be slow
-    let deadline = Instant::now() + Duration::from_secs(90);
-    while !done(gallery) && Instant::now() < deadline {
+    let deadline = crate::shell::clock::instant() + Duration::from_secs(90);
+    while !done(gallery) && crate::shell::clock::instant() < deadline {
         std::thread::sleep(Duration::from_millis(20));
         loader.deliver(gallery, ctx);
     }

@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use sin_catalog::{Albums, Meta, Rating, Tag, xmp};
 
@@ -17,7 +17,7 @@ fn sidecar(path: &Path, stars: u8, tag: &str, ago: u64) {
     };
     fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
     fs::write(path, xmp::write(None, &meta)).expect("sidecar");
-    let when = SystemTime::now() - Duration::from_secs(ago);
+    let when = crate::clock::now() - Duration::from_secs(ago);
     File::options().write(true).open(path).and_then(|f| f.set_modified(when)).expect("time");
 }
 

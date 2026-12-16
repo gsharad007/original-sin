@@ -48,6 +48,7 @@ const fn field(tag: Tag, value: Value) -> Field {
 
 /// The EXIF GPS fields that say where `place` is: latitude, longitude
 /// and, when known, altitude.
+#[must_use]
 pub fn place_fields(place: Place) -> Vec<Field> {
     let (latitude, longitude) = (place.latitude(), place.longitude());
     let reference = |tag, text: &str| field(tag, Value::Ascii(vec![text.as_bytes().to_vec()]));
@@ -66,7 +67,7 @@ pub fn place_fields(place: Place) -> Vec<Field> {
     base.into_iter().chain(altitude).collect()
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "bounded coordinate maths"
@@ -83,7 +84,7 @@ fn degrees(absolute: f64) -> Value {
     ])
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "bounded coordinate maths"

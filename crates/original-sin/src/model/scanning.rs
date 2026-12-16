@@ -14,6 +14,7 @@ pub struct Scanning {
 }
 
 impl Scanning {
+    #[must_use]
     pub const fn new(request: ScanRequest) -> Self {
         Self { request, progress: None, cancelling: false }
     }

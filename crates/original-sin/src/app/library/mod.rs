@@ -1,38 +1,38 @@
 //! The library browser: what is shown, what is chosen, and what the user says
 //! about each photo. Pure state; every effect leaves as a [`Cmd`].
 
-pub mod backup;
-pub mod browse;
-pub mod collage;
-pub mod colours;
-pub mod describe;
-pub mod details;
-pub mod edit;
-pub mod faces;
-pub mod family;
-pub mod folders;
-pub mod growing;
-pub mod history;
-pub mod judging;
-pub mod load;
-pub mod merge;
-pub mod organise;
-pub mod print;
-pub mod prints;
-pub mod retouch;
-pub mod rights;
-pub mod share;
-pub mod slideshow;
-pub mod sorting;
+pub(crate) mod backup;
+pub(crate) mod browse;
+pub(crate) mod collage;
+pub(crate) mod colours;
+pub(crate) mod describe;
+pub(crate) mod details;
+pub(crate) mod edit;
+pub(crate) mod faces;
+pub(crate) mod family;
+pub(crate) mod folders;
+pub(crate) mod growing;
+pub(crate) mod history;
+pub(crate) mod judging;
+pub(crate) mod load;
+pub(crate) mod merge;
+pub(crate) mod organise;
+pub(crate) mod print;
+pub(crate) mod prints;
+pub(crate) mod retouch;
+pub(crate) mod rights;
+pub(crate) mod share;
+pub(crate) mod slideshow;
+pub(crate) mod sorting;
 mod stacking;
-pub mod stitch;
-pub mod things;
-pub mod tools;
-pub mod upload;
-pub mod video;
-pub mod viewer;
-pub mod writeback;
-pub mod writing;
+pub(crate) mod stitch;
+pub(crate) mod things;
+pub(crate) mod tools;
+pub(crate) mod upload;
+pub(crate) mod video;
+pub(crate) mod viewer;
+pub(crate) mod writeback;
+pub(crate) mod writing;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -48,22 +48,22 @@ use sin_library::watermark::Corner;
 
 use crate::app::tasks::{Kind, Tasks};
 
-pub use collage::Collaging;
-pub use details::Details;
-pub use edit::Field;
-pub use faces::Faces;
-pub use organise::Organising;
-pub use print::Printing;
-pub use retouch::{Aspect, Brush, Retouch};
-pub use tools::{Purpose, Tool};
-pub use viewer::{Slideshow, Viewer, Zoom};
+pub(crate) use collage::Collaging;
+pub(crate) use details::Details;
+pub(crate) use edit::Field;
+pub(crate) use faces::Faces;
+pub(crate) use organise::Organising;
+pub(crate) use print::Printing;
+pub(crate) use retouch::Retouch;
+pub(crate) use tools::{Purpose, Tool};
+pub(crate) use viewer::{Viewer, Zoom};
 
-pub const THUMB_SIZES: (f32, f32) = (64.0, 320.0);
+pub(crate) const THUMB_SIZES: (f32, f32) = (64.0, 320.0);
 /// The thumbnail cache's limit unless the user picks another: room for
 /// about 120,000 thumbnails.
-pub const THUMB_LIMIT: u64 = 2 << 30;
+pub(crate) const THUMB_LIMIT: u64 = 2 << 30;
 /// The limits offered for the thumbnail cache.
-pub const THUMB_LIMITS: [u64; 5] = [512 << 20, 1 << 30, 2 << 30, 5 << 30, 10 << 30];
+pub(crate) const THUMB_LIMITS: [u64; 5] = [512 << 20, 1 << 30, 2 << 30, 5 << 30, 10 << 30];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -451,6 +451,7 @@ pub enum Cmd {
 impl Cmd {
     /// The kind of background work the command starts, if any.
     #[expect(clippy::too_many_lines, reason = "one row per command reads best as a table")]
+    #[must_use]
     pub const fn kind(&self) -> Option<Kind> {
         match self {
             Self::Open { .. } => Some(Kind::Open),

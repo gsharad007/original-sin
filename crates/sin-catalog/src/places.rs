@@ -25,11 +25,12 @@ pub struct Gazetteer {
     cells: HashMap<(i32, i32), Vec<usize>>,
 }
 
-#[allow(clippy::cast_possible_truncation, reason = "coordinates are within +-180 degrees")]
+#[expect(clippy::cast_possible_truncation, reason = "coordinates are within +-180 degrees")]
 const fn cell_of(latitude: f64, longitude: f64) -> (i32, i32) {
     (latitude.floor() as i32, longitude.floor() as i32)
 }
 
+#[must_use]
 pub fn distance_km(a: (f64, f64), b: (f64, f64)) -> f64 {
     let (lat1, lat2) = (a.0.to_radians(), b.0.to_radians());
     let dlat = lat2 - lat1;
@@ -40,6 +41,7 @@ pub fn distance_km(a: (f64, f64), b: (f64, f64)) -> f64 {
 }
 
 impl Gazetteer {
+    #[must_use]
     pub fn new(towns: Vec<Town>) -> Self {
         let mut cells: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
         for (at, town) in towns.iter().enumerate() {
@@ -48,14 +50,17 @@ impl Gazetteer {
         Self { towns, cells }
     }
 
+    #[must_use]
     pub const fn len(&self) -> usize {
         self.towns.len()
     }
 
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.towns.is_empty()
     }
 
+    #[must_use]
     pub fn nearest(&self, place: Place) -> Option<(&Town, f64)> {
         let here = (place.latitude(), place.longitude());
         let (row, column) = cell_of(here.0, here.1);
@@ -72,6 +77,7 @@ impl Gazetteer {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
+    #[must_use]
     pub fn name_of(&self, place: Place) -> Option<PlaceName> {
         let (town, distance) = self.nearest(place)?;
         (distance <= MAX_DISTANCE_KM)
@@ -79,6 +85,7 @@ impl Gazetteer {
     }
 
     /// Compact text form for the cache: one town per line, tab separated.
+    #[must_use]
     pub fn to_text(&self) -> String {
         self.towns.iter().fold(String::new(), |mut out, t| {
             let _ =
@@ -102,6 +109,7 @@ fn town_from_line(line: &str) -> Option<Town> {
 }
 
 /// Country code to English name, from `GeoNames` `countryInfo.txt`.
+#[must_use]
 pub fn parse_countries(text: &str) -> BTreeMap<String, String> {
     text.lines()
         .filter(|line| !line.starts_with('#'))
@@ -114,6 +122,7 @@ pub fn parse_countries(text: &str) -> BTreeMap<String, String> {
 }
 
 /// Towns from a `GeoNames` `citiesNNNN.txt` dump, with country names filled in.
+#[must_use]
 pub fn parse_towns(text: &str, countries: &BTreeMap<String, String>) -> Vec<Town> {
     text.lines()
         .filter_map(|line| {

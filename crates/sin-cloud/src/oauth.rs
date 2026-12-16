@@ -29,6 +29,7 @@ pub struct Client {
 }
 
 impl Client {
+    #[must_use]
     pub fn is_set(&self) -> bool {
         !self.id.trim().is_empty()
     }
@@ -57,6 +58,7 @@ pub(crate) fn random_text(bytes: usize) -> Result<String, Failure> {
 }
 
 /// Base64 with the URL alphabet and no padding, as PKCE asks.
+#[must_use]
 pub fn base64_url(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::with_capacity(bytes.len() * 4 / 3 + 2);
@@ -72,6 +74,7 @@ pub fn base64_url(bytes: &[u8]) -> String {
     out
 }
 
+#[must_use]
 pub fn challenge(verifier: &str) -> String {
     base64_url(&Sha256::digest(verifier.as_bytes()))
 }
@@ -118,8 +121,8 @@ impl Pending {
 
     fn receive(&self, wait: Duration) -> Result<String, Failure> {
         self.listener.set_nonblocking(true)?;
-        let deadline = Instant::now() + wait;
-        while Instant::now() < deadline {
+        let deadline = crate::clock::instant() + wait;
+        while crate::clock::instant() < deadline {
             match self.listener.accept() {
                 Ok((stream, _)) => {
                     if let Some(code) = self.answer(stream)? {
@@ -208,8 +211,10 @@ pub struct Session {
 }
 
 impl Session {
+    #[must_use]
     pub fn new(client: Client, tokens: Tokens) -> Self {
-        let expires = Instant::now() + Duration::from_secs(tokens.expires_in.unwrap_or(3600));
+        let expires =
+            crate::clock::instant() + Duration::from_secs(tokens.expires_in.unwrap_or(3600));
         Self { client, tokens, expires }
     }
 
@@ -222,13 +227,14 @@ impl Session {
         Ok(Self::new(client, tokens))
     }
 
+    #[must_use]
     pub fn refresh_token(&self) -> Option<&str> {
         self.tokens.refresh_token.as_deref()
     }
 
     /// A usable access token, refreshed first when it is about to expire.
     pub fn access(&mut self, transport: &dyn Transport) -> Result<String, Failure> {
-        if Instant::now() + Duration::from_mins(1) >= self.expires {
+        if crate::clock::instant() + Duration::from_mins(1) >= self.expires {
             self.renew(transport)?;
         }
         Ok(self.tokens.access_token.clone())

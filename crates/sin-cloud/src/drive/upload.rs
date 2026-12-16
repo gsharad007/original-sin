@@ -33,6 +33,7 @@ pub struct Upload {
 }
 
 /// Where a Drive folder opens in the browser.
+#[must_use]
 pub fn folder_link(id: &str) -> String {
     format!("{FOLDER_LINK}{id}")
 }

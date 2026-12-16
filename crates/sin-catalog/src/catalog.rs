@@ -26,6 +26,7 @@ pub struct Bounds {
 }
 
 impl Bounds {
+    #[must_use]
     pub fn contains(&self, latitude: f64, longitude: f64) -> bool {
         let across = if self.west <= self.east {
             (self.west..=self.east).contains(&longitude)
@@ -156,6 +157,7 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    #[must_use]
     pub fn new(entries: Vec<Entry>, albums: Albums) -> Self {
         let mut catalog = Self { entries, albums, ..Self::default() };
         catalog.sort();
@@ -1026,7 +1028,7 @@ mod tests {
         assert_eq!(catalog.len(), 4);
     }
 
-    #[allow(clippy::too_many_lines, reason = "one row per collection reads best as a table")]
+    #[expect(clippy::too_many_lines, reason = "one row per collection reads best as a table")]
     fn cases() -> Vec<(Collection, &'static str)> {
         let tag = Tag::parse("Places").expect("tag");
         let area = Bounds { south: 40.0, west: 0.0, north: 50.0, east: 5.0 };

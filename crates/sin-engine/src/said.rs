@@ -16,6 +16,7 @@ use sin_core::Said;
 use crate::jpeg;
 
 /// What a photo's bytes say of it, if anything this app keeps.
+#[must_use]
 pub fn said_in(bytes: &[u8]) -> Option<Said> {
     said(bytes, crate::probe::read_exif(bytes).as_ref()).map(|said| *said)
 }

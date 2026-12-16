@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use image::{DynamicImage, ImageFormat};
 use sin_core::MediaKind;
@@ -65,6 +65,7 @@ fn find(name: &str, folders: &[PathBuf]) -> Option<PathBuf> {
 
 /// A frame of the video fitted inside a square of `side`, turned the way
 /// the video plays. Clips shorter than a second give their first frame.
+#[must_use]
 pub fn frame(path: &Path, side: u32) -> Option<DynamicImage> {
     frame_with(ffmpeg()?, path, side, PATIENCE)
 }
@@ -125,11 +126,13 @@ fn input(path: &Path) -> OsString {
 /// Waits for the program, stopping it once `patience` runs out. True when
 /// it finished and said it succeeded.
 fn finished(child: &mut Child, patience: Duration) -> bool {
-    let deadline = Instant::now() + patience;
+    let deadline = crate::clock::instant() + patience;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return status.success(),
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            Ok(None) if crate::clock::instant() < deadline => {
+                thread::sleep(Duration::from_millis(20))
+            }
             _ => {
                 drop(child.kill());
                 drop(child.wait());
@@ -233,7 +236,7 @@ mod tests {
         fn a_stuck_program_is_stopped_and_failures_give_nothing() {
             let folder = tempfile::tempdir().expect("folder");
             let stuck = program(folder.path(), "exec sleep 10");
-            let started = Instant::now();
+            let started = crate::clock::instant();
             let patience = Duration::from_millis(200);
             assert!(frame_with(&stuck, Path::new("a.mp4"), 64, patience).is_none());
             assert!(started.elapsed() < Duration::from_secs(5), "stopped, not waited for");

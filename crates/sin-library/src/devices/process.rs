@@ -22,6 +22,7 @@ impl Process {
     }
 
     /// Windows PowerShell running `script`, as every Windows since 7 has it.
+    #[must_use]
     pub fn powershell(script: &str) -> Self {
         let flags = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"];
         let script = encoded(script);

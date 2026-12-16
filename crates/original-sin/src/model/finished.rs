@@ -25,10 +25,12 @@ pub struct Finished {
 }
 
 impl Finished {
+    #[must_use]
     pub fn new(request: ScanRequest, actions: Vec<Action>, outcomes: Vec<Outcome>) -> Self {
         Self { request, actions, outcomes: Arc::new(outcomes) }
     }
 
+    #[must_use]
     pub fn summary(&self) -> Summary {
         let planned = self.actions.iter().filter(|a| matches!(a, Action::Copy(_))).count();
         let (done, failed): (Vec<_>, Vec<_>) = self.outcomes.iter().partition(|o| o.result.is_ok());
@@ -44,7 +46,7 @@ impl Finished {
         }
     }
 
-    #[allow(clippy::needless_pass_by_value, reason = "every screen handler takes Msg by value")]
+    #[expect(clippy::needless_pass_by_value, reason = "every screen handler takes Msg by value")]
     pub(super) fn on(self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match msg {
             Msg::ExportReport => {

@@ -59,6 +59,7 @@ impl Pace {
     ];
 
     /// How long each photo shows, in seconds.
+    #[must_use]
     pub fn seconds(self) -> f64 {
         f64::from(self.frames) / f64::from(RATE)
     }
@@ -93,6 +94,7 @@ pub struct Grown {
 /// How many steps making the video of this many photos takes, before the
 /// music: one for each photo, and a few more for holding the first and
 /// last.
+#[must_use]
 pub fn steps(photos: usize, pace: Pace) -> usize {
     slides(photos, pace).len()
 }

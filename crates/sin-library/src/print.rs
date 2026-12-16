@@ -54,6 +54,7 @@ impl Layout {
         ("8\u{d7}10 in (20\u{d7}25 cm)", Self::Size { width: 2032, height: 2540 }),
     ];
 
+    #[must_use]
     pub fn name(self) -> &'static str {
         Self::ALL.iter().find(|(_, layout)| *layout == self).map_or("Custom", |(name, _)| name)
     }
@@ -74,11 +75,13 @@ impl Default for PrintOptions {
 }
 
 impl PrintOptions {
+    #[must_use]
     pub fn per_page(&self) -> usize {
         cells(self.paper, self.layout).len().max(1)
     }
 
     /// How many pages `photos` photos take.
+    #[must_use]
     pub fn pages(&self, photos: usize) -> usize {
         photos.div_ceil(self.per_page())
     }

@@ -23,6 +23,7 @@ pub struct Opened {
 }
 
 /// Where the scans of the photos are kept in the app's cache.
+#[must_use]
 pub fn scans(cache: &Path) -> PathBuf {
     cache.join("scans")
 }

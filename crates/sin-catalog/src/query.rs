@@ -80,16 +80,19 @@ pub struct Query {
 }
 
 impl Query {
+    #[must_use]
     pub fn parse(text: &str) -> Self {
         Self { terms: tokens(text).iter().filter_map(|t| term(t)).collect() }
     }
 
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.terms.is_empty()
     }
 
     /// The plain words, as a description to look for:
     /// `kids on a beach year:2023 -rome` reads as `kids on a beach`.
+    #[must_use]
     pub fn words(&self) -> String {
         let words = self.terms.iter().filter_map(|term| match &term.test {
             Test::Text(word) if !term.negated => Some(word.as_str()),
@@ -106,6 +109,7 @@ impl Query {
         Self { terms: self.terms.iter().filter(|term| !plain(term)).cloned().collect() }
     }
 
+    #[must_use]
     pub fn matches(&self, entry: &Entry, albums: &Albums) -> bool {
         let hay =
             self.terms.iter().any(|t| matches!(t.test, Test::Text(_))).then(|| entry.haystack());

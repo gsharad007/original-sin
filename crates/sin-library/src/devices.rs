@@ -31,6 +31,7 @@ pub enum Place {
 
 impl Device {
     /// Where the photos are, for showing.
+    #[must_use]
     pub fn shown(&self) -> String {
         match &self.place {
             Place::Folder(folder) => folder.display().to_string(),
@@ -41,6 +42,7 @@ impl Device {
 
 /// Folders whose children are mounted volumes, on this platform. None on
 /// Windows, where volumes have drive letters instead.
+#[must_use]
 pub fn mount_parents() -> Vec<PathBuf> {
     if cfg!(windows) {
         return Vec::new();
@@ -59,6 +61,7 @@ pub fn mount_parents() -> Vec<PathBuf> {
 }
 
 /// Drive roots such as `E:\`, which are volumes themselves.
+#[must_use]
 pub fn drive_roots() -> Vec<PathBuf> {
     if cfg!(windows) {
         (b'D'..=b'Z').map(|letter| PathBuf::from(format!("{}:\\", char::from(letter)))).collect()
@@ -68,6 +71,7 @@ pub fn drive_roots() -> Vec<PathBuf> {
 }
 
 /// Every device with photos on it right now.
+#[must_use]
 pub fn detect() -> Vec<Device> {
     let parents = mount_parents();
     let mut found = find(parents.iter().flat_map(|parent| children(parent)).chain(drive_roots()));
@@ -119,6 +123,7 @@ fn dcim_in(folder: &Path, depth: usize) -> Option<PathBuf> {
 }
 
 /// `mtp:host=Google_Pixel_8_1A2B` reads as `Google Pixel 8 1A2B`.
+#[must_use]
 pub fn pretty_name(volume: &Path) -> String {
     let raw = volume
         .file_name()

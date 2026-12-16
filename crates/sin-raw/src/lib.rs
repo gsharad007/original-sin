@@ -33,6 +33,7 @@ const AS_SHOT_NEUTRAL: u16 = 50728;
 const BASELINE_EXPOSURE: u16 = 50730;
 
 /// Whether the bytes are a DNG.
+#[must_use]
 pub fn is_dng(bytes: &[u8]) -> bool {
     tiff::directories(bytes)
         .is_some_and(|found| found.first().is_some_and(|ifd| ifd.has(DNG_VERSION)))

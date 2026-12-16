@@ -82,11 +82,13 @@ impl Photo {
         Self { view: texture.create_view(&wgpu::TextureViewDescriptor::default()), size, bytes }
     }
 
+    #[must_use]
     pub const fn size(&self) -> (u32, u32) {
         self.size
     }
 
     /// How much of the card's memory it takes.
+    #[must_use]
     pub const fn bytes(&self) -> u64 {
         self.bytes
     }
@@ -95,6 +97,7 @@ impl Photo {
 impl Gpu {
     /// The graphics card wgpu finds, if any; a software renderer only when
     /// `software` allows it.
+    #[must_use]
     pub fn find(software: bool) -> Option<Self> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let options = wgpu::RequestAdapterOptions {
@@ -138,12 +141,14 @@ impl Gpu {
     }
 
     /// What the card calls itself.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Puts a photo on the card at its depth; `None` when it is too big
     /// for it.
+    #[must_use]
     pub fn upload_picture(&self, image: &DynamicImage) -> Option<Photo> {
         if image.color().bytes_per_pixel() > image.color().channel_count() {
             self.upload_deep(&image.to_rgba16())
@@ -154,6 +159,7 @@ impl Gpu {
 
     /// Puts a photo of 8 bits a channel on the card; `None` when it is too
     /// big for it.
+    #[must_use]
     pub fn upload(&self, image: &RgbaImage) -> Option<Photo> {
         let texture = self.put(FORMAT, image.dimensions(), image.as_raw())?;
         Some(Photo::of(&texture, image.dimensions(), FORMAT))
@@ -161,6 +167,7 @@ impl Gpu {
 
     /// Puts a photo of 16 bits a channel on the card, as it is where the
     /// card blends such levels, else widened to half floats on the card.
+    #[must_use]
     pub fn upload_deep(&self, image: &Deep) -> Option<Photo> {
         let (size, levels) = (image.dimensions(), bytemuck::cast_slice(image.as_raw()));
         if self.deep == EXACT {
@@ -206,6 +213,7 @@ impl Gpu {
 
     /// The photo drawn as `plan` says, or `None` if the card failed, when
     /// the CPU should draw it instead.
+    #[must_use]
     pub fn develop(&self, photo: &Photo, plan: &Plan) -> Option<RgbaImage> {
         if plan.size.0.max(plan.size.1) > self.largest || self.is_broken() {
             return None;

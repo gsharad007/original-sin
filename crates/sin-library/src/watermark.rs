@@ -30,6 +30,7 @@ impl Corner {
     pub const ALL: [Self; 5] =
         [Self::TopLeft, Self::TopRight, Self::BottomLeft, Self::BottomRight, Self::Centre];
 
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::TopLeft => "Top left",

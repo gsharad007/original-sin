@@ -47,7 +47,7 @@ impl Clock {
 
     fn run(&mut self, running: bool) {
         match (running, self.since) {
-            (true, None) => self.since = Some(Instant::now()),
+            (true, None) => self.since = Some(crate::shell::clock::instant()),
             (false, Some(_)) => *self = Self::at(self.now()),
             _ => {}
         }

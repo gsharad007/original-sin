@@ -33,6 +33,7 @@ impl Default for Layout {
 }
 
 /// Lays the photos out in rows on a white page.
+#[must_use]
 pub fn compose(
     root: &Path,
     items: &[SheetItem],

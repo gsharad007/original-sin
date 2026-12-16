@@ -12,7 +12,7 @@ use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 
 /// A collage holds no more photos than this; past it, the first are used.
-pub const MOST: usize = 100;
+pub(crate) const MOST: usize = 100;
 
 #[derive(Clone, Debug)]
 pub enum Msg {

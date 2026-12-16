@@ -11,11 +11,11 @@ use sin_core::ContentHash;
 use super::{Cmd, Library};
 
 /// How many steps are kept; the oldest are forgotten first.
-pub const DEPTH: usize = 200;
+pub(crate) const DEPTH: usize = 200;
 
 /// A model's guess the user put right, as it was before.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Guess {
+pub(crate) enum Guess {
     /// The words taken off a photo.
     Words(ContentHash, Vec<String>),
     /// Whether a face in a photo was out of the groups.
@@ -24,22 +24,25 @@ pub enum Guess {
 
 /// One change, as the photo metadata, albums and guesses it replaced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Step {
+pub(crate) struct Step {
     pub metas: Vec<(usize, Meta)>,
     pub albums: Option<Albums>,
     pub guesses: Vec<Guess>,
 }
 
 impl Step {
-    pub const fn metas(metas: Vec<(usize, Meta)>) -> Self {
+    #[must_use]
+    pub(crate) const fn metas(metas: Vec<(usize, Meta)>) -> Self {
         Self { metas, albums: None, guesses: Vec::new() }
     }
 
-    pub const fn albums(albums: Albums) -> Self {
+    #[must_use]
+    pub(crate) const fn albums(albums: Albums) -> Self {
         Self { metas: Vec::new(), albums: Some(albums), guesses: Vec::new() }
     }
 
-    pub const fn guesses(guesses: Vec<Guess>) -> Self {
+    #[must_use]
+    pub(crate) const fn guesses(guesses: Vec<Guess>) -> Self {
         Self { metas: Vec::new(), albums: None, guesses }
     }
 
@@ -72,10 +75,12 @@ impl History {
         self.redo.clear();
     }
 
+    #[must_use]
     pub const fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
 
+    #[must_use]
     pub const fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }

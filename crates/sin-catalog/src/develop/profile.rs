@@ -18,11 +18,13 @@ impl Term {
     pub const ONE: Self = Self(0x3F80_0000);
 
     /// A finite coefficient; nought is kept one way however it is signed.
+    #[must_use]
     pub fn new(value: f32) -> Option<Self> {
         let value = if value == 0.0 { 0.0 } else { value };
         value.is_finite().then(|| Self(value.to_bits()))
     }
 
+    #[must_use]
     pub fn get(self) -> f64 {
         f64::from(f32::from_bits(self.0))
     }
@@ -73,6 +75,7 @@ impl Bend {
     }
 
     /// A model by its name in lensfun's database, its terms nought.
+    #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
             "poly3" => Self::Poly3([Term::default()]),
@@ -82,6 +85,7 @@ impl Bend {
         })
     }
 
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Poly3(_) => "poly3",
@@ -92,6 +96,7 @@ impl Bend {
 
     /// The terms in lensfun's order, for interpolating between focal
     /// lengths.
+    #[must_use]
     pub fn terms(self) -> Vec<Term> {
         match self {
             Self::Poly3(terms) => terms.to_vec(),
@@ -101,6 +106,7 @@ impl Bend {
     }
 
     /// The same model with other terms, in lensfun's order.
+    #[must_use]
     pub fn with(self, terms: &[Term]) -> Option<Self> {
         Some(match self {
             Self::Poly3(_) => Self::Poly3(terms.try_into().ok()?),
@@ -135,6 +141,7 @@ impl Fringe {
         }
     }
 
+    #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
             "linear" => Self::Linear([Term::ONE; 2]),
@@ -143,6 +150,7 @@ impl Fringe {
         })
     }
 
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Linear(_) => "linear",
@@ -150,6 +158,7 @@ impl Fringe {
         }
     }
 
+    #[must_use]
     pub fn terms(self) -> Vec<Term> {
         match self {
             Self::Linear(terms) => terms.to_vec(),
@@ -157,6 +166,7 @@ impl Fringe {
         }
     }
 
+    #[must_use]
     pub fn with(self, terms: &[Term]) -> Option<Self> {
         Some(match self {
             Self::Linear(_) => Self::Linear(terms.try_into().ok()?),
@@ -187,6 +197,7 @@ const MOST_LIGHTENING: f64 = 8.0;
 
 impl Profile {
     /// The profile laid over a camera picture of `width` by `height`.
+    #[must_use]
     pub fn fitted(self, (width, height): (f64, f64)) -> Fitted {
         let (long, short) = (width.max(height), width.min(height).max(1.0));
         let measured = self.aspect.get().hypot(1.0);
@@ -200,6 +211,7 @@ impl Profile {
         }
     }
 
+    #[must_use]
     pub const fn reads_apart(&self) -> bool {
         self.fringe.is_some() || self.shade.is_some()
     }
@@ -207,6 +219,7 @@ impl Profile {
     /// The profile as sidecar text: the bend, the fringes and the
     /// shading, each its model and terms or a dash, then the scale and
     /// aspect, apart by semicolons.
+    #[must_use]
     pub fn written(&self) -> String {
         let part = |model: Option<&str>, terms: &[Term]| {
             let terms = terms.iter().map(|t| f32::from_bits(t.0).to_string());
@@ -220,6 +233,7 @@ impl Profile {
     }
 
     /// A profile from [`Self::written`] text, if it reads whole.
+    #[must_use]
     pub fn read(text: &str) -> Option<Self> {
         let [bend, fringe, shade, sizes] = text.split(';').collect::<Vec<_>>()[..] else {
             return None;
@@ -276,12 +290,14 @@ impl Fitted {
     }
 
     /// Whether the profile bends the picture.
+    #[must_use]
     pub const fn bends(&self) -> bool {
         self.profile.bend.is_some()
     }
 
     /// The camera-picture position, in pixels, under a point of the
     /// corrected picture.
+    #[must_use]
     pub fn source(&self, point: (f64, f64)) -> (f64, f64) {
         let Some(bend) = self.profile.bend else { return point };
         let (u, v, r) = self.centred(point);
@@ -292,6 +308,7 @@ impl Fitted {
     /// The point of the corrected picture over a camera position: the
     /// way back from [`Self::source`], by Newton's method along the line
     /// through the middle.
+    #[must_use]
     pub fn place(&self, point: (f64, f64)) -> (f64, f64) {
         let Some(bend) = self.profile.bend else { return point };
         let (u, v, reach) = self.centred(point);
@@ -308,6 +325,7 @@ impl Fitted {
 
     /// At a camera-picture position: what its light is multiplied by,
     /// and the scales about the middle that red and blue are read at.
+    #[must_use]
     pub fn read(&self, point: (f64, f64)) -> (f64, f64, f64) {
         let (_, _, r) = self.centred(point);
         let (red, blue) = self.profile.fringe.map_or((1.0, 1.0), |fringe| fringe.scales(r));

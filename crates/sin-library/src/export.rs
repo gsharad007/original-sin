@@ -46,6 +46,7 @@ impl Format {
         matches!(self, Self::Png | Self::Tiff)
     }
 
+    #[must_use]
     pub fn extension(self, original: &Path) -> &str {
         match self {
             Self::Jpeg { .. } => "jpg",
@@ -149,6 +150,7 @@ fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Export
 
 /// How a copy of the photo would be made, as a short text that changes
 /// when its edits, turn, name, details or the copy's settings do.
+#[must_use]
 pub fn look_of(item: &ExportItem, options: &ExportOptions) -> String {
     let settings = (options.longest_side, options.format, &options.watermark);
     let said = format!("{item:?}|{settings:?}");

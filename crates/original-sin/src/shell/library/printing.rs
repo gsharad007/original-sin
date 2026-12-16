@@ -153,7 +153,6 @@ pub(super) fn tidy(folder: &Path, kept: Duration) {
 #[cfg(test)]
 mod tests {
     use std::fs::File;
-    use std::time::SystemTime;
 
     use image::{Rgb, RgbImage};
     use sin_catalog::{Develop, Rotation};
@@ -252,7 +251,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("temp");
         let made = |name: &str, age: u64| {
             let file = File::create(folder.path().join(name)).expect("file");
-            let then = SystemTime::now() - Duration::from_secs(age);
+            let then = crate::shell::clock::now() - Duration::from_secs(age);
             file.set_modified(then).expect("age");
         };
         made("old.pdf", 3 * 86_400);

@@ -7,10 +7,10 @@
 use sin_cloud::releases::{Release, is_newer};
 
 /// This version, as built.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The project on GitHub, whose releases are asked about.
-pub const REPO: &str = "gsharad007/original-sin";
+pub(crate) const REPO: &str = "gsharad007/original-sin";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Updates {
@@ -47,6 +47,7 @@ pub enum Cmd {
 
 impl Updates {
     /// What to do as the window opens.
+    #[must_use]
     pub fn start(&self) -> Option<Cmd> {
         self.check.then_some(Cmd::Ask)
     }

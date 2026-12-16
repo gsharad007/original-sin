@@ -8,12 +8,13 @@ pub struct Place {
     altitude: Option<i32>,
 }
 
-#[allow(clippy::cast_possible_truncation, reason = "inputs are range checked before scaling")]
+#[expect(clippy::cast_possible_truncation, reason = "inputs are range checked before scaling")]
 fn scaled(value: f64, scale: f64) -> i32 {
     (value * scale).round() as i32
 }
 
 impl Place {
+    #[must_use]
     pub fn try_new(latitude: f64, longitude: f64, altitude: Option<f64>) -> Option<Self> {
         let in_range = latitude.abs() <= 90.0 && longitude.abs() <= 180.0;
         let is_unset = latitude == 0.0 && longitude == 0.0;
@@ -25,14 +26,17 @@ impl Place {
         })
     }
 
+    #[must_use]
     pub fn latitude(self) -> f64 {
         f64::from(self.latitude) / SCALE
     }
 
+    #[must_use]
     pub fn longitude(self) -> f64 {
         f64::from(self.longitude) / SCALE
     }
 
+    #[must_use]
     pub fn altitude(self) -> Option<f64> {
         self.altitude.map(|a| f64::from(a) / ALTITUDE_SCALE)
     }

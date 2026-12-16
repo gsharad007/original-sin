@@ -19,6 +19,7 @@ fn options() -> ResizeOptions {
 }
 
 /// `image` resized to exactly `width` by `height`.
+#[must_use]
 pub fn resized(image: &DynamicImage, width: u32, height: u32) -> DynamicImage {
     let (width, height) = (width.max(1), height.max(1));
     let mut out = DynamicImage::new(width, height, image.color());
@@ -29,6 +30,7 @@ pub fn resized(image: &DynamicImage, width: u32, height: u32) -> DynamicImage {
 }
 
 /// Pixels with transparency resized to exactly `width` by `height`.
+#[must_use]
 pub fn resized_rgba(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     let (width, height) = (width.max(1), height.max(1));
     let fast = || {
@@ -44,6 +46,7 @@ pub fn resized_rgba(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
 
 /// The size of `width` by `height` scaled to fit in a square of `side`,
 /// keeping its shape and never enlarged.
+#[must_use]
 pub fn fit(width: u32, height: u32, side: u32) -> (u32, u32) {
     let longest = width.max(height);
     if longest <= side {
@@ -58,6 +61,7 @@ pub fn fit(width: u32, height: u32, side: u32) -> (u32, u32) {
 }
 
 /// `image` scaled down to fit in a square of `side`; never enlarged.
+#[must_use]
 pub fn fitted(image: &DynamicImage, side: u32) -> Option<DynamicImage> {
     let (width, height) = fit(image.width(), image.height(), side);
     (width, height).ne(&(image.width(), image.height())).then(|| resized(image, width, height))
@@ -92,6 +96,7 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
 /// A JPEG decoded at the smallest of its whole, half, quarter or eighth
 /// sizes still at least `side` across, as it is stored, not turned
 /// upright, with its colour profile.
+#[must_use]
 pub fn jpeg_unturned(bytes: &[u8], side: u32) -> Option<(DynamicImage, Option<Vec<u8>>)> {
     let mut decoder = Decoder::new(bytes);
     decoder.read_info().ok()?;

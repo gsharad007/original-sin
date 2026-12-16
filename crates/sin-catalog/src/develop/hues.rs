@@ -35,6 +35,7 @@ pub enum Part {
 }
 
 impl Bands {
+    #[must_use]
     pub fn is_none(&self) -> bool {
         *self == Self::default()
     }
@@ -50,6 +51,7 @@ impl Bands {
         }
     }
 
+    #[must_use]
     pub const fn get(&self, band: usize, part: Part) -> i8 {
         let row = match part {
             Part::Hue => &self.hue,
@@ -62,6 +64,7 @@ impl Bands {
     /// A colour, as levels from 0 to 255 with fractions, with its band's
     /// changes. Greys have no hue and are left be; the paler a colour, the
     /// less its lightness moves.
+    #[must_use]
     pub fn apply(&self, [r, g, b]: [f32; 3]) -> [f32; 3] {
         let (high, low) = (r.max(g).max(b), r.min(g).min(b));
         let chroma = high - low;
@@ -141,6 +144,7 @@ impl Neutral {
     /// From the colour picked on the photo as it comes from the camera,
     /// in levels from 0 to 255; none when it is too dark or too bright to
     /// say anything.
+    #[must_use]
     pub fn picked([r, g, b]: [f64; 3]) -> Option<Self> {
         let usable = |v: f64| v.is_finite() && (4.0..252.0).contains(&v);
         if !(usable(r) && usable(g) && usable(b)) {
@@ -150,17 +154,20 @@ impl Neutral {
     }
 
     /// From gains in thousandths, as the sidecar keeps them.
+    #[must_use]
     pub fn new(red: u16, blue: u16) -> Self {
         Self { red: red.clamp(GAINS.0, GAINS.1), blue: blue.clamp(GAINS.0, GAINS.1) }
     }
 
     /// Red's and blue's gains, in thousandths.
+    #[must_use]
     pub const fn parts(self) -> (u16, u16) {
         (self.red, self.blue)
     }
 
     /// What red, green and blue are multiplied by, so that the colour
     /// picked turns grey and a grey keeps its brightness.
+    #[must_use]
     pub fn gains(self) -> [f64; 3] {
         let (red, blue) = (f64::from(self.red) / 1000.0, f64::from(self.blue) / 1000.0);
         let brightness = 0.114f64.mul_add(blue, 0.299f64.mul_add(red, 0.587));

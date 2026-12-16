@@ -16,6 +16,7 @@ const PHOTO: f64 = 4.0 / 3.0;
 
 /// Rows of equal spaces with as many photos in each as can be, the spaces
 /// shaped like photos; a row with one fewer has wider spaces.
+#[must_use]
 pub fn grid(count: usize, size: (u32, u32), gap: u32) -> Vec<Cell> {
     let count = count.max(1);
     let rows = (1..=count)
@@ -52,6 +53,7 @@ fn misfit(count: usize, rows: usize, (width, height): (u32, u32)) -> f64 {
 /// Each row fills the width, and there are as many rows as brings the whole
 /// nearest the collage's height. The rows are then stretched to fill it, so
 /// the photos are cropped a little.
+#[must_use]
 pub fn mosaic(shapes: &[f64], size: (u32, u32), gap: u32) -> Vec<Cell> {
     if shapes.is_empty() {
         return Vec::new();

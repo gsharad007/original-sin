@@ -30,6 +30,7 @@ pub struct Usage {
 
 impl Usage {
     /// What one thumbnail takes on average.
+    #[must_use]
     pub fn typical(self) -> u64 {
         u64::try_from(self.files)
             .ok()
@@ -38,6 +39,7 @@ impl Usage {
     }
 
     /// How many more thumbnails fit under `limit`.
+    #[must_use]
     pub fn room(self, limit: u64) -> usize {
         let room = limit.saturating_sub(self.bytes) / self.typical().max(1);
         usize::try_from(room).unwrap_or(usize::MAX)
@@ -54,7 +56,7 @@ struct Kept {
 /// Marks a thumbnail as used now, unless it was within the hour, so that
 /// trimming takes those least recently used first.
 pub fn used(file: &Path) {
-    let now = SystemTime::now();
+    let now = crate::clock::now();
     let stale = fs::metadata(file)
         .and_then(|meta| meta.modified())
         .is_ok_and(|made| now.duration_since(made).is_ok_and(|age| age > FRESH));
@@ -64,6 +66,7 @@ pub fn used(file: &Path) {
 }
 
 /// How much the cache in `cache` holds.
+#[must_use]
 pub fn usage(cache: &Path) -> Usage {
     total(&kept(cache, &HashSet::new()))
 }
@@ -147,7 +150,7 @@ mod tests {
         let file = thumbnail_file(cache, content);
         fs::create_dir_all(file.parent().expect("folder")).expect("folder");
         fs::write(&file, vec![0; bytes]).expect("thumbnail");
-        let made = SystemTime::now() - Duration::from_secs(age);
+        let made = crate::clock::now() - Duration::from_secs(age);
         fs::File::options()
             .write(true)
             .open(&file)

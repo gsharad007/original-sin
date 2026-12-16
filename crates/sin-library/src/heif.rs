@@ -49,6 +49,7 @@ pub fn is_heif(bytes: &[u8]) -> bool {
 
 /// The picture, turned and cropped as the file says, or `None` when
 /// neither decoder can read it.
+#[must_use]
 pub fn decode(bytes: &[u8]) -> Option<DynamicImage> {
     let bounded = imagesize::blob_size(bytes).is_ok_and(|size| {
         let pixels = u64::try_from(size.width.saturating_mul(size.height)).unwrap_or(u64::MAX);

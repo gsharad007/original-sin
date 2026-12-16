@@ -14,6 +14,7 @@ pub struct Tally {
 }
 
 impl Tally {
+    #[must_use]
     pub fn of(judgements: &[Judgement], actions: &[Action]) -> Self {
         judgements.iter().zip(actions).fold(Self::default(), |tally, (judgement, action)| {
             tally.count(Bucket::of(judgement), action)

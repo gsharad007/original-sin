@@ -90,12 +90,14 @@ impl Faces {
         replace(&file(cache), text.as_bytes())
     }
 
+    #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<&Searched> {
         self.known.get(&content)
     }
 
     /// Whether a photo still needs searching: never searched, or searched
     /// before the recogniser was there.
+    #[must_use]
     pub fn needs(&self, content: ContentHash, recognising: bool) -> bool {
         self.known.get(&content).is_none_or(|searched| recognising && !searched.recognised)
     }
@@ -130,10 +132,12 @@ impl Faces {
         kept
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
     }
@@ -241,6 +245,7 @@ pub struct Group {
 /// The unnamed faces gathered into groups of two or more that look like
 /// one person, largest first, each with a guess from the named faces.
 /// Faces taken out of a group are left out.
+#[must_use]
 pub fn group(candidates: &[Candidate]) -> Vec<Group> {
     let (named, unnamed): (Vec<&Candidate>, Vec<&Candidate>) =
         candidates.iter().partition(|candidate| candidate.name.is_some());
@@ -272,6 +277,7 @@ fn people<'a>(named: &[&'a Candidate]) -> Vec<(&'a str, Signature)> {
 
 /// Whether two areas mark the same face: each centre lies in the other and
 /// neither is more than two and a half times the other's size.
+#[must_use]
 pub fn same_face(a: Area, b: Area) -> bool {
     let inside = |outer: Area, inner: Area| {
         let (dx, dy) = (u32::from(outer.x.abs_diff(inner.x)), u32::from(outer.y.abs_diff(inner.y)));

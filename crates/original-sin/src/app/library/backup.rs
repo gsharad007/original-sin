@@ -21,7 +21,7 @@ pub struct Place {
 }
 
 /// Each library's backup, by the library's folder.
-pub type Backups = BTreeMap<PathBuf, Place>;
+pub(crate) type Backups = BTreeMap<PathBuf, Place>;
 
 /// How a backup went.
 #[derive(Debug)]
@@ -89,7 +89,7 @@ impl Library {
 }
 
 /// What to tell the user about a backup.
-pub fn told(report: &Report) -> String {
+pub(crate) fn told(report: &Report) -> String {
     let folder = report.folder.display();
     let summary = match &report.result {
         Ok(summary) => summary,

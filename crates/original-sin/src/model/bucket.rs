@@ -12,6 +12,7 @@ impl Bucket {
     pub const ALL: [Self; 4] =
         [Self::NeedsReview, Self::ToImport, Self::AlreadyHave, Self::Duplicate];
 
+    #[must_use]
     pub const fn of(judgement: &Judgement) -> Self {
         match judgement.verdict {
             Verdict::Import => Self::ToImport,
@@ -29,6 +30,7 @@ pub enum Filter {
 }
 
 impl Filter {
+    #[must_use]
     pub fn admits(self, judgement: &Judgement) -> bool {
         match self {
             Self::Everything => true,
@@ -45,6 +47,7 @@ pub enum Stance {
 }
 
 impl Stance {
+    #[must_use]
     pub const fn of(action: &Action) -> Self {
         match action {
             Action::Decide { .. } => Self::Pending,

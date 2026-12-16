@@ -247,7 +247,7 @@ impl Library {
 }
 
 /// The addresses in a text, split at commas, semicolons and spaces.
-pub fn addresses(text: &str) -> BTreeSet<String> {
+pub(crate) fn addresses(text: &str) -> BTreeSet<String> {
     let words = text.split([',', ';', ' ', '\n', '\t']).map(str::trim);
     words.filter(|word| word.contains('@')).map(str::to_lowercase).collect()
 }
@@ -261,7 +261,8 @@ fn stem_of(path: &std::path::Path) -> String {
 }
 
 /// What to tell the user once updating ends.
-pub fn told(updates: &[Update]) -> String {
+#[must_use]
+pub(crate) fn told(updates: &[Update]) -> String {
     let sum = |count: fn(&Update) -> usize| updates.iter().map(count).sum::<usize>();
     let (sent, removed) = (sum(|u| u.sent), sum(|u| u.removed));
     let received = sum(|u| u.received.len());

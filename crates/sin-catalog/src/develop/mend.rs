@@ -11,6 +11,7 @@ pub struct Point {
 }
 
 impl Point {
+    #[must_use]
     pub fn new(x: f64, y: f64) -> Option<Self> {
         Some(Self { x: tenths(x)?, y: tenths(y)? })
     }
@@ -43,11 +44,13 @@ pub struct Patch {
 
 impl Patch {
     /// Heals `spot` from the best match nearby.
+    #[must_use]
     pub const fn heal(spot: Spot) -> Self {
         Self { spot, from: None, mend: Mend::Heal }
     }
 
     /// Covers `spot` with a copy of the part around `from`.
+    #[must_use]
     pub const fn copy(spot: Spot, from: Point) -> Self {
         Self { spot, from: Some(from), mend: Mend::Clone }
     }

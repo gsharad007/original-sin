@@ -5,6 +5,7 @@ use crate::Signature;
 /// Groups of faces that look like one person each, as indexes into
 /// `signatures`, largest group first. Each face joins the group whose
 /// middle it is most like, if at least `alike`, or starts its own.
+#[must_use]
 pub fn groups(signatures: &[Signature], alike: f32) -> Vec<Vec<usize>> {
     let mut groups: Vec<Group> = Vec::new();
     for (at, signature) in signatures.iter().enumerate() {

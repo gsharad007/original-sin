@@ -10,7 +10,6 @@
 
 use std::fs::{self, File};
 use std::path::Path;
-use std::time::SystemTime;
 
 use sin_catalog::{Meta, xmp};
 use sin_core::ContentHash;
@@ -114,7 +113,7 @@ fn replace_keeping_times(path: &Path, bytes: &[u8], old: &fs::Metadata) -> std::
 /// which Explorer shows.
 fn times(old: &fs::Metadata) -> fs::FileTimes {
     let times =
-        fs::FileTimes::new().set_modified(old.modified().unwrap_or_else(|_| SystemTime::now()));
+        fs::FileTimes::new().set_modified(old.modified().unwrap_or_else(|_| crate::clock::now()));
     #[cfg(windows)]
     let times = {
         use std::os::windows::fs::FileTimesExt as _;
@@ -124,6 +123,7 @@ fn times(old: &fs::Metadata) -> fs::FileTimes {
 }
 
 /// Whether details are written into this kind of file, by its extension.
+#[must_use]
 pub fn is_writable(path: &Path) -> bool {
     let extension = path.extension().map(|e| e.to_string_lossy().to_lowercase());
     extension.is_some_and(|extension| WRITABLE.contains(&extension.as_str()))

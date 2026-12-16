@@ -73,6 +73,7 @@ pub struct Tiff {
 }
 
 impl Tiff {
+    #[must_use]
     pub fn new(big: bool) -> Self {
         let mut bytes = if big { b"MM\0\x2a".to_vec() } else { b"II\x2a\0".to_vec() };
         bytes.extend([0; 4]);
@@ -94,6 +95,7 @@ impl Tiff {
     }
 
     /// Canon's CR2: the header, then Canon's mark and version.
+    #[must_use]
     pub fn cr2() -> Self {
         let mut file = Self::new(false);
         file.bytes.extend(b"CR\x02\0\0\0\0\0");
@@ -137,6 +139,7 @@ impl Tiff {
     }
 
     /// The file, starting at the directory at `first`.
+    #[must_use]
     pub fn finished(mut self, first: u32) -> Vec<u8> {
         let at = self.four(first);
         self.bytes[4..8].copy_from_slice(&at);
@@ -168,6 +171,7 @@ impl Dng {
     /// A sensor of 16-bit samples, stored as they are in one strip, with
     /// a filter of `pattern`, a camera that sees in sRGB's colours and a
     /// neutral white balance.
+    #[must_use]
     pub fn bayer(width: u32, height: u32, pattern: [u8; 4], samples: &[u16]) -> Self {
         let raw = vec![
             (254, Value::Longs(vec![0])),
@@ -194,6 +198,7 @@ impl Dng {
         self
     }
 
+    #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         let mut file = Tiff::new(self.big);
         let offsets = self.pieces.iter().map(|piece| file.blob(piece)).collect();
@@ -264,6 +269,7 @@ pub struct CameraFile {
 }
 
 impl CameraFile {
+    #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         let mut file = if self.canon { Tiff::cr2() } else { Tiff::new(self.big) };
         let strip = file.blob(&self.data);

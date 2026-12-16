@@ -72,15 +72,18 @@ pub struct Plan {
 }
 
 impl Shares {
+    #[must_use]
     pub fn from_json(text: &str) -> Self {
         Self::read(text).unwrap_or_default()
     }
 
     /// The shared albums the text holds, or nothing when it cannot be read.
+    #[must_use]
     pub fn read(text: &str) -> Option<Self> {
         serde_json::from_str(text).ok()
     }
 
+    #[must_use]
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_owned())
     }
@@ -89,6 +92,7 @@ impl Shares {
         self.albums.keys().map(String::as_str)
     }
 
+    #[must_use]
     pub fn get(&self, album: &str) -> Option<&Share> {
         self.albums.get(album)
     }
@@ -97,6 +101,7 @@ impl Shares {
         self.albums.insert(album.to_owned(), share);
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.albums.is_empty()
     }
@@ -128,6 +133,7 @@ impl Shares {
 
 impl Share {
     /// A share not yet made, with these people.
+    #[must_use]
     pub fn new(people: BTreeSet<String>, can_add: bool) -> Self {
         Self { people, can_add, ..Self::default() }
     }
@@ -135,6 +141,7 @@ impl Share {
     /// What to do to bring the folder, whose files are `there` by id, up to
     /// date with the album's `members`. Photos that came from the folder
     /// are never sent back to it.
+    #[must_use]
     pub fn plan(&self, members: &[Member], there: &BTreeSet<String>) -> Plan {
         let mut plan = self.sending(members, there);
         let kept: BTreeSet<&str> = members.iter().map(|member| member.key.as_str()).collect();
@@ -155,6 +162,7 @@ impl Share {
     }
 
     /// The people the folder is not yet shared with.
+    #[must_use]
     pub fn untold(&self) -> Vec<String> {
         self.people.difference(&self.told).cloned().collect()
     }

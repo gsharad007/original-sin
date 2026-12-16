@@ -13,6 +13,7 @@ const PNG_HEAD: usize = 8 + 4 + 4 + 13 + 4;
 
 /// The picture with the packet in it, or as it was if there is no packet,
 /// it is of a kind that holds none, or the packet does not fit.
+#[must_use]
 pub fn embed(bytes: Vec<u8>, packet: Option<&str>) -> Vec<u8> {
     let Some(packet) = packet else { return bytes };
     if bytes.starts_with(&[0xFF, 0xD8]) {

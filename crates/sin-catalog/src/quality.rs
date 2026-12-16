@@ -29,10 +29,12 @@ pub struct Quality {
 }
 
 impl Quality {
+    #[must_use]
     pub const fn is_blurry(self) -> bool {
         self.sharpness <= BLURRY
     }
 
+    #[must_use]
     pub const fn has_closed_eyes(self) -> bool {
         self.eyes_closed > 0
     }
@@ -77,6 +79,7 @@ fn runs(mut shots: Vec<(i64, usize)>) -> Vec<Vec<usize>> {
 
 /// The best photo of a burst: eyes open, then sharpest; the first taken
 /// when none has been judged or they are alike.
+#[must_use]
 pub fn best_of(burst: &[usize], entries: &[Entry]) -> Option<usize> {
     let ranked = burst.iter().rev().max_by_key(|&&at| entries[at].quality.map(Quality::rank));
     ranked.copied()

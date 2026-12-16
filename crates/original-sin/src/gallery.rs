@@ -22,6 +22,7 @@ pub enum Key {
 }
 
 impl Key {
+    #[must_use]
     pub fn thumb(entry: &Entry) -> Self {
         Self::Thumb {
             path: entry.path().to_path_buf(),
@@ -30,16 +31,19 @@ impl Key {
         }
     }
 
+    #[must_use]
     pub fn full(entry: &Entry) -> Self {
         Self::full_with(entry, entry.meta.develop.clone())
     }
 
     /// The photo drawn with `develop` instead of its saved edits.
+    #[must_use]
     pub fn full_with(entry: &Entry, develop: Develop) -> Self {
         Self::Full { path: entry.path().to_path_buf(), content: entry.facts.content, develop }
     }
 
     /// The kind and photo, the same whatever the edits.
+    #[must_use]
     pub fn photo(&self) -> Option<(usize, &Path)> {
         match self {
             Self::Thumb { path, .. } | Self::Full { path, .. } => Some((self.kind(), path)),

@@ -11,10 +11,12 @@ impl LiveId {
     /// a fraction of this, while a video of its own is usually more.
     pub const MOST_VIDEO_BYTES: u64 = 50 << 20;
 
+    #[must_use]
     pub const fn from_bytes(bytes: [u8; 16]) -> Self {
         Self(bytes)
     }
 
+    #[must_use]
     pub const fn to_bytes(self) -> [u8; 16] {
         self.0
     }
@@ -22,6 +24,7 @@ impl LiveId {
     /// `8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F`, in either case, with its
     /// dashes where a UUID has them or with none, and any padding Apple
     /// leaves after it; nothing else.
+    #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim_end_matches('\0').trim();
         let digits: Vec<u8> = match text.len() {

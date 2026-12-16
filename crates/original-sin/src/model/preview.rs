@@ -13,6 +13,7 @@ pub enum Preview {
 }
 
 impl Preview {
+    #[must_use]
     pub fn is_for(&self, path: &Path) -> bool {
         match self {
             Self::Nothing => false,
@@ -21,6 +22,7 @@ impl Preview {
     }
 }
 
+#[must_use]
 pub fn is_previewable(path: &Path) -> bool {
     path.extension()
         .map(|e| e.to_string_lossy().to_lowercase())

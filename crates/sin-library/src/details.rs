@@ -20,6 +20,7 @@ const SHOWN: [(&str, Tag); 10] = [
 ];
 
 /// Label and value pairs; empty when the file has no readable EXIF.
+#[must_use]
 pub fn details(root: &Path, relative: &Path) -> Vec<(String, String)> {
     let Ok(bytes) = fs::read(root.join(relative)) else { return Vec::new() };
     let mut found = Vec::new();

@@ -50,6 +50,7 @@ fn world_size(zoom: f64) -> f64 {
 }
 
 /// Pixel position of a coordinate on the whole world map at `zoom`.
+#[must_use]
 pub fn project(latitude: f64, longitude: f64, zoom: f64) -> (f64, f64) {
     let size = world_size(zoom);
     let lat = latitude.clamp(-MAX_LATITUDE, MAX_LATITUDE).to_radians();
@@ -58,6 +59,7 @@ pub fn project(latitude: f64, longitude: f64, zoom: f64) -> (f64, f64) {
     (x, y)
 }
 
+#[must_use]
 pub fn unproject(x: f64, y: f64, zoom: f64) -> (f64, f64) {
     let size = world_size(zoom);
     let longitude = (x / size).mul_add(360.0, -180.0);
@@ -75,12 +77,14 @@ impl MapView {
         project(self.latitude, self.longitude, self.zoom)
     }
 
+    #[must_use]
     pub fn to_screen(&self, place: Place, size: (f64, f64)) -> (f64, f64) {
         let (cx, cy) = self.centre();
         let (x, y) = project(place.latitude(), place.longitude(), self.zoom);
         (x - cx + size.0 / 2.0, y - cy + size.1 / 2.0)
     }
 
+    #[must_use]
     pub fn from_screen(&self, point: (f64, f64), size: (f64, f64)) -> (f64, f64) {
         let (cx, cy) = self.centre();
         unproject(cx + point.0 - size.0 / 2.0, cy + point.1 - size.1 / 2.0, self.zoom)
@@ -105,6 +109,7 @@ impl MapView {
     }
 
     /// Frames every place with some room around it.
+    #[must_use]
     pub fn fit(places: &[Place], size: (f64, f64)) -> Self {
         let Some(first) = places.first() else { return Self::default() };
         let bounds = places.iter().fold(
@@ -127,7 +132,7 @@ impl MapView {
         Self { latitude, longitude, zoom }
     }
 
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "zoom is clamped to 1..=18"
@@ -137,11 +142,12 @@ impl MapView {
     }
 
     /// The tiles covering a viewport of `size`, with where to draw each.
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "tile indices are bounded by 2^z"
     )]
+    #[must_use]
     pub fn tiles(&self, size: (f64, f64)) -> Vec<TileSpot> {
         let z = self.tile_zoom();
         let tile = TILE_SIZE * (self.zoom - f64::from(z)).exp2();
@@ -163,7 +169,7 @@ impl MapView {
 }
 
 /// Groups photos that would overlap on screen into one marker.
-#[allow(clippy::cast_possible_truncation, reason = "screen cells are small numbers")]
+#[expect(clippy::cast_possible_truncation, reason = "screen cells are small numbers")]
 pub fn clusters(
     points: &[(usize, Place)],
     view: &MapView,
@@ -185,7 +191,7 @@ pub fn clusters(
     cells.into_values().map(centred).collect()
 }
 
-#[allow(clippy::cast_precision_loss, reason = "member counts are small")]
+#[expect(clippy::cast_precision_loss, reason = "member counts are small")]
 fn centred(mut cluster: Cluster) -> Cluster {
     let count = cluster.members.len() as f64;
     cluster.x /= count;

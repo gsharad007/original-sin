@@ -41,10 +41,12 @@ impl Default for Model {
 }
 
 impl Model {
+    #[must_use]
     pub const fn new(screen: Screen) -> Self {
         Self { screen }
     }
 
+    #[must_use]
     pub fn setup_snapshot(&self) -> Setup {
         match &self.screen {
             Screen::Setup(setup) => setup.clone(),
@@ -62,6 +64,7 @@ impl Model {
     }
 }
 
+#[must_use]
 pub fn update(model: Model, msg: Msg) -> (Model, Vec<Cmd>) {
     let (screen, commands) = match model.screen {
         Screen::Setup(screen) => screen.on(msg),

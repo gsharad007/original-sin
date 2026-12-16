@@ -4,14 +4,17 @@ use std::fmt;
 pub struct ContentHash([u8; 32]);
 
 impl ContentHash {
+    #[must_use]
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }
 
+    #[must_use]
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
 
+    #[must_use]
     pub fn parse_hex(text: &str) -> Option<Self> {
         let digits = text.trim().as_bytes();
         let nibble = |digit: u8| char::from(digit).to_digit(16).and_then(|n| u8::try_from(n).ok());
@@ -39,18 +42,22 @@ pub struct VisualHash(u64);
 impl VisualHash {
     pub const LOOKALIKE_MAX_DISTANCE: u32 = 6;
 
+    #[must_use]
     pub const fn from_bits(bits: u64) -> Self {
         Self(bits)
     }
 
+    #[must_use]
     pub const fn bits(self) -> u64 {
         self.0
     }
 
+    #[must_use]
     pub const fn distance(self, other: Self) -> u32 {
         (self.0 ^ other.0).count_ones()
     }
 
+    #[must_use]
     pub const fn looks_like(self, other: Self) -> bool {
         self.distance(other) <= Self::LOOKALIKE_MAX_DISTANCE
     }

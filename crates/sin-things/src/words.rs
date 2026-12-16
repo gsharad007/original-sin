@@ -341,6 +341,7 @@ const CLOTHES: &[Span] = &[
 ];
 
 /// The name of a class, as searched for.
+#[must_use]
 pub fn class_name(class: usize) -> Option<&'static str> {
     RENAMED
         .iter()
@@ -357,6 +358,7 @@ pub fn group_words() -> impl Iterator<Item = &'static str> {
 /// The words for a picture from the model's chance for each class: the
 /// classes it is fairly sure of, and the groups whose classes together it
 /// is fairly sure of, surest first.
+#[must_use]
 pub fn words(chances: &[f32]) -> Vec<Seen> {
     if chances.len() != CLASSES.lines().count() {
         return Vec::new();

@@ -1,6 +1,5 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
 
 use super::*;
 use crate::shell::speaker::Shared;
@@ -28,7 +27,7 @@ fn until(
     done: impl Fn(&Showing) -> bool,
 ) -> Option<Showing> {
     let ctx = egui::Context::default();
-    let started = Instant::now();
+    let started = crate::shell::clock::instant();
     while started.elapsed() < Duration::from_secs(5) {
         player.tick(&ctx, gallery);
         if let Some(showing) = gallery.video.clone().filter(|showing| done(showing)) {

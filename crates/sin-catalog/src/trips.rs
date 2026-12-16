@@ -42,16 +42,19 @@ pub struct Trip {
 
 impl Trip {
     /// The year it started.
+    #[must_use]
     pub fn year(&self) -> i32 {
         events::day(self.first).year()
     }
 
     /// Its days without the year, unless it spans two.
+    #[must_use]
     pub fn days(&self) -> String {
         events::days(self.first, self.last)
     }
 
     /// Its days with the year.
+    #[must_use]
     pub fn title(&self) -> String {
         events::title(self.first, self.last)
     }
@@ -66,6 +69,7 @@ struct Photo<'a> {
 
 /// The trips among `entries`, oldest first. Photos with no time of their
 /// own are left out, and so are virtual copies.
+#[must_use]
 pub fn find(entries: &[Entry]) -> Vec<Trip> {
     let mut dated: Vec<(i64, Option<Place>, Option<&PlaceName>)> = entries
         .iter()

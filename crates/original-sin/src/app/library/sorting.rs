@@ -48,16 +48,19 @@ pub struct Sorting {
 
 impl Sorting {
     /// The photo to sort next, if any are left.
+    #[must_use]
     pub fn next(&self) -> Option<usize> {
         self.photos.get(self.sorted.len()).copied()
     }
 
     /// How many photos have been sorted.
+    #[must_use]
     pub const fn done(&self) -> usize {
         self.sorted.len()
     }
 
     /// How many photos were given this choice.
+    #[must_use]
     pub fn count(&self, choice: Choice) -> usize {
         self.sorted.iter().filter(|sorted| sorted.choice == choice).count()
     }

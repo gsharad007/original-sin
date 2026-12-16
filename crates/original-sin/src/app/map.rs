@@ -3,7 +3,7 @@
 use sin_catalog::map::MapView;
 use sin_core::Place;
 
-pub const WORLD: MapView = MapView { latitude: 20.0, longitude: 0.0, zoom: 2.0 };
+pub(crate) const WORLD: MapView = MapView { latitude: 20.0, longitude: 0.0, zoom: 2.0 };
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Map {

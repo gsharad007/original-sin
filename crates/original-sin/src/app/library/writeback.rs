@@ -21,10 +21,12 @@ pub enum Details {
 
 impl Details {
     /// `AlsoInPhotos` if `on`.
+    #[must_use]
     pub const fn also_in_photos(on: bool) -> Self {
         if on { Self::AlsoInPhotos } else { Self::InSidecars }
     }
 
+    #[must_use]
     pub const fn in_photos(self) -> bool {
         matches!(self, Self::AlsoInPhotos)
     }
@@ -40,7 +42,7 @@ pub enum Msg {
 
 /// Photos to write into: each where it is, the hash the library knows it
 /// by, and its details.
-pub type Items = Vec<(PathBuf, ContentHash, Meta)>;
+pub(crate) type Items = Vec<(PathBuf, ContentHash, Meta)>;
 
 impl Library {
     pub(super) fn writeback(&mut self, msg: Msg) -> Vec<Cmd> {

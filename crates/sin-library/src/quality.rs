@@ -57,10 +57,12 @@ impl Qualities {
         replace(&file(cache), lines.collect::<String>().as_bytes())
     }
 
+    #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<Quality> {
         self.known.get(&content).copied()
     }
 
+    #[must_use]
     pub fn needs(&self, content: ContentHash) -> bool {
         !self.known.contains_key(&content)
     }
@@ -69,10 +71,12 @@ impl Qualities {
         self.known.extend(judged);
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
     }
@@ -112,6 +116,7 @@ pub fn judge(
 }
 
 /// How sharp one photo is and how many faces in it have their eyes shut.
+#[must_use]
 pub fn quality(detector: &Detector, picture: &DynamicImage) -> Quality {
     let colour = picture.to_rgb8();
     let found = detector.find(&colour).unwrap_or_default();
@@ -129,6 +134,7 @@ pub fn quality(detector: &Detector, picture: &DynamicImage) -> Quality {
 /// It is the typical strength of the Laplacian, the difference between
 /// each pixel and the four beside it, in the second sharpest of 64 parts,
 /// so one part of noise or a hot pixel does not make a photo sharp.
+#[must_use]
 pub fn sharpness(grey: &GrayImage) -> u16 {
     let grey = if grey.width().max(grey.height()) > SHARPNESS_SIDE {
         let (width, height) = fit(grey.width(), grey.height());

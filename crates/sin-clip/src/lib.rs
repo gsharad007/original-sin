@@ -47,6 +47,7 @@ impl From<std::io::Error> for Error {
 
 /// How alike a picture and a description are: the cosine of the angle
 /// between their points, near 0.3 for a good match and 0.15 for none.
+#[must_use]
 pub fn likeness(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
@@ -64,6 +65,7 @@ impl Seer {
     }
 
     /// A point for each picture.
+    #[must_use]
     pub fn see(&self, pictures: &[RgbImage]) -> Vec<Vec<f32>> {
         let planes: Vec<Vec<f32>> = pictures.iter().map(|p| planes(p, self.vision.side)).collect();
         self.vision.embed(&planes)
@@ -85,6 +87,7 @@ impl Reader {
     }
 
     /// The point for a description.
+    #[must_use]
     pub fn read(&self, description: &str) -> Vec<f32> {
         self.text.embed(&self.bpe.encode(description))
     }

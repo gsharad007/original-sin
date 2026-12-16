@@ -63,6 +63,7 @@ pub struct Crop {
 
 impl Crop {
     /// At least one percent each way, inside the picture.
+    #[must_use]
     pub fn new(left: f64, top: f64, right: f64, bottom: f64) -> Option<Self> {
         let crop = Self {
             left: tenths(left)?,
@@ -79,10 +80,12 @@ impl Crop {
         [self.left, self.top, self.right, self.bottom].map(units)
     }
 
+    #[must_use]
     pub fn width(self) -> f64 {
         units(self.right - self.left)
     }
 
+    #[must_use]
     pub fn height(self) -> f64 {
         units(self.bottom - self.top)
     }
@@ -98,6 +101,7 @@ pub struct Spot {
 }
 
 impl Spot {
+    #[must_use]
     pub fn new(x: f64, y: f64, radius: f64) -> Option<Self> {
         let spot = Self { x: tenths(x)?, y: tenths(y)?, radius: tenths(radius)? };
         (spot.radius > 0).then_some(spot)
@@ -120,6 +124,7 @@ pub enum Finish {
 impl Finish {
     pub const ALL: [Self; 3] = [Self::Colour, Self::BlackWhite, Self::Sepia];
 
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Colour => "Colour",
@@ -340,6 +345,7 @@ const fn levels(develop: &mut Develop, black: u8, white: u8) {
 }
 
 impl Develop {
+    #[must_use]
     pub fn is_untouched(&self) -> bool {
         *self == Self::default()
     }
@@ -350,18 +356,21 @@ impl Develop {
         Self { crop: None, ..self.clone() }
     }
 
+    #[must_use]
     pub fn tilt_degrees(&self) -> f64 {
         f64::from(self.straighten) / 10.0
     }
 
     /// Size of the developed picture for a camera picture of `width` by
     /// `height`: the crop is all that changes it.
+    #[must_use]
     pub fn shape(&self, width: f64, height: f64) -> (f64, f64) {
         self.crop.map_or((width, height), |c| (width * c.width(), height * c.height()))
     }
 
     /// Where a point of the developed picture (fractions, before the user's
     /// quarter turns) lies on the camera picture of `width` by `height`.
+    #[must_use]
     pub fn source_point(&self, point: (f64, f64), (width, height): (f64, f64)) -> (f64, f64) {
         let (x, y) = self.mapping(width, height).source(point);
         (x / width, y / height)
@@ -370,12 +379,14 @@ impl Develop {
     /// Where a point of the camera picture of `width` by `height`, given as
     /// fractions, lies on the developed picture: the way back from
     /// [`Self::source_point`]. Points cropped away fall outside 0 to 1.
+    #[must_use]
     pub fn place_point(&self, (x, y): (f64, f64), (width, height): (f64, f64)) -> (f64, f64) {
         self.mapping(width, height).place((x * width, y * height))
     }
 
     /// How big the camera picture is, in proportion, for a developed
     /// picture of `width` by `height`.
+    #[must_use]
     pub fn camera_shape(&self, width: f64, height: f64) -> (f64, f64) {
         self.crop.map_or((width, height), |c| (width / c.width(), height / c.height()))
     }
@@ -392,6 +403,7 @@ impl Develop {
     }
 
     /// Whether the tone tables and the colour step leave every pixel be.
+    #[must_use]
     pub fn tone_is_untouched(&self) -> bool {
         let tone = Self {
             crop: None,
@@ -414,6 +426,7 @@ impl Develop {
     /// local adjustments, the effects, colour by hue, the detail tools and
     /// the lens corrections. Otherwise a graphics card can draw the whole
     /// recipe.
+    #[must_use]
     pub fn needs_the_cpu(&self) -> bool {
         let local = !self.patches.is_empty() || !self.local.is_empty();
         let detail = self.noise > 0 || self.clarity != 0 || self.dehaze != 0;
@@ -424,6 +437,7 @@ impl Develop {
     /// Where a circle on the camera picture, its centre and radius as
     /// fractions as a [`Spot`] holds them, falls on a developed picture of
     /// `width` by `height` pixels: centre and radius in pixels.
+    #[must_use]
     pub fn placed_circle(&self, spot: Spot, (width, height): (f64, f64)) -> [f64; 3] {
         let camera = self.camera_shape(width, height);
         let [x, y, radius] = spot.parts();
@@ -447,6 +461,7 @@ pub struct Mapping {
 impl Mapping {
     /// The camera-picture position, in pixels, under a point of the
     /// developed picture given as fractions.
+    #[must_use]
     pub fn source(&self, point: (f64, f64)) -> (f64, f64) {
         let straight = self.straight(point);
         self.warp.map_or(straight, |warp| warp.source(straight))
@@ -464,6 +479,7 @@ impl Mapping {
     /// position in pixels. The bend is undone first; cropping and
     /// straightening are both a turn, a stretch and a shift, so three
     /// points of [`Self::straight`] undo them.
+    #[must_use]
     pub fn place(&self, point: (f64, f64)) -> (f64, f64) {
         let (x, y) = self.warp.map_or(point, |warp| warp.place(point));
         let origin = self.straight((0.0, 0.0));
@@ -479,27 +495,32 @@ impl Mapping {
         (px.mul_add(dy, -(py * dx)) / det, ax.mul_add(py, -(ay * px)) / det)
     }
 
+    #[must_use]
     pub fn is_level(&self) -> bool {
         self.turn.is_level()
     }
 
     /// Whether the picture is only cropped and turned, not bent: where a
     /// point is read from then moves evenly with the point.
+    #[must_use]
     pub const fn is_unbent(&self) -> bool {
         self.warp.is_none()
     }
 
     /// Whether the picture is only cropped: neither turned nor bent.
+    #[must_use]
     pub fn is_plain(&self) -> bool {
         self.turn.is_level() && self.warp.is_none()
     }
 
     /// How much straightening and the corrections enlarge the picture.
+    #[must_use]
     pub fn zoom(&self) -> f64 {
         self.turn.scale * self.warp.map_or(1.0, |warp| warp.zoom())
     }
 
     /// The crop's edges as fractions: left, top, right, bottom.
+    #[must_use]
     pub const fn crop(&self) -> [f64; 4] {
         self.crop
     }
@@ -516,6 +537,7 @@ pub struct Straighten {
 }
 
 impl Straighten {
+    #[must_use]
     pub fn new(degrees: f64, width: f64, height: f64) -> Self {
         let (sin, cos) = degrees.to_radians().sin_cos();
         let long = width.max(height) / width.min(height).max(1.0);
@@ -523,11 +545,13 @@ impl Straighten {
         Self { cos, sin, scale, centre: (width / 2.0, height / 2.0) }
     }
 
+    #[must_use]
     pub fn is_level(&self) -> bool {
         self.sin.abs() < 1e-9
     }
 
     /// The camera-picture pixel shown at output pixel (x, y).
+    #[must_use]
     pub fn source(&self, x: f64, y: f64) -> (f64, f64) {
         let (dx, dy) = ((x - self.centre.0) / self.scale, (y - self.centre.1) / self.scale);
         let sx = self.cos.mul_add(dx, self.sin * dy);
@@ -571,6 +595,7 @@ fn stretch(value: f64, (low, high): (u8, u8)) -> f64 {
 impl Develop {
     /// One lookup table per channel for every tone adjustment. `levels` are
     /// the picture's own counts, needed only by the automatic fixes.
+    #[must_use]
     pub fn tables(&self, levels: &Levels) -> [[u8; 256]; 3] {
         self.level_tables(levels)
             .map(|table| table.map(|level| level_byte(f64::from(level) / 255.0)))
@@ -579,6 +604,7 @@ impl Develop {
     /// As [`Self::tables`], with each entry a level from 0 to 255 that
     /// keeps its fraction, for reading between entries.
     #[expect(clippy::cast_possible_truncation, reason = "levels from 0 to 255 fit in an f32")]
+    #[must_use]
     pub fn level_tables(&self, levels: &Levels) -> [[f32; 256]; 3] {
         let toning = Toning::new(self);
         let ends = self.ends(levels);
@@ -591,6 +617,7 @@ impl Develop {
 
     /// As [`Self::tables`], for pictures of 16 bits a channel: 65,536
     /// entries a channel, so no two levels that differ are made one.
+    #[must_use]
     pub fn deep_tables(&self, levels: &Levels) -> [Vec<u16>; 3] {
         let toning = Toning::new(self);
         let ends = self.ends(levels);
@@ -618,6 +645,7 @@ impl Develop {
 
     /// The colour step that follows the tables: saturation, warmth and the
     /// finish.
+    #[must_use]
     pub fn grade(&self) -> Grade {
         Grade {
             saturation: 1.0 + f32::from(self.saturation) / 100.0,
@@ -702,6 +730,7 @@ pub struct Grade {
 }
 
 impl Grade {
+    #[must_use]
     pub fn is_neutral(&self) -> bool {
         (self.saturation - 1.0).abs() < f32::EPSILON
             && self.warmth.abs() < f32::EPSILON
@@ -710,6 +739,7 @@ impl Grade {
 
     /// Saturation as a factor, warmth in levels added to red and taken
     /// from blue, and the finish: what a shader needs to grade alike.
+    #[must_use]
     pub const fn parts(&self) -> (f32, f32, Finish) {
         (self.saturation, self.warmth, self.finish)
     }
@@ -721,6 +751,7 @@ impl Grade {
     /// As [`Self::apply`], for levels from 0 to 255 with fractions, as a
     /// picture of more than 8 bits a channel has them. The result is not
     /// clamped.
+    #[must_use]
     pub fn apply_levels(&self, [r, g, b]: [f32; 3]) -> [f32; 3] {
         let grey = 0.114f32.mul_add(b, 0.299f32.mul_add(r, 0.587 * g));
         match self.finish {

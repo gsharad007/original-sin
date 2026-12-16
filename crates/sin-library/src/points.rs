@@ -52,6 +52,7 @@ pub struct Point {
 impl Point {
     /// The point for these numbers, each kept to within half a step of
     /// 127 between the largest and nothing.
+    #[must_use]
     pub fn new(numbers: &[f32]) -> Self {
         Self::labelled(Self::bare(numbers))
     }
@@ -91,6 +92,7 @@ impl Point {
 
     /// How alike two photos are to the model: the cosine of the angle
     /// between their points.
+    #[must_use]
     pub fn alike(&self, other: &Self) -> f32 {
         let sum: i32 =
             self.bytes.iter().zip(&other.bytes).map(|(a, b)| i32::from(*a) * i32::from(*b)).sum();
@@ -98,11 +100,13 @@ impl Point {
     }
 
     /// Whether the model sees the two photos as near-duplicates.
+    #[must_use]
     pub fn near_duplicate(&self, other: &Self) -> bool {
         self.alike(other) >= NEAR_DUPLICATE
     }
 
     /// How alike this photo is to a description's point.
+    #[must_use]
     pub fn likeness(&self, description: &[f32]) -> f32 {
         let sum: f32 = self.bytes.iter().zip(description).map(|(b, d)| f32::from(*b) * d).sum();
         sum * self.scale
@@ -135,6 +139,7 @@ fn file(cache: &Path) -> PathBuf {
 impl Points {
     /// The points kept in the cache, with the labels they earn; none if
     /// the file is missing or not this app's.
+    #[must_use]
     pub fn load(cache: &Path) -> Self {
         let bytes = fs::read(file(cache)).unwrap_or_default();
         let Some(records) = bytes.strip_prefix(MAGIC) else { return Self::default() };
@@ -153,10 +158,12 @@ impl Points {
         replace(&file(cache), &bytes)
     }
 
+    #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<&Point> {
         self.known.get(&content)
     }
 
+    #[must_use]
     pub fn needs(&self, content: ContentHash) -> bool {
         !self.known.contains_key(&content)
     }
@@ -165,10 +172,12 @@ impl Points {
         self.known.extend(found);
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
     }

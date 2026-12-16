@@ -15,7 +15,7 @@ use super::super::history::Step;
 use super::super::{Cmd, Library};
 
 /// A photo by its path and, for a virtual copy, its number.
-pub type Photo = (PathBuf, u16);
+pub(crate) type Photo = (PathBuf, u16);
 
 impl Library {
     /// Asks for the profiles of the chosen photos' lenses.

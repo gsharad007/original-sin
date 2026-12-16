@@ -60,6 +60,7 @@ pub struct Watch {
 impl Watch {
     /// Starts watching these folders and every folder under them. A folder
     /// that is not there, such as a disk not plugged in, is watched for.
+    #[must_use]
     pub fn new(roots: &[PathBuf]) -> Self {
         let mut watch = Self::default();
         for root in roots {
@@ -144,7 +145,7 @@ impl Watch {
 /// not hidden; nothing if it cannot be read.
 fn list(folder: &Path) -> Seen {
     let modified = fs::metadata(folder).and_then(|m| m.modified()).ok();
-    let mut seen = Seen { modified, listed: Some(SystemTime::now()), ..Seen::default() };
+    let mut seen = Seen { modified, listed: Some(crate::clock::now()), ..Seen::default() };
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let Ok(kind) = entry.file_type() else { continue };
         let name = entry.file_name();

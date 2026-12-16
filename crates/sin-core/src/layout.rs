@@ -13,6 +13,7 @@ pub enum Layout {
 impl Layout {
     pub const ALL: [Self; 3] = [Self::YearDay, Self::YearMonth, Self::Year];
 
+    #[must_use]
     pub fn folder(self, date: Option<Date>) -> PathBuf {
         date.map_or_else(|| PathBuf::from("Undated"), |date| self.dated_folder(date))
     }

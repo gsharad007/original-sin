@@ -30,6 +30,7 @@ pub struct Person {
 
 impl Said {
     /// Whether the photo says nothing this app keeps.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }

@@ -269,7 +269,7 @@ fn strip(samples: &[u16], row: usize) -> io::Result<Vec<u8>> {
 
 /// The time now, for a file just made.
 pub(crate) fn now() -> Option<UtcSecond> {
-    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).ok()?;
+    let since = crate::clock::now().duration_since(SystemTime::UNIX_EPOCH).ok()?;
     Some(UtcSecond::from_unix(i64::try_from(since.as_secs()).ok()?))
 }
 

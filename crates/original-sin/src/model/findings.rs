@@ -35,6 +35,7 @@ pub struct Findings {
 }
 
 impl Findings {
+    #[must_use]
     pub fn new(scan: Scan, request: ScanRequest) -> Self {
         let plan = Plan::new(&scan.library, &scan.takeout, scan.judgements.clone(), request.layout);
         Self {
@@ -67,14 +68,17 @@ impl Findings {
         Self { filter, visible, ..self }
     }
 
+    #[must_use]
     pub fn takeout_facts(&self, path: &Path) -> Option<&Facts> {
         self.scan.takeout.iter().find(|facts| facts.path() == path)
     }
 
+    #[must_use]
     pub fn library_facts(&self, path: &Path) -> Option<&Facts> {
         self.scan.library.iter().find(|facts| facts.path() == path)
     }
 
+    #[must_use]
     pub fn jobs(&self) -> Vec<CopyJob> {
         self.actions
             .iter()
@@ -84,6 +88,7 @@ impl Findings {
             .collect()
     }
 
+    #[must_use]
     pub fn next_pending(&self, after: Option<&Path>) -> Option<PathBuf> {
         let count = self.actions.len();
         let start = after.and_then(|path| self.position(path)).map_or(0, |index| index + 1);
@@ -97,6 +102,7 @@ impl Findings {
         self.scan.judgements.iter().position(|judgement| judgement.takeout == path)
     }
 
+    #[must_use]
     pub fn richer_pending(&self) -> usize {
         self.pending_paths().filter(|path| self.is_richer(path)).count()
     }

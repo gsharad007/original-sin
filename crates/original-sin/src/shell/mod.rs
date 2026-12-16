@@ -1,6 +1,7 @@
 //! The only place that does anything: runs commands on threads, loads
 //! pictures, and feeds the results back to the pure app as messages.
 
+mod clock;
 mod drive;
 mod library;
 mod loader;
@@ -94,6 +95,7 @@ pub struct Shell {
 impl Shell {
     /// The window's shell, opening `given` (a photo or folder named on
     /// the command line) if there is one.
+    #[must_use]
     pub fn new(cc: &eframe::CreationContext<'_>, given: Option<PathBuf>) -> Self {
         theme::apply(&cc.egui_ctx);
         egui_extras::install_image_loaders(&cc.egui_ctx);
