@@ -1,10 +1,10 @@
 use sin_core::Action;
-use sin_engine::Progress;
 
 use super::Screen;
 use super::command::{Cmd, ScanRequest};
 use super::finished::Finished;
 use super::message::Msg;
+use super::under_way::UnderWay;
 
 /// The copying, under way.
 #[derive(Debug)]
@@ -13,29 +13,25 @@ pub struct Absolving {
     pub request: ScanRequest,
     /// What was planned for each Takeout file.
     pub actions: Vec<Action>,
-    /// How far the copying has got.
-    pub progress: Option<Progress>,
-    /// Whether the user has asked it to stop.
-    pub cancelling: bool,
+    /// How far the copying has got, and whether the user has asked it to
+    /// stop.
+    pub under_way: UnderWay,
 }
 
 impl Absolving {
     /// The copying of this plan, just started.
     #[must_use]
     pub const fn new(request: ScanRequest, actions: Vec<Action>) -> Self {
-        Self { request, actions, progress: None, cancelling: false }
+        Self { request, actions, under_way: UnderWay::STARTED }
     }
 
-    pub(super) fn on(self, msg: Msg) -> (Screen, Vec<Cmd>) {
-        match msg {
-            Msg::Progress(progress) => keep(Self { progress: Some(progress), ..self }),
-            Msg::CancelRequested if !self.cancelling => {
-                (Screen::Absolving(Self { cancelling: true, ..self }), vec![Cmd::Cancel])
-            }
-            Msg::Absolved(outcomes) => {
+    pub(super) fn on(mut self, msg: Msg) -> (Screen, Vec<Cmd>) {
+        match self.under_way.take(msg) {
+            Ok(commands) => (Screen::Absolving(self), commands),
+            Err(Msg::Absolved(outcomes)) => {
                 (Screen::Finished(Finished::new(self.request, self.actions, outcomes)), vec![])
             }
-            _ => keep(self),
+            Err(_) => keep(self),
         }
     }
 }

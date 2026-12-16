@@ -26,6 +26,41 @@ fn listener() -> (Tell, std::sync::mpsc::Receiver<Told>) {
     (tell, heard)
 }
 
+/// A loader whose network answers every request with a small picture,
+/// and the context it draws into.
+fn started(cache: Option<&Path>) -> (egui::Context, Loader) {
+    let ctx = egui::Context::default();
+    let loader = Loader::start(&ctx, cache.map(Path::to_path_buf), Canned::new(Ok(png())), "");
+    (ctx, loader)
+}
+
+/// Photos in a folder, a loader keeping thumbnails in a cache, and what
+/// making them ahead into `space` bytes of it tells.
+struct Ahead {
+    root: tempfile::TempDir,
+    cache: tempfile::TempDir,
+    ctx: egui::Context,
+    loader: Loader,
+    photos: Vec<(PathBuf, ContentHash)>,
+    heard: std::sync::mpsc::Receiver<Told>,
+}
+
+fn ahead(space: u64) -> Ahead {
+    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    let photos = photos_in(root.path());
+    let (ctx, loader) = started(Some(cache.path()));
+    let (tell, heard) = listener();
+    loader.make_ahead(root.path().into(), photos.clone(), space, tell);
+    Ahead { root, cache, ctx, loader, photos, heard }
+}
+
+/// A folder holding one photo, `a.png`.
+fn one_png() -> tempfile::TempDir {
+    let root = tempfile::tempdir().expect("temp");
+    std::fs::write(root.path().join("a.png"), png()).expect("photo");
+    root
+}
+
 fn settle(loader: &mut Loader, gallery: &mut Gallery, ctx: &egui::Context, want: usize) {
     // WHY: a software graphics card shared by tests running together can be slow
     let deadline = crate::shell::clock::instant() + Duration::from_secs(90);
@@ -38,10 +73,8 @@ fn settle(loader: &mut Loader, gallery: &mut Gallery, ctx: &egui::Context, want:
 
 #[test]
 fn thumbnails_full_pictures_and_tiles_arrive_in_the_gallery() {
-    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
-    std::fs::write(root.path().join("a.png"), png()).expect("photo");
-    let ctx = egui::Context::default();
-    let mut loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
+    let (root, cache) = (one_png(), tempfile::tempdir().expect("temp"));
+    let (ctx, mut loader) = started(Some(cache.path()));
     let mut gallery = Gallery::default();
     let content = ContentHash::from_bytes([3; 32]);
     let keys = vec![
@@ -82,12 +115,7 @@ fn heard_until_made(heard: &std::sync::mpsc::Receiver<Told>) -> Vec<Told> {
 
 #[test]
 fn thumbnails_are_made_ahead_into_the_cache_in_spare_time() {
-    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
-    let photos = photos_in(root.path());
-    let ctx = egui::Context::default();
-    let loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
-    let (tell, heard) = listener();
-    loader.make_ahead(root.path().into(), photos.clone(), u64::MAX, tell);
+    let Ahead { root, cache, ctx, loader, photos, heard } = ahead(u64::MAX);
     let (heard, made) = (heard_until_made(&heard), photos.len());
     assert_eq!(heard.first(), Some(&Told::Usage(thumbs::Usage::default())), "measured first");
     let counts: Vec<_> = (0..=made).map(|done| Told::Progress(done, made)).collect();
@@ -102,12 +130,7 @@ fn thumbnails_are_made_ahead_into_the_cache_in_spare_time() {
 
 #[test]
 fn no_more_are_made_ahead_than_the_cache_has_room_for() {
-    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
-    let photos = photos_in(root.path());
-    let ctx = egui::Context::default();
-    let loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
-    let (tell, heard) = listener();
-    loader.make_ahead(root.path().into(), photos, 0, tell);
+    let Ahead { cache, loader, heard, .. } = ahead(0);
     let first = heard.recv_timeout(Duration::from_secs(90)).expect("usage");
     assert_eq!(first, Told::Usage(thumbs::Usage::default()));
     assert_eq!(heard.recv_timeout(Duration::from_secs(90)), Ok(Told::Progress(0, 0)));
@@ -131,8 +154,7 @@ fn a_new_tile_server_starts_afresh_and_failed_tiles_are_marked() {
 
 #[test]
 fn a_long_queue_drops_its_oldest_requests() {
-    let ctx = egui::Context::default();
-    let mut loader = Loader::start(&ctx, None, Canned::new(Ok(png())), "");
+    let (ctx, mut loader) = started(None);
     let content = ContentHash::from_bytes([4; 32]);
     let many = (0..QUEUE_LIMIT * 3)
         .map(|at| Key::Thumb {
@@ -149,11 +171,8 @@ fn a_long_queue_drops_its_oldest_requests() {
 
 #[test]
 fn edited_pictures_reuse_the_decoded_photo_and_drop_stale_requests() {
-    let root = tempfile::tempdir().expect("temp");
-    std::fs::write(root.path().join("a.png"), png()).expect("photo");
-    let ctx = egui::Context::default();
-    let (mut loader, mut gallery) =
-        (Loader::start(&ctx, None, Canned::new(Ok(png())), ""), Gallery::default());
+    let root = one_png();
+    let ((ctx, mut loader), mut gallery) = (started(None), Gallery::default());
     let content = ContentHash::from_bytes([5; 32]);
     let full = |exposure| Key::Full {
         path: "a.png".into(),
@@ -198,11 +217,8 @@ fn card_found(loader: &Loader) -> Option<String> {
 
 #[test]
 fn edits_are_timed_on_the_card_when_there_is_one() {
-    let root = tempfile::tempdir().expect("temp");
-    std::fs::write(root.path().join("a.png"), png()).expect("photo");
-    let ctx = egui::Context::default();
-    let (mut loader, mut gallery) =
-        (Loader::start(&ctx, None, Canned::new(Ok(png())), ""), Gallery::default());
+    let root = one_png();
+    let ((ctx, mut loader), mut gallery) = (started(None), Gallery::default());
     let Some(name) = card_found(&loader) else { return };
     assert_ne!(name, "");
     let content = ContentHash::from_bytes([6; 32]);
@@ -217,10 +233,8 @@ fn edits_are_timed_on_the_card_when_there_is_one() {
 
 #[test]
 fn photos_are_shown_in_the_screens_colours_and_tiles_as_they_came() {
-    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
-    std::fs::write(root.path().join("a.png"), png()).expect("photo");
-    let ctx = egui::Context::default();
-    let mut loader = Loader::start(&ctx, Some(cache.path().into()), Canned::new(Ok(png())), "");
+    let (root, cache) = (one_png(), tempfile::tempdir().expect("temp"));
+    let (ctx, mut loader) = started(Some(cache.path()));
     assert_eq!(loader.set_colours(&Colours::Wide), Some(Ok(())));
     let mut gallery = Gallery::default();
     let content = ContentHash::from_bytes([4; 32]);
@@ -241,8 +255,7 @@ fn photos_are_shown_in_the_screens_colours_and_tiles_as_they_came() {
 
 #[test]
 fn a_profile_that_cannot_be_read_says_why() {
-    let ctx = egui::Context::default();
-    let mut loader = Loader::start(&ctx, None, Canned::new(Ok(png())), "");
+    let (_, mut loader) = started(None);
     assert_eq!(loader.set_colours(&Colours::Standard), None, "already so");
     let folder = tempfile::tempdir().expect("temp");
     let missing = folder.path().join("gone.icc");

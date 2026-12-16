@@ -8,6 +8,7 @@
 
 use std::path::PathBuf;
 
+use sin_catalog::Entry;
 use sin_core::ContentHash;
 use sin_library::faces::Faces;
 use sin_library::points::{Point, Points};
@@ -45,14 +46,10 @@ impl Library {
     }
 
     fn find_things(&mut self) -> Vec<Cmd> {
-        let Some(root) = self.root.clone() else { return Vec::new() };
-        let entries = self.catalog.files();
-        let wanted = entries.filter(|entry| self.things.needs(entry.facts.content));
-        let photos: Vec<_> = wanted.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
-        if photos.is_empty() {
-            self.notice = Some("Every photo has been looked at.".to_owned());
+        let needs = |me: &Self, entry: &Entry| me.things.needs(entry.facts.content);
+        let Some((root, photos)) = self.unworked(needs, "Every photo has been looked at.") else {
             return Vec::new();
-        }
+        };
         let known = self.things.clone();
         let hunt = Hunt { root, photos, known };
         self.start(Kind::Things, hunt.photos.len(), Cmd::FindThings(hunt))

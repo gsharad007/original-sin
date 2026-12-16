@@ -1,3 +1,5 @@
+use std::fs;
+
 use image::{Luma, Rgb, RgbImage};
 use sin_catalog::quality::BLURRY;
 

@@ -1,37 +1,31 @@
-use sin_engine::Progress;
-
 use super::Screen;
 use super::command::{Cmd, ScanRequest};
 use super::findings::Findings;
 use super::message::{Msg, ScanEnd};
 use super::setup::Setup;
+use super::under_way::UnderWay;
 
 /// The scan, under way.
 #[derive(Debug)]
 pub struct Scanning {
     /// What is scanned, and how.
     pub request: ScanRequest,
-    /// How far the scan has got.
-    pub progress: Option<Progress>,
-    /// Whether the user has asked it to stop.
-    pub cancelling: bool,
+    /// How far the scan has got, and whether the user has asked it to stop.
+    pub under_way: UnderWay,
 }
 
 impl Scanning {
     /// The scan of this request, just started.
     #[must_use]
     pub const fn new(request: ScanRequest) -> Self {
-        Self { request, progress: None, cancelling: false }
+        Self { request, under_way: UnderWay::STARTED }
     }
 
-    pub(super) fn on(self, msg: Msg) -> (Screen, Vec<Cmd>) {
-        match msg {
-            Msg::Progress(progress) => keep(Self { progress: Some(progress), ..self }),
-            Msg::CancelRequested if !self.cancelling => {
-                (Screen::Scanning(Self { cancelling: true, ..self }), vec![Cmd::Cancel])
-            }
-            Msg::ScanEnded(end) => self.end(end),
-            _ => keep(self),
+    pub(super) fn on(mut self, msg: Msg) -> (Screen, Vec<Cmd>) {
+        match self.under_way.take(msg) {
+            Ok(commands) => (Screen::Scanning(self), commands),
+            Err(Msg::ScanEnded(end)) => self.end(end),
+            Err(_) => keep(self),
         }
     }
 

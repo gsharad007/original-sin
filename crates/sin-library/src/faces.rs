@@ -7,18 +7,16 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::RgbImage;
-use rayon::prelude::*;
 use sin_catalog::Area;
 use sin_core::ContentHash;
-use sin_engine::Cancel;
+use sin_engine::{Cancel, Cancelled};
 use sin_faces::{Detector, Found, Recognizer, Signature, groups, nearest};
 
-use crate::files::replace;
+use crate::Kept;
+use crate::kept::each_photo;
 use crate::picture::base;
 
 /// Photos are searched at this size: big enough for faces a fiftieth of
@@ -60,30 +58,13 @@ pub struct Faces {
     known: HashMap<ContentHash, Searched>,
 }
 
-fn file(cache: &Path) -> PathBuf {
-    cache.join("faces.tsv")
-}
+/// One line per photo: its content hash, `r` if recognised, then a field
+/// per face of `x,y,w,h` with `:signature` when there is one, and `!` at the
+/// end when the face was taken out of a group.
+impl Kept for Faces {
+    const FILE: &'static str = "faces.tsv";
 
-impl Faces {
-    /// One line per photo: its content hash, `r` if recognised, then a
-    /// field per face of `x,y,w,h` with `:signature` when there is one,
-    /// and `!` at the end when the face was taken out of a group.
-    pub fn load(cache: &Path) -> Self {
-        let text = fs::read_to_string(file(cache)).unwrap_or_default();
-        Self { known: text.lines().filter_map(parse_line).collect() }
-    }
-
-    /// Writes the faces found so far into the cache folder.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the cache file cannot be written.
-    pub fn save(&self, cache: &Path) -> std::io::Result<()> {
-        let text = self.to_text().map_err(std::io::Error::other)?;
-        replace(&file(cache), text.as_bytes())
-    }
-
-    fn to_text(&self) -> Result<String, std::fmt::Error> {
+    fn text(&self) -> Result<String, std::fmt::Error> {
         let mut text = String::new();
         for (content, searched) in &self.known {
             write!(text, "{content}\t{}", if searched.recognised { "r" } else { "-" })?;
@@ -95,6 +76,12 @@ impl Faces {
         Ok(text)
     }
 
+    fn read(text: &str) -> Self {
+        Self { known: text.lines().filter_map(parse_line).collect() }
+    }
+}
+
+impl Faces {
     /// What searching the photo with this content found, if it was searched.
     #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<&Searched> {
@@ -186,20 +173,11 @@ pub fn find_faces(
     report: &(dyn Fn(usize, usize) + Sync),
 ) -> Result<Vec<(ContentHash, Searched)>, String> {
     let detector = Detector::new().map_err(|error| error.to_string())?;
-    let done = AtomicUsize::new(0);
-    let found: Vec<Option<(ContentHash, Searched)>> = photos
-        .par_iter()
-        .map(|(relative, content)| {
-            if cancel.is_requested() {
-                return Err("Stopped looking for faces.".to_owned());
-            }
-            let searched = base(root, relative, WORKING_SIDE)
-                .map(|picture| search(&detector, recognizer, &picture.to_rgb8()));
-            report(done.fetch_add(1, Ordering::Relaxed) + 1, photos.len());
-            Ok(searched.map(|searched| (*content, searched)))
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(found.into_iter().flatten().collect())
+    each_photo(photos, (cancel, report), |relative, _| {
+        base(root, relative, WORKING_SIDE)
+            .map(|picture| search(&detector, recognizer, &picture.to_rgb8()))
+    })
+    .map_err(|Cancelled| "Stopped looking for faces.".to_owned())
 }
 
 fn search(detector: &Detector, recognizer: Option<&Recognizer>, picture: &RgbImage) -> Searched {

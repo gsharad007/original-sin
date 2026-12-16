@@ -8,6 +8,7 @@ mod preview;
 mod scanning;
 mod setup;
 mod tally;
+mod under_way;
 
 pub use absolving::Absolving;
 pub use bucket::{Bucket, Filter, Stance};
@@ -19,6 +20,7 @@ pub use preview::{Preview, is_previewable};
 pub use scanning::Scanning;
 pub use setup::Setup;
 pub use tally::Tally;
+pub use under_way::UnderWay;
 
 /// The merge's screen, each holding its own state.
 #[derive(Debug)]

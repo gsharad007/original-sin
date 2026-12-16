@@ -27,7 +27,7 @@ pub(super) fn trim(job: &Trimming, cancel: &Cancel, post: &Post) {
 /// Makes the slideshow, counting the photos shown and then the music.
 pub(super) fn slideshow(showing: &Showing, cancel: &Cancel, post: &Post) {
     let total = showing.items.len() + usize::from(showing.options.music.is_some());
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Slideshow, done, total));
+    let report = post.done_of(Kind::Slideshow, total);
     let made = slideshow::make(&showing.root, &showing.items, &showing.options, cancel, &report);
     post.send(slideshow_msg::Made(made));
 }
@@ -37,7 +37,7 @@ pub(super) fn slideshow(showing: &Showing, cancel: &Cancel, post: &Post) {
 pub(super) fn grow(making: &Making, cancel: &Cancel, post: &Post) {
     let total =
         grow::steps(making.photos.len(), making.options.pace) + usize::from(making.music.is_some());
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Grow, done, total));
+    let report = post.done_of(Kind::Grow, total);
     let whose = (making.root.as_path(), making.person.as_str());
     let how = (&making.options, making.music.as_deref());
     let made = grow::make(whose, &making.photos, how, cancel, &report);
@@ -95,8 +95,8 @@ mod tests {
     fn trimmed_on_a_worker(job: &Trimming) -> Result<PathBuf, String> {
         let (post, inbox) = crate::shell::tests::post();
         trim(job, &Cancel::default(), &post);
-        crate::shell::tests::wait_for(&inbox, |msg| match msg {
-            crate::app::Msg::Library(LibraryMsg::Video(Msg::Trimmed(result))) => Some(result),
+        crate::shell::tests::hear(&inbox, |msg| match msg {
+            LibraryMsg::Video(Msg::Trimmed(result)) => Some(result),
             _ => None,
         })
     }

@@ -97,19 +97,7 @@ impl Library {
     /// Tells where the slideshow was saved and reads the library again to
     /// show it.
     fn made_slideshow(&mut self, made: Result<PathBuf, String>) -> Vec<Cmd> {
-        self.tasks.finish(Kind::Slideshow);
-        match made {
-            Ok(path) => {
-                let root = self.root.as_deref();
-                let shown = root.and_then(|root| path.strip_prefix(root).ok()).unwrap_or(&path);
-                self.notice = Some(format!("Saved the slideshow as {}.", shown.display()));
-                self.read_again()
-            }
-            Err(why) => {
-                self.notice = Some(why);
-                Vec::new()
-            }
-        }
+        self.made_video((Kind::Slideshow, "slideshow"), made)
     }
 }
 

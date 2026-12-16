@@ -19,6 +19,7 @@ mod files;
 pub mod folders;
 pub mod gallery;
 pub mod heif;
+mod kept;
 pub mod lenses;
 mod library;
 mod looks;
@@ -46,6 +47,7 @@ pub mod writeback;
 pub mod writing;
 
 pub use details::details;
+pub use kept::Kept;
 pub use library::{Opened, open, scans};
 pub use looks::{Looks, analyse};
 pub use picasa::{PicasaImport, default_contacts, read_picasa};

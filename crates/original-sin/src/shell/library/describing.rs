@@ -11,7 +11,7 @@ use sin_library::points::Points;
 
 use super::super::{Post, cache_folder, detach};
 use crate::app::library::describe::{Look, Msg};
-use crate::app::tasks::{self, Kind};
+use crate::app::tasks::Kind;
 
 /// Where the model and its vocabulary are, if they were downloaded.
 pub(crate) type Find = fn() -> Option<(PathBuf, PathBuf)>;
@@ -36,7 +36,7 @@ pub(super) fn look_with(
     (cache, cancel): (Option<&Path>, &Cancel),
     post: &Post,
 ) {
-    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Learn, done, total));
+    let report = post.progress(Kind::Learn);
     let found = seer.and_then(|seer| {
         sin_library::points::find_points(&root, &photos, (&seer, cache), cancel, &report)
     });
@@ -98,12 +98,11 @@ mod tests {
     use sin_core::ContentHash;
 
     use super::*;
-    use crate::app::library::Msg as Library;
-    use crate::shell::tests::{Canned, post, wait_for};
+    use crate::shell::tests::{Canned, Inbox, Library, hear, post};
 
-    fn heard(inbox: &std::sync::mpsc::Receiver<crate::app::Msg>) -> Msg {
-        wait_for(inbox, |msg| match msg {
-            crate::app::Msg::Library(Library::Describe(msg)) => Some(msg),
+    fn heard(inbox: &Inbox) -> Msg {
+        hear(inbox, |msg| match msg {
+            Library::Describe(msg) => Some(msg),
             _ => None,
         })
     }

@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 
-use sin_catalog::{Entry, Meta};
 use sin_core::Facts;
 use sin_library::collage::{CollageOptions, Shape, Style};
 use sin_library::sheet::SheetItem;
@@ -105,22 +104,7 @@ impl Library {
 
     /// Adds the new collage to the library and puts the focus on it.
     fn made_collage(&mut self, made: Result<Facts, String>) {
-        self.tasks.finish(Kind::Collage);
-        let facts = match made {
-            Ok(facts) => facts,
-            Err(why) => {
-                self.notice = Some(why);
-                return;
-            }
-        };
-        let name = facts.path.display().to_string();
-        if let Some(at) = self.catalog.add(Entry::new(facts, Meta::default())) {
-            self.recount();
-            self.reselect();
-            self.selected.clear();
-            self.focus = self.shown.contains(&at).then_some(at);
-        }
-        self.notice = Some(format!("Saved the collage as {name}."));
+        self.made(Kind::Collage, made, "collage");
     }
 }
 

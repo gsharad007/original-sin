@@ -22,25 +22,25 @@ pub(super) fn run(command: Cmd, post: Post, web: Arc<dyn Transport>) {
 #[cfg(test)]
 mod tests {
     use sin_cloud::http::Failure;
+    use sin_cloud::releases::Release;
 
-    use super::super::tests::{Canned, post, wait_for};
+    use super::super::tests::{Canned, Inbox, post, wait_for};
     use super::*;
+
+    fn heard(inbox: &Inbox) -> Option<Release> {
+        wait_for(inbox, |msg| match msg {
+            crate::app::Msg::Updates(Msg::Heard(release)) => Some(release),
+            _ => None,
+        })
+    }
 
     #[test]
     fn the_newest_release_is_asked_for_in_the_background() {
         let (post, inbox) = post();
         let answer = br#"{"tag_name":"v9.0.0"}"#.to_vec();
         run(Cmd::Ask, post.clone(), Canned::new(Ok(answer)));
-        let heard = wait_for(&inbox, |msg| match msg {
-            crate::app::Msg::Updates(Msg::Heard(release)) => Some(release),
-            _ => None,
-        });
-        assert_eq!(heard.map(|release| release.version).as_deref(), Some("9.0.0"));
+        assert_eq!(heard(&inbox).map(|release| release.version).as_deref(), Some("9.0.0"));
         run(Cmd::Ask, post, Canned::new(Err(Failure::Network("offline".into()))));
-        let heard = wait_for(&inbox, |msg| match msg {
-            crate::app::Msg::Updates(Msg::Heard(release)) => Some(release),
-            _ => None,
-        });
-        assert_eq!(heard, None, "no answer tells nothing");
+        assert_eq!(heard(&inbox), None, "no answer tells nothing");
     }
 }

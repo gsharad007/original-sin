@@ -1,3 +1,5 @@
+use std::fs;
+
 use super::*;
 
 const ASTRONAUT: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/astronaut.jpg");
@@ -48,7 +50,7 @@ fn broken_lines_are_skipped() {
         format!("{}\t-\t1,2,3,4:zz", ContentHash::from_bytes([4; 32])),
         good,
     ];
-    fs::write(file(cache.path()), lines.join("\n")).expect("write");
+    fs::write(cache.path().join(Faces::FILE), lines.join("\n")).expect("write");
     let faces = Faces::load(cache.path());
     assert_eq!(faces.len(), 1);
     assert!(Faces::load(Path::new("/no/such/cache")).is_empty());

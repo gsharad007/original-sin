@@ -1,10 +1,9 @@
 //! A scripted stand-in for the network, for tests.
 
-use std::io::Write;
 use std::sync::Mutex;
 
 use crate::http::{Failure, Request, Transport};
-use sin_cast::SaturatingFrom;
+use crate::oauth::{Client, Session, Tokens};
 
 /// Answers each request with the first rule whose key appears in its URL.
 /// A reply of `!404` fails with that status.
@@ -53,10 +52,14 @@ impl Transport for Script {
     fn fetch(&self, request: &Request) -> Result<Vec<u8>, Failure> {
         self.answer(request)
     }
+}
 
-    fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure> {
-        let body = self.answer(request)?;
-        sink.write_all(&body)?;
-        Ok(u64::saturating_from(body.len()))
-    }
+/// A session signed in with a token that lasts an hour.
+pub(crate) fn session() -> Session {
+    let tokens = Tokens {
+        access_token: "t".into(),
+        refresh_token: Some("r".into()),
+        expires_in: Some(3600),
+    };
+    Session::new(Client::default(), tokens)
 }

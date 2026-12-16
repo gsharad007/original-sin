@@ -25,7 +25,7 @@ const PAUSE: Duration = Duration::from_secs(2);
 /// Makes a web gallery, counting the photos as they are made.
 pub(super) fn gallery(making: &Making, cancel: &Cancel, post: &Post) {
     let total = making.items.len();
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Gallery, done, total));
+    let report = post.done_of(Kind::Gallery, total);
     let options = &making.options;
     let made = sin_library::gallery::make(&making.root, &making.items, options, cancel, &report);
     post.send(Msg::Made(made));

@@ -31,6 +31,7 @@ pub(crate) mod tools;
 pub(crate) mod upload;
 pub(crate) mod video;
 pub(crate) mod viewer;
+mod work;
 pub(crate) mod writeback;
 pub(crate) mod writing;
 
@@ -441,6 +442,14 @@ pub(crate) mod testing {
             .collect();
         let mut library = Library { root: Some("/lib".into()), ..Library::default() };
         library.adopt(Catalog::new(entries, Albums::default()), None);
+        library
+    }
+
+    /// An open library of `names` with the `chosen` ones selected.
+    pub(crate) fn choosing(names: &[&str], chosen: &[&str]) -> Library {
+        let mut library = library(names);
+        let at = |name: &&str| library.catalog.find(std::path::Path::new(name)).expect("found");
+        library.selected = chosen.iter().map(at).collect();
         library
     }
 }

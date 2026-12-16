@@ -9,7 +9,6 @@ use sin_library::export::{ExportItem, ExportOptions, Format};
 
 use super::*;
 use crate::app::library::family::{Msg as Family, Outgoing, Photo, Update, Updating};
-use sin_cast::SaturatingFrom;
 
 /// A network that answers each request with the first answer whose
 /// needle is in its address, and keeps the addresses asked.
@@ -24,12 +23,6 @@ impl Transport for Script {
             Some(body) => Ok(body.to_vec()),
             None => Err(Failure::Status(404, request.url.clone())),
         }
-    }
-
-    fn stream(&self, request: &Request, sink: &mut dyn std::io::Write) -> Result<u64, Failure> {
-        let body = self.fetch(request)?;
-        sink.write_all(&body)?;
-        Ok(u64::saturating_from(body.len()))
     }
 }
 
@@ -75,6 +68,16 @@ fn refusing() -> Arc<Script> {
 
 /// The album "Trip" holding only a.jpg, shared with Ann already and now
 /// with Bob too, its b.jpg copy once sent.
+/// A library of one photo, `a.jpg`, and the window over it, reaching
+/// the network through `web`.
+fn shell_over(web: Arc<dyn Transport>) -> (tempfile::TempDir, Shell) {
+    let root = tempfile::tempdir().expect("temp");
+    std::fs::write(root.path().join("a.jpg"), b"photo").expect("a photo");
+    let mut shell = shell();
+    shell.web = web;
+    (root, shell)
+}
+
 fn trip(root: &Path, folder: &str) -> Updating {
     let mut share =
         Share::new(["ann@example.com", "bob@example.com"].map(String::from).into(), true);
@@ -102,11 +105,8 @@ fn updated(shell: &mut Shell, job: Updating) -> (PathBuf, Result<Vec<Update>, St
 
 #[test]
 fn a_shared_album_is_sent_tidied_and_takes_in_what_family_added() {
-    let root = tempfile::tempdir().expect("temp");
-    std::fs::write(root.path().join("a.jpg"), b"photo").expect("a photo");
-    let mut shell = shell();
     let web = drive();
-    shell.web = web.clone();
+    let (root, mut shell) = shell_over(web.clone());
     let (told_root, done) = updated(&mut shell, trip(root.path(), "F1"));
     assert_eq!(told_root, root.path());
     let [update] = &done.expect("updated")[..] else { panic!("one album") };
@@ -141,10 +141,7 @@ fn a_new_share_gets_a_folder_and_a_failure_is_told_not_lost() {
 
 #[test]
 fn what_drive_refuses_is_told_and_the_rest_still_done() {
-    let root = tempfile::tempdir().expect("temp");
-    std::fs::write(root.path().join("a.jpg"), b"photo").expect("a photo");
-    let mut shell = shell();
-    shell.web = refusing();
+    let (root, mut shell) = shell_over(refusing());
     let (_, done) = updated(&mut shell, trip(root.path(), "F1"));
     let [update] = &done.expect("updated")[..] else { panic!("one album") };
     assert_eq!((update.sent, update.removed, update.received.len()), (1, 0, 0));

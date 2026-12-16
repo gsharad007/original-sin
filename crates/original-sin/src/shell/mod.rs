@@ -41,6 +41,17 @@ impl Post {
         drop(self.outbox.send(msg.into()));
         self.ctx.request_repaint();
     }
+
+    /// Tells the app how far work of this kind has got.
+    pub(crate) fn progress(&self, kind: Kind) -> impl Fn(usize, usize) + Sync + '_ {
+        move |done, total| self.send(tasks::Msg::Progress(kind, done, total))
+    }
+
+    /// Tells the app how many of `total` pieces of work of this kind are
+    /// done.
+    pub(crate) fn done_of(&self, kind: Kind, total: usize) -> impl Fn(usize) + Sync + '_ {
+        move |done| self.send(tasks::Msg::Progress(kind, done, total))
+    }
 }
 
 /// Hands what making thumbnails ahead tells on to the app: what the cache
@@ -302,4 +313,4 @@ impl eframe::App for Shell {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

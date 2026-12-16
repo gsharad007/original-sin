@@ -3,7 +3,7 @@ use std::sync::mpsc::{Sender, channel};
 
 use sin_catalog::{Albums, Meta, Shares};
 use sin_library::organise::{self, Job};
-use sin_library::write_meta_of;
+use sin_library::{Kept as _, write_meta_of};
 
 use crate::app::library::{edit, organise as organising};
 use crate::shell::{Post, detach};

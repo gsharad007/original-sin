@@ -37,20 +37,34 @@ impl Library {
     }
 
     fn start_merge(&mut self) -> Vec<Cmd> {
-        let Some(root) = self.root.clone() else { return Vec::new() };
-        if let Some(why) = self.tasks.why_not(Kind::Merge) {
-            self.notice = Some(why);
+        let photos = "photos of one scene, each taken at a different exposure";
+        let Some((root, items)) = self.chosen_for(Kind::Merge, (FEWEST, MOST), photos) else {
             return Vec::new();
-        }
-        let items = self.chosen_photos();
-        if !(FEWEST..=MOST).contains(&items.len()) {
-            self.notice = Some(format!(
-                "Choose {FEWEST} to {MOST} photos of one scene, each taken at a different exposure."
-            ));
-            return Vec::new();
-        }
+        };
         let total = 2 * items.len();
         self.start(Kind::Merge, total, Cmd::Merge(Merging { root, items }))
+    }
+
+    /// The library's folder and the chosen photos, when `kind` of work may
+    /// start and `fewest` to `most` photos are chosen; otherwise says why
+    /// not, asking for that many `photos`.
+    pub(super) fn chosen_for(
+        &mut self,
+        kind: Kind,
+        (fewest, most): (usize, usize),
+        photos: &str,
+    ) -> Option<(PathBuf, Vec<Source>)> {
+        let root = self.root.clone()?;
+        if let Some(why) = self.tasks.why_not(kind) {
+            self.notice = Some(why);
+            return None;
+        }
+        let items = self.chosen_photos();
+        if !(fewest..=most).contains(&items.len()) {
+            self.notice = Some(format!("Choose {fewest} to {most} {photos}."));
+            return None;
+        }
+        Some((root, items))
     }
 
     /// The chosen photos, in the order shown; never videos.
@@ -98,18 +112,16 @@ pub(super) fn source(entry: &Entry) -> Source {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
 
     use sin_core::{ContentHash, MediaKind, Said};
 
     use super::*;
-    use crate::app::library::testing::library;
+    use crate::app::library::testing::{choosing, library};
 
     #[test]
     fn the_chosen_photos_are_merged_in_the_order_shown() {
-        let mut library = library(&["a.jpg", "b.jpg", "c.jpg", "d.mp4"]);
-        let at = |name: &str| library.catalog.find(Path::new(name)).expect("found");
-        library.selected = [at("c.jpg"), at("a.jpg"), at("d.mp4")].into();
+        let mut library =
+            choosing(&["a.jpg", "b.jpg", "c.jpg", "d.mp4"], &["c.jpg", "a.jpg", "d.mp4"]);
         let names: Vec<PathBuf> =
             library.chosen_photos().into_iter().map(|item| item.origin.relative).collect();
         assert_eq!(names, [PathBuf::from("c.jpg"), PathBuf::from("a.jpg")]);

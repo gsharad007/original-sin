@@ -40,8 +40,8 @@ fn scanning_remembers_progress_and_cancels_once() {
     assert!(matches!(first.as_slice(), [Cmd::Cancel]));
     assert!(second.is_empty());
     let Screen::Scanning(screen) = &model.screen else { panic!("still scanning") };
-    assert_eq!(screen.progress, Some(ticking()));
-    assert!(screen.cancelling);
+    assert_eq!(screen.under_way.progress, Some(ticking()));
+    assert!(screen.under_way.cancelling);
 }
 
 #[test]
@@ -63,8 +63,8 @@ fn absolving_remembers_progress_and_cancels_once() {
     assert!(matches!(first.as_slice(), [Cmd::Cancel]));
     assert!(second.is_empty());
     let Screen::Absolving(screen) = &model.screen else { panic!("still absolving") };
-    assert_eq!(screen.progress, Some(ticking()));
-    assert!(screen.cancelling);
+    assert_eq!(screen.under_way.progress, Some(ticking()));
+    assert!(screen.under_way.cancelling);
 }
 
 #[test]

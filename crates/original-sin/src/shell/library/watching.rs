@@ -39,12 +39,11 @@ pub(crate) fn watch(folders: Vec<PathBuf>, every: Duration, post: Post) -> Sende
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::library::Msg as Library;
-    use crate::shell::tests::{post, wait_for};
+    use crate::shell::tests::{Inbox, Library, hear, post};
 
-    fn heard(inbox: &std::sync::mpsc::Receiver<crate::app::Msg>) -> Msg {
-        wait_for(inbox, |msg| match msg {
-            crate::app::Msg::Library(Library::Folders(msg)) => Some(msg),
+    fn heard(inbox: &Inbox) -> Msg {
+        hear(inbox, |msg| match msg {
+            Library::Folders(msg) => Some(msg),
             _ => None,
         })
     }

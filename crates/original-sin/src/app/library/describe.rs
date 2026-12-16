@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use sin_catalog::Query;
+use sin_catalog::{Entry, Query};
 use sin_core::ContentHash;
 use sin_library::points::Points;
 
@@ -60,14 +60,10 @@ impl Library {
     }
 
     fn learn(&mut self) -> Vec<Cmd> {
-        let Some(root) = self.root.clone() else { return Vec::new() };
-        let entries = self.catalog.files();
-        let wanted = entries.filter(|entry| self.points.needs(entry.facts.content));
-        let photos: Vec<_> = wanted.map(|e| (e.path().to_path_buf(), e.facts.content)).collect();
-        if photos.is_empty() {
-            self.notice = Some("Every photo has been looked at.".to_owned());
+        let needs = |me: &Self, entry: &Entry| me.points.needs(entry.facts.content);
+        let Some((root, photos)) = self.unworked(needs, "Every photo has been looked at.") else {
             return Vec::new();
-        }
+        };
         self.start(Kind::Learn, photos.len(), Cmd::Look(Look { root, photos }))
     }
 

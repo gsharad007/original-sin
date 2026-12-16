@@ -12,11 +12,11 @@ use sin_engine::Cancel;
 use sin_faces::Recognizer;
 use sin_library::export::{ExportItem, ExportOptions};
 use sin_library::faces::Candidate;
-use sin_library::organise::{self};
+use sin_library::organise;
 use sin_library::quality::Qualities;
 use sin_library::sheet::{self, Layout, SheetItem};
 use sin_library::writing::Writing;
-use sin_library::{Looks, picture};
+use sin_library::{Kept as _, Looks, picture};
 use sin_things::Namer;
 
 use super::system::{open_path, pick_folder, pick_music, pick_profile, pick_tracks};
@@ -132,7 +132,7 @@ fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: 
         now.hour(),
         now.minute()
     );
-    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Backup, done, total));
+    let report = post.progress(Kind::Backup);
     let plan = sin_library::backup::Plan { library: &library, backup: &folder, stamp: &when, deep };
     let others = sin_library::folders::load(&library);
     let result = sin_library::backup::back_up(plan, &others, cancel, &report);
@@ -199,7 +199,7 @@ fn judge_into(
     (cache, cancel): (Option<&Path>, &Cancel),
     post: &Post,
 ) {
-    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Judging, done, total));
+    let report = post.progress(Kind::Judging);
     let judged = sin_library::quality::judge(&root, &photos, cancel, &report).map(|judged| {
         known.extend(judged);
         drop(cache.map(|cache| known.save(cache)));
@@ -240,7 +240,7 @@ fn export(
     post: &Post,
 ) {
     let total = items.len();
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Export, done, total));
+    let report = post.done_of(Kind::Export, total);
     let results = sin_library::export::export(root, items, options, cancel, &report);
     let saved = results.iter().filter(|r| r.is_ok()).count();
     let first_error = results
@@ -273,7 +273,7 @@ fn sheets(root: &Path, items: &[SheetItem], folder: &Path, post: &Post) {
 
 fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post: &Post) {
     let cache = cache_folder();
-    let report = |done, total| post.send(tasks::Msg::Progress(Kind::LookAlikes, done, total));
+    let report = post.progress(Kind::LookAlikes);
     let found = sin_library::analyse(root, photos, cache.as_deref(), cancel, &report);
     if let (Ok(found), Some(cache)) = (&found, &cache) {
         let mut known = Looks::load(cache);
@@ -361,7 +361,7 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
         .into_iter()
         .filter(|(_, content)| known.needs(*content, recognizer.is_some()))
         .collect();
-    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Faces, done, total));
+    let report = post.progress(Kind::Faces);
     let found =
         sin_library::faces::find_faces(&root, &wanted, recognizer.as_ref(), cancel, &report);
     let found = found.map(|found| {
@@ -402,7 +402,7 @@ fn name_things(
     post: &Post,
 ) {
     let things::Hunt { root, photos, mut known } = hunt;
-    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Things, done, total));
+    let report = post.progress(Kind::Things);
     let found = namer.and_then(|namer| {
         sin_library::things::find_things(&root, &photos, (&namer, cache), cancel, &report)
     });

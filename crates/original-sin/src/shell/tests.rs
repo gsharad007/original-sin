@@ -7,6 +7,7 @@ use eframe::Storage as _;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_cloud::http::{Failure, Request};
+use sin_cloud::oauth::{Client, Session, Tokens};
 use sin_library::video::slideshow::SlideshowOptions;
 
 use super::*;
@@ -14,7 +15,6 @@ use crate::app::library::Msg::Tool;
 use crate::app::library::tools::Msg::{Finished, Picasa};
 use crate::app::{Tab, library};
 use crate::model::{self as merge, Side};
-use sin_cast::SaturatingFrom;
 
 mod family;
 
@@ -31,12 +31,6 @@ impl Transport for Canned {
     fn fetch(&self, request: &Request) -> Result<Vec<u8>, Failure> {
         self.1.lock().expect("lock").push(request.url.clone());
         self.0.clone()
-    }
-
-    fn stream(&self, request: &Request, sink: &mut dyn std::io::Write) -> Result<u64, Failure> {
-        let body = self.fetch(request)?;
-        sink.write_all(&body)?;
-        Ok(u64::saturating_from(body.len()))
     }
 }
 
@@ -71,6 +65,25 @@ pub(crate) fn wait_for<T>(inbox: &Receiver<Msg>, pick: impl Fn(Msg) -> Option<T>
     std::iter::from_fn(|| inbox.recv_timeout(Duration::from_secs(90)).ok())
         .find_map(pick)
         .expect("message")
+}
+
+pub(crate) use crate::app::library::Msg as Library;
+
+/// A session signed in with a token that does not run out.
+pub(crate) fn session() -> Session {
+    let tokens = Tokens { access_token: "a".into(), refresh_token: None, expires_in: None };
+    Session::new(Client::default(), tokens)
+}
+
+/// What the shell tells the app.
+pub(crate) type Inbox = Receiver<Msg>;
+
+/// The first library message `pick` takes.
+pub(crate) fn hear<T>(inbox: &Inbox, pick: impl Fn(library::Msg) -> Option<T>) -> T {
+    wait_for(inbox, |msg| match msg {
+        Msg::Library(msg) => pick(msg),
+        _ => None,
+    })
 }
 
 fn shell() -> Shell {

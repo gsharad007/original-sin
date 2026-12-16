@@ -37,18 +37,10 @@ impl Library {
     }
 
     fn start_stitch(&mut self) -> Vec<Cmd> {
-        let Some(root) = self.root.clone() else { return Vec::new() };
-        if let Some(why) = self.tasks.why_not(Kind::Stitch) {
-            self.notice = Some(why);
+        let photos = "overlapping photos, taken turning the camera from one spot";
+        let Some((root, items)) = self.chosen_for(Kind::Stitch, (FEWEST, MOST), photos) else {
             return Vec::new();
-        }
-        let items = self.chosen_photos();
-        if !(FEWEST..=MOST).contains(&items.len()) {
-            self.notice = Some(format!(
-                "Choose {FEWEST} to {MOST} overlapping photos, taken turning the camera from one spot."
-            ));
-            return Vec::new();
-        }
+        };
         let total = 2 * items.len();
         self.start(Kind::Stitch, total, Cmd::Stitch(Stitching { root, items }))
     }
@@ -56,19 +48,17 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
 
     use sin_catalog::Entry;
     use sin_core::{ContentHash, MediaKind};
 
     use super::*;
-    use crate::app::library::testing::library;
+    use crate::app::library::testing::{choosing, library};
 
     #[test]
     fn the_chosen_photos_are_stitched_in_the_order_shown() {
-        let mut library = library(&["a.jpg", "b.jpg", "c.jpg", "d.mp4"]);
-        let at = |name: &str| library.catalog.find(Path::new(name)).expect("found");
-        library.selected = [at("a.jpg"), at("b.jpg"), at("c.jpg"), at("d.mp4")].into();
+        let all = ["a.jpg", "b.jpg", "c.jpg", "d.mp4"];
+        let mut library = choosing(&all, &all);
         let commands = library.stitch(Msg::Start);
         assert!(matches!(&commands[..], [Cmd::Stitch(stitching)] if stitching.items.len() == 3));
         let task = library.tasks.get(Kind::Stitch).map(|task| (task.name, task.total));

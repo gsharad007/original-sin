@@ -1,13 +1,7 @@
 use sin_cloud::http::Failure;
-use sin_cloud::oauth::Tokens;
 
 use super::*;
-use crate::shell::tests::{Canned, post, wait_for};
-
-fn session() -> Session {
-    let tokens = Tokens { access_token: "a".into(), refresh_token: None, expires_in: Some(3600) };
-    Session::new(Client::default(), tokens)
-}
+use crate::shell::tests::{Canned, post, session, wait_for};
 
 #[test]
 fn listing_reports_the_photos_found() {

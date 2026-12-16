@@ -210,16 +210,8 @@ fn summary(outcomes: &[Fetched]) -> Stage {
 
 #[cfg(test)]
 mod tests {
-    use sin_cloud::oauth::Tokens;
-
     use super::*;
-
-    fn session() -> Session {
-        Session::new(
-            Client::default(),
-            Tokens { access_token: "a".into(), refresh_token: None, expires_in: None },
-        )
-    }
+    use crate::shell::tests::session;
 
     fn remote() -> RemoteFile {
         RemoteFile {

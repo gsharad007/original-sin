@@ -49,7 +49,7 @@ pub(super) fn print(pages: &Pages, cancel: &Cancel, post: &Post) {
 /// Draws the collage and saves it in the library as a new photo.
 pub(super) fn collage(making: &Making, cancel: &Cancel, post: &Post) {
     let total = making.items.len();
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Collage, done, total));
+    let report = post.done_of(Kind::Collage, total);
     let made = collage::render(&making.root, &making.items, making.options, cancel, &report);
     let saved = made.and_then(|picture| {
         collage::save(&making.root, &picture)
@@ -62,7 +62,7 @@ pub(super) fn collage(making: &Making, cancel: &Cancel, post: &Post) {
 /// were lined up with.
 pub(super) fn merge(merging: &Merging, cancel: &Cancel, post: &Post) {
     let total = 2 * merging.items.len();
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Merge, done, total));
+    let report = post.done_of(Kind::Merge, total);
     let merged = merge::merge(&merging.root, &merging.items, cancel, &report);
     let saved = merged.and_then(|merged| {
         let item = merging.items.get(merged.reference).ok_or_else(|| LOST.to_owned())?;
@@ -94,7 +94,7 @@ pub(super) fn split(splitting: &Splitting, cancel: &Cancel, post: &Post) {
 /// placed against.
 pub(super) fn stitch(stitching: &Stitching, cancel: &Cancel, post: &Post) {
     let total = 2 * stitching.items.len();
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Stitch, done, total));
+    let report = post.done_of(Kind::Stitch, total);
     let stitched = panorama::stitch(&stitching.root, &stitching.items, cancel, &report);
     let saved = stitched.and_then(|stitched| {
         let item = stitching.items.get(stitched.reference).ok_or_else(|| LOST.to_owned())?;
@@ -114,7 +114,7 @@ pub(super) fn make(
     post: &Post,
 ) -> Result<(PathBuf, Printed), String> {
     let total = pages.items.len();
-    let report = |done| post.send(tasks::Msg::Progress(Kind::Print, done, total));
+    let report = post.done_of(Kind::Print, total);
     let printed = print::render(&pages.root, &pages.items, pages.options, cancel, &report)?;
     if pages.to == Destination::Printer {
         tidy(folder, KEPT);
@@ -165,7 +165,7 @@ mod tests {
     use sin_library::sheet::SheetItem;
 
     use super::*;
-    use crate::shell::tests::{post, wait_for};
+    use crate::shell::tests::{Inbox, Library, hear, post};
 
     fn pages(root: &Path, to: Destination) -> Pages {
         let photo = RgbImage::from_pixel(60, 40, Rgb([20, 120, 220]));
@@ -189,10 +189,8 @@ mod tests {
             &Cancel::default(),
             &post,
         );
-        let told = wait_for(&inbox, |msg| match msg {
-            crate::app::Msg::Library(crate::app::library::Msg::Print(Msg::Printed(told))) => {
-                Some(told)
-            }
+        let told = hear(&inbox, |msg| match msg {
+            Library::Print(Msg::Printed(told)) => Some(told),
             _ => None,
         });
         let saved = out.path().join("Photos.pdf");
@@ -212,11 +210,9 @@ mod tests {
         assert_eq!(fs::read_dir(out.path()).expect("folder").count(), 0);
     }
 
-    fn made(inbox: &std::sync::mpsc::Receiver<crate::app::Msg>) -> Result<sin_core::Facts, String> {
-        wait_for(inbox, |msg| match msg {
-            crate::app::Msg::Library(crate::app::library::Msg::Collage(collage_msg::Made(
-                made,
-            ))) => Some(*made),
+    fn made(inbox: &Inbox) -> Result<sin_core::Facts, String> {
+        hear(inbox, |msg| match msg {
+            Library::Collage(collage_msg::Made(made)) => Some(*made),
             _ => None,
         })
     }

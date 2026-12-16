@@ -5,11 +5,12 @@ use std::path::Path;
 
 use sin_cloud::http::Transport;
 use sin_engine::Cancel;
+use sin_library::Kept as _;
 use sin_text::Reader;
 
 use super::super::{Post, cache_folder};
 use crate::app::library::writing::{Msg, Reading};
-use crate::app::tasks::{self, Kind};
+use crate::app::tasks::Kind;
 
 /// Reads the photos, downloading the models the first time.
 pub(super) fn read(reading: Reading, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
@@ -26,7 +27,7 @@ fn read_with(
     (cache, cancel): (Option<&Path>, &Cancel),
     post: &Post,
 ) {
-    let report = |done, total| post.send(tasks::Msg::Progress(Kind::Writing, done, total));
+    let report = post.progress(Kind::Writing);
     let read = reader.and_then(|reader| {
         sin_library::writing::read_writing(&root, &photos, &reader, cancel, &report)
     });
@@ -58,12 +59,11 @@ mod tests {
     use sin_library::writing::Writing;
 
     use super::*;
-    use crate::app::library::Msg as Library;
-    use crate::shell::tests::{Canned, post, wait_for};
+    use crate::shell::tests::{Canned, Inbox, Library, hear, post};
 
-    fn heard(inbox: &std::sync::mpsc::Receiver<crate::app::Msg>) -> Result<Writing, String> {
-        wait_for(inbox, |msg| match msg {
-            crate::app::Msg::Library(Library::Writing(Msg::Done(read))) => Some(read),
+    fn heard(inbox: &Inbox) -> Result<Writing, String> {
+        hear(inbox, |msg| match msg {
+            Library::Writing(Msg::Done(read)) => Some(read),
             _ => None,
         })
     }

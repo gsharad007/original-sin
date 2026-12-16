@@ -7,19 +7,17 @@
 //! the user's.
 
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::imageops;
 use image::{DynamicImage, GrayImage};
-use rayon::prelude::*;
 use sin_catalog::Quality;
 use sin_core::ContentHash;
-use sin_engine::Cancel;
+use sin_engine::{Cancel, Cancelled};
 use sin_faces::{Detector, eyes_open};
 
-use crate::files::replace;
+use crate::Kept;
+use crate::kept::each_photo;
 use crate::picture::base;
 use sin_cast::SaturatingFrom;
 
@@ -38,31 +36,25 @@ pub struct Qualities {
     known: HashMap<ContentHash, Quality>,
 }
 
-fn file(cache: &Path) -> PathBuf {
-    cache.join("quality.tsv")
-}
+/// One line per photo: its content hash, its sharpness, the faces judged and
+/// how many of them have their eyes shut.
+impl Kept for Qualities {
+    const FILE: &'static str = "quality.tsv";
 
-impl Qualities {
-    /// One line per photo: its content hash, its sharpness, the faces
-    /// judged and how many of them have their eyes shut.
-    pub fn load(cache: &Path) -> Self {
-        let text = fs::read_to_string(file(cache)).unwrap_or_default();
-        Self { known: text.lines().filter_map(parse_line).collect() }
-    }
-
-    /// Writes the judgements made so far into the cache folder.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the cache file cannot be written.
-    pub fn save(&self, cache: &Path) -> std::io::Result<()> {
+    fn text(&self) -> Result<String, std::fmt::Error> {
         let lines = self.known.iter().map(|(content, quality)| {
             let Quality { sharpness, faces, eyes_closed } = quality;
             format!("{content}\t{sharpness}\t{faces}\t{eyes_closed}\n")
         });
-        replace(&file(cache), lines.collect::<String>().as_bytes())
+        Ok(lines.collect())
     }
 
+    fn read(text: &str) -> Self {
+        Self { known: text.lines().filter_map(parse_line).collect() }
+    }
+}
+
+impl Qualities {
     /// How the photo with this content was judged, if it was.
     #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<Quality> {
@@ -115,19 +107,10 @@ pub fn judge(
     report: &(dyn Fn(usize, usize) + Sync),
 ) -> Result<Vec<(ContentHash, Quality)>, String> {
     let detector = Detector::new().map_err(|error| error.to_string())?;
-    let done = AtomicUsize::new(0);
-    let judged: Vec<Option<(ContentHash, Quality)>> = photos
-        .par_iter()
-        .map(|(relative, content)| {
-            if cancel.is_requested() {
-                return Err("Stopped looking for blurry photos and shut eyes.".to_owned());
-            }
-            let quality = base(root, relative, JUDGING_SIDE).map(|p| quality(&detector, &p));
-            report(done.fetch_add(1, Ordering::Relaxed) + 1, photos.len());
-            Ok(quality.map(|quality| (*content, quality)))
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(judged.into_iter().flatten().collect())
+    each_photo(photos, (cancel, report), |relative, _| {
+        base(root, relative, JUDGING_SIDE).map(|p| quality(&detector, &p))
+    })
+    .map_err(|Cancelled| "Stopped looking for blurry photos and shut eyes.".to_owned())
 }
 
 /// How sharp one photo is and how many faces in it have their eyes shut.

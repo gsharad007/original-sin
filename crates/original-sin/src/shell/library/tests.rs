@@ -9,8 +9,8 @@ use sin_library::watermark::{Corner, Watermark};
 use super::writer::{Save, save};
 use super::*;
 use crate::app::Msg;
-use crate::app::library::{edit, organise as organising};
-use crate::shell::tests::{Canned, post, wait_for};
+use crate::app::library::{Msg as Library, edit, organise as organising, retouch};
+use crate::shell::tests::{Canned, Inbox, hear, post};
 
 fn photo(folder: &Path, name: &str) {
     let mut bytes = std::io::Cursor::new(Vec::new());
@@ -22,19 +22,53 @@ fn photo(folder: &Path, name: &str) {
     std::fs::write(folder.join(name), bytes.into_inner()).expect("photo");
 }
 
-fn finished(inbox: &std::sync::mpsc::Receiver<Msg>) -> String {
-    wait_for(inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Finished(_, notice))) => {
-            Some(notice)
-        }
+/// Runs the command against a network that answers every request with
+/// nothing.
+fn run_here(cmd: Cmd, post: Post) {
+    run(cmd, post, Cancel::default(), Canned::new(Ok(vec![])));
+}
+
+/// The first message a tool sends that `pick` takes.
+fn tool<T>(inbox: &Inbox, pick: impl Fn(tools::Msg) -> Option<T>) -> T {
+    hear(inbox, |msg| match msg {
+        Library::Tool(msg) => pick(msg),
+        _ => None,
+    })
+}
+
+fn finished(inbox: &Inbox) -> String {
+    tool(inbox, |msg| match msg {
+        tools::Msg::Finished(_, notice) => Some(notice),
+        _ => None,
+    })
+}
+
+/// A library of one photo, of photos and an empty folder to save into.
+fn one_photo() -> (tempfile::TempDir, tempfile::TempDir) {
+    let (root, out) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    photo(root.path(), "a.png");
+    (root, out)
+}
+
+/// The photo of an astronaut and a space shuttle, kept as `a.jpg` in the
+/// folder, and its content as `seed` makes it.
+fn astronaut(root: &Path, seed: u8) -> (ContentHash, Vec<(PathBuf, ContentHash)>) {
+    let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
+    std::fs::write(root.join("a.jpg"), astronaut).expect("photo");
+    let content = ContentHash::from_bytes([seed; 32]);
+    (content, vec![(PathBuf::from("a.jpg"), content)])
+}
+
+fn judged(inbox: &Inbox) -> Result<sin_library::quality::Qualities, String> {
+    hear(inbox, |msg| match msg {
+        Library::Judging(judging::Msg::Done(judged)) => Some(judged),
         _ => None,
     })
 }
 
 #[test]
 fn export_writes_copies_and_says_how_many() {
-    let (root, out) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
-    photo(root.path(), "a.png");
+    let (root, out) = one_photo();
     let (post, inbox) = post();
     let items = vec![ExportItem {
         relative: "a.png".into(),
@@ -50,15 +84,14 @@ fn export_writes_copies_and_says_how_many() {
         watermark: Some(Watermark { text: "\u{a9} Ada".into(), corner: Corner::TopLeft }),
     };
     let export = Cmd::Export { root: root.path().into(), items, options };
-    run(export, post, Cancel::default(), Canned::new(Ok(vec![])));
+    run_here(export, post);
     assert!(finished(&inbox).starts_with("Exported 1 of 1"));
     assert!(out.path().join("a.jpg").exists());
 }
 
 #[test]
 fn contact_sheets_are_saved_page_by_page() {
-    let (root, out) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
-    photo(root.path(), "a.png");
+    let (root, out) = one_photo();
     let (post, inbox) = post();
     let items = vec![SheetItem {
         relative: "a.png".into(),
@@ -66,12 +99,7 @@ fn contact_sheets_are_saved_page_by_page() {
         rotation: Rotation::default(),
         develop: Develop::default(),
     }];
-    run(
-        Cmd::Sheet { root: root.path().into(), items, folder: out.path().into() },
-        post,
-        Cancel::default(),
-        Canned::new(Ok(vec![])),
-    );
+    run_here(Cmd::Sheet { root: root.path().into(), items, folder: out.path().into() }, post);
     assert!(finished(&inbox).starts_with("Saved 1 contact sheets"));
     assert!(out.path().join("contact-sheet-01.jpg").exists());
 }
@@ -82,14 +110,9 @@ fn looks_are_worked_out_for_photos() {
     photo(root.path(), "a.png");
     let (post, inbox) = post();
     let photos = vec![(PathBuf::from("a.png"), ContentHash::from_bytes([2; 32]))];
-    run(
-        Cmd::Analyse { root: root.path().into(), photos },
-        post,
-        Cancel::default(),
-        Canned::new(Ok(vec![])),
-    );
-    let found = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Looks(found))) => Some(found),
+    run_here(Cmd::Analyse { root: root.path().into(), photos }, post);
+    let found = tool(&inbox, |msg| match msg {
+        tools::Msg::Looks(found) => Some(found),
         _ => None,
     });
     assert_eq!(found.map(|f| f.len()), Ok(1));
@@ -100,14 +123,9 @@ fn picasa_files_are_read_in_the_background() {
     let root = tempfile::tempdir().expect("temp");
     std::fs::write(root.path().join(".picasa.ini"), "[a.jpg]\nstar=yes\n").expect("ini");
     let (post, inbox) = post();
-    run(
-        Cmd::ReadPicasa { root: root.path().into() },
-        post,
-        Cancel::default(),
-        Canned::new(Ok(vec![])),
-    );
-    let found = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Picasa(found))) => Some(found),
+    run_here(Cmd::ReadPicasa { root: root.path().into() }, post);
+    let found = tool(&inbox, |msg| match msg {
+        tools::Msg::Picasa(found) => Some(found),
         _ => None,
     });
     assert_eq!(found.folders, 1);
@@ -117,8 +135,8 @@ fn picasa_files_are_read_in_the_background() {
 fn place_names_report_a_failed_download() {
     let (post, inbox) = post();
     places(Canned::new(Err(Failure::Network("offline".into()))).as_ref(), &post);
-    let found = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Places(found))) => Some(found),
+    let found = tool(&inbox, |msg| match msg {
+        tools::Msg::Places(found) => Some(found),
         _ => None,
     });
     let cached = cache_folder().is_some_and(|cache| sin_cloud::places::load(&cache).is_some());
@@ -171,9 +189,9 @@ fn details_read_the_file_and_a_histogram_of_its_thumbnail() {
     let develop =
         Develop { finish: sin_catalog::develop::Finish::BlackWhite, ..Develop::default() };
     let ask = Cmd::Details { root: root.path().into(), path: "a.png".into(), content, develop };
-    run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
-    let details = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Tool(tools::Msg::Details(found))) => Some(found),
+    run_here(ask, post);
+    let details = tool(&inbox, |msg| match msg {
+        tools::Msg::Details(found) => Some(found),
         _ => None,
     });
     assert!(
@@ -191,11 +209,9 @@ fn a_colour_is_sampled_from_the_photo_for_its_white_balance() {
     photo(root.path(), "a.png");
     let (post, inbox) = post();
     let ask = Cmd::Sample { root: root.path().into(), path: "a.png".into(), point: (0.5, 0.5) };
-    run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
-    let (path, colour) = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Retouch(
-            crate::app::library::retouch::Msg::Sampled { path, colour },
-        )) => Some((path, colour)),
+    run_here(ask, post);
+    let (path, colour) = hear(&inbox, |msg| match msg {
+        Library::Retouch(retouch::Msg::Sampled { path, colour }) => Some((path, colour)),
         _ => None,
     });
     let [red, green, blue] = colour.expect("on the photo");
@@ -210,19 +226,17 @@ fn red_eyes_are_looked_for_in_the_background() {
     photo(root.path(), "a.png");
     let (post, inbox) = post();
     let ask = Cmd::FindRedEyes { root: root.path().into(), path: "a.png".into(), turns: 1 };
-    run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
-    let (path, found) = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Retouch(
-            crate::app::library::retouch::Msg::RedEyes { path, found },
-        )) => Some((path, found)),
+    run_here(ask, post);
+    let (path, found) = hear(&inbox, |msg| match msg {
+        Library::Retouch(retouch::Msg::RedEyes { path, found }) => Some((path, found)),
         _ => None,
     });
     assert_eq!((path.to_str(), found), (Some("a.png"), Ok(vec![])), "no faces, no red eyes");
 }
 
-fn faces_message(inbox: &std::sync::mpsc::Receiver<Msg>) -> faces::Msg {
-    wait_for(inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Faces(found)) => Some(found),
+fn faces_message(inbox: &Inbox) -> faces::Msg {
+    hear(inbox, |msg| match msg {
+        Library::Faces(found) => Some(found),
         _ => None,
     })
 }
@@ -230,11 +244,8 @@ fn faces_message(inbox: &std::sync::mpsc::Receiver<Msg>) -> faces::Msg {
 #[test]
 fn faces_are_found_even_without_the_recognition_model() {
     let root = tempfile::tempdir().expect("temp");
-    let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
-    std::fs::write(root.path().join("a.jpg"), astronaut).expect("photo");
     let (post, inbox) = post();
-    let content = ContentHash::from_bytes([9; 32]);
-    let photos = vec![(PathBuf::from("a.jpg"), content)];
+    let (content, photos) = astronaut(root.path(), 9);
     let hunt =
         Hunt { root: root.path().into(), photos, known: sin_library::faces::Faces::default() };
     let offline = Canned::new(Err(Failure::Network("offline".into())));
@@ -264,17 +275,15 @@ fn faces_are_grouped_in_the_background() {
             apart: false,
         })
         .collect();
-    run(Cmd::GroupFaces(candidates), post, Cancel::default(), Canned::new(Ok(vec![])));
+    run_here(Cmd::GroupFaces(candidates), post);
     let faces::Msg::Grouped(groups) = faces_message(&inbox) else { panic!("not grouped") };
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].faces.len(), 2);
 }
 
-fn organised(inbox: &std::sync::mpsc::Receiver<Msg>) -> Vec<organise::Outcome> {
-    wait_for(inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Organise(organising::Msg::Done(outcomes))) => {
-            Some(outcomes)
-        }
+fn organised(inbox: &Inbox) -> Vec<organise::Outcome> {
+    hear(inbox, |msg| match msg {
+        Library::Organise(organising::Msg::Done(outcomes)) => Some(outcomes),
         _ => None,
     })
 }
@@ -307,9 +316,9 @@ fn the_writer_bins_photos_through_the_trash_it_is_given() {
     assert!(root.path().join("a.png").is_file());
 }
 
-fn saved(inbox: &std::sync::mpsc::Receiver<Msg>) -> Result<usize, String> {
-    wait_for(inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Edit(edit::Msg::Saved(result))) => Some(result),
+fn saved(inbox: &Inbox) -> Result<usize, String> {
+    hear(inbox, |msg| match msg {
+        Library::Edit(edit::Msg::Saved(result)) => Some(result),
         _ => None,
     })
 }
@@ -362,17 +371,14 @@ fn the_writer_writes_details_into_photos_and_names_those_it_could_not() {
 #[test]
 fn things_are_named_once_the_model_is_here() {
     let root = tempfile::tempdir().expect("temp");
-    let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
-    std::fs::write(root.path().join("a.jpg"), astronaut).expect("photo");
     let (post, inbox) = post();
-    let content = ContentHash::from_bytes([11; 32]);
-    let photos = vec![(PathBuf::from("a.jpg"), content)];
+    let (content, photos) = astronaut(root.path(), 11);
     let known = sin_library::things::Things::default();
     let hunt = things::Hunt { root: root.path().into(), photos, known };
     let offline = Canned::new(Err(Failure::Network("offline".into())));
     run(Cmd::FindThings(hunt), post, Cancel::default(), offline);
-    let found = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Things(things::Msg::Found(found))) => Some(found),
+    let found = hear(&inbox, |msg| match msg {
+        Library::Things(things::Msg::Found(found)) => Some(found),
         _ => None,
     });
     match found {
@@ -388,10 +394,7 @@ fn what_was_named_is_kept_in_the_cache() {
     let Some(model) = std::env::var_os("SIN_THINGS_MODEL") else { return };
     let namer = Namer::from_bytes(&std::fs::read(model).expect("model")).expect("loads");
     let (root, cache) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
-    let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
-    std::fs::write(root.path().join("a.jpg"), astronaut).expect("photo");
-    let content = ContentHash::from_bytes([12; 32]);
-    let photos = vec![(PathBuf::from("a.jpg"), content)];
+    let (content, photos) = astronaut(root.path(), 12);
     let known = sin_library::things::Things::default();
     let hunt = things::Hunt { root: root.path().into(), photos, known };
     let (post, inbox) = post();
@@ -418,11 +421,7 @@ fn what_was_judged_is_kept_in_the_cache() {
     judge_into(judging, (Some(cache.path()), &Cancel::default()), &post);
     let saved = sin_library::quality::Qualities::load(cache.path()).get(content);
     assert!(saved.is_some_and(|quality| quality.faces == 1 && !quality.is_blurry()), "{saved:?}");
-    let heard = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Judging(judging::Msg::Done(judged))) => Some(judged),
-        _ => None,
-    });
-    assert!(heard.is_ok_and(|judged| !judged.needs(content)));
+    assert!(judged(&inbox).is_ok_and(|judged| !judged.needs(content)));
 }
 
 #[test]
@@ -434,12 +433,8 @@ fn judging_runs_in_the_background() {
         known: sin_library::quality::Qualities::default(),
     };
     let (post, inbox) = post();
-    run(Cmd::Judge(judging), post, Cancel::default(), Canned::new(Ok(vec![])));
-    let heard = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Judging(judging::Msg::Done(judged))) => Some(judged),
-        _ => None,
-    });
-    assert!(heard.is_ok());
+    run_here(Cmd::Judge(judging), post);
+    assert!(judged(&inbox).is_ok());
 }
 
 #[test]
@@ -448,11 +443,9 @@ fn lens_profiles_are_looked_for_in_the_background() {
     photo(root.path(), "a.png");
     let (post, inbox) = post();
     let ask = Cmd::FindLensProfiles { root: root.path().into(), photos: vec![("a.png".into(), 2)] };
-    run(ask, post, Cancel::default(), Canned::new(Ok(vec![])));
-    let found = wait_for(&inbox, |msg| match msg {
-        Msg::Library(crate::app::library::Msg::Retouch(
-            crate::app::library::retouch::Msg::LensProfiles(found),
-        )) => Some(found),
+    run_here(ask, post);
+    let found = hear(&inbox, |msg| match msg {
+        Library::Retouch(retouch::Msg::LensProfiles(found)) => Some(found),
         _ => None,
     });
     let [((path, copy), found)] = &found[..] else { panic!("{found:?}") };

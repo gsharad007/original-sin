@@ -181,7 +181,11 @@ pub trait Transport: Send + Sync {
     /// # Errors
     ///
     /// Fails when the server cannot be reached, answers with an error, or the sink refuses it.
-    fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure>;
+    fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure> {
+        let body = self.fetch(request)?;
+        sink.write_all(&body)?;
+        Ok(u64::saturating_from(body.len()))
+    }
 }
 
 /// The real network, over HTTPS.

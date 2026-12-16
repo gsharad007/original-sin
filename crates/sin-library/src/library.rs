@@ -10,6 +10,7 @@ use rayon::prelude::*;
 use sin_catalog::{Catalog, Entry};
 use sin_engine::{Cancel, Cancelled, Index, Progress, Unreadable};
 
+use crate::Kept;
 use crate::looks::Looks;
 use crate::sidecar::{copies_in, load_albums, read_meta_of, read_meta_or};
 

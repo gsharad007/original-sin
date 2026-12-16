@@ -1,17 +1,7 @@
 use super::*;
-use crate::oauth::{Client, Tokens};
-use crate::testing::Script;
+use crate::testing::{Script, session};
 
 const HELLO_MD5: &str = "5d41402abc4b2a76b9719d911017c592";
-
-fn session() -> Session {
-    let tokens = Tokens {
-        access_token: "t".into(),
-        refresh_token: Some("r".into()),
-        expires_in: Some(3600),
-    };
-    Session::new(Client::default(), tokens)
-}
 
 fn remote(id: &str, relative: &str, md5: Option<&str>) -> RemoteFile {
     RemoteFile {

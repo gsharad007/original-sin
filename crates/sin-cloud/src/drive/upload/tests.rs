@@ -1,10 +1,8 @@
-use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use super::*;
 use crate::http::{Body, Transport};
-use crate::oauth::{Client, Session, Tokens};
-use sin_cast::SaturatingFrom;
+use crate::testing::session;
 
 const HELLO_MD5: &str = "5d41402abc4b2a76b9719d911017c592";
 
@@ -34,21 +32,6 @@ impl Transport for Replies {
         next.unwrap_or_else(|| Err(Failure::Network("no more answers".into())))
             .map(String::into_bytes)
     }
-
-    fn stream(&self, request: &Request, sink: &mut dyn Write) -> Result<u64, Failure> {
-        let body = self.fetch(request)?;
-        sink.write_all(&body)?;
-        Ok(u64::saturating_from(body.len()))
-    }
-}
-
-fn session() -> Session {
-    let tokens = Tokens {
-        access_token: "t".into(),
-        refresh_token: Some("r".into()),
-        expires_in: Some(3600),
-    };
-    Session::new(Client::default(), tokens)
 }
 
 fn hello() -> Upload {

@@ -30,8 +30,8 @@ impl App {
             progress.map_or((0, Some(0)), |p| (p.done, Some(p.total)))
         };
         let (compare, import) = match &self.merge.screen {
-            Screen::Scanning(s) => (counted(s.progress.as_ref()), (0, None)),
-            Screen::Absolving(a) => ((0, None), counted(a.progress.as_ref())),
+            Screen::Scanning(s) => (counted(s.under_way.progress.as_ref()), (0, None)),
+            Screen::Absolving(a) => ((0, None), counted(a.under_way.progress.as_ref())),
             _ => ((0, None), (0, None)),
         };
         let drive = match self.drive.stage {

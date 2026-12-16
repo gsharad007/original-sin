@@ -1,16 +1,6 @@
 use super::*;
 use crate::http::Body;
-use crate::oauth::{Client, Session, Tokens};
-use crate::testing::Script;
-
-fn session() -> Session {
-    let tokens = Tokens {
-        access_token: "t".into(),
-        refresh_token: Some("r".into()),
-        expires_in: Some(3600),
-    };
-    Session::new(Client::default(), tokens)
-}
+use crate::testing::{Script, session};
 
 #[test]
 fn a_folder_is_shared_to_look_at_or_to_add_to() {

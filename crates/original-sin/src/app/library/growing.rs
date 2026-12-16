@@ -111,19 +111,7 @@ impl Library {
     /// Tells where the video was saved and reads the library again to
     /// show it.
     fn made_growing(&mut self, made: Result<PathBuf, String>) -> Vec<Cmd> {
-        self.tasks.finish(Kind::Grow);
-        match made {
-            Ok(path) => {
-                let root = self.root.as_deref();
-                let shown = root.and_then(|root| path.strip_prefix(root).ok()).unwrap_or(&path);
-                self.notice = Some(format!("Saved the video as {}.", shown.display()));
-                self.read_again()
-            }
-            Err(why) => {
-                self.notice = Some(why);
-                Vec::new()
-            }
-        }
+        self.made_video((Kind::Grow, "video"), made)
     }
 
     /// How long the video will be, in seconds.
