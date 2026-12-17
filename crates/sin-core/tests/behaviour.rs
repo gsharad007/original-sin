@@ -1,6 +1,6 @@
 //! The judge's scenarios in `features/`.
-#![allow(clippy::indexing_slicing, reason = "a test stops at the first broken expectation")]
-#![allow(
+#![expect(clippy::indexing_slicing, reason = "a test stops at the first broken expectation")]
+#![expect(
     clippy::needless_pass_by_value,
     clippy::needless_pass_by_ref_mut,
     clippy::expect_used,

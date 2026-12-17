@@ -1,6 +1,5 @@
 //! Reading and copying from a Takeout still packed in zips.
-#![allow(
-    clippy::expect_used,
+#![expect(
     clippy::unwrap_used,
     clippy::panic,
     reason = "a test stops at the first broken expectation"

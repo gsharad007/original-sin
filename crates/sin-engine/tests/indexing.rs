@@ -1,9 +1,5 @@
 //! Reading one library folder on its own, for browsing.
-#![allow(
-    clippy::expect_used,
-    clippy::unwrap_used,
-    reason = "a test stops at the first broken expectation"
-)]
+#![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
 use std::path::Path;
 

@@ -1,9 +1,5 @@
 //! Judging Takeout files against the library, quick and deep.
-#![allow(
-    clippy::expect_used,
-    clippy::unwrap_used,
-    reason = "a test stops at the first broken expectation"
-)]
+#![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
 use std::fs;
 

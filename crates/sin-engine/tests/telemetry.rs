@@ -1,9 +1,5 @@
 //! The progress a scan and a copy report.
-#![allow(
-    clippy::expect_used,
-    clippy::unwrap_used,
-    reason = "a test stops at the first broken expectation"
-)]
+#![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
 use std::collections::BTreeSet;
 use std::fs;

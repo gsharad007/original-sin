@@ -1,5 +1,4 @@
 //! Media kinds, shapes and the richer rule.
-#![allow(clippy::expect_used, reason = "a test stops at the first broken expectation")]
 
 use std::path::PathBuf;
 

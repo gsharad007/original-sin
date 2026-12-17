@@ -1,5 +1,5 @@
 //! The merge's scenarios in `features/`.
-#![allow(
+#![expect(
     clippy::needless_pass_by_value,
     clippy::needless_pass_by_ref_mut,
     clippy::expect_used,
@@ -14,6 +14,7 @@ use original_sin::model::{Bucket, Cmd, Filter, Model, Msg, ScanEnd, Screen, Side
 use sin_core::{Action, Choice};
 use sin_engine::{Copied, CopyError, Outcome};
 
+#[expect(dead_code, reason = "this test uses only part of the shared support")]
 mod common;
 use common::{richer_scan, scan_with};
 

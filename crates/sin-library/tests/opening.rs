@@ -1,11 +1,7 @@
 //! Opening a library: sidecars, albums, what photos say and the looks
 //! remembered.
-#![allow(clippy::indexing_slicing, reason = "a test stops at the first broken expectation")]
-#![allow(
-    clippy::expect_used,
-    clippy::unwrap_used,
-    reason = "a test stops at the first broken expectation"
-)]
+#![expect(clippy::indexing_slicing, reason = "a test stops at the first broken expectation")]
+#![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
 use std::fs;
 use std::path::Path;

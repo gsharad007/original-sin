@@ -1,5 +1,4 @@
 //! Properties of the judge and the plan over random files.
-#![allow(clippy::expect_used, reason = "a test stops at the first broken expectation")]
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;

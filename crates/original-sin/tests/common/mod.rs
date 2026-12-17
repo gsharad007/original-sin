@@ -1,5 +1,3 @@
-#![allow(dead_code, reason = "each test crate uses a different part of the shared support")]
-
 use std::path::PathBuf;
 
 use original_sin::model::{Model, Msg, Side};

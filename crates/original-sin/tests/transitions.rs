@@ -1,4 +1,5 @@
 //! How each merge screen answers the messages it gets.
+#[expect(dead_code, reason = "this test uses only part of the shared support")]
 mod common;
 
 use common::chosen;
