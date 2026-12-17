@@ -20,7 +20,8 @@ fi
 shard=()
 if [ "${1:-}" = "--shard" ]; then shard=(--shard "$2"); fi
 held=$(grep -v '^#' quality/mutants.txt || [ $? -eq 1 ])
-mapfile -t crates < <(awk '{ print $1 }' <<< "$held" | sort -u)
+mapfile -t crates < <(awk 'NF { print $1 }' <<< "$held" | sort -u)
+[ ${#crates[@]} -gt 0 ] || { echo "skip: quality/mutants.txt holds no crate yet; one at L2 or above goes there"; exit 0; }
 for crate in "${crates[@]}"; do
   files=()
   awk -v c="$crate" '$1 == c && NF == 1 { found = 1 } END { exit !found }' <<< "$held" ||
