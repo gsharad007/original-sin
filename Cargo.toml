@@ -1,21 +1,5 @@
 [workspace]
-members = [
-  "crates/sin-cast",
-  "crates/sin-core",
-  "crates/sin-catalog",
-  "crates/sin-engine",
-  "crates/sin-model",
-  "crates/sin-faces",
-  "crates/sin-things",
-  "crates/sin-clip",
-  "crates/sin-text",
-  "crates/sin-gpu",
-  "crates/sin-raw",
-  "crates/sin-avif",
-  "crates/sin-library",
-  "crates/sin-cloud",
-  "crates/original-sin",
-]
+members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
