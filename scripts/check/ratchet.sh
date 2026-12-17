@@ -11,8 +11,9 @@ mapfile -t files < <(git ls-files --cached --others --exclude-standard '*.rs' ':
 # WHY: a separate target dir, because clippy does not rebuild when only its config changes
 lints() {
   local out
-  out=$(CLIPPY_CONF_DIR=quality/defaults CARGO_TARGET_DIR=target/ratchet \
-    cargo clippy --workspace --lib --bins --all-features --locked --message-format=short -- \
+  # WHY: CI sets CARGO_TERM_COLOR=always, and colour codes hide the warnings from grep
+  out=$(CLIPPY_CONF_DIR=quality/defaults CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/ratchet" \
+    cargo clippy --workspace --lib --bins --all-features --locked --color never --message-format=short -- \
     -W clippy::too_many_lines -W clippy::too_many_arguments \
     -W clippy::excessive_nesting 2>&1) || { printf '%s\n' "$out" >&2; echo "ratchet: clippy failed" >&2; return 1; }
   # WHY: Windows prints paths with backslashes and CRLF

@@ -5,7 +5,8 @@ cd "$(git rev-parse --show-toplevel)"
 [ -f Cargo.toml ] || { echo "skip: no Cargo.toml"; exit 0; }
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
-summary() { grep -E '^(running [0-9]+ tests?|\s+(Running|Doc-tests) .*)$' "$1" | sed -E 's/^\s+//; s/ \(.*\)$//'; }
+# WHY: CI sets CARGO_TERM_COLOR=always, and cargo colours its Running lines
+summary() { sed -E $'s/\033\\[[0-9;]*m//g' "$1" | grep -E '^(running [0-9]+ tests?|\s+(Running|Doc-tests) .*)$' | sed -E 's/^\s+//; s/ \(.*\)$//'; }
 cargo test --workspace --all-features --locked 2>&1 | tee "$logs/debug"
 cargo test --workspace --all-features --locked --release 2>&1 | tee "$logs/release"
 if ! diff <(summary "$logs/debug") <(summary "$logs/release") > "$logs/diff"; then
