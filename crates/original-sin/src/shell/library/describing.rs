@@ -98,6 +98,7 @@ mod tests {
     use sin_core::ContentHash;
 
     use super::*;
+    use crate::shell::library::tests::test_photo;
     use crate::shell::tests::{Canned, Inbox, Library, hear, post};
 
     fn heard(inbox: &Inbox) -> Msg {
@@ -144,17 +145,21 @@ mod tests {
         Some((model.into(), std::env::var_os("SIN_CLIP_VOCABULARY")?.into()))
     }
 
-    /// A library of one photo of an astronaut, looked at with the model
-    /// in `cache`; the point it was given.
-    fn astronaut_looked_at(files: &(PathBuf, PathBuf), cache: &Path, post: &Post) -> ContentHash {
+    /// A library of the test photo of an astronaut, looked at with the
+    /// model in `cache`; the point it was given, or `None` without it.
+    fn astronaut_looked_at(
+        files: &(PathBuf, PathBuf),
+        cache: &Path,
+        post: &Post,
+    ) -> Option<ContentHash> {
+        let astronaut = test_photo("astronaut.jpg")?;
         let root = tempfile::tempdir().expect("root");
-        let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
         std::fs::write(root.path().join("a.jpg"), astronaut).expect("photo");
         let content = ContentHash::from_bytes([13; 32]);
         let look = Look { root: root.path().into(), photos: vec![("a.jpg".into(), content)] };
         let seer = seer(kept(files, cache).as_ref(), Some(cache));
         look_with(look, seer, (Some(cache), &Cancel::default()), post);
-        content
+        Some(content)
     }
 
     #[test]
@@ -162,7 +167,7 @@ mod tests {
         let Some(files) = real() else { return };
         let cache = tempfile::tempdir_in(files.0.parent().expect("folder")).expect("cache");
         let (post, inbox) = post();
-        let content = astronaut_looked_at(&files, cache.path(), &post);
+        let Some(content) = astronaut_looked_at(&files, cache.path(), &post) else { return };
         assert!(!Points::load(cache.path()).needs(content), "kept in the cache");
         assert!(matches!(heard(&inbox), Msg::Learnt(Ok(points)) if points.len() == 1));
         let ask = reader(post, real);

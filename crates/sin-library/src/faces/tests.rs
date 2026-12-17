@@ -1,7 +1,7 @@
 use std::fs;
 
 use super::*;
-use crate::testing::{ASTRONAUT, astronaut_and_gone};
+use crate::testing::{astronaut_and_gone, test_photo};
 
 fn signature(seed: f32) -> Signature {
     Signature::made_up(seed).expect("signature")
@@ -56,7 +56,7 @@ fn broken_lines_are_skipped() {
 
 #[test]
 fn photos_are_searched_and_unreadable_ones_left_for_later() {
-    let (root, photos) = astronaut_and_gone();
+    let Some((root, photos)) = astronaut_and_gone() else { return };
     let found =
         find_faces(root.path(), &photos, None, &Cancel::default(), &|_, _| {}).expect("ran");
     assert_eq!(found.len(), 1);
@@ -75,8 +75,9 @@ fn photos_are_searched_and_unreadable_ones_left_for_later() {
 #[test]
 fn videos_are_searched_on_their_thumbnail_frame() {
     let Some(ffmpeg) = crate::video::ffmpeg() else { return };
+    let Some(astronaut) = test_photo("astronaut.jpg") else { return };
     let root = tempfile::tempdir().expect("temp");
-    fs::write(root.path().join("astronaut.jpg"), ASTRONAUT).expect("write");
+    fs::write(root.path().join("astronaut.jpg"), astronaut).expect("write");
     let made = std::process::Command::new(ffmpeg)
         .args(["-nostdin", "-v", "error", "-loop", "1", "-i", "astronaut.jpg", "-t", "2"])
         .args(["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "clip.mp4"])
@@ -95,9 +96,10 @@ fn videos_are_searched_on_their_thumbnail_frame() {
 #[test]
 fn recognised_faces_carry_signatures() {
     let Some(model) = std::env::var_os("SIN_FACE_MODEL") else { return };
+    let Some(astronaut) = test_photo("astronaut.jpg") else { return };
     let recognizer = Recognizer::from_bytes(&fs::read(model).expect("read")).expect("model");
     let root = tempfile::tempdir().expect("temp");
-    fs::write(root.path().join("a.jpg"), ASTRONAUT).expect("write");
+    fs::write(root.path().join("a.jpg"), astronaut).expect("write");
     let photos = [(PathBuf::from("a.jpg"), ContentHash::from_bytes([1; 32]))];
     let found = find_faces(root.path(), &photos, Some(&recognizer), &Cancel::default(), &|_, _| {});
     let searched = &found.expect("ran")[0].1;

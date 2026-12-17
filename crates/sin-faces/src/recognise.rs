@@ -148,27 +148,37 @@ mod tests {
         Some(Recognizer::from_bytes(&bytes).expect("the model loads"))
     }
 
-    /// The signatures of the faces in a test picture, left to right.
-    fn signatures(recognizer: &Recognizer, name: &str) -> Vec<Signature> {
-        let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-        let picture = image::open(path).expect("fixture").to_rgb8();
+    /// The signatures of the faces in a test photo, left to right, or `None`
+    /// without the photos.
+    fn signatures(recognizer: &Recognizer, name: &str) -> Option<Vec<Signature>> {
+        let picture = crate::testing::picture(name)?;
         let mut faces = Detector::new().expect("detector").find(&picture).expect("found");
         faces.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
-        faces.iter().map(|face| recognizer.describe(&picture, face).expect("described")).collect()
+        Some(
+            faces
+                .iter()
+                .map(|face| recognizer.describe(&picture, face).expect("described"))
+                .collect(),
+        )
     }
 
     #[test]
     fn one_person_matches_across_photos_and_others_do_not() {
         let Some(recognizer) = model() else { return };
-        let pair = signatures(&recognizer, "pair.jpg");
-        let (a, b) =
-            (signatures(&recognizer, "portrait-a.jpg"), signatures(&recognizer, "portrait-b.jpg"));
-        let astronaut = signatures(&recognizer, "astronaut.jpg");
+        assert!(Recognizer::from_bytes(b"not a model").is_err());
+        let faces = |name| signatures(&recognizer, name);
+        let (Some(pair), Some(a), Some(b), Some(astronaut)) = (
+            faces("pair.jpg"),
+            faces("portrait-a.jpg"),
+            faces("portrait-b.jpg"),
+            faces("astronaut.jpg"),
+        ) else {
+            return;
+        };
         let score = |x: &Signature, y: &Signature| x.similarity(y);
         assert!(score(&a[0], &pair[0]) >= SAME_PERSON && score(&b[0], &pair[1]) >= SAME_PERSON);
         assert!(score(&a[0], &b[0]) < SAME_PERSON && score(&pair[0], &pair[1]) < SAME_PERSON);
         assert!(score(&a[0], &astronaut[0]) < SAME_PERSON);
-        assert!(Recognizer::from_bytes(b"not a model").is_err());
     }
 
     #[test]

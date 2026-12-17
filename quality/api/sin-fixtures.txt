@@ -1,0 +1,3 @@
+pub mod sin_fixtures
+pub const sin_fixtures::FOLDER: &str
+pub fn sin_fixtures::photo(&str) -> core::option::Option<std::path::PathBuf>

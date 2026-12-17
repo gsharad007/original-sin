@@ -46,6 +46,7 @@ egui_kittest = { version = "0.38", features = ["eframe"] }
 futures = "0.3"
 moxcms = "0.8"
 sin-faces = { path = "../sin-faces", features = ["fixture"] }
+sin-fixtures = { path = "../sin-fixtures" }
 tempfile = "3"
 
 [lints]

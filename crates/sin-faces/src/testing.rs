@@ -2,10 +2,9 @@ use image::RgbImage;
 
 use crate::{Detector, Found};
 
-/// One of the photos kept for tests.
-pub(crate) fn picture(name: &str) -> RgbImage {
-    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-    image::open(path).expect("fixture").to_rgb8()
+/// One of the test photos, or `None` when `SIN_TEST_PHOTOS` is not set.
+pub(crate) fn picture(name: &str) -> Option<RgbImage> {
+    Some(image::open(sin_fixtures::photo(name)?).expect("test photo").to_rgb8())
 }
 
 /// The faces the detector finds in the picture.

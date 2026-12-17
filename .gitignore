@@ -11,3 +11,4 @@ test-models/
 node_modules/
 __pycache__/
 *.pyc
+test-photos/

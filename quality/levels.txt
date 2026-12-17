@@ -13,3 +13,4 @@ sin-text L0
 sin-things L0
 sin-cast L0
 sin-model L0
+sin-fixtures L0

@@ -247,7 +247,7 @@ fn look(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{ASTRONAUT, astronaut_and_gone};
+    use crate::testing::astronaut_and_gone;
 
     fn unit(numbers: &[f32]) -> Vec<f32> {
         let length = numbers.iter().map(|n| n * n).sum::<f32>().sqrt();
@@ -310,13 +310,14 @@ mod tests {
     #[test]
     fn photos_are_looked_at_from_their_thumbnails() {
         let Some(model) = std::env::var_os("SIN_CLIP_MODEL") else { return };
+        let Some((root, photos)) = astronaut_and_gone() else { return };
         let seer = Seer::open(Path::new(&model)).expect("loads");
-        let ((root, photos), cache) = (astronaut_and_gone(), tempfile::tempdir().expect("cache"));
+        let cache = tempfile::tempdir().expect("cache");
         let cached = (&seer, Some(cache.path()));
         let found = find_points(root.path(), &photos, cached, &Cancel::default(), &|_, _| {});
         let found = found.expect("looked at");
         assert_eq!(found.len(), 1, "the missing photo is left for next time");
-        let alone = seer.see(&[image::load_from_memory(ASTRONAUT).expect("photo").to_rgb8()]);
+        let alone = seer.see(&[image::open(root.path().join("a.jpg")).expect("photo").to_rgb8()]);
         assert!(found[0].1.likeness(&alone[0]) > 0.9, "the thumbnail looks like the photo");
         let cancel = Cancel::default();
         cancel.request();

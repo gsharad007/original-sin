@@ -65,7 +65,6 @@ jobs:
       - run: scripts/check/semgrep.sh
       - run: scripts/check/deviations.sh
       - run: scripts/check/pins.sh
-      - run: scripts/check/changelog.sh
   full:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
@@ -87,6 +86,8 @@ jobs:
           path: test-models
           key: test-models-${{ hashFiles('scripts/models.sh') }}
       - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
       - run: scripts/check/commits.sh "$BASE"
       - run: scripts/check/selftest.sh
       - run: scripts/check/toolchain.sh
@@ -139,6 +140,8 @@ jobs:
           path: test-models
           key: test-models-${{ hashFiles('scripts/models.sh') }}
       - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
       - run: scripts/check/clippy.sh
       - run: scripts/check/test.sh
   deep:
@@ -166,6 +169,8 @@ jobs:
           path: test-models
           key: test-models-${{ hashFiles('scripts/models.sh') }}
       - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
       - run: scripts/check/fuzz.sh 300
       - run: scripts/check/mutants.sh
       - run: scripts/check/kani.sh

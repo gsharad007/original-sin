@@ -41,6 +41,7 @@ zune-heic = "0.5.1"
 proptest = "1"
 sin-engine = { path = "../sin-engine", features = ["fixture"] }
 sin-faces = { path = "../sin-faces", features = ["fixture"] }
+sin-fixtures = { path = "../sin-fixtures" }
 sin-raw = { path = "../sin-raw", features = ["fixture"] }
 tempfile = "3"
 

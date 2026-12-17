@@ -3694,6 +3694,7 @@ dependencies = [
  "sin-core",
  "sin-engine",
  "sin-faces",
+ "sin-fixtures",
  "sin-gpu",
  "sin-library",
  "sin-text",
@@ -4914,6 +4915,7 @@ dependencies = [
  "ndarray",
  "regex",
  "sin-cast",
+ "sin-fixtures",
  "sin-model",
  "tempfile",
 ]
@@ -4980,9 +4982,14 @@ version = "0.1.0"
 dependencies = [
  "image",
  "sin-cast",
+ "sin-fixtures",
  "sin-model",
  "tract-onnx",
 ]
+
+[[package]]
+name = "sin-fixtures"
+version = "0.1.0"
 
 [[package]]
 name = "sin-gpu"
@@ -5020,6 +5027,7 @@ dependencies = [
  "sin-core",
  "sin-engine",
  "sin-faces",
+ "sin-fixtures",
  "sin-gpu",
  "sin-raw",
  "sin-text",
@@ -5058,6 +5066,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "sin-cast",
+ "sin-fixtures",
  "sin-model",
  "tract-onnx",
 ]
@@ -5068,6 +5077,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "sin-cast",
+ "sin-fixtures",
  "sin-model",
  "tract-onnx",
 ]

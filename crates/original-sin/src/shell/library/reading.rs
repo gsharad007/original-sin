@@ -97,6 +97,7 @@ mod tests {
     #[test]
     fn what_was_read_is_kept_in_the_cache() {
         let Some((finder, model)) = real() else { return };
+        let Some(sign) = super::super::tests::test_photo("sign.jpg") else { return };
         let cache = tempfile::tempdir().expect("cache");
         let (finder_file, model_file) = models::text_files(cache.path());
         std::fs::create_dir_all(finder_file.parent().expect("folder")).expect("models");
@@ -105,7 +106,6 @@ mod tests {
         let offline = Canned::new(Err(Failure::Network("offline".into())));
         let reader = reader(offline.as_ref(), Some(cache.path()));
         let root = tempfile::tempdir().expect("root");
-        let sign = include_bytes!("../../../../sin-text/tests/fixtures/sign.jpg");
         std::fs::write(root.path().join("a.jpg"), sign).expect("photo");
         let content = ContentHash::from_bytes([14; 32]);
         let photos = vec![("a.jpg".into(), content)];

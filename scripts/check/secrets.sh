@@ -11,5 +11,5 @@ scan git .
 scan git --pre-commit --staged .
 scan git --pre-commit .
 while IFS= read -r f; do scan dir "$f"; done < <(git ls-files --others --exclude-standard)
-[ "$bad" -eq 0 ] || echo "secrets above: revoke each one, then remove it from history with the clean-history skill"
+[ "$bad" -eq 0 ] || echo "secrets above: revoke each one, then remove it from history with scripts/clean-history.sh"
 exit $bad

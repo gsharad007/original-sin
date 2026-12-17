@@ -50,13 +50,18 @@ fn one_photo() -> (tempfile::TempDir, tempfile::TempDir) {
     (root, out)
 }
 
-/// The photo of an astronaut and a space shuttle, kept as `a.jpg` in the
-/// folder, and its content as `seed` makes it.
-fn astronaut(root: &Path, seed: u8) -> (ContentHash, Vec<(PathBuf, ContentHash)>) {
-    let astronaut = include_bytes!("../../../../sin-faces/tests/fixtures/astronaut.jpg");
-    std::fs::write(root.join("a.jpg"), astronaut).expect("photo");
+/// The bytes of one of the test photos, or `None` when `SIN_TEST_PHOTOS` is
+/// not set.
+pub(super) fn test_photo(name: &str) -> Option<Vec<u8>> {
+    Some(std::fs::read(sin_fixtures::photo(name)?).expect("test photo"))
+}
+
+/// The test photo of an astronaut and a space shuttle, kept as `a.jpg` in
+/// the folder, and its content as `seed` makes it; `None` without it.
+fn astronaut(root: &Path, seed: u8) -> Option<(ContentHash, Vec<(PathBuf, ContentHash)>)> {
+    std::fs::write(root.join("a.jpg"), test_photo("astronaut.jpg")?).expect("photo");
     let content = ContentHash::from_bytes([seed; 32]);
-    (content, vec![(PathBuf::from("a.jpg"), content)])
+    Some((content, vec![(PathBuf::from("a.jpg"), content)]))
 }
 
 fn judged(inbox: &Inbox) -> Result<sin_library::quality::Qualities, String> {
@@ -245,7 +250,7 @@ fn faces_message(inbox: &Inbox) -> faces::Msg {
 fn faces_are_found_even_without_the_recognition_model() {
     let root = tempfile::tempdir().expect("temp");
     let (post, inbox) = post();
-    let (content, photos) = astronaut(root.path(), 9);
+    let Some((content, photos)) = astronaut(root.path(), 9) else { return };
     let hunt =
         Hunt { root: root.path().into(), photos, known: sin_library::faces::Faces::default() };
     let offline = Canned::new(Err(Failure::Network("offline".into())));
@@ -371,7 +376,7 @@ fn the_writer_writes_details_into_photos_and_names_those_it_could_not() {
 fn things_are_named_once_the_model_is_here() {
     let root = tempfile::tempdir().expect("temp");
     let (post, inbox) = post();
-    let (content, photos) = astronaut(root.path(), 11);
+    let Some((content, photos)) = astronaut(root.path(), 11) else { return };
     let known = sin_library::things::Things::default();
     let hunt = things::Hunt { root: root.path().into(), photos, known };
     let offline = Canned::new(Err(Failure::Network("offline".into())));
@@ -393,7 +398,7 @@ fn what_was_named_is_kept_in_the_cache() {
     let Some(model) = std::env::var_os("SIN_THINGS_MODEL") else { return };
     let namer = Namer::from_bytes(&std::fs::read(model).expect("model")).expect("loads");
     let (root, cache) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
-    let (content, photos) = astronaut(root.path(), 12);
+    let Some((content, photos)) = astronaut(root.path(), 12) else { return };
     let known = sin_library::things::Things::default();
     let hunt = things::Hunt { root: root.path().into(), photos, known };
     let (post, inbox) = post();
@@ -409,8 +414,8 @@ fn what_was_named_is_kept_in_the_cache() {
 
 #[test]
 fn what_was_judged_is_kept_in_the_cache() {
+    let Some(portrait) = test_photo("portrait-a.jpg") else { return };
     let (root, cache) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
-    let portrait = include_bytes!("../../../../sin-faces/tests/fixtures/portrait-a.jpg");
     std::fs::write(root.path().join("a.jpg"), portrait).expect("photo");
     let content = ContentHash::from_bytes([15; 32]);
     let photos = vec![(PathBuf::from("a.jpg"), content)];

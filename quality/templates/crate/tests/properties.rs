@@ -1,4 +1,4 @@
-#![doc = include_str!("../docs/targets/properties.md")]
+//! Property tests: each contract of the crate checked on generated inputs.
 
 use proptest::prelude::*;
 use template_crate::add;

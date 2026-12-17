@@ -114,17 +114,21 @@ mod tests {
         Some(Namer::from_bytes(&bytes).expect("the model loads"))
     }
 
-    fn seen(namer: &Namer, name: &str) -> Vec<String> {
-        let path = format!("{}/../sin-faces/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-        let picture = image::open(path).expect("fixture").to_rgb8();
-        namer.name(&picture).expect("named").into_iter().map(|seen| seen.word).collect()
+    /// The words for what the test photo shows, or `None` without the photos.
+    fn seen(namer: &Namer, name: &str) -> Option<Vec<String>> {
+        let picture = image::open(sin_fixtures::photo(name)?).expect("test photo").to_rgb8();
+        Some(namer.name(&picture).expect("named").into_iter().map(|seen| seen.word).collect())
     }
 
     #[test]
     fn the_real_model_names_what_photos_show() {
         let Some(namer) = model() else { return };
-        assert!(seen(&namer, "astronaut.jpg").contains(&"space shuttle".to_owned()));
-        let suits = seen(&namer, "pair.jpg");
+        let (Some(shuttle), Some(suits)) =
+            (seen(&namer, "astronaut.jpg"), seen(&namer, "pair.jpg"))
+        else {
+            return;
+        };
+        assert!(shuttle.contains(&"space shuttle".to_owned()));
         assert!(suits.contains(&"suit".to_owned()) && suits.contains(&"clothes".to_owned()));
     }
 }

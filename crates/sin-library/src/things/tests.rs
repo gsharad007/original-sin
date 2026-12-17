@@ -78,8 +78,9 @@ fn broken_lines_are_skipped() {
 #[test]
 fn photos_are_named_from_their_thumbnails() {
     let Some(model) = std::env::var_os("SIN_THINGS_MODEL") else { return };
+    let Some((root, photos)) = astronaut_and_gone() else { return };
     let namer = Namer::from_bytes(&fs::read(model).expect("model")).expect("loads");
-    let ((root, photos), cache) = (astronaut_and_gone(), tempfile::tempdir().expect("cache"));
+    let cache = tempfile::tempdir().expect("cache");
     let found = find_things(
         root.path(),
         &photos,

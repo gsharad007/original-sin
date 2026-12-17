@@ -5,11 +5,7 @@ use sin_catalog::quality::BLURRY;
 
 use super::*;
 use crate::picture::encode_jpeg;
-use crate::testing::ASTRONAUT;
-
-const PORTRAIT: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/portrait-a.jpg");
-const PAIR: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/pair.jpg");
-const SIGN: &[u8] = include_bytes!("../../../sin-text/tests/fixtures/sign.jpg");
+use crate::testing::test_photo;
 
 fn photo(bytes: &[u8]) -> DynamicImage {
     image::load_from_memory(bytes).expect("fixture")
@@ -17,8 +13,9 @@ fn photo(bytes: &[u8]) -> DynamicImage {
 
 #[test]
 fn sharp_photos_are_sharp_and_blurred_ones_blurry() {
-    for bytes in [PORTRAIT, PAIR, ASTRONAUT, SIGN] {
-        let grey = photo(bytes).to_luma8();
+    for name in ["portrait-a.jpg", "pair.jpg", "astronaut.jpg", "sign.jpg"] {
+        let Some(bytes) = test_photo(name) else { return };
+        let grey = photo(&bytes).to_luma8();
         let sharp = sharpness(&grey);
         let blurred = sharpness(&imageops::blur(&grey, 2.0));
         assert!(sharp > BLURRY * 3 && blurred <= BLURRY, "{sharp} then {blurred}");
@@ -67,9 +64,10 @@ fn qualities_are_kept_in_the_cache() {
 
 #[test]
 fn photos_are_judged_for_blur_and_faces() {
+    let Some(portrait) = test_photo("portrait-a.jpg") else { return };
     let root = tempfile::tempdir().expect("root");
-    let soft = DynamicImage::ImageRgb8(imageops::blur(&photo(PORTRAIT).to_rgb8(), 3.0));
-    fs::write(root.path().join("sharp.jpg"), PORTRAIT).expect("photo");
+    let soft = DynamicImage::ImageRgb8(imageops::blur(&photo(&portrait).to_rgb8(), 3.0));
+    fs::write(root.path().join("sharp.jpg"), &portrait).expect("photo");
     fs::write(root.path().join("soft.jpg"), encode_jpeg(&soft, 90)).expect("photo");
     let (sharp, blurred) = (ContentHash::from_bytes([1; 32]), ContentHash::from_bytes([2; 32]));
     let photos = vec![

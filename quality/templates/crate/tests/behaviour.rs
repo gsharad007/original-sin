@@ -1,4 +1,4 @@
-#![doc = include_str!("../docs/targets/behaviour.md")]
+//! Behaviour scenarios: runs each scenario in features/ against the crate.
 
 use cucumber::{World, given, then, when};
 use template_crate::add;

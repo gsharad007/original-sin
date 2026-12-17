@@ -1,4 +1,4 @@
-#![doc = include_str!("../docs/targets/bench.md")]
+//! Benchmarks of the paths the crate makes performance claims about.
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;

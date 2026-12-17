@@ -30,7 +30,7 @@ fn paint(picture: &mut RgbImage, [x, y]: [f32; 2], radius: f32) {
 #[test]
 fn eyes_in_portraits_taken_without_red_eye_have_no_red_pupils() {
     for name in PORTRAITS {
-        let picture = picture(name);
+        let Some(picture) = picture(name) else { return };
         for face in &faces(&picture) {
             assert_eq!(red_pupils(&picture, face), [], "{name}");
         }
@@ -40,7 +40,7 @@ fn eyes_in_portraits_taken_without_red_eye_have_no_red_pupils() {
 #[test]
 fn red_pupils_painted_on_portraits_are_found_and_covered() {
     for name in PORTRAITS {
-        let mut red = picture(name);
+        let Some(mut red) = picture(name) else { return };
         let found = faces(&red);
         for face in &found {
             for eye in &face.marks[..2] {
@@ -62,7 +62,7 @@ fn red_pupils_painted_on_portraits_are_found_and_covered() {
 
 #[test]
 fn a_red_pupil_beside_where_the_eye_was_marked_is_found_there() {
-    let mut red = picture("portrait-a.jpg");
+    let Some(mut red) = picture("portrait-a.jpg") else { return };
     let face = faces(&red)[0];
     let shifted = [span(&face).mul_add(0.08, face.marks[0][0]), face.marks[0][1]];
     paint(&mut red, shifted, span(&face) * 0.06);

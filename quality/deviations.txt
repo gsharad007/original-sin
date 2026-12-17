@@ -15,7 +15,6 @@ ruff:T201	ruff.toml	the helpers report on stdout	none: printing is their output	
 shellcheck:optional-checks	scripts/check/shell.sh	only avoid-nullary-conditions and deprecate-which are on; check-set-e-suppressed flags every function called in an if, which the scripts rely on	low: set -e is off inside such a function; shell.sh bans silenced failures	gsharad007	2027-12-08
 zizmor:default-persona	scripts/check/actions.sh	the auditor persona only asks for job names and permission comments	low: pedantic findings go unseen	gsharad007	2027-12-08
 pymarkdown:MD013	.pymarkdown.json	lines are wrapped by sense, not by a column count	none: style only	gsharad007	2027-12-08
-pymarkdown:MD041	.pymarkdown.json	skills and agents start with front matter, then prose	none: style only	gsharad007	2027-12-08
 yamllint:document-start	.yamllint.yml	GitHub workflows start without ---	none: style only	gsharad007	2027-12-08
 yamllint:line-length	.yamllint.yml	workflows pin long commit ids	none: style only	gsharad007	2027-12-08
 yamllint:truthy-keys	.yamllint.yml	workflows use the key on:	none: values are still checked	gsharad007	2027-12-08

@@ -2,26 +2,17 @@
 # usage: scripts/models.sh (fetches the models the tests use into test-models, checks each hash, and names them in GITHUB_ENV, or prints the exports)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+# shellcheck source=scripts/lib.sh
+source scripts/lib.sh
 zoo="https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
 clip="https://github.com/mlfoundations/open_clip/releases/download/v0.2-weights"
 vocabulary="https://raw.githubusercontent.com/mlfoundations/open_clip/v2.24.0/src/open_clip"
 folder="test-models"
-# WHY: Git Bash's pwd -W gives C:/..., a path Rust can open on Windows
-root="$(pwd -W 2> /dev/null || pwd)"
 fetch() {
   local variable="$1" url="$2" sha="$3"
   local name="${url##*/}"
-  mkdir -p "$folder"
-  if ! (cd "$folder" && echo "$sha  $name" | sha256sum --check --status 2> /dev/null); then
-    curl --fail --location --retry 5 --retry-all-errors --silent --show-error \
-      --output "$folder/$name" "$url"
-    (cd "$folder" && echo "$sha  $name" | sha256sum --check)
-  fi
-  if [ -n "${GITHUB_ENV:-}" ]; then
-    echo "$variable=$root/$folder/$name" >> "$GITHUB_ENV"
-  else
-    echo "export $variable=$root/$folder/$name"
-  fi
+  fetched "$folder" "$name" "$url" "$sha"
+  exported "$variable" "$folder/$name"
 }
 fetch SIN_FACE_MODEL "$zoo"/face_recognition_sface/face_recognition_sface_2021dec.onnx \
   0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79

@@ -75,13 +75,14 @@ mod tests {
     use image::Rgb;
 
     use super::*;
+    use crate::testing::test_photo;
     use sin_cast::SaturatingFrom;
 
-    const PORTRAIT: &[u8] = include_bytes!("../../sin-faces/tests/fixtures/portrait-a.jpg");
-
-    /// The portrait with its pupils painted red, and where they are.
-    fn red_portrait(detector: &Detector) -> (RgbImage, Vec<[f32; 2]>) {
-        let mut picture = image::load_from_memory(PORTRAIT).expect("photo").to_rgb8();
+    /// The portrait with its pupils painted red, and where they are, or
+    /// `None` without the test photos.
+    fn red_portrait(detector: &Detector) -> Option<(RgbImage, Vec<[f32; 2]>)> {
+        let portrait = test_photo("portrait-a.jpg")?;
+        let mut picture = image::load_from_memory(&portrait).expect("photo").to_rgb8();
         let face = detector.find(&picture).expect("ran")[0];
         let eyes = vec![face.marks[0], face.marks[1]];
         for &[x, y] in &eyes {
@@ -91,7 +92,7 @@ mod tests {
                 picture.put_pixel(px, py, Rgb([200, 30, 40]));
             }
         }
-        (picture, eyes)
+        Some((picture, eyes))
     }
 
     fn whole(at: f32) -> u32 {
@@ -111,7 +112,7 @@ mod tests {
     #[test]
     fn red_pupils_become_fixes_on_the_camera_picture_however_it_was_turned() {
         let detector = Detector::new().expect("model");
-        let (upright, eyes) = red_portrait(&detector);
+        let Some((upright, eyes)) = red_portrait(&detector) else { return };
         let size = upright.dimensions();
         for turns in 0..4 {
             let camera = turned(&upright, (4 - turns) % 4);
@@ -145,12 +146,13 @@ mod tests {
     #[test]
     fn a_photo_without_red_eyes_or_faces_needs_no_fixes_and_a_missing_one_says_so() {
         let root = tempfile::tempdir().expect("root");
-        std::fs::write(root.path().join("a.jpg"), PORTRAIT).expect("photo");
-        assert_eq!(find_red_eyes(root.path(), Path::new("a.jpg"), 0), Ok(vec![]));
+        let missing = find_red_eyes(root.path(), Path::new("gone.jpg"), 0);
+        assert_eq!(missing, Err("The photo could not be read.".to_owned()));
         let detector = Detector::new().expect("model");
         let blank = RgbImage::from_pixel(64, 48, Rgb([200, 30, 40]));
         assert_eq!(red_eyes(&detector, &blank, 1), Ok(vec![]));
-        let missing = find_red_eyes(root.path(), Path::new("gone.jpg"), 0);
-        assert_eq!(missing, Err("The photo could not be read.".to_owned()));
+        let Some(portrait) = test_photo("portrait-a.jpg") else { return };
+        std::fs::write(root.path().join("a.jpg"), portrait).expect("photo");
+        assert_eq!(find_red_eyes(root.path(), Path::new("a.jpg"), 0), Ok(vec![]));
     }
 }

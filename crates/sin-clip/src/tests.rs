@@ -35,9 +35,9 @@ fn real() -> Option<(Seer, Reader)> {
     Some((Seer::open(&model).expect("pictures"), Reader::open(&model, &vocabulary).expect("text")))
 }
 
-fn fixture(name: &str) -> RgbImage {
-    let path = format!("{}/../sin-faces/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-    image::open(path).expect("fixture").to_rgb8()
+/// One of the test photos, or `None` when `SIN_TEST_PHOTOS` is not set.
+fn photo(name: &str) -> Option<RgbImage> {
+    Some(image::open(sin_fixtures::photo(name)?).expect("test photo").to_rgb8())
 }
 
 /// The descriptions, best match first, for each picture.
@@ -62,7 +62,8 @@ fn the_real_model_matches_photos_with_their_descriptions() {
         "a bowl of fruit on a table",
         "a dog running on a beach",
     ];
-    let pictures = [fixture("astronaut.jpg"), fixture("pair.jpg")];
+    let (Some(astronaut), Some(pair)) = (photo("astronaut.jpg"), photo("pair.jpg")) else { return };
+    let pictures = [astronaut, pair];
     let ranked = ranked(&seer, &reader, &pictures, &texts);
     assert_eq!(ranked[0][0], 0, "the astronaut: {ranked:?}");
     assert_eq!(ranked[1][0], 1, "the pair: {ranked:?}");

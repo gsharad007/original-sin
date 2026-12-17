@@ -7,3 +7,4 @@ sin-faces
 sin-gpu
 sin-library
 sin-things
+sin-fixtures

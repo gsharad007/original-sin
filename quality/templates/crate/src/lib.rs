@@ -1,7 +1,8 @@
-#![doc = include_str!("../README.md")]
+//! Checked arithmetic on counts. Replace this with what the crate is for.
+
 #![forbid(unsafe_code)]
 
-#[doc = include_str!("../docs/add.md")]
+/// Adds two counts, or `None` when the sum does not fit in a `u32`.
 #[must_use]
 pub const fn add(left: u32, right: u32) -> Option<u32> {
     left.checked_add(right)

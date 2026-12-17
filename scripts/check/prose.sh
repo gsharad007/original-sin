@@ -2,7 +2,7 @@
 # usage: scripts/check/prose.sh
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-rulebooks=(':!scripts/check/prose.sh' ':!scripts/check/commits.sh' ':!scripts/clean-history.sh' ':!scripts/wipe-history.sh' ':!docs/coding-standards.md' ':!docs/coding-standards-cpp.md' ':!scripts/message.sh' ':!quality/planted.txt')
+rulebooks=(':!scripts/check/prose.sh' ':!scripts/check/commits.sh' ':!scripts/clean-history.sh' ':!scripts/wipe-history.sh' ':!scripts/message.sh' ':!quality/planted.txt')
 bad=0
 crlf=$(git ls-files --eol | awk '$1 ~ /crlf|mixed/ || $2 ~ /crlf|mixed/ { print $NF }')
 [ -z "$crlf" ] || { echo "$crlf"; echo "CRLF line endings above: convert them to LF"; bad=1; }

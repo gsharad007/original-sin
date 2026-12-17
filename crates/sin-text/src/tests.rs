@@ -32,21 +32,20 @@ fn models() -> Option<Reader> {
     Some(Reader::from_bytes(&finder, &reader).expect("the models load"))
 }
 
-fn fixture(name: &str) -> RgbImage {
-    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-    image::open(path).expect("fixture").to_rgb8()
+/// One of the test photos, or `None` when `SIN_TEST_PHOTOS` is not set.
+fn photo(name: &str) -> Option<RgbImage> {
+    Some(image::open(sin_fixtures::photo(name)?).expect("test photo").to_rgb8())
 }
 
 #[test]
 fn the_real_models_read_a_sign_in_a_photo() {
     let Some(reader) = models() else { return };
-    let words = reader.read(&fixture("sign.jpg")).expect("read");
+    assert_eq!(reader.read(&RgbImage::new(0, 0)).expect("read"), Vec::<String>::new());
+    let (Some(sign), Some(plain)) = (photo("sign.jpg"), photo("pair.jpg")) else { return };
+    let words = reader.read(&sign).expect("read");
     for word in ["fresh", "bread", "bakery", "1987"] {
         assert!(words.iter().any(|read| read == word), "{word} in {words:?}");
     }
-    let plain =
-        image::open(format!("{}/../sin-faces/tests/fixtures/pair.jpg", env!("CARGO_MANIFEST_DIR")));
-    let plain = reader.read(&plain.expect("fixture").to_rgb8()).expect("read");
+    let plain = reader.read(&plain).expect("read");
     assert!(plain.len() <= 2, "a photo with no writing reads as little: {plain:?}");
-    assert_eq!(reader.read(&RgbImage::new(0, 0)).expect("read"), Vec::<String>::new());
 }

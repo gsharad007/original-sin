@@ -1,8 +1,7 @@
 use std::fs;
 
 use super::*;
-
-const SIGN: &[u8] = include_bytes!("../../../sin-text/tests/fixtures/sign.jpg");
+use crate::testing::test_photo;
 
 #[test]
 fn photos_read_are_kept_in_the_cache() {
@@ -27,10 +26,11 @@ fn photos_read_are_kept_in_the_cache() {
 fn photos_are_read_at_a_size_to_read_signs() {
     let Some(finder) = std::env::var_os("SIN_TEXT_FINDER") else { return };
     let Some(model) = std::env::var_os("SIN_TEXT_READER") else { return };
+    let Some(sign) = test_photo("sign.jpg") else { return };
     let (finder, model) = (fs::read(finder).expect("finder"), fs::read(model).expect("reader"));
     let reader = Reader::from_bytes(&finder, &model).expect("loads");
     let root = tempfile::tempdir().expect("root");
-    fs::write(root.path().join("a.jpg"), SIGN).expect("photo");
+    fs::write(root.path().join("a.jpg"), sign).expect("photo");
     let content = ContentHash::from_bytes([7; 32]);
     let photos = vec![("a.jpg".into(), content), ("gone.jpg".into(), content)];
     let read = read_writing(root.path(), &photos, &reader, &Cancel::default(), &|_, _| {});

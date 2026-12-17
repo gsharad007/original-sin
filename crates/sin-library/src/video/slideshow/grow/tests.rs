@@ -6,6 +6,7 @@ use sin_catalog::{Develop, Rotation};
 use sin_core::ContentHash;
 
 use super::*;
+use crate::testing::test_photo;
 use crate::video::play::probe;
 
 const STEADY: Pace = Pace::ALL[1];
@@ -114,16 +115,11 @@ fn names_are_made_safe_for_files() {
     assert_eq!(file_safe(" ..? "), "Someone");
 }
 
-/// The portrait from the face tests, at `scale`, on a grey canvas at
-/// `at`, saved as `name`; with its face's box as the library marks it.
-fn portrait_on(root: &Path, name: &str, (scale, at): Placing) -> Area {
-    let portrait = image::load_from_memory(include_bytes!(
-        "../../../../../sin-faces/tests/fixtures/portrait-a.jpg"
-    ))
-    .expect("portrait")
-    .into_rgba8();
+/// The portrait, at `scale`, on a grey canvas at `at`, saved as `name`;
+/// with its face's box as the library marks it.
+fn portrait_on(root: &Path, portrait: &RgbaImage, name: &str, (scale, at): Placing) -> Area {
     let (w, h) = (sized(portrait.width(), scale), sized(portrait.height(), scale));
-    let portrait = imageops::resize(&portrait, w, h, imageops::FilterType::Triangle);
+    let portrait = imageops::resize(portrait, w, h, imageops::FilterType::Triangle);
     let mut canvas = RgbaImage::from_pixel(1200, 900, Rgba([120, 120, 120, 255]));
     imageops::overlay(&mut canvas, &portrait, at.0, at.1);
     canvas.save(root.join(name)).expect("save");
@@ -141,14 +137,17 @@ type Placing = (f64, (i64, i64));
 const PLACES: [(&str, Placing); 3] =
     [("a.png", (1.0, (40, 60))), ("b.png", (2.2, (300, 20))), ("c.png", (0.8, (800, 500)))];
 
-/// The photos of the portrait in `root`, each with its face marked.
-fn portraits(root: &Path) -> Vec<Grown> {
+/// The photos of a test portrait in `root`, each with its face marked, or
+/// `None` without the test photos.
+fn portraits(root: &Path) -> Option<Vec<Grown>> {
+    let portrait = test_photo("portrait-a.jpg")?;
+    let portrait = image::load_from_memory(&portrait).expect("portrait").into_rgba8();
     let grown = |(name, place)| {
-        let face = portrait_on(root, name, place);
+        let face = portrait_on(root, &portrait, name, place);
         let item = item(name, Rotation::default(), Develop::default());
         Grown { item, face, when: "May 2024".into() }
     };
-    PLACES.into_iter().map(grown).collect()
+    Some(PLACES.into_iter().map(grown).collect())
 }
 
 /// Where the detector finds the eyes on a card.
@@ -169,7 +168,8 @@ fn the_same_face_small_or_large_anywhere_comes_out_in_one_place() {
     let size = Size { name: "Small", width: 320, height: 320 };
     let options = GrowOptions { size, dates: false, ..GrowOptions::default() };
     let wanted = EYES_APART * 320.0;
-    for grown in portraits(folder.path()) {
+    let Some(portraits) = portraits(folder.path()) else { return };
+    for grown in portraits {
         let card = drawn(folder.path(), &grown, &options, Some(&detector)).expect("drawn");
         let pose = eyes_on(&card, &detector);
         let (x, y) = pose.between;
@@ -186,7 +186,7 @@ fn a_growing_up_video_holds_the_first_and_last_faces_and_is_named_for_them() {
         return;
     }
     let root = folder.path();
-    let photos = portraits(root);
+    let Some(photos) = portraits(root) else { return };
     let size = Size { name: "Small", width: 160, height: 160 };
     let options = GrowOptions { size, ..GrowOptions::default() };
     let made = make((root, "Ana"), &photos, (&options, None), &Cancel::default(), &nothing);
@@ -206,9 +206,8 @@ fn a_growing_up_video_holds_the_first_and_last_faces_and_is_named_for_them() {
 fn a_faces_box_puts_its_eyes_near_where_the_detector_finds_them() {
     let detector = Detector::new().expect("detector");
     for name in ["portrait-a.jpg", "portrait-b.jpg", "astronaut.jpg"] {
-        let path =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../sin-faces/tests/fixtures").join(name);
-        let picture = image::open(&path).expect("picture").into_rgb8();
+        let Some(bytes) = test_photo(name) else { return };
+        let picture = image::load_from_memory(&bytes).expect("picture").into_rgb8();
         for face in detector.find(&picture).expect("found") {
             let [x, y, w, h] = face.rect.map(f64::from);
             let boxed = Pose::boxed([x + w / 2.0, y + h / 2.0, w, h]);

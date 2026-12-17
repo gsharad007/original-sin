@@ -1,0 +1,11 @@
+[package]
+name = "sin-fixtures"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license-file.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
