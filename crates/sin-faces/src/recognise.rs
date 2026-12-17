@@ -154,12 +154,8 @@ mod tests {
         let picture = crate::testing::picture(name)?;
         let mut faces = Detector::new().expect("detector").find(&picture).expect("found");
         faces.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
-        Some(
-            faces
-                .iter()
-                .map(|face| recognizer.describe(&picture, face).expect("described"))
-                .collect(),
-        )
+        let describe = |face| recognizer.describe(&picture, face).expect("described");
+        Some(faces.iter().map(describe).collect())
     }
 
     #[test]
