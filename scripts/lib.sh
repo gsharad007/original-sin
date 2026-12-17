@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # usage: source scripts/lib.sh (tracked lists files git sees that exist; need fails when a tool is missing)
 set -euo pipefail
-for bin in .tools/bin .tools/Scripts quality/node/node_modules/.bin "$HOME/.elan/bin" "$HOME/go/bin"; do
+for bin in .tools/bin .tools/Scripts quality/node/node_modules/.bin "$HOME/go/bin"; do
   case $bin in /*) ;; *) bin="$PWD/$bin" ;; esac
   [ ! -d "$bin" ] || PATH="$bin:$PATH"
 done
+# WHY: elan is the fallback for lake and lean, so a lake already on PATH comes first
+[ ! -d "$HOME/.elan/bin" ] || PATH="$PATH:$HOME/.elan/bin"
 tracked() {
   local f
   while IFS= read -r f; do
