@@ -1,0 +1,164 @@
+pub mod sin_cast
+pub trait sin_cast::NearestFrom<N>: core::marker::Sized
+pub fn sin_cast::NearestFrom::nearest_from(N) -> Self
+impl sin_cast::NearestFrom<f64> for f32
+pub fn f32::nearest_from(f64) -> Self
+impl sin_cast::NearestFrom<i32> for f32
+pub fn f32::nearest_from(i32) -> Self
+impl sin_cast::NearestFrom<i64> for f32
+pub fn f32::nearest_from(i64) -> Self
+impl sin_cast::NearestFrom<i64> for f64
+pub fn f64::nearest_from(i64) -> Self
+impl sin_cast::NearestFrom<u32> for f32
+pub fn f32::nearest_from(u32) -> Self
+impl sin_cast::NearestFrom<u64> for f32
+pub fn f32::nearest_from(u64) -> Self
+impl sin_cast::NearestFrom<u64> for f64
+pub fn f64::nearest_from(u64) -> Self
+impl sin_cast::NearestFrom<usize> for f32
+pub fn f32::nearest_from(usize) -> Self
+impl sin_cast::NearestFrom<usize> for f64
+pub fn f64::nearest_from(usize) -> Self
+pub trait sin_cast::SaturatingFrom<F>: core::marker::Sized
+pub fn sin_cast::SaturatingFrom::saturating_from(F) -> Self
+impl sin_cast::SaturatingFrom<f32> for i16
+pub fn i16::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f32> for i32
+pub fn i32::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f32> for i64
+pub fn i64::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f32> for i8
+pub fn i8::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f32> for u16
+pub fn u16::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f32> for u32
+pub fn u32::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f32> for u64
+pub fn u64::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f32> for u8
+pub fn u8::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f32> for usize
+pub fn usize::saturating_from(f32) -> Self
+impl sin_cast::SaturatingFrom<f64> for i16
+pub fn i16::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<f64> for i32
+pub fn i32::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<f64> for i64
+pub fn i64::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<f64> for i8
+pub fn i8::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<f64> for u16
+pub fn u16::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<f64> for u32
+pub fn u32::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<f64> for u64
+pub fn u64::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<f64> for u8
+pub fn u8::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<f64> for usize
+pub fn usize::saturating_from(f64) -> Self
+impl sin_cast::SaturatingFrom<i16> for i8
+pub fn i8::saturating_from(i16) -> Self
+impl sin_cast::SaturatingFrom<i16> for u16
+pub fn u16::saturating_from(i16) -> Self
+impl sin_cast::SaturatingFrom<i16> for u32
+pub fn u32::saturating_from(i16) -> Self
+impl sin_cast::SaturatingFrom<i16> for u64
+pub fn u64::saturating_from(i16) -> Self
+impl sin_cast::SaturatingFrom<i16> for u8
+pub fn u8::saturating_from(i16) -> Self
+impl sin_cast::SaturatingFrom<i16> for usize
+pub fn usize::saturating_from(i16) -> Self
+impl sin_cast::SaturatingFrom<i32> for i16
+pub fn i16::saturating_from(i32) -> Self
+impl sin_cast::SaturatingFrom<i32> for i8
+pub fn i8::saturating_from(i32) -> Self
+impl sin_cast::SaturatingFrom<i32> for u16
+pub fn u16::saturating_from(i32) -> Self
+impl sin_cast::SaturatingFrom<i32> for u32
+pub fn u32::saturating_from(i32) -> Self
+impl sin_cast::SaturatingFrom<i32> for u64
+pub fn u64::saturating_from(i32) -> Self
+impl sin_cast::SaturatingFrom<i32> for u8
+pub fn u8::saturating_from(i32) -> Self
+impl sin_cast::SaturatingFrom<i32> for usize
+pub fn usize::saturating_from(i32) -> Self
+impl sin_cast::SaturatingFrom<i64> for i16
+pub fn i16::saturating_from(i64) -> Self
+impl sin_cast::SaturatingFrom<i64> for i32
+pub fn i32::saturating_from(i64) -> Self
+impl sin_cast::SaturatingFrom<i64> for i8
+pub fn i8::saturating_from(i64) -> Self
+impl sin_cast::SaturatingFrom<i64> for u16
+pub fn u16::saturating_from(i64) -> Self
+impl sin_cast::SaturatingFrom<i64> for u32
+pub fn u32::saturating_from(i64) -> Self
+impl sin_cast::SaturatingFrom<i64> for u64
+pub fn u64::saturating_from(i64) -> Self
+impl sin_cast::SaturatingFrom<i64> for u8
+pub fn u8::saturating_from(i64) -> Self
+impl sin_cast::SaturatingFrom<i64> for usize
+pub fn usize::saturating_from(i64) -> Self
+impl sin_cast::SaturatingFrom<i8> for u16
+pub fn u16::saturating_from(i8) -> Self
+impl sin_cast::SaturatingFrom<i8> for u32
+pub fn u32::saturating_from(i8) -> Self
+impl sin_cast::SaturatingFrom<i8> for u64
+pub fn u64::saturating_from(i8) -> Self
+impl sin_cast::SaturatingFrom<i8> for u8
+pub fn u8::saturating_from(i8) -> Self
+impl sin_cast::SaturatingFrom<i8> for usize
+pub fn usize::saturating_from(i8) -> Self
+impl sin_cast::SaturatingFrom<u16> for i16
+pub fn i16::saturating_from(u16) -> Self
+impl sin_cast::SaturatingFrom<u16> for i8
+pub fn i8::saturating_from(u16) -> Self
+impl sin_cast::SaturatingFrom<u16> for u8
+pub fn u8::saturating_from(u16) -> Self
+impl sin_cast::SaturatingFrom<u32> for i16
+pub fn i16::saturating_from(u32) -> Self
+impl sin_cast::SaturatingFrom<u32> for i32
+pub fn i32::saturating_from(u32) -> Self
+impl sin_cast::SaturatingFrom<u32> for i8
+pub fn i8::saturating_from(u32) -> Self
+impl sin_cast::SaturatingFrom<u32> for u16
+pub fn u16::saturating_from(u32) -> Self
+impl sin_cast::SaturatingFrom<u32> for u8
+pub fn u8::saturating_from(u32) -> Self
+impl sin_cast::SaturatingFrom<u32> for usize
+pub fn usize::saturating_from(u32) -> Self
+impl sin_cast::SaturatingFrom<u64> for i16
+pub fn i16::saturating_from(u64) -> Self
+impl sin_cast::SaturatingFrom<u64> for i32
+pub fn i32::saturating_from(u64) -> Self
+impl sin_cast::SaturatingFrom<u64> for i64
+pub fn i64::saturating_from(u64) -> Self
+impl sin_cast::SaturatingFrom<u64> for i8
+pub fn i8::saturating_from(u64) -> Self
+impl sin_cast::SaturatingFrom<u64> for u16
+pub fn u16::saturating_from(u64) -> Self
+impl sin_cast::SaturatingFrom<u64> for u32
+pub fn u32::saturating_from(u64) -> Self
+impl sin_cast::SaturatingFrom<u64> for u8
+pub fn u8::saturating_from(u64) -> Self
+impl sin_cast::SaturatingFrom<u64> for usize
+pub fn usize::saturating_from(u64) -> Self
+impl sin_cast::SaturatingFrom<u8> for i8
+pub fn i8::saturating_from(u8) -> Self
+impl sin_cast::SaturatingFrom<usize> for i16
+pub fn i16::saturating_from(usize) -> Self
+impl sin_cast::SaturatingFrom<usize> for i32
+pub fn i32::saturating_from(usize) -> Self
+impl sin_cast::SaturatingFrom<usize> for i64
+pub fn i64::saturating_from(usize) -> Self
+impl sin_cast::SaturatingFrom<usize> for i8
+pub fn i8::saturating_from(usize) -> Self
+impl sin_cast::SaturatingFrom<usize> for u16
+pub fn u16::saturating_from(usize) -> Self
+impl sin_cast::SaturatingFrom<usize> for u32
+pub fn u32::saturating_from(usize) -> Self
+impl sin_cast::SaturatingFrom<usize> for u64
+pub fn u64::saturating_from(usize) -> Self
+impl sin_cast::SaturatingFrom<usize> for u8
+pub fn u8::saturating_from(usize) -> Self
+pub fn sin_cast::pixel_count(f64) -> u32

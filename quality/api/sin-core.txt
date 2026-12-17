@@ -1,0 +1,419 @@
+pub mod sin_core
+pub enum sin_core::Action
+pub sin_core::Action::Copy(sin_core::CopyJob)
+pub sin_core::Action::Decide
+pub sin_core::Action::Decide::candidates: alloc::vec::Vec<std::path::PathBuf>
+pub sin_core::Action::Decide::doubt: sin_core::Doubt
+pub sin_core::Action::Decide::path: std::path::PathBuf
+pub sin_core::Action::Skip
+pub sin_core::Action::Skip::path: std::path::PathBuf
+pub sin_core::Action::Skip::why: sin_core::SkipReason
+impl core::clone::Clone for sin_core::Action
+pub fn sin_core::Action::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Action
+impl core::cmp::PartialEq for sin_core::Action
+pub fn sin_core::Action::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Action
+pub fn sin_core::Action::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Action
+pub enum sin_core::Choice
+pub sin_core::Choice::ImportTakeout
+pub sin_core::Choice::KeepOriginal
+impl core::clone::Clone for sin_core::Choice
+pub fn sin_core::Choice::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Choice
+impl core::cmp::PartialEq for sin_core::Choice
+pub fn sin_core::Choice::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Choice
+pub fn sin_core::Choice::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Choice
+impl core::marker::StructuralPartialEq for sin_core::Choice
+pub enum sin_core::Doubt
+pub sin_core::Doubt::Burst
+pub sin_core::Doubt::Lookalike
+pub sin_core::Doubt::Richer
+impl core::clone::Clone for sin_core::Doubt
+pub fn sin_core::Doubt::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Doubt
+impl core::cmp::PartialEq for sin_core::Doubt
+pub fn sin_core::Doubt::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Doubt
+pub fn sin_core::Doubt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Doubt
+impl core::marker::StructuralPartialEq for sin_core::Doubt
+pub enum sin_core::Layout
+pub sin_core::Layout::Year
+pub sin_core::Layout::YearDay
+pub sin_core::Layout::YearMonth
+impl sin_core::Layout
+pub const sin_core::Layout::ALL: [Self; 3]
+pub fn sin_core::Layout::folder(self, core::option::Option<time::date::Date>) -> std::path::PathBuf
+impl core::clone::Clone for sin_core::Layout
+pub fn sin_core::Layout::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Layout
+impl core::cmp::PartialEq for sin_core::Layout
+pub fn sin_core::Layout::eq(&self, &Self) -> bool
+impl core::default::Default for sin_core::Layout
+pub fn sin_core::Layout::default() -> Self
+impl core::fmt::Debug for sin_core::Layout
+pub fn sin_core::Layout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Layout
+impl core::marker::StructuralPartialEq for sin_core::Layout
+pub enum sin_core::MediaKind
+pub sin_core::MediaKind::Photo
+pub sin_core::MediaKind::Video
+impl sin_core::MediaKind
+pub fn sin_core::MediaKind::from_extension(&str) -> core::option::Option<Self>
+impl core::clone::Clone for sin_core::MediaKind
+pub fn sin_core::MediaKind::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::MediaKind
+impl core::cmp::PartialEq for sin_core::MediaKind
+pub fn sin_core::MediaKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::MediaKind
+pub fn sin_core::MediaKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::MediaKind
+impl core::marker::StructuralPartialEq for sin_core::MediaKind
+pub enum sin_core::RootsError
+pub sin_core::RootsError::Overlap
+impl core::cmp::Eq for sin_core::RootsError
+impl core::cmp::PartialEq for sin_core::RootsError
+pub fn sin_core::RootsError::eq(&self, &Self) -> bool
+impl core::error::Error for sin_core::RootsError
+impl core::fmt::Debug for sin_core::RootsError
+pub fn sin_core::RootsError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_core::RootsError
+pub fn sin_core::RootsError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::RootsError
+pub enum sin_core::SkipReason
+pub sin_core::SkipReason::Covered
+pub sin_core::SkipReason::Covered::by: std::path::PathBuf
+pub sin_core::SkipReason::Covered::tier: sin_core::Tier
+pub sin_core::SkipReason::KeptOriginal
+pub sin_core::SkipReason::Redundant
+pub sin_core::SkipReason::Redundant::of: std::path::PathBuf
+impl core::clone::Clone for sin_core::SkipReason
+pub fn sin_core::SkipReason::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::SkipReason
+impl core::cmp::PartialEq for sin_core::SkipReason
+pub fn sin_core::SkipReason::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::SkipReason
+pub fn sin_core::SkipReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::SkipReason
+pub enum sin_core::Tier
+pub sin_core::Tier::Exact
+pub sin_core::Tier::Moment
+impl core::clone::Clone for sin_core::Tier
+pub fn sin_core::Tier::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Tier
+impl core::cmp::PartialEq for sin_core::Tier
+pub fn sin_core::Tier::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Tier
+pub fn sin_core::Tier::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Tier
+impl core::marker::StructuralPartialEq for sin_core::Tier
+pub enum sin_core::Verdict
+pub sin_core::Verdict::Covered
+pub sin_core::Verdict::Covered::by: std::path::PathBuf
+pub sin_core::Verdict::Covered::tier: sin_core::Tier
+pub sin_core::Verdict::Import
+pub sin_core::Verdict::Redundant
+pub sin_core::Verdict::Redundant::of: std::path::PathBuf
+pub sin_core::Verdict::Review
+pub sin_core::Verdict::Review::candidates: alloc::vec::Vec<std::path::PathBuf>
+pub sin_core::Verdict::Review::doubt: sin_core::Doubt
+impl core::clone::Clone for sin_core::Verdict
+pub fn sin_core::Verdict::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Verdict
+impl core::cmp::PartialEq for sin_core::Verdict
+pub fn sin_core::Verdict::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Verdict
+pub fn sin_core::Verdict::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Verdict
+pub struct sin_core::Camera(_)
+impl sin_core::Camera
+pub fn sin_core::Camera::as_str(&self) -> &str
+pub fn sin_core::Camera::is_compatible(core::option::Option<&Self>, core::option::Option<&Self>) -> bool
+pub fn sin_core::Camera::parse(&str) -> core::option::Option<Self>
+impl core::clone::Clone for sin_core::Camera
+pub fn sin_core::Camera::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Camera
+impl core::cmp::Ord for sin_core::Camera
+pub fn sin_core::Camera::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::Camera
+pub fn sin_core::Camera::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::Camera
+pub fn sin_core::Camera::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::Camera
+pub fn sin_core::Camera::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_core::Camera
+pub fn sin_core::Camera::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_core::Camera
+pub struct sin_core::ContentHash(_)
+impl sin_core::ContentHash
+pub const fn sin_core::ContentHash::as_bytes(&self) -> &[u8; 32]
+pub const fn sin_core::ContentHash::from_bytes([u8; 32]) -> Self
+pub fn sin_core::ContentHash::parse_hex(&str) -> core::option::Option<Self>
+impl core::clone::Clone for sin_core::ContentHash
+pub fn sin_core::ContentHash::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::ContentHash
+impl core::cmp::Ord for sin_core::ContentHash
+pub fn sin_core::ContentHash::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::ContentHash
+pub fn sin_core::ContentHash::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::ContentHash
+pub fn sin_core::ContentHash::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::ContentHash
+pub fn sin_core::ContentHash::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_core::ContentHash
+pub fn sin_core::ContentHash::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_core::ContentHash
+pub fn sin_core::ContentHash::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_core::ContentHash
+impl core::marker::StructuralPartialEq for sin_core::ContentHash
+pub struct sin_core::CopyJob
+pub sin_core::CopyJob::bytes: u64
+pub sin_core::CopyJob::caption: core::option::Option<alloc::string::String>
+pub sin_core::CopyJob::content: sin_core::ContentHash
+pub sin_core::CopyJob::from: std::path::PathBuf
+pub sin_core::CopyJob::place: core::option::Option<sin_core::Place>
+pub sin_core::CopyJob::stamp: core::option::Option<sin_core::UtcSecond>
+pub sin_core::CopyJob::taken: core::option::Option<sin_core::UtcSecond>
+pub sin_core::CopyJob::to: std::path::PathBuf
+impl core::clone::Clone for sin_core::CopyJob
+pub fn sin_core::CopyJob::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::CopyJob
+impl core::cmp::PartialEq for sin_core::CopyJob
+pub fn sin_core::CopyJob::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::CopyJob
+pub fn sin_core::CopyJob::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::CopyJob
+pub struct sin_core::Dimensions
+impl sin_core::Dimensions
+pub fn sin_core::Dimensions::aspect(self) -> sin_core::shape::AspectRatio
+pub const fn sin_core::Dimensions::height(self) -> u32
+pub fn sin_core::Dimensions::pixels(self) -> u64
+pub const fn sin_core::Dimensions::try_new(u32, u32) -> core::option::Option<Self>
+pub const fn sin_core::Dimensions::width(self) -> u32
+impl core::clone::Clone for sin_core::Dimensions
+pub fn sin_core::Dimensions::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Dimensions
+impl core::cmp::PartialEq for sin_core::Dimensions
+pub fn sin_core::Dimensions::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Dimensions
+pub fn sin_core::Dimensions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Dimensions
+impl core::marker::StructuralPartialEq for sin_core::Dimensions
+pub struct sin_core::Facts
+pub sin_core::Facts::aliases: alloc::vec::Vec<sin_core::ContentHash>
+pub sin_core::Facts::bytes: u64
+pub sin_core::Facts::camera: core::option::Option<sin_core::Camera>
+pub sin_core::Facts::caption: core::option::Option<alloc::string::String>
+pub sin_core::Facts::clock_guessed: bool
+pub sin_core::Facts::content: sin_core::ContentHash
+pub sin_core::Facts::kind: sin_core::MediaKind
+pub sin_core::Facts::live: core::option::Option<sin_core::LiveId>
+pub sin_core::Facts::local: core::option::Option<sin_core::LocalSecond>
+pub sin_core::Facts::modified: core::option::Option<sin_core::UtcSecond>
+pub sin_core::Facts::path: std::path::PathBuf
+pub sin_core::Facts::place: core::option::Option<sin_core::Place>
+pub sin_core::Facts::said: core::option::Option<alloc::boxed::Box<sin_core::Said>>
+pub sin_core::Facts::shape: core::option::Option<sin_core::Dimensions>
+pub sin_core::Facts::utc: core::option::Option<sin_core::UtcSecond>
+pub sin_core::Facts::visual: core::option::Option<sin_core::VisualHash>
+impl sin_core::Facts
+pub const fn sin_core::Facts::bare(std::path::PathBuf, sin_core::MediaKind, sin_core::ContentHash) -> Self
+pub fn sin_core::Facts::calendar_date(&self) -> core::option::Option<time::date::Date>
+pub fn sin_core::Facts::has_compatible_shape(&self, &Self) -> bool
+pub fn sin_core::Facts::is_photo(&self) -> bool
+pub fn sin_core::Facts::looks_like(&self, &Self) -> bool
+pub fn sin_core::Facts::moment(&self) -> core::option::Option<sin_core::LocalSecond>
+pub fn sin_core::Facts::path(&self) -> &std::path::Path
+pub fn sin_core::Facts::richer_than(&self, &Self) -> bool
+pub fn sin_core::Facts::shot_alike(&self, &Self) -> bool
+pub fn sin_core::Facts::stamp(&self) -> core::option::Option<sin_core::UtcSecond>
+impl core::clone::Clone for sin_core::Facts
+pub fn sin_core::Facts::clone(&self) -> Self
+impl core::fmt::Debug for sin_core::Facts
+pub fn sin_core::Facts::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_core::Judgement
+pub sin_core::Judgement::takeout: std::path::PathBuf
+pub sin_core::Judgement::verdict: sin_core::Verdict
+impl core::clone::Clone for sin_core::Judgement
+pub fn sin_core::Judgement::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Judgement
+impl core::cmp::PartialEq for sin_core::Judgement
+pub fn sin_core::Judgement::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Judgement
+pub fn sin_core::Judgement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Judgement
+pub struct sin_core::Library(_)
+impl core::fmt::Debug for sin_core::Library
+pub fn sin_core::Library::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_core::LiveId(_)
+impl sin_core::LiveId
+pub const sin_core::LiveId::MOST_VIDEO_BYTES: u64
+pub const fn sin_core::LiveId::from_bytes([u8; 16]) -> Self
+pub fn sin_core::LiveId::parse(&str) -> core::option::Option<Self>
+pub const fn sin_core::LiveId::to_bytes(self) -> [u8; 16]
+impl core::clone::Clone for sin_core::LiveId
+pub fn sin_core::LiveId::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::LiveId
+impl core::cmp::Ord for sin_core::LiveId
+pub fn sin_core::LiveId::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::LiveId
+pub fn sin_core::LiveId::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::LiveId
+pub fn sin_core::LiveId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::LiveId
+pub fn sin_core::LiveId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_core::LiveId
+pub fn sin_core::LiveId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_core::LiveId
+pub fn sin_core::LiveId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_core::LiveId
+impl core::marker::StructuralPartialEq for sin_core::LiveId
+pub struct sin_core::LocalSecond(_)
+impl sin_core::LocalSecond
+pub fn sin_core::LocalSecond::date(self) -> core::option::Option<time::date::Date>
+pub const fn sin_core::LocalSecond::from_unix(i64) -> Self
+pub fn sin_core::LocalSecond::parse_exif(&str) -> core::option::Option<Self>
+pub const fn sin_core::LocalSecond::unix(self) -> i64
+impl core::clone::Clone for sin_core::LocalSecond
+pub fn sin_core::LocalSecond::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::LocalSecond
+impl core::cmp::Ord for sin_core::LocalSecond
+pub fn sin_core::LocalSecond::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::LocalSecond
+pub fn sin_core::LocalSecond::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::LocalSecond
+pub fn sin_core::LocalSecond::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::LocalSecond
+pub fn sin_core::LocalSecond::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_core::LocalSecond
+pub fn sin_core::LocalSecond::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_core::LocalSecond
+pub fn sin_core::LocalSecond::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_core::LocalSecond
+impl core::marker::StructuralPartialEq for sin_core::LocalSecond
+pub struct sin_core::Person
+pub sin_core::Person::area: core::option::Option<[u16; 4]>
+pub sin_core::Person::name: alloc::string::String
+impl core::clone::Clone for sin_core::Person
+pub fn sin_core::Person::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Person
+impl core::cmp::PartialEq for sin_core::Person
+pub fn sin_core::Person::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Person
+pub fn sin_core::Person::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Person
+pub struct sin_core::Place
+impl sin_core::Place
+pub fn sin_core::Place::altitude(self) -> core::option::Option<f64>
+pub fn sin_core::Place::latitude(self) -> f64
+pub fn sin_core::Place::longitude(self) -> f64
+pub fn sin_core::Place::try_new(f64, f64, core::option::Option<f64>) -> core::option::Option<Self>
+impl core::clone::Clone for sin_core::Place
+pub fn sin_core::Place::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Place
+impl core::cmp::PartialEq for sin_core::Place
+pub fn sin_core::Place::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Place
+pub fn sin_core::Place::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Place
+impl core::marker::StructuralPartialEq for sin_core::Place
+pub struct sin_core::Plan
+impl sin_core::Plan
+pub fn sin_core::Plan::actions(&self, &sin_core::Decisions) -> alloc::vec::Vec<sin_core::Action>
+pub fn sin_core::Plan::new(&[sin_core::Facts], &[sin_core::Facts], alloc::vec::Vec<sin_core::Judgement>, sin_core::Layout) -> Self
+impl core::clone::Clone for sin_core::Plan
+pub fn sin_core::Plan::clone(&self) -> Self
+impl core::fmt::Debug for sin_core::Plan
+pub fn sin_core::Plan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_core::Root<Side>
+impl<Side> sin_core::Root<Side>
+pub fn sin_core::Root<Side>::path(&self) -> &std::path::Path
+impl<Side: core::fmt::Debug> core::fmt::Debug for sin_core::Root<Side>
+pub fn sin_core::Root<Side>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<Side> core::clone::Clone for sin_core::Root<Side>
+pub fn sin_core::Root<Side>::clone(&self) -> Self
+pub struct sin_core::Roots
+impl sin_core::Roots
+pub const fn sin_core::Roots::library(&self) -> &sin_core::Root<sin_core::Library>
+pub const fn sin_core::Roots::takeout(&self) -> &sin_core::Root<sin_core::Takeout>
+pub fn sin_core::Roots::try_new(std::path::PathBuf, std::path::PathBuf) -> core::result::Result<Self, sin_core::RootsError>
+impl core::clone::Clone for sin_core::Roots
+pub fn sin_core::Roots::clone(&self) -> Self
+impl core::fmt::Debug for sin_core::Roots
+pub fn sin_core::Roots::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_core::Said
+pub sin_core::Said::caption: core::option::Option<alloc::string::String>
+pub sin_core::Said::copyright: core::option::Option<alloc::string::String>
+pub sin_core::Said::creator: core::option::Option<alloc::string::String>
+pub sin_core::Said::edits: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub sin_core::Said::label: core::option::Option<alloc::string::String>
+pub sin_core::Said::people: alloc::vec::Vec<sin_core::Person>
+pub sin_core::Said::rejected: bool
+pub sin_core::Said::stars: u8
+pub sin_core::Said::tags: alloc::vec::Vec<alloc::string::String>
+impl sin_core::Said
+pub fn sin_core::Said::fill(&mut self, Self)
+pub fn sin_core::Said::is_empty(&self) -> bool
+impl core::clone::Clone for sin_core::Said
+pub fn sin_core::Said::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Said
+impl core::cmp::PartialEq for sin_core::Said
+pub fn sin_core::Said::eq(&self, &Self) -> bool
+impl core::default::Default for sin_core::Said
+pub fn sin_core::Said::default() -> Self
+impl core::fmt::Debug for sin_core::Said
+pub fn sin_core::Said::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Said
+pub struct sin_core::Takeout(_)
+impl core::fmt::Debug for sin_core::Takeout
+pub fn sin_core::Takeout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_core::UtcSecond(_)
+impl sin_core::UtcSecond
+pub fn sin_core::UtcSecond::exif_text(self) -> core::option::Option<alloc::string::String>
+pub fn sin_core::UtcSecond::from_civil(i32, u8, u8, (u8, u8, u8)) -> core::option::Option<Self>
+pub const fn sin_core::UtcSecond::from_unix(i64) -> Self
+pub const fn sin_core::UtcSecond::unix(self) -> i64
+impl core::clone::Clone for sin_core::UtcSecond
+pub fn sin_core::UtcSecond::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::UtcSecond
+impl core::cmp::Ord for sin_core::UtcSecond
+pub fn sin_core::UtcSecond::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::UtcSecond
+pub fn sin_core::UtcSecond::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::UtcSecond
+pub fn sin_core::UtcSecond::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::UtcSecond
+pub fn sin_core::UtcSecond::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_core::UtcSecond
+pub fn sin_core::UtcSecond::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_core::UtcSecond
+impl core::marker::StructuralPartialEq for sin_core::UtcSecond
+pub struct sin_core::VisualHash(_)
+impl sin_core::VisualHash
+pub const sin_core::VisualHash::LOOKALIKE_MAX_DISTANCE: u32
+pub const fn sin_core::VisualHash::bits(self) -> u64
+pub const fn sin_core::VisualHash::distance(self, Self) -> u32
+pub const fn sin_core::VisualHash::from_bits(u64) -> Self
+pub const fn sin_core::VisualHash::looks_like(self, Self) -> bool
+impl core::clone::Clone for sin_core::VisualHash
+pub fn sin_core::VisualHash::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::VisualHash
+impl core::cmp::Ord for sin_core::VisualHash
+pub fn sin_core::VisualHash::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::VisualHash
+pub fn sin_core::VisualHash::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::VisualHash
+pub fn sin_core::VisualHash::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::VisualHash
+pub fn sin_core::VisualHash::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_core::VisualHash
+pub fn sin_core::VisualHash::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_core::VisualHash
+impl core::marker::StructuralPartialEq for sin_core::VisualHash
+pub fn sin_core::is_sidecar_for(&str, &str) -> bool
+pub fn sin_core::judge(&[sin_core::Facts], &[sin_core::Facts]) -> alloc::vec::Vec<sin_core::Judgement>
+pub type sin_core::Decisions = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Choice>

@@ -1,0 +1,172 @@
+pub mod sin_engine
+pub mod sin_engine::fixture
+pub fn sin_engine::fixture::text(exif::tag::Tag, &str) -> exif::tiff::Field
+pub fn sin_engine::fixture::with_app1(&[u8], &[u8]) -> alloc::vec::Vec<u8>
+pub fn sin_engine::fixture::with_empty_exif(&[u8]) -> alloc::vec::Vec<u8>
+pub fn sin_engine::fixture::with_exif(&[u8], &[exif::tiff::Field]) -> alloc::vec::Vec<u8>
+pub enum sin_engine::CopyError
+pub sin_engine::CopyError::Io(core::io::error::Error)
+pub sin_engine::CopyError::Ledger(core::io::error::Error)
+pub sin_engine::CopyError::Mismatch
+impl core::convert::From<core::io::error::Error> for sin_engine::CopyError
+pub fn sin_engine::CopyError::from(core::io::error::Error) -> Self
+impl core::error::Error for sin_engine::CopyError
+pub fn sin_engine::CopyError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for sin_engine::CopyError
+pub fn sin_engine::CopyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_engine::CopyError
+pub fn sin_engine::CopyError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum sin_engine::Phase
+pub sin_engine::Phase::Comparing
+pub sin_engine::Phase::Copying
+pub sin_engine::Phase::Listing
+pub sin_engine::Phase::Looking
+pub sin_engine::Phase::ReadingLibrary
+pub sin_engine::Phase::ReadingTakeout
+impl core::clone::Clone for sin_engine::Phase
+pub fn sin_engine::Phase::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Phase
+impl core::cmp::PartialEq for sin_engine::Phase
+pub fn sin_engine::Phase::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_engine::Phase
+pub fn sin_engine::Phase::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_engine::Phase
+impl core::marker::StructuralPartialEq for sin_engine::Phase
+pub enum sin_engine::RootsFailure
+pub sin_engine::RootsFailure::Overlap(sin_core::roots::RootsError)
+pub sin_engine::RootsFailure::Unreachable
+pub sin_engine::RootsFailure::Unreachable::path: std::path::PathBuf
+pub sin_engine::RootsFailure::Unreachable::source: core::io::error::Error
+impl core::convert::From<sin_core::roots::RootsError> for sin_engine::RootsFailure
+pub fn sin_engine::RootsFailure::from(sin_core::roots::RootsError) -> Self
+impl core::error::Error for sin_engine::RootsFailure
+pub fn sin_engine::RootsFailure::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for sin_engine::RootsFailure
+pub fn sin_engine::RootsFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_engine::RootsFailure
+pub fn sin_engine::RootsFailure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum sin_engine::Thoroughness
+pub sin_engine::Thoroughness::Deep
+pub sin_engine::Thoroughness::Quick
+impl core::clone::Clone for sin_engine::Thoroughness
+pub fn sin_engine::Thoroughness::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Thoroughness
+impl core::cmp::PartialEq for sin_engine::Thoroughness
+pub fn sin_engine::Thoroughness::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_engine::Thoroughness
+pub fn sin_engine::Thoroughness::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_engine::Thoroughness
+impl core::marker::StructuralPartialEq for sin_engine::Thoroughness
+pub struct sin_engine::Cancel(_)
+impl sin_engine::Cancel
+pub fn sin_engine::Cancel::flag(&self) -> &core::sync::atomic::AtomicBool
+pub fn sin_engine::Cancel::is_requested(&self) -> bool
+pub fn sin_engine::Cancel::request(&self)
+impl core::clone::Clone for sin_engine::Cancel
+pub fn sin_engine::Cancel::clone(&self) -> Self
+impl core::default::Default for sin_engine::Cancel
+pub fn sin_engine::Cancel::default() -> Self
+impl core::fmt::Debug for sin_engine::Cancel
+pub fn sin_engine::Cancel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_engine::Cancelled
+impl core::cmp::Eq for sin_engine::Cancelled
+impl core::cmp::PartialEq for sin_engine::Cancelled
+pub fn sin_engine::Cancelled::eq(&self, &Self) -> bool
+impl core::error::Error for sin_engine::Cancelled
+impl core::fmt::Debug for sin_engine::Cancelled
+pub fn sin_engine::Cancelled::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_engine::Cancelled
+pub fn sin_engine::Cancelled::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_engine::Cancelled
+pub struct sin_engine::Copied
+pub sin_engine::Copied::metadata_restored: bool
+impl core::clone::Clone for sin_engine::Copied
+pub fn sin_engine::Copied::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Copied
+impl core::cmp::PartialEq for sin_engine::Copied
+pub fn sin_engine::Copied::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_engine::Copied
+pub fn sin_engine::Copied::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_engine::Copied
+impl core::marker::StructuralPartialEq for sin_engine::Copied
+pub struct sin_engine::Index
+pub sin_engine::Index::facts: alloc::vec::Vec<sin_core::facts::Facts>
+pub sin_engine::Index::unreadable: alloc::vec::Vec<sin_engine::Unreadable>
+impl core::default::Default for sin_engine::Index
+pub fn sin_engine::Index::default() -> Self
+impl core::fmt::Debug for sin_engine::Index
+pub fn sin_engine::Index::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_engine::Outcome
+pub sin_engine::Outcome::job: sin_core::plan::CopyJob
+pub sin_engine::Outcome::result: core::result::Result<sin_engine::Copied, sin_engine::CopyError>
+impl core::fmt::Debug for sin_engine::Outcome
+pub fn sin_engine::Outcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_engine::Progress
+pub sin_engine::Progress::done: usize
+pub sin_engine::Progress::phase: sin_engine::Phase
+pub sin_engine::Progress::total: usize
+impl core::clone::Clone for sin_engine::Progress
+pub fn sin_engine::Progress::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Progress
+impl core::cmp::PartialEq for sin_engine::Progress
+pub fn sin_engine::Progress::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_engine::Progress
+pub fn sin_engine::Progress::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_engine::Progress
+impl core::marker::StructuralPartialEq for sin_engine::Progress
+pub struct sin_engine::Rewritten
+impl sin_engine::Rewritten
+pub fn sin_engine::Rewritten::first(&self, sin_core::hash::ContentHash) -> sin_core::hash::ContentHash
+pub fn sin_engine::Rewritten::load(&std::path::Path) -> Self
+pub fn sin_engine::Rewritten::remember(&std::path::Path, sin_core::hash::ContentHash, sin_core::hash::ContentHash) -> core::io::error::Result<()>
+impl core::clone::Clone for sin_engine::Rewritten
+pub fn sin_engine::Rewritten::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Rewritten
+impl core::cmp::PartialEq for sin_engine::Rewritten
+pub fn sin_engine::Rewritten::eq(&self, &Self) -> bool
+impl core::default::Default for sin_engine::Rewritten
+pub fn sin_engine::Rewritten::default() -> Self
+impl core::fmt::Debug for sin_engine::Rewritten
+pub fn sin_engine::Rewritten::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_engine::Rewritten
+pub struct sin_engine::Scan
+pub sin_engine::Scan::judgements: alloc::vec::Vec<sin_core::verdict::Judgement>
+pub sin_engine::Scan::library: alloc::vec::Vec<sin_core::facts::Facts>
+pub sin_engine::Scan::takeout: alloc::vec::Vec<sin_core::facts::Facts>
+pub sin_engine::Scan::unreadable: alloc::vec::Vec<sin_engine::Unreadable>
+impl core::fmt::Debug for sin_engine::Scan
+pub fn sin_engine::Scan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_engine::ScanOptions
+pub sin_engine::ScanOptions::cache_folder: core::option::Option<std::path::PathBuf>
+pub sin_engine::ScanOptions::depth: sin_engine::Thoroughness
+impl sin_engine::ScanOptions
+pub const fn sin_engine::ScanOptions::new(sin_engine::Thoroughness) -> Self
+impl core::clone::Clone for sin_engine::ScanOptions
+pub fn sin_engine::ScanOptions::clone(&self) -> Self
+impl core::fmt::Debug for sin_engine::ScanOptions
+pub fn sin_engine::ScanOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_engine::Unreadable
+pub sin_engine::Unreadable::path: std::path::PathBuf
+pub sin_engine::Unreadable::reason: alloc::string::String
+impl sin_engine::Unreadable
+pub fn sin_engine::Unreadable::new(impl core::convert::Into<std::path::PathBuf>, &impl alloc::string::ToString) -> Self
+impl core::clone::Clone for sin_engine::Unreadable
+pub fn sin_engine::Unreadable::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Unreadable
+impl core::cmp::PartialEq for sin_engine::Unreadable
+pub fn sin_engine::Unreadable::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_engine::Unreadable
+pub fn sin_engine::Unreadable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_engine::Unreadable
+pub const sin_engine::MOST_DECODED_BYTES: u64
+pub fn sin_engine::absolve(&sin_core::roots::Roots, &[sin_core::plan::CopyJob], &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> alloc::vec::Vec<sin_engine::Outcome>
+pub fn sin_engine::choose_roots(&std::path::Path, &std::path::Path) -> core::result::Result<sin_core::roots::Roots, sin_engine::RootsFailure>
+pub fn sin_engine::decoded(impl image::io::decoder::ImageDecoder) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_engine::hash_of(&[u8]) -> sin_core::hash::ContentHash
+pub fn sin_engine::index(&std::path::Path, core::option::Option<&std::path::Path>, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Index, sin_engine::Cancelled>
+pub fn sin_engine::place_fields(sin_core::place::Place) -> alloc::vec::Vec<exif::tiff::Field>
+pub fn sin_engine::read_takeout_file(&sin_core::roots::Roots, &std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn sin_engine::said_in(&[u8]) -> core::option::Option<sin_core::said::Said>
+pub fn sin_engine::scan(&sin_core::roots::Roots, &sin_engine::ScanOptions, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Scan, sin_engine::Cancelled>
+pub fn sin_engine::visual_hash_of(&image::images::dynimage::DynamicImage) -> sin_core::hash::VisualHash
+pub fn sin_engine::write_report(impl core::io::write::Write, &[sin_core::plan::Action], &[sin_engine::Outcome]) -> csv::error::Result<()>

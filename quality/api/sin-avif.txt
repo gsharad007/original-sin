@@ -1,0 +1,24 @@
+pub mod sin_avif
+pub enum sin_avif::Colours
+pub sin_avif::Colours::Cicp
+pub sin_avif::Colours::Cicp::primaries: u8
+pub sin_avif::Colours::Cicp::transfer: u8
+pub sin_avif::Colours::Profile(alloc::vec::Vec<u8>)
+impl core::clone::Clone for sin_avif::Colours
+pub fn sin_avif::Colours::clone(&self) -> Self
+impl core::cmp::Eq for sin_avif::Colours
+impl core::cmp::PartialEq for sin_avif::Colours
+pub fn sin_avif::Colours::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_avif::Colours
+pub fn sin_avif::Colours::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_avif::Colours
+pub struct sin_avif::Avif
+pub sin_avif::Avif::brightest: core::option::Option<u32>
+pub sin_avif::Avif::colours: core::option::Option<sin_avif::Colours>
+pub sin_avif::Avif::picture: image::images::dynimage::DynamicImage
+impl core::clone::Clone for sin_avif::Avif
+pub fn sin_avif::Avif::clone(&self) -> Self
+impl core::fmt::Debug for sin_avif::Avif
+pub fn sin_avif::Avif::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn sin_avif::decode(&[u8]) -> core::option::Option<sin_avif::Avif>
+pub fn sin_avif::is_avif(&[u8]) -> bool

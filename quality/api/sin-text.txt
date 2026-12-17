@@ -1,0 +1,6 @@
+pub mod sin_text
+pub use sin_text::Error
+pub struct sin_text::Reader
+impl sin_text::Reader
+pub fn sin_text::Reader::from_bytes(&[u8], &[u8]) -> core::result::Result<Self, sin_model::Error>
+pub fn sin_text::Reader::read(&self, &image::images::buffer::RgbImage) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, sin_model::Error>

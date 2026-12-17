@@ -1,0 +1,300 @@
+pub mod original_sin
+pub mod original_sin::cpu
+pub fn original_sin::cpu::check() -> core::result::Result<(), alloc::string::String>
+pub fn original_sin::cpu::check_with(impl core::ops::function::Fn(&str) -> bool) -> core::result::Result<(), alloc::string::String>
+pub fn original_sin::cpu::guard(core::result::Result<(), alloc::string::String>, impl core::ops::function::FnOnce(&str)) -> bool
+pub mod original_sin::model
+pub enum original_sin::model::Bucket
+pub original_sin::model::Bucket::AlreadyHave
+pub original_sin::model::Bucket::Duplicate
+pub original_sin::model::Bucket::NeedsReview
+pub original_sin::model::Bucket::ToImport
+impl original_sin::model::Bucket
+pub const original_sin::model::Bucket::ALL: [Self; 4]
+pub const fn original_sin::model::Bucket::of(&sin_core::verdict::Judgement) -> Self
+impl core::clone::Clone for original_sin::model::Bucket
+pub fn original_sin::model::Bucket::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Bucket
+impl core::cmp::PartialEq for original_sin::model::Bucket
+pub fn original_sin::model::Bucket::eq(&self, &Self) -> bool
+impl core::fmt::Debug for original_sin::model::Bucket
+pub fn original_sin::model::Bucket::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Bucket
+impl core::marker::StructuralPartialEq for original_sin::model::Bucket
+pub enum original_sin::model::Cmd
+pub original_sin::model::Cmd::Absolve
+pub original_sin::model::Cmd::Absolve::jobs: alloc::vec::Vec<sin_core::plan::CopyJob>
+pub original_sin::model::Cmd::Absolve::request: original_sin::model::ScanRequest
+pub original_sin::model::Cmd::Cancel
+pub original_sin::model::Cmd::LoadPreview
+pub original_sin::model::Cmd::LoadPreview::path: std::path::PathBuf
+pub original_sin::model::Cmd::LoadPreview::request: original_sin::model::ScanRequest
+pub original_sin::model::Cmd::OpenFolder(std::path::PathBuf)
+pub original_sin::model::Cmd::PickFolder(original_sin::model::Side)
+pub original_sin::model::Cmd::PickZip
+pub original_sin::model::Cmd::SaveReport
+pub original_sin::model::Cmd::SaveReport::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Cmd::SaveReport::outcomes: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>
+pub original_sin::model::Cmd::Scan(original_sin::model::ScanRequest)
+impl core::fmt::Debug for original_sin::model::Cmd
+pub fn original_sin::model::Cmd::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum original_sin::model::Commit
+pub original_sin::model::Commit::Confirming
+pub original_sin::model::Commit::Idle
+impl core::clone::Clone for original_sin::model::Commit
+pub fn original_sin::model::Commit::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Commit
+impl core::cmp::PartialEq for original_sin::model::Commit
+pub fn original_sin::model::Commit::eq(&self, &Self) -> bool
+impl core::fmt::Debug for original_sin::model::Commit
+pub fn original_sin::model::Commit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Commit
+impl core::marker::StructuralPartialEq for original_sin::model::Commit
+pub enum original_sin::model::Filter
+pub original_sin::model::Filter::Everything
+pub original_sin::model::Filter::Only(original_sin::model::Bucket)
+impl original_sin::model::Filter
+pub fn original_sin::model::Filter::admits(self, &sin_core::verdict::Judgement) -> bool
+impl core::clone::Clone for original_sin::model::Filter
+pub fn original_sin::model::Filter::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Filter
+impl core::cmp::PartialEq for original_sin::model::Filter
+pub fn original_sin::model::Filter::eq(&self, &Self) -> bool
+impl core::fmt::Debug for original_sin::model::Filter
+pub fn original_sin::model::Filter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Filter
+impl core::marker::StructuralPartialEq for original_sin::model::Filter
+pub enum original_sin::model::Msg
+pub original_sin::model::Msg::Absolved(alloc::vec::Vec<sin_engine::absolve::Outcome>)
+pub original_sin::model::Msg::AskCommit
+pub original_sin::model::Msg::Browse(original_sin::model::Side)
+pub original_sin::model::Msg::BrowseZip
+pub original_sin::model::Msg::CancelRequested
+pub original_sin::model::Msg::ChooseDepth(sin_engine::scan::Thoroughness)
+pub original_sin::model::Msg::ChooseLayout(sin_core::layout::Layout)
+pub original_sin::model::Msg::Commit
+pub original_sin::model::Msg::Decide(sin_core::plan::Choice)
+pub original_sin::model::Msg::DecideAll(sin_core::plan::Choice)
+pub original_sin::model::Msg::DropCommit
+pub original_sin::model::Msg::ExportReport
+pub original_sin::model::Msg::ImportAllRicher
+pub original_sin::model::Msg::OpenLibrary
+pub original_sin::model::Msg::Picked(original_sin::model::Side, std::path::PathBuf)
+pub original_sin::model::Msg::PreviewReady(std::path::PathBuf, core::option::Option<alloc::rcs::arc::Arc<[u8]>>)
+pub original_sin::model::Msg::Progress(sin_engine::progress::Progress)
+pub original_sin::model::Msg::Restart
+pub original_sin::model::Msg::ScanEnded(original_sin::model::ScanEnd)
+pub original_sin::model::Msg::Select(std::path::PathBuf)
+pub original_sin::model::Msg::Show(original_sin::model::Filter)
+pub original_sin::model::Msg::StartScan
+impl core::fmt::Debug for original_sin::model::Msg
+pub fn original_sin::model::Msg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum original_sin::model::Preview
+pub original_sin::model::Preview::Failed(std::path::PathBuf)
+pub original_sin::model::Preview::Loading(std::path::PathBuf)
+pub original_sin::model::Preview::Nothing
+pub original_sin::model::Preview::Ready(std::path::PathBuf, alloc::rcs::arc::Arc<[u8]>)
+impl original_sin::model::Preview
+pub fn original_sin::model::Preview::is_for(&self, &std::path::Path) -> bool
+impl core::clone::Clone for original_sin::model::Preview
+pub fn original_sin::model::Preview::clone(&self) -> Self
+impl core::default::Default for original_sin::model::Preview
+pub fn original_sin::model::Preview::default() -> Self
+impl core::fmt::Debug for original_sin::model::Preview
+pub fn original_sin::model::Preview::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum original_sin::model::ScanEnd
+pub original_sin::model::ScanEnd::Cancelled
+pub original_sin::model::ScanEnd::Done(alloc::boxed::Box<sin_engine::scan::Scan>)
+pub original_sin::model::ScanEnd::Failed(alloc::string::String)
+impl core::fmt::Debug for original_sin::model::ScanEnd
+pub fn original_sin::model::ScanEnd::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum original_sin::model::Screen
+pub original_sin::model::Screen::Absolving(original_sin::model::Absolving)
+pub original_sin::model::Screen::Findings(alloc::boxed::Box<original_sin::model::Findings>)
+pub original_sin::model::Screen::Finished(original_sin::model::Finished)
+pub original_sin::model::Screen::Scanning(original_sin::model::Scanning)
+pub original_sin::model::Screen::Setup(original_sin::model::Setup)
+impl core::fmt::Debug for original_sin::model::Screen
+pub fn original_sin::model::Screen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum original_sin::model::Side
+pub original_sin::model::Side::Library
+pub original_sin::model::Side::Takeout
+impl core::clone::Clone for original_sin::model::Side
+pub fn original_sin::model::Side::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Side
+impl core::cmp::PartialEq for original_sin::model::Side
+pub fn original_sin::model::Side::eq(&self, &Self) -> bool
+impl core::fmt::Debug for original_sin::model::Side
+pub fn original_sin::model::Side::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Side
+impl core::marker::StructuralPartialEq for original_sin::model::Side
+pub enum original_sin::model::Stance
+pub original_sin::model::Stance::KeepsOriginal
+pub original_sin::model::Stance::Pending
+pub original_sin::model::Stance::WillImport
+impl original_sin::model::Stance
+pub const fn original_sin::model::Stance::of(&sin_core::plan::Action) -> Self
+impl core::clone::Clone for original_sin::model::Stance
+pub fn original_sin::model::Stance::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Stance
+impl core::cmp::PartialEq for original_sin::model::Stance
+pub fn original_sin::model::Stance::eq(&self, &Self) -> bool
+impl core::fmt::Debug for original_sin::model::Stance
+pub fn original_sin::model::Stance::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Stance
+impl core::marker::StructuralPartialEq for original_sin::model::Stance
+pub struct original_sin::model::Absolving
+pub original_sin::model::Absolving::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Absolving::request: original_sin::model::ScanRequest
+pub original_sin::model::Absolving::under_way: original_sin::model::UnderWay
+impl original_sin::model::Absolving
+pub const fn original_sin::model::Absolving::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>) -> Self
+impl core::fmt::Debug for original_sin::model::Absolving
+pub fn original_sin::model::Absolving::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct original_sin::model::Findings
+pub original_sin::model::Findings::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Findings::commit: original_sin::model::Commit
+pub original_sin::model::Findings::decisions: sin_core::plan::Decisions
+pub original_sin::model::Findings::filter: original_sin::model::Filter
+pub original_sin::model::Findings::preview: original_sin::model::Preview
+pub original_sin::model::Findings::request: original_sin::model::ScanRequest
+pub original_sin::model::Findings::scan: alloc::rcs::arc::Arc<sin_engine::scan::Scan>
+pub original_sin::model::Findings::selected: core::option::Option<std::path::PathBuf>
+pub original_sin::model::Findings::tally: original_sin::model::Tally
+pub original_sin::model::Findings::visible: alloc::vec::Vec<usize>
+impl original_sin::model::Findings
+pub fn original_sin::model::Findings::jobs(&self) -> alloc::vec::Vec<sin_core::plan::CopyJob>
+pub fn original_sin::model::Findings::library_facts(&self, &std::path::Path) -> core::option::Option<&sin_core::facts::Facts>
+pub fn original_sin::model::Findings::next_pending(&self, core::option::Option<&std::path::Path>) -> core::option::Option<std::path::PathBuf>
+pub fn original_sin::model::Findings::richer_pending(&self) -> usize
+pub fn original_sin::model::Findings::row(&self, usize) -> core::option::Option<(&sin_core::verdict::Judgement, &sin_core::plan::Action)>
+pub fn original_sin::model::Findings::takeout_facts(&self, &std::path::Path) -> core::option::Option<&sin_core::facts::Facts>
+impl original_sin::model::Findings
+pub fn original_sin::model::Findings::new(sin_engine::scan::Scan, original_sin::model::ScanRequest) -> Self
+impl core::fmt::Debug for original_sin::model::Findings
+pub fn original_sin::model::Findings::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct original_sin::model::Finished
+pub original_sin::model::Finished::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Finished::outcomes: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>
+pub original_sin::model::Finished::request: original_sin::model::ScanRequest
+impl original_sin::model::Finished
+pub fn original_sin::model::Finished::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>, alloc::vec::Vec<sin_engine::absolve::Outcome>) -> Self
+pub fn original_sin::model::Finished::summary(&self) -> original_sin::model::Summary
+impl core::fmt::Debug for original_sin::model::Finished
+pub fn original_sin::model::Finished::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct original_sin::model::Model
+pub original_sin::model::Model::screen: original_sin::model::Screen
+impl original_sin::model::Model
+pub const fn original_sin::model::Model::new(original_sin::model::Screen) -> Self
+pub fn original_sin::model::Model::setup_snapshot(&self) -> original_sin::model::Setup
+pub fn original_sin::model::Model::step(&mut self, original_sin::model::Msg) -> alloc::vec::Vec<original_sin::model::Cmd>
+impl core::default::Default for original_sin::model::Model
+pub fn original_sin::model::Model::default() -> Self
+impl core::fmt::Debug for original_sin::model::Model
+pub fn original_sin::model::Model::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct original_sin::model::ScanRequest
+pub original_sin::model::ScanRequest::depth: sin_engine::scan::Thoroughness
+pub original_sin::model::ScanRequest::layout: sin_core::layout::Layout
+pub original_sin::model::ScanRequest::library: std::path::PathBuf
+pub original_sin::model::ScanRequest::takeout: std::path::PathBuf
+impl core::clone::Clone for original_sin::model::ScanRequest
+pub fn original_sin::model::ScanRequest::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::ScanRequest
+impl core::cmp::PartialEq for original_sin::model::ScanRequest
+pub fn original_sin::model::ScanRequest::eq(&self, &Self) -> bool
+impl core::fmt::Debug for original_sin::model::ScanRequest
+pub fn original_sin::model::ScanRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for original_sin::model::ScanRequest
+pub struct original_sin::model::Scanning
+pub original_sin::model::Scanning::request: original_sin::model::ScanRequest
+pub original_sin::model::Scanning::under_way: original_sin::model::UnderWay
+impl original_sin::model::Scanning
+pub const fn original_sin::model::Scanning::new(original_sin::model::ScanRequest) -> Self
+impl core::fmt::Debug for original_sin::model::Scanning
+pub fn original_sin::model::Scanning::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct original_sin::model::Setup
+pub original_sin::model::Setup::depth: sin_engine::scan::Thoroughness
+pub original_sin::model::Setup::layout: sin_core::layout::Layout
+pub original_sin::model::Setup::library: core::option::Option<std::path::PathBuf>
+pub original_sin::model::Setup::problem: core::option::Option<alloc::string::String>
+pub original_sin::model::Setup::takeout: core::option::Option<std::path::PathBuf>
+impl original_sin::model::Setup
+pub fn original_sin::model::Setup::from_request(original_sin::model::ScanRequest, core::option::Option<alloc::string::String>) -> Self
+pub const fn original_sin::model::Setup::new() -> Self
+pub fn original_sin::model::Setup::overlaps(&self) -> bool
+pub fn original_sin::model::Setup::request(&self) -> core::option::Option<original_sin::model::ScanRequest>
+impl core::clone::Clone for original_sin::model::Setup
+pub fn original_sin::model::Setup::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Setup
+impl core::cmp::PartialEq for original_sin::model::Setup
+pub fn original_sin::model::Setup::eq(&self, &Self) -> bool
+impl core::default::Default for original_sin::model::Setup
+pub fn original_sin::model::Setup::default() -> Self
+impl core::fmt::Debug for original_sin::model::Setup
+pub fn original_sin::model::Setup::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for original_sin::model::Setup
+pub struct original_sin::model::Summary
+pub original_sin::model::Summary::bytes: u64
+pub original_sin::model::Summary::copied: usize
+pub original_sin::model::Summary::failed: usize
+pub original_sin::model::Summary::left_out: usize
+pub original_sin::model::Summary::restored: usize
+impl core::clone::Clone for original_sin::model::Summary
+pub fn original_sin::model::Summary::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Summary
+impl core::cmp::PartialEq for original_sin::model::Summary
+pub fn original_sin::model::Summary::eq(&self, &Self) -> bool
+impl core::fmt::Debug for original_sin::model::Summary
+pub fn original_sin::model::Summary::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Summary
+impl core::marker::StructuralPartialEq for original_sin::model::Summary
+pub struct original_sin::model::Tally
+pub original_sin::model::Tally::already_have: usize
+pub original_sin::model::Tally::copies: usize
+pub original_sin::model::Tally::copy_bytes: u64
+pub original_sin::model::Tally::duplicates: usize
+pub original_sin::model::Tally::needs_review: usize
+pub original_sin::model::Tally::to_import: usize
+pub original_sin::model::Tally::undecided: usize
+impl original_sin::model::Tally
+pub fn original_sin::model::Tally::of(&[sin_core::verdict::Judgement], &[sin_core::plan::Action]) -> Self
+impl core::clone::Clone for original_sin::model::Tally
+pub fn original_sin::model::Tally::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Tally
+impl core::cmp::PartialEq for original_sin::model::Tally
+pub fn original_sin::model::Tally::eq(&self, &Self) -> bool
+impl core::default::Default for original_sin::model::Tally
+pub fn original_sin::model::Tally::default() -> Self
+impl core::fmt::Debug for original_sin::model::Tally
+pub fn original_sin::model::Tally::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Tally
+impl core::marker::StructuralPartialEq for original_sin::model::Tally
+pub struct original_sin::model::UnderWay
+pub original_sin::model::UnderWay::cancelling: bool
+pub original_sin::model::UnderWay::progress: core::option::Option<sin_engine::progress::Progress>
+impl original_sin::model::UnderWay
+pub const original_sin::model::UnderWay::STARTED: Self
+impl core::clone::Clone for original_sin::model::UnderWay
+pub fn original_sin::model::UnderWay::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::UnderWay
+impl core::cmp::PartialEq for original_sin::model::UnderWay
+pub fn original_sin::model::UnderWay::eq(&self, &Self) -> bool
+impl core::default::Default for original_sin::model::UnderWay
+pub fn original_sin::model::UnderWay::default() -> Self
+impl core::fmt::Debug for original_sin::model::UnderWay
+pub fn original_sin::model::UnderWay::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::UnderWay
+impl core::marker::StructuralPartialEq for original_sin::model::UnderWay
+pub fn original_sin::model::is_previewable(&std::path::Path) -> bool
+pub fn original_sin::model::update(original_sin::model::Model, original_sin::model::Msg) -> (original_sin::model::Model, alloc::vec::Vec<original_sin::model::Cmd>)
+pub mod original_sin::shell
+pub struct original_sin::shell::Shell
+impl original_sin::shell::Shell
+pub fn original_sin::shell::Shell::new(&eframe::epi::CreationContext<'_>, core::option::Option<std::path::PathBuf>) -> Self
+impl eframe::epi::App for original_sin::shell::Shell
+pub fn original_sin::shell::Shell::save(&mut self, &mut dyn eframe::epi::Storage)
+pub fn original_sin::shell::Shell::ui(&mut self, &mut egui::ui::Ui, &mut eframe::epi::Frame)
+pub mod original_sin::view
+pub mod original_sin::view::app
+pub fn original_sin::view::app::show(&original_sin::app::App, &original_sin::gallery::Gallery, &mut egui::ui::Ui) -> alloc::vec::Vec<original_sin::app::Msg>
+pub fn original_sin::view::view(&original_sin::model::Model, &mut egui::ui::Ui) -> alloc::vec::Vec<original_sin::model::Msg>
