@@ -25,3 +25,12 @@ fn files_of_other_makes_are_not_read_here() {
     assert_eq!(read(&bytes, &crate::tiff::directories(&bytes).expect("a TIFF")), None);
     assert!(developed(&bytes).is_none());
 }
+
+/// What `read` finds in a made-up file.
+pub(super) fn read_with(
+    file: &crate::fixture::CameraFile,
+    read: impl Fn(&[u8], &[Ifd<'_>]) -> Option<Camera>,
+) -> Option<Camera> {
+    let bytes = file.bytes();
+    read(&bytes, &crate::tiff::directories(&bytes)?)
+}

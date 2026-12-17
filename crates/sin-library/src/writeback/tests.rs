@@ -34,6 +34,22 @@ pub(super) fn pixels(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// A JPEG with an Exif segment after its JFIF one.
+/// What a photo becomes as its caption grows: written first where its
+/// packet was, then at the end with the old packet blanked.
+pub(super) fn grown(photo: &[u8]) -> Vec<u8> {
+    let captioned = |words| Meta { caption: Some(vec!["tide"; words].join(" ")), ..starred() };
+    let written = rewrite(photo, &starred()).expect("written").expect("changed");
+    let longer = rewrite(&written, &captioned(100)).expect("written").expect("changed");
+    assert_eq!(longer.len(), written.len(), "written where it was");
+    assert_eq!(said(&longer).caption.map(|c| c.len()), Some(499));
+    let longest = rewrite(&longer, &captioned(1000)).expect("written").expect("changed");
+    assert!(longest.len() > longer.len(), "moved to the end");
+    assert_eq!(said(&longest).caption.map(|c| c.len()), Some(4999));
+    let packets = longest.windows(10).filter(|window| window == b"<x:xmpmeta").count();
+    assert_eq!(packets, 1, "the old one blanked");
+    longest
+}
+
 fn with_exif(jpeg: &[u8]) -> Vec<u8> {
     let (found, _) = segments(jpeg).expect("segments");
     let after = found.iter().take_while(|s| s.marker == APP0).last().map_or(2, |s| s.end);

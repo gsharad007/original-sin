@@ -1,7 +1,8 @@
 use super::*;
-use crate::fixture::{CameraFile, Value};
+use crate::camera::tests::read_with;
+use crate::fixture::{CameraFile, Value, sensor_tags};
 use crate::ljpeg::tests::{Coding, encode};
-use crate::scene::{LONG, WIDE, developed, miss, readings};
+use crate::scene::{LONG, WIDE, jpeg_miss, readings};
 use crate::tiff;
 
 const RGGB: [[u8; 2]; 2] = [[0, 1], [1, 2]];
@@ -70,24 +71,18 @@ fn arw(compression: u64, bits: u16, data: Vec<u8>) -> CameraFile {
     let compression = u16::try_from(compression).expect("a TIFF short");
     CameraFile {
         main: vec![(271, Value::Text("SONY".into()))],
-        raw: vec![
-            (254, Value::Longs(vec![0])),
-            (256, Value::Longs(vec![long(WIDE)])),
-            (257, Value::Longs(vec![long(LONG)])),
-            (258, Value::Shorts(vec![bits])),
-            (259, Value::Shorts(vec![compression])),
-            (262, Value::Shorts(vec![32803])),
-            (33422, Value::Bytes(vec![0, 1, 1, 2])),
-            (CURVE, Value::Shorts(POINTS.to_vec())),
-        ],
+        raw: [
+            sensor_tags((long(WIDE), long(LONG)), (bits, compression), [0, 1, 1, 2]),
+            vec![(CURVE, Value::Shorts(POINTS.to_vec()))],
+        ]
+        .concat(),
         data,
         ..CameraFile::default()
     }
 }
 
 fn camera(file: &CameraFile) -> Option<Camera> {
-    let bytes = file.bytes();
-    read(&bytes, &tiff::directories(&bytes)?)
+    read_with(file, read)
 }
 
 #[test]
@@ -119,8 +114,8 @@ fn a_compressed_arw_reads_close_to_what_was_packed_and_matches_its_jpeg() {
     assert!(close, "compression loses little");
     assert_eq!(camera.black, ([128.0; 3], false), "no black in the file: the usual, guessed");
     assert_eq!(camera.bits, 12);
-    let picture = developed(&file.bytes()).expect("develops");
-    assert!(miss(&picture) <= 8, "missed the JPEG by {}", miss(&picture));
+    let miss = jpeg_miss(&file.bytes());
+    assert!(miss <= 8, "missed the JPEG by {miss}");
 }
 
 #[test]
@@ -130,8 +125,8 @@ fn a_black_level_the_file_does_not_give_is_found_by_the_fit() {
     let file = arw(1, 14, data);
     let camera = camera(&file).expect("read");
     assert_eq!(camera.black, ([512.0; 3], false));
-    let picture = developed(&file.bytes()).expect("develops");
-    assert!(miss(&picture) <= 8, "missed the JPEG by {}", miss(&picture));
+    let miss = jpeg_miss(&file.bytes());
+    assert!(miss <= 8, "missed the JPEG by {miss}");
     let mut given = file;
     given.raw.push((BLACK[0], Value::Shorts(vec![900; 4])));
     assert_eq!(camera_black(&given), ([900.0; 3], true));
@@ -203,8 +198,8 @@ fn a_lossless_arw_is_read_from_its_tiles_and_matches_its_jpeg() {
     let read = camera(&file).expect("read");
     assert_eq!(read.readings.samples, samples);
     assert_eq!((read.bits, read.black), (14, ([512.0; 3], false)));
-    let picture = developed(&file.bytes()).expect("develops");
-    assert!(miss(&picture) <= 8, "missed the JPEG by {}", miss(&picture));
+    let miss = jpeg_miss(&file.bytes());
+    assert!(miss <= 8, "missed the JPEG by {miss}");
     let coding = Coding { precision: 14, predictor: 1, restart: 0 };
     let two = encode(TILE.0 / 2, 2, &vec![0; TILE.0 * TILE.1 / 2], coding);
     assert!(camera(&tiled_arw(&[two])).is_none(), "tiles of other than 2 by 2 blocks");

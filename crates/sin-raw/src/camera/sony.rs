@@ -21,9 +21,7 @@ const LOSSLESS: u64 = 7;
 const USUAL_BLACK: f32 = 512.0;
 
 pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
-    let main = found.first()?;
-    let raw = sensor::raw_directory(found)?;
-    let shape = sensor::shape_of(raw)?;
+    let (main, raw, shape) = sensor::main_and_raw(found)?;
     let (samples, bits) = samples(bytes, (main, raw), shape)?;
     let bits = u32::try_from(bits).ok()?;
     let readings = Readings::new(shape, pattern(raw)?, samples)?;

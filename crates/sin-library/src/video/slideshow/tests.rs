@@ -36,6 +36,15 @@ fn library(root: &Path, colours: &[Option<[u8; 3]>]) -> Vec<SheetItem> {
         .collect()
 }
 
+/// A folder of photos in `colours`, as `library` makes them, when this
+/// machine has ffmpeg to make a slideshow of them.
+fn with_ffmpeg(colours: &[Option<[u8; 3]>]) -> Option<(tempfile::TempDir, Vec<SheetItem>)> {
+    ffmpeg()?;
+    let folder = tempfile::tempdir().expect("folder");
+    let items = library(folder.path(), colours);
+    Some((folder, items))
+}
+
 fn tiny(seconds: u32) -> SlideshowOptions {
     SlideshowOptions { size: TINY, seconds, fade: true, zoom: false, music: None }
 }
@@ -192,12 +201,9 @@ fn music_plays_again_under_the_photos_and_fades_out_at_the_end() {
 
 #[test]
 fn a_stopped_slideshow_or_one_of_unreadable_photos_leaves_nothing_behind() {
-    let folder = tempfile::tempdir().expect("folder");
-    if ffmpeg().is_none() {
-        return;
-    }
+    let colours = [Some([200, 0, 0]), Some([0, 200, 0]), Some([0, 0, 200])];
+    let Some((folder, items)) = with_ffmpeg(&colours) else { return };
     let root = folder.path();
-    let items = library(root, &[Some([200, 0, 0]), Some([0, 200, 0]), Some([0, 0, 200])]);
     let cancel = Cancel::default();
     let stop = |done: usize| {
         if done == 1 {
@@ -213,12 +219,10 @@ fn a_stopped_slideshow_or_one_of_unreadable_photos_leaves_nothing_behind() {
 
 #[test]
 fn music_without_sound_is_turned_away_before_any_work() {
-    let folder = tempfile::tempdir().expect("folder");
-    if ffmpeg().is_none() {
+    let Some((folder, items)) = with_ffmpeg(&[Some([200, 0, 0]), Some([0, 200, 0])]) else {
         return;
-    }
+    };
     let root = folder.path();
-    let items = library(root, &[Some([200, 0, 0]), Some([0, 200, 0])]);
     let silent = root.join("song.mp3");
     fs::write(&silent, b"no sound here").expect("write");
     let options = SlideshowOptions { music: Some(silent), ..tiny(3) };

@@ -247,8 +247,7 @@ fn look(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const ASTRONAUT: &[u8] = include_bytes!("../../sin-faces/tests/fixtures/astronaut.jpg");
+    use crate::testing::{ASTRONAUT, astronaut_and_gone};
 
     fn unit(numbers: &[f32]) -> Vec<f32> {
         let length = numbers.iter().map(|n| n * n).sum::<f32>().sqrt();
@@ -312,11 +311,7 @@ mod tests {
     fn photos_are_looked_at_from_their_thumbnails() {
         let Some(model) = std::env::var_os("SIN_CLIP_MODEL") else { return };
         let seer = Seer::open(Path::new(&model)).expect("loads");
-        let (root, cache) =
-            (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
-        fs::write(root.path().join("a.jpg"), ASTRONAUT).expect("photo");
-        let (content, gone) = (ContentHash::from_bytes([7; 32]), ContentHash::from_bytes([8; 32]));
-        let photos = vec![("a.jpg".into(), content), ("gone.jpg".into(), gone)];
+        let ((root, photos), cache) = (astronaut_and_gone(), tempfile::tempdir().expect("cache"));
         let cached = (&seer, Some(cache.path()));
         let found = find_points(root.path(), &photos, cached, &Cancel::default(), &|_, _| {});
         let found = found.expect("looked at");

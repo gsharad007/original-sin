@@ -1,7 +1,7 @@
 use super::*;
 use crate::fixture::{CameraFile, Value};
 use crate::ljpeg::tests::{Coding, encode};
-use crate::scene::{LONG, WIDE, developed, miss, readings};
+use crate::scene::{LONG, WIDE, developed, jpeg_miss, readings};
 
 /// Covered columns at the left of the made-up sensor.
 const EDGE: usize = 16;
@@ -52,9 +52,8 @@ fn a_cr2_is_unsliced_cropped_to_what_saw_light_and_matches_its_jpeg() {
     assert_eq!(camera.readings.samples, readings(GBRG, (1024.0, 15_000.0), 0));
     assert_eq!(camera.black, ([1024.0; 3], true));
     assert_eq!(camera.bits, 14);
-    let picture = developed(&bytes).expect("develops");
-    assert_eq!((picture.width(), picture.height()), (128, 96));
-    assert!(miss(&picture) <= 6, "missed the JPEG by {}", miss(&picture));
+    let miss = jpeg_miss(&bytes);
+    assert!(miss <= 6, "missed the JPEG by {miss}");
 }
 
 #[test]

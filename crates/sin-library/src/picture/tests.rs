@@ -190,10 +190,16 @@ fn fitting_shrinks_but_never_enlarges() {
     assert_eq!(fitted(small, 100).width(), 40);
 }
 
-#[test]
-fn thumbnails_are_cached_by_content() {
+/// A library with one photo, `a.jpg`, and an empty thumbnail cache.
+fn photo_and_cache() -> (tempfile::TempDir, tempfile::TempDir) {
     let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
     fs::write(root.path().join("a.jpg"), jpeg(600, 300)).expect("write");
+    (root, cache)
+}
+
+#[test]
+fn thumbnails_are_cached_by_content() {
+    let (root, cache) = photo_and_cache();
     let content = ContentHash::from_bytes([7; 32]);
     let thumb =
         thumbnail(root.path(), Path::new("a.jpg"), content, Some(cache.path())).expect("thumb");
@@ -207,8 +213,7 @@ fn thumbnails_are_cached_by_content() {
 
 #[test]
 fn thumbnails_are_kept_ahead_only_when_missing() {
-    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
-    fs::write(root.path().join("a.jpg"), jpeg(600, 300)).expect("write");
+    let (root, cache) = photo_and_cache();
     let content = ContentHash::from_bytes([8; 32]);
     assert!(keep_thumbnail(root.path(), Path::new("a.jpg"), content, cache.path()));
     assert!(thumbnail_file(cache.path(), content).exists());

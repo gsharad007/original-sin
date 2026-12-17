@@ -1,22 +1,18 @@
-use sin_catalog::Meta;
-
 use crate::export::Format;
 use crate::writeback::rewrite as write;
-use crate::writeback::tests::{picture, pixels, said, starred};
+use crate::writeback::tests::{grown, picture, pixels, said, starred};
 
-fn captioned(words: usize) -> Meta {
-    Meta { caption: Some(vec!["tide"; words].join(" ")), ..starred() }
-}
-
-fn packets(bytes: &[u8]) -> usize {
-    bytes.windows(10).filter(|window| window == b"<x:xmpmeta").count()
+/// A TIFF with the stars and caption written in, its picture unchanged.
+fn starred_in(tiff: &[u8]) -> Vec<u8> {
+    let written = write(tiff, &starred()).expect("written").expect("changed");
+    assert_eq!(pixels(&written), pixels(tiff), "the picture is kept");
+    written
 }
 
 #[test]
 fn a_tiff_gains_a_packet_without_moving_its_picture() {
     let tiff = picture(Format::Tiff);
-    let written = write(&tiff, &starred()).expect("written").expect("changed");
-    assert_eq!(pixels(&written), pixels(&tiff));
+    let written = starred_in(&tiff);
     assert_eq!(said(&written).caption.as_deref(), Some("Low tide"));
     assert_eq!(written[..4], tiff[..4]);
     assert_ne!(written[4..8], tiff[4..8], "the header points to the new directory");
@@ -26,15 +22,8 @@ fn a_tiff_gains_a_packet_without_moving_its_picture() {
 
 #[test]
 fn a_longer_packet_fits_in_the_room_left_then_moves_to_the_end() {
-    let tiff = write(&picture(Format::Tiff), &starred()).expect("written").expect("changed");
-    let longer = write(&tiff, &captioned(100)).expect("written").expect("changed");
-    assert_eq!(longer.len(), tiff.len(), "written where it was");
-    assert_eq!(said(&longer).caption.map(|c| c.len()), Some(499));
-    let longest = write(&longer, &captioned(1000)).expect("written").expect("changed");
-    assert!(longest.len() > longer.len());
-    assert_eq!(said(&longest).caption.map(|c| c.len()), Some(4999));
-    assert_eq!(packets(&longest), 1, "the old one blanked");
-    assert_eq!(pixels(&longest), pixels(&tiff));
+    let tiff = picture(Format::Tiff);
+    assert_eq!(pixels(&grown(&tiff)), pixels(&tiff));
 }
 
 /// A two-pixel grey TIFF, big end first, by hand, with `more` entries.
@@ -59,8 +48,7 @@ fn motorola(more: &[(u16, u16, u32)]) -> Vec<u8> {
 fn big_end_first_files_are_written_too_and_odd_packets_refused() {
     let tiff = motorola(&[]);
     assert_eq!(pixels(&tiff), [40, 40, 40, 200, 200, 200]);
-    let written = write(&tiff, &starred()).expect("written").expect("changed");
-    assert_eq!(pixels(&written), pixels(&tiff));
+    let written = starred_in(&tiff);
     assert_eq!(said(&written).rating, starred().rating);
     let odd = motorola(&[(700, 3, 1)]);
     assert!(write(&odd, &starred()).is_err(), "a packet that is not bytes");

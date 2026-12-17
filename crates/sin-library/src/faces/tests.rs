@@ -1,8 +1,7 @@
 use std::fs;
 
 use super::*;
-
-const ASTRONAUT: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/astronaut.jpg");
+use crate::testing::{ASTRONAUT, astronaut_and_gone};
 
 fn signature(seed: f32) -> Signature {
     Signature::made_up(seed).expect("signature")
@@ -57,12 +56,7 @@ fn broken_lines_are_skipped() {
 
 #[test]
 fn photos_are_searched_and_unreadable_ones_left_for_later() {
-    let root = tempfile::tempdir().expect("temp");
-    fs::write(root.path().join("astronaut.jpg"), ASTRONAUT).expect("write");
-    let photos = [
-        (PathBuf::from("astronaut.jpg"), ContentHash::from_bytes([1; 32])),
-        (PathBuf::from("gone.jpg"), ContentHash::from_bytes([2; 32])),
-    ];
+    let (root, photos) = astronaut_and_gone();
     let found =
         find_faces(root.path(), &photos, None, &Cancel::default(), &|_, _| {}).expect("ran");
     assert_eq!(found.len(), 1);

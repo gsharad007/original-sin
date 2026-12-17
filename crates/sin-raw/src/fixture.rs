@@ -197,24 +197,35 @@ pub struct Dng {
     pub tiled: bool,
 }
 
+/// The tags of a sensor's directory: the full picture, `width` by
+/// `height` readings of `bits` each kept by `compression`, under a two by
+/// two filter of `pattern`.
+#[must_use]
+pub fn sensor_tags(
+    (width, height): (u32, u32),
+    (bits, compression): (u16, u16),
+    pattern: [u8; 4],
+) -> Vec<(u16, Value)> {
+    vec![
+        (254, Value::Longs(vec![0])),
+        (256, Value::Longs(vec![width])),
+        (257, Value::Longs(vec![height])),
+        (258, Value::Shorts(vec![bits])),
+        (259, Value::Shorts(vec![compression])),
+        (262, Value::Shorts(vec![32803])),
+        (33421, Value::Shorts(vec![2, 2])),
+        (33422, Value::Bytes(pattern.to_vec())),
+    ]
+}
+
 impl Dng {
     /// A sensor of 16-bit samples, stored as they are in one strip, with
     /// a filter of `pattern`, a camera that sees in sRGB's colours and a
     /// neutral white balance.
     #[must_use]
     pub fn bayer(width: u32, height: u32, pattern: [u8; 4], samples: &[u16]) -> Self {
-        let raw = vec![
-            (254, Value::Longs(vec![0])),
-            (256, Value::Longs(vec![width])),
-            (257, Value::Longs(vec![height])),
-            (258, Value::Shorts(vec![16])),
-            (259, Value::Shorts(vec![1])),
-            (262, Value::Shorts(vec![32803])),
-            (277, Value::Shorts(vec![1])),
-            (278, Value::Longs(vec![height])),
-            (33421, Value::Shorts(vec![2, 2])),
-            (33422, Value::Bytes(pattern.to_vec())),
-        ];
+        let mut raw = sensor_tags((width, height), (16, 1), pattern);
+        raw.extend([(277, Value::Shorts(vec![1])), (278, Value::Longs(vec![height]))]);
         let strip = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
         Self { big: false, main: srgb_camera(), raw, pieces: vec![strip], tiled: false }
     }

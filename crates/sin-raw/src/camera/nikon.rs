@@ -48,9 +48,7 @@ const TABLES: [([u8; 16], &[u8]); 6] = [
 const CURVE: usize = 0x4000;
 
 pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
-    let main = found.first()?;
-    let raw = sensor::raw_directory(found)?;
-    let shape = sensor::shape_of(raw)?;
+    let (main, raw, shape) = sensor::main_and_raw(found)?;
     let bits = u32::try_from(raw.number_at(258, 0)?).ok().filter(|b| (12..=16).contains(b))?;
     let note = maker_note(bytes, main).and_then(|(_, note)| note_directory(note));
     let samples = samples(strip(bytes, raw)?, raw, note.as_ref(), shape, bits)?;

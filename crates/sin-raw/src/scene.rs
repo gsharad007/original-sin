@@ -83,6 +83,14 @@ pub(crate) fn developed(bytes: &[u8]) -> Option<DynamicImage> {
     crate::develop(bytes, None, || Some(crate::Look { picture: look(), size }))
 }
 
+/// How far the file, developed, is from the camera's JPEG, once it is
+/// checked to develop at the JPEG's size.
+pub(crate) fn jpeg_miss(bytes: &[u8]) -> u8 {
+    let picture = developed(bytes).expect("develops");
+    assert_eq!((picture.width(), picture.height()), (128, 96), "as big as the JPEG");
+    miss(&picture)
+}
+
 /// How far a developed picture is from the camera's JPEG: the largest
 /// difference, in levels of 255, between the middles of their patches of
 /// 8 by 8 sensor pixels, which keeps clear of the blur any demosaicing

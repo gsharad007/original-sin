@@ -1,8 +1,6 @@
-use sin_catalog::Meta;
-
 use super::*;
 use crate::writeback::rewrite as write;
-use crate::writeback::tests::{said, starred};
+use crate::writeback::tests::{grown, said, starred};
 
 const TURNED: &[u8] = include_bytes!("../../../tests/fixtures/turned.heic");
 const DEEP: &[u8] = include_bytes!("../../../tests/fixtures/deep.heic");
@@ -29,14 +27,6 @@ fn avif_pixels(bytes: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-fn captioned(words: usize) -> Meta {
-    Meta { caption: Some(vec!["tide"; words].join(" ")), ..starred() }
-}
-
-fn packets(bytes: &[u8]) -> usize {
-    bytes.windows(10).filter(|window| window == b"<x:xmpmeta").count()
-}
-
 #[test]
 fn a_heic_photo_gains_an_item_for_its_packet_and_keeps_its_picture() {
     for heic in [TURNED, DEEP] {
@@ -51,14 +41,7 @@ fn a_heic_photo_gains_an_item_for_its_packet_and_keeps_its_picture() {
 
 #[test]
 fn a_longer_packet_fits_in_the_room_left_then_moves_to_the_end() {
-    let heic = write(TURNED, &starred()).expect("written").expect("changed");
-    let longer = write(&heic, &captioned(100)).expect("written").expect("changed");
-    assert_eq!(longer.len(), heic.len(), "written where it was");
-    let longest = write(&longer, &captioned(1000)).expect("written").expect("changed");
-    assert!(longest.len() > longer.len());
-    assert_eq!(said(&longest).caption.map(|c| c.len()), Some(4999));
-    assert_eq!(packets(&longest), 1, "the old one blanked");
-    assert_eq!(heic_pixels(&longest), heic_pixels(TURNED));
+    assert_eq!(heic_pixels(&grown(TURNED)), heic_pixels(TURNED));
 }
 
 #[test]

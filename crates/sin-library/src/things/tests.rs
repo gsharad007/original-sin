@@ -1,8 +1,7 @@
 use std::fs;
 
 use super::*;
-
-const ASTRONAUT: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/astronaut.jpg");
+use crate::testing::astronaut_and_gone;
 
 fn seen(word: &str, sure: u8) -> Seen {
     Seen { word: word.into(), sure }
@@ -80,11 +79,7 @@ fn broken_lines_are_skipped() {
 fn photos_are_named_from_their_thumbnails() {
     let Some(model) = std::env::var_os("SIN_THINGS_MODEL") else { return };
     let namer = Namer::from_bytes(&fs::read(model).expect("model")).expect("loads");
-    let (root, cache) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
-    fs::write(root.path().join("a.jpg"), ASTRONAUT).expect("photo");
-    // WHY: the missing photo has its own hash, or the other's cached thumbnail could stand in
-    let (content, gone) = (ContentHash::from_bytes([7; 32]), ContentHash::from_bytes([8; 32]));
-    let photos = vec![("a.jpg".into(), content), ("gone.jpg".into(), gone)];
+    let ((root, photos), cache) = (astronaut_and_gone(), tempfile::tempdir().expect("cache"));
     let found = find_things(
         root.path(),
         &photos,

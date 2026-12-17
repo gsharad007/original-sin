@@ -57,6 +57,13 @@ pub(super) struct Reader<'a> {
     pub(super) at: usize,
 }
 
+impl<'a> Reader<'a> {
+    /// A reader of a box's body that stops where the box ends.
+    pub(super) fn body(bytes: &'a [u8], boxed: Boxed) -> Option<Self> {
+        Some(Self { bytes: bytes.get(..boxed.end)?, at: boxed.body })
+    }
+}
+
 impl Reader<'_> {
     pub(super) fn take(&mut self, length: usize) -> Option<&[u8]> {
         let taken = self.bytes.get(self.at..self.at.checked_add(length)?)?;
@@ -163,7 +170,7 @@ pub(super) struct Iloc {
 
 impl Iloc {
     pub(super) fn read(bytes: &[u8], boxed: Boxed) -> Option<Self> {
-        let mut reader = Reader { bytes: bytes.get(..boxed.end)?, at: boxed.body };
+        let mut reader = Reader::body(bytes, boxed)?;
         let (version, flags) = (reader.u8()?, reader.array()?);
         let (sizes, more) = (reader.u8()?, reader.u8()?);
         let index_size = if version >= 1 { more & 15 } else { 0 };
@@ -242,7 +249,7 @@ pub(super) struct Info {
 
 impl Info {
     pub(super) fn read(bytes: &[u8], boxed: Boxed) -> Option<Self> {
-        let mut reader = Reader { bytes: bytes.get(..boxed.end)?, at: boxed.body };
+        let mut reader = Reader::body(bytes, boxed)?;
         let version = reader.u8()?;
         reader.take(3)?;
         let id = reader.id(version >= 3)?;

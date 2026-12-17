@@ -133,9 +133,16 @@ fn put_difference(writer: &mut Writer, codes: &[(u16, u8)], difference: i32) {
     let (code, length) = codes[usize::try_from(size).expect("small")];
     writer.put(u32::from(code), length);
     if (1..16).contains(&size) {
-        let extra = if difference < 0 { difference - 1 } else { difference };
-        writer.put(extra.cast_unsigned() & ((1 << size) - 1), u8::try_from(size).expect("small"));
+        let (bits, count) = extra_bits(difference, size);
+        writer.put(bits, count);
     }
+}
+
+/// The bits JPEG keeps after a difference's length: the difference in
+/// `size` bits, one less when it is below nought.
+pub(crate) fn extra_bits(difference: i32, size: u32) -> (u32, u8) {
+    let extra = if difference < 0 { difference - 1 } else { difference };
+    (extra.cast_unsigned() & ((1 << size) - 1), u8::try_from(size).expect("small"))
 }
 
 /// Samples that wander, jump and wrap, like a sensor's and worse.

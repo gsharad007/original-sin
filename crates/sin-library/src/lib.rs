@@ -46,6 +46,9 @@ pub mod watermark;
 pub mod writeback;
 pub mod writing;
 
+#[cfg(test)]
+mod testing;
+
 pub use details::details;
 pub use kept::Kept;
 pub use library::{Opened, open, scans};

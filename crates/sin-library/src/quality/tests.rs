@@ -5,10 +5,10 @@ use sin_catalog::quality::BLURRY;
 
 use super::*;
 use crate::picture::encode_jpeg;
+use crate::testing::ASTRONAUT;
 
 const PORTRAIT: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/portrait-a.jpg");
 const PAIR: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/pair.jpg");
-const ASTRONAUT: &[u8] = include_bytes!("../../../sin-faces/tests/fixtures/astronaut.jpg");
 const SIGN: &[u8] = include_bytes!("../../../sin-text/tests/fixtures/sign.jpg");
 
 fn photo(bytes: &[u8]) -> DynamicImage {

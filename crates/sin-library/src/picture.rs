@@ -73,23 +73,27 @@ fn decode_plain(bytes: &[u8]) -> Option<DynamicImage> {
     reader.format()?;
     let mut decoder = reader.into_decoder().ok()?;
     let orientation = decoder.orientation().ok();
-    let profile = decoder.icc_profile().ok().flatten();
-    let image = sin_engine::decoded(decoder)?;
-    let mut image = colour::into_srgb(image, colour::source(bytes, profile).as_ref());
-    if let Some(orientation) = orientation {
-        image.apply_orientation(orientation);
-    }
-    Some(image)
+    upright(decoder, bytes, orientation)
 }
 
 /// The JPEG a raw file carries, in sRGB, turned as the raw file says.
 fn decode_preview(bytes: &[u8]) -> Option<DynamicImage> {
     let preview = embedded_preview(bytes)?;
-    let mut decoder = JpegDecoder::new(Cursor::new(preview)).ok()?;
+    let decoder = JpegDecoder::new(Cursor::new(preview)).ok()?;
+    upright(decoder, bytes, container_orientation(bytes))
+}
+
+/// What a decoder reads, in sRGB by its profile or the file's, turned as
+/// asked.
+fn upright(
+    mut decoder: impl ImageDecoder,
+    bytes: &[u8],
+    orientation: Option<Orientation>,
+) -> Option<DynamicImage> {
     let profile = decoder.icc_profile().ok().flatten();
     let image = sin_engine::decoded(decoder)?;
     let mut image = colour::into_srgb(image, colour::source(bytes, profile).as_ref());
-    if let Some(orientation) = container_orientation(bytes) {
+    if let Some(orientation) = orientation {
         image.apply_orientation(orientation);
     }
     Some(image)

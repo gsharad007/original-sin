@@ -7,17 +7,17 @@ mod pile;
 
 use std::fs;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::imageops;
 use image::{DynamicImage, Rgba, RgbaImage};
-use rayon::prelude::*;
+
 use sin_core::Facts;
 use sin_engine::Cancel;
 
 pub use self::arrange::{Cell, grid, mosaic};
 pub use self::pile::{Spot, spots};
 use crate::develop::developed;
+use crate::kept::each_counted;
 use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
 use sin_cast::SaturatingFrom;
@@ -106,18 +106,9 @@ pub fn render(
     report: &(dyn Fn(usize) + Sync),
 ) -> Result<RgbaImage, String> {
     let side = load_side(items.len());
-    let done = AtomicUsize::new(0);
-    let loaded: Vec<Option<RgbaImage>> = items
-        .par_iter()
-        .map(|item| {
-            if cancel.is_requested() {
-                return Err("Stopped making the collage.".to_owned());
-            }
-            let photo = load(root, item, side);
-            report(done.fetch_add(1, Ordering::Relaxed) + 1);
-            Ok(photo)
-        })
-        .collect::<Result<_, _>>()?;
+    let loaded = each_counted(items, (cancel, report), |_, item| load(root, item, side));
+    let loaded: Vec<Option<RgbaImage>> =
+        loaded.into_iter().collect::<Option<_>>().ok_or("Stopped making the collage.")?;
     let photos: Vec<RgbaImage> = loaded.into_iter().flatten().collect();
     if photos.is_empty() {
         return Err("None of the photos could be read.".to_owned());

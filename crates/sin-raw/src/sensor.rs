@@ -192,6 +192,14 @@ pub(super) fn raw_directory<'a, 'b>(directories: &'b [Ifd<'a>]) -> Option<&'b If
     directories.iter().find(sensor)
 }
 
+/// The main directory, the sensor's, and the sensor's width and height.
+pub(super) fn main_and_raw<'a, 'b>(
+    found: &'b [Ifd<'a>],
+) -> Option<(&'b Ifd<'a>, &'b Ifd<'a>, (usize, usize))> {
+    let raw = raw_directory(found)?;
+    Some((found.first()?, raw, shape_of(raw)?))
+}
+
 /// The width and height a directory gives its image.
 pub(super) fn shape_of(raw: &Ifd<'_>) -> Option<(usize, usize)> {
     let size = |tag: u16| usize::try_from(raw.number_at(tag, 0)?).ok();

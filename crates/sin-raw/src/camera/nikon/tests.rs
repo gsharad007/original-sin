@@ -1,6 +1,8 @@
 use super::*;
-use crate::fixture::{CameraFile, Value};
-use crate::scene::{LONG, WIDE, developed, miss, readings};
+use crate::camera::tests::read_with;
+use crate::fixture::{CameraFile, Value, sensor_tags};
+use crate::ljpeg::tests::extra_bits;
+use crate::scene::{LONG, WIDE, jpeg_miss, readings};
 
 const RGGB: [[u8; 2]; 2] = [[0, 1], [1, 2]];
 
@@ -67,8 +69,8 @@ fn put(writer: &mut Writer, codes: &[(u8, u16, u8)], difference: i32) {
     let &(_, code, length) =
         codes.iter().find(|(symbol, _, _)| u32::from(*symbol) == size).expect("a code");
     writer.put(u32::from(code), length);
-    let extra = if difference < 0 { difference - 1 } else { difference };
-    writer.put(extra.cast_unsigned() & ((1 << size) - 1), u8::try_from(size).expect("small"));
+    let (bits, count) = extra_bits(difference, size);
+    writer.put(bits, count);
 }
 
 /// The maker note's linearisation tag for lossless 12 bits, first
@@ -80,20 +82,6 @@ fn lossless_meta() -> Vec<u8> {
     meta
 }
 
-/// The sensor's directory: 12 bits, compressed, red at the top left.
-fn raw_tags(width: u32, height: u32) -> Vec<(u16, Value)> {
-    vec![
-        (254, Value::Longs(vec![0])),
-        (256, Value::Longs(vec![width])),
-        (257, Value::Longs(vec![height])),
-        (258, Value::Shorts(vec![12])),
-        (259, Value::Shorts(vec![34713])),
-        (262, Value::Shorts(vec![32803])),
-        (33421, Value::Shorts(vec![2, 2])),
-        (33422, Value::Bytes(vec![0, 1, 1, 2])),
-    ]
-}
-
 /// A NEF of the made-up scene, 12 bits from a black of 150, packed by
 /// Nikon's lossless scheme.
 fn nef() -> CameraFile {
@@ -102,7 +90,7 @@ fn nef() -> CameraFile {
     CameraFile {
         big: true,
         main: vec![(271, Value::Text("NIKON CORPORATION".into()))],
-        raw: raw_tags(long(WIDE), long(LONG)),
+        raw: sensor_tags((long(WIDE), long(LONG)), (12, 34713), [0, 1, 1, 2]),
         data: packed(&samples, WIDE),
         note: vec![
             (LINEARIZATION, Value::Undefined(lossless_meta())),
@@ -113,8 +101,7 @@ fn nef() -> CameraFile {
 }
 
 fn camera(file: &CameraFile) -> Option<Camera> {
-    let bytes = file.bytes();
-    read(&bytes, &tiff::directories(&bytes)?)
+    read_with(file, read)
 }
 
 #[test]
@@ -123,9 +110,8 @@ fn a_lossless_nef_gives_back_every_reading_and_matches_its_jpeg() {
     assert_eq!(camera.readings.samples, readings(RGGB, (150.0, 4095.0), 0));
     assert_eq!(camera.black, ([150.0; 3], true), "the note's black is at fourteen bits");
     assert_eq!(camera.bits, 12);
-    let picture = developed(&nef().bytes()).expect("develops");
-    assert_eq!((picture.width(), picture.height()), (128, 96));
-    assert!(miss(&picture) <= 6, "missed the JPEG by {}", miss(&picture));
+    let miss = jpeg_miss(&nef().bytes());
+    assert!(miss <= 6, "missed the JPEG by {miss}");
 }
 
 #[test]

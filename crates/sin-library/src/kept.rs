@@ -59,17 +59,34 @@ pub(crate) fn each_photo<T: Send>(
     (cancel, report): (&Cancel, &(dyn Fn(usize, usize) + Sync)),
     look: impl Fn(&Path, ContentHash) -> Option<T> + Sync,
 ) -> Result<Vec<(ContentHash, T)>, Cancelled> {
-    let done = AtomicUsize::new(0);
-    let found: Vec<Option<(ContentHash, T)>> = photos
-        .par_iter()
-        .map(|(relative, content)| {
-            if cancel.is_requested() {
-                return Err(Cancelled);
-            }
-            let seen = look(relative, *content);
-            report(done.fetch_add(1, Ordering::Relaxed) + 1, photos.len());
-            Ok(seen.map(|seen| (*content, seen)))
-        })
-        .collect::<Result<_, _>>()?;
+    let counted = |done| report(done, photos.len());
+    let found = each_counted(photos, (cancel, &counted), |_, (relative, content)| {
+        look(relative, *content).map(|seen| (*content, seen))
+    });
+    let found: Vec<Option<(ContentHash, T)>> =
+        found.into_iter().collect::<Option<_>>().ok_or(Cancelled)?;
     Ok(found.into_iter().flatten().collect())
+}
+
+/// Does `work` to every item, given its place in `items`, on every core,
+/// reporting how many are done as it goes. The answers are in the order of
+/// `items`; an item not started when `cancel` is requested has none.
+pub(crate) fn each_counted<I: Sync, T: Send>(
+    items: &[I],
+    (cancel, report): (&Cancel, &(dyn Fn(usize) + Sync)),
+    work: impl Fn(usize, &I) -> T + Sync,
+) -> Vec<Option<T>> {
+    let done = AtomicUsize::new(0);
+    items
+        .par_iter()
+        .enumerate()
+        .map(|(at, item)| {
+            if cancel.is_requested() {
+                return None;
+            }
+            let answer = work(at, item);
+            report(done.fetch_add(1, Ordering::Relaxed) + 1);
+            Some(answer)
+        })
+        .collect()
 }

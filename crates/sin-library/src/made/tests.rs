@@ -51,6 +51,15 @@ fn origin() -> Origin {
     }
 }
 
+/// A library with the camera's JPEG in `trip`, and a photo made from it.
+fn made(kind: &str, format: Format) -> (tempfile::TempDir, Facts) {
+    let root = tempfile::tempdir().expect("tempdir");
+    fs::create_dir(root.path().join("trip")).expect("folder");
+    fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
+    let facts = save(root.path(), &picture(), &origin(), kind, format).expect("saved");
+    (root, facts)
+}
+
 fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
     let field = exif.get_field(tag, In::PRIMARY)?;
     Some(field.display_value().to_string().trim_matches('"').to_owned())
@@ -58,10 +67,7 @@ fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
 
 #[test]
 fn a_made_photo_is_saved_beside_its_origin_with_its_details() {
-    let root = tempfile::tempdir().expect("tempdir");
-    fs::create_dir(root.path().join("trip")).expect("folder");
-    fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
-    let facts = save(root.path(), &picture(), &origin(), "HDR", Format::Tiff).expect("saved");
+    let (root, facts) = made("HDR", Format::Tiff);
     assert_eq!(facts.path, PathBuf::from("trip/a (HDR).tif"));
     let bytes = fs::read(root.path().join(&facts.path)).expect("read");
     let read = crate::picture::decode(&bytes, &facts.path).expect("decoded");
@@ -91,10 +97,7 @@ fn exif_kept(bytes: &[u8]) {
 
 #[test]
 fn a_large_made_photo_is_saved_as_a_jpeg_with_its_details() {
-    let root = tempfile::tempdir().expect("tempdir");
-    fs::create_dir(root.path().join("trip")).expect("folder");
-    fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
-    let facts = save(root.path(), &picture(), &origin(), "Panorama", Format::Jpeg).expect("saved");
+    let (root, facts) = made("Panorama", Format::Jpeg);
     assert_eq!(facts.path, PathBuf::from("trip/a (Panorama).jpg"));
     let bytes = fs::read(root.path().join(&facts.path)).expect("read");
     let read = crate::picture::decode(&bytes, &facts.path).expect("decoded").into_rgb16();
@@ -122,10 +125,7 @@ fn a_second_merge_takes_a_new_name_and_a_missing_origin_still_saves() {
 
 #[test]
 fn a_scan_finds_in_the_file_what_the_library_was_told() {
-    let root = tempfile::tempdir().expect("tempdir");
-    fs::create_dir(root.path().join("trip")).expect("folder");
-    fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
-    let told = save(root.path(), &picture(), &origin(), "HDR", Format::Tiff).expect("saved");
+    let (root, told) = made("HDR", Format::Tiff);
     let index = sin_engine::index(root.path(), None, &Cancel::default(), &|_| {}).expect("index");
     let found = index.facts.iter().find(|facts| facts.path == told.path).expect("scanned");
     assert_eq!(

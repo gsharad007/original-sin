@@ -8,15 +8,15 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::DynamicImage;
-use rayon::prelude::*;
+
 use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
 use crate::develop::developed;
 use crate::embed::embed;
+use crate::kept::each_counted;
 use crate::picture::{decode, encode_jpeg, fitted, rotated};
 use crate::watermark::{Watermark, stamp};
 
@@ -119,19 +119,10 @@ fn pictures(
     folder: &Path,
     (cancel, report): (&Cancel, &(dyn Fn(usize) + Sync)),
 ) -> Vec<Result<Made, String>> {
-    let done = AtomicUsize::new(0);
-    items
-        .par_iter()
-        .enumerate()
-        .map(|(at, item)| {
-            if cancel.is_requested() {
-                return Err(STOPPED.to_owned());
-            }
-            let made = picture(root, item, options, folder, at + 1);
-            report(done.fetch_add(1, Ordering::Relaxed) + 1);
-            made
-        })
-        .collect()
+    let made = each_counted(items, (cancel, report), |at, item| {
+        picture(root, item, options, folder, at + 1)
+    });
+    made.into_iter().map(|made| made.unwrap_or_else(|| Err(STOPPED.to_owned()))).collect()
 }
 
 /// A photo developed, turned and stamped, written large and as a thumbnail.

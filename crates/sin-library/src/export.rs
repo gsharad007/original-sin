@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 
 use image::codecs::avif::AvifEncoder;
 use image::{DynamicImage, ImageFormat};
-use rayon::prelude::*;
+
 use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
 use crate::develop::{developed, developed_deep};
 use crate::files::create_free;
+use crate::kept::each_counted;
 use crate::picture::{decode, encode_jpeg, rotated};
 use crate::watermark::{Watermark, stamp};
 
@@ -155,18 +156,8 @@ pub fn export(
     if let Err(error) = fs::create_dir_all(&options.folder) {
         return items.iter().map(|_| Err(error.to_string())).collect();
     }
-    let done = std::sync::atomic::AtomicUsize::new(0);
-    items
-        .par_iter()
-        .map(|item| {
-            if cancel.is_requested() {
-                return Err("cancelled".to_owned());
-            }
-            let result = export_one(root, item, options);
-            report(done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1);
-            result
-        })
-        .collect()
+    let exported = each_counted(items, (cancel, report), |_, item| export_one(root, item, options));
+    exported.into_iter().map(|done| done.unwrap_or_else(|| Err("cancelled".to_owned()))).collect()
 }
 
 fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Exported {

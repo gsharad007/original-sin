@@ -80,15 +80,10 @@ fn a_turned_clip_plays_upright() {
 
 #[cfg(unix)]
 mod stand_in {
-    use std::os::unix::fs::PermissionsExt;
-
     use super::*;
 
     fn program(folder: &Path, body: &str) -> PathBuf {
-        let script = folder.join("ffprobe");
-        std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).expect("write");
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("mode");
-        script
+        crate::testing::stand_in(folder, "ffprobe", body)
     }
 
     #[test]

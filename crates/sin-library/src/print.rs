@@ -6,16 +6,16 @@ mod pdf;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::DynamicImage;
-use rayon::prelude::*;
+
 use sin_engine::Cancel;
 
 pub use self::layout::{Area, Fit, cells, dots, fit};
 use self::pdf::Placed;
 use crate::develop::developed;
 use crate::files::create_free;
+use crate::kept::each_counted;
 use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
 
@@ -134,20 +134,12 @@ pub fn render(
     report: &(dyn Fn(usize) + Sync),
 ) -> Result<Printed, String> {
     let spaces = cells(options.paper, options.layout);
-    let done = AtomicUsize::new(0);
-    let drawn: Vec<Option<Placed>> = items
-        .par_iter()
-        .enumerate()
-        .map(|(n, item)| {
-            if cancel.is_requested() {
-                return Err("Stopped making the pages.".to_owned());
-            }
-            let space = spaces.get(n.checked_rem(spaces.len()).unwrap_or_default());
-            let placed = space.and_then(|&space| draw(root, item, space, options.fill));
-            report(done.fetch_add(1, Ordering::Relaxed) + 1);
-            Ok(placed)
-        })
-        .collect::<Result<_, _>>()?;
+    let drawn = each_counted(items, (cancel, report), |n, item| {
+        let space = spaces.get(n.checked_rem(spaces.len()).unwrap_or_default());
+        space.and_then(|&space| draw(root, item, space, options.fill))
+    });
+    let drawn: Vec<Option<Placed>> =
+        drawn.into_iter().collect::<Option<_>>().ok_or("Stopped making the pages.")?;
     let missing = drawn.iter().filter(|placed| placed.is_none()).count();
     let pages: Vec<Vec<Placed>> =
         drawn.chunks(spaces.len()).map(|page| page.iter().flatten().cloned().collect()).collect();
@@ -186,6 +178,8 @@ pub fn save(pdf: &[u8], folder: &Path, file_name: &str) -> std::io::Result<PathB
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use image::{Rgb, RgbImage};
     use sin_catalog::{Develop, Rotation};
     use sin_core::ContentHash;
