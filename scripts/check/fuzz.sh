@@ -20,5 +20,7 @@ for target in "${targets[@]}"; do
   fi
   # WHY: libFuzzer writes what it finds into the first corpus, so the tracked seeds stay as committed
   mkdir -p "target/corpus/$target"
-  env "${vars[@]}" cargo "+$nightly" fuzz run "${build[@]}" --target x86_64-unknown-linux-gnu "$target" "target/corpus/$target" "corpus/$target" -- -max_total_time="$seconds" "${run[@]}"
+  corpora=("target/corpus/$target")
+  [ ! -d "corpus/$target" ] || corpora+=("corpus/$target")
+  env "${vars[@]}" cargo "+$nightly" fuzz run "${build[@]}" --target x86_64-unknown-linux-gnu "$target" "${corpora[@]}" -- -max_total_time="$seconds" "${run[@]}"
 done
