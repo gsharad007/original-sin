@@ -1,7 +1,7 @@
 //! Photos the library's tests share.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use sin_core::ContentHash;
 use tempfile::TempDir;
@@ -22,7 +22,7 @@ pub(crate) fn astronaut_and_gone() -> (TempDir, Vec<(PathBuf, ContentHash)>) {
 /// A shell script named `name` in `folder` that runs `body`, to stand in
 /// for a program such as ffmpeg.
 #[cfg(unix)]
-pub(crate) fn stand_in(folder: &Path, name: &str, body: &str) -> PathBuf {
+pub(crate) fn stand_in(folder: &std::path::Path, name: &str, body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let script = folder.join(name);
     fs::write(&script, format!("#!/bin/sh\n{body}\n")).expect("write");
