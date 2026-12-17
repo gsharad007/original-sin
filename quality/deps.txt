@@ -1001,7 +1001,6 @@ sin-cloud	ureq-proto
 sin-cloud	utf8-zero
 sin-cloud	version_check
 sin-cloud	wasi
-sin-cloud	wasip2
 sin-cloud	wasm-bindgen
 sin-cloud	wasm-bindgen-macro
 sin-cloud	wasm-bindgen-macro-support
@@ -1018,7 +1017,6 @@ sin-cloud	windows_i686_msvc
 sin-cloud	windows_x86_64_gnu
 sin-cloud	windows_x86_64_gnullvm
 sin-cloud	windows_x86_64_msvc
-sin-cloud	wit-bindgen
 sin-cloud	zeroize
 sin-cloud	zeroize_derive
 sin-cloud	zip

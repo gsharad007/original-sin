@@ -38,7 +38,42 @@ exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
 ignore = true
 
 [bans]
-multiple-versions = "warn"
+multiple-versions = "deny"
+# WHY: other crates need each of these at a second version; a new duplicate still fails
+skip = [
+  "bit-set",
+  "bit-vec",
+  "bitflags",
+  "block2",
+  "cpufeatures",
+  "downcast-rs",
+  "getrandom",
+  "hashbrown",
+  "itertools",
+  "jni-sys",
+  "linux-raw-sys",
+  "miniz_oxide",
+  "objc2",
+  "objc2-app-kit",
+  "objc2-foundation",
+  "objc2-ui-kit",
+  "pastey",
+  "phf",
+  "phf_shared",
+  "quick-xml",
+  "r-efi",
+  "rand",
+  "rand_core",
+  "redox_syscall",
+  "rustix",
+  "syn",
+  "thiserror",
+  "thiserror-impl",
+  "windows-link",
+  "windows-sys",
+  "zerocopy",
+  "zerocopy-derive",
+]
 wildcards = "deny"
 allow-wildcard-paths = true
 
