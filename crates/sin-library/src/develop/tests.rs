@@ -65,13 +65,21 @@ fn compared(one: &RgbaImage, other: &RgbaImage) -> (f64, u8) {
     (f64::from(sum) / count, differences.into_iter().max().unwrap_or(0))
 }
 
+/// Every check that draws, one after another on one card.
+// WHY: Windows' software renderer crashed when tests running together each opened a card
 #[test]
-fn the_graphics_card_draws_what_the_cpu_draws() {
+fn the_graphics_card_draws_each_check_in_turn() {
     let Some(gpu) = card() else { return };
+    the_graphics_card_draws_what_the_cpu_draws(&gpu);
+    the_graphics_card_draws_a_deep_photo_as_the_cpu_does(&gpu);
+    the_graphics_card_shrinks_as_the_cpu_does(&gpu);
+}
+
+fn the_graphics_card_draws_what_the_cpu_draws(gpu: &Gpu) {
     let image = detailed(96, 64);
     let photo = gpu.upload(&image.to_rgba8()).expect("uploaded");
     for adjusts in recipes() {
-        drawn_alike((&gpu, &photo), &image, &adjusts);
+        drawn_alike((gpu, &photo), &image, &adjusts);
     }
 }
 
@@ -96,39 +104,31 @@ fn deep(width: u32, height: u32) -> DynamicImage {
     DynamicImage::ImageRgba16(pixels)
 }
 
-#[test]
-fn the_graphics_card_draws_a_deep_photo_as_the_cpu_does() {
-    let Some(gpu) = card() else { return };
+fn the_graphics_card_draws_a_deep_photo_as_the_cpu_does(gpu: &Gpu) {
     let image = deep(96, 64);
     let photo = gpu.upload_picture(&image).expect("uploaded");
     assert_eq!(photo.bytes(), 96 * 64 * 8, "at its depth");
     for adjusts in recipes() {
-        drawn_alike(
-            (&gpu, &photo),
-            &image,
-            &[adjusts.as_slice(), &[Adjust::Exposure(60)]].concat(),
-        );
+        drawn_alike((gpu, &photo), &image, &[adjusts.as_slice(), &[Adjust::Exposure(60)]].concat());
     }
 }
 
-#[test]
-fn the_graphics_card_shrinks_as_the_cpu_does() {
-    let Some(gpu) = card() else { return };
+fn the_graphics_card_shrinks_as_the_cpu_does(gpu: &Gpu) {
     let image = gradient(400, 240);
     let photo = gpu.upload(&image.to_rgba8()).expect("uploaded");
     for adjusts in recipes() {
         let develop = recipe(&adjusts);
         let cpu = developed(&image, &develop, Some(100));
-        let drawn = developed_on(&gpu, &photo, &image, &develop, Some(100)).expect("drawn");
+        let drawn = developed_on(gpu, &photo, &image, &develop, Some(100)).expect("drawn");
         let (mean, most) = compared(&cpu, &drawn);
         assert_eq!(cpu.dimensions(), drawn.dimensions(), "{adjusts:?}");
         assert!(mean < 1.0 && most <= 6, "{adjusts:?}: mean {mean}, most {most}");
     }
     let spot = Spot::new(0.5, 0.5, 0.1).expect("spot");
     let red_eye = recipe(&[Adjust::AddRedEye(spot)]);
-    assert!(developed_on(&gpu, &photo, &image, &red_eye, None).is_none(), "left to the CPU");
+    assert!(developed_on(gpu, &photo, &image, &red_eye, None).is_none(), "left to the CPU");
     let grainy = recipe(&[Adjust::Effect(Effect::Grain(30))]);
-    assert!(developed_on(&gpu, &photo, &image, &grainy, None).is_none(), "effects as well");
+    assert!(developed_on(gpu, &photo, &image, &grainy, None).is_none(), "effects as well");
 }
 
 #[test]

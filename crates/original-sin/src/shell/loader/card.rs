@@ -184,7 +184,15 @@ mod tests {
         assert_eq!((allowed(None), allowed(Some("on"))), (Some(false), Some(false)));
     }
 
+    /// Every check that opens a card, one after another.
+    // WHY: Windows' software renderer crashed when tests running together each opened a card
     #[test]
+    fn cards_are_opened_for_each_check_in_turn() {
+        each_kind_of_edit_is_timed_once_then_the_faster_way_draws();
+        the_card_keeps_only_the_last_few_photos();
+        super::super::tests::edits_are_timed_on_the_card_when_there_is_one();
+    }
+
     fn each_kind_of_edit_is_timed_once_then_the_faster_way_draws() {
         let card = Card::default();
         card.find(Some(true));
@@ -200,7 +208,6 @@ mod tests {
         assert!(card.faster()[1].is_some());
     }
 
-    #[test]
     fn the_card_keeps_only_the_last_few_photos() {
         let card = Card::default();
         card.find(Some(true));

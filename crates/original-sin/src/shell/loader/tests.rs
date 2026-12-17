@@ -215,8 +215,8 @@ fn card_found(loader: &Loader) -> Option<String> {
     name
 }
 
-#[test]
-fn edits_are_timed_on_the_card_when_there_is_one() {
+/// Run with the other checks that open a card, in `card`.
+pub(super) fn edits_are_timed_on_the_card_when_there_is_one() {
     let root = one_png();
     let ((ctx, mut loader), mut gallery) = (started(None), Gallery::default());
     let Some(name) = card_found(&loader) else { return };
