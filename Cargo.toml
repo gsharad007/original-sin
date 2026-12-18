@@ -56,5 +56,7 @@ strip = true
 [profile.dev]
 debug = "line-tables-only"
 
+# WHY: tests decode photos and run models inside dependencies; optimising them cut the test run from 69s to 42s
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
