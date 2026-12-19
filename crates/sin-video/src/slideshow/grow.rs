@@ -112,17 +112,19 @@ pub fn steps(photos: usize, pace: Pace) -> usize {
 /// Which photo each slide shows: the first and last for long enough to
 /// hold them.
 fn slides(photos: usize, pace: Pace) -> Vec<usize> {
-    let held = |seconds: f64| {
-        let slides = (seconds / pace.seconds()).ceil();
-        if slides >= 1.0 { whole(slides) } else { 1 }
-    };
     let Some(last) = photos.checked_sub(1) else { return Vec::new() };
-    let mut slides = vec![0; held(HOLD.0)];
+    let mut slides = vec![0; held(HOLD.0, pace)];
     if last > 0 {
         slides.extend(1..last);
-        slides.extend(std::iter::repeat_n(last, held(HOLD.1)));
+        slides.extend(std::iter::repeat_n(last, held(HOLD.1, pace)));
     }
     slides
+}
+
+/// How many slides, at least one, hold a photo for the seconds given.
+fn held(seconds: f64, pace: Pace) -> usize {
+    let slides = (seconds / pace.seconds()).ceil();
+    if slides >= 1.0 { whole(slides) } else { 1 }
 }
 
 /// Makes the video of the person's photos, oldest first, and gives its
