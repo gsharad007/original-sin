@@ -213,10 +213,10 @@ fn an_export_runs_in_the_background_and_says_what_it_saved() {
     let folder = tempfile::tempdir().expect("temp");
     let out = folder.path().join("out");
     let mut shell = shell();
-    let options = sin_library::export::ExportOptions {
+    let options = sin_output::export::ExportOptions {
         folder: out.clone(),
         longest_side: None,
-        format: sin_library::export::Format::Png,
+        format: sin_output::export::Format::Png,
         watermark: None,
     };
     let export = library::Cmd::Export { root: folder.path().into(), items: Vec::new(), options };
@@ -247,7 +247,7 @@ fn pages_collages_and_place_names_are_made_in_the_background() {
     let mut shell = shell();
     shell.web = Canned::new(Err(Failure::Network("offline".into())));
     let to = library::print::Destination::Folder(root.join("pages"));
-    let options = sin_library::print::PrintOptions::default();
+    let options = sin_output::print::PrintOptions::default();
     let pages = library::print::Pages { root: root.clone(), items: Vec::new(), options, to };
     ran(&mut shell, library::Cmd::Print(pages), |m| matches!(m, library::Msg::Print(_)));
     let options = sin_library::collage::CollageOptions::default();
@@ -367,11 +367,11 @@ fn an_upload_sends_each_copy_into_a_new_drive_folder() {
         })
     };
     let original =
-        uploaded(&mut shell, "a.jpg", sin_library::export::Format::Original).expect("sent");
+        uploaded(&mut shell, "a.jpg", sin_output::export::Format::Original).expect("sent");
     assert_eq!((original.sent, original.link.ends_with("/F1")), (1, true));
-    let copy = uploaded(&mut shell, "b.png", sin_library::export::Format::Png).expect("tried");
+    let copy = uploaded(&mut shell, "b.png", sin_output::export::Format::Png).expect("tried");
     assert!(copy.failed[0].contains("not the same"), "Drive answered for another file");
-    let broken = uploaded(&mut shell, "a.jpg", sin_library::export::Format::Png).expect("tried");
+    let broken = uploaded(&mut shell, "a.jpg", sin_output::export::Format::Png).expect("tried");
     assert!(broken.failed[0].contains("not a picture"));
     assert!(shell.stops.contains_key(&Kind::Upload), "it can be stopped");
 }
@@ -388,16 +388,16 @@ fn photos_to_upload() -> tempfile::TempDir {
 fn uploading(
     root: PathBuf,
     name: &str,
-    format: sin_library::export::Format,
+    format: sin_output::export::Format,
 ) -> library::upload::Uploading {
-    let item = sin_library::export::ExportItem {
+    let item = sin_output::export::ExportItem {
         relative: name.into(),
         rotation: sin_catalog::Rotation::default(),
         develop: sin_catalog::Develop::default(),
         file_name: name.into(),
         xmp: None,
     };
-    let options = sin_library::export::ExportOptions {
+    let options = sin_output::export::ExportOptions {
         folder: PathBuf::new(),
         longest_side: None,
         format,
@@ -421,7 +421,7 @@ fn signed_in() -> library::upload::Signing {
 
 /// A small gallery of one photo in the library at `root`.
 fn gallery_of(root: PathBuf, photo: &str) -> library::share::Making {
-    let item = sin_library::gallery::GalleryItem {
+    let item = sin_output::gallery::GalleryItem {
         relative: photo.into(),
         rotation: sin_catalog::Rotation::default(),
         develop: sin_catalog::Develop::default(),
@@ -429,7 +429,7 @@ fn gallery_of(root: PathBuf, photo: &str) -> library::share::Making {
         when: String::new(),
         xmp: None,
     };
-    let options = sin_library::gallery::GalleryOptions {
+    let options = sin_output::gallery::GalleryOptions {
         parent: root.join("out"),
         title: "Trip".into(),
         side: 64,

@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use sin_catalog::{Collection, Entry};
-use sin_library::gallery::{Gallery, GalleryItem, GalleryOptions};
+use sin_output::gallery::{Gallery, GalleryItem, GalleryOptions};
 
 use super::{Cmd, Library};
 use crate::app::library::Field;

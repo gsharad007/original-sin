@@ -10,7 +10,7 @@ use sin_catalog::shares::{Member, Share};
 use sin_cloud::drive::{Drive, Fetched, RemoteFile, safe_name};
 use sin_cloud::http::Transport;
 use sin_engine::Cancel;
-use sin_library::export::ExportOptions;
+use sin_output::export::ExportOptions;
 
 use super::super::Post;
 use super::sharing::{send, signed_in};

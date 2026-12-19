@@ -6,26 +6,18 @@
 pub mod collage;
 pub mod conflicts;
 mod details;
-pub mod embed;
-pub mod export;
 pub mod folders;
-pub mod gallery;
 pub mod lenses;
 mod library;
-pub mod made;
 pub mod merge;
 pub mod organise;
 pub mod panorama;
 mod picasa;
-pub mod print;
 pub mod prints;
 mod pyramid;
-pub mod sheet;
 mod sidecar;
 pub mod video;
 pub mod watch;
-pub mod watermark;
-pub mod writeback;
 
 pub use details::details;
 pub use library::{Opened, open, scans};

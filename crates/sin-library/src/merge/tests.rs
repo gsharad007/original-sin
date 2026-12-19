@@ -6,8 +6,8 @@ use image::{DynamicImage, ImageFormat, Rgb};
 use sin_catalog::Rotation;
 
 use super::*;
-use crate::made::Origin;
 use sin_cast::SaturatingFrom;
+use sin_output::made::Origin;
 
 const WIDTH: u32 = 512;
 const HEIGHT: u32 = 384;

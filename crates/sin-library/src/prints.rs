@@ -15,9 +15,9 @@ use sin_core::Facts;
 pub use self::find::find;
 #[cfg(test)]
 use self::find::{hull, smallest};
-use crate::made::{self, Deep, Format, Source};
 use sin_cast::{SaturatingFrom, pixel_count};
 use sin_imaging::channels::between;
+use sin_output::made::{self, Deep, Format, Source};
 
 /// What each print's name says it is, with its number:
 /// `scan (print 2).jpg`.

@@ -124,7 +124,7 @@ pub fn save(
 /// # Errors
 ///
 /// Fails when the file cannot be written.
-pub(crate) fn written(
+pub fn written(
     root: &Path,
     (folder, name): (&Path, &str),
     (bytes, (width, height)): (&[u8], (u32, u32)),

@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
 use sin_catalog::naming;
-use sin_library::export::{ExportItem, ExportOptions, Format};
-use sin_library::sheet::SheetItem;
-use sin_library::watermark::Watermark;
+use sin_output::export::{ExportItem, ExportOptions, Format};
+use sin_output::sheet::SheetItem;
+use sin_output::watermark::Watermark;
 
 use crate::app::library::Field;
 use crate::app::library::Library;

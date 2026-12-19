@@ -3,8 +3,8 @@
 use eframe::egui::{self, Button};
 use sin_catalog::develop::{Adjust, Develop, Finish};
 use sin_catalog::{Edit, Flag, Rating, Rotation};
-use sin_library::export::Format;
-use sin_library::watermark::Corner;
+use sin_output::export::Format;
+use sin_output::watermark::Corner;
 
 use super::{field, retouch};
 use crate::app::Msg;

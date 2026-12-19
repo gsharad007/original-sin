@@ -15,8 +15,8 @@ use image::{GrayImage, Luma};
 use rayon::prelude::*;
 use sin_engine::Cancel;
 
-use crate::made::{self, Deep, Source};
 use sin_cast::NearestFrom;
+use sin_output::made::{self, Deep, Source};
 
 /// The fewest photos merged at once.
 pub const FEWEST: usize = 2;

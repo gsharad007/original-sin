@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sin_engine::Cancel;
-use sin_library::print::{self, Printed};
-use sin_library::{collage, made, merge, panorama, prints};
+use sin_library::{collage, merge, panorama, prints};
+use sin_output::made;
+use sin_output::print::{self, Printed};
 
 use super::super::system::try_open;
 use super::super::{Post, cache_folder};
@@ -161,8 +162,8 @@ mod tests {
     use image::{Rgb, RgbImage};
     use sin_catalog::{Develop, Rotation};
     use sin_core::ContentHash;
-    use sin_library::print::PrintOptions;
-    use sin_library::sheet::SheetItem;
+    use sin_output::print::PrintOptions;
+    use sin_output::sheet::SheetItem;
 
     use super::*;
     use crate::shell::tests::{Inbox, Library, hear, post};

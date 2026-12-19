@@ -190,8 +190,9 @@ fn the_library_still_knows_a_rewritten_photo_by_its_first_hash() {
     let (root, cache) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
     let jpeg = picture(Format::Jpeg { quality: 90 });
     fs::write(root.path().join("a.jpg"), &jpeg).expect("photo");
-    let open =
-        || crate::open(root.path(), Some(cache.path()), &sin_engine::Cancel::default(), &|_| {});
+    let open = || {
+        sin_library::open(root.path(), Some(cache.path()), &sin_engine::Cancel::default(), &|_| {})
+    };
     let first = open().expect("opened").catalog.entries()[0].facts.content;
     assert_eq!(first, hash_of(&jpeg));
     let scans = cache.path().join("scans");

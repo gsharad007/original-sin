@@ -11,8 +11,8 @@ use sin_catalog::gpx::Track;
 use sin_catalog::places::Gazetteer;
 use sin_core::{ContentHash, MediaKind, VisualHash};
 use sin_library::PicasaImport;
-use sin_library::export::Format;
-use sin_library::watermark::Corner;
+use sin_output::export::Format;
+use sin_output::watermark::Corner;
 
 use super::history::Step;
 use super::{Cmd, Library};

@@ -1,7 +1,7 @@
 //! The print dialog: paper, layout, cropping and a sketch of the first page.
 
 use eframe::egui::{self, Color32, ComboBox, Rect, RichText, Sense, Stroke, vec2};
-use sin_library::print::{Layout, Paper, PrintOptions, cells};
+use sin_output::print::{Layout, Paper, PrintOptions, cells};
 
 use super::{button_row, dialog_over, muted};
 use crate::app::Msg;

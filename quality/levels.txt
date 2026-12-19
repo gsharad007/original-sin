@@ -18,3 +18,4 @@ sin-backup L0
 sin-devices L0
 sin-imaging L0
 sin-sight L0
+sin-output L0

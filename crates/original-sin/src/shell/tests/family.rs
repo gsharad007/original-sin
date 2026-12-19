@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use sin_catalog::shares::{Sent, Share};
-use sin_library::export::{ExportItem, ExportOptions, Format};
+use sin_output::export::{ExportItem, ExportOptions, Format};
 
 use super::*;
 use crate::app::library::family::{Msg as Family, Outgoing, Photo, Update, Updating};

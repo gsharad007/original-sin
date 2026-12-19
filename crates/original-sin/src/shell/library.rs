@@ -12,9 +12,9 @@ use sin_engine::Cancel;
 use sin_faces::Recognizer;
 use sin_imaging::kept::Kept as _;
 use sin_imaging::picture;
-use sin_library::export::{ExportItem, ExportOptions};
 use sin_library::organise;
-use sin_library::sheet::{self, Layout, SheetItem};
+use sin_output::export::{ExportItem, ExportOptions};
+use sin_output::sheet::{self, Layout, SheetItem};
 use sin_sight::faces::Candidate;
 use sin_sight::looks::Looks;
 use sin_sight::quality::Qualities;
@@ -243,7 +243,7 @@ fn export(
 ) {
     let total = items.len();
     let report = post.done_of(Kind::Export, total);
-    let results = sin_library::export::export(root, items, options, cancel, &report);
+    let results = sin_output::export::export(root, items, options, cancel, &report);
     let saved = results.iter().filter(|r| r.is_ok()).count();
     let first_error = results
         .iter()

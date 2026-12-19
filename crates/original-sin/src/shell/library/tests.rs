@@ -2,9 +2,9 @@ use image::{ImageFormat, Rgb, RgbImage};
 use sin_catalog::{Albums, Develop, Meta, Rating, Rotation};
 use sin_cloud::http::Failure;
 use sin_core::ContentHash;
-use sin_library::export::Format;
 use sin_library::organise::Job;
-use sin_library::watermark::{Corner, Watermark};
+use sin_output::export::Format;
+use sin_output::watermark::{Corner, Watermark};
 
 use super::writer::{Save, save};
 use super::*;

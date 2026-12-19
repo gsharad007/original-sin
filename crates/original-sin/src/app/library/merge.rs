@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use sin_catalog::{Entry, Meta};
 use sin_core::Facts;
-use sin_library::made::{Origin, Source};
 use sin_library::merge::{FEWEST, MOST};
+use sin_output::made::{Origin, Source};
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;

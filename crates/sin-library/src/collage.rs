@@ -16,11 +16,11 @@ use sin_engine::Cancel;
 
 pub use self::arrange::{Cell, grid, mosaic};
 pub use self::pile::{Spot, spots};
-use crate::sheet::SheetItem;
 use sin_cast::SaturatingFrom;
 use sin_imaging::develop::developed;
 use sin_imaging::kept::each_counted;
 use sin_imaging::picture::{decode_at, encode_jpeg, rotated};
+use sin_output::sheet::SheetItem;
 
 /// A collage's longest side, in pixels: enough to print at 10 inches.
 pub const LONG: u32 = 3000;
@@ -178,7 +178,7 @@ pub fn save(root: &Path, collage: &RgbaImage) -> std::io::Result<Facts> {
     let folder = root.join(FOLDER);
     fs::create_dir_all(&folder)?;
     let bytes = encode_jpeg(&DynamicImage::ImageRgba8(collage.clone()), 92);
-    crate::made::written(root, (&folder, "Collage.jpg"), (&bytes, collage.dimensions()))
+    sin_output::made::written(root, (&folder, "Collage.jpg"), (&bytes, collage.dimensions()))
 }
 
 fn narrow(value: u64) -> u32 {

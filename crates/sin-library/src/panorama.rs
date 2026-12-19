@@ -27,8 +27,8 @@ use self::exposure::Placed;
 use self::fit::Link;
 use self::lens::Lens;
 use self::render::{Drawing, Plan};
-use crate::made::{self, Deep, Source};
 use sin_cast::pixel_count;
+use sin_output::made::{self, Deep, Source};
 
 /// The fewest photos stitched at once.
 pub const FEWEST: usize = 2;

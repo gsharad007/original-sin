@@ -13,8 +13,8 @@ use image::{Rgb, RgbImage};
 use rayon::prelude::*;
 
 use super::{Print, float, index};
-use crate::made::Deep;
 use sin_cast::SaturatingFrom;
+use sin_output::made::Deep;
 
 /// The longer side of the scan as it is looked at, in pixels.
 const LOOKED_AT: u32 = 800;

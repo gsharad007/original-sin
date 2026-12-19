@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 use sin_catalog::Albums;
 use sin_catalog::shares::Share;
-use sin_library::export::{self, ExportItem, ExportOptions};
+use sin_output::export::{self, ExportItem, ExportOptions};
 
 use super::upload::Signing;
 use super::{Cmd, Library};

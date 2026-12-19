@@ -3,7 +3,7 @@
 use eframe::egui::{self, Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use sin_library::print::{Layout, Paper, PrintOptions};
+use sin_output::print::{Layout, Paper, PrintOptions};
 
 use super::{State, harness, idle_app, press, tool_opened};
 use crate::app::Cmd;

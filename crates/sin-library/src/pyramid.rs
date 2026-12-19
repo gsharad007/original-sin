@@ -8,8 +8,8 @@
 use image::Rgb;
 use rayon::prelude::*;
 
-use crate::made::Deep;
 use sin_cast::SaturatingFrom;
+use sin_output::made::Deep;
 
 /// A pyramid stops once its shorter side is no longer than this.
 const SMALLEST: u32 = 8;

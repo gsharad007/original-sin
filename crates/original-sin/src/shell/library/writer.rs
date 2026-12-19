@@ -98,7 +98,7 @@ fn write_into(
     let failed: Vec<String> = items
         .iter()
         .filter_map(|(path, first, meta)| {
-            sin_library::writeback::write_into(root, path, meta, (*first, scans)).err()
+            sin_output::writeback::write_into(root, path, meta, (*first, scans)).err()
         })
         .collect();
     match failed.as_slice() {

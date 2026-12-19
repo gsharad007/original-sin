@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use sin_library::print::{Layout, Paper, PrintOptions};
-use sin_library::sheet::SheetItem;
+use sin_output::print::{Layout, Paper, PrintOptions};
+use sin_output::sheet::SheetItem;
 
 use super::{Cmd, Library, Purpose};
 use crate::app::tasks::Kind;

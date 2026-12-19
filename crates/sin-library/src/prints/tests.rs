@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use image::Rgb;
 
 use super::*;
-use crate::made::Origin;
+use sin_output::made::Origin;
 
 /// The scanner's lid: a little off white, with a little noise.
 const LID: u16 = 60_000;

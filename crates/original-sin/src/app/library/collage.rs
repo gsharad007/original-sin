@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use sin_core::Facts;
 use sin_library::collage::{CollageOptions, Shape, Style};
-use sin_library::sheet::SheetItem;
+use sin_output::sheet::SheetItem;
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;

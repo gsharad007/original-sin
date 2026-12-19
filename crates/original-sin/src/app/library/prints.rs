@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use sin_catalog::{Entry, Meta};
 use sin_core::Facts;
-use sin_library::made::Source;
+use sin_output::made::Source;
 
 use super::{Cmd, Library, plural};
 use crate::app::tasks::Kind;

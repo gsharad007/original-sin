@@ -11,22 +11,18 @@ repository.workspace = true
 [dependencies]
 sin-cast = { path = "../sin-cast" }
 blake3 = "1"
-epaint_default_fonts = "0.38"
-flate2 = "1"
 fast_image_resize = { version = "6", features = ["image", "rayon"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "avif"] }
 imagesize = "0.15"
 kamadak-exif = "0.6"
-pdf-writer = "0.15"
 rayon = "1"
 sin-catalog = { path = "../sin-catalog" }
 sin-core = { path = "../sin-core" }
 sin-imaging = { path = "../sin-imaging" }
+sin-output = { path = "../sin-output" }
 sin-sight = { path = "../sin-sight" }
 sin-engine = { path = "../sin-engine" }
 sin-faces = { path = "../sin-faces" }
-sin-avif = { path = "../sin-avif" }
-skrifa = "0.49"
 trash = "5.4"
 walkdir = "2"
 

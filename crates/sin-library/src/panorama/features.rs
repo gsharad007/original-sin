@@ -10,9 +10,9 @@
 use rayon::prelude::*;
 
 use super::lens::Lens;
-use crate::made::Deep;
 use crate::pyramid::Plane;
 use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_output::made::Deep;
 
 /// The most corners kept in a photo.
 const MOST: usize = 1000;

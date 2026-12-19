@@ -9,8 +9,8 @@
 use super::fit::{Link, Similarity};
 use super::layout::Normal;
 use super::lens::Lens;
-use crate::made::Deep;
 use sin_cast::SaturatingFrom;
+use sin_output::made::Deep;
 
 /// Every so many pixels of an overlap are compared.
 const STEP: usize = 2;

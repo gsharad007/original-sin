@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use sin_cloud::oauth::{Client, Session};
-use sin_library::export::{ExportItem, ExportOptions};
+use sin_output::export::{ExportItem, ExportOptions};
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;

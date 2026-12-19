@@ -1,4 +1,4 @@
-use sin_library::export::Format;
+use sin_output::export::Format;
 
 use super::*;
 use crate::app::library::tools::{self, Tool};

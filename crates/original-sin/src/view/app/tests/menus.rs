@@ -48,7 +48,7 @@ fn the_export_format_is_chosen_in_its_settings() {
     harness.run();
     harness.get_by_label("PNG").click();
     harness.run();
-    assert_eq!(harness.state().app.library.format, sin_library::export::Format::Png);
+    assert_eq!(harness.state().app.library.format, sin_output::export::Format::Png);
 }
 
 #[test]

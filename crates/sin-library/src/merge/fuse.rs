@@ -5,8 +5,8 @@
 
 use rayon::prelude::*;
 
-use crate::made::Deep;
 use crate::pyramid::{self, Plane};
+use sin_output::made::Deep;
 
 /// How far from mid-grey a sample may be and still count as well exposed.
 const SPREAD: f32 = 0.2;

@@ -41,8 +41,8 @@ use std::path::PathBuf;
 use sin_catalog::gpx::Track;
 use sin_catalog::places::Gazetteer;
 use sin_catalog::{Catalog, Collection, Develop, Overview, Shares, Sort};
-use sin_library::export::Format;
-use sin_library::watermark::Corner;
+use sin_output::export::Format;
+use sin_output::watermark::Corner;
 
 use crate::app::tasks::Tasks;
 

@@ -69,7 +69,7 @@ impl Library {
         let Some(root) = self.root.clone() else { return Vec::new() };
         let entries = photos.iter().filter_map(|&at| self.catalog.get(at));
         let items: Items = entries
-            .filter(|entry| !entry.is_copy() && sin_library::writeback::is_writable(entry.path()))
+            .filter(|entry| !entry.is_copy() && sin_output::writeback::is_writable(entry.path()))
             .map(|entry| (entry.path().to_path_buf(), entry.facts.content, entry.meta.clone()))
             .collect();
         if items.is_empty() {

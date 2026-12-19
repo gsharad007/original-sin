@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use sin_catalog::{Albums, Develop, Meta, Shares};
 use sin_core::ContentHash;
-use sin_library::export::{ExportItem, ExportOptions};
-use sin_library::sheet::SheetItem;
+use sin_output::export::{ExportItem, ExportOptions};
+use sin_output::sheet::SheetItem;
 use sin_sight::faces::Candidate;
 
 use super::tools::Purpose;

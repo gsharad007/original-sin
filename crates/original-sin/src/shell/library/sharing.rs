@@ -10,7 +10,7 @@ use sin_cloud::drive::upload::{Upload, folder_link};
 use sin_cloud::http::{Content, Transport};
 use sin_cloud::oauth::Session;
 use sin_engine::Cancel;
-use sin_library::export::{self, ExportItem, ExportOptions, Format};
+use sin_output::export::{self, ExportItem, ExportOptions, Format};
 
 use super::super::Post;
 use crate::app::drive;
@@ -27,7 +27,7 @@ pub(super) fn gallery(making: &Making, cancel: &Cancel, post: &Post) {
     let total = making.items.len();
     let report = post.done_of(Kind::Gallery, total);
     let options = &making.options;
-    let made = sin_library::gallery::make(&making.root, &making.items, options, cancel, &report);
+    let made = sin_output::gallery::make(&making.root, &making.items, options, cancel, &report);
     post.send(Msg::Made(made));
 }
 

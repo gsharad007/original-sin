@@ -332,7 +332,7 @@ fn the_grid_menu_fixes_the_chosen_photos_and_sets_the_watermark() {
     harness.get_by_label("Top left").click();
     harness.run();
     let corner = harness.state().app.library.corner;
-    assert_eq!(corner, sin_library::watermark::Corner::TopLeft);
+    assert_eq!(corner, sin_output::watermark::Corner::TopLeft);
 }
 
 #[test]

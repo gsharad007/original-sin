@@ -1,5 +1,5 @@
 use sin_catalog::Edit;
-use sin_library::watermark::{Corner, Watermark};
+use sin_output::watermark::{Corner, Watermark};
 
 use super::*;
 use crate::app::library::tools::{self, Purpose, Tool};
