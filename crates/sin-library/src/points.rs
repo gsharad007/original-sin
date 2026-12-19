@@ -23,10 +23,10 @@ use sin_clip::Seer;
 use sin_core::ContentHash;
 use sin_engine::Cancel;
 
-use crate::files::replace;
-use crate::picture::thumbnail;
 use labels::Subjects;
 use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_imaging::files::replace;
+use sin_imaging::picture::thumbnail;
 
 /// The numbers in a point; CLIP's points have length one.
 pub const WIDTH: usize = 512;

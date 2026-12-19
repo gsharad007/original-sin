@@ -74,7 +74,7 @@ fn photos_are_searched_and_unreadable_ones_left_for_later() {
 /// is where it is in the photo.
 #[test]
 fn videos_are_searched_on_their_thumbnail_frame() {
-    let Some(ffmpeg) = crate::video::ffmpeg() else { return };
+    let Some(ffmpeg) = sin_imaging::video::ffmpeg() else { return };
     let Some(astronaut) = test_photo("astronaut.jpg") else { return };
     let root = tempfile::tempdir().expect("temp");
     fs::write(root.path().join("astronaut.jpg"), astronaut).expect("write");

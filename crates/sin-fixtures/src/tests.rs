@@ -13,3 +13,12 @@ fn a_photo_is_found_in_the_named_folder() {
 fn without_a_folder_there_is_no_photo() {
     assert_eq!(in_folder(None, "a.jpg"), None, "nothing to look at");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_stand_in_runs_its_body() {
+    let folder = tempfile::tempdir().expect("folder");
+    let script = super::stand_in(folder.path(), "ffmpeg", "echo stood in").expect("written");
+    let out = std::process::Command::new(&script).output().expect("ran");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "stood in");
+}

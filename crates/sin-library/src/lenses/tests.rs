@@ -28,7 +28,7 @@ fn rational(tag: Tag, num: u32, denom: u32) -> Field {
 
 /// A small JPEG whose details carry `fields`.
 fn photo(fields: &[Field]) -> Vec<u8> {
-    let jpeg = crate::picture::encode_jpeg(&image::DynamicImage::new_rgb8(12, 8), 80);
+    let jpeg = sin_imaging::picture::encode_jpeg(&image::DynamicImage::new_rgb8(12, 8), 80);
     sin_engine::fixture::with_exif(&jpeg, fields)
 }
 

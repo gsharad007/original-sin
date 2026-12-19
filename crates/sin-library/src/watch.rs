@@ -145,7 +145,7 @@ impl Watch {
 /// not hidden; nothing if it cannot be read.
 fn list(folder: &Path) -> Seen {
     let modified = fs::metadata(folder).and_then(|m| m.modified()).ok();
-    let mut seen = Seen { modified, listed: Some(crate::clock::now()), ..Seen::default() };
+    let mut seen = Seen { modified, listed: Some(sin_imaging::clock::now()), ..Seen::default() };
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let Ok(kind) = entry.file_type() else { continue };
         let name = entry.file_name();

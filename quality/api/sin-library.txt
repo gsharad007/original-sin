@@ -1,7 +1,4 @@
 pub mod sin_library
-pub mod sin_library::clock
-pub fn sin_library::clock::instant() -> std::time::Instant
-pub fn sin_library::clock::now() -> std::time::SystemTime
 pub mod sin_library::collage
 pub enum sin_library::collage::Style
 pub sin_library::collage::Style::Grid
@@ -84,33 +81,6 @@ pub fn sin_library::collage::mosaic(&[f64], (u32, u32), u32) -> alloc::vec::Vec<
 pub fn sin_library::collage::render(&std::path::Path, &[sin_library::sheet::SheetItem], sin_library::collage::CollageOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<image::images::buffer::RgbaImage, alloc::string::String>
 pub fn sin_library::collage::save(&std::path::Path, &image::images::buffer::RgbaImage) -> core::io::error::Result<sin_core::facts::Facts>
 pub fn sin_library::collage::spots(usize, (u32, u32)) -> alloc::vec::Vec<sin_library::collage::Spot>
-pub mod sin_library::colour
-pub enum sin_library::colour::Source
-pub sin_library::colour::Source::AdobeRgb
-pub sin_library::colour::Source::Cicp
-pub sin_library::colour::Source::Cicp::brightest: core::option::Option<u32>
-pub sin_library::colour::Source::Cicp::primaries: u8
-pub sin_library::colour::Source::Cicp::transfer: u8
-pub sin_library::colour::Source::Profile(alloc::vec::Vec<u8>)
-impl core::clone::Clone for sin_library::colour::Source
-pub fn sin_library::colour::Source::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::colour::Source
-impl core::cmp::PartialEq for sin_library::colour::Source
-pub fn sin_library::colour::Source::eq(&self, &Self) -> bool
-impl core::fmt::Debug for sin_library::colour::Source
-pub fn sin_library::colour::Source::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::colour::Source
-pub struct sin_library::colour::Screen
-impl sin_library::colour::Screen
-pub fn sin_library::colour::Screen::display_p3() -> core::result::Result<Self, alloc::string::String>
-pub fn sin_library::colour::Screen::from_profile(&[u8]) -> core::result::Result<Self, alloc::string::String>
-pub fn sin_library::colour::Screen::show(&self, image::images::buffer::RgbaImage) -> image::images::buffer::RgbaImage
-impl core::clone::Clone for sin_library::colour::Screen
-pub fn sin_library::colour::Screen::clone(&self) -> Self
-impl core::fmt::Debug for sin_library::colour::Screen
-pub fn sin_library::colour::Screen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub fn sin_library::colour::into_srgb(image::images::dynimage::DynamicImage, core::option::Option<&sin_library::colour::Source>) -> image::images::dynimage::DynamicImage
-pub fn sin_library::colour::source(&[u8], core::option::Option<alloc::vec::Vec<u8>>) -> core::option::Option<sin_library::colour::Source>
 pub mod sin_library::conflicts
 pub struct sin_library::conflicts::Merged
 pub sin_library::conflicts::Merged::failed: alloc::vec::Vec<alloc::string::String>
@@ -126,22 +96,6 @@ impl core::fmt::Debug for sin_library::conflicts::Merged
 pub fn sin_library::conflicts::Merged::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::conflicts::Merged
 pub fn sin_library::conflicts::merge_conflicts(&std::path::Path, sin_library::organise::Bin<'_>) -> sin_library::conflicts::Merged
-pub mod sin_library::develop
-pub trait sin_library::develop::Level: image::traits::Primitive + core::marker::Send + core::marker::Sync
-pub fn sin_library::develop::Level::level(self) -> f64
-pub fn sin_library::develop::Level::of(f64) -> Self
-impl sin_library::develop::Level for u16
-pub fn u16::level(self) -> f64
-pub fn u16::of(f64) -> Self
-impl sin_library::develop::Level for u8
-pub fn u8::level(self) -> f64
-pub fn u8::of(f64) -> Self
-pub fn sin_library::develop::developed(&image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> image::images::buffer::RgbaImage
-pub fn sin_library::develop::developed_deep(&image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> sin_library::develop::Deep
-pub fn sin_library::develop::developed_on(&sin_gpu::Gpu, &sin_gpu::Photo, &image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> core::option::Option<image::images::buffer::RgbaImage>
-pub fn sin_library::develop::levels(&sin_library::develop::Deep) -> sin_catalog::develop::tone::Levels
-pub fn sin_library::develop::narrowed(&sin_library::develop::Deep) -> image::images::buffer::RgbaImage
-pub type sin_library::develop::Deep = image::images::buffer::ImageBuffer<image::color::Rgba<u16>, alloc::vec::Vec<u16>>
 pub mod sin_library::embed
 pub fn sin_library::embed::embed(alloc::vec::Vec<u8>, core::option::Option<&str>) -> alloc::vec::Vec<u8>
 pub mod sin_library::export
@@ -231,11 +185,9 @@ pub fn sin_library::faces::Faces::default() -> Self
 impl core::fmt::Debug for sin_library::faces::Faces
 pub fn sin_library::faces::Faces::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::faces::Faces
-impl sin_library::Kept for sin_library::faces::Faces
+impl sin_imaging::kept::Kept for sin_library::faces::Faces
 pub const sin_library::faces::Faces::FILE: &'static str
-pub fn sin_library::faces::Faces::load(&std::path::Path) -> Self
 pub fn sin_library::faces::Faces::read(&str) -> Self
-pub fn sin_library::faces::Faces::save(&self, &std::path::Path) -> core::io::error::Result<()>
 pub fn sin_library::faces::Faces::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub struct sin_library::faces::Group
 pub sin_library::faces::Group::faces: alloc::vec::Vec<(std::path::PathBuf, sin_catalog::meta::Area)>
@@ -324,9 +276,6 @@ impl core::fmt::Debug for sin_library::gallery::GalleryOptions
 pub fn sin_library::gallery::GalleryOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::gallery::GalleryOptions
 pub fn sin_library::gallery::make(&std::path::Path, &[sin_library::gallery::GalleryItem], &sin_library::gallery::GalleryOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<sin_library::gallery::Gallery, alloc::string::String>
-pub mod sin_library::heif
-pub fn sin_library::heif::decode(&[u8]) -> core::option::Option<image::images::dynimage::DynamicImage>
-pub fn sin_library::heif::is_heif(&[u8]) -> bool
 pub mod sin_library::lenses
 pub const sin_library::lenses::FOLDERS_VARIABLE: &str
 pub fn sin_library::lenses::folders() -> alloc::vec::Vec<std::path::PathBuf>
@@ -416,38 +365,6 @@ pub const sin_library::panorama::FEWEST: usize
 pub const sin_library::panorama::MOST: usize
 pub const sin_library::panorama::WHAT: &str
 pub fn sin_library::panorama::stitch(&std::path::Path, &[sin_library::made::Source], &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<sin_library::panorama::Stitched, alloc::string::String>
-pub mod sin_library::picture
-pub struct sin_library::picture::Histogram
-pub sin_library::picture::Histogram::blue: [u32; 256]
-pub sin_library::picture::Histogram::green: [u32; 256]
-pub sin_library::picture::Histogram::luma: [u32; 256]
-pub sin_library::picture::Histogram::red: [u32; 256]
-impl core::clone::Clone for sin_library::picture::Histogram
-pub fn sin_library::picture::Histogram::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::picture::Histogram
-impl core::cmp::PartialEq for sin_library::picture::Histogram
-pub fn sin_library::picture::Histogram::eq(&self, &Self) -> bool
-impl core::fmt::Debug for sin_library::picture::Histogram
-pub fn sin_library::picture::Histogram::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::picture::Histogram
-pub const sin_library::picture::THUMB_SIDE: u32
-pub fn sin_library::picture::base(&std::path::Path, &std::path::Path, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
-pub fn sin_library::picture::colour_at(&image::images::dynimage::DynamicImage, (f64, f64), u32) -> core::option::Option<[f64; 3]>
-pub fn sin_library::picture::decode(&[u8], &std::path::Path) -> core::option::Option<image::images::dynimage::DynamicImage>
-pub fn sin_library::picture::decode_at(&[u8], &std::path::Path, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
-pub fn sin_library::picture::developed_thumbnail(&std::path::Path, &std::path::Path, sin_core::hash::ContentHash, core::option::Option<&std::path::Path>, &sin_catalog::develop::Develop) -> core::option::Option<image::images::buffer::RgbaImage>
-pub fn sin_library::picture::embedded_preview(&[u8]) -> core::option::Option<&[u8]>
-pub fn sin_library::picture::encode_jpeg(&image::images::dynimage::DynamicImage, u8) -> alloc::vec::Vec<u8>
-pub fn sin_library::picture::encode_png(&image::images::dynimage::DynamicImage) -> alloc::vec::Vec<u8>
-pub fn sin_library::picture::fitted(image::images::dynimage::DynamicImage, u32) -> image::images::dynimage::DynamicImage
-pub fn sin_library::picture::histogram(&image::images::buffer::RgbaImage) -> sin_library::picture::Histogram
-pub fn sin_library::picture::is_raw(&std::path::Path) -> bool
-pub fn sin_library::picture::keep_thumbnail(&std::path::Path, &std::path::Path, sin_core::hash::ContentHash, &std::path::Path) -> bool
-pub fn sin_library::picture::looks_of(&image::images::buffer::RgbaImage) -> sin_core::hash::VisualHash
-pub fn sin_library::picture::luma(u8, u8, u8) -> u8
-pub fn sin_library::picture::rotated(image::images::dynimage::DynamicImage, sin_catalog::meta::Rotation) -> image::images::dynimage::DynamicImage
-pub fn sin_library::picture::thumbnail(&std::path::Path, &std::path::Path, sin_core::hash::ContentHash, core::option::Option<&std::path::Path>) -> core::option::Option<image::images::buffer::RgbaImage>
-pub fn sin_library::picture::thumbnail_file(&std::path::Path, sin_core::hash::ContentHash) -> std::path::PathBuf
 pub mod sin_library::points
 pub struct sin_library::points::Point
 impl sin_library::points::Point
@@ -618,11 +535,9 @@ pub fn sin_library::quality::Qualities::default() -> Self
 impl core::fmt::Debug for sin_library::quality::Qualities
 pub fn sin_library::quality::Qualities::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::quality::Qualities
-impl sin_library::Kept for sin_library::quality::Qualities
+impl sin_imaging::kept::Kept for sin_library::quality::Qualities
 pub const sin_library::quality::Qualities::FILE: &'static str
-pub fn sin_library::quality::Qualities::load(&std::path::Path) -> Self
 pub fn sin_library::quality::Qualities::read(&str) -> Self
-pub fn sin_library::quality::Qualities::save(&self, &std::path::Path) -> core::io::error::Result<()>
 pub fn sin_library::quality::Qualities::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub fn sin_library::quality::judge(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_catalog::quality::Quality)>, alloc::string::String>
 pub fn sin_library::quality::quality(&sin_faces::detect::Detector, &image::images::dynimage::DynamicImage) -> sin_catalog::quality::Quality
@@ -630,13 +545,6 @@ pub fn sin_library::quality::sharpness(&image::images::buffer::GrayImage) -> u16
 pub mod sin_library::red_eye
 pub fn sin_library::red_eye::find_red_eyes(&std::path::Path, &std::path::Path, u8) -> core::result::Result<alloc::vec::Vec<sin_catalog::develop::Spot>, alloc::string::String>
 pub fn sin_library::red_eye::red_eyes(&sin_faces::detect::Detector, &image::images::buffer::RgbImage, u8) -> core::result::Result<alloc::vec::Vec<sin_catalog::develop::Spot>, alloc::string::String>
-pub mod sin_library::scale
-pub fn sin_library::scale::fit(u32, u32, u32) -> (u32, u32)
-pub fn sin_library::scale::fitted(&image::images::dynimage::DynamicImage, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
-pub fn sin_library::scale::jpeg_at(&[u8], u32) -> core::option::Option<image::images::dynimage::DynamicImage>
-pub fn sin_library::scale::jpeg_unturned(&[u8], u32) -> core::option::Option<(image::images::dynimage::DynamicImage, core::option::Option<alloc::vec::Vec<u8>>)>
-pub fn sin_library::scale::resized(&image::images::dynimage::DynamicImage, u32, u32) -> image::images::dynimage::DynamicImage
-pub fn sin_library::scale::resized_rgba(&image::images::buffer::RgbaImage, u32, u32) -> image::images::buffer::RgbaImage
 pub mod sin_library::sheet
 pub struct sin_library::sheet::Layout
 pub sin_library::sheet::Layout::cell: u32
@@ -691,34 +599,11 @@ pub fn sin_library::things::Things::default() -> Self
 impl core::fmt::Debug for sin_library::things::Things
 pub fn sin_library::things::Things::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::things::Things
-impl sin_library::Kept for sin_library::things::Things
+impl sin_imaging::kept::Kept for sin_library::things::Things
 pub const sin_library::things::Things::FILE: &'static str
-pub fn sin_library::things::Things::load(&std::path::Path) -> Self
 pub fn sin_library::things::Things::read(&str) -> Self
-pub fn sin_library::things::Things::save(&self, &std::path::Path) -> core::io::error::Result<()>
 pub fn sin_library::things::Things::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub fn sin_library::things::find_things(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], (&sin_things::Namer, core::option::Option<&std::path::Path>), &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, alloc::vec::Vec<sin_things::words::Seen>)>, alloc::string::String>
-pub mod sin_library::thumbs
-pub struct sin_library::thumbs::Usage
-pub sin_library::thumbs::Usage::bytes: u64
-pub sin_library::thumbs::Usage::files: usize
-impl sin_library::thumbs::Usage
-pub fn sin_library::thumbs::Usage::room(self, u64) -> usize
-pub fn sin_library::thumbs::Usage::typical(self) -> u64
-impl core::clone::Clone for sin_library::thumbs::Usage
-pub fn sin_library::thumbs::Usage::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::thumbs::Usage
-impl core::cmp::PartialEq for sin_library::thumbs::Usage
-pub fn sin_library::thumbs::Usage::eq(&self, &Self) -> bool
-impl core::default::Default for sin_library::thumbs::Usage
-pub fn sin_library::thumbs::Usage::default() -> Self
-impl core::fmt::Debug for sin_library::thumbs::Usage
-pub fn sin_library::thumbs::Usage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for sin_library::thumbs::Usage
-impl core::marker::StructuralPartialEq for sin_library::thumbs::Usage
-pub fn sin_library::thumbs::trim<S: core::hash::BuildHasher>(&std::path::Path, u64, usize, &std::collections::hash::set::HashSet<sin_core::hash::ContentHash, S>) -> sin_library::thumbs::Usage
-pub fn sin_library::thumbs::usage(&std::path::Path) -> sin_library::thumbs::Usage
-pub fn sin_library::thumbs::used(&std::path::Path)
 pub mod sin_library::video
 pub mod sin_library::video::grow
 pub struct sin_library::video::grow::GrowOptions
@@ -904,10 +789,6 @@ impl core::marker::StructuralPartialEq for sin_library::video::trim::Cut
 pub const sin_library::video::trim::STOPPED: &str
 pub fn sin_library::video::trim::trim(&std::path::Path, &std::path::Path, (f64, f64), sin_library::video::trim::Cut, (&sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(f64) + core::marker::Sync))) -> core::result::Result<(), alloc::string::String>
 pub fn sin_library::video::trim::trimmed_name(&std::path::Path) -> std::path::PathBuf
-pub fn sin_library::video::ffmpeg() -> core::option::Option<std::path::PathBuf>
-pub fn sin_library::video::ffprobe() -> core::option::Option<std::path::PathBuf>
-pub fn sin_library::video::frame(&std::path::Path, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
-pub fn sin_library::video::is_video(&std::path::Path) -> bool
 pub mod sin_library::watch
 pub struct sin_library::watch::Watch
 impl sin_library::watch::Watch
@@ -949,7 +830,7 @@ pub fn sin_library::watermark::Watermark::eq(&self, &Self) -> bool
 impl core::fmt::Debug for sin_library::watermark::Watermark
 pub fn sin_library::watermark::Watermark::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::watermark::Watermark
-pub fn sin_library::watermark::stamp<L: sin_library::develop::Level>(&mut image::images::buffer::ImageBuffer<image::color::Rgba<L>, alloc::vec::Vec<L>>, &sin_library::watermark::Watermark) where image::color::Rgba<L>: image::traits::Pixel<Subpixel = L>
+pub fn sin_library::watermark::stamp<L: sin_imaging::develop::Level>(&mut image::images::buffer::ImageBuffer<image::color::Rgba<L>, alloc::vec::Vec<L>>, &sin_library::watermark::Watermark) where image::color::Rgba<L>: image::traits::Pixel<Subpixel = L>
 pub mod sin_library::writeback
 pub const sin_library::writeback::WRITABLE: [&str; 10]
 pub fn sin_library::writeback::is_writable(&std::path::Path) -> bool
@@ -973,11 +854,9 @@ pub fn sin_library::writing::Writing::default() -> Self
 impl core::fmt::Debug for sin_library::writing::Writing
 pub fn sin_library::writing::Writing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::writing::Writing
-impl sin_library::Kept for sin_library::writing::Writing
+impl sin_imaging::kept::Kept for sin_library::writing::Writing
 pub const sin_library::writing::Writing::FILE: &'static str
-pub fn sin_library::writing::Writing::load(&std::path::Path) -> Self
 pub fn sin_library::writing::Writing::read(&str) -> Self
-pub fn sin_library::writing::Writing::save(&self, &std::path::Path) -> core::io::error::Result<()>
 pub fn sin_library::writing::Writing::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub fn sin_library::writing::read_writing(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], &sin_text::Reader, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, alloc::vec::Vec<alloc::string::String>)>, alloc::string::String>
 pub struct sin_library::Looks
@@ -996,11 +875,9 @@ pub fn sin_library::Looks::default() -> Self
 impl core::fmt::Debug for sin_library::Looks
 pub fn sin_library::Looks::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::Looks
-impl sin_library::Kept for sin_library::Looks
+impl sin_imaging::kept::Kept for sin_library::Looks
 pub const sin_library::Looks::FILE: &'static str
-pub fn sin_library::Looks::load(&std::path::Path) -> Self
 pub fn sin_library::Looks::read(&str) -> Self
-pub fn sin_library::Looks::save(&self, &std::path::Path) -> core::io::error::Result<()>
 pub fn sin_library::Looks::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub struct sin_library::Opened
 pub sin_library::Opened::catalog: sin_catalog::catalog::Catalog
@@ -1024,42 +901,6 @@ pub fn sin_library::PicasaImport::default() -> Self
 impl core::fmt::Debug for sin_library::PicasaImport
 pub fn sin_library::PicasaImport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::PicasaImport
-pub trait sin_library::Kept: core::marker::Sized
-pub const sin_library::Kept::FILE: &'static str
-pub fn sin_library::Kept::load(&std::path::Path) -> Self
-pub fn sin_library::Kept::read(&str) -> Self
-pub fn sin_library::Kept::save(&self, &std::path::Path) -> core::io::error::Result<()>
-pub fn sin_library::Kept::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-impl sin_library::Kept for sin_library::Looks
-pub const sin_library::Looks::FILE: &'static str
-pub fn sin_library::Looks::load(&std::path::Path) -> Self
-pub fn sin_library::Looks::read(&str) -> Self
-pub fn sin_library::Looks::save(&self, &std::path::Path) -> core::io::error::Result<()>
-pub fn sin_library::Looks::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-impl sin_library::Kept for sin_library::faces::Faces
-pub const sin_library::faces::Faces::FILE: &'static str
-pub fn sin_library::faces::Faces::load(&std::path::Path) -> Self
-pub fn sin_library::faces::Faces::read(&str) -> Self
-pub fn sin_library::faces::Faces::save(&self, &std::path::Path) -> core::io::error::Result<()>
-pub fn sin_library::faces::Faces::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-impl sin_library::Kept for sin_library::quality::Qualities
-pub const sin_library::quality::Qualities::FILE: &'static str
-pub fn sin_library::quality::Qualities::load(&std::path::Path) -> Self
-pub fn sin_library::quality::Qualities::read(&str) -> Self
-pub fn sin_library::quality::Qualities::save(&self, &std::path::Path) -> core::io::error::Result<()>
-pub fn sin_library::quality::Qualities::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-impl sin_library::Kept for sin_library::things::Things
-pub const sin_library::things::Things::FILE: &'static str
-pub fn sin_library::things::Things::load(&std::path::Path) -> Self
-pub fn sin_library::things::Things::read(&str) -> Self
-pub fn sin_library::things::Things::save(&self, &std::path::Path) -> core::io::error::Result<()>
-pub fn sin_library::things::Things::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-impl sin_library::Kept for sin_library::writing::Writing
-pub const sin_library::writing::Writing::FILE: &'static str
-pub fn sin_library::writing::Writing::load(&std::path::Path) -> Self
-pub fn sin_library::writing::Writing::read(&str) -> Self
-pub fn sin_library::writing::Writing::save(&self, &std::path::Path) -> core::io::error::Result<()>
-pub fn sin_library::writing::Writing::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub fn sin_library::albums_file(&std::path::Path) -> std::path::PathBuf
 pub fn sin_library::analyse(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], core::option::Option<&std::path::Path>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_core::hash::VisualHash)>, sin_engine::cancel::Cancelled>
 pub fn sin_library::copy_sidecar(&std::path::Path, &std::path::Path, u16) -> std::path::PathBuf

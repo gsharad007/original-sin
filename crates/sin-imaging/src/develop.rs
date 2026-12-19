@@ -279,7 +279,8 @@ fn centre(index: usize, count: u32) -> f64 {
 
 /// The colour at a point between pixel centres, blended from its four
 /// neighbours, on the scale of 0 to 255.
-pub(crate) fn bilinear<L: Level>(pixels: &ImageBuffer<Rgba<L>, Vec<L>>, x: f64, y: f64) -> [f64; 4]
+#[must_use]
+pub fn bilinear<L: Level>(pixels: &ImageBuffer<Rgba<L>, Vec<L>>, x: f64, y: f64) -> [f64; 4]
 where
     Rgba<L>: Pixel<Subpixel = L>,
 {

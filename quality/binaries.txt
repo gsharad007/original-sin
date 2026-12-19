@@ -13,9 +13,9 @@ crates/sin-engine/tests/fixtures/fuzz-found-jpeg.bin input a fuzz run found, kep
 crates/sin-engine/tests/fixtures/live.heic made-up Live Photo still: its maker, model and place are test values the pairing tests read
 crates/sin-faces/models/face_detection_yunet_2023mar.onnx YuNet face detection model, MIT licensed (LICENSE-yunet beside it), loaded at run time
 crates/sin-library/src/points/labels.bin label points computed from the description model, read by points/labels.rs
-crates/sin-library/tests/fixtures/deep.heic test picture made for the tests beside it, with no personal metadata
-crates/sin-library/tests/fixtures/hlg.heic test picture made for the tests beside it, with no personal metadata
-crates/sin-library/tests/fixtures/turned.heic test picture made for the tests beside it, with no personal metadata
+crates/sin-imaging/tests/fixtures/deep.heic test picture made for the tests beside it, with no personal metadata
+crates/sin-imaging/tests/fixtures/hlg.heic test picture made for the tests beside it, with no personal metadata
+crates/sin-imaging/tests/fixtures/turned.heic test picture made for the tests beside it, with no personal metadata
 crates/sin-raw/fixtures/pidng-lossless.dng raw file written by PiDNG for the raw development tests
 crates/sin-raw/fixtures/pidng-plain.dng raw file written by PiDNG for the raw development tests
 fuzz/corpus/avif_files/alpha.avif fuzz seed input for the target of its folder

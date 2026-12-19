@@ -1,0 +1,134 @@
+pub mod sin_imaging
+pub mod sin_imaging::channels
+pub fn sin_imaging::channels::between<const N: usize>([f64; N], [f64; N], f64) -> [f64; N]
+pub fn sin_imaging::channels::paired<A, B, U>([A; 3], [B; 3], impl core::ops::function::Fn(A, B) -> U) -> [U; 3]
+pub mod sin_imaging::clock
+pub fn sin_imaging::clock::instant() -> std::time::Instant
+pub fn sin_imaging::clock::now() -> std::time::SystemTime
+pub mod sin_imaging::colour
+pub enum sin_imaging::colour::Source
+pub sin_imaging::colour::Source::AdobeRgb
+pub sin_imaging::colour::Source::Cicp
+pub sin_imaging::colour::Source::Cicp::brightest: core::option::Option<u32>
+pub sin_imaging::colour::Source::Cicp::primaries: u8
+pub sin_imaging::colour::Source::Cicp::transfer: u8
+pub sin_imaging::colour::Source::Profile(alloc::vec::Vec<u8>)
+impl core::clone::Clone for sin_imaging::colour::Source
+pub fn sin_imaging::colour::Source::clone(&self) -> Self
+impl core::cmp::Eq for sin_imaging::colour::Source
+impl core::cmp::PartialEq for sin_imaging::colour::Source
+pub fn sin_imaging::colour::Source::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_imaging::colour::Source
+pub fn sin_imaging::colour::Source::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_imaging::colour::Source
+pub struct sin_imaging::colour::Screen
+impl sin_imaging::colour::Screen
+pub fn sin_imaging::colour::Screen::display_p3() -> core::result::Result<Self, alloc::string::String>
+pub fn sin_imaging::colour::Screen::from_profile(&[u8]) -> core::result::Result<Self, alloc::string::String>
+pub fn sin_imaging::colour::Screen::show(&self, image::images::buffer::RgbaImage) -> image::images::buffer::RgbaImage
+impl core::clone::Clone for sin_imaging::colour::Screen
+pub fn sin_imaging::colour::Screen::clone(&self) -> Self
+impl core::fmt::Debug for sin_imaging::colour::Screen
+pub fn sin_imaging::colour::Screen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn sin_imaging::colour::into_srgb(image::images::dynimage::DynamicImage, core::option::Option<&sin_imaging::colour::Source>) -> image::images::dynimage::DynamicImage
+pub fn sin_imaging::colour::source(&[u8], core::option::Option<alloc::vec::Vec<u8>>) -> core::option::Option<sin_imaging::colour::Source>
+pub mod sin_imaging::develop
+pub trait sin_imaging::develop::Level: image::traits::Primitive + core::marker::Send + core::marker::Sync
+pub fn sin_imaging::develop::Level::level(self) -> f64
+pub fn sin_imaging::develop::Level::of(f64) -> Self
+impl sin_imaging::develop::Level for u16
+pub fn u16::level(self) -> f64
+pub fn u16::of(f64) -> Self
+impl sin_imaging::develop::Level for u8
+pub fn u8::level(self) -> f64
+pub fn u8::of(f64) -> Self
+pub fn sin_imaging::develop::bilinear<L: sin_imaging::develop::Level>(&image::images::buffer::ImageBuffer<image::color::Rgba<L>, alloc::vec::Vec<L>>, f64, f64) -> [f64; 4] where image::color::Rgba<L>: image::traits::Pixel<Subpixel = L>
+pub fn sin_imaging::develop::developed(&image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> image::images::buffer::RgbaImage
+pub fn sin_imaging::develop::developed_deep(&image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> sin_imaging::develop::Deep
+pub fn sin_imaging::develop::developed_on(&sin_gpu::Gpu, &sin_gpu::Photo, &image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> core::option::Option<image::images::buffer::RgbaImage>
+pub fn sin_imaging::develop::levels(&sin_imaging::develop::Deep) -> sin_catalog::develop::tone::Levels
+pub fn sin_imaging::develop::narrowed(&sin_imaging::develop::Deep) -> image::images::buffer::RgbaImage
+pub type sin_imaging::develop::Deep = image::images::buffer::ImageBuffer<image::color::Rgba<u16>, alloc::vec::Vec<u16>>
+pub mod sin_imaging::files
+pub fn sin_imaging::files::create_free(&std::path::Path, &str, &[u8]) -> core::io::error::Result<std::path::PathBuf>
+pub fn sin_imaging::files::create_new(&std::path::Path, &[u8]) -> core::io::error::Result<()>
+pub fn sin_imaging::files::replace(&std::path::Path, &[u8]) -> core::io::error::Result<()>
+pub mod sin_imaging::heif
+pub fn sin_imaging::heif::decode(&[u8]) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::heif::is_heif(&[u8]) -> bool
+pub mod sin_imaging::kept
+pub trait sin_imaging::kept::Kept: core::marker::Sized
+pub const sin_imaging::kept::Kept::FILE: &'static str
+pub fn sin_imaging::kept::Kept::load(&std::path::Path) -> Self
+pub fn sin_imaging::kept::Kept::read(&str) -> Self
+pub fn sin_imaging::kept::Kept::save(&self, &std::path::Path) -> core::io::error::Result<()>
+pub fn sin_imaging::kept::Kept::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn sin_imaging::kept::each_counted<I: core::marker::Sync, T: core::marker::Send>(&[I], (&sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)), impl core::ops::function::Fn(usize, &I) -> T + core::marker::Sync) -> alloc::vec::Vec<core::option::Option<T>>
+pub fn sin_imaging::kept::each_photo<T: core::marker::Send>(&[(std::path::PathBuf, sin_core::hash::ContentHash)], (&sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)), impl core::ops::function::Fn(&std::path::Path, sin_core::hash::ContentHash) -> core::option::Option<T> + core::marker::Sync) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, T)>, sin_engine::cancel::Cancelled>
+pub mod sin_imaging::picture
+pub struct sin_imaging::picture::Histogram
+pub sin_imaging::picture::Histogram::blue: [u32; 256]
+pub sin_imaging::picture::Histogram::green: [u32; 256]
+pub sin_imaging::picture::Histogram::luma: [u32; 256]
+pub sin_imaging::picture::Histogram::red: [u32; 256]
+impl core::clone::Clone for sin_imaging::picture::Histogram
+pub fn sin_imaging::picture::Histogram::clone(&self) -> Self
+impl core::cmp::Eq for sin_imaging::picture::Histogram
+impl core::cmp::PartialEq for sin_imaging::picture::Histogram
+pub fn sin_imaging::picture::Histogram::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_imaging::picture::Histogram
+pub fn sin_imaging::picture::Histogram::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_imaging::picture::Histogram
+pub const sin_imaging::picture::THUMB_SIDE: u32
+pub fn sin_imaging::picture::base(&std::path::Path, &std::path::Path, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::picture::colour_at(&image::images::dynimage::DynamicImage, (f64, f64), u32) -> core::option::Option<[f64; 3]>
+pub fn sin_imaging::picture::decode(&[u8], &std::path::Path) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::picture::decode_at(&[u8], &std::path::Path, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::picture::developed_thumbnail(&std::path::Path, &std::path::Path, sin_core::hash::ContentHash, core::option::Option<&std::path::Path>, &sin_catalog::develop::Develop) -> core::option::Option<image::images::buffer::RgbaImage>
+pub fn sin_imaging::picture::embedded_preview(&[u8]) -> core::option::Option<&[u8]>
+pub fn sin_imaging::picture::encode_jpeg(&image::images::dynimage::DynamicImage, u8) -> alloc::vec::Vec<u8>
+pub fn sin_imaging::picture::encode_png(&image::images::dynimage::DynamicImage) -> alloc::vec::Vec<u8>
+pub fn sin_imaging::picture::fitted(image::images::dynimage::DynamicImage, u32) -> image::images::dynimage::DynamicImage
+pub fn sin_imaging::picture::histogram(&image::images::buffer::RgbaImage) -> sin_imaging::picture::Histogram
+pub fn sin_imaging::picture::is_raw(&std::path::Path) -> bool
+pub fn sin_imaging::picture::keep_thumbnail(&std::path::Path, &std::path::Path, sin_core::hash::ContentHash, &std::path::Path) -> bool
+pub fn sin_imaging::picture::looks_of(&image::images::buffer::RgbaImage) -> sin_core::hash::VisualHash
+pub fn sin_imaging::picture::luma(u8, u8, u8) -> u8
+pub fn sin_imaging::picture::rotated(image::images::dynimage::DynamicImage, sin_catalog::meta::Rotation) -> image::images::dynimage::DynamicImage
+pub fn sin_imaging::picture::thumbnail(&std::path::Path, &std::path::Path, sin_core::hash::ContentHash, core::option::Option<&std::path::Path>) -> core::option::Option<image::images::buffer::RgbaImage>
+pub fn sin_imaging::picture::thumbnail_file(&std::path::Path, sin_core::hash::ContentHash) -> std::path::PathBuf
+pub mod sin_imaging::scale
+pub fn sin_imaging::scale::fit(u32, u32, u32) -> (u32, u32)
+pub fn sin_imaging::scale::fitted(&image::images::dynimage::DynamicImage, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::scale::jpeg_at(&[u8], u32) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::scale::jpeg_unturned(&[u8], u32) -> core::option::Option<(image::images::dynimage::DynamicImage, core::option::Option<alloc::vec::Vec<u8>>)>
+pub fn sin_imaging::scale::resized(&image::images::dynimage::DynamicImage, u32, u32) -> image::images::dynimage::DynamicImage
+pub fn sin_imaging::scale::resized_rgba(&image::images::buffer::RgbaImage, u32, u32) -> image::images::buffer::RgbaImage
+pub mod sin_imaging::thumbs
+pub struct sin_imaging::thumbs::Usage
+pub sin_imaging::thumbs::Usage::bytes: u64
+pub sin_imaging::thumbs::Usage::files: usize
+impl sin_imaging::thumbs::Usage
+pub fn sin_imaging::thumbs::Usage::room(self, u64) -> usize
+pub fn sin_imaging::thumbs::Usage::typical(self) -> u64
+impl core::clone::Clone for sin_imaging::thumbs::Usage
+pub fn sin_imaging::thumbs::Usage::clone(&self) -> Self
+impl core::cmp::Eq for sin_imaging::thumbs::Usage
+impl core::cmp::PartialEq for sin_imaging::thumbs::Usage
+pub fn sin_imaging::thumbs::Usage::eq(&self, &Self) -> bool
+impl core::default::Default for sin_imaging::thumbs::Usage
+pub fn sin_imaging::thumbs::Usage::default() -> Self
+impl core::fmt::Debug for sin_imaging::thumbs::Usage
+pub fn sin_imaging::thumbs::Usage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_imaging::thumbs::Usage
+impl core::marker::StructuralPartialEq for sin_imaging::thumbs::Usage
+pub fn sin_imaging::thumbs::trim<S: core::hash::BuildHasher>(&std::path::Path, u64, usize, &std::collections::hash::set::HashSet<sin_core::hash::ContentHash, S>) -> sin_imaging::thumbs::Usage
+pub fn sin_imaging::thumbs::usage(&std::path::Path) -> sin_imaging::thumbs::Usage
+pub fn sin_imaging::thumbs::used(&std::path::Path)
+pub mod sin_imaging::video
+pub fn sin_imaging::video::ffmpeg() -> core::option::Option<std::path::PathBuf>
+pub fn sin_imaging::video::ffprobe() -> core::option::Option<std::path::PathBuf>
+pub fn sin_imaging::video::frame(&std::path::Path, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::video::input(&std::path::Path) -> std::ffi::os_str::OsString
+pub fn sin_imaging::video::is_video(&std::path::Path) -> bool
+pub const fn sin_imaging::video::quiet(&mut std::process::Command) -> &mut std::process::Command

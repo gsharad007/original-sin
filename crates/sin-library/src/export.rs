@@ -12,11 +12,11 @@ use image::{DynamicImage, ImageFormat};
 use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
-use crate::develop::{developed, developed_deep};
-use crate::files::create_free;
-use crate::kept::each_counted;
-use crate::picture::{decode, encode_jpeg, rotated};
 use crate::watermark::{Watermark, stamp};
+use sin_imaging::develop::{developed, developed_deep};
+use sin_imaging::files::create_free;
+use sin_imaging::kept::each_counted;
+use sin_imaging::picture::{decode, encode_jpeg, rotated};
 
 /// How fast the AVIF encoder works, from 1 (smallest files) to 10. At 10 a
 /// 2048-pixel photo took 2.8 s on four cores and came out a quarter the
@@ -366,7 +366,8 @@ mod tests {
             watermark: None,
         };
         let made = run(root.path(), &[item("a.avif", 0)], &options).remove(0).expect("made");
-        let back = crate::picture::decode(&fs::read(made).expect("read"), Path::new("a.avif"));
+        let back =
+            sin_imaging::picture::decode(&fs::read(made).expect("read"), Path::new("a.avif"));
         let shape = back.map(|back| (back.width(), back.height(), back.color()));
         assert_eq!(shape, Some((64, 32, image::ColorType::Rgb8)), "reads back");
     }
@@ -403,7 +404,7 @@ mod tests {
     #[test]
     fn heic_photos_export_as_upright_jpegs() {
         let (root, out) = setup();
-        let heic = include_bytes!("../tests/fixtures/turned.heic");
+        let heic = include_bytes!("../../sin-imaging/tests/fixtures/turned.heic");
         fs::write(root.path().join("phone.heic"), heic).expect("write");
         let options = ExportOptions {
             folder: out.path().into(),

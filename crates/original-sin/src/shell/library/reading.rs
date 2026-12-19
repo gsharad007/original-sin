@@ -5,7 +5,7 @@ use std::path::Path;
 
 use sin_cloud::http::Transport;
 use sin_engine::Cancel;
-use sin_library::Kept as _;
+use sin_imaging::kept::Kept as _;
 use sin_text::Reader;
 
 use super::super::{Post, cache_folder};

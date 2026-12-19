@@ -10,3 +10,4 @@ sin-things
 sin-fixtures
 sin-backup
 sin-devices
+sin-imaging

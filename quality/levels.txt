@@ -16,3 +16,4 @@ sin-model L0
 sin-fixtures L0
 sin-backup L0
 sin-devices L0
+sin-imaging L0

@@ -2,12 +2,12 @@ use super::*;
 use crate::writeback::rewrite as write;
 use crate::writeback::tests::{grown, said, starred};
 
-const TURNED: &[u8] = include_bytes!("../../../tests/fixtures/turned.heic");
-const DEEP: &[u8] = include_bytes!("../../../tests/fixtures/deep.heic");
+const TURNED: &[u8] = include_bytes!("../../../../sin-imaging/tests/fixtures/turned.heic");
+const DEEP: &[u8] = include_bytes!("../../../../sin-imaging/tests/fixtures/deep.heic");
 const ALPHA: &[u8] = include_bytes!("../../../../sin-avif/tests/fixtures/alpha.avif");
 
 fn heic_pixels(bytes: &[u8]) -> Vec<u8> {
-    crate::heif::decode(bytes)
+    sin_imaging::heif::decode(bytes)
         .expect("a picture")
         .to_rgba16()
         .into_raw()

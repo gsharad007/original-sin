@@ -40,7 +40,7 @@ pub enum Msg {
     /// What reading the library in this folder found.
     Done(PathBuf, Box<Result<Found, String>>),
     /// What the thumbnail cache holds, once trimmed.
-    Cache(sin_library::thumbs::Usage),
+    Cache(sin_imaging::thumbs::Usage),
     /// A new limit for the thumbnail cache, in bytes.
     CacheLimit(u64),
     /// The graphics card found to draw edits.
@@ -288,7 +288,7 @@ mod tests {
     #[test]
     fn a_new_cache_limit_trims_and_plans_again() {
         let mut library = library(&["a.jpg"]);
-        let usage = sin_library::thumbs::Usage { files: 3, bytes: 900 };
+        let usage = sin_imaging::thumbs::Usage { files: 3, bytes: 900 };
         assert_eq!(library.load(Msg::Cache(usage)), Vec::<Cmd>::new());
         assert_eq!(library.thumb_usage, Some(usage));
         let commands = library.load(Msg::CacheLimit(1 << 30));

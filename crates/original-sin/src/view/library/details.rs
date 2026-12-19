@@ -3,7 +3,7 @@
 
 use eframe::egui::{self, Color32, Grid, Pos2, Rect, Sense, Shape, Stroke, vec2};
 use sin_catalog::Entry;
-use sin_library::picture::Histogram;
+use sin_imaging::picture::Histogram;
 
 use super::muted;
 use crate::app::Msg;

@@ -62,7 +62,7 @@ mod stand_in {
     use super::*;
 
     fn program(folder: &Path, body: &str) -> PathBuf {
-        crate::testing::stand_in(folder, "ffmpeg", body)
+        sin_fixtures::stand_in(folder, "ffmpeg", body).expect("stand-in")
     }
 
     fn run(program: &Path, to: &Path, cancel: &Cancel) -> Result<(), String> {
@@ -101,7 +101,7 @@ mod stand_in {
         let to = folder.path().join("out.mp4");
         let stuck = stuck(folder.path(), &to);
         let cancel = Cancel::default();
-        let started = crate::clock::instant();
+        let started = sin_imaging::clock::instant();
         let stopper = cancel.clone();
         thread::spawn(move || {
             thread::sleep(Duration::from_millis(300));

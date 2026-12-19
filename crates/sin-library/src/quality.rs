@@ -16,8 +16,8 @@ use sin_core::ContentHash;
 use sin_engine::Cancel;
 use sin_faces::{Detector, eyes_open};
 
-use crate::Kept;
 use sin_cast::SaturatingFrom;
+use sin_imaging::kept::Kept;
 
 /// Photos are judged at this size: the size faces are found at.
 const JUDGING_SIDE: u32 = 1600;

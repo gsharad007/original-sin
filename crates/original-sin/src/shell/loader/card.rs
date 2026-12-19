@@ -16,7 +16,7 @@ use image::{DynamicImage, RgbaImage};
 use sin_catalog::Develop;
 use sin_core::ContentHash;
 use sin_gpu::{Gpu, Photo};
-use sin_library::develop;
+use sin_imaging::develop;
 
 /// How many photos stay on the card: as many as stay decoded.
 const KEPT: usize = 3;

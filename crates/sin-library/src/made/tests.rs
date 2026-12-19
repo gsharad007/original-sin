@@ -27,7 +27,7 @@ fn camera() -> [Field; 4] {
 /// A JPEG whose EXIF names its camera and lens.
 fn camera_jpeg() -> Vec<u8> {
     let fields = camera();
-    let jpeg = crate::picture::encode_jpeg(&DynamicImage::from(RgbImage::new(4, 4)), 90);
+    let jpeg = sin_imaging::picture::encode_jpeg(&DynamicImage::from(RgbImage::new(4, 4)), 90);
     sin_engine::fixture::with_exif(&jpeg, &fields)
 }
 
@@ -70,7 +70,7 @@ fn a_made_photo_is_saved_beside_its_origin_with_its_details() {
     let (root, facts) = made("HDR", Format::Tiff);
     assert_eq!(facts.path, PathBuf::from("trip/a (HDR).tif"));
     let bytes = fs::read(root.path().join(&facts.path)).expect("read");
-    let read = crate::picture::decode(&bytes, &facts.path).expect("decoded");
+    let read = sin_imaging::picture::decode(&bytes, &facts.path).expect("decoded");
     assert_eq!(read.into_rgb16(), picture(), "16 bits, kept exactly");
     exif_kept(&bytes);
     let said = facts.said.as_deref().expect("said");
@@ -100,7 +100,7 @@ fn a_large_made_photo_is_saved_as_a_jpeg_with_its_details() {
     let (root, facts) = made("Panorama", Format::Jpeg);
     assert_eq!(facts.path, PathBuf::from("trip/a (Panorama).jpg"));
     let bytes = fs::read(root.path().join(&facts.path)).expect("read");
-    let read = crate::picture::decode(&bytes, &facts.path).expect("decoded").into_rgb16();
+    let read = sin_imaging::picture::decode(&bytes, &facts.path).expect("decoded").into_rgb16();
     let worst = read.as_raw().iter().zip(picture().as_raw()).map(|(a, b)| a.abs_diff(*b)).max();
     assert!(worst < Some(2500), "{worst:?}");
     exif_kept(&bytes);

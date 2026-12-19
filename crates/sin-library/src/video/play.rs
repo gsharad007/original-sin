@@ -10,8 +10,8 @@ use std::io::Read;
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
 
-use super::{ffmpeg, ffprobe, input, quiet};
 use sin_cast::SaturatingFrom;
+use sin_imaging::video::{ffmpeg, ffprobe, input, quiet};
 
 /// What a video is, as far as playing it goes.
 #[derive(Clone, Debug, PartialEq)]

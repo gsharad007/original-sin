@@ -17,7 +17,7 @@ fn sidecar(path: &Path, stars: u8, tag: &str, ago: u64) {
     };
     fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
     fs::write(path, xmp::write(None, &meta)).expect("sidecar");
-    let when = crate::clock::now() - Duration::from_secs(ago);
+    let when = sin_imaging::clock::now() - Duration::from_secs(ago);
     File::options().write(true).open(path).and_then(|f| f.set_modified(when)).expect("time");
 }
 

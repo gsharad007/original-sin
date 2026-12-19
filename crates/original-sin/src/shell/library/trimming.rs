@@ -77,7 +77,7 @@ mod tests {
     /// A two-second clip in `root`, made by the real ffmpeg when this
     /// machine has one.
     fn clip(root: &Path) -> bool {
-        let Some(program) = sin_library::video::ffmpeg() else { return false };
+        let Some(program) = sin_imaging::video::ffmpeg() else { return false };
         std::process::Command::new(program)
             .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
             .args(["testsrc=duration=2:size=64x48:rate=10", "-pix_fmt", "yuv420p"])

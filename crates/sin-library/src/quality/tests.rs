@@ -4,8 +4,8 @@ use image::{Luma, Rgb, RgbImage};
 use sin_catalog::quality::BLURRY;
 
 use super::*;
-use crate::picture::encode_jpeg;
 use crate::testing::test_photo;
+use sin_imaging::picture::encode_jpeg;
 
 fn photo(bytes: &[u8]) -> DynamicImage {
     image::load_from_memory(bytes).expect("fixture")

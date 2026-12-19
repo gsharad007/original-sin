@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use sin_core::{ContentHash, VisualHash};
 use sin_engine::{Cancel, Cancelled};
 
-use crate::Kept;
-use crate::kept::each_photo;
-use crate::picture::{looks_of, thumbnail};
+use sin_imaging::kept::Kept;
+use sin_imaging::kept::each_photo;
+use sin_imaging::picture::{looks_of, thumbnail};
 
 /// The visual hash of each photo looked at, by its content, kept in the
 /// cache.

@@ -72,10 +72,11 @@ fn a_folder_not_there_yet_is_watched_for() {
 
 #[test]
 fn a_folder_listed_long_after_it_changed_is_trusted() {
-    let then = crate::clock::now() - Duration::from_secs(60);
-    let seen = Seen { modified: Some(then), listed: Some(crate::clock::now()), ..Seen::default() };
+    let then = sin_imaging::clock::now() - Duration::from_secs(60);
+    let seen =
+        Seen { modified: Some(then), listed: Some(sin_imaging::clock::now()), ..Seen::default() };
     assert!(!seen.stale(Some(then)));
-    assert!(seen.stale(Some(crate::clock::now())));
+    assert!(seen.stale(Some(sin_imaging::clock::now())));
     let racy = Seen { listed: Some(then), ..seen };
     assert!(racy.stale(Some(then)), "changed as it was listed");
 }

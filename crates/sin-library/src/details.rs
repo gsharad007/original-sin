@@ -60,7 +60,7 @@ mod tests {
     fn details_list_pixels_and_camera() {
         let root = tempfile::tempdir().expect("temp");
         let image = image::DynamicImage::new_rgb8(12, 8);
-        let jpeg = crate::picture::encode_jpeg(&image, 80);
+        let jpeg = sin_imaging::picture::encode_jpeg(&image, 80);
         fs::write(root.path().join("a.jpg"), with_model(&jpeg)).expect("write");
         let found = details(root.path(), Path::new("a.jpg"));
         assert!(found.contains(&("Pixels".to_owned(), "12 \u{d7} 8".to_owned())));

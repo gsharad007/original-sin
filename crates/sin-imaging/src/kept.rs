@@ -54,7 +54,7 @@ pub trait Kept: Sized {
 /// # Errors
 ///
 /// Fails as soon as `cancel` is requested.
-pub(crate) fn each_photo<T: Send>(
+pub fn each_photo<T: Send>(
     photos: &[(PathBuf, ContentHash)],
     (cancel, report): (&Cancel, &(dyn Fn(usize, usize) + Sync)),
     look: impl Fn(&Path, ContentHash) -> Option<T> + Sync,
@@ -71,7 +71,7 @@ pub(crate) fn each_photo<T: Send>(
 /// Does `work` to every item, given its place in `items`, on every core,
 /// reporting how many are done as it goes. The answers are in the order of
 /// `items`; an item not started when `cancel` is requested has none.
-pub(crate) fn each_counted<I: Sync, T: Send>(
+pub fn each_counted<I: Sync, T: Send>(
     items: &[I],
     (cancel, report): (&Cancel, &(dyn Fn(usize) + Sync)),
     work: impl Fn(usize, &I) -> T + Sync,

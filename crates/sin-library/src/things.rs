@@ -17,9 +17,9 @@ use sin_core::ContentHash;
 use sin_engine::{Cancel, Cancelled};
 use sin_things::{Namer, Seen};
 
-use crate::Kept;
-use crate::kept::each_photo;
-use crate::picture::thumbnail;
+use sin_imaging::kept::Kept;
+use sin_imaging::kept::each_photo;
+use sin_imaging::picture::thumbnail;
 
 /// Every photo named so far, with its words, surest first, and the words
 /// taken off photos.

@@ -13,7 +13,7 @@ use image::imageops;
 use sin_catalog::develop::Spot;
 use sin_faces::{Detector, red_pupils};
 
-use crate::picture;
+use sin_imaging::picture;
 
 /// The longest side the photo is looked at: a pupil in a group photo is
 /// still a few pixels across.

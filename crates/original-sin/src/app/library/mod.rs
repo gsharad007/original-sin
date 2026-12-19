@@ -99,7 +99,7 @@ pub struct Library {
     /// The most the thumbnail cache may hold, in bytes.
     pub thumb_limit: u64,
     /// What the thumbnail cache held when last measured.
-    pub thumb_usage: Option<sin_library::thumbs::Usage>,
+    pub thumb_usage: Option<sin_imaging::thumbs::Usage>,
     /// The graphics card that draws edits, when one does.
     pub card: Option<String>,
     /// Each library's backup folder.

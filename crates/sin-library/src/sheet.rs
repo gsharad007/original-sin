@@ -8,8 +8,8 @@ use rayon::prelude::*;
 use sin_catalog::{Develop, Rotation};
 use sin_core::ContentHash;
 
-use crate::files::create_free;
-use crate::picture::{developed_thumbnail, encode_jpeg, rotated};
+use sin_imaging::files::create_free;
+use sin_imaging::picture::{developed_thumbnail, encode_jpeg, rotated};
 
 /// A photo for a contact sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]

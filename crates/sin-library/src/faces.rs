@@ -15,9 +15,9 @@ use sin_core::ContentHash;
 use sin_engine::{Cancel, Cancelled};
 use sin_faces::{Detector, Found, Recognizer, Signature, groups, nearest};
 
-use crate::Kept;
-use crate::kept::each_photo;
-use crate::picture::base;
+use sin_imaging::kept::Kept;
+use sin_imaging::kept::each_photo;
+use sin_imaging::picture::base;
 
 /// Photos are searched at this size: big enough for faces a fiftieth of
 /// the picture across, small enough to be quick.

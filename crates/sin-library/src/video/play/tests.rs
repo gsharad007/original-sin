@@ -83,7 +83,7 @@ mod stand_in {
     use super::*;
 
     fn program(folder: &Path, body: &str) -> PathBuf {
-        crate::testing::stand_in(folder, "ffprobe", body)
+        sin_fixtures::stand_in(folder, "ffprobe", body).expect("stand-in")
     }
 
     #[test]

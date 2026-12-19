@@ -5,7 +5,13 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-pub(crate) fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Replaces `target` with `bytes` through a temporary sibling, so a reader
+/// never sees half a file.
+///
+/// # Errors
+///
+/// When the folder, the sibling or the rename cannot be written.
+pub fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let partial = target.with_file_name(format!(".{name}.partial"));
     if let Some(folder) = target.parent() {
@@ -15,7 +21,13 @@ pub(crate) fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(&partial, target)
 }
 
-pub(crate) fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Writes `bytes` to `path`, which must not exist yet, and removes the file
+/// again if writing fails part way.
+///
+/// # Errors
+///
+/// When `path` exists or cannot be written.
+pub fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     if written.is_err() {
@@ -27,7 +39,11 @@ pub(crate) fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Writes `bytes` to a new file named `file_name`, or `name (2).ext` and
 /// so on, in `folder`. If another writer takes the name first, tries the
 /// next one, so parallel writes of one name all land.
-pub(crate) fn create_free(folder: &Path, file_name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+///
+/// # Errors
+///
+/// When no free name can be written.
+pub fn create_free(folder: &Path, file_name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     let mut last = io::Error::from(io::ErrorKind::AlreadyExists);
     for _ in 0..TRIES {
         let target = free_name(folder, file_name);

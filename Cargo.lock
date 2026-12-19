@@ -3698,6 +3698,7 @@ dependencies = [
  "sin-faces",
  "sin-fixtures",
  "sin-gpu",
+ "sin-imaging",
  "sin-library",
  "sin-text",
  "sin-things",
@@ -5012,6 +5013,9 @@ dependencies = [
 [[package]]
 name = "sin-fixtures"
 version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "sin-gpu"
@@ -5026,6 +5030,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "sin-imaging"
+version = "0.1.0"
+dependencies = [
+ "fast_image_resize",
+ "heic-rs",
+ "image",
+ "imagesize",
+ "jpeg-decoder",
+ "kamadak-exif",
+ "moxcms",
+ "rayon",
+ "sin-avif",
+ "sin-cast",
+ "sin-catalog",
+ "sin-core",
+ "sin-engine",
+ "sin-fixtures",
+ "sin-gpu",
+ "sin-raw",
+ "tempfile",
+ "zune-heic",
+]
+
+[[package]]
 name = "sin-library"
 version = "0.1.0"
 dependencies = [
@@ -5033,12 +5061,9 @@ dependencies = [
  "epaint_default_fonts",
  "fast_image_resize",
  "flate2",
- "heic-rs",
  "image",
  "imagesize",
- "jpeg-decoder",
  "kamadak-exif",
- "moxcms",
  "pdf-writer",
  "proptest",
  "rayon",
@@ -5050,7 +5075,7 @@ dependencies = [
  "sin-engine",
  "sin-faces",
  "sin-fixtures",
- "sin-gpu",
+ "sin-imaging",
  "sin-raw",
  "sin-text",
  "sin-things",
@@ -5058,7 +5083,6 @@ dependencies = [
  "tempfile",
  "trash",
  "walkdir",
- "zune-heic",
 ]
 
 [[package]]

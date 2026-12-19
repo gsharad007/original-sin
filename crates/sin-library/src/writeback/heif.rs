@@ -24,7 +24,7 @@ const DIFFERED: &str = "the new file's picture differed";
 
 /// Whether the bytes are a HEIF file: a HEIC, HEIF or AVIF photo.
 pub(super) fn is_heif(bytes: &[u8]) -> bool {
-    crate::heif::is_heif(bytes) || sin_avif::is_avif(bytes)
+    sin_imaging::heif::is_heif(bytes) || sin_avif::is_avif(bytes)
 }
 
 /// What places a HEIF file's items: its boxes, its `meta` box and the

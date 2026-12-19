@@ -13,7 +13,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use crate::files::create_new;
+use sin_imaging::files::create_new;
 
 /// What to do to some photos of the library. Paths are relative to it, or
 /// full paths inside a folder added to it.

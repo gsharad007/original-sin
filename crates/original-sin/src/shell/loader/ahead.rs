@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sin_core::ContentHash;
-use sin_library::thumbs::Usage;
+use sin_imaging::thumbs::Usage;
 
 /// What making thumbnails ahead tells the rest of the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

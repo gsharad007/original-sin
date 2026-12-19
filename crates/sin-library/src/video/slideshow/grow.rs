@@ -24,10 +24,10 @@ use super::frames::{Card, Timing};
 use super::{Plan, RATE, Size, made};
 use crate::collage::load;
 use crate::sheet::SheetItem;
-use crate::video::ffmpeg;
 use crate::video::trim::STOPPED;
 use crate::watermark::{self, Corner, Watermark};
 use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_imaging::video::ffmpeg;
 
 /// Where the point between the eyes goes, as shares of the frame across
 /// and down.
@@ -340,8 +340,11 @@ fn steadied(photo: &RgbaImage, pose: Pose, wanted: f64) -> (Cow<'_, RgbaImage>, 
     if by >= 0.8 {
         return (Cow::Borrowed(photo), pose);
     }
-    let small =
-        crate::scale::resized_rgba(photo, sized(photo.width(), by), sized(photo.height(), by));
+    let small = sin_imaging::scale::resized_rgba(
+        photo,
+        sized(photo.width(), by),
+        sized(photo.height(), by),
+    );
     let between = (pose.between.0 * by, pose.between.1 * by);
     (Cow::Owned(small), Pose { between, apart: wanted, ..pose })
 }

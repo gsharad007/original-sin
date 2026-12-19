@@ -13,11 +13,11 @@ use sin_engine::Cancel;
 
 pub use self::layout::{Area, Fit, cells, dots, fit};
 use self::pdf::Placed;
-use crate::develop::developed;
-use crate::files::create_free;
-use crate::kept::each_counted;
-use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
+use sin_imaging::develop::developed;
+use sin_imaging::files::create_free;
+use sin_imaging::kept::each_counted;
+use sin_imaging::picture::{decode_at, encode_jpeg, rotated};
 
 /// A sheet of paper, upright, in tenths of a millimetre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,7 +160,7 @@ fn draw(root: &Path, item: &SheetItem, space: Area, fill: bool) -> Option<Placed
     }
     let (width, height) = (dots(fit.area.width), dots(fit.area.height));
     if picture.width() > width {
-        picture = crate::scale::resized(&picture, width, height);
+        picture = sin_imaging::scale::resized(&picture, width, height);
     }
     let pixels = (picture.width(), picture.height());
     Some(Placed { jpeg: encode_jpeg(&picture, 92), pixels, area: fit.area })

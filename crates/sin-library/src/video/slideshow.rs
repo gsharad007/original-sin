@@ -22,11 +22,11 @@ use sin_engine::Cancel;
 
 use self::frames::{Card, Timing, brightness, card, card_size, layers};
 use super::trim::{STOPPED, run, wait};
-use super::{ffmpeg, input, quiet};
 use crate::collage::load;
-use crate::files::create_free;
 use crate::sheet::SheetItem;
 use sin_cast::SaturatingFrom;
+use sin_imaging::files::create_free;
+use sin_imaging::video::{ffmpeg, input, quiet};
 
 /// The folder in the library slideshows are saved in.
 pub const FOLDER: &str = "Slideshows";

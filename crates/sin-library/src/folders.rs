@@ -10,7 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use crate::files::replace;
+use sin_imaging::files::replace;
 
 const FOLDER: &str = ".original-sin";
 const FILE: &str = "folders.txt";

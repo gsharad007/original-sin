@@ -7,8 +7,8 @@ use crate::shell::speaker::Shared;
 /// A second-long clip with sound made by the real ffmpeg, when this
 /// machine has one, in a folder of its own.
 fn clip() -> Option<(tempfile::TempDir, PathBuf)> {
-    let program = sin_library::video::ffmpeg()?;
-    sin_library::video::ffprobe()?;
+    let program = sin_imaging::video::ffmpeg()?;
+    sin_imaging::video::ffprobe()?;
     let folder = tempfile::tempdir().expect("folder");
     let clip = folder.path().join("clip.mp4");
     let picture = "testsrc=duration=1:size=160x120:rate=20";

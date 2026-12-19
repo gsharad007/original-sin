@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use sin_engine::Cancel;
 
-use super::{ffmpeg, input, quiet};
+use sin_imaging::video::{ffmpeg, input, quiet};
 
 /// What a trim stopped by the user says.
 pub const STOPPED: &str = "stopped";

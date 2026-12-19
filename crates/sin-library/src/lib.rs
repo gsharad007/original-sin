@@ -3,21 +3,14 @@
 //! photos and videos, and devices to import from.
 #![forbid(unsafe_code)]
 
-mod channels;
-pub mod clock;
 pub mod collage;
-pub mod colour;
 pub mod conflicts;
 mod details;
-pub mod develop;
 pub mod embed;
 pub mod export;
 pub mod faces;
-mod files;
 pub mod folders;
 pub mod gallery;
-pub mod heif;
-mod kept;
 pub mod lenses;
 mod library;
 mod looks;
@@ -26,18 +19,15 @@ pub mod merge;
 pub mod organise;
 pub mod panorama;
 mod picasa;
-pub mod picture;
 pub mod points;
 pub mod print;
 pub mod prints;
 mod pyramid;
 pub mod quality;
 pub mod red_eye;
-pub mod scale;
 pub mod sheet;
 mod sidecar;
 pub mod things;
-pub mod thumbs;
 pub mod video;
 pub mod watch;
 pub mod watermark;
@@ -48,7 +38,6 @@ pub mod writing;
 mod testing;
 
 pub use details::details;
-pub use kept::Kept;
 pub use library::{Opened, open, scans};
 pub use looks::{Looks, analyse};
 pub use picasa::{PicasaImport, default_contacts, read_picasa};

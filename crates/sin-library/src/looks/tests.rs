@@ -3,7 +3,7 @@ use std::fs;
 use image::{DynamicImage, Rgb, RgbImage};
 
 use super::*;
-use crate::picture::encode_jpeg;
+use sin_imaging::picture::encode_jpeg;
 
 #[test]
 fn hashes_are_worked_out_and_remembered() {

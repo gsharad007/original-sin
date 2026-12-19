@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use sin_catalog::Develop;
 use sin_core::MediaKind;
-use sin_library::picture::Histogram;
+use sin_imaging::picture::Histogram;
 
 use super::{Cmd, Library};
 

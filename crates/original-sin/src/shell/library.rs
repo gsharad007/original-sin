@@ -10,13 +10,15 @@ use sin_cloud::http::Transport;
 use sin_core::ContentHash;
 use sin_engine::Cancel;
 use sin_faces::Recognizer;
+use sin_imaging::kept::Kept as _;
+use sin_imaging::picture;
+use sin_library::Looks;
 use sin_library::export::{ExportItem, ExportOptions};
 use sin_library::faces::Candidate;
 use sin_library::organise;
 use sin_library::quality::Qualities;
 use sin_library::sheet::{self, Layout, SheetItem};
 use sin_library::writing::Writing;
-use sin_library::{Kept as _, Looks, picture};
 use sin_things::Namer;
 
 use super::system::{open_path, pick_folder, pick_music, pick_profile, pick_tracks};

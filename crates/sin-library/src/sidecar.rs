@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use sin_catalog::{Albums, Meta, Shares, xmp};
 use sin_core::{MediaKind, Said};
 
-use crate::files::replace;
+use sin_imaging::files::replace;
 
 const FOLDER: &str = ".original-sin";
 const ALBUMS: &str = "albums.json";

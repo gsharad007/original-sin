@@ -19,8 +19,8 @@ use std::time::SystemTime;
 use sin_catalog::{Albums, Meta, Shares, xmp};
 use walkdir::{DirEntry, WalkDir};
 
-use crate::files::replace;
 use crate::organise::Bin;
+use sin_imaging::files::replace;
 
 /// The folder the app keeps the albums in.
 const OURS: &str = ".original-sin";

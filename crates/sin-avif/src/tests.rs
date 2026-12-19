@@ -52,7 +52,7 @@ fn avif_files_are_known_by_their_brands_and_named_heif_too() {
     }
     let named: Vec<&[u8; 4]> = brands(TURNED).collect();
     assert_eq!(named, [b"avif", b"avif", b"mif1", b"miaf", b"MA1B"], "mif1 is HEIF's");
-    let heic = include_bytes!("../../sin-library/tests/fixtures/turned.heic");
+    let heic = include_bytes!("../../sin-imaging/tests/fixtures/turned.heic");
     assert!(!is_avif(heic) && !is_avif(b"\xFF\xD8\xFF\xE0 a jpeg") && !is_avif(&[]));
 }
 
@@ -109,7 +109,7 @@ fn high_dynamic_range_pictures_say_how_bright_they_are() {
 fn broken_and_foreign_files_are_refused() {
     assert!(decode(&TURNED[..TURNED.len() / 2]).is_none(), "cut off");
     assert!(decode(b"not a picture").is_none() && decode(&[]).is_none());
-    let heic = include_bytes!("../../sin-library/tests/fixtures/turned.heic");
+    let heic = include_bytes!("../../sin-imaging/tests/fixtures/turned.heic");
     assert!(decode(heic).is_none(), "HEVC pictures are not AV1 ones");
     let mut junk = TURNED.to_vec();
     let middle = junk.len() - 200;

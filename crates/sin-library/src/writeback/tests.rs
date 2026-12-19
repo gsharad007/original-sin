@@ -212,7 +212,7 @@ mod broken {
         match kind {
             0 => picture(Format::WebP),
             1 => picture(Format::Tiff),
-            2 => include_bytes!("../../tests/fixtures/turned.heic").to_vec(),
+            2 => include_bytes!("../../../sin-imaging/tests/fixtures/turned.heic").to_vec(),
             3 => include_bytes!("../../../sin-avif/tests/fixtures/alpha.avif").to_vec(),
             4 => picture(Format::Png),
             _ => picture(Format::Jpeg { quality: 80 }),

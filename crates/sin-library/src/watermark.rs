@@ -9,8 +9,8 @@ use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
-use crate::develop::Level;
 use sin_cast::{NearestFrom, pixel_count};
+use sin_imaging::develop::Level;
 
 /// Straight pieces each curve of a letter is drawn with.
 const STEPS: u8 = 8;

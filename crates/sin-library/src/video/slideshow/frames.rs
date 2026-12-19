@@ -67,7 +67,7 @@ fn background(photo: &RgbaImage, (width, height): (u32, u32)) -> RgbaImage {
         let [red, green, blue, _] = pixel.0;
         pixel.0 = [dim(red), dim(green), dim(blue), u8::MAX];
     }
-    crate::scale::resized_rgba(&soft, width, height)
+    sin_imaging::scale::resized_rgba(&soft, width, height)
 }
 
 fn dim(value: u8) -> u8 {
@@ -79,7 +79,7 @@ fn fitted(photo: &RgbaImage, (width, height): (u32, u32)) -> RgbaImage {
     let (across, down) = (f64::from(photo.width().max(1)), f64::from(photo.height().max(1)));
     let scale = (f64::from(width) / across).min(f64::from(height) / down);
     let (fit_w, fit_h) = (pixels((across * scale).round()), pixels((down * scale).round()));
-    crate::scale::resized_rgba(photo, fit_w.clamp(1, width), fit_h.clamp(1, height))
+    sin_imaging::scale::resized_rgba(photo, fit_w.clamp(1, width), fit_h.clamp(1, height))
 }
 
 /// How a slideshow's photos follow each other.

@@ -8,10 +8,10 @@ use rayon::prelude::*;
 use super::crop::{Area, Laid, bounds};
 use super::exposure::table;
 use super::fit::{Point, Similarity};
-use crate::channels::{between as mixed, paired};
 use crate::made::Deep;
 use crate::pyramid::{Blend, Plane, depth};
 use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_imaging::channels::{between as mixed, paired};
 
 /// The scales the photos are blended at: enough to blend broad light
 /// gently, few enough that what lies far from a seam is left alone.

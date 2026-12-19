@@ -16,11 +16,11 @@ use sin_engine::Cancel;
 
 pub use self::arrange::{Cell, grid, mosaic};
 pub use self::pile::{Spot, spots};
-use crate::develop::developed;
-use crate::kept::each_counted;
-use crate::picture::{decode_at, encode_jpeg, rotated};
 use crate::sheet::SheetItem;
 use sin_cast::SaturatingFrom;
+use sin_imaging::develop::developed;
+use sin_imaging::kept::each_counted;
+use sin_imaging::picture::{decode_at, encode_jpeg, rotated};
 
 /// A collage's longest side, in pixels: enough to print at 10 inches.
 pub const LONG: u32 = 3000;
@@ -165,7 +165,7 @@ pub(crate) fn filled(photo: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     let (crop_w, crop_h) = (narrow(crop_w).max(1), narrow(crop_h).max(1));
     let (x, y) = ((photo.width() - crop_w) / 2, (photo.height() - crop_h) / 2);
     let middle = imageops::crop_imm(photo, x, y, crop_w, crop_h).to_image();
-    crate::scale::resized_rgba(&middle, width, height)
+    sin_imaging::scale::resized_rgba(&middle, width, height)
 }
 
 /// Saves the collage in the library's Collages folder under a new name,

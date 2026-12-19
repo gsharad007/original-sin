@@ -269,7 +269,7 @@ fn the_status_line_shows_the_first_task_and_the_rest_on_asking() {
 #[test]
 fn the_thumbnail_cache_shows_what_it_holds_and_takes_a_limit() {
     let mut app = library_app();
-    app.library.thumb_usage = Some(sin_library::thumbs::Usage { files: 1200, bytes: 20 << 20 });
+    app.library.thumb_usage = Some(sin_imaging::thumbs::Usage { files: 1200, bytes: 20 << 20 });
     let mut harness = harness(app);
     harness.get_by_label("Tools").click();
     harness.run();
@@ -307,7 +307,7 @@ fn camera_details_show_once_read() {
     harness.get_by_label("Camera details").click();
     harness.run();
     harness.get_by_label("Reading\u{2026}");
-    let mut histogram = sin_library::picture::Histogram {
+    let mut histogram = sin_imaging::picture::Histogram {
         red: [1; 256],
         green: [2; 256],
         blue: [3; 256],

@@ -14,11 +14,11 @@ use image::DynamicImage;
 use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
-use crate::develop::developed;
 use crate::embed::embed;
-use crate::kept::each_counted;
-use crate::picture::{decode, encode_jpeg, fitted, rotated};
 use crate::watermark::{Watermark, stamp};
+use sin_imaging::develop::developed;
+use sin_imaging::kept::each_counted;
+use sin_imaging::picture::{decode, encode_jpeg, fitted, rotated};
 
 /// The longest side of each thumbnail, enough for a sharp grid on a
 /// high-density screen.

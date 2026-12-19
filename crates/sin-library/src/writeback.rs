@@ -116,8 +116,8 @@ fn replace_keeping_times(path: &Path, bytes: &[u8], old: &fs::Metadata) -> std::
 /// The old file's modification time, and on Windows its creation time,
 /// which Explorer shows.
 fn times(old: &fs::Metadata) -> fs::FileTimes {
-    let times =
-        fs::FileTimes::new().set_modified(old.modified().unwrap_or_else(|_| crate::clock::now()));
+    let times = fs::FileTimes::new()
+        .set_modified(old.modified().unwrap_or_else(|_| sin_imaging::clock::now()));
     #[cfg(windows)]
     let times = {
         use std::os::windows::fs::FileTimesExt as _;

@@ -15,7 +15,7 @@ use image::{DynamicImage, RgbaImage};
 use sin_cloud::http::Transport;
 use sin_cloud::tiles::Tiles;
 use sin_core::ContentHash;
-use sin_library::{colour, picture, thumbs};
+use sin_imaging::{colour, picture, thumbs};
 
 mod ahead;
 mod card;

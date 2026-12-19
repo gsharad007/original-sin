@@ -212,7 +212,7 @@ mod tests {
 
     /// A two-second tone made by the real ffmpeg, when this machine has one.
     fn tone(folder: &Path) -> Option<PathBuf> {
-        let program = sin_library::video::ffmpeg()?;
+        let program = sin_imaging::video::ffmpeg()?;
         let clip = folder.join("tone.mp4");
         std::process::Command::new(program)
             .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2"])

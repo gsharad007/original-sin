@@ -12,9 +12,9 @@ use sin_core::ContentHash;
 use sin_engine::{Cancel, Cancelled};
 use sin_text::Reader;
 
-use crate::Kept;
-use crate::kept::each_photo;
-use crate::picture::base;
+use sin_imaging::kept::Kept;
+use sin_imaging::kept::each_photo;
+use sin_imaging::picture::base;
 
 /// Photos are read at this size: the finder looks at less, but each line
 /// it finds is read from the picture at this size.

@@ -36,6 +36,7 @@ sin-faces = { path = "../sin-faces" }
 sin-gpu = { path = "../sin-gpu" }
 sin-backup = { path = "../sin-backup" }
 sin-devices = { path = "../sin-devices" }
+sin-imaging = { path = "../sin-imaging" }
 sin-library = { path = "../sin-library" }
 sin-clip = { path = "../sin-clip" }
 sin-text = { path = "../sin-text" }

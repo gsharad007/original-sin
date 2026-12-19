@@ -21,8 +21,8 @@ use rayon::prelude::*;
 use sin_catalog::Rotation;
 use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, MediaKind, Place, UtcSecond};
 
-use crate::files::create_free;
-use crate::picture::{decode, rotated};
+use sin_imaging::files::create_free;
+use sin_imaging::picture::{decode, rotated};
 
 /// A picture of 16 bits a channel, with no alpha.
 pub type Deep = ImageBuffer<Rgb<u16>, Vec<u16>>;
@@ -291,7 +291,7 @@ fn strip(samples: &[u16], row: usize) -> io::Result<Vec<u8>> {
 
 /// The time now, for a file just made.
 pub(crate) fn now() -> Option<UtcSecond> {
-    let since = crate::clock::now().duration_since(SystemTime::UNIX_EPOCH).ok()?;
+    let since = sin_imaging::clock::now().duration_since(SystemTime::UNIX_EPOCH).ok()?;
     Some(UtcSecond::from_unix(i64::try_from(since.as_secs()).ok()?))
 }
 

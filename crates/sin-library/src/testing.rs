@@ -23,14 +23,3 @@ pub(crate) fn astronaut_and_gone() -> Option<(TempDir, Vec<(PathBuf, ContentHash
     let (content, gone) = (ContentHash::from_bytes([7; 32]), ContentHash::from_bytes([8; 32]));
     Some((root, vec![("a.jpg".into(), content), ("gone.jpg".into(), gone)]))
 }
-
-/// A shell script named `name` in `folder` that runs `body`, to stand in
-/// for a program such as ffmpeg.
-#[cfg(unix)]
-pub(crate) fn stand_in(folder: &std::path::Path, name: &str, body: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let script = folder.join(name);
-    fs::write(&script, format!("#!/bin/sh\n{body}\n")).expect("write");
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("mode");
-    script
-}
