@@ -3705,6 +3705,7 @@ dependencies = [
  "sin-stitch",
  "sin-text",
  "sin-things",
+ "sin-video",
  "tempfile",
  "time",
  "winresource",
@@ -5060,23 +5061,18 @@ dependencies = [
 name = "sin-library"
 version = "0.1.0"
 dependencies = [
- "fast_image_resize",
  "image",
  "imagesize",
  "kamadak-exif",
  "proptest",
  "rayon",
- "sin-cast",
  "sin-catalog",
  "sin-core",
  "sin-engine",
- "sin-faces",
  "sin-fixtures",
  "sin-imaging",
- "sin-output",
  "sin-raw",
  "sin-sight",
- "sin-stitch",
  "tempfile",
  "trash",
  "walkdir",
@@ -5185,6 +5181,27 @@ dependencies = [
  "sin-fixtures",
  "sin-model",
  "tract-onnx",
+]
+
+[[package]]
+name = "sin-video"
+version = "0.1.0"
+dependencies = [
+ "fast_image_resize",
+ "image",
+ "proptest",
+ "rayon",
+ "sin-cast",
+ "sin-catalog",
+ "sin-core",
+ "sin-engine",
+ "sin-faces",
+ "sin-fixtures",
+ "sin-imaging",
+ "sin-output",
+ "sin-raw",
+ "sin-stitch",
+ "tempfile",
 ]
 
 [[package]]

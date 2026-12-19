@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sin_library::video::trim::{Cut, STOPPED};
+use sin_video::trim::{Cut, STOPPED};
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;

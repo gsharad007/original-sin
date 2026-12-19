@@ -40,6 +40,7 @@ sin-imaging = { path = "../sin-imaging" }
 sin-output = { path = "../sin-output" }
 sin-sight = { path = "../sin-sight" }
 sin-stitch = { path = "../sin-stitch" }
+sin-video = { path = "../sin-video" }
 sin-library = { path = "../sin-library" }
 sin-clip = { path = "../sin-clip" }
 sin-text = { path = "../sin-text" }

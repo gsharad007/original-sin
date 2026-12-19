@@ -14,3 +14,4 @@ sin-imaging
 sin-sight
 sin-output
 sin-stitch
+sin-video

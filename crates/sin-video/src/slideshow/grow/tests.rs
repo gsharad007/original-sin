@@ -6,7 +6,7 @@ use sin_catalog::{Develop, Rotation};
 use sin_core::ContentHash;
 
 use super::*;
-use crate::video::play::probe;
+use crate::play::probe;
 
 /// The bytes of one of the test photos, or `None` when `SIN_TEST_PHOTOS` is
 /// not set.

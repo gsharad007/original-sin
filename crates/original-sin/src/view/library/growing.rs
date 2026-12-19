@@ -4,8 +4,8 @@
 
 use eframe::egui::{self, RichText};
 use sin_catalog::Collection;
-use sin_library::video::grow::{GrowOptions, Pace};
-use sin_library::video::slideshow::{FOLDER, Size};
+use sin_video::grow::{GrowOptions, Pace};
+use sin_video::slideshow::{FOLDER, Size};
 
 use super::movie::{music, row};
 use super::{button_row, dialog_over, minutes, muted};

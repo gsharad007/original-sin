@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
-use sin_library::video::play::{self, Clip, Frame, Pictures};
+use sin_video::play::{self, Clip, Frame, Pictures};
 
 use super::speaker::Speaker;
 use crate::gallery::{Gallery, Showing};

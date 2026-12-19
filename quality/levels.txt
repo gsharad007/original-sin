@@ -20,3 +20,4 @@ sin-imaging L0
 sin-sight L0
 sin-output L0
 sin-stitch L0
+sin-video L0

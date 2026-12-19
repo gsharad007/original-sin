@@ -1,0 +1,33 @@
+[package]
+name = "sin-video"
+description = "Videos: playing and trimming them, and slideshows made from photos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+fast_image_resize = { version = "6", features = ["image", "rayon"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "avif"] }
+rayon = "1"
+sin-cast = { path = "../sin-cast" }
+sin-catalog = { path = "../sin-catalog" }
+sin-core = { path = "../sin-core" }
+sin-engine = { path = "../sin-engine" }
+sin-faces = { path = "../sin-faces" }
+sin-imaging = { path = "../sin-imaging" }
+sin-output = { path = "../sin-output" }
+sin-stitch = { path = "../sin-stitch" }
+
+[dev-dependencies]
+proptest = "1"
+sin-engine = { path = "../sin-engine", features = ["fixture"] }
+sin-faces = { path = "../sin-faces", features = ["fixture"] }
+sin-fixtures = { path = "../sin-fixtures" }
+sin-raw = { path = "../sin-raw", features = ["fixture"] }
+tempfile = "3"
+
+[lints]
+workspace = true

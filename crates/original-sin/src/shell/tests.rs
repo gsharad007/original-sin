@@ -8,7 +8,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_cloud::http::{Failure, Request};
 use sin_cloud::oauth::{Client, Session, Tokens};
-use sin_library::video::slideshow::SlideshowOptions;
+use sin_video::slideshow::SlideshowOptions;
 
 use super::*;
 use crate::app::library::Msg::Tool;
@@ -307,7 +307,7 @@ fn growing_up_videos_are_made_in_the_background() {
         root: folder.path().to_path_buf(),
         person: "Ana".into(),
         photos: Vec::new(),
-        options: sin_library::video::grow::GrowOptions::default(),
+        options: sin_video::grow::GrowOptions::default(),
         music: None,
     };
     let made =

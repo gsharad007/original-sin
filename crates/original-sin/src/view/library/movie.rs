@@ -2,7 +2,7 @@
 //! zoom and music, with how long the video will be.
 
 use eframe::egui::{self, RichText};
-use sin_library::video::slideshow::{FOLDER, SECONDS, Size, SlideshowOptions};
+use sin_video::slideshow::{FOLDER, SECONDS, Size, SlideshowOptions};
 
 use super::{button_row, dialog_over, minutes, muted};
 use crate::app::Msg;

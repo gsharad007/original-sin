@@ -2,7 +2,7 @@
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use sin_library::video::trim::Cut;
+use sin_video::trim::Cut;
 
 use super::{State, asked_for, harness, library_app};
 use crate::app::Cmd;

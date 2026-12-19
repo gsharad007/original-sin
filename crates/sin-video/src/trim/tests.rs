@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use super::*;
-use crate::video::play::{probe, tests::clip};
+use crate::play::{probe, tests::clip};
 
 fn nothing(_: f64) {}
 

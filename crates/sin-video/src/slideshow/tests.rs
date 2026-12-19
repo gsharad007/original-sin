@@ -6,7 +6,7 @@ use sin_core::ContentHash;
 
 use super::frames::{self, Layer};
 use super::*;
-use crate::video::play::probe;
+use crate::play::probe;
 
 /// A frame small enough for tests to draw quickly.
 const TINY: Size = Size { name: "Tiny", width: 64, height: 48 };

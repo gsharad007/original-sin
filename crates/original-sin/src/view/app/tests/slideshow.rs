@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use eframe::egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use sin_library::video::slideshow::{Size, SlideshowOptions};
+use sin_video::slideshow::{Size, SlideshowOptions};
 
 use super::{State, asked_for, idle_app, press, tool_opened};
 use crate::app::Cmd;

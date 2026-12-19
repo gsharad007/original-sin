@@ -1,6 +1,6 @@
-//! The app's work on local files: opening a library and its sidecars,
-//! thumbnails and caches, developing, exporting, printing and making new
-//! photos and videos, and devices to import from.
+//! A library on disk: opening it, its sidecars and albums, its folders and
+//! the photos moved between them, watching them for changes, lens profiles,
+//! and importing from Picasa.
 #![forbid(unsafe_code)]
 
 pub mod conflicts;
@@ -11,7 +11,6 @@ mod library;
 pub mod organise;
 mod picasa;
 mod sidecar;
-pub mod video;
 pub mod watch;
 
 pub use details::details;

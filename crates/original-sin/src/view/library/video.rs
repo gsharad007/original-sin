@@ -6,7 +6,7 @@
 use eframe::egui::{
     self, Button, Color32, Key, Modifiers, Pos2, Rect, RichText, Slider, Stroke, UiBuilder, Vec2,
 };
-use sin_library::video::trim::Cut;
+use sin_video::trim::Cut;
 
 use super::muted;
 use crate::app::Msg;

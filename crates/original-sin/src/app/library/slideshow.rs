@@ -4,8 +4,8 @@
 
 use std::path::PathBuf;
 
-use sin_library::video::slideshow::{Size, SlideshowOptions};
 use sin_output::sheet::SheetItem;
+use sin_video::slideshow::{Size, SlideshowOptions};
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;

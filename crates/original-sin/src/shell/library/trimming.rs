@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use sin_engine::Cancel;
-use sin_library::video::trim::{self, trimmed_name};
-use sin_library::video::{grow, slideshow};
 use sin_library::{read_meta, sidecar_of, write_meta};
+use sin_video::trim::{self, trimmed_name};
+use sin_video::{grow, slideshow};
 
 use super::super::Post;
 use crate::app::library::growing::{Making, Msg as growing_msg};
@@ -69,7 +69,7 @@ fn keep_details(root: &Path, video: &Path, copy: &Path) {
 #[cfg(test)]
 mod tests {
     use sin_catalog::{Meta, Rating};
-    use sin_library::video::trim::Cut;
+    use sin_video::trim::Cut;
 
     use super::*;
     use crate::app::library::Msg as LibraryMsg;

@@ -22,7 +22,7 @@ use sin_faces::{Detector, Found};
 
 use super::frames::{Card, Timing};
 use super::{Plan, RATE, Size, made};
-use crate::video::trim::STOPPED;
+use crate::trim::STOPPED;
 use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_imaging::video::ffmpeg;
 use sin_output::sheet::SheetItem;

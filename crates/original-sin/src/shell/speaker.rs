@@ -16,7 +16,7 @@ use std::time::Duration;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 use sin_cast::SaturatingFrom;
-use sin_library::video::play::Sound;
+use sin_video::play::Sound;
 
 /// What the reader and the speaker share.
 #[derive(Default)]

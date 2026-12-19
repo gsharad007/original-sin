@@ -7,8 +7,8 @@
 use std::path::PathBuf;
 
 use sin_catalog::growing;
-use sin_library::video::grow::{self, GrowOptions, Grown, Pace};
-use sin_library::video::slideshow::Size;
+use sin_video::grow::{self, GrowOptions, Grown, Pace};
+use sin_video::slideshow::Size;
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
