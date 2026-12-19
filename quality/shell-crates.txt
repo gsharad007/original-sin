@@ -13,3 +13,4 @@ sin-devices
 sin-imaging
 sin-sight
 sin-output
+sin-stitch

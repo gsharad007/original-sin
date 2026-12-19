@@ -10,7 +10,6 @@ repository.workspace = true
 
 [dependencies]
 sin-cast = { path = "../sin-cast" }
-blake3 = "1"
 fast_image_resize = { version = "6", features = ["image", "rayon"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "avif"] }
 imagesize = "0.15"
@@ -21,6 +20,7 @@ sin-core = { path = "../sin-core" }
 sin-imaging = { path = "../sin-imaging" }
 sin-output = { path = "../sin-output" }
 sin-sight = { path = "../sin-sight" }
+sin-stitch = { path = "../sin-stitch" }
 sin-engine = { path = "../sin-engine" }
 sin-faces = { path = "../sin-faces" }
 trash = "5.4"

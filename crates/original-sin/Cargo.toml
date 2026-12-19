@@ -39,6 +39,7 @@ sin-devices = { path = "../sin-devices" }
 sin-imaging = { path = "../sin-imaging" }
 sin-output = { path = "../sin-output" }
 sin-sight = { path = "../sin-sight" }
+sin-stitch = { path = "../sin-stitch" }
 sin-library = { path = "../sin-library" }
 sin-clip = { path = "../sin-clip" }
 sin-text = { path = "../sin-text" }

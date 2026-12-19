@@ -9,8 +9,8 @@ use fast_image_resize::images::{Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::{DynamicImage, RgbaImage, imageops};
 
-use crate::collage::filled;
 use sin_cast::SaturatingFrom;
+use sin_stitch::collage::filled;
 
 /// How much larger than the frame a zooming card is drawn: the zoom goes
 /// between showing all of it and showing the frame's size of it.

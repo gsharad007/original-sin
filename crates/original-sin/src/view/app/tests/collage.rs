@@ -4,7 +4,7 @@ use eframe::egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use sin_library::collage::{CollageOptions, Shape, Style};
+use sin_stitch::collage::{CollageOptions, Shape, Style};
 
 use super::{State, idle_app, press, tool_opened};
 use crate::app::Cmd;

@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sin_engine::Cancel;
-use sin_library::{collage, merge, panorama, prints};
 use sin_output::made;
 use sin_output::print::{self, Printed};
+use sin_stitch::{collage, merge, panorama, prints};
 
 use super::super::system::try_open;
 use super::super::{Post, cache_folder};
@@ -227,7 +227,7 @@ mod tests {
         let making = Making {
             root: root.path().into(),
             items: photos,
-            options: sin_library::collage::CollageOptions::default(),
+            options: sin_stitch::collage::CollageOptions::default(),
         };
         let (sender, inbox) = post();
         collage(&making, &Cancel::default(), &sender);

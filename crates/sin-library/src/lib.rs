@@ -3,18 +3,13 @@
 //! photos and videos, and devices to import from.
 #![forbid(unsafe_code)]
 
-pub mod collage;
 pub mod conflicts;
 mod details;
 pub mod folders;
 pub mod lenses;
 mod library;
-pub mod merge;
 pub mod organise;
-pub mod panorama;
 mod picasa;
-pub mod prints;
-mod pyramid;
 mod sidecar;
 pub mod video;
 pub mod watch;

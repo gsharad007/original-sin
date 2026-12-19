@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use sin_core::Facts;
-use sin_library::collage::{CollageOptions, Shape, Style};
 use sin_output::sheet::SheetItem;
+use sin_stitch::collage::{CollageOptions, Shape, Style};
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
@@ -111,7 +111,7 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use sin_core::{ContentHash, MediaKind};
-    use sin_library::collage::Shape;
+    use sin_stitch::collage::Shape;
 
     use super::*;
     use crate::app::library::testing::library;

@@ -250,7 +250,7 @@ fn pages_collages_and_place_names_are_made_in_the_background() {
     let options = sin_output::print::PrintOptions::default();
     let pages = library::print::Pages { root: root.clone(), items: Vec::new(), options, to };
     ran(&mut shell, library::Cmd::Print(pages), |m| matches!(m, library::Msg::Print(_)));
-    let options = sin_library::collage::CollageOptions::default();
+    let options = sin_stitch::collage::CollageOptions::default();
     let making = library::collage::Making { root, items: Vec::new(), options };
     let making = library::Cmd::Collage(making);
     ran(&mut shell, making, |m| matches!(m, library::Msg::Collage(library::collage::Msg::Made(_))));

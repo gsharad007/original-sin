@@ -125,7 +125,8 @@ fn load_side(count: usize) -> u32 {
 
 /// The photo with its edits and turn, about `side` across, if it can be
 /// read.
-pub(crate) fn load(root: &Path, item: &SheetItem, side: u32) -> Option<RgbaImage> {
+#[must_use]
+pub fn load(root: &Path, item: &SheetItem, side: u32) -> Option<RgbaImage> {
     let source = root.join(&item.relative);
     let picture = decode_at(&fs::read(&source).ok()?, &source, side)?;
     let developed = developed(&picture, &item.develop, Some(side));
@@ -158,7 +159,8 @@ fn shape_of(photo: &RgbaImage) -> f64 {
 }
 
 /// The middle of the photo with the space's shape, scaled to fill it.
-pub(crate) fn filled(photo: &RgbaImage, width: u32, height: u32) -> RgbaImage {
+#[must_use]
+pub fn filled(photo: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     let (w, h) = (u64::from(photo.width().max(1)), u64::from(photo.height().max(1)));
     let (sw, sh) = (u64::from(width.max(1)), u64::from(height.max(1)));
     let (crop_w, crop_h) = if w * sh > h * sw { (h * sw / sh, h) } else { (w, w * sh / sw) };

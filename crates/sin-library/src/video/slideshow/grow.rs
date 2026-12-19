@@ -22,12 +22,12 @@ use sin_faces::{Detector, Found};
 
 use super::frames::{Card, Timing};
 use super::{Plan, RATE, Size, made};
-use crate::collage::load;
 use crate::video::trim::STOPPED;
 use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_imaging::video::ffmpeg;
 use sin_output::sheet::SheetItem;
 use sin_output::watermark::{self, Corner, Watermark};
+use sin_stitch::collage::load;
 
 /// Where the point between the eyes goes, as shares of the frame across
 /// and down.

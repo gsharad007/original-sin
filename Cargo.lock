@@ -3702,6 +3702,7 @@ dependencies = [
  "sin-library",
  "sin-output",
  "sin-sight",
+ "sin-stitch",
  "sin-text",
  "sin-things",
  "tempfile",
@@ -5059,7 +5060,6 @@ dependencies = [
 name = "sin-library"
 version = "0.1.0"
 dependencies = [
- "blake3",
  "fast_image_resize",
  "image",
  "imagesize",
@@ -5076,6 +5076,7 @@ dependencies = [
  "sin-output",
  "sin-raw",
  "sin-sight",
+ "sin-stitch",
  "tempfile",
  "trash",
  "walkdir",
@@ -5144,6 +5145,23 @@ dependencies = [
  "sin-raw",
  "sin-text",
  "sin-things",
+ "tempfile",
+]
+
+[[package]]
+name = "sin-stitch"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "image",
+ "kamadak-exif",
+ "rayon",
+ "sin-cast",
+ "sin-catalog",
+ "sin-core",
+ "sin-engine",
+ "sin-imaging",
+ "sin-output",
  "tempfile",
 ]
 

@@ -2,7 +2,7 @@
 //! of where each photo goes.
 
 use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind, vec2};
-use sin_library::collage::{CollageOptions, FOLDER, Shape, Spot, Style, grid, mosaic, spots};
+use sin_stitch::collage::{CollageOptions, FOLDER, Shape, Spot, Style, grid, mosaic, spots};
 
 use super::{button_row, dialog_over, muted};
 use crate::app::Msg;
@@ -104,7 +104,7 @@ fn sketch(shapes: &[f64], options: CollageOptions, ui: &mut egui::Ui) {
 /// Where each photo goes, in the collage's pixels.
 fn boxes(shapes: &[f64], options: CollageOptions) -> Vec<(u32, u32, u32, u32)> {
     let size = options.shape.pixels();
-    let gap = if options.spaced { sin_library::collage::LONG / 150 } else { 0 };
+    let gap = if options.spaced { sin_stitch::collage::LONG / 150 } else { 0 };
     let cells = match options.style {
         Style::Grid => grid(shapes.len(), size, gap),
         Style::Mosaic => mosaic(shapes, size, gap),
