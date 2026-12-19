@@ -1,0 +1,7 @@
+Binary-Artifacts 10
+Dangerous-Workflow 10
+Dependency-Update-Tool 10
+Pinned-Dependencies 10
+Token-Permissions 10
+Vulnerabilities 10
+License 9

@@ -1,0 +1,39 @@
+//! Events: runs of photos taken close together, listed by year.
+
+use egui_kittest::kittest::Queryable;
+use sin_catalog::{Albums, Catalog};
+
+use super::{app_of, browses_five, harness};
+use crate::app::App;
+use crate::app::library::testing::entry;
+
+/// A party of five photos one afternoon and a lone photo the next day.
+fn party() -> App {
+    let mut photos: Vec<_> = ["13:00", "14:10", "15:00", "17:30", "19:45"]
+        .iter()
+        .enumerate()
+        .map(|(n, at)| entry(&format!("party/{n}.jpg"), &format!("2024:06:01 {at}:00")))
+        .collect();
+    photos.push(entry("alone.jpg", "2024:06:03 09:00:00"));
+
+    app_of(photos)
+}
+
+#[test]
+fn events_are_listed_under_their_year_and_browsed() {
+    let mut harness = harness(party());
+    harness.get_by_label("Events (1)").click();
+    harness.run();
+    harness.get_by_label("2024 (1)").click();
+    harness.run();
+    browses_five(&mut harness, "1 Jun   5");
+}
+
+#[test]
+fn with_no_events_there_is_no_events_section() {
+    let mut app = party();
+    app.library.adopt(Catalog::new(Vec::new(), Albums::default()), None);
+    let harness = harness(app);
+    assert!(harness.query_by_label_contains("Events").is_none());
+    assert!(harness.query_by_label_contains("Timeline").is_none(), "nor an empty timeline");
+}

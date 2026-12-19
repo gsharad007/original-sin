@@ -1,0 +1,6 @@
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["ALL"]
+ignore = ["COM812", "CPY001", "D", "ERA001", "INP001", "PT009", "PT027", "S603", "S607", "T201"]

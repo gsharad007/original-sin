@@ -8,6 +8,10 @@ use crate::verdict::{Doubt, Judgement, Tier, Verdict};
 
 type Moments<'a> = BTreeMap<LocalSecond, Vec<&'a Facts>>;
 
+/// A verdict on each Takeout file, in the Takeout's order: covered by the
+/// library, a copy of another Takeout file, to import, or for the user to
+/// review.
+#[must_use]
 pub fn judge(library: &[Facts], takeout: &[Facts]) -> Vec<Judgement> {
     let (reps, mut verdicts) = collapse_copies(takeout);
     let rest = split_exact(library, reps, &mut verdicts);
@@ -78,9 +82,9 @@ fn split_exact<'a>(
     });
     let (covered, rest): (Vec<_>, Vec<_>) =
         reps.into_iter().partition(|facts| index.contains_key(&facts.content));
-    verdicts.extend(covered.into_iter().map(|facts| {
-        let by = index[&facts.content].path.clone();
-        (facts.path(), Verdict::Covered { by, tier: Tier::Exact })
+    verdicts.extend(covered.into_iter().filter_map(|facts| {
+        let by = index.get(&facts.content)?.path.clone();
+        Some((facts.path(), Verdict::Covered { by, tier: Tier::Exact }))
     }));
     rest
 }

@@ -1,23 +1,19 @@
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+//! The progress a scan and a copy report.
+#![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::sync::Mutex;
 
+use sin_cast::SaturatingFrom;
 use sin_engine::{Cancel, Phase, Progress, ScanOptions, Thoroughness, absolve, choose_roots, scan};
 use tempfile::TempDir;
 
 mod support;
-use support::{TAKEN, encode, gradient, jobs_of, jpeg, put, quiet, roots, run_quick, with_exif};
-
-struct World {
-    library: TempDir,
-    takeout: TempDir,
-}
-
-fn world() -> World {
-    World { library: TempDir::new().unwrap(), takeout: TempDir::new().unwrap() }
-}
+use support::{
+    TAKEN, World, encode, gradient, jobs_of, jpeg, put, quiet, roots, run_quick, same_in_both,
+    with_exif, world,
+};
 
 fn seen(log: &Mutex<Vec<Progress>>, phase: Phase) -> (BTreeSet<usize>, BTreeSet<usize>) {
     let log = log.lock().unwrap();
@@ -78,9 +74,7 @@ fn copying_counts_up_from_one() {
 #[test]
 fn deep_mode_only_looks_at_takeout_photos_that_are_still_undecided() {
     let world = world();
-    let original = with_exif(&jpeg(400, 300, 10), TAKEN);
-    put(world.library.path(), "2024/A.jpg", &original);
-    put(world.takeout.path(), "Photos from 2024/A.jpg", &original);
+    same_in_both(&world);
     put(world.takeout.path(), "Photos from 2024/N.jpg", &encode(&gradient(300, 200)));
     let (found, _) = scan_logged(&world, Thoroughness::Deep);
     let visual_of = |name: &str| {
@@ -109,7 +103,7 @@ fn a_scan_reports_size_time_and_camera_of_each_photo() {
     put(world.library.path(), "A.jpg", &bytes);
     let found = run_quick(&roots(world.library.path(), world.takeout.path()));
     let facts = &found.library[0];
-    assert_eq!(facts.bytes, bytes.len() as u64);
+    assert_eq!(facts.bytes, u64::saturating_from(bytes.len()));
     assert_eq!(facts.camera.as_ref().map(sin_core::Camera::as_str), Some("testcam"));
     assert_eq!(facts.local.map(sin_core::LocalSecond::unix), Some(1_710_498_030));
     assert_eq!(facts.shape.map(|s| (s.width(), s.height())), Some((400, 300)));

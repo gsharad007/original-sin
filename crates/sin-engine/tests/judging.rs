@@ -1,25 +1,18 @@
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+//! Judging Takeout files against the library, quick and deep.
+#![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
 use std::fs;
 
-use image::imageops;
+use image::{RgbImage, imageops};
 use sin_core::{Doubt, Verdict};
 use sin_engine::{ScanOptions, Thoroughness};
 use tempfile::TempDir;
 
 mod support;
 use support::{
-    TAKEN, encode, gradient, jpeg, put, roots, run_quick, run_with, with_exif, with_orientation,
+    TAKEN, World, encode, gradient, jpeg, put, roots, run_quick, run_with, same_in_both, with_exif,
+    with_orientation, world,
 };
-
-struct World {
-    library: TempDir,
-    takeout: TempDir,
-}
-
-fn world() -> World {
-    World { library: TempDir::new().unwrap(), takeout: TempDir::new().unwrap() }
-}
 
 #[test]
 fn a_bigger_takeout_version_of_a_known_shot_is_offered_for_review() {
@@ -49,26 +42,28 @@ fn deep(world: &World) -> sin_engine::Scan {
     )
 }
 
+/// Whether a deep scan takes the Takeout's file for a lookalike of the
+/// library's picture.
+fn looks_alike(library: &RgbImage, takeout: &[u8]) -> bool {
+    let world = world();
+    put(world.library.path(), "2024/S.jpg", &encode(library));
+    put(world.takeout.path(), "Photos from 2024/S.jpg", takeout);
+    let verdict = deep(&world).judgements.first().map(|judgement| judgement.verdict.clone());
+    matches!(verdict, Some(Verdict::Review { doubt: Doubt::Lookalike, .. }))
+}
+
 #[test]
 fn a_downscaled_and_recompressed_copy_is_found_as_a_lookalike() {
-    let world = world();
     let picture = gradient(640, 480);
-    put(world.library.path(), "2024/S.jpg", &encode(&picture));
     let small = imageops::resize(&picture, 160, 120, imageops::FilterType::Triangle);
-    put(world.takeout.path(), "Photos from 2024/S.jpg", &encode(&small));
-    let found = deep(&world);
-    assert!(matches!(found.judgements[0].verdict, Verdict::Review { doubt: Doubt::Lookalike, .. }));
+    assert!(looks_alike(&picture, &encode(&small)), "smaller and recompressed");
 }
 
 #[test]
 fn a_rotated_copy_is_found_by_honouring_exif_orientation() {
-    let world = world();
     let upright = gradient(640, 480);
-    put(world.library.path(), "2024/S.jpg", &encode(&upright));
     let sideways = imageops::rotate270(&upright);
-    put(world.takeout.path(), "Photos from 2024/S.jpg", &with_orientation(&encode(&sideways), 6));
-    let found = deep(&world);
-    assert!(matches!(found.judgements[0].verdict, Verdict::Review { doubt: Doubt::Lookalike, .. }));
+    assert!(looks_alike(&upright, &with_orientation(&encode(&sideways), 6)), "turned back");
 }
 
 #[test]
@@ -80,15 +75,18 @@ fn an_unrelated_picture_is_still_imported_by_a_deep_scan() {
     assert_eq!(deep(&world).judgements[0].verdict, Verdict::Import);
 }
 
-#[test]
-fn the_scan_cache_is_written_and_reused_but_never_trusted_after_a_change() {
-    let world = world();
+/// Two empty folders, and quick scans that keep what they read in a third.
+fn cached() -> (World, TempDir, ScanOptions) {
     let cache = TempDir::new().unwrap();
     let options =
         ScanOptions { depth: Thoroughness::Quick, cache_folder: Some(cache.path().to_path_buf()) };
-    let original = with_exif(&jpeg(400, 300, 10), TAKEN);
-    put(world.library.path(), "2024/A.jpg", &original);
-    put(world.takeout.path(), "Photos from 2024/A.jpg", &original);
+    (world(), cache, options)
+}
+
+#[test]
+fn the_scan_cache_is_written_and_reused_but_never_trusted_after_a_change() {
+    let (world, cache, options) = cached();
+    same_in_both(&world);
     let roots = roots(world.library.path(), world.takeout.path());
     let first = run_with(&roots, &options);
     assert_eq!(fs::read_dir(cache.path()).unwrap().count(), 2);
@@ -102,10 +100,7 @@ fn the_scan_cache_is_written_and_reused_but_never_trusted_after_a_change() {
 
 #[test]
 fn a_corrupt_cache_file_is_ignored() {
-    let world = world();
-    let cache = TempDir::new().unwrap();
-    let options =
-        ScanOptions { depth: Thoroughness::Quick, cache_folder: Some(cache.path().to_path_buf()) };
+    let (world, cache, options) = cached();
     put(world.takeout.path(), "Photos from 2024/A.jpg", &jpeg(400, 300, 10));
     let roots = roots(world.library.path(), world.takeout.path());
     drop(run_with(&roots, &options));

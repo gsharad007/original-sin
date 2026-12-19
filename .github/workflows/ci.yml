@@ -1,266 +1,196 @@
 name: ci
-
 on:
-  pull_request:
   push:
-    branches: [main]
-  workflow_call:
-
-concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+    branches: ["**"]
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
 permissions:
   contents: read
-
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUST_BACKTRACE: 1
-
+  BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event_name == 'push' && github.ref_name != github.event.repository.default_branch && format('origin/{0}', github.event.repository.default_branch) || github.event.forced && '0000000000000000000000000000000000000000000000000000000000000000' || github.event.before || 'HEAD' }}
 jobs:
-  fmt:
+  pr:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - name: checkout
-        shell: bash
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: scripts/check/commits.sh "$BASE"
+      - run: scripts/check/pr.sh
         env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+  fast:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: scripts/setup.sh
+      - run: scripts/check/fmt.sh
+      - run: scripts/check/ascii.sh
+      - run: scripts/check/markers.sh
+      - run: scripts/check/comments.sh
+      - run: scripts/check/prose.sh
+      - run: scripts/check/logging.sh
+      - run: scripts/check/modes.sh
+      - run: scripts/check/shell.sh
+      - run: scripts/check/python.sh
+      - run: scripts/check/actions.sh
+      - run: scripts/check/sizes.sh
+      - run: scripts/check/skips.sh
+      - run: scripts/check/spaces.sh
+      - run: scripts/check/wiring.sh
+      - run: scripts/check/secrets.sh
+      - run: scripts/check/spelling.sh
+      - run: scripts/check/toml.sh
+      - run: scripts/check/markdown.sh
+      - run: scripts/check/yaml.sh
+      - run: scripts/check/editorconfig.sh
+      - run: scripts/check/complexity.sh
+      - run: scripts/check/dupes.sh
+      - run: scripts/check/patterns.sh
+      - run: scripts/check/semgrep.sh
+      - run: scripts/check/deviations.sh
+      - run: scripts/check/pins.sh
+  full:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: scripts/setup.sh
+      - run: scripts/system-deps.sh
+      - run: scripts/setup-lean.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          components: rustfmt
-      - run: cargo fmt --all --check
-
-  lint:
+          save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: "cargo-fuzz@0.13.2,cargo-public-api@0.53.0,cargo-deny@0.22.3,cargo-audit@0.23.0,cargo-machete@0.9.1,cargo-mutants@27.1.0,cargo-nextest@0.9.154,rust-code-analysis-cli@0.0.25,cargo-llvm-cov@0.9.4,cargo-semver-checks@0.52.0,cargo-vet@0.10.3"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-models
+          key: test-models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
+      - run: scripts/check/commits.sh "$BASE"
+      - run: scripts/check/selftest.sh
+      - run: scripts/check/toolchain.sh
+      - run: scripts/check/msrv.sh
+      - run: scripts/check/levels.sh
+      - run: scripts/check/unsafe.sh
+      - run: scripts/check/clippy.sh
+      - run: scripts/check/purity.sh
+      - run: scripts/check/test.sh
+      - run: scripts/check/doc.sh
+      - run: scripts/check/fuzz.sh 10
+      - run: scripts/check/coverage.sh
+      - run: scripts/check/ratchet.sh
+      - run: scripts/check/machete.sh
+      - run: scripts/check/deny.sh
+      - run: scripts/check/audit.sh
+      - run: scripts/check/vet.sh
+      - run: scripts/check/semver.sh
+      - run: scripts/check/snapshots.sh
+      - run: scripts/check/miri.sh
+      - run: scripts/check/loom.sh
+      - run: scripts/check/lean.sh
+      # WHY: only what this push changed; a branch's whole diff from main has too many mutants for one job
+      - run: scripts/check/mutants.sh --diff "$PUSHED"
+        env:
+          PUSHED: ${{ github.event_name == 'push' && !github.event.forced && github.event.before || '0000000000000000000000000000000000000000000000000000000000000000' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && hashFiles('target/mutants/mutants.out/missed.txt') != ''
+        with: { name: mutants-diff, path: target/mutants/mutants.out, retention-days: 7 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && hashFiles('fuzz/artifacts/**') != ''
+        with: { name: fuzz-crashes, path: fuzz/artifacts, retention-days: 7 }
+  windows:
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - name: checkout
+        runner: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
         shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-26.04, windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
     steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/setup-rust.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test --workspace --locked
-
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-26.04, windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+          save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with: { tool: "cargo-nextest@0.9.154" }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build --release --locked -p original-sin
-
-  msrv:
+          path: test-models
+          key: test-models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
+      - run: scripts/check/clippy.sh
+      - run: scripts/check/test.sh
+  deep:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    env:
-      RUSTUP_TOOLCHAIN: "1.95"
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: read
+      pull-requests: read
     steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - run: rustup toolchain install 1.95 --profile minimal
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/setup.sh
+      - run: scripts/system-deps.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo check --workspace --all-targets --locked
-
-  coverage:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
+          save-if: false
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with: { tool: "cargo-fuzz@0.13.2,cargo-mutants@27.1.0,kani-verifier@0.68.0" }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          components: llvm-tools-preview
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo llvm-cov --workspace --locked --ignore-filename-regex '/tests/' --lcov --output-path lcov.info
-      - run: .github/scripts/coverage-gate.sh
-      - run: cargo llvm-cov report --ignore-filename-regex '/tests/' --summary-only >> "$GITHUB_STEP_SUMMARY"
-        if: always()
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lcov
-          path: lcov.info
-          retention-days: 14
-
-  unused:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-machete
-      - run: cargo machete
-
-  deny:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: EmbarkStudios/cargo-deny-action@v2
-
-  lean:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: leanprover/lean-action@v1
-        with:
-          lake-package-directory: proofs
-      - run: lake exe vectors > vectors.fresh && diff vectors.txt vectors.fresh
-        working-directory: proofs
-
-  fuzz:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 25
-    env:
-      RUSTUP_TOOLCHAIN: nightly
-    steps:
-      - name: checkout
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q --detach FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@nightly
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-fuzz
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: fuzz
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo fuzz run --target x86_64-unknown-linux-gnu zipped_takeout -- -max_total_time=30 -rss_limit_mb=4096
-        working-directory: fuzz
-      - run: cargo fuzz run --target x86_64-unknown-linux-gnu loose_files -- -max_total_time=30 -rss_limit_mb=4096
-        working-directory: fuzz
-      - uses: actions/upload-artifact@v4
+          path: test-models
+          key: test-models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
+      - run: scripts/check/fuzz.sh 300
+      - run: scripts/check/mutants.sh
+      - run: scripts/check/kani.sh
+      - run: scripts/check/reproducible.sh
+      - run: scripts/check/hardening.sh
+      - if: github.ref_name == github.event.repository.default_branch
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with: { results_file: results.json, results_format: json, publish_results: false }
+      - run: scripts/check/scorecard.sh results.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: fuzz-crashes
-          path: fuzz/artifacts
-
-  ok:
-    if: always()
-    needs: [fmt, lint, test, build, msrv, coverage, unused, deny, lean, fuzz]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false
+          name: deep-failures
+          retention-days: 7
+          path: |
+            fuzz/artifacts
+            target/mutants-*/mutants.out
+            results.json

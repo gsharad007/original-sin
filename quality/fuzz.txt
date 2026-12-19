@@ -1,0 +1,6 @@
+# fuzz targets that need more than the defaults, tab-separated: target, cargo fuzz build flags, libFuzzer flags, environment
+# WHY: the AV1 decoder is slow unoptimised and leaks 48 bytes a picture (ADR 0040), so avif_files is built with -O and runs without leak detection
+zipped_takeout		-rss_limit_mb=4096
+loose_files		-rss_limit_mb=4096
+raw_files		-rss_limit_mb=4096
+avif_files	-O	-rss_limit_mb=4096	ASAN_OPTIONS=detect_leaks=0

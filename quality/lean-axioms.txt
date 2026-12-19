@@ -1,0 +1,4 @@
+# the axioms a claimed theorem may rest on: Lean's standard three
+propext
+Classical.choice
+Quot.sound

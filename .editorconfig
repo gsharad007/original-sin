@@ -1,0 +1,23 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{sh,yml,yaml,json,toml,md,feature,lean,html}]
+indent_size = 2
+
+[{.githooks/*,go.mod,go.sum}]
+indent_size = unset
+indent_style = unset
+
+[*.md]
+indent_size = unset
+
+[lake-manifest.json]
+indent_size = unset
+indent_style = unset

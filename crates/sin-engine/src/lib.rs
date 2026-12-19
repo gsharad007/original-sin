@@ -1,10 +1,19 @@
+//! The merge engine: lists a library and a Google Photos Takeout, reads what
+//! each file holds, judges each Takeout file against the library and copies
+//! the ones it lacks.
 #![forbid(unsafe_code)]
 
 mod absolve;
+mod apple;
 mod cache;
 mod cancel;
 mod clock;
+mod clocks;
 mod deepen;
+#[cfg(any(test, feature = "fixture"))]
+pub mod fixture;
+mod index;
+mod jpeg;
 mod ledger;
 mod listing;
 mod preview;
@@ -13,18 +22,26 @@ mod progress;
 mod read;
 mod report;
 mod restore;
+mod rewritten;
 mod roots;
+mod said;
 mod scan;
 mod sidecar;
 mod source;
 mod unreadable;
+mod video;
 mod visual;
 
 pub use absolve::{Copied, CopyError, Outcome, absolve};
 pub use cancel::{Cancel, Cancelled};
+pub use index::{Index, index};
 pub use preview::read_takeout_file;
 pub use progress::{Phase, Progress};
 pub use report::write_report;
+pub use restore::place_fields;
+pub use rewritten::{Rewritten, hash_of};
 pub use roots::{RootsFailure, choose_roots};
+pub use said::said_in;
 pub use scan::{Scan, ScanOptions, Thoroughness, scan};
 pub use unreadable::Unreadable;
+pub use visual::{MOST_DECODED_BYTES, decoded, visual_hash_of};

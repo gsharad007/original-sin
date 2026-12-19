@@ -1,19 +1,19 @@
 use eframe::egui::{self, ProgressBar, RichText};
-use sin_engine::Progress;
 
 use super::widgets::{card, muted};
-use crate::model::{Absolving, Msg, Scanning};
+use crate::model::{Absolving, Msg, Scanning, UnderWay};
 use crate::text;
+use sin_cast::NearestFrom;
 
 pub(super) fn scanning(scanning: &Scanning, ui: &mut egui::Ui) -> Vec<Msg> {
-    meter(ui, scanning.progress, scanning.cancelling)
+    meter(ui, scanning.under_way)
 }
 
 pub(super) fn absolving(absolving: &Absolving, ui: &mut egui::Ui) -> Vec<Msg> {
-    meter(ui, absolving.progress, absolving.cancelling)
+    meter(ui, absolving.under_way)
 }
 
-fn meter(ui: &mut egui::Ui, progress: Option<Progress>, cancelling: bool) -> Vec<Msg> {
+fn meter(ui: &mut egui::Ui, UnderWay { progress, cancelling }: UnderWay) -> Vec<Msg> {
     card(ui, None, |ui| {
         let phase = progress.map_or("Starting", |p| text::phase_name(p.phase));
         ui.label(RichText::new(phase).heading());
@@ -30,7 +30,6 @@ fn meter(ui: &mut egui::Ui, progress: Option<Progress>, cancelling: bool) -> Vec
     .collect()
 }
 
-#[allow(clippy::cast_precision_loss, reason = "display-only fraction")]
 fn ratio(done: usize, total: usize) -> f32 {
-    if total == 0 { 0.0 } else { done as f32 / total as f32 }
+    if total == 0 { 0.0 } else { f32::nearest_from(done) / f32::nearest_from(total) }
 }

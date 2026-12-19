@@ -1,0 +1,26 @@
+[package]
+name = "sin-faces"
+description = "Faces found and told apart on the computer: YuNet to find them, SFace to compare them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+sin-cast = { path = "../sin-cast" }
+sin-model = { path = "../sin-model", features = ["tract"] }
+image = { version = "0.25", default-features = false }
+tract-onnx = "0.23"
+
+[features]
+# WHY: made-up face signatures, for other crates' tests
+fixture = []
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+sin-fixtures = { path = "../sin-fixtures" }
+
+[lints]
+workspace = true

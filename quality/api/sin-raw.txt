@@ -1,0 +1,68 @@
+pub mod sin_raw
+pub mod sin_raw::fixture
+pub enum sin_raw::fixture::Value
+pub sin_raw::fixture::Value::Bytes(alloc::vec::Vec<u8>)
+pub sin_raw::fixture::Value::Doubles(alloc::vec::Vec<f64>)
+pub sin_raw::fixture::Value::Floats(alloc::vec::Vec<f32>)
+pub sin_raw::fixture::Value::Longs(alloc::vec::Vec<u32>)
+pub sin_raw::fixture::Value::Other(u16, u32, alloc::vec::Vec<u8>)
+pub sin_raw::fixture::Value::Rationals(alloc::vec::Vec<(u32, u32)>)
+pub sin_raw::fixture::Value::Shorts(alloc::vec::Vec<u16>)
+pub sin_raw::fixture::Value::SignedLongs(alloc::vec::Vec<i32>)
+pub sin_raw::fixture::Value::SignedRationals(alloc::vec::Vec<(i32, i32)>)
+pub sin_raw::fixture::Value::SignedShorts(alloc::vec::Vec<i16>)
+pub sin_raw::fixture::Value::Text(alloc::string::String)
+pub sin_raw::fixture::Value::Undefined(alloc::vec::Vec<u8>)
+impl core::clone::Clone for sin_raw::fixture::Value
+pub fn sin_raw::fixture::Value::clone(&self) -> Self
+impl core::fmt::Debug for sin_raw::fixture::Value
+pub fn sin_raw::fixture::Value::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_raw::fixture::CameraFile
+pub sin_raw::fixture::CameraFile::big: bool
+pub sin_raw::fixture::CameraFile::canon: bool
+pub sin_raw::fixture::CameraFile::data: alloc::vec::Vec<u8>
+pub sin_raw::fixture::CameraFile::jpeg: alloc::vec::Vec<u8>
+pub sin_raw::fixture::CameraFile::main: alloc::vec::Vec<(u16, sin_raw::fixture::Value)>
+pub sin_raw::fixture::CameraFile::note: alloc::vec::Vec<(u16, sin_raw::fixture::Value)>
+pub sin_raw::fixture::CameraFile::raw: alloc::vec::Vec<(u16, sin_raw::fixture::Value)>
+impl sin_raw::fixture::CameraFile
+pub fn sin_raw::fixture::CameraFile::bytes(&self) -> alloc::vec::Vec<u8>
+impl core::clone::Clone for sin_raw::fixture::CameraFile
+pub fn sin_raw::fixture::CameraFile::clone(&self) -> Self
+impl core::default::Default for sin_raw::fixture::CameraFile
+pub fn sin_raw::fixture::CameraFile::default() -> Self
+impl core::fmt::Debug for sin_raw::fixture::CameraFile
+pub fn sin_raw::fixture::CameraFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_raw::fixture::Dng
+pub sin_raw::fixture::Dng::big: bool
+pub sin_raw::fixture::Dng::main: alloc::vec::Vec<(u16, sin_raw::fixture::Value)>
+pub sin_raw::fixture::Dng::pieces: alloc::vec::Vec<alloc::vec::Vec<u8>>
+pub sin_raw::fixture::Dng::raw: alloc::vec::Vec<(u16, sin_raw::fixture::Value)>
+pub sin_raw::fixture::Dng::tiled: bool
+impl sin_raw::fixture::Dng
+pub fn sin_raw::fixture::Dng::bayer(u32, u32, [u8; 4], &[u16]) -> Self
+pub fn sin_raw::fixture::Dng::bytes(&self) -> alloc::vec::Vec<u8>
+pub fn sin_raw::fixture::Dng::with(self, u16, sin_raw::fixture::Value, bool) -> Self
+impl core::clone::Clone for sin_raw::fixture::Dng
+pub fn sin_raw::fixture::Dng::clone(&self) -> Self
+impl core::fmt::Debug for sin_raw::fixture::Dng
+pub fn sin_raw::fixture::Dng::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_raw::fixture::Tiff
+impl sin_raw::fixture::Tiff
+pub fn sin_raw::fixture::Tiff::blob(&mut self, &[u8]) -> u32
+pub fn sin_raw::fixture::Tiff::cr2() -> Self
+pub fn sin_raw::fixture::Tiff::directory(&mut self, &[(u16, sin_raw::fixture::Value)], u32) -> u32
+pub fn sin_raw::fixture::Tiff::directory_bytes(&mut self, &[(u16, sin_raw::fixture::Value)], u32) -> alloc::vec::Vec<u8>
+pub fn sin_raw::fixture::Tiff::finished(self, u32) -> alloc::vec::Vec<u8>
+pub fn sin_raw::fixture::Tiff::new(bool) -> Self
+pub const sin_raw::fixture::RGGB: [u8; 4]
+pub fn sin_raw::fixture::sensor_tags((u32, u32), (u16, u16), [u8; 4]) -> alloc::vec::Vec<(u16, sin_raw::fixture::Value)>
+pub struct sin_raw::Look
+pub sin_raw::Look::picture: image::images::buffer::RgbImage
+pub sin_raw::Look::size: (u32, u32)
+impl core::clone::Clone for sin_raw::Look
+pub fn sin_raw::Look::clone(&self) -> Self
+impl core::fmt::Debug for sin_raw::Look
+pub fn sin_raw::Look::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn sin_raw::develop(&[u8], core::option::Option<u32>, impl core::ops::function::FnOnce() -> core::option::Option<sin_raw::Look>) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_raw::is_dng(&[u8]) -> bool

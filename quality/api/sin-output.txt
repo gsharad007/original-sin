@@ -1,0 +1,313 @@
+pub mod sin_output
+pub mod sin_output::embed
+pub fn sin_output::embed::embed(alloc::vec::Vec<u8>, core::option::Option<&str>) -> alloc::vec::Vec<u8>
+pub mod sin_output::export
+pub enum sin_output::export::Format
+pub sin_output::export::Format::Avif
+pub sin_output::export::Format::Avif::quality: u8
+pub sin_output::export::Format::Jpeg
+pub sin_output::export::Format::Jpeg::quality: u8
+pub sin_output::export::Format::Original
+pub sin_output::export::Format::Png
+pub sin_output::export::Format::Tiff
+pub sin_output::export::Format::WebP
+impl sin_output::export::Format
+pub fn sin_output::export::Format::extension(self, &std::path::Path) -> &str
+impl core::clone::Clone for sin_output::export::Format
+pub fn sin_output::export::Format::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::export::Format
+impl core::cmp::PartialEq for sin_output::export::Format
+pub fn sin_output::export::Format::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::export::Format
+pub fn sin_output::export::Format::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::export::Format
+impl core::marker::StructuralPartialEq for sin_output::export::Format
+pub struct sin_output::export::ExportItem
+pub sin_output::export::ExportItem::develop: sin_catalog::develop::Develop
+pub sin_output::export::ExportItem::file_name: alloc::string::String
+pub sin_output::export::ExportItem::relative: std::path::PathBuf
+pub sin_output::export::ExportItem::rotation: sin_catalog::meta::Rotation
+pub sin_output::export::ExportItem::xmp: core::option::Option<alloc::string::String>
+impl core::clone::Clone for sin_output::export::ExportItem
+pub fn sin_output::export::ExportItem::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::export::ExportItem
+impl core::cmp::PartialEq for sin_output::export::ExportItem
+pub fn sin_output::export::ExportItem::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::export::ExportItem
+pub fn sin_output::export::ExportItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::export::ExportItem
+pub struct sin_output::export::ExportOptions
+pub sin_output::export::ExportOptions::folder: std::path::PathBuf
+pub sin_output::export::ExportOptions::format: sin_output::export::Format
+pub sin_output::export::ExportOptions::longest_side: core::option::Option<u32>
+pub sin_output::export::ExportOptions::watermark: core::option::Option<sin_output::watermark::Watermark>
+impl core::clone::Clone for sin_output::export::ExportOptions
+pub fn sin_output::export::ExportOptions::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::export::ExportOptions
+impl core::cmp::PartialEq for sin_output::export::ExportOptions
+pub fn sin_output::export::ExportOptions::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::export::ExportOptions
+pub fn sin_output::export::ExportOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::export::ExportOptions
+pub fn sin_output::export::copy_of(&std::path::Path, &sin_output::export::ExportItem, &sin_output::export::ExportOptions) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn sin_output::export::encode(&image::images::dynimage::DynamicImage, sin_output::export::Format) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn sin_output::export::export(&std::path::Path, &[sin_output::export::ExportItem], &sin_output::export::ExportOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> alloc::vec::Vec<sin_output::export::Exported>
+pub fn sin_output::export::look_of(&sin_output::export::ExportItem, &sin_output::export::ExportOptions) -> alloc::string::String
+pub type sin_output::export::Exported = core::result::Result<std::path::PathBuf, alloc::string::String>
+pub mod sin_output::gallery
+pub struct sin_output::gallery::Gallery
+pub sin_output::gallery::Gallery::page: std::path::PathBuf
+pub sin_output::gallery::Gallery::problems: alloc::vec::Vec<alloc::string::String>
+pub sin_output::gallery::Gallery::shown: usize
+pub sin_output::gallery::Gallery::stopped: bool
+impl core::clone::Clone for sin_output::gallery::Gallery
+pub fn sin_output::gallery::Gallery::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::gallery::Gallery
+impl core::cmp::PartialEq for sin_output::gallery::Gallery
+pub fn sin_output::gallery::Gallery::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::gallery::Gallery
+pub fn sin_output::gallery::Gallery::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::gallery::Gallery
+pub struct sin_output::gallery::GalleryItem
+pub sin_output::gallery::GalleryItem::caption: alloc::string::String
+pub sin_output::gallery::GalleryItem::develop: sin_catalog::develop::Develop
+pub sin_output::gallery::GalleryItem::relative: std::path::PathBuf
+pub sin_output::gallery::GalleryItem::rotation: sin_catalog::meta::Rotation
+pub sin_output::gallery::GalleryItem::when: alloc::string::String
+pub sin_output::gallery::GalleryItem::xmp: core::option::Option<alloc::string::String>
+impl core::clone::Clone for sin_output::gallery::GalleryItem
+pub fn sin_output::gallery::GalleryItem::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::gallery::GalleryItem
+impl core::cmp::PartialEq for sin_output::gallery::GalleryItem
+pub fn sin_output::gallery::GalleryItem::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::gallery::GalleryItem
+pub fn sin_output::gallery::GalleryItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::gallery::GalleryItem
+pub struct sin_output::gallery::GalleryOptions
+pub sin_output::gallery::GalleryOptions::parent: std::path::PathBuf
+pub sin_output::gallery::GalleryOptions::side: u32
+pub sin_output::gallery::GalleryOptions::title: alloc::string::String
+pub sin_output::gallery::GalleryOptions::watermark: core::option::Option<sin_output::watermark::Watermark>
+impl core::clone::Clone for sin_output::gallery::GalleryOptions
+pub fn sin_output::gallery::GalleryOptions::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::gallery::GalleryOptions
+impl core::cmp::PartialEq for sin_output::gallery::GalleryOptions
+pub fn sin_output::gallery::GalleryOptions::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::gallery::GalleryOptions
+pub fn sin_output::gallery::GalleryOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::gallery::GalleryOptions
+pub fn sin_output::gallery::make(&std::path::Path, &[sin_output::gallery::GalleryItem], &sin_output::gallery::GalleryOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<sin_output::gallery::Gallery, alloc::string::String>
+pub mod sin_output::made
+pub enum sin_output::made::Format
+pub sin_output::made::Format::Jpeg
+pub sin_output::made::Format::Tiff
+impl core::clone::Clone for sin_output::made::Format
+pub fn sin_output::made::Format::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::made::Format
+impl core::cmp::PartialEq for sin_output::made::Format
+pub fn sin_output::made::Format::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::made::Format
+pub fn sin_output::made::Format::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::made::Format
+impl core::marker::StructuralPartialEq for sin_output::made::Format
+pub struct sin_output::made::Origin
+pub sin_output::made::Origin::camera: core::option::Option<sin_core::camera::Camera>
+pub sin_output::made::Origin::place: core::option::Option<sin_core::place::Place>
+pub sin_output::made::Origin::relative: std::path::PathBuf
+pub sin_output::made::Origin::taken: core::option::Option<sin_core::moment::LocalSecond>
+pub sin_output::made::Origin::xmp: core::option::Option<alloc::string::String>
+impl core::clone::Clone for sin_output::made::Origin
+pub fn sin_output::made::Origin::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::made::Origin
+impl core::cmp::PartialEq for sin_output::made::Origin
+pub fn sin_output::made::Origin::eq(&self, &Self) -> bool
+impl core::default::Default for sin_output::made::Origin
+pub fn sin_output::made::Origin::default() -> Self
+impl core::fmt::Debug for sin_output::made::Origin
+pub fn sin_output::made::Origin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::made::Origin
+pub struct sin_output::made::Source
+pub sin_output::made::Source::origin: sin_output::made::Origin
+pub sin_output::made::Source::rotation: sin_catalog::meta::Rotation
+impl core::clone::Clone for sin_output::made::Source
+pub fn sin_output::made::Source::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::made::Source
+impl core::cmp::PartialEq for sin_output::made::Source
+pub fn sin_output::made::Source::eq(&self, &Self) -> bool
+impl core::default::Default for sin_output::made::Source
+pub fn sin_output::made::Source::default() -> Self
+impl core::fmt::Debug for sin_output::made::Source
+pub fn sin_output::made::Source::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::made::Source
+pub fn sin_output::made::read(&std::path::Path, &sin_output::made::Source) -> core::result::Result<sin_output::made::Deep, alloc::string::String>
+pub fn sin_output::made::save(&std::path::Path, &sin_output::made::Deep, &sin_output::made::Origin, &str, sin_output::made::Format) -> core::io::error::Result<sin_core::facts::Facts>
+pub fn sin_output::made::written(&std::path::Path, (&std::path::Path, &str), (&[u8], (u32, u32))) -> core::io::error::Result<sin_core::facts::Facts>
+pub type sin_output::made::Deep = image::images::buffer::ImageBuffer<image::color::Rgb<u16>, alloc::vec::Vec<u16>>
+pub mod sin_output::print
+pub enum sin_output::print::Layout
+pub sin_output::print::Layout::Grid
+pub sin_output::print::Layout::Grid::across: u32
+pub sin_output::print::Layout::Grid::down: u32
+pub sin_output::print::Layout::Size
+pub sin_output::print::Layout::Size::height: u32
+pub sin_output::print::Layout::Size::width: u32
+impl sin_output::print::Layout
+pub const sin_output::print::Layout::ALL: [(&'static str, Self); 8]
+pub fn sin_output::print::Layout::name(self) -> &'static str
+impl core::clone::Clone for sin_output::print::Layout
+pub fn sin_output::print::Layout::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::print::Layout
+impl core::cmp::PartialEq for sin_output::print::Layout
+pub fn sin_output::print::Layout::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::print::Layout
+pub fn sin_output::print::Layout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::print::Layout
+impl core::marker::StructuralPartialEq for sin_output::print::Layout
+pub struct sin_output::print::Area
+pub sin_output::print::Area::height: u32
+pub sin_output::print::Area::width: u32
+pub sin_output::print::Area::x: u32
+pub sin_output::print::Area::y: u32
+impl core::clone::Clone for sin_output::print::Area
+pub fn sin_output::print::Area::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::print::Area
+impl core::cmp::PartialEq for sin_output::print::Area
+pub fn sin_output::print::Area::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::print::Area
+pub fn sin_output::print::Area::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::print::Area
+impl core::marker::StructuralPartialEq for sin_output::print::Area
+pub struct sin_output::print::Fit
+pub sin_output::print::Fit::area: sin_output::print::Area
+pub sin_output::print::Fit::crop: core::option::Option<(u32, u32, u32, u32)>
+pub sin_output::print::Fit::turn: bool
+impl core::clone::Clone for sin_output::print::Fit
+pub fn sin_output::print::Fit::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::print::Fit
+impl core::cmp::PartialEq for sin_output::print::Fit
+pub fn sin_output::print::Fit::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::print::Fit
+pub fn sin_output::print::Fit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::print::Fit
+impl core::marker::StructuralPartialEq for sin_output::print::Fit
+pub struct sin_output::print::Paper
+pub sin_output::print::Paper::height: u32
+pub sin_output::print::Paper::name: &'static str
+pub sin_output::print::Paper::width: u32
+impl sin_output::print::Paper
+pub const sin_output::print::Paper::A4: Self
+pub const sin_output::print::Paper::ALL: [Self; 2]
+pub const sin_output::print::Paper::LETTER: Self
+impl core::clone::Clone for sin_output::print::Paper
+pub fn sin_output::print::Paper::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::print::Paper
+impl core::cmp::PartialEq for sin_output::print::Paper
+pub fn sin_output::print::Paper::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::print::Paper
+pub fn sin_output::print::Paper::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::print::Paper
+impl core::marker::StructuralPartialEq for sin_output::print::Paper
+pub struct sin_output::print::PrintOptions
+pub sin_output::print::PrintOptions::fill: bool
+pub sin_output::print::PrintOptions::layout: sin_output::print::Layout
+pub sin_output::print::PrintOptions::paper: sin_output::print::Paper
+impl sin_output::print::PrintOptions
+pub fn sin_output::print::PrintOptions::pages(&self, usize) -> usize
+pub fn sin_output::print::PrintOptions::per_page(&self) -> usize
+impl core::clone::Clone for sin_output::print::PrintOptions
+pub fn sin_output::print::PrintOptions::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::print::PrintOptions
+impl core::cmp::PartialEq for sin_output::print::PrintOptions
+pub fn sin_output::print::PrintOptions::eq(&self, &Self) -> bool
+impl core::default::Default for sin_output::print::PrintOptions
+pub fn sin_output::print::PrintOptions::default() -> Self
+impl core::fmt::Debug for sin_output::print::PrintOptions
+pub fn sin_output::print::PrintOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::print::PrintOptions
+impl core::marker::StructuralPartialEq for sin_output::print::PrintOptions
+pub struct sin_output::print::Printed
+pub sin_output::print::Printed::missing: usize
+pub sin_output::print::Printed::pages: usize
+pub sin_output::print::Printed::pdf: alloc::vec::Vec<u8>
+impl core::clone::Clone for sin_output::print::Printed
+pub fn sin_output::print::Printed::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::print::Printed
+impl core::cmp::PartialEq for sin_output::print::Printed
+pub fn sin_output::print::Printed::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::print::Printed
+pub fn sin_output::print::Printed::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::print::Printed
+pub fn sin_output::print::cells(sin_output::print::Paper, sin_output::print::Layout) -> alloc::vec::Vec<sin_output::print::Area>
+pub fn sin_output::print::dots(u32) -> u32
+pub fn sin_output::print::fit((u32, u32), sin_output::print::Area, bool) -> sin_output::print::Fit
+pub fn sin_output::print::render(&std::path::Path, &[sin_output::sheet::SheetItem], sin_output::print::PrintOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<sin_output::print::Printed, alloc::string::String>
+pub fn sin_output::print::save(&[u8], &std::path::Path, &str) -> core::io::error::Result<std::path::PathBuf>
+pub mod sin_output::sheet
+pub struct sin_output::sheet::Layout
+pub sin_output::sheet::Layout::cell: u32
+pub sin_output::sheet::Layout::columns: u32
+pub sin_output::sheet::Layout::gap: u32
+impl core::clone::Clone for sin_output::sheet::Layout
+pub fn sin_output::sheet::Layout::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::sheet::Layout
+impl core::cmp::PartialEq for sin_output::sheet::Layout
+pub fn sin_output::sheet::Layout::eq(&self, &Self) -> bool
+impl core::default::Default for sin_output::sheet::Layout
+pub fn sin_output::sheet::Layout::default() -> Self
+impl core::fmt::Debug for sin_output::sheet::Layout
+pub fn sin_output::sheet::Layout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::sheet::Layout
+impl core::marker::StructuralPartialEq for sin_output::sheet::Layout
+pub struct sin_output::sheet::SheetItem
+pub sin_output::sheet::SheetItem::content: sin_core::hash::ContentHash
+pub sin_output::sheet::SheetItem::develop: sin_catalog::develop::Develop
+pub sin_output::sheet::SheetItem::relative: std::path::PathBuf
+pub sin_output::sheet::SheetItem::rotation: sin_catalog::meta::Rotation
+impl core::clone::Clone for sin_output::sheet::SheetItem
+pub fn sin_output::sheet::SheetItem::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::sheet::SheetItem
+impl core::cmp::PartialEq for sin_output::sheet::SheetItem
+pub fn sin_output::sheet::SheetItem::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::sheet::SheetItem
+pub fn sin_output::sheet::SheetItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::sheet::SheetItem
+pub fn sin_output::sheet::compose(&std::path::Path, &[sin_output::sheet::SheetItem], sin_output::sheet::Layout, core::option::Option<&std::path::Path>) -> image::images::buffer::RgbaImage
+pub fn sin_output::sheet::save(&image::images::buffer::RgbaImage, &std::path::Path, &str) -> core::io::error::Result<std::path::PathBuf>
+pub mod sin_output::watermark
+pub enum sin_output::watermark::Corner
+pub sin_output::watermark::Corner::BottomLeft
+pub sin_output::watermark::Corner::BottomRight
+pub sin_output::watermark::Corner::Centre
+pub sin_output::watermark::Corner::TopLeft
+pub sin_output::watermark::Corner::TopRight
+impl sin_output::watermark::Corner
+pub const sin_output::watermark::Corner::ALL: [Self; 5]
+pub const fn sin_output::watermark::Corner::name(self) -> &'static str
+impl core::clone::Clone for sin_output::watermark::Corner
+pub fn sin_output::watermark::Corner::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::watermark::Corner
+impl core::cmp::PartialEq for sin_output::watermark::Corner
+pub fn sin_output::watermark::Corner::eq(&self, &Self) -> bool
+impl core::default::Default for sin_output::watermark::Corner
+pub fn sin_output::watermark::Corner::default() -> Self
+impl core::fmt::Debug for sin_output::watermark::Corner
+pub fn sin_output::watermark::Corner::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::watermark::Corner
+impl core::marker::StructuralPartialEq for sin_output::watermark::Corner
+pub struct sin_output::watermark::Watermark
+pub sin_output::watermark::Watermark::corner: sin_output::watermark::Corner
+pub sin_output::watermark::Watermark::text: alloc::string::String
+impl core::clone::Clone for sin_output::watermark::Watermark
+pub fn sin_output::watermark::Watermark::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::watermark::Watermark
+impl core::cmp::PartialEq for sin_output::watermark::Watermark
+pub fn sin_output::watermark::Watermark::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_output::watermark::Watermark
+pub fn sin_output::watermark::Watermark::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_output::watermark::Watermark
+pub fn sin_output::watermark::stamp<L: sin_imaging::develop::Level>(&mut image::images::buffer::ImageBuffer<image::color::Rgba<L>, alloc::vec::Vec<L>>, &sin_output::watermark::Watermark) where image::color::Rgba<L>: image::traits::Pixel<Subpixel = L>
+pub mod sin_output::writeback
+pub const sin_output::writeback::WRITABLE: [&str; 10]
+pub fn sin_output::writeback::is_writable(&std::path::Path) -> bool
+pub fn sin_output::writeback::rewrite(&[u8], &sin_catalog::meta::Meta) -> core::result::Result<core::option::Option<alloc::vec::Vec<u8>>, alloc::string::String>
+pub fn sin_output::writeback::write_into(&std::path::Path, &std::path::Path, &sin_catalog::meta::Meta, (sin_core::hash::ContentHash, core::option::Option<&std::path::Path>)) -> core::result::Result<bool, alloc::string::String>

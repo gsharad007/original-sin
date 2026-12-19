@@ -1,0 +1,37 @@
+[package]
+name = "sin-imaging"
+description = "Decoding, developing, scaling and colour-managing pictures"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+fast_image_resize = { version = "6", features = ["image", "rayon"] }
+heic-rs = "0.1.5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "avif"] }
+imagesize = "0.15"
+jpeg-decoder = "0.3"
+kamadak-exif = "0.6"
+moxcms = "0.8"
+rayon = "1"
+sin-avif = { path = "../sin-avif" }
+sin-cast = { path = "../sin-cast" }
+sin-catalog = { path = "../sin-catalog" }
+sin-core = { path = "../sin-core" }
+sin-engine = { path = "../sin-engine" }
+sin-gpu = { path = "../sin-gpu" }
+sin-raw = { path = "../sin-raw" }
+zune-heic = "0.5.1"
+
+[dev-dependencies]
+sin-fixtures = { path = "../sin-fixtures" }
+tempfile = "3"
+
+[package.metadata.cargo-machete]
+ignored = ["kamadak-exif"]
+
+[lints]
+workspace = true

@@ -1,0 +1,270 @@
+use sin_core::Place;
+
+use super::*;
+use crate::app::library::Field;
+use crate::app::library::testing::library;
+use crate::app::tasks::Kind;
+use crate::model::{Screen, Setup};
+
+fn with_library(root: &str) -> App {
+    let setup = Setup { library: Some(root.into()), ..Setup::new() };
+    App::new(merge::Model::new(Screen::Setup(setup)))
+}
+
+#[test]
+fn the_library_tab_opens_the_chosen_library_once() {
+    let mut app = with_library("/photos");
+    let commands = app.step(Msg::Tab(Tab::Library));
+    assert!(
+        matches!(&commands[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("photos"))
+    );
+    assert!(app.step(Msg::Tab(Tab::Map)).is_empty());
+    assert_eq!(app.tab, Tab::Map);
+    assert!(App::default().step(Msg::Tab(Tab::Library)).is_empty());
+}
+
+#[test]
+fn the_library_chosen_last_time_opens_as_the_window_does() {
+    let mut app = with_library("/photos");
+    let ask = Cmd::Updates(updates::Cmd::Ask);
+    let started = app.start();
+    assert!(matches!(&started[..], [Cmd::Library(library::Cmd::Open { .. }), Cmd::Updates(_)]));
+    assert!(matches!(&App::default().start()[..], [Cmd::Updates(_)]), "nothing chosen yet");
+    assert!(matches!(ask, Cmd::Updates(updates::Cmd::Ask)));
+}
+
+#[test]
+fn the_import_tab_looks_for_devices() {
+    let mut app = App::default();
+    assert!(matches!(&app.step(Msg::Tab(Tab::Import))[..], [Cmd::DetectDevices]));
+    assert!(matches!(&app.step(Msg::DetectDevices)[..], [Cmd::DetectDevices]));
+    let place = sin_devices::Place::Folder("/media/cam/DCIM".into());
+    let device = Device { name: "Camera".into(), place };
+    drop(app.step(Msg::Devices(vec![device.clone()])));
+    assert_eq!(app.devices, [device]);
+}
+
+#[test]
+fn a_chosen_source_becomes_the_import_folder() {
+    let mut app = App::default();
+    drop(app.step(Msg::UseSource("/media/cam/DCIM".into())));
+    assert_eq!(app.tab, Tab::Import);
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/media/cam/DCIM".into()));
+}
+
+#[test]
+fn a_finished_import_reloads_the_open_library() {
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg"]);
+    absolving(&mut app, "/t");
+    app.track_imports();
+    assert!(app.library.tasks.is_running(Kind::Import), "shown in the status line");
+    assert!(matches!(&app.step(tasks::Msg::Stop(Kind::Import).into())[..], [Cmd::Merge(_)]));
+    let commands = app.step(Msg::Merge(merge::Msg::Absolved(vec![])));
+    assert!(commands.iter().any(|c| matches!(c, Cmd::Library(library::Cmd::Open { .. }))));
+    assert!(!app.library.tasks.is_running(Kind::Import));
+    assert_eq!(app.library.notice.as_deref(), Some("Imported 0 files."));
+}
+
+#[test]
+fn the_map_fits_shows_and_places_photos() {
+    let mut app = App { library: library(&["a.jpg", "b.jpg"]), ..App::default() };
+    let place = Place::try_new(48.85, 2.35, None).expect("place");
+    app.library
+        .catalog
+        .replace_meta(0, sin_catalog::Meta { place: Some(place), ..Default::default() });
+    drop(app.step(map::Msg::Fit((800.0, 600.0)).into()));
+    assert!(app.map.fitted && app.map.view.zoom > map::WORLD.zoom);
+    drop(app.step(map::Msg::Show(vec![0]).into()));
+    assert_eq!((app.tab, app.library.shown.clone()), (Tab::Library, vec![0]));
+    app.library.selected = [0].into();
+    let commands = app.step(map::Msg::PlaceChosen(10.0, 20.0).into());
+    assert!(matches!(&commands[..], [Cmd::Library(library::Cmd::Write { .. })]));
+    assert!(app.step(map::Msg::Pan(1.0, 1.0).into()).is_empty());
+}
+
+#[test]
+fn a_finished_drive_download_becomes_the_import_source() {
+    let mut app = App::default();
+    let tokens = sin_cloud::oauth::Tokens {
+        access_token: "a".into(),
+        refresh_token: None,
+        expires_in: None,
+    };
+    let session = sin_cloud::oauth::Session::new(sin_cloud::oauth::Client::default(), tokens);
+    app.drive.stage = drive::Stage::Downloading { done: 1, total: 3, failed: 0 };
+    app.track_imports();
+    assert!(matches!(&app.step(tasks::Msg::Stop(Kind::Drive).into())[..], [Cmd::Drive(_)]));
+    let shown = app.library.tasks.get(Kind::Drive).map(|t| (t.done, t.total, t.stopping));
+    assert_eq!(shown, Some((1, 3, true)));
+    let done = drive::Msg::Downloaded(Ok((session, vec![], "/stage".into())));
+    drop(app.step(done.into()));
+    let told = "Downloaded 0 files from Google Drive.";
+    assert_eq!((app.library.tasks.is_empty(), app.library.notice.as_deref()), (true, Some(told)));
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));
+    assert!(matches!(&app.step(drive::Msg::Link("x".into()).into())[..], []));
+}
+
+#[test]
+fn a_photo_in_the_library_opens_in_its_viewer() {
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg", "b.jpg"]);
+    let commands = app.step(Msg::OpenPath("/lib/b.jpg".into(), false));
+    assert!(commands.is_empty(), "the library is open already");
+    assert_eq!((app.tab, app.visiting.clone()), (Tab::Library, None));
+    assert_eq!(app.library.viewer.as_ref().map(|v| v.at), Some(1));
+    assert!(app.opening.is_none());
+}
+
+#[test]
+fn a_photo_elsewhere_is_looked_at_without_becoming_the_library() {
+    let mut app = with_library("/lib");
+    let commands = app.step(Msg::OpenPath("/elsewhere/b.jpg".into(), false));
+    assert!(
+        matches!(&commands[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("elsewhere"))
+    );
+    app.library = library(&["a.jpg", "b.jpg"]);
+    app.library.root = Some("/elsewhere".into());
+    drop(app.step(library::load::Msg::Card("A card".into()).into()));
+    assert_eq!(app.library.viewer.as_ref().map(|v| v.at), Some(1), "shown once read");
+    assert!(app.step(Msg::Tab(Tab::Map)).is_empty(), "the folder stays open");
+    let saved = crate::settings::app_pairs(&app);
+    assert!(saved.iter().any(|(key, value)| *key == "library" && value.ends_with("lib")));
+    let back = app.step(Msg::LeaveVisit);
+    assert!(
+        matches!(&back[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("lib"))
+    );
+    assert!(app.visiting.is_none());
+}
+
+#[test]
+fn a_folder_is_looked_at_until_a_library_is_chosen() {
+    let mut app = App::default();
+    drop(app.step(Msg::OpenPath("/pictures".into(), true)));
+    assert_eq!((app.visiting.clone(), app.opening.clone()), (Some("/pictures".into()), None));
+    drop(app.step(Msg::Merge(merge::Msg::Picked(Side::Library, "/lib".into()))));
+    assert!(app.visiting.is_none());
+    assert!(App::default().step(Msg::OpenPath("/".into(), false)).is_empty(), "no folder");
+}
+
+fn pixel() -> sin_devices::portable::Portable {
+    sin_devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
+}
+
+/// The app copying an import from `takeout` into `/lib`.
+fn absolving(app: &mut App, takeout: &str) {
+    let request = app.merge.setup_snapshot();
+    let request = crate::model::ScanRequest {
+        library: "/lib".into(),
+        takeout: takeout.into(),
+        layout: request.layout,
+        depth: request.depth,
+    };
+    app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
+}
+
+/// An import from `takeout` that has just finished, cleanly or not.
+fn imported(app: &mut App, takeout: &str, outcomes: Vec<sin_engine::Outcome>) -> Vec<Cmd> {
+    absolving(app, takeout);
+    app.step(Msg::Merge(merge::Msg::Absolved(outcomes)))
+}
+
+#[test]
+fn a_phone_is_copied_from_then_imported_and_its_copies_dropped() {
+    let mut app = App::default();
+    let copy = app.step(phone::Msg::Copy("Pixel 8".into(), pixel()).into());
+    assert!(matches!(&copy[..], [Cmd::Phone(phone::Cmd::Copy(_))]));
+    drop(app.step(phone::Msg::Progress(1, 4).into()));
+    let shown = app.library.tasks.get(Kind::Phone).map(|t| (t.done, t.total));
+    assert_eq!(shown, Some((1, 4)), "shown in the status line");
+    let stop = app.step(tasks::Msg::Stop(Kind::Phone).into());
+    assert!(matches!(&stop[..], [Cmd::Phone(phone::Cmd::Cancel)]));
+    let staged =
+        sin_devices::portable::Staged { folder: "/stage".into(), copied: 4, ..Default::default() };
+    drop(app.step(phone::Msg::Copied(Ok(staged)).into()));
+    assert_eq!(app.library.notice.as_deref(), Some("Copied 4 files from Pixel 8."));
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));
+    let done = imported(&mut app, "/stage", vec![]);
+    assert!(
+        done.iter().any(|c| matches!(c, Cmd::Phone(phone::Cmd::Forget(f)) if f.ends_with("stage")))
+    );
+}
+
+#[test]
+fn the_status_line_stops_counts_and_dismisses() {
+    let mut app = App { library: library(&["a.jpg"]), ..App::default() };
+    app.library.tasks.start(Kind::Export, 2);
+    let stop = |app: &mut App, kind| app.step(tasks::Msg::Stop(kind).into());
+    let export = stop(&mut app, Kind::Export);
+    assert!(matches!(&export[..], [Cmd::Library(library::Cmd::Stop(Kind::Export))]));
+    assert!(app.library.tasks.get(Kind::Export).is_some_and(|task| task.stopping));
+    app.library.tasks.start(Kind::Save, 2);
+    assert!(stop(&mut app, Kind::Save).is_empty(), "saving always finishes");
+    drop(app.step(tasks::Msg::Progress(Kind::Thumbnails, 1, 4).into()));
+    assert!(app.library.tasks.is_running(Kind::Thumbnails));
+    app.library.notice = Some("x".into());
+    drop(app.step(tasks::Msg::Dismiss.into()));
+    assert!(app.library.notice.is_none());
+}
+
+#[test]
+fn library_messages_reach_the_library() {
+    let mut app = App { library: library(&["a.jpg"]), ..App::default() };
+    drop(app.step(library::browse::Msg::SelectAll.into()));
+    drop(app.step(library::viewer::Msg::Open(0).into()));
+    drop(app.step(library::tools::Msg::Run(library::tools::Tool::OpenFile).into()));
+    drop(app.step(library::load::Msg::Reload.into()));
+    drop(app.step(library::edit::Msg::Draft(library::Field::Tag, "x".into()).into()));
+    assert_eq!(app.library.draft(Field::Tag), "x");
+    assert!(matches!(
+        app.step(merge::Msg::BrowseZip.into())[..],
+        [Cmd::Merge(merge::Cmd::PickZip)]
+    ));
+}
+
+#[test]
+fn an_upload_takes_the_drive_sign_in_or_says_to_set_it_up() {
+    let mut app = App { library: library(&["a.jpg"]), ..App::default() };
+    let run = library::tools::Msg::Run(library::tools::Tool::Upload);
+    assert!(app.step(run.into()).is_empty());
+    assert_eq!(app.library.notice.as_deref(), Some(text::DRIVE_FIRST));
+    assert!(!app.library.tasks.is_running(Kind::Upload));
+    app.drive.client.id = "client".into();
+    let commands = app.step(library::tools::Msg::Run(library::tools::Tool::Upload).into());
+    let [Cmd::Library(library::Cmd::Upload(uploading))] = commands.as_slice() else {
+        panic!("{commands:?}")
+    };
+    assert_eq!(
+        (uploading.signing.client.id.as_str(), uploading.signing.session.is_none()),
+        ("client", true)
+    );
+    assert!(app.library.tasks.is_running(Kind::Upload));
+}
+
+#[test]
+fn choosing_a_library_from_the_library_tab_opens_it() {
+    let mut app = App::default();
+    let commands = app.step(merge::Msg::Picked(Side::Library, "/pics".into()).into());
+    assert!(matches!(&commands[..], [Cmd::Library(library::Cmd::Open { .. })]));
+    app.tab = Tab::Import;
+    assert!(app.step(merge::Msg::Picked(Side::Library, "/other".into()).into()).is_empty());
+}
+
+#[test]
+fn updating_shared_albums_takes_the_drive_sign_in_or_says_to_set_it_up() {
+    let mut app = App { library: library(&["a.jpg"]), ..App::default() };
+    app.library.catalog.albums.add("Trip", [std::path::Path::new("a.jpg")]);
+    let people = std::collections::BTreeSet::from(["ann@example.com".to_owned()]);
+    app.library.shares.set("Trip", sin_catalog::shares::Share::new(people, false));
+    let update = || library::family::Msg::Update.into();
+    assert!(app.step(update()).is_empty());
+    assert_eq!(app.library.notice.as_deref(), Some(text::DRIVE_FIRST));
+    assert!(!app.library.tasks.is_running(Kind::Family));
+    app.drive.client.id = "client".into();
+    let commands = app.step(update());
+    let [Cmd::Library(library::Cmd::Family(updating))] = commands.as_slice() else {
+        panic!("{commands:?}")
+    };
+    assert_eq!(updating.signing.client.id, "client");
+    assert!(app.library.tasks.is_running(Kind::Family));
+}

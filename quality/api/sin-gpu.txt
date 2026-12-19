@@ -1,0 +1,33 @@
+pub mod sin_gpu
+pub struct sin_gpu::Gpu
+impl sin_gpu::Gpu
+pub fn sin_gpu::Gpu::develop(&self, &sin_gpu::Photo, &sin_gpu::Plan) -> core::option::Option<image::images::buffer::RgbaImage>
+impl sin_gpu::Gpu
+pub fn sin_gpu::Gpu::find(bool) -> core::option::Option<Self>
+pub fn sin_gpu::Gpu::name(&self) -> &str
+pub fn sin_gpu::Gpu::upload(&self, &image::images::buffer::RgbaImage) -> core::option::Option<sin_gpu::Photo>
+pub fn sin_gpu::Gpu::upload_deep(&self, &sin_gpu::Deep) -> core::option::Option<sin_gpu::Photo>
+pub fn sin_gpu::Gpu::upload_picture(&self, &image::images::dynimage::DynamicImage) -> core::option::Option<sin_gpu::Photo>
+pub struct sin_gpu::Photo
+impl sin_gpu::Photo
+pub const fn sin_gpu::Photo::bytes(&self) -> u64
+pub const fn sin_gpu::Photo::size(&self) -> (u32, u32)
+pub struct sin_gpu::Plan
+pub sin_gpu::Plan::corners: [[f32; 2]; 3]
+pub sin_gpu::Plan::finish: sin_catalog::develop::Finish
+pub sin_gpu::Plan::saturation: f32
+pub sin_gpu::Plan::sharpen: f32
+pub sin_gpu::Plan::size: (u32, u32)
+pub sin_gpu::Plan::spread: bool
+pub sin_gpu::Plan::tables: [[f32; 256]; 3]
+pub sin_gpu::Plan::warmth: f32
+impl sin_gpu::Plan
+pub fn sin_gpu::Plan::new(&sin_catalog::develop::Develop, (u32, u32), core::option::Option<u32>, &sin_catalog::develop::tone::Levels) -> core::option::Option<Self>
+impl core::clone::Clone for sin_gpu::Plan
+pub fn sin_gpu::Plan::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_gpu::Plan
+pub fn sin_gpu::Plan::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_gpu::Plan
+pub fn sin_gpu::Plan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_gpu::Plan
+pub type sin_gpu::Deep = image::images::buffer::ImageBuffer<image::color::Rgba<u16>, alloc::vec::Vec<u16>>

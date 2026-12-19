@@ -7,7 +7,7 @@ use sin_core::Facts;
 use crate::cache::Cache;
 use crate::cancel::{Cancel, Cancelled};
 use crate::listing::{Item, Listing};
-use crate::probe::{describe, hash_and_keep, keeps_in_memory};
+use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
 use crate::progress::{Phase, Progress, Report};
 use crate::sidecar;
 use crate::source::Opener;
@@ -70,10 +70,10 @@ impl Source<'_> {
         if let Some(cached) = self.cache.lookup(item) {
             return Ok(cached);
         }
-        let (content, kept) = opener.read_with(self.root, &item.relative, |reader| {
-            hash_and_keep(reader, keeps_in_memory(item))
+        let (content, kept, moov) = opener.read_with(self.root, &item.relative, |reader| {
+            hash_keep_and_sniff(reader, keeps_in_memory(item), sniffs(item))
         })?;
-        Ok(describe(item, content, kept.as_deref()))
+        Ok(describe(item, self.cache.first(content), kept.as_deref(), moov.as_deref()))
     }
 
     fn finish(&self, opener: &mut Opener, item: &Item, mut facts: Facts) -> Facts {
@@ -94,10 +94,14 @@ impl Source<'_> {
     }
 }
 
+/// The files read and those that could not be, with each video that gave
+/// only universal time put on a clock.
 fn sorted(results: Vec<Result<Facts, Unreadable>>) -> Read {
-    let (facts, unreadable) = results.into_iter().fold((vec![], vec![]), |(mut ok, mut bad), r| {
-        r.map_or_else(|e| bad.push(e), |f| ok.push(f));
-        (ok, bad)
-    });
+    let (mut facts, unreadable) =
+        results.into_iter().fold((vec![], vec![]), |(mut ok, mut bad), r| {
+            r.map_or_else(|e| bad.push(e), |f| ok.push(f));
+            (ok, bad)
+        });
+    crate::clocks::settle(&mut facts, &jiff::tz::TimeZone::system());
     Read { facts, unreadable }
 }

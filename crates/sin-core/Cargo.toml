@@ -9,6 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+sin-cast = { path = "../sin-cast" }
 time = { version = "0.3", default-features = false, features = ["std", "parsing", "formatting", "macros"] }
 thiserror = "2"
 

@@ -1,0 +1,249 @@
+use std::path::Path;
+
+use sin_core::{Facts, MediaKind, Place};
+use time::Date;
+
+use crate::meta::Meta;
+use crate::quality::Quality;
+
+/// The town and country a photo was taken in.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlaceName {
+    /// The town.
+    pub city: String,
+    /// The country; empty if not known.
+    pub country: String,
+}
+
+impl PlaceName {
+    /// The town and the country, as `Paris, France`.
+    #[must_use]
+    pub fn label(&self) -> String {
+        if self.country.is_empty() {
+            self.city.clone()
+        } else {
+            format!("{}, {}", self.city, self.country)
+        }
+    }
+}
+
+/// One photo or video in the library: what the file says, plus what the user said.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    /// What was read from the file.
+    pub facts: Facts,
+    /// What the user keeps about it.
+    pub meta: Meta,
+    /// The town and country of its place, if known.
+    pub place_name: Option<PlaceName>,
+    /// Words for what the photo shows, as a model on this computer named
+    /// them; never written anywhere but the cache.
+    pub things: Vec<String>,
+    /// Words written in the photo, as a model on this computer read them;
+    /// never written anywhere but the cache.
+    pub writing: Vec<String>,
+    /// How sharp the photo is and whether eyes in it are shut, as judged
+    /// on this computer; never written anywhere but the cache.
+    pub quality: Option<Quality>,
+    /// Which virtual copy of its file this is: 0 for the photo itself, 1
+    /// and up for copies that keep edits of their own in a sidecar of
+    /// their own.
+    pub copy: u16,
+}
+
+impl Entry {
+    /// A photo of these facts and this record, nothing else known of it.
+    #[must_use]
+    pub const fn new(facts: Facts, meta: Meta) -> Self {
+        Self {
+            facts,
+            meta,
+            place_name: None,
+            things: Vec::new(),
+            writing: Vec::new(),
+            quality: None,
+            copy: 0,
+        }
+    }
+
+    /// A virtual copy of the photo, numbered `copy`, with `meta` of its
+    /// own; what was found in the file it shares.
+    #[must_use]
+    pub fn copied(&self, copy: u16, meta: Meta) -> Self {
+        Self { meta, copy, ..self.clone() }
+    }
+
+    /// Whether this is a virtual copy rather than the photo itself.
+    #[must_use]
+    pub const fn is_copy(&self) -> bool {
+        self.copy > 0
+    }
+
+    /// The file, relative to the library.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.facts.path
+    }
+
+    /// The file's name, and which copy for a virtual copy.
+    #[must_use]
+    pub fn name(&self) -> String {
+        let name = self.facts.path.file_name().map(|n| n.to_string_lossy().into_owned());
+        let name = name.unwrap_or_default();
+        if self.is_copy() { format!("{name} (copy {})", self.copy) } else { name }
+    }
+
+    /// The folder it is in, relative to the library.
+    #[must_use]
+    pub fn folder(&self) -> &Path {
+        self.facts.path.parent().unwrap_or_else(|| Path::new(""))
+    }
+
+    /// When the photo was taken by its own clock: the user's correction if
+    /// there is one, else the camera's.
+    #[must_use]
+    pub fn local(&self) -> Option<sin_core::LocalSecond> {
+        self.meta.taken.or(self.facts.local)
+    }
+
+    /// Seconds when the photo was taken: by its own clock where known, else
+    /// by the universal time its metadata gave; never the file's date.
+    pub fn taken(&self) -> Option<i64> {
+        self.local()
+            .map(sin_core::LocalSecond::unix)
+            .or_else(|| self.facts.utc.map(sin_core::UtcSecond::unix))
+    }
+
+    /// The day it was taken: the user's correction if any, else as the file
+    /// says.
+    pub fn date(&self) -> Option<Date> {
+        self.meta.taken.and_then(sin_core::LocalSecond::date).or_else(|| self.facts.calendar_date())
+    }
+
+    /// The day it was taken, as `YYYY-MM-DD`.
+    #[must_use]
+    pub fn iso_date(&self) -> Option<String> {
+        self.date().map(|d| format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day()))
+    }
+
+    /// Seconds used to order the timeline; the camera's wall clock when known.
+    pub fn moment(&self) -> Option<i64> {
+        self.local()
+            .map(sin_core::LocalSecond::unix)
+            .or_else(|| self.facts.stamp().map(sin_core::UtcSecond::unix))
+    }
+
+    /// Where it was taken: the user's place if any, else the file's.
+    #[must_use]
+    pub fn place(&self) -> Option<Place> {
+        self.meta.place.or(self.facts.place)
+    }
+
+    /// Its caption: the user's if any, else the file's.
+    #[must_use]
+    pub fn caption(&self) -> Option<&str> {
+        self.meta.caption.as_deref().or(self.facts.caption.as_deref())
+    }
+
+    /// The camera that took it.
+    pub fn camera(&self) -> Option<&str> {
+        self.facts.camera.as_ref().map(sin_core::Camera::as_str)
+    }
+
+    /// Whether it is a video.
+    #[must_use]
+    pub fn is_video(&self) -> bool {
+        self.facts.kind == MediaKind::Video
+    }
+
+    /// Everything a free-text search looks through, lower-cased.
+    pub fn haystack(&self) -> String {
+        let mut words = vec![self.facts.path.to_string_lossy().into_owned()];
+        words.extend(self.caption().map(str::to_owned));
+        words.extend(self.meta.tags.iter().map(ToString::to_string));
+        words.extend(self.meta.people.iter().map(|f| f.name.clone()));
+        words.extend(self.place_name.as_ref().map(PlaceName::label));
+        words.extend(self.camera().map(str::to_owned));
+        words.extend(self.things.iter().cloned());
+        words.extend(self.writing.iter().cloned());
+        words.join("\n").to_lowercase()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use sin_core::{Camera, ContentHash, LocalSecond, UtcSecond};
+
+    use super::*;
+    use crate::meta::Tag;
+
+    fn entry() -> Entry {
+        let facts = Facts {
+            camera: Camera::parse("Pixel 8"),
+            caption: Some("from google".into()),
+            place: Place::try_new(1.0, 1.0, None),
+            modified: Some(UtcSecond::from_unix(86_400)),
+            ..Facts::bare(
+                PathBuf::from("2024/beach.jpg"),
+                MediaKind::Photo,
+                ContentHash::from_bytes([0; 32]),
+            )
+        };
+        Entry::new(facts, Meta::default())
+    }
+
+    #[test]
+    fn an_entry_falls_back_from_its_own_metadata_to_the_file() {
+        let mut entry = entry();
+        assert_eq!(entry.caption(), Some("from google"));
+        assert_eq!(entry.place(), Place::try_new(1.0, 1.0, None));
+        entry.meta.caption = Some("mine".into());
+        entry.meta.place = Place::try_new(2.0, 2.0, None);
+        assert_eq!(entry.caption(), Some("mine"));
+        assert_eq!(entry.place(), Place::try_new(2.0, 2.0, None));
+    }
+
+    #[test]
+    fn dates_prefer_the_camera_clock() {
+        let mut entry = entry();
+        assert_eq!(entry.iso_date().as_deref(), Some("1970-01-02"));
+        assert_eq!(entry.moment(), Some(86_400));
+        entry.facts.local = LocalSecond::parse_exif("2024:03:15 10:00:00");
+        assert_eq!(entry.iso_date().as_deref(), Some("2024-03-15"));
+    }
+
+    #[test]
+    fn names_folders_and_kinds_come_from_the_path() {
+        let entry = entry();
+        assert_eq!(entry.name(), "beach.jpg");
+        assert_eq!(entry.folder(), Path::new("2024"));
+        assert!(!entry.is_video());
+        assert_eq!(entry.camera(), Some("pixel 8"));
+    }
+
+    #[test]
+    fn a_virtual_copy_shares_the_file_and_keeps_its_own_details() {
+        let photo = entry();
+        let copy = photo.copied(2, Meta { favorite: true, ..Meta::default() });
+        assert_eq!(copy.name(), "beach.jpg (copy 2)");
+        assert_eq!((copy.path(), copy.facts.content), (photo.path(), photo.facts.content));
+        assert!(copy.is_copy() && copy.meta.favorite && !photo.is_copy() && !photo.meta.favorite);
+    }
+
+    #[test]
+    fn the_haystack_holds_every_searchable_word() {
+        let mut entry = entry();
+        entry.meta.tags.extend(Tag::parse("Sea/Waves"));
+        entry.place_name = Some(PlaceName { city: "Nice".into(), country: "France".into() });
+        let hay = entry.haystack();
+        for word in ["beach.jpg", "sea/waves", "nice, france", "pixel 8", "from google"] {
+            assert!(hay.contains(word), "{word}");
+        }
+        assert_eq!(
+            PlaceName { city: "Atlantis".into(), country: String::new() }.label(),
+            "Atlantis"
+        );
+    }
+}

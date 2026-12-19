@@ -1,0 +1,17 @@
+# crates that do I/O or run async tasks: a core crate may not build on one, directly or through another crate
+actix-rt
+actix-web
+async-std
+axum
+curl
+hyper
+isahc
+mio
+reqwest
+smol
+socket2
+surf
+tokio
+tonic
+ureq
+warp

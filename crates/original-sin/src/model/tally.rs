@@ -2,18 +2,28 @@ use sin_core::{Action, Judgement};
 
 use super::bucket::{Bucket, Stance};
 
+/// The counts the findings screen shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
+    /// Files new to the library.
     pub to_import: usize,
+    /// Files in doubt.
     pub needs_review: usize,
+    /// Files in the library already.
     pub already_have: usize,
+    /// Copies of other Takeout files.
     pub duplicates: usize,
+    /// Files in doubt the user has yet to decide.
     pub undecided: usize,
+    /// Files that will be copied.
     pub copies: usize,
+    /// The bytes that will be copied.
     pub copy_bytes: u64,
 }
 
 impl Tally {
+    /// The counts of these verdicts and actions, in the same order.
+    #[must_use]
     pub fn of(judgements: &[Judgement], actions: &[Action]) -> Self {
         judgements.iter().zip(actions).fold(Self::default(), |tally, (judgement, action)| {
             tally.count(Bucket::of(judgement), action)

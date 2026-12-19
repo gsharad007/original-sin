@@ -1,0 +1,7 @@
+{
+  "name": "quality-tools",
+  "private": true,
+  "devDependencies": {
+    "jscpd": "5.4.3"
+  }
+}

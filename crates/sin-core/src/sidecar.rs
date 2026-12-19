@@ -1,5 +1,9 @@
 const SUPPLEMENTAL: &str = "supplemental-metadata";
 
+/// Whether the JSON file named `json` is the Takeout sidecar of the media
+/// file named `media`, however Google shortened, numbered or marked it
+/// edited.
+#[must_use]
 pub fn is_sidecar_for(media: &str, json: &str) -> bool {
     json.strip_suffix(".json").is_some_and(|stem| {
         [

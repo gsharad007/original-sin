@@ -1,0 +1,94 @@
+pub mod sin_library
+pub mod sin_library::conflicts
+pub struct sin_library::conflicts::Merged
+pub sin_library::conflicts::Merged::failed: alloc::vec::Vec<alloc::string::String>
+pub sin_library::conflicts::Merged::files: alloc::vec::Vec<std::path::PathBuf>
+impl core::clone::Clone for sin_library::conflicts::Merged
+pub fn sin_library::conflicts::Merged::clone(&self) -> Self
+impl core::cmp::Eq for sin_library::conflicts::Merged
+impl core::cmp::PartialEq for sin_library::conflicts::Merged
+pub fn sin_library::conflicts::Merged::eq(&self, &Self) -> bool
+impl core::default::Default for sin_library::conflicts::Merged
+pub fn sin_library::conflicts::Merged::default() -> Self
+impl core::fmt::Debug for sin_library::conflicts::Merged
+pub fn sin_library::conflicts::Merged::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_library::conflicts::Merged
+pub fn sin_library::conflicts::merge_conflicts(&std::path::Path, sin_library::organise::Bin<'_>) -> sin_library::conflicts::Merged
+pub mod sin_library::folders
+pub fn sin_library::folders::add(&std::path::Path, &std::path::Path) -> core::result::Result<alloc::vec::Vec<std::path::PathBuf>, alloc::string::String>
+pub fn sin_library::folders::load(&std::path::Path) -> alloc::vec::Vec<std::path::PathBuf>
+pub fn sin_library::folders::remove(&std::path::Path, &std::path::Path) -> core::result::Result<alloc::vec::Vec<std::path::PathBuf>, alloc::string::String>
+pub fn sin_library::folders::within(&[std::path::PathBuf], &std::path::Path) -> bool
+pub mod sin_library::lenses
+pub const sin_library::lenses::FOLDERS_VARIABLE: &str
+pub fn sin_library::lenses::folders() -> alloc::vec::Vec<std::path::PathBuf>
+pub fn sin_library::lenses::installed() -> sin_catalog::lenses::Lenses
+pub fn sin_library::lenses::profile_for(&std::path::Path, &std::path::Path, &sin_catalog::lenses::Lenses) -> core::result::Result<sin_catalog::lenses::Found, alloc::string::String>
+pub fn sin_library::lenses::read(&[std::path::PathBuf]) -> sin_catalog::lenses::Lenses
+pub fn sin_library::lenses::shot(&std::path::Path, &std::path::Path) -> core::option::Option<sin_catalog::lenses::Shot>
+pub mod sin_library::organise
+pub enum sin_library::organise::Job
+pub sin_library::organise::Job::Forget(alloc::vec::Vec<(std::path::PathBuf, alloc::vec::Vec<u16>)>)
+pub sin_library::organise::Job::Relocate(alloc::vec::Vec<(std::path::PathBuf, std::path::PathBuf)>)
+pub sin_library::organise::Job::Trash(alloc::vec::Vec<std::path::PathBuf>)
+impl core::clone::Clone for sin_library::organise::Job
+pub fn sin_library::organise::Job::clone(&self) -> Self
+impl core::cmp::Eq for sin_library::organise::Job
+impl core::cmp::PartialEq for sin_library::organise::Job
+pub fn sin_library::organise::Job::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_library::organise::Job
+pub fn sin_library::organise::Job::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_library::organise::Job
+pub fn sin_library::organise::carry_out(&std::path::Path, &sin_library::organise::Job, sin_library::organise::Bin<'_>) -> alloc::vec::Vec<sin_library::organise::Outcome>
+pub fn sin_library::organise::system_trash(&[std::path::PathBuf]) -> core::result::Result<(), alloc::string::String>
+pub type sin_library::organise::Bin<'a> = &'a dyn core::ops::function::Fn(&[std::path::PathBuf]) -> core::result::Result<(), alloc::string::String>
+pub type sin_library::organise::Outcome = (std::path::PathBuf, core::result::Result<(), alloc::string::String>)
+pub mod sin_library::watch
+pub struct sin_library::watch::Watch
+impl sin_library::watch::Watch
+pub fn sin_library::watch::Watch::look(&mut self) -> bool
+pub fn sin_library::watch::Watch::new(&[std::path::PathBuf]) -> Self
+impl core::default::Default for sin_library::watch::Watch
+pub fn sin_library::watch::Watch::default() -> Self
+impl core::fmt::Debug for sin_library::watch::Watch
+pub fn sin_library::watch::Watch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_library::Opened
+pub sin_library::Opened::catalog: sin_catalog::catalog::Catalog
+pub sin_library::Opened::folders: alloc::vec::Vec<(std::path::PathBuf, bool)>
+pub sin_library::Opened::unreadable: alloc::vec::Vec<sin_engine::unreadable::Unreadable>
+impl core::default::Default for sin_library::Opened
+pub fn sin_library::Opened::default() -> Self
+impl core::fmt::Debug for sin_library::Opened
+pub fn sin_library::Opened::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_library::PicasaImport
+pub sin_library::PicasaImport::albums: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<std::path::PathBuf>>
+pub sin_library::PicasaImport::edits: alloc::vec::Vec<(std::path::PathBuf, alloc::vec::Vec<sin_catalog::meta::Edit>)>
+pub sin_library::PicasaImport::folders: usize
+impl core::clone::Clone for sin_library::PicasaImport
+pub fn sin_library::PicasaImport::clone(&self) -> Self
+impl core::cmp::Eq for sin_library::PicasaImport
+impl core::cmp::PartialEq for sin_library::PicasaImport
+pub fn sin_library::PicasaImport::eq(&self, &Self) -> bool
+impl core::default::Default for sin_library::PicasaImport
+pub fn sin_library::PicasaImport::default() -> Self
+impl core::fmt::Debug for sin_library::PicasaImport
+pub fn sin_library::PicasaImport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_library::PicasaImport
+pub fn sin_library::albums_file(&std::path::Path) -> std::path::PathBuf
+pub fn sin_library::copy_sidecar(&std::path::Path, &std::path::Path, u16) -> std::path::PathBuf
+pub fn sin_library::default_contacts() -> core::option::Option<std::path::PathBuf>
+pub fn sin_library::details(&std::path::Path, &std::path::Path) -> alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub fn sin_library::load_albums(&std::path::Path) -> sin_catalog::albums::Albums
+pub fn sin_library::load_shares(&std::path::Path) -> sin_catalog::shares::Shares
+pub fn sin_library::open(&std::path::Path, core::option::Option<&std::path::Path>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(sin_engine::progress::Progress) + core::marker::Sync)) -> core::result::Result<sin_library::Opened, sin_engine::cancel::Cancelled>
+pub fn sin_library::read_meta(&std::path::Path, &std::path::Path) -> sin_catalog::meta::Meta
+pub fn sin_library::read_meta_of(&std::path::Path, &std::path::Path, u16) -> sin_catalog::meta::Meta
+pub fn sin_library::read_meta_or(&std::path::Path, &std::path::Path, core::option::Option<&sin_core::said::Said>) -> sin_catalog::meta::Meta
+pub fn sin_library::read_picasa(&std::path::Path, core::option::Option<&std::path::Path>) -> sin_library::PicasaImport
+pub fn sin_library::save_albums(&std::path::Path, &sin_catalog::albums::Albums) -> core::io::error::Result<()>
+pub fn sin_library::save_shares(&std::path::Path, &sin_catalog::shares::Shares) -> core::io::error::Result<()>
+pub fn sin_library::scans(&std::path::Path) -> std::path::PathBuf
+pub fn sin_library::shares_file(&std::path::Path) -> std::path::PathBuf
+pub fn sin_library::sidecar_of(&std::path::Path, &std::path::Path) -> std::path::PathBuf
+pub fn sin_library::write_meta(&std::path::Path, &std::path::Path, &sin_catalog::meta::Meta) -> core::io::error::Result<()>
+pub fn sin_library::write_meta_of(&std::path::Path, &std::path::Path, u16, &sin_catalog::meta::Meta) -> core::io::error::Result<()>

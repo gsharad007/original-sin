@@ -1,0 +1,36 @@
+[package]
+name = "sin-output"
+description = "Writing photos out: exports, galleries, prints, write-back and new photos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+blake3 = "1"
+epaint_default_fonts = "0.38"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff", "avif"] }
+kamadak-exif = "0.6"
+pdf-writer = "0.15"
+rayon = "1"
+sin-avif = { path = "../sin-avif" }
+sin-cast = { path = "../sin-cast" }
+sin-catalog = { path = "../sin-catalog" }
+sin-core = { path = "../sin-core" }
+sin-engine = { path = "../sin-engine" }
+sin-imaging = { path = "../sin-imaging" }
+skrifa = "0.49"
+
+[dev-dependencies]
+proptest = "1"
+sin-library = { path = "../sin-library" }
+tempfile = "3"
+
+[package.metadata.cargo-machete]
+ignored = ["kamadak-exif"]
+
+[lints]
+workspace = true

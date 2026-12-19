@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::{Action, Choice, CopyJob, Decisions, Doubt, Facts, Plan, Verdict};
+use sin_core::{Action, Choice, Decisions, Plan};
 use sin_engine::Scan;
 
 use super::Screen;
@@ -13,28 +13,46 @@ use super::preview::{Preview, is_previewable};
 use super::setup::Setup;
 use super::tally::Tally;
 
+mod query;
+
+/// Whether the user is being asked to confirm the copying.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Commit {
+    /// Not asked.
     Idle,
+    /// Asked, and not yet answered.
     Confirming,
 }
 
+/// What the scan found, and what the user has chosen.
 #[derive(Debug)]
 pub struct Findings {
+    /// The scan.
     pub scan: Arc<Scan>,
+    /// What was scanned, and how.
     pub request: ScanRequest,
+    /// The user's choice for each file in doubt.
     pub decisions: Decisions,
+    /// What to do with each Takeout file, in the scan's order.
     pub actions: Vec<Action>,
+    /// The counts the screen shows.
     pub tally: Tally,
+    /// Which files the list shows.
     pub filter: Filter,
+    /// The files the list shows, by their place in the scan's order.
     pub visible: Vec<usize>,
+    /// The Takeout file picked.
     pub selected: Option<PathBuf>,
+    /// Whether the user is being asked to confirm the copying.
     pub commit: Commit,
+    /// The picked file's preview.
     pub preview: Preview,
     plan: Plan,
 }
 
 impl Findings {
+    /// The findings of `scan`, every file listed and nothing chosen.
+    #[must_use]
     pub fn new(scan: Scan, request: ScanRequest) -> Self {
         let plan = Plan::new(&scan.library, &scan.takeout, scan.judgements.clone(), request.layout);
         Self {
@@ -61,57 +79,10 @@ impl Findings {
     }
 
     fn filtered(self, filter: Filter) -> Self {
-        let visible = (0..self.scan.judgements.len())
-            .filter(|&index| filter.admits(&self.scan.judgements[index]))
-            .collect();
+        let judgements = self.scan.judgements.iter().enumerate();
+        let visible =
+            judgements.filter(|(_, j)| filter.admits(j)).map(|(index, _)| index).collect();
         Self { filter, visible, ..self }
-    }
-
-    pub fn takeout_facts(&self, path: &Path) -> Option<&Facts> {
-        self.scan.takeout.iter().find(|facts| facts.path() == path)
-    }
-
-    pub fn library_facts(&self, path: &Path) -> Option<&Facts> {
-        self.scan.library.iter().find(|facts| facts.path() == path)
-    }
-
-    pub fn jobs(&self) -> Vec<CopyJob> {
-        self.actions
-            .iter()
-            .filter_map(
-                |action| if let Action::Copy(job) = action { Some(job.clone()) } else { None },
-            )
-            .collect()
-    }
-
-    pub fn next_pending(&self, after: Option<&Path>) -> Option<PathBuf> {
-        let count = self.actions.len();
-        let start = after.and_then(|path| self.position(path)).map_or(0, |index| index + 1);
-        (0..count)
-            .map(|offset| (start + offset) % count)
-            .find(|&index| matches!(self.actions[index], Action::Decide { .. }))
-            .map(|index| self.scan.judgements[index].takeout.clone())
-    }
-
-    fn position(&self, path: &Path) -> Option<usize> {
-        self.scan.judgements.iter().position(|judgement| judgement.takeout == path)
-    }
-
-    pub fn richer_pending(&self) -> usize {
-        self.pending_paths().filter(|path| self.is_richer(path)).count()
-    }
-
-    fn is_richer(&self, path: &Path) -> bool {
-        self.scan.judgements.iter().any(|j| {
-            j.takeout == path && matches!(j.verdict, Verdict::Review { doubt: Doubt::Richer, .. })
-        })
-    }
-
-    fn pending_paths(&self) -> impl Iterator<Item = PathBuf> + '_ {
-        self.actions.iter().filter_map(|action| match action {
-            Action::Decide { path, .. } => Some(path.clone()),
-            _ => None,
-        })
     }
 
     pub(super) fn on(self, msg: Msg) -> (Screen, Vec<Cmd>) {
@@ -139,20 +110,26 @@ impl Findings {
 
     fn step(self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match msg {
-            Msg::Show(filter) => keep(self.show(filter)),
-            Msg::Select(path) => keep(Self { selected: Some(path), ..self }),
-            Msg::Decide(choice) => keep(self.decide_selected(choice)),
-            Msg::DecideAll(choice) => keep(self.decide_all(choice)),
-            Msg::ImportAllRicher => keep(self.import_all_richer()),
-            Msg::PreviewReady(path, bytes) => keep(self.preview_ready(&path, bytes)),
-            Msg::AskCommit if self.tally.copies > 0 => {
-                keep(Self { commit: Commit::Confirming, ..self })
-            }
-            Msg::DropCommit => keep(Self { commit: Commit::Idle, ..self }),
             Msg::Commit if self.commit == Commit::Confirming => self.absolve(),
             Msg::ExportReport => self.export(),
             Msg::Restart => (Screen::Setup(Setup::from_request(self.request, None)), vec![]),
-            _ => keep(self),
+            other => keep(self.review(other)),
+        }
+    }
+
+    /// The findings after a choice, a selection, a preview or a step
+    /// towards committing that stays on this screen.
+    fn review(self, msg: Msg) -> Self {
+        match msg {
+            Msg::Show(filter) => self.show(filter),
+            Msg::Select(path) => Self { selected: Some(path), ..self },
+            Msg::Decide(choice) => self.decide_selected(choice),
+            Msg::DecideAll(choice) => self.decide_all(choice),
+            Msg::ImportAllRicher => self.import_all_richer(),
+            Msg::PreviewReady(path, bytes) => self.preview_ready(&path, bytes),
+            Msg::AskCommit if self.tally.copies > 0 => Self { commit: Commit::Confirming, ..self },
+            Msg::DropCommit => Self { commit: Commit::Idle, ..self },
+            _ => self,
         }
     }
 

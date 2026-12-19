@@ -8,6 +8,11 @@ use crate::absolve::Outcome;
 
 const HEADER: [&str; 6] = ["takeout", "action", "why", "related", "destination", "result"];
 
+/// Writes the actions and how each went as CSV.
+///
+/// # Errors
+///
+/// Fails when a row cannot be written.
 pub fn write_report(out: impl Write, actions: &[Action], outcomes: &[Outcome]) -> csv::Result<()> {
     let by_source: BTreeMap<&Path, &Outcome> =
         outcomes.iter().map(|o| (o.job.from.as_path(), o)).collect();

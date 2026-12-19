@@ -1,10 +1,15 @@
+pub mod app;
 mod describe;
 mod findings;
 mod finished;
+mod library;
+mod map;
 mod progress;
 mod review;
 mod setup;
+mod sources;
 mod steps;
+mod tasks;
 mod widgets;
 
 use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel};
@@ -14,6 +19,7 @@ use crate::theme;
 
 const MAX_CONTENT_WIDTH: f32 = 1120.0;
 
+/// Draws the merge's screen and returns the messages the user's clicks give.
 pub fn view(model: &Model, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
     Panel::top("steps").frame(Frame::new().inner_margin(Margin::symmetric(24, 14))).show(
@@ -35,7 +41,7 @@ pub fn view(model: &Model, ui: &mut egui::Ui) -> Vec<Msg> {
     messages
 }
 
-fn screen(screen: &Screen, ui: &mut egui::Ui) -> Vec<Msg> {
+pub(crate) fn screen(screen: &Screen, ui: &mut egui::Ui) -> Vec<Msg> {
     match screen {
         Screen::Setup(setup) => setup::show(setup, ui),
         Screen::Scanning(scanning) => progress::scanning(scanning, ui),

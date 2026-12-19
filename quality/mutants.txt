@@ -1,0 +1,1 @@
+# what mutation testing holds: a crate whose own tests kill every mutant, or a crate and one such file of it

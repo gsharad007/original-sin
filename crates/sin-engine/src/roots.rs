@@ -2,14 +2,27 @@ use std::path::{Path, PathBuf};
 
 use sin_core::{Roots, RootsError};
 
+/// Why a library and a Takeout cannot be used together.
 #[derive(Debug, thiserror::Error)]
 pub enum RootsFailure {
+    /// A folder is missing or cannot be opened.
     #[error("cannot open {path}: {source}")]
-    Unreachable { path: PathBuf, source: std::io::Error },
+    Unreachable {
+        /// The folder.
+        path: PathBuf,
+        /// Why it could not be opened.
+        source: std::io::Error,
+    },
+    /// One folder holds the other.
     #[error(transparent)]
     Overlap(#[from] RootsError),
 }
 
+/// The library and the Takeout of a request, checked to be usable together.
+///
+/// # Errors
+///
+/// Fails when either folder is missing or one holds the other.
 pub fn choose_roots(library: &Path, takeout: &Path) -> Result<Roots, RootsFailure> {
     let open = |path: &Path| {
         path.canonicalize()

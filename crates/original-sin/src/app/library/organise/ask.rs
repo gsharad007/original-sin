@@ -1,0 +1,113 @@
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use sin_catalog::{Entry, naming};
+use sin_library::organise::Job;
+
+use super::{Ask, Renaming, SIDECARS, TRASH, hidden, place};
+use crate::app::library::Library;
+
+impl Library {
+    /// Asks to move the chosen photos into `folder`, which must be in the
+    /// library.
+    pub(crate) fn ask_move(&mut self, folder: &Path) {
+        let Some(root) = self.root.clone().filter(|_| self.ready()) else { return };
+        let Some(inside) = self.library_place(&root, folder) else {
+            self.notice = Some("Choose a folder inside the library or one added to it.".to_owned());
+            return;
+        };
+        let photos = self.files_of(&self.in_order());
+        let moves = self.moves_into(&photos, &inside);
+        if moves.is_empty() {
+            self.notice = Some("They are in that folder already.".to_owned());
+            return;
+        }
+        let question = format!("Move {} to {}?", self.counted(&photos), place(&inside));
+        let job = Job::Relocate(moves);
+        self.organising.ask = Some(Ask { job, question, detail: SIDECARS, action: "Move" });
+    }
+
+    /// A folder as the library knows it: its path inside the library's own
+    /// folder, or its full path in a folder added to the library.
+    fn library_place(&self, root: &Path, folder: &Path) -> Option<PathBuf> {
+        if let Ok(inside) = folder.strip_prefix(root) {
+            return (!hidden(inside)).then(|| inside.to_path_buf());
+        }
+        let added = self.folders.iter().any(|(added, _)| folder.starts_with(added));
+        added.then(|| folder.to_path_buf())
+    }
+
+    /// Where each photo would go in `folder`, leaving out those already there.
+    fn moves_into(&self, photos: &[usize], folder: &Path) -> Vec<(PathBuf, PathBuf)> {
+        let paths = self.paths(photos).into_iter();
+        let moves = paths.filter_map(|from| Some((folder.join(from.file_name()?), from)));
+        moves.filter(|(to, from)| to != from).map(|(to, from)| (from, to)).collect()
+    }
+
+    pub(super) fn ask_trash(&mut self) {
+        if !self.ready() {
+            return;
+        }
+        let (copies, photos): (Vec<usize>, Vec<usize>) = self
+            .in_order()
+            .iter()
+            .partition(|&&at| self.catalog.get(at).is_some_and(Entry::is_copy));
+        if photos.is_empty() {
+            self.ask_forget(&copies);
+            return;
+        }
+        let question = format!("Move {} to the trash?", self.counted(&photos));
+        let job = Job::Trash(self.paths(&photos));
+        self.organising.ask = Some(Ask { job, question, detail: TRASH, action: "Move to trash" });
+    }
+
+    pub(super) fn open_rename(&mut self) {
+        if !self.ready() {
+            return;
+        }
+        let photos = self.files_of(&self.in_order());
+        let template = match photos[..] {
+            [one] => self.catalog.get(one).and_then(|e| e.path().file_stem()),
+            _ => None,
+        };
+        let template =
+            template.map_or_else(|| "{date}-{seq}".to_owned(), |s| s.to_string_lossy().into());
+        self.organising.renaming = Some(Renaming { photos, template });
+    }
+
+    /// Each photo's path and the one the typed pattern gives it, keeping
+    /// its extension. Files stacked with a photo take its new name, each
+    /// with its own extension, so they stay together.
+    pub fn new_names(&self) -> Vec<(PathBuf, PathBuf)> {
+        let Some(renaming) = &self.organising.renaming else { return Vec::new() };
+        let mut names = Vec::new();
+        for (seq, &at) in renaming.photos.iter().enumerate() {
+            let Some(entry) = self.catalog.get(at) else { continue };
+            let extension = entry.path().extension().unwrap_or_default().to_string_lossy();
+            let name = naming::file_name(&renaming.template, entry, seq + 1, &extension);
+            let renamed = entry.path().with_file_name(name);
+            let partners = self.with_partners(vec![at], false).into_iter().filter(|&p| p != at);
+            names.extend(partners.filter_map(|p| self.catalog.get(p)).map(|partner| {
+                let extension = partner.path().extension().unwrap_or_default();
+                (partner.path().to_path_buf(), renamed.with_extension(extension))
+            }));
+            names.push((entry.path().to_path_buf(), renamed));
+        }
+        names
+    }
+
+    /// Why the typed pattern cannot be used, if it cannot.
+    pub fn rename_problem(&self) -> Option<String> {
+        let names = self.new_names();
+        let mut seen = HashSet::new();
+        if let Some((_, twice)) = names.iter().find(|(_, to)| !seen.insert(to)) {
+            let name = twice.file_name().unwrap_or_default().to_string_lossy();
+            return Some(format!("Two photos would both be {name}. Add {{seq}} to number them."));
+        }
+        let taken = names.iter().find(|(from, to)| from != to && self.catalog.find(to).is_some());
+        if let Some((_, to)) = taken {
+            return Some(format!("{} is already in the library.", to.display()));
+        }
+        names.iter().all(|(from, to)| from == to).then(|| "Nothing would change.".to_owned())
+    }
+}

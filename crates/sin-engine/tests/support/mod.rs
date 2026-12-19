@@ -1,4 +1,10 @@
-#![allow(dead_code, unreachable_pub, clippy::expect_used, clippy::unwrap_used)]
+#![expect(
+    dead_code,
+    unreachable_pub,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "each test crate uses a different part of the shared support, and a test stops at the first broken expectation"
+)]
 
 use std::fs;
 use std::io::Cursor;
@@ -7,9 +13,44 @@ use std::path::Path;
 use exif::{Field, In, Tag, Value};
 use image::{Rgb, RgbImage};
 use sin_core::{Action, CopyJob, Decisions, Layout, Plan, Roots};
+use sin_engine::fixture::{text as field, with_exif as with_fields};
 use sin_engine::{Cancel, Scan, ScanOptions, Thoroughness, choose_roots, scan};
+use tempfile::TempDir;
 
 pub const TAKEN: &str = "2024:03:15 10:20:30";
+
+/// A library and a Takeout, each in a folder of its own that goes when
+/// the test ends.
+pub struct World {
+    pub library: TempDir,
+    pub takeout: TempDir,
+}
+
+/// Two empty folders.
+pub fn world() -> World {
+    World { library: TempDir::new().unwrap(), takeout: TempDir::new().unwrap() }
+}
+
+/// The photo most tests copy, taken at [`TAKEN`].
+pub fn original() -> Vec<u8> {
+    with_exif(&jpeg(400, 300, 10), TAKEN)
+}
+
+/// The library and the Takeout each holding the [`original`] as `A.jpg`.
+pub fn same_in_both(world: &World) {
+    let original = original();
+    put(world.library.path(), "2024/A.jpg", &original);
+    put(world.takeout.path(), "Photos from 2024/A.jpg", &original);
+}
+
+/// That the Takeout's `C.jpg` landed in the library under the day its
+/// sidecar gives, the file dated then.
+pub fn landed_on_its_day(library: &Path) {
+    let landed = library.join("2024/2024-03-09/C.jpg");
+    let mtime = landed.metadata().unwrap().modified().unwrap();
+    let seconds = mtime.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    assert_eq!(seconds, 1_710_000_000, "dated as the sidecar says");
+}
 
 pub fn jpeg(width: u32, height: u32, shade: u8) -> Vec<u8> {
     let image = RgbImage::from_fn(width, height, |x, y| {
@@ -20,20 +61,15 @@ pub fn jpeg(width: u32, height: u32, shade: u8) -> Vec<u8> {
     bytes.into_inner()
 }
 
-fn field(tag: Tag, text: &str) -> Field {
-    Field { tag, ifd_num: In::PRIMARY, value: Value::Ascii(vec![text.as_bytes().to_vec()]) }
+pub fn with_exif(jpeg: &[u8], taken: &str) -> Vec<u8> {
+    with_fields(jpeg, &[field(Tag::DateTimeOriginal, taken), field(Tag::Model, "TestCam")])
 }
 
-pub fn with_exif(jpeg: &[u8], taken: &str) -> Vec<u8> {
-    let (time, model) = (field(Tag::DateTimeOriginal, taken), field(Tag::Model, "TestCam"));
-    let mut writer = exif::experimental::Writer::new();
-    writer.push_field(&time);
-    writer.push_field(&model);
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, false).expect("exif");
-    let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-    let length = u16::try_from(payload.len() + 2).expect("small");
-    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
+/// A photo taken at `taken` on a clock `offset` (`+09:00`) from universal
+/// time, as phones say.
+pub fn with_offset(jpeg: &[u8], taken: &str, offset: &str) -> Vec<u8> {
+    let time = field(Tag::DateTimeOriginal, taken);
+    with_fields(jpeg, &[time, field(Tag::OffsetTimeOriginal, offset), field(Tag::Model, "Pixel 8")])
 }
 
 pub fn put(root: &Path, relative: &str, bytes: &[u8]) {
@@ -94,23 +130,29 @@ pub fn encode(image: &RgbImage) -> Vec<u8> {
     bytes.into_inner()
 }
 
-pub fn with_empty_exif(jpeg: &[u8]) -> Vec<u8> {
-    let payload = b"Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0";
-    let length = u16::try_from(payload.len() + 2).expect("small");
-    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), payload.as_slice(), &jpeg[2..]].concat()
-}
-
 pub fn with_orientation(jpeg: &[u8], orientation: u16) -> Vec<u8> {
     let field = Field {
         tag: Tag::Orientation,
         ifd_num: In::PRIMARY,
         value: Value::Short(vec![orientation]),
     };
-    let mut writer = exif::experimental::Writer::new();
-    writer.push_field(&field);
-    let mut tiff = Cursor::new(Vec::new());
-    writer.write(&mut tiff, false).expect("exif");
-    let payload = [b"Exif\0\0".as_slice(), &tiff.into_inner()].concat();
-    let length = u16::try_from(payload.len() + 2).expect("small");
-    [&jpeg[..2], &[0xFF, 0xE1], &length.to_be_bytes(), &payload, &jpeg[2..]].concat()
+    with_fields(jpeg, &[field])
+}
+
+fn rationals(parts: &[(u32, u32)]) -> Value {
+    Value::Rational(parts.iter().map(|&(num, denom)| exif::Rational { num, denom }).collect())
+}
+
+/// 51 deg 30'N 0 deg 7'30"W, 35 m below sea level (to test the altitude reference).
+pub fn with_gps(jpeg: &[u8]) -> Vec<u8> {
+    let gps = |tag: Tag, value: Value| Field { tag, ifd_num: In::PRIMARY, value };
+    let fields = [
+        gps(Tag::GPSLatitudeRef, Value::Ascii(vec![b"N".to_vec()])),
+        gps(Tag::GPSLatitude, rationals(&[(51, 1), (30, 1), (0, 1)])),
+        gps(Tag::GPSLongitudeRef, Value::Ascii(vec![b"W".to_vec()])),
+        gps(Tag::GPSLongitude, rationals(&[(0, 1), (7, 1), (30, 1)])),
+        gps(Tag::GPSAltitudeRef, Value::Byte(vec![1])),
+        gps(Tag::GPSAltitude, rationals(&[(35, 1)])),
+    ];
+    with_fields(jpeg, &fields)
 }

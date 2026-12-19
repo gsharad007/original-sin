@@ -1,0 +1,11 @@
+pub mod sin_clip
+pub use sin_clip::Error
+pub struct sin_clip::Reader
+impl sin_clip::Reader
+pub fn sin_clip::Reader::open(&std::path::Path, &[u8]) -> core::result::Result<Self, sin_model::Error>
+pub fn sin_clip::Reader::read(&self, &str) -> alloc::vec::Vec<f32>
+pub struct sin_clip::Seer
+impl sin_clip::Seer
+pub fn sin_clip::Seer::open(&std::path::Path) -> core::result::Result<Self, sin_model::Error>
+pub fn sin_clip::Seer::see(&self, &[image::images::buffer::RgbImage]) -> alloc::vec::Vec<alloc::vec::Vec<f32>>
+pub fn sin_clip::likeness(&[f32], &[f32]) -> f32
