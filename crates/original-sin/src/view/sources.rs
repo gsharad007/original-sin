@@ -11,7 +11,7 @@ use crate::app::phone::{self, Phone};
 use crate::app::{App, Msg};
 use crate::text;
 use crate::theme;
-use sin_library::devices::{Device, Place};
+use sin_devices::{Device, Place};
 
 pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();

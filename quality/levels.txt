@@ -14,3 +14,5 @@ sin-things L0
 sin-cast L0
 sin-model L0
 sin-fixtures L0
+sin-backup L0
+sin-devices L0

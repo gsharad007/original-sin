@@ -8,3 +8,5 @@ sin-gpu
 sin-library
 sin-things
 sin-fixtures
+sin-backup
+sin-devices

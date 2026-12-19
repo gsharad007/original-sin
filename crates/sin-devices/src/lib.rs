@@ -3,6 +3,7 @@
 //!
 //! Phones over MTP show up through GVFS on Linux. On Windows they have no
 //! drive letter, so they are found through the Windows shell.
+#![forbid(unsafe_code)]
 
 pub mod portable;
 pub mod process;

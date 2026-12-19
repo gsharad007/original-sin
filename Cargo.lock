@@ -3687,11 +3687,13 @@ dependencies = [
  "image",
  "moxcms",
  "rfd",
+ "sin-backup",
  "sin-cast",
  "sin-catalog",
  "sin-clip",
  "sin-cloud",
  "sin-core",
+ "sin-devices",
  "sin-engine",
  "sin-faces",
  "sin-fixtures",
@@ -4886,6 +4888,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sin-backup"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "sin-engine",
+ "tempfile",
+ "walkdir",
+]
+
+[[package]]
 name = "sin-cast"
 version = "0.1.0"
 dependencies = [
@@ -4949,6 +4961,16 @@ dependencies = [
  "sin-cast",
  "thiserror 2.0.21",
  "time",
+]
+
+[[package]]
+name = "sin-devices"
+version = "0.1.0"
+dependencies = [
+ "sin-cast",
+ "sin-engine",
+ "tempfile",
+ "walkdir",
 ]
 
 [[package]]

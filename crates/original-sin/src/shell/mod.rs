@@ -178,7 +178,7 @@ impl Shell {
             Cmd::Phone(command) => phone::run(command, post, &mut self.phone_stop),
             Cmd::Updates(command) => updates::run(command, post, Arc::clone(&self.web)),
             Cmd::DetectDevices => {
-                detach(move || post.send(Msg::Devices(sin_library::devices::detect())));
+                detach(move || post.send(Msg::Devices(sin_devices::detect())));
             }
         }
     }

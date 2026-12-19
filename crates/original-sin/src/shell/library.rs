@@ -133,9 +133,9 @@ fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: 
         now.minute()
     );
     let report = post.progress(Kind::Backup);
-    let plan = sin_library::backup::Plan { library: &library, backup: &folder, stamp: &when, deep };
+    let plan = sin_backup::Plan { library: &library, backup: &folder, stamp: &when, deep };
     let others = sin_library::folders::load(&library);
-    let result = sin_library::backup::back_up(plan, &others, cancel, &report);
+    let result = sin_backup::back_up(plan, &others, cancel, &report);
     post.send(backup::Msg::Done(Box::new(backup::Report { library, folder, when, result })));
 }
 

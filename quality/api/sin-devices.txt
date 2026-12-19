@@ -1,0 +1,113 @@
+pub mod sin_devices
+pub mod sin_devices::portable
+pub enum sin_devices::portable::Script
+pub sin_devices::portable::Script::Copy
+pub sin_devices::portable::Script::Find
+pub sin_devices::portable::Script::List
+impl sin_devices::portable::Script
+pub fn sin_devices::portable::Script::text(self) -> alloc::string::String
+impl core::clone::Clone for sin_devices::portable::Script
+pub fn sin_devices::portable::Script::clone(&self) -> Self
+impl core::cmp::Eq for sin_devices::portable::Script
+impl core::cmp::PartialEq for sin_devices::portable::Script
+pub fn sin_devices::portable::Script::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_devices::portable::Script
+pub fn sin_devices::portable::Script::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_devices::portable::Script
+impl core::marker::StructuralPartialEq for sin_devices::portable::Script
+pub struct sin_devices::portable::Portable
+impl sin_devices::portable::Portable
+pub fn sin_devices::portable::Portable::device(&self) -> &str
+pub const fn sin_devices::portable::Portable::new(core::option::Option<std::path::PathBuf>, alloc::vec::Vec<alloc::string::String>) -> Self
+pub fn sin_devices::portable::Portable::shown(&self) -> alloc::string::String
+impl core::clone::Clone for sin_devices::portable::Portable
+pub fn sin_devices::portable::Portable::clone(&self) -> Self
+impl core::cmp::Eq for sin_devices::portable::Portable
+impl core::cmp::Ord for sin_devices::portable::Portable
+pub fn sin_devices::portable::Portable::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_devices::portable::Portable
+pub fn sin_devices::portable::Portable::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_devices::portable::Portable
+pub fn sin_devices::portable::Portable::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_devices::portable::Portable
+pub fn sin_devices::portable::Portable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_devices::portable::Portable
+pub fn sin_devices::portable::Portable::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_devices::portable::Portable
+pub struct sin_devices::portable::PowerShell
+impl sin_devices::portable::Shell for sin_devices::portable::PowerShell
+pub fn sin_devices::portable::PowerShell::run(&self, sin_devices::portable::Script, &str, &mut dyn core::ops::function::FnMut(&str) -> bool) -> core::result::Result<(), alloc::string::String>
+pub struct sin_devices::portable::Staged
+pub sin_devices::portable::Staged::copied: usize
+pub sin_devices::portable::Staged::failed: alloc::vec::Vec<alloc::string::String>
+pub sin_devices::portable::Staged::folder: std::path::PathBuf
+pub sin_devices::portable::Staged::kept: usize
+pub sin_devices::portable::Staged::remembered: usize
+pub sin_devices::portable::Staged::stopped: bool
+impl sin_devices::portable::Staged
+pub const fn sin_devices::portable::Staged::waiting(&self) -> usize
+impl core::clone::Clone for sin_devices::portable::Staged
+pub fn sin_devices::portable::Staged::clone(&self) -> Self
+impl core::cmp::Eq for sin_devices::portable::Staged
+impl core::cmp::PartialEq for sin_devices::portable::Staged
+pub fn sin_devices::portable::Staged::eq(&self, &Self) -> bool
+impl core::default::Default for sin_devices::portable::Staged
+pub fn sin_devices::portable::Staged::default() -> Self
+impl core::fmt::Debug for sin_devices::portable::Staged
+pub fn sin_devices::portable::Staged::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_devices::portable::Staged
+pub trait sin_devices::portable::Shell
+pub fn sin_devices::portable::Shell::run(&self, sin_devices::portable::Script, &str, &mut dyn core::ops::function::FnMut(&str) -> bool) -> core::result::Result<(), alloc::string::String>
+impl sin_devices::portable::Shell for sin_devices::portable::PowerShell
+pub fn sin_devices::portable::PowerShell::run(&self, sin_devices::portable::Script, &str, &mut dyn core::ops::function::FnMut(&str) -> bool) -> core::result::Result<(), alloc::string::String>
+pub fn sin_devices::portable::find(&dyn sin_devices::portable::Shell, core::option::Option<&std::path::Path>) -> alloc::vec::Vec<(alloc::string::String, sin_devices::portable::Portable)>
+pub fn sin_devices::portable::forget(&std::path::Path) -> core::io::error::Result<usize>
+pub fn sin_devices::portable::stage(&dyn sin_devices::portable::Shell, &sin_devices::portable::Portable, &std::path::Path, &sin_engine::cancel::Cancel, &dyn core::ops::function::Fn(usize, usize)) -> core::result::Result<sin_devices::portable::Staged, alloc::string::String>
+pub mod sin_devices::process
+pub struct sin_devices::process::Process
+impl sin_devices::process::Process
+pub fn sin_devices::process::Process::new<A: core::convert::Into<std::ffi::os_str::OsString>>(impl core::convert::Into<std::ffi::os_str::OsString>, impl core::iter::traits::collect::IntoIterator<Item = A>) -> Self
+pub fn sin_devices::process::Process::powershell(&str) -> Self
+pub fn sin_devices::process::Process::run(&self, &str, &mut dyn core::ops::function::FnMut(&str) -> bool) -> core::result::Result<(), alloc::string::String>
+impl core::clone::Clone for sin_devices::process::Process
+pub fn sin_devices::process::Process::clone(&self) -> Self
+impl core::fmt::Debug for sin_devices::process::Process
+pub fn sin_devices::process::Process::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum sin_devices::Place
+pub sin_devices::Place::Folder(std::path::PathBuf)
+pub sin_devices::Place::Portable(sin_devices::portable::Portable)
+impl core::clone::Clone for sin_devices::Place
+pub fn sin_devices::Place::clone(&self) -> Self
+impl core::cmp::Eq for sin_devices::Place
+impl core::cmp::Ord for sin_devices::Place
+pub fn sin_devices::Place::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_devices::Place
+pub fn sin_devices::Place::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_devices::Place
+pub fn sin_devices::Place::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_devices::Place
+pub fn sin_devices::Place::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_devices::Place
+pub struct sin_devices::Device
+pub sin_devices::Device::name: alloc::string::String
+pub sin_devices::Device::place: sin_devices::Place
+impl sin_devices::Device
+pub fn sin_devices::Device::shown(&self) -> alloc::string::String
+impl core::clone::Clone for sin_devices::Device
+pub fn sin_devices::Device::clone(&self) -> Self
+impl core::cmp::Eq for sin_devices::Device
+impl core::cmp::Ord for sin_devices::Device
+pub fn sin_devices::Device::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_devices::Device
+pub fn sin_devices::Device::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_devices::Device
+pub fn sin_devices::Device::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_devices::Device
+pub fn sin_devices::Device::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_devices::Device
+pub fn sin_devices::detect() -> alloc::vec::Vec<sin_devices::Device>
+pub fn sin_devices::drive_roots() -> alloc::vec::Vec<std::path::PathBuf>
+pub fn sin_devices::find(impl core::iter::traits::collect::IntoIterator<Item = std::path::PathBuf>) -> alloc::vec::Vec<sin_devices::Device>
+pub fn sin_devices::mount_parents() -> alloc::vec::Vec<std::path::PathBuf>
+pub fn sin_devices::portables(&dyn sin_devices::portable::Shell) -> alloc::vec::Vec<sin_devices::Device>
+pub fn sin_devices::pretty_name(&std::path::Path) -> alloc::string::String

@@ -3,7 +3,6 @@
 //! photos and videos, and devices to import from.
 #![forbid(unsafe_code)]
 
-pub mod backup;
 mod channels;
 pub mod clock;
 pub mod collage;
@@ -11,7 +10,6 @@ pub mod colour;
 pub mod conflicts;
 mod details;
 pub mod develop;
-pub mod devices;
 pub mod embed;
 pub mod export;
 pub mod faces;

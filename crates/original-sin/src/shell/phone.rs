@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
+use sin_devices::portable::{self, Portable, PowerShell};
 use sin_engine::Cancel;
-use sin_library::devices::portable::{self, Portable, PowerShell};
 
 use super::{Post, cache_folder, detach};
 use crate::app::phone::{Cmd, Msg};

@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sin_library::devices::portable::{Portable, Staged};
+use sin_devices::portable::{Portable, Staged};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stage {

@@ -14,6 +14,7 @@
 //! Folders added to the library from elsewhere are backed up the same way,
 //! each under `Other folders` by its full path: `D:\Photos` goes to
 //! `Other folders/D/Photos`.
+#![forbid(unsafe_code)]
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};

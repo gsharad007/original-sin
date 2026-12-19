@@ -5,8 +5,8 @@ use super::*;
 #[test]
 fn import_offers_devices_and_google_drive() {
     let mut app = App { tab: Tab::Import, ..App::default() };
-    let folder = sin_library::devices::Place::Folder("/media/cam/DCIM".into());
-    app.devices = vec![sin_library::devices::Device { name: "Camera".into(), place: folder }];
+    let folder = sin_devices::Place::Folder("/media/cam/DCIM".into());
+    app.devices = vec![sin_devices::Device { name: "Camera".into(), place: folder }];
     let mut harness = harness(app);
     harness.get_by_label("\u{1f4f7}  Camera").click();
     harness.run();
@@ -19,13 +19,13 @@ fn import_offers_devices_and_google_drive() {
 #[test]
 fn a_windows_phone_is_copied_from_and_says_how_it_went() {
     let mut app = App { tab: Tab::Import, ..App::default() };
-    let place = sin_library::devices::Place::Portable(pixel_route());
-    app.devices = vec![sin_library::devices::Device { name: "Pixel 8".into(), place }];
+    let place = sin_devices::Place::Portable(pixel_route());
+    app.devices = vec![sin_devices::Device { name: "Pixel 8".into(), place }];
     let mut harness = harness(app);
     harness.get_by_label("\u{1f4f7}  Pixel 8").click();
     harness.run_steps(3);
     harness.get_by_label("Copying 0 of 0 from Pixel 8\u{2026}");
-    let mut staged = sin_library::devices::portable::Staged { stopped: true, ..Default::default() };
+    let mut staged = sin_devices::portable::Staged { stopped: true, ..Default::default() };
     staged.failed.push("a.jpg: It is locked.".into());
     drop(harness.state_mut().app.step(crate::app::phone::Msg::Copied(Ok(staged)).into()));
     harness.run();
@@ -39,8 +39,8 @@ fn a_windows_phone_is_copied_from_and_says_how_it_went() {
     assert_eq!(said, 2, "in the Import tab and in the status line");
 }
 
-fn pixel_route() -> sin_library::devices::portable::Portable {
-    sin_library::devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
+fn pixel_route() -> sin_devices::portable::Portable {
+    sin_devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
 }
 
 fn session() -> sin_cloud::oauth::Session {

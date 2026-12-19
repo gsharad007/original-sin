@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use sin_library::backup::{OWN_FOLDER, Summary};
+use sin_backup::{OWN_FOLDER, Summary};
 
 use super::tools::Purpose;
 use super::{Cmd, Library};

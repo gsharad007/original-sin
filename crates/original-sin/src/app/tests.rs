@@ -38,7 +38,7 @@ fn the_import_tab_looks_for_devices() {
     let mut app = App::default();
     assert!(matches!(&app.step(Msg::Tab(Tab::Import))[..], [Cmd::DetectDevices]));
     assert!(matches!(&app.step(Msg::DetectDevices)[..], [Cmd::DetectDevices]));
-    let place = sin_library::devices::Place::Folder("/media/cam/DCIM".into());
+    let place = sin_devices::Place::Folder("/media/cam/DCIM".into());
     let device = Device { name: "Camera".into(), place };
     drop(app.step(Msg::Devices(vec![device.clone()])));
     assert_eq!(app.devices, [device]);
@@ -147,8 +147,8 @@ fn a_folder_is_looked_at_until_a_library_is_chosen() {
     assert!(App::default().step(Msg::OpenPath("/".into(), false)).is_empty(), "no folder");
 }
 
-fn pixel() -> sin_library::devices::portable::Portable {
-    sin_library::devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
+fn pixel() -> sin_devices::portable::Portable {
+    sin_devices::portable::Portable::new(None, vec!["Pixel 8".into(), "DCIM".into()])
 }
 
 /// The app copying an import from `takeout` into `/lib`.
@@ -179,11 +179,8 @@ fn a_phone_is_copied_from_then_imported_and_its_copies_dropped() {
     assert_eq!(shown, Some((1, 4)), "shown in the status line");
     let stop = app.step(tasks::Msg::Stop(Kind::Phone).into());
     assert!(matches!(&stop[..], [Cmd::Phone(phone::Cmd::Cancel)]));
-    let staged = sin_library::devices::portable::Staged {
-        folder: "/stage".into(),
-        copied: 4,
-        ..Default::default()
-    };
+    let staged =
+        sin_devices::portable::Staged { folder: "/stage".into(), copied: 4, ..Default::default() };
     drop(app.step(phone::Msg::Copied(Ok(staged)).into()));
     assert_eq!(app.library.notice.as_deref(), Some("Copied 4 files from Pixel 8."));
     assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));

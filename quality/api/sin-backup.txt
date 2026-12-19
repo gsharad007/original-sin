@@ -1,0 +1,32 @@
+pub mod sin_backup
+pub struct sin_backup::Plan<'a>
+pub sin_backup::Plan::backup: &'a std::path::Path
+pub sin_backup::Plan::deep: bool
+pub sin_backup::Plan::library: &'a std::path::Path
+pub sin_backup::Plan::stamp: &'a str
+impl<'a> core::clone::Clone for sin_backup::Plan<'a>
+pub fn sin_backup::Plan<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for sin_backup::Plan<'a>
+pub fn sin_backup::Plan<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for sin_backup::Plan<'a>
+pub struct sin_backup::Summary
+pub sin_backup::Summary::added: usize
+pub sin_backup::Summary::failed: alloc::vec::Vec<(std::path::PathBuf, alloc::string::String)>
+pub sin_backup::Summary::replaced: usize
+pub sin_backup::Summary::stopped: bool
+pub sin_backup::Summary::unchanged: usize
+impl core::clone::Clone for sin_backup::Summary
+pub fn sin_backup::Summary::clone(&self) -> Self
+impl core::cmp::Eq for sin_backup::Summary
+impl core::cmp::PartialEq for sin_backup::Summary
+pub fn sin_backup::Summary::eq(&self, &Self) -> bool
+impl core::default::Default for sin_backup::Summary
+pub fn sin_backup::Summary::default() -> Self
+impl core::fmt::Debug for sin_backup::Summary
+pub fn sin_backup::Summary::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_backup::Summary
+pub const sin_backup::OTHER_FOLDERS: &str
+pub const sin_backup::OWN_FOLDER: &str
+pub fn sin_backup::back_up(sin_backup::Plan<'_>, &[std::path::PathBuf], &sin_engine::cancel::Cancel, &dyn core::ops::function::Fn(usize, usize)) -> core::result::Result<sin_backup::Summary, alloc::string::String>
+pub fn sin_backup::check_places(&std::path::Path, &std::path::Path) -> core::result::Result<(), alloc::string::String>
+pub fn sin_backup::place_of(&std::path::Path, &std::path::Path) -> std::path::PathBuf

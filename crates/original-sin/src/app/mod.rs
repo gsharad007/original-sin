@@ -11,7 +11,7 @@ pub(crate) mod updates;
 use std::path::{Path, PathBuf};
 
 use sin_catalog::{Collection, Edit};
-use sin_library::devices::Device;
+use sin_devices::Device;
 
 use crate::model::{self as merge, Side};
 use crate::text;
