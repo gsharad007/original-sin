@@ -151,83 +151,6 @@ pub fn sin_library::export::encode(&image::images::dynimage::DynamicImage, sin_l
 pub fn sin_library::export::export(&std::path::Path, &[sin_library::export::ExportItem], &sin_library::export::ExportOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> alloc::vec::Vec<sin_library::export::Exported>
 pub fn sin_library::export::look_of(&sin_library::export::ExportItem, &sin_library::export::ExportOptions) -> alloc::string::String
 pub type sin_library::export::Exported = core::result::Result<std::path::PathBuf, alloc::string::String>
-pub mod sin_library::faces
-pub struct sin_library::faces::Candidate
-pub sin_library::faces::Candidate::apart: bool
-pub sin_library::faces::Candidate::area: sin_catalog::meta::Area
-pub sin_library::faces::Candidate::name: core::option::Option<alloc::string::String>
-pub sin_library::faces::Candidate::photo: std::path::PathBuf
-pub sin_library::faces::Candidate::signature: sin_faces::recognise::Signature
-impl core::clone::Clone for sin_library::faces::Candidate
-pub fn sin_library::faces::Candidate::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::faces::Candidate
-impl core::cmp::PartialEq for sin_library::faces::Candidate
-pub fn sin_library::faces::Candidate::eq(&self, &Self) -> bool
-impl core::fmt::Debug for sin_library::faces::Candidate
-pub fn sin_library::faces::Candidate::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::faces::Candidate
-pub struct sin_library::faces::Faces
-impl sin_library::faces::Faces
-pub fn sin_library::faces::Faces::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_library::faces::Searched)>)
-pub fn sin_library::faces::Faces::get(&self, sin_core::hash::ContentHash) -> core::option::Option<&sin_library::faces::Searched>
-pub fn sin_library::faces::Faces::is_empty(&self) -> bool
-pub fn sin_library::faces::Faces::len(&self) -> usize
-pub fn sin_library::faces::Faces::needs(&self, sin_core::hash::ContentHash, bool) -> bool
-pub fn sin_library::faces::Faces::set_apart(&mut self, sin_core::hash::ContentHash, sin_catalog::meta::Area, bool) -> core::option::Option<bool>
-pub fn sin_library::faces::Faces::take(&mut self, Self) -> bool
-impl core::clone::Clone for sin_library::faces::Faces
-pub fn sin_library::faces::Faces::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::faces::Faces
-impl core::cmp::PartialEq for sin_library::faces::Faces
-pub fn sin_library::faces::Faces::eq(&self, &Self) -> bool
-impl core::default::Default for sin_library::faces::Faces
-pub fn sin_library::faces::Faces::default() -> Self
-impl core::fmt::Debug for sin_library::faces::Faces
-pub fn sin_library::faces::Faces::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::faces::Faces
-impl sin_imaging::kept::Kept for sin_library::faces::Faces
-pub const sin_library::faces::Faces::FILE: &'static str
-pub fn sin_library::faces::Faces::read(&str) -> Self
-pub fn sin_library::faces::Faces::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-pub struct sin_library::faces::Group
-pub sin_library::faces::Group::faces: alloc::vec::Vec<(std::path::PathBuf, sin_catalog::meta::Area)>
-pub sin_library::faces::Group::guess: core::option::Option<alloc::string::String>
-impl core::clone::Clone for sin_library::faces::Group
-pub fn sin_library::faces::Group::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::faces::Group
-impl core::cmp::PartialEq for sin_library::faces::Group
-pub fn sin_library::faces::Group::eq(&self, &Self) -> bool
-impl core::fmt::Debug for sin_library::faces::Group
-pub fn sin_library::faces::Group::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::faces::Group
-pub struct sin_library::faces::Searched
-pub sin_library::faces::Searched::faces: alloc::vec::Vec<sin_library::faces::Spotted>
-pub sin_library::faces::Searched::recognised: bool
-impl core::clone::Clone for sin_library::faces::Searched
-pub fn sin_library::faces::Searched::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::faces::Searched
-impl core::cmp::PartialEq for sin_library::faces::Searched
-pub fn sin_library::faces::Searched::eq(&self, &Self) -> bool
-impl core::default::Default for sin_library::faces::Searched
-pub fn sin_library::faces::Searched::default() -> Self
-impl core::fmt::Debug for sin_library::faces::Searched
-pub fn sin_library::faces::Searched::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::faces::Searched
-pub struct sin_library::faces::Spotted
-pub sin_library::faces::Spotted::apart: bool
-pub sin_library::faces::Spotted::area: sin_catalog::meta::Area
-pub sin_library::faces::Spotted::signature: core::option::Option<sin_faces::recognise::Signature>
-impl core::clone::Clone for sin_library::faces::Spotted
-pub fn sin_library::faces::Spotted::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::faces::Spotted
-impl core::cmp::PartialEq for sin_library::faces::Spotted
-pub fn sin_library::faces::Spotted::eq(&self, &Self) -> bool
-impl core::fmt::Debug for sin_library::faces::Spotted
-pub fn sin_library::faces::Spotted::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::faces::Spotted
-pub fn sin_library::faces::find_faces(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], core::option::Option<&sin_faces::recognise::Recognizer>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_library::faces::Searched)>, alloc::string::String>
-pub fn sin_library::faces::group(&[sin_library::faces::Candidate]) -> alloc::vec::Vec<sin_library::faces::Group>
-pub fn sin_library::faces::same_face(sin_catalog::meta::Area, sin_catalog::meta::Area) -> bool
 pub mod sin_library::folders
 pub fn sin_library::folders::add(&std::path::Path, &std::path::Path) -> core::result::Result<alloc::vec::Vec<std::path::PathBuf>, alloc::string::String>
 pub fn sin_library::folders::load(&std::path::Path) -> alloc::vec::Vec<std::path::PathBuf>
@@ -365,42 +288,6 @@ pub const sin_library::panorama::FEWEST: usize
 pub const sin_library::panorama::MOST: usize
 pub const sin_library::panorama::WHAT: &str
 pub fn sin_library::panorama::stitch(&std::path::Path, &[sin_library::made::Source], &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<sin_library::panorama::Stitched, alloc::string::String>
-pub mod sin_library::points
-pub struct sin_library::points::Point
-impl sin_library::points::Point
-pub fn sin_library::points::Point::alike(&self, &Self) -> f32
-pub fn sin_library::points::Point::labels(&self) -> impl core::iter::traits::iterator::Iterator<Item = &'static str> + use<>
-pub fn sin_library::points::Point::likeness(&self, &[f32]) -> f32
-pub fn sin_library::points::Point::near_duplicate(&self, &Self) -> bool
-pub fn sin_library::points::Point::new(&[f32]) -> Self
-impl core::clone::Clone for sin_library::points::Point
-pub fn sin_library::points::Point::clone(&self) -> Self
-impl core::cmp::PartialEq for sin_library::points::Point
-pub fn sin_library::points::Point::eq(&self, &Self) -> bool
-impl core::fmt::Debug for sin_library::points::Point
-pub fn sin_library::points::Point::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::points::Point
-pub struct sin_library::points::Points
-impl sin_library::points::Points
-pub fn sin_library::points::Points::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_library::points::Point)>)
-pub fn sin_library::points::Points::get(&self, sin_core::hash::ContentHash) -> core::option::Option<&sin_library::points::Point>
-pub fn sin_library::points::Points::is_empty(&self) -> bool
-pub fn sin_library::points::Points::len(&self) -> usize
-pub fn sin_library::points::Points::load(&std::path::Path) -> Self
-pub fn sin_library::points::Points::needs(&self, sin_core::hash::ContentHash) -> bool
-pub fn sin_library::points::Points::save(&self, &std::path::Path) -> core::io::error::Result<()>
-impl core::clone::Clone for sin_library::points::Points
-pub fn sin_library::points::Points::clone(&self) -> Self
-impl core::cmp::PartialEq for sin_library::points::Points
-pub fn sin_library::points::Points::eq(&self, &Self) -> bool
-impl core::default::Default for sin_library::points::Points
-pub fn sin_library::points::Points::default() -> Self
-impl core::fmt::Debug for sin_library::points::Points
-pub fn sin_library::points::Points::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::points::Points
-pub const sin_library::points::NEAR_DUPLICATE: f32
-pub const sin_library::points::WIDTH: usize
-pub fn sin_library::points::find_points(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], (&sin_clip::Seer, core::option::Option<&std::path::Path>), &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_library::points::Point)>, alloc::string::String>
 pub mod sin_library::print
 pub enum sin_library::print::Layout
 pub sin_library::print::Layout::Grid
@@ -517,34 +404,6 @@ pub const sin_library::prints::WHAT: &str
 pub fn sin_library::prints::cut(&sin_library::made::Deep, &sin_library::prints::Print) -> sin_library::made::Deep
 pub fn sin_library::prints::find(&sin_library::made::Deep) -> alloc::vec::Vec<sin_library::prints::Print>
 pub fn sin_library::prints::split(&std::path::Path, &sin_library::made::Source) -> core::result::Result<alloc::vec::Vec<sin_core::facts::Facts>, alloc::string::String>
-pub mod sin_library::quality
-pub struct sin_library::quality::Qualities
-impl sin_library::quality::Qualities
-pub fn sin_library::quality::Qualities::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_catalog::quality::Quality)>)
-pub fn sin_library::quality::Qualities::get(&self, sin_core::hash::ContentHash) -> core::option::Option<sin_catalog::quality::Quality>
-pub fn sin_library::quality::Qualities::is_empty(&self) -> bool
-pub fn sin_library::quality::Qualities::len(&self) -> usize
-pub fn sin_library::quality::Qualities::needs(&self, sin_core::hash::ContentHash) -> bool
-impl core::clone::Clone for sin_library::quality::Qualities
-pub fn sin_library::quality::Qualities::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::quality::Qualities
-impl core::cmp::PartialEq for sin_library::quality::Qualities
-pub fn sin_library::quality::Qualities::eq(&self, &Self) -> bool
-impl core::default::Default for sin_library::quality::Qualities
-pub fn sin_library::quality::Qualities::default() -> Self
-impl core::fmt::Debug for sin_library::quality::Qualities
-pub fn sin_library::quality::Qualities::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::quality::Qualities
-impl sin_imaging::kept::Kept for sin_library::quality::Qualities
-pub const sin_library::quality::Qualities::FILE: &'static str
-pub fn sin_library::quality::Qualities::read(&str) -> Self
-pub fn sin_library::quality::Qualities::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-pub fn sin_library::quality::judge(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_catalog::quality::Quality)>, alloc::string::String>
-pub fn sin_library::quality::quality(&sin_faces::detect::Detector, &image::images::dynimage::DynamicImage) -> sin_catalog::quality::Quality
-pub fn sin_library::quality::sharpness(&image::images::buffer::GrayImage) -> u16
-pub mod sin_library::red_eye
-pub fn sin_library::red_eye::find_red_eyes(&std::path::Path, &std::path::Path, u8) -> core::result::Result<alloc::vec::Vec<sin_catalog::develop::Spot>, alloc::string::String>
-pub fn sin_library::red_eye::red_eyes(&sin_faces::detect::Detector, &image::images::buffer::RgbImage, u8) -> core::result::Result<alloc::vec::Vec<sin_catalog::develop::Spot>, alloc::string::String>
 pub mod sin_library::sheet
 pub struct sin_library::sheet::Layout
 pub sin_library::sheet::Layout::cell: u32
@@ -576,34 +435,6 @@ pub fn sin_library::sheet::SheetItem::fmt(&self, &mut core::fmt::Formatter<'_>) 
 impl core::marker::StructuralPartialEq for sin_library::sheet::SheetItem
 pub fn sin_library::sheet::compose(&std::path::Path, &[sin_library::sheet::SheetItem], sin_library::sheet::Layout, core::option::Option<&std::path::Path>) -> image::images::buffer::RgbaImage
 pub fn sin_library::sheet::save(&image::images::buffer::RgbaImage, &std::path::Path, &str) -> core::io::error::Result<std::path::PathBuf>
-pub mod sin_library::things
-pub struct sin_library::things::Things
-impl sin_library::things::Things
-pub fn sin_library::things::Things::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, alloc::vec::Vec<sin_things::words::Seen>)>)
-pub fn sin_library::things::Things::forget(&mut self, sin_core::hash::ContentHash, &str) -> core::option::Option<alloc::vec::Vec<alloc::string::String>>
-pub fn sin_library::things::Things::get(&self, sin_core::hash::ContentHash) -> core::option::Option<&[sin_things::words::Seen]>
-pub fn sin_library::things::Things::is_empty(&self) -> bool
-pub fn sin_library::things::Things::len(&self) -> usize
-pub fn sin_library::things::Things::needs(&self, sin_core::hash::ContentHash) -> bool
-pub fn sin_library::things::Things::put_off(&mut self, sin_core::hash::ContentHash, alloc::vec::Vec<alloc::string::String>) -> alloc::vec::Vec<alloc::string::String>
-pub fn sin_library::things::Things::take(&mut self, Self) -> bool
-pub fn sin_library::things::Things::words(&self, sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>
-pub fn sin_library::things::Things::words_and<'a>(&self, sin_core::hash::ContentHash, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> alloc::vec::Vec<alloc::string::String>
-impl core::clone::Clone for sin_library::things::Things
-pub fn sin_library::things::Things::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::things::Things
-impl core::cmp::PartialEq for sin_library::things::Things
-pub fn sin_library::things::Things::eq(&self, &Self) -> bool
-impl core::default::Default for sin_library::things::Things
-pub fn sin_library::things::Things::default() -> Self
-impl core::fmt::Debug for sin_library::things::Things
-pub fn sin_library::things::Things::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::things::Things
-impl sin_imaging::kept::Kept for sin_library::things::Things
-pub const sin_library::things::Things::FILE: &'static str
-pub fn sin_library::things::Things::read(&str) -> Self
-pub fn sin_library::things::Things::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-pub fn sin_library::things::find_things(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], (&sin_things::Namer, core::option::Option<&std::path::Path>), &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, alloc::vec::Vec<sin_things::words::Seen>)>, alloc::string::String>
 pub mod sin_library::video
 pub mod sin_library::video::grow
 pub struct sin_library::video::grow::GrowOptions
@@ -836,49 +667,6 @@ pub const sin_library::writeback::WRITABLE: [&str; 10]
 pub fn sin_library::writeback::is_writable(&std::path::Path) -> bool
 pub fn sin_library::writeback::rewrite(&[u8], &sin_catalog::meta::Meta) -> core::result::Result<core::option::Option<alloc::vec::Vec<u8>>, alloc::string::String>
 pub fn sin_library::writeback::write_into(&std::path::Path, &std::path::Path, &sin_catalog::meta::Meta, (sin_core::hash::ContentHash, core::option::Option<&std::path::Path>)) -> core::result::Result<bool, alloc::string::String>
-pub mod sin_library::writing
-pub struct sin_library::writing::Writing
-impl sin_library::writing::Writing
-pub fn sin_library::writing::Writing::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, alloc::vec::Vec<alloc::string::String>)>)
-pub fn sin_library::writing::Writing::is_empty(&self) -> bool
-pub fn sin_library::writing::Writing::len(&self) -> usize
-pub fn sin_library::writing::Writing::needs(&self, sin_core::hash::ContentHash) -> bool
-pub fn sin_library::writing::Writing::words(&self, sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>
-impl core::clone::Clone for sin_library::writing::Writing
-pub fn sin_library::writing::Writing::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::writing::Writing
-impl core::cmp::PartialEq for sin_library::writing::Writing
-pub fn sin_library::writing::Writing::eq(&self, &Self) -> bool
-impl core::default::Default for sin_library::writing::Writing
-pub fn sin_library::writing::Writing::default() -> Self
-impl core::fmt::Debug for sin_library::writing::Writing
-pub fn sin_library::writing::Writing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::writing::Writing
-impl sin_imaging::kept::Kept for sin_library::writing::Writing
-pub const sin_library::writing::Writing::FILE: &'static str
-pub fn sin_library::writing::Writing::read(&str) -> Self
-pub fn sin_library::writing::Writing::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
-pub fn sin_library::writing::read_writing(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], &sin_text::Reader, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, alloc::vec::Vec<alloc::string::String>)>, alloc::string::String>
-pub struct sin_library::Looks
-impl sin_library::Looks
-pub fn sin_library::Looks::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_core::hash::VisualHash)>)
-pub fn sin_library::Looks::get(&self, sin_core::hash::ContentHash) -> core::option::Option<sin_core::hash::VisualHash>
-pub fn sin_library::Looks::is_empty(&self) -> bool
-pub fn sin_library::Looks::len(&self) -> usize
-impl core::clone::Clone for sin_library::Looks
-pub fn sin_library::Looks::clone(&self) -> Self
-impl core::cmp::Eq for sin_library::Looks
-impl core::cmp::PartialEq for sin_library::Looks
-pub fn sin_library::Looks::eq(&self, &Self) -> bool
-impl core::default::Default for sin_library::Looks
-pub fn sin_library::Looks::default() -> Self
-impl core::fmt::Debug for sin_library::Looks
-pub fn sin_library::Looks::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_library::Looks
-impl sin_imaging::kept::Kept for sin_library::Looks
-pub const sin_library::Looks::FILE: &'static str
-pub fn sin_library::Looks::read(&str) -> Self
-pub fn sin_library::Looks::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub struct sin_library::Opened
 pub sin_library::Opened::catalog: sin_catalog::catalog::Catalog
 pub sin_library::Opened::folders: alloc::vec::Vec<(std::path::PathBuf, bool)>
@@ -902,7 +690,6 @@ impl core::fmt::Debug for sin_library::PicasaImport
 pub fn sin_library::PicasaImport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::PicasaImport
 pub fn sin_library::albums_file(&std::path::Path) -> std::path::PathBuf
-pub fn sin_library::analyse(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], core::option::Option<&std::path::Path>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_core::hash::VisualHash)>, sin_engine::cancel::Cancelled>
 pub fn sin_library::copy_sidecar(&std::path::Path, &std::path::Path, u16) -> std::path::PathBuf
 pub fn sin_library::default_contacts() -> core::option::Option<std::path::PathBuf>
 pub fn sin_library::details(&std::path::Path, &std::path::Path) -> alloc::vec::Vec<(alloc::string::String, alloc::string::String)>

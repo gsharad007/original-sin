@@ -7,7 +7,7 @@ use std::sync::mpsc::{Sender, channel};
 use sin_clip::{Reader, Seer};
 use sin_cloud::http::Transport;
 use sin_engine::Cancel;
-use sin_library::points::Points;
+use sin_sight::points::Points;
 
 use super::super::{Post, cache_folder, detach};
 use crate::app::library::describe::{Look, Msg};
@@ -38,7 +38,7 @@ pub(super) fn look_with(
 ) {
     let report = post.progress(Kind::Learn);
     let found = seer.and_then(|seer| {
-        sin_library::points::find_points(&root, &photos, (&seer, cache), cancel, &report)
+        sin_sight::points::find_points(&root, &photos, (&seer, cache), cancel, &report)
     });
     let learnt = found.map(|found| {
         let mut known = cache.map(Points::load).unwrap_or_default();

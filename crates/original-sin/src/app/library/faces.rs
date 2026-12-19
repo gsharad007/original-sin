@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use sin_catalog::{Area, Collection, Edit, Entry, Face};
 use sin_core::ContentHash;
-use sin_library::faces::{Candidate, Faces as Index, Group, Spotted, same_face};
+use sin_sight::faces::{Candidate, Faces as Index, Group, Spotted, same_face};
 
 use super::history::{Guess, Step};
 use super::{Cmd, Library, plural};
@@ -281,7 +281,7 @@ fn candidate(entry: &Entry, spotted: &Spotted) -> Option<Candidate> {
 mod tests {
     use sin_catalog::Catalog;
     use sin_faces::Signature;
-    use sin_library::faces::Searched;
+    use sin_sight::faces::Searched;
 
     use super::*;
     use crate::app::library::testing::entry;

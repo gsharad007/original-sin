@@ -1,4 +1,4 @@
-use sin_library::points::{Point, WIDTH};
+use sin_sight::points::{Point, WIDTH};
 
 use super::*;
 use crate::app::library::browse;

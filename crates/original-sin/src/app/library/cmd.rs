@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use sin_catalog::{Albums, Develop, Meta, Shares};
 use sin_core::ContentHash;
 use sin_library::export::{ExportItem, ExportOptions};
-use sin_library::faces::Candidate;
 use sin_library::sheet::SheetItem;
+use sin_sight::faces::Candidate;
 
 use super::tools::Purpose;
 use super::{
@@ -92,10 +92,10 @@ pub enum Cmd {
     GroupFaces(Vec<Candidate>),
     FindThings(things::Hunt),
     /// Keep the words photos show in the cache, after one was taken off.
-    SaveThings(sin_library::things::Things),
+    SaveThings(sin_sight::things::Things),
     /// Keep the faces found in the cache, after one was taken out of a
     /// group.
-    SaveFaces(sin_library::faces::Faces),
+    SaveFaces(sin_sight::faces::Faces),
     ReadWriting(writing::Reading),
     /// Judge photos for blur and shut eyes.
     Judge(judging::Judging),

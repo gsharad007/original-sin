@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::{Area, Collection};
 use sin_faces::Signature;
-use sin_library::faces::{Group, Searched, Spotted};
+use sin_sight::faces::{Group, Searched, Spotted};
 
 use super::{State, harness, idle_app, press};
 use crate::app::library as lib;

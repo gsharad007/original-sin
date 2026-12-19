@@ -6,8 +6,13 @@ use sin_catalog::{Develop, Rotation};
 use sin_core::ContentHash;
 
 use super::*;
-use crate::testing::test_photo;
 use crate::video::play::probe;
+
+/// The bytes of one of the test photos, or `None` when `SIN_TEST_PHOTOS` is
+/// not set.
+fn test_photo(name: &str) -> Option<Vec<u8>> {
+    Some(fs::read(sin_fixtures::photo(name)?).expect("test photo"))
+}
 
 const STEADY: Pace = Pace::ALL[1];
 

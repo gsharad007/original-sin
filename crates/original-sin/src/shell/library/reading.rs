@@ -29,7 +29,7 @@ fn read_with(
 ) {
     let report = post.progress(Kind::Writing);
     let read = reader.and_then(|reader| {
-        sin_library::writing::read_writing(&root, &photos, &reader, cancel, &report)
+        sin_sight::writing::read_writing(&root, &photos, &reader, cancel, &report)
     });
     let read = read.map(|read| {
         known.extend(read);
@@ -56,7 +56,7 @@ mod tests {
     use sin_cloud::http::Failure;
     use sin_cloud::models;
     use sin_core::ContentHash;
-    use sin_library::writing::Writing;
+    use sin_sight::writing::Writing;
 
     use super::*;
     use crate::shell::tests::{Canned, Inbox, Library, hear, post};

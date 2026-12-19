@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use sin_catalog::{Entry, Query};
 use sin_core::ContentHash;
-use sin_library::points::Points;
+use sin_sight::points::Points;
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;

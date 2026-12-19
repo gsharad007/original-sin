@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use sin_catalog::{Collection, Edit, Entry, Flag};
 use sin_core::ContentHash;
-use sin_library::quality::Qualities;
+use sin_sight::quality::Qualities;
 
 use super::history::Step;
 use super::{Cmd, Library, plural};

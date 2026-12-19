@@ -2,7 +2,7 @@
 //! beside the search box.
 
 use egui_kittest::Harness;
-use sin_library::points::Point;
+use sin_sight::points::Point;
 
 use super::{State, asked_for, harness, library_app, press};
 use crate::app::library as lib;

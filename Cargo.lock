@@ -3700,6 +3700,7 @@ dependencies = [
  "sin-gpu",
  "sin-imaging",
  "sin-library",
+ "sin-sight",
  "sin-text",
  "sin-things",
  "tempfile",
@@ -5070,15 +5071,13 @@ dependencies = [
  "sin-avif",
  "sin-cast",
  "sin-catalog",
- "sin-clip",
  "sin-core",
  "sin-engine",
  "sin-faces",
  "sin-fixtures",
  "sin-imaging",
  "sin-raw",
- "sin-text",
- "sin-things",
+ "sin-sight",
  "skrifa",
  "tempfile",
  "trash",
@@ -5104,6 +5103,28 @@ dependencies = [
  "image",
  "rayon",
  "sin-cast",
+]
+
+[[package]]
+name = "sin-sight"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "image",
+ "proptest",
+ "rayon",
+ "sin-cast",
+ "sin-catalog",
+ "sin-clip",
+ "sin-core",
+ "sin-engine",
+ "sin-faces",
+ "sin-fixtures",
+ "sin-imaging",
+ "sin-raw",
+ "sin-text",
+ "sin-things",
+ "tempfile",
 ]
 
 [[package]]

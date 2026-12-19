@@ -13,7 +13,7 @@ use crate::app::Msg;
 use crate::app::library::{Library, faces};
 use crate::theme;
 use sin_cast::NearestFrom;
-use sin_library::faces::Group;
+use sin_sight::faces::Group;
 
 const UNNAMED: Color32 = Color32::from_rgb(250, 204, 21);
 const NAMED: Color32 = Color32::from_rgb(240, 240, 240);

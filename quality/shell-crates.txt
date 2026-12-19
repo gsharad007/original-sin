@@ -11,3 +11,4 @@ sin-fixtures
 sin-backup
 sin-devices
 sin-imaging
+sin-sight

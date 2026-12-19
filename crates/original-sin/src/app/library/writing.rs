@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use sin_catalog::Entry;
 use sin_core::ContentHash;
-use sin_library::writing::Writing;
+use sin_sight::writing::Writing;
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;

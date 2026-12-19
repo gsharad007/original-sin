@@ -12,13 +12,13 @@ use sin_engine::Cancel;
 use sin_faces::Recognizer;
 use sin_imaging::kept::Kept as _;
 use sin_imaging::picture;
-use sin_library::Looks;
 use sin_library::export::{ExportItem, ExportOptions};
-use sin_library::faces::Candidate;
 use sin_library::organise;
-use sin_library::quality::Qualities;
 use sin_library::sheet::{self, Layout, SheetItem};
-use sin_library::writing::Writing;
+use sin_sight::faces::Candidate;
+use sin_sight::looks::Looks;
+use sin_sight::quality::Qualities;
+use sin_sight::writing::Writing;
 use sin_things::Namer;
 
 use super::system::{open_path, pick_folder, pick_music, pick_profile, pick_tracks};
@@ -180,11 +180,11 @@ fn open(root: &Path, cancel: &Cancel, post: &Post) {
             merged,
             shares: sin_library::load_shares(root),
             gazetteer: cache.as_deref().and_then(sin_cloud::places::load),
-            faces: cache.as_deref().map(sin_library::faces::Faces::load).unwrap_or_default(),
-            things: cache.as_deref().map(sin_library::things::Things::load).unwrap_or_default(),
+            faces: cache.as_deref().map(sin_sight::faces::Faces::load).unwrap_or_default(),
+            things: cache.as_deref().map(sin_sight::things::Things::load).unwrap_or_default(),
             writing: cache.as_deref().map(Writing::load).unwrap_or_default(),
             qualities: cache.as_deref().map(Qualities::load).unwrap_or_default(),
-            points: cache.as_deref().map(sin_library::points::Points::load).unwrap_or_default(),
+            points: cache.as_deref().map(sin_sight::points::Points::load).unwrap_or_default(),
         })
         .map_err(|_| "stopped".to_owned());
     post.send(load::Msg::Done(root.to_path_buf(), Box::new(found)));
@@ -202,7 +202,7 @@ fn judge_into(
     post: &Post,
 ) {
     let report = post.progress(Kind::Judging);
-    let judged = sin_library::quality::judge(&root, &photos, cancel, &report).map(|judged| {
+    let judged = sin_sight::quality::judge(&root, &photos, cancel, &report).map(|judged| {
         known.extend(judged);
         drop(cache.map(|cache| known.save(cache)));
         known
@@ -276,7 +276,7 @@ fn sheets(root: &Path, items: &[SheetItem], folder: &Path, post: &Post) {
 fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post: &Post) {
     let cache = cache_folder();
     let report = post.progress(Kind::LookAlikes);
-    let found = sin_library::analyse(root, photos, cache.as_deref(), cancel, &report);
+    let found = sin_sight::looks::analyse(root, photos, cache.as_deref(), cancel, &report);
     if let (Ok(found), Some(cache)) = (&found, &cache) {
         let mut known = Looks::load(cache);
         known.extend(found.iter().copied());
@@ -304,7 +304,7 @@ fn sample(root: &Path, path: PathBuf, point: (f64, f64), post: &Post) {
 
 /// The red eyes of a photo, as fixes to add.
 fn red_eyes(root: &Path, path: PathBuf, turns: u8, post: &Post) {
-    let found = sin_library::red_eye::find_red_eyes(root, &path, turns);
+    let found = sin_sight::red_eye::find_red_eyes(root, &path, turns);
     post.send(retouch::Msg::RedEyes { path, found });
 }
 
@@ -364,8 +364,7 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
         .filter(|(_, content)| known.needs(*content, recognizer.is_some()))
         .collect();
     let report = post.progress(Kind::Faces);
-    let found =
-        sin_library::faces::find_faces(&root, &wanted, recognizer.as_ref(), cancel, &report);
+    let found = sin_sight::faces::find_faces(&root, &wanted, recognizer.as_ref(), cancel, &report);
     let found = found.map(|found| {
         known.extend(found);
         if let Some(cache) = &cache {
@@ -377,7 +376,7 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
 }
 
 fn group_faces(candidates: &[Candidate], post: &Post) {
-    post.send(faces::Msg::Grouped(sin_library::faces::group(candidates)));
+    post.send(faces::Msg::Grouped(sin_sight::faces::group(candidates)));
 }
 
 /// The face recogniser, its model downloaded once into the cache.
@@ -406,7 +405,7 @@ fn name_things(
     let things::Hunt { root, photos, mut known } = hunt;
     let report = post.progress(Kind::Things);
     let found = namer.and_then(|namer| {
-        sin_library::things::find_things(&root, &photos, (&namer, cache), cancel, &report)
+        sin_sight::things::find_things(&root, &photos, (&namer, cache), cancel, &report)
     });
     let found = found.map(|found| {
         known.extend(found);

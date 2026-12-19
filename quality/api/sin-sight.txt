@@ -1,0 +1,215 @@
+pub mod sin_sight
+pub mod sin_sight::faces
+pub struct sin_sight::faces::Candidate
+pub sin_sight::faces::Candidate::apart: bool
+pub sin_sight::faces::Candidate::area: sin_catalog::meta::Area
+pub sin_sight::faces::Candidate::name: core::option::Option<alloc::string::String>
+pub sin_sight::faces::Candidate::photo: std::path::PathBuf
+pub sin_sight::faces::Candidate::signature: sin_faces::recognise::Signature
+impl core::clone::Clone for sin_sight::faces::Candidate
+pub fn sin_sight::faces::Candidate::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::faces::Candidate
+impl core::cmp::PartialEq for sin_sight::faces::Candidate
+pub fn sin_sight::faces::Candidate::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_sight::faces::Candidate
+pub fn sin_sight::faces::Candidate::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::faces::Candidate
+pub struct sin_sight::faces::Faces
+impl sin_sight::faces::Faces
+pub fn sin_sight::faces::Faces::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_sight::faces::Searched)>)
+pub fn sin_sight::faces::Faces::get(&self, sin_core::hash::ContentHash) -> core::option::Option<&sin_sight::faces::Searched>
+pub fn sin_sight::faces::Faces::is_empty(&self) -> bool
+pub fn sin_sight::faces::Faces::len(&self) -> usize
+pub fn sin_sight::faces::Faces::needs(&self, sin_core::hash::ContentHash, bool) -> bool
+pub fn sin_sight::faces::Faces::set_apart(&mut self, sin_core::hash::ContentHash, sin_catalog::meta::Area, bool) -> core::option::Option<bool>
+pub fn sin_sight::faces::Faces::take(&mut self, Self) -> bool
+impl core::clone::Clone for sin_sight::faces::Faces
+pub fn sin_sight::faces::Faces::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::faces::Faces
+impl core::cmp::PartialEq for sin_sight::faces::Faces
+pub fn sin_sight::faces::Faces::eq(&self, &Self) -> bool
+impl core::default::Default for sin_sight::faces::Faces
+pub fn sin_sight::faces::Faces::default() -> Self
+impl core::fmt::Debug for sin_sight::faces::Faces
+pub fn sin_sight::faces::Faces::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::faces::Faces
+impl sin_imaging::kept::Kept for sin_sight::faces::Faces
+pub const sin_sight::faces::Faces::FILE: &'static str
+pub fn sin_sight::faces::Faces::read(&str) -> Self
+pub fn sin_sight::faces::Faces::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub struct sin_sight::faces::Group
+pub sin_sight::faces::Group::faces: alloc::vec::Vec<(std::path::PathBuf, sin_catalog::meta::Area)>
+pub sin_sight::faces::Group::guess: core::option::Option<alloc::string::String>
+impl core::clone::Clone for sin_sight::faces::Group
+pub fn sin_sight::faces::Group::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::faces::Group
+impl core::cmp::PartialEq for sin_sight::faces::Group
+pub fn sin_sight::faces::Group::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_sight::faces::Group
+pub fn sin_sight::faces::Group::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::faces::Group
+pub struct sin_sight::faces::Searched
+pub sin_sight::faces::Searched::faces: alloc::vec::Vec<sin_sight::faces::Spotted>
+pub sin_sight::faces::Searched::recognised: bool
+impl core::clone::Clone for sin_sight::faces::Searched
+pub fn sin_sight::faces::Searched::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::faces::Searched
+impl core::cmp::PartialEq for sin_sight::faces::Searched
+pub fn sin_sight::faces::Searched::eq(&self, &Self) -> bool
+impl core::default::Default for sin_sight::faces::Searched
+pub fn sin_sight::faces::Searched::default() -> Self
+impl core::fmt::Debug for sin_sight::faces::Searched
+pub fn sin_sight::faces::Searched::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::faces::Searched
+pub struct sin_sight::faces::Spotted
+pub sin_sight::faces::Spotted::apart: bool
+pub sin_sight::faces::Spotted::area: sin_catalog::meta::Area
+pub sin_sight::faces::Spotted::signature: core::option::Option<sin_faces::recognise::Signature>
+impl core::clone::Clone for sin_sight::faces::Spotted
+pub fn sin_sight::faces::Spotted::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::faces::Spotted
+impl core::cmp::PartialEq for sin_sight::faces::Spotted
+pub fn sin_sight::faces::Spotted::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_sight::faces::Spotted
+pub fn sin_sight::faces::Spotted::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::faces::Spotted
+pub fn sin_sight::faces::find_faces(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], core::option::Option<&sin_faces::recognise::Recognizer>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_sight::faces::Searched)>, alloc::string::String>
+pub fn sin_sight::faces::group(&[sin_sight::faces::Candidate]) -> alloc::vec::Vec<sin_sight::faces::Group>
+pub fn sin_sight::faces::same_face(sin_catalog::meta::Area, sin_catalog::meta::Area) -> bool
+pub mod sin_sight::looks
+pub struct sin_sight::looks::Looks
+impl sin_sight::looks::Looks
+pub fn sin_sight::looks::Looks::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_core::hash::VisualHash)>)
+pub fn sin_sight::looks::Looks::get(&self, sin_core::hash::ContentHash) -> core::option::Option<sin_core::hash::VisualHash>
+pub fn sin_sight::looks::Looks::is_empty(&self) -> bool
+pub fn sin_sight::looks::Looks::len(&self) -> usize
+impl core::clone::Clone for sin_sight::looks::Looks
+pub fn sin_sight::looks::Looks::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::looks::Looks
+impl core::cmp::PartialEq for sin_sight::looks::Looks
+pub fn sin_sight::looks::Looks::eq(&self, &Self) -> bool
+impl core::default::Default for sin_sight::looks::Looks
+pub fn sin_sight::looks::Looks::default() -> Self
+impl core::fmt::Debug for sin_sight::looks::Looks
+pub fn sin_sight::looks::Looks::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::looks::Looks
+impl sin_imaging::kept::Kept for sin_sight::looks::Looks
+pub const sin_sight::looks::Looks::FILE: &'static str
+pub fn sin_sight::looks::Looks::read(&str) -> Self
+pub fn sin_sight::looks::Looks::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn sin_sight::looks::analyse(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], core::option::Option<&std::path::Path>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_core::hash::VisualHash)>, sin_engine::cancel::Cancelled>
+pub mod sin_sight::points
+pub struct sin_sight::points::Point
+impl sin_sight::points::Point
+pub fn sin_sight::points::Point::alike(&self, &Self) -> f32
+pub fn sin_sight::points::Point::labels(&self) -> impl core::iter::traits::iterator::Iterator<Item = &'static str> + use<>
+pub fn sin_sight::points::Point::likeness(&self, &[f32]) -> f32
+pub fn sin_sight::points::Point::near_duplicate(&self, &Self) -> bool
+pub fn sin_sight::points::Point::new(&[f32]) -> Self
+impl core::clone::Clone for sin_sight::points::Point
+pub fn sin_sight::points::Point::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_sight::points::Point
+pub fn sin_sight::points::Point::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_sight::points::Point
+pub fn sin_sight::points::Point::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::points::Point
+pub struct sin_sight::points::Points
+impl sin_sight::points::Points
+pub fn sin_sight::points::Points::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_sight::points::Point)>)
+pub fn sin_sight::points::Points::get(&self, sin_core::hash::ContentHash) -> core::option::Option<&sin_sight::points::Point>
+pub fn sin_sight::points::Points::is_empty(&self) -> bool
+pub fn sin_sight::points::Points::len(&self) -> usize
+pub fn sin_sight::points::Points::load(&std::path::Path) -> Self
+pub fn sin_sight::points::Points::needs(&self, sin_core::hash::ContentHash) -> bool
+pub fn sin_sight::points::Points::save(&self, &std::path::Path) -> core::io::error::Result<()>
+impl core::clone::Clone for sin_sight::points::Points
+pub fn sin_sight::points::Points::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_sight::points::Points
+pub fn sin_sight::points::Points::eq(&self, &Self) -> bool
+impl core::default::Default for sin_sight::points::Points
+pub fn sin_sight::points::Points::default() -> Self
+impl core::fmt::Debug for sin_sight::points::Points
+pub fn sin_sight::points::Points::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::points::Points
+pub const sin_sight::points::NEAR_DUPLICATE: f32
+pub const sin_sight::points::WIDTH: usize
+pub fn sin_sight::points::find_points(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], (&sin_clip::Seer, core::option::Option<&std::path::Path>), &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_sight::points::Point)>, alloc::string::String>
+pub mod sin_sight::quality
+pub struct sin_sight::quality::Qualities
+impl sin_sight::quality::Qualities
+pub fn sin_sight::quality::Qualities::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_catalog::quality::Quality)>)
+pub fn sin_sight::quality::Qualities::get(&self, sin_core::hash::ContentHash) -> core::option::Option<sin_catalog::quality::Quality>
+pub fn sin_sight::quality::Qualities::is_empty(&self) -> bool
+pub fn sin_sight::quality::Qualities::len(&self) -> usize
+pub fn sin_sight::quality::Qualities::needs(&self, sin_core::hash::ContentHash) -> bool
+impl core::clone::Clone for sin_sight::quality::Qualities
+pub fn sin_sight::quality::Qualities::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::quality::Qualities
+impl core::cmp::PartialEq for sin_sight::quality::Qualities
+pub fn sin_sight::quality::Qualities::eq(&self, &Self) -> bool
+impl core::default::Default for sin_sight::quality::Qualities
+pub fn sin_sight::quality::Qualities::default() -> Self
+impl core::fmt::Debug for sin_sight::quality::Qualities
+pub fn sin_sight::quality::Qualities::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::quality::Qualities
+impl sin_imaging::kept::Kept for sin_sight::quality::Qualities
+pub const sin_sight::quality::Qualities::FILE: &'static str
+pub fn sin_sight::quality::Qualities::read(&str) -> Self
+pub fn sin_sight::quality::Qualities::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn sin_sight::quality::judge(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_catalog::quality::Quality)>, alloc::string::String>
+pub fn sin_sight::quality::quality(&sin_faces::detect::Detector, &image::images::dynimage::DynamicImage) -> sin_catalog::quality::Quality
+pub fn sin_sight::quality::sharpness(&image::images::buffer::GrayImage) -> u16
+pub mod sin_sight::red_eye
+pub fn sin_sight::red_eye::find_red_eyes(&std::path::Path, &std::path::Path, u8) -> core::result::Result<alloc::vec::Vec<sin_catalog::develop::Spot>, alloc::string::String>
+pub fn sin_sight::red_eye::red_eyes(&sin_faces::detect::Detector, &image::images::buffer::RgbImage, u8) -> core::result::Result<alloc::vec::Vec<sin_catalog::develop::Spot>, alloc::string::String>
+pub mod sin_sight::things
+pub struct sin_sight::things::Things
+impl sin_sight::things::Things
+pub fn sin_sight::things::Things::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, alloc::vec::Vec<sin_things::words::Seen>)>)
+pub fn sin_sight::things::Things::forget(&mut self, sin_core::hash::ContentHash, &str) -> core::option::Option<alloc::vec::Vec<alloc::string::String>>
+pub fn sin_sight::things::Things::get(&self, sin_core::hash::ContentHash) -> core::option::Option<&[sin_things::words::Seen]>
+pub fn sin_sight::things::Things::is_empty(&self) -> bool
+pub fn sin_sight::things::Things::len(&self) -> usize
+pub fn sin_sight::things::Things::needs(&self, sin_core::hash::ContentHash) -> bool
+pub fn sin_sight::things::Things::put_off(&mut self, sin_core::hash::ContentHash, alloc::vec::Vec<alloc::string::String>) -> alloc::vec::Vec<alloc::string::String>
+pub fn sin_sight::things::Things::take(&mut self, Self) -> bool
+pub fn sin_sight::things::Things::words(&self, sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>
+pub fn sin_sight::things::Things::words_and<'a>(&self, sin_core::hash::ContentHash, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for sin_sight::things::Things
+pub fn sin_sight::things::Things::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::things::Things
+impl core::cmp::PartialEq for sin_sight::things::Things
+pub fn sin_sight::things::Things::eq(&self, &Self) -> bool
+impl core::default::Default for sin_sight::things::Things
+pub fn sin_sight::things::Things::default() -> Self
+impl core::fmt::Debug for sin_sight::things::Things
+pub fn sin_sight::things::Things::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::things::Things
+impl sin_imaging::kept::Kept for sin_sight::things::Things
+pub const sin_sight::things::Things::FILE: &'static str
+pub fn sin_sight::things::Things::read(&str) -> Self
+pub fn sin_sight::things::Things::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn sin_sight::things::find_things(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], (&sin_things::Namer, core::option::Option<&std::path::Path>), &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, alloc::vec::Vec<sin_things::words::Seen>)>, alloc::string::String>
+pub mod sin_sight::writing
+pub struct sin_sight::writing::Writing
+impl sin_sight::writing::Writing
+pub fn sin_sight::writing::Writing::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, alloc::vec::Vec<alloc::string::String>)>)
+pub fn sin_sight::writing::Writing::is_empty(&self) -> bool
+pub fn sin_sight::writing::Writing::len(&self) -> usize
+pub fn sin_sight::writing::Writing::needs(&self, sin_core::hash::ContentHash) -> bool
+pub fn sin_sight::writing::Writing::words(&self, sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for sin_sight::writing::Writing
+pub fn sin_sight::writing::Writing::clone(&self) -> Self
+impl core::cmp::Eq for sin_sight::writing::Writing
+impl core::cmp::PartialEq for sin_sight::writing::Writing
+pub fn sin_sight::writing::Writing::eq(&self, &Self) -> bool
+impl core::default::Default for sin_sight::writing::Writing
+pub fn sin_sight::writing::Writing::default() -> Self
+impl core::fmt::Debug for sin_sight::writing::Writing
+pub fn sin_sight::writing::Writing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_sight::writing::Writing
+impl sin_imaging::kept::Kept for sin_sight::writing::Writing
+pub const sin_sight::writing::Writing::FILE: &'static str
+pub fn sin_sight::writing::Writing::read(&str) -> Self
+pub fn sin_sight::writing::Writing::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn sin_sight::writing::read_writing(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], &sin_text::Reader, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, alloc::vec::Vec<alloc::string::String>)>, alloc::string::String>

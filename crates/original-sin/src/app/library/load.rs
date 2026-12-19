@@ -16,15 +16,15 @@ pub struct Found {
     pub opened: Opened,
     pub gazetteer: Option<Gazetteer>,
     /// The faces found in earlier searches, from the cache.
-    pub faces: sin_library::faces::Faces,
+    pub faces: sin_sight::faces::Faces,
     /// What earlier runs found photos show, from the cache.
-    pub things: sin_library::things::Things,
+    pub things: sin_sight::things::Things,
     /// The words earlier runs read in photos, from the cache.
-    pub writing: sin_library::writing::Writing,
+    pub writing: sin_sight::writing::Writing,
     /// What earlier runs judged of photos, from the cache.
-    pub qualities: sin_library::quality::Qualities,
+    pub qualities: sin_sight::quality::Qualities,
     /// Where photos looked at in earlier runs sit, from the cache.
-    pub points: sin_library::points::Points,
+    pub points: sin_sight::points::Points,
     /// The copies a sync service kept of files two computers changed at
     /// once, merged before reading.
     pub merged: sin_library::conflicts::Merged,

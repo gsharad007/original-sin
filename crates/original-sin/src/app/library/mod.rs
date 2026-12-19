@@ -121,17 +121,17 @@ pub struct Library {
     pub faces: Faces,
     pub organising: Organising,
     /// What photos show, as named so far.
-    pub things: sin_library::things::Things,
+    pub things: sin_sight::things::Things,
     /// The words written in photos, as read so far.
-    pub writing: sin_library::writing::Writing,
+    pub writing: sin_sight::writing::Writing,
     /// How sharp photos are and whether eyes are shut, as judged so far.
-    pub qualities: sin_library::quality::Qualities,
+    pub qualities: sin_sight::quality::Qualities,
     /// The best photo of each burst, while bursts are shown.
     pub best_shots: std::collections::BTreeSet<usize>,
     /// What the screen shows, for photos to be turned into.
     pub screen: colours::Colours,
     /// Where each photo looked at so far sits, to search by description.
-    pub points: sin_library::points::Points,
+    pub points: sin_sight::points::Points,
     /// Whether the search's words are read as a description.
     pub by_description: bool,
     /// Whether RAW+JPEG pairs and Live Photos show as separate files
@@ -209,12 +209,12 @@ impl Default for Library {
             retouch: Retouch::default(),
             faces: Faces::default(),
             organising: Organising::default(),
-            things: sin_library::things::Things::default(),
-            writing: sin_library::writing::Writing::default(),
-            qualities: sin_library::quality::Qualities::default(),
+            things: sin_sight::things::Things::default(),
+            writing: sin_sight::writing::Writing::default(),
+            qualities: sin_sight::quality::Qualities::default(),
             best_shots: std::collections::BTreeSet::new(),
             screen: colours::Colours::default(),
-            points: sin_library::points::Points::default(),
+            points: sin_sight::points::Points::default(),
             by_description: false,
             separate_pairs: false,
             write_back: writeback::Details::InSidecars,

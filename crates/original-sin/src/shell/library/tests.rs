@@ -64,7 +64,7 @@ fn astronaut(root: &Path, seed: u8) -> Option<(ContentHash, Vec<(PathBuf, Conten
     Some((content, vec![(PathBuf::from("a.jpg"), content)]))
 }
 
-fn judged(inbox: &Inbox) -> Result<sin_library::quality::Qualities, String> {
+fn judged(inbox: &Inbox) -> Result<sin_sight::quality::Qualities, String> {
     hear(inbox, |msg| match msg {
         Library::Judging(judging::Msg::Done(judged)) => Some(judged),
         _ => None,
@@ -251,8 +251,7 @@ fn faces_are_found_even_without_the_recognition_model() {
     let root = tempfile::tempdir().expect("temp");
     let (post, inbox) = post();
     let Some((content, photos)) = astronaut(root.path(), 9) else { return };
-    let hunt =
-        Hunt { root: root.path().into(), photos, known: sin_library::faces::Faces::default() };
+    let hunt = Hunt { root: root.path().into(), photos, known: sin_sight::faces::Faces::default() };
     let offline = Canned::new(Err(Failure::Network("offline".into())));
     run(Cmd::FindFaces(hunt), post, Cancel::default(), offline);
     let faces::Msg::Found(Ok(Search { index, note })) = faces_message(&inbox) else {
@@ -333,16 +332,16 @@ fn the_writer_keeps_corrected_guesses_in_the_cache_in_turn() {
     let (post, inbox) = post();
     let writer = Writer::start(post);
     let content = ContentHash::from_bytes([4; 32]);
-    let mut things = sin_library::things::Things::default();
+    let mut things = sin_sight::things::Things::default();
     things.extend([(content, vec![sin_things::Seen { word: "dog".into(), sure: 90 }])]);
     writer.cache(Kept::Things(things.clone()), Some(cache.path().into()));
-    let mut faces = sin_library::faces::Faces::default();
-    faces.extend([(content, sin_library::faces::Searched::default())]);
+    let mut faces = sin_sight::faces::Faces::default();
+    faces.extend([(content, sin_sight::faces::Searched::default())]);
     writer.cache(Kept::Faces(faces.clone()), Some(cache.path().into()));
     writer.cache(Kept::Faces(faces.clone()), None);
     assert_eq!([saved(&inbox), saved(&inbox), saved(&inbox)], [Ok(0), Ok(0), Ok(0)]);
-    assert_eq!(sin_library::things::Things::load(cache.path()), things);
-    assert_eq!(sin_library::faces::Faces::load(cache.path()), faces);
+    assert_eq!(sin_sight::things::Things::load(cache.path()), things);
+    assert_eq!(sin_sight::faces::Faces::load(cache.path()), faces);
     let blocked = cache.path().join("a file");
     std::fs::write(&blocked, b"not a folder").expect("file");
     writer.cache(Kept::Things(things), Some(blocked.join("cache")));
@@ -377,7 +376,7 @@ fn things_are_named_once_the_model_is_here() {
     let root = tempfile::tempdir().expect("temp");
     let (post, inbox) = post();
     let Some((content, photos)) = astronaut(root.path(), 11) else { return };
-    let known = sin_library::things::Things::default();
+    let known = sin_sight::things::Things::default();
     let hunt = things::Hunt { root: root.path().into(), photos, known };
     let offline = Canned::new(Err(Failure::Network("offline".into())));
     run(Cmd::FindThings(hunt), post, Cancel::default(), offline);
@@ -399,11 +398,11 @@ fn what_was_named_is_kept_in_the_cache() {
     let namer = Namer::from_bytes(&std::fs::read(model).expect("model")).expect("loads");
     let (root, cache) = (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
     let Some((content, photos)) = astronaut(root.path(), 12) else { return };
-    let known = sin_library::things::Things::default();
+    let known = sin_sight::things::Things::default();
     let hunt = things::Hunt { root: root.path().into(), photos, known };
     let (post, inbox) = post();
     name_things(hunt, Ok(namer), (Some(cache.path()), &Cancel::default()), &post);
-    let saved = sin_library::things::Things::load(cache.path());
+    let saved = sin_sight::things::Things::load(cache.path());
     assert_eq!(saved.words(content).first().map(String::as_str), Some("space shuttle"));
     assert!(
         inbox
@@ -419,11 +418,11 @@ fn what_was_judged_is_kept_in_the_cache() {
     std::fs::write(root.path().join("a.jpg"), portrait).expect("photo");
     let content = ContentHash::from_bytes([15; 32]);
     let photos = vec![(PathBuf::from("a.jpg"), content)];
-    let known = sin_library::quality::Qualities::default();
+    let known = sin_sight::quality::Qualities::default();
     let judging = Judging { root: root.path().into(), photos, known };
     let (post, inbox) = post();
     judge_into(judging, (Some(cache.path()), &Cancel::default()), &post);
-    let saved = sin_library::quality::Qualities::load(cache.path()).get(content);
+    let saved = sin_sight::quality::Qualities::load(cache.path()).get(content);
     assert!(saved.is_some_and(|quality| quality.faces == 1 && !quality.is_blurry()), "{saved:?}");
     assert!(judged(&inbox).is_ok_and(|judged| !judged.needs(content)));
 }
@@ -434,7 +433,7 @@ fn judging_runs_in_the_background() {
     let judging = Judging {
         root: root.path().into(),
         photos: vec![],
-        known: sin_library::quality::Qualities::default(),
+        known: sin_sight::quality::Qualities::default(),
     };
     let (post, inbox) = post();
     run_here(Cmd::Judge(judging), post);

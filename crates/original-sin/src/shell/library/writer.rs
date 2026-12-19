@@ -27,8 +27,8 @@ pub(super) enum Save {
 /// What is kept in the cache rather than beside the photos: the models'
 /// guesses, as the user corrected them.
 pub(in crate::shell) enum Kept {
-    Things(sin_library::things::Things),
-    Faces(sin_library::faces::Faces),
+    Things(sin_sight::things::Things),
+    Faces(sin_sight::faces::Faces),
 }
 
 /// Where binned files go: the system trash, or a stand-in under test.

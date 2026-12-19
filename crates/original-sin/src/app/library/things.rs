@@ -10,9 +10,9 @@ use std::path::PathBuf;
 
 use sin_catalog::Entry;
 use sin_core::ContentHash;
-use sin_library::faces::Faces;
-use sin_library::points::{Point, Points};
-use sin_library::things::Things;
+use sin_sight::faces::Faces;
+use sin_sight::points::{Point, Points};
+use sin_sight::things::Things;
 
 use super::history::{Guess, Step};
 use super::{Cmd, Library};
@@ -122,7 +122,7 @@ impl Words<'_> {
 #[cfg(test)]
 mod tests {
     use sin_catalog::Collection;
-    use sin_library::faces::{Searched, Spotted};
+    use sin_sight::faces::{Searched, Spotted};
     use sin_things::Seen;
 
     use super::*;

@@ -11,7 +11,8 @@ use sin_catalog::{Collection, Edit, Meta, Query, Rating, Sort};
 use sin_engine::Cancel;
 use sin_imaging::kept::Kept;
 use sin_imaging::picture::encode_jpeg;
-use sin_library::{Looks, open, save_albums, write_meta, write_meta_of};
+use sin_library::{open, save_albums, write_meta, write_meta_of};
+use sin_sight::looks::Looks;
 
 fn photo(root: &Path, relative: &str) {
     let path = root.join(relative);
