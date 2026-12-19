@@ -80,7 +80,7 @@ jobs:
           save-if: ${{ github.ref_name == github.event.repository.default_branch }}
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
-          tool: "cargo-fuzz@0.13.2,cargo-public-api@0.53.0,cargo-deny@0.22.3,cargo-audit@0.23.0,cargo-machete@0.9.1,cargo-mutants@27.1.0,rust-code-analysis-cli@0.0.25,cargo-llvm-cov@0.9.4,cargo-semver-checks@0.52.0,cargo-vet@0.10.3"
+          tool: "cargo-fuzz@0.13.2,cargo-public-api@0.53.0,cargo-deny@0.22.3,cargo-audit@0.23.0,cargo-machete@0.9.1,cargo-mutants@27.1.0,cargo-nextest@0.9.154,rust-code-analysis-cli@0.0.25,cargo-llvm-cov@0.9.4,cargo-semver-checks@0.52.0,cargo-vet@0.10.3"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-models
@@ -138,6 +138,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with: { tool: "cargo-nextest@0.9.154" }
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-models

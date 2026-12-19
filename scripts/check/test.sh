@@ -1,16 +1,33 @@
 #!/usr/bin/env bash
-# usage: scripts/check/test.sh (fails on a failing test in a debug or release build, every feature on, or a test only one of them runs)
+# usage: scripts/check/test.sh (fails on a failing test in a debug or release build, every feature on, or a test only one of them runs; nextest runs the tests, cargo test the doc tests and those with their own harness)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+# shellcheck source=scripts/lib.sh
+source scripts/lib.sh
 [ -f Cargo.toml ] || { echo "skip: no Cargo.toml"; exit 0; }
-logs=$(mktemp -d)
-trap 'rm -rf "$logs"' EXIT
-# WHY: CI sets CARGO_TERM_COLOR=always, and cargo colours its Running lines
-summary() { sed -E $'s/\033\\[[0-9;]*m//g' "$1" | grep -E '^(running [0-9]+ tests?|\s+(Running|Doc-tests) .*)$' | sed -E 's/^\s+//; s/ \(.*\)$//'; }
-cargo test --workspace --all-features --locked 2>&1 | tee "$logs/debug"
-cargo test --workspace --all-features --locked --release 2>&1 | tee "$logs/release"
-if ! diff <(summary "$logs/debug") <(summary "$logs/release") > "$logs/diff"; then
+need cargo-nextest
+# WHY: a test with its own harness (harness = false) does not answer nextest's --list, so cargo test runs it
+mapfile -t own < <(awk '/^\[/ { t = /^\[\[test\]\]/; name = "" } t && $1 == "name" { gsub(/"/, "", $3); name = $3 }
+  t && $1 == "harness" && $3 == "false" { print name }' crates/*/Cargo.toml | sort -u)
+filter="all()"
+named=()
+for test in "${own[@]}"; do filter="$filter - binary($test)"; named+=(--test "$test"); done
+cargo=(--workspace --all-features --locked)
+run() {
+  cargo nextest run "${cargo[@]}" "$@" -E "$filter"
+  cargo test "${cargo[@]}" "$@" --doc
+  [ ${#named[@]} -eq 0 ] || cargo test "${cargo[@]}" "$@" "${named[@]}"
+}
+listed() {
+  cargo nextest list "${cargo[@]}" "$@" -E "$filter" --message-format oneline 2> /dev/null
+  cargo test "${cargo[@]}" "$@" --doc -- --list 2> /dev/null | grep ': test$' | sed -E 's/ - line [0-9]+//'
+}
+run
+run --release
+diffs=$(mktemp)
+trap 'rm -f "$diffs"' EXIT
+if ! diff <(listed | sort) <(listed --release | sort) > "$diffs"; then
   echo "tests that run in one profile but not the other (< debug, > release): gate on a feature, not on debug_assertions"
-  cat "$logs/diff"
+  cat "$diffs"
   exit 1
 fi
