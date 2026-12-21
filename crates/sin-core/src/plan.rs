@@ -8,41 +8,83 @@ use crate::moment::UtcSecond;
 use crate::place::Place;
 use crate::verdict::{Doubt, Judgement, Tier, Verdict};
 
+/// What the user chose for a file in doubt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
+    /// Keep the library's photo and skip the Takeout file.
     KeepOriginal,
+    /// Copy the Takeout file into the library.
     ImportTakeout,
 }
 
+/// The user's choice for each Takeout file in doubt, by its path.
 pub type Decisions = BTreeMap<PathBuf, Choice>;
 
+/// A file to copy from the Takeout into the library.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CopyJob {
+    /// Where the file is, within the Takeout.
     pub from: PathBuf,
+    /// Where the copy goes, within the library.
     pub to: PathBuf,
+    /// The time to set as the copy's last change.
     pub stamp: Option<UtcSecond>,
+    /// When the photo was taken, to write into it.
     pub taken: Option<UtcSecond>,
+    /// The hash the file must have.
     pub content: ContentHash,
+    /// How many bytes the file holds.
     pub bytes: u64,
+    /// Where the photo was taken, to write into it.
     pub place: Option<Place>,
+    /// The caption to write into it.
     pub caption: Option<String>,
 }
 
+/// Why a Takeout file is not copied.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SkipReason {
-    Covered { by: PathBuf, tier: Tier },
-    Redundant { of: PathBuf },
+    /// The library already holds it.
+    Covered {
+        /// The library photo that holds it.
+        by: PathBuf,
+        /// How surely.
+        tier: Tier,
+    },
+    /// Another Takeout file has the same bytes and stands for it.
+    Redundant {
+        /// The Takeout file that stands for it.
+        of: PathBuf,
+    },
+    /// The user chose the library's photo.
     KeptOriginal,
 }
 
+/// What to do with one Takeout file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use]
 pub enum Action {
+    /// Copy it into the library.
     Copy(CopyJob),
-    Skip { path: PathBuf, why: SkipReason },
-    Decide { path: PathBuf, doubt: Doubt, candidates: Vec<PathBuf> },
+    /// Leave it out.
+    Skip {
+        /// Where the file is, within the Takeout.
+        path: PathBuf,
+        /// Why it is left out.
+        why: SkipReason,
+    },
+    /// Ask the user, who has not chosen yet.
+    Decide {
+        /// Where the file is, within the Takeout.
+        path: PathBuf,
+        /// Why it is in doubt.
+        doubt: Doubt,
+        /// The library photos it may be.
+        candidates: Vec<PathBuf>,
+    },
 }
 
+/// The copies, skips and questions that follow from a scan.
 #[derive(Clone, Debug)]
 pub struct Plan {
     items: Vec<(Facts, Verdict)>,
@@ -51,6 +93,9 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// The plan for the judged Takeout files, filing copies in `layout` and
+    /// naming none like a library file.
+    #[must_use]
     pub fn new(
         library: &[Facts],
         takeout: &[Facts],
@@ -66,6 +111,10 @@ impl Plan {
         Self { items, layout, taken_names }
     }
 
+    /// What to do with each judged file, given the user's choices: a file in
+    /// doubt is copied or skipped as chosen, or left to decide. Copies get
+    /// names no other file in their folder has.
+    #[must_use]
     pub fn actions(&self, decisions: &Decisions) -> Vec<Action> {
         let mut taken = self.taken_names.clone();
         self.items

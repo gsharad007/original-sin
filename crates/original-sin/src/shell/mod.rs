@@ -1,0 +1,316 @@
+//! The only place that does anything: runs commands on threads, loads
+//! pictures, and feeds the results back to the pure app as messages.
+
+mod clock;
+mod drive;
+mod library;
+mod loader;
+mod merge;
+mod phone;
+mod player;
+mod speaker;
+mod system;
+mod updates;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread;
+
+use eframe::egui;
+use sin_engine::Cancel;
+
+use crate::app::library::colours;
+use crate::app::tasks::{self, Kind};
+use crate::app::{App, Cmd, Msg};
+use crate::gallery::Gallery;
+use crate::{settings, theme, view};
+use library::Kept;
+
+/// Sends a message back to the app and wakes the window.
+#[derive(Clone)]
+pub(crate) struct Post {
+    outbox: Sender<Msg>,
+    ctx: egui::Context,
+}
+
+impl Post {
+    pub(crate) fn send(&self, msg: impl Into<Msg>) {
+        drop(self.outbox.send(msg.into()));
+        self.ctx.request_repaint();
+    }
+
+    /// Tells the app how far work of this kind has got.
+    pub(crate) fn progress(&self, kind: Kind) -> impl Fn(usize, usize) + Sync + '_ {
+        move |done, total| self.send(tasks::Msg::Progress(kind, done, total))
+    }
+
+    /// Tells the app how many of `total` pieces of work of this kind are
+    /// done.
+    pub(crate) fn done_of(&self, kind: Kind, total: usize) -> impl Fn(usize) + Sync + '_ {
+        move |done| self.send(tasks::Msg::Progress(kind, done, total))
+    }
+}
+
+/// Hands what making thumbnails ahead tells on to the app: what the cache
+/// holds, and progress for the status line.
+fn thumbnails_told(post: Post) -> loader::Tell {
+    Arc::new(move |told| match told {
+        loader::Told::Usage(usage) => post.send(crate::app::library::load::Msg::Cache(usage)),
+        loader::Told::Progress(done, total) => {
+            post.send(tasks::Msg::Progress(Kind::Thumbnails, done, total));
+        }
+    })
+}
+
+pub(crate) fn detach(job: impl FnOnce() + Send + 'static) {
+    drop(thread::spawn(job));
+}
+
+/// Where thumbnails, scans, tiles and place names are kept between runs.
+pub(crate) fn cache_folder() -> Option<PathBuf> {
+    eframe::storage_dir(crate::text::TITLE)
+}
+
+/// The network: the real one, except in tests, which never reach it.
+fn network() -> Arc<dyn sin_cloud::http::Transport> {
+    #[cfg(not(test))]
+    return Arc::new(sin_cloud::http::Web::default());
+    #[cfg(test)]
+    tests::Canned::new(Err(sin_cloud::http::Failure::Network("tests stay offline".into())))
+}
+
+/// The window: the pure app, the work it starts, and the messages coming
+/// back.
+pub struct Shell {
+    app: App,
+    inbox: Receiver<Msg>,
+    outbox: Sender<Msg>,
+    merge_cancel: Cancel,
+    /// The way to stop each kind of library work last started.
+    stops: HashMap<Kind, Cancel>,
+    phone_stop: Cancel,
+    drive_stop: Arc<AtomicBool>,
+    web: Arc<dyn sin_cloud::http::Transport>,
+    writer: library::Writer,
+    gallery: Gallery,
+    loader: loader::Loader,
+    /// Reads descriptions to search by, on a worker of its own.
+    describer: Sender<Option<String>>,
+    /// Watches the open library's folders; dropped to stop.
+    watcher: Option<Sender<()>>,
+    /// Plays the video in the viewer.
+    player: player::Player,
+}
+
+impl Shell {
+    /// The window's shell, opening `given` (a photo or folder named on
+    /// the command line) if there is one.
+    #[must_use]
+    pub fn new(cc: &eframe::CreationContext<'_>, given: Option<PathBuf>) -> Self {
+        theme::apply(&cc.egui_ctx);
+        egui_extras::install_image_loaders(&cc.egui_ctx);
+        let app =
+            settings::restore_app(|key| cc.storage.and_then(|storage| storage.get_string(key)));
+        let mut shell = Self::with_app(app, &cc.egui_ctx);
+        shell.find_card(&cc.egui_ctx);
+        let opened = given.map(|path| shell.app.open_path(path.clone(), path.is_dir()));
+        for command in opened.unwrap_or_default().into_iter().chain(shell.app.start()) {
+            shell.run(command, &cc.egui_ctx);
+        }
+        shell
+    }
+
+    /// Looks for a graphics card to draw edits with, as `SIN_GPU` allows.
+    fn find_card(&self, ctx: &egui::Context) {
+        let post = self.post(ctx);
+        let setting = std::env::var("SIN_GPU").ok();
+        let found = move |name| post.send(crate::app::library::load::Msg::Card(name));
+        self.loader.find_card(setting, found);
+    }
+
+    #[expect(clippy::too_many_lines, reason = "one line per field")]
+    fn with_app(mut app: App, ctx: &egui::Context) -> Self {
+        app.library.today = system::today();
+        let (outbox, inbox) = channel();
+        let web = network();
+        let post = Post { outbox: outbox.clone(), ctx: ctx.clone() };
+        let loader = loader::Loader::start(ctx, cache_folder(), Arc::clone(&web), &app.map.server);
+        Self {
+            app,
+            inbox,
+            outbox,
+            merge_cancel: Cancel::default(),
+            stops: HashMap::new(),
+            phone_stop: Cancel::default(),
+            drive_stop: Arc::new(AtomicBool::new(false)),
+            web,
+            writer: library::Writer::start(post.clone()),
+            describer: library::describing::reader(post, library::describing::in_cache),
+            watcher: None,
+            gallery: Gallery::default(),
+            loader,
+            player: player::Player::new(speaker::Speaker::open),
+        }
+    }
+
+    fn post(&self, ctx: &egui::Context) -> Post {
+        Post { outbox: self.outbox.clone(), ctx: ctx.clone() }
+    }
+
+    fn apply(&mut self, msg: Msg, ctx: &egui::Context) {
+        for command in self.app.step(msg) {
+            self.run(command, ctx);
+        }
+    }
+
+    fn run(&mut self, command: Cmd, ctx: &egui::Context) {
+        let post = self.post(ctx);
+        match command {
+            Cmd::Merge(command) => merge::run(command, post, &mut self.merge_cancel),
+            Cmd::Library(command) => self.run_library(command, post),
+            Cmd::Drive(command) => {
+                self.drive_stop.store(false, Ordering::Relaxed);
+                drive::run(command, post, &self.drive_stop, Arc::clone(&self.web));
+            }
+            Cmd::Phone(command) => phone::run(command, post, &mut self.phone_stop),
+            Cmd::Updates(command) => updates::run(command, post, Arc::clone(&self.web)),
+            Cmd::DetectDevices => {
+                detach(move || post.send(Msg::Devices(sin_devices::detect())));
+            }
+        }
+    }
+
+    fn run_library(&mut self, command: crate::app::library::Cmd, post: Post) {
+        use crate::app::library::Cmd as Library;
+        match command {
+            command @ (Library::Write { .. }
+            | Library::SaveAlbums { .. }
+            | Library::SaveShares { .. }
+            | Library::WriteInto { .. }
+            | Library::SaveThings(_)
+            | Library::SaveFaces(_)
+            | Library::Organise { .. }) => self.save(command),
+            Library::MakeThumbnails { root, photos, limit } => {
+                self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
+            }
+            Library::Stop(kind) => self.stop(kind, &post),
+            command @ (Library::Play { .. }
+            | Library::Pause
+            | Library::Seek { .. }
+            | Library::Mute(_)) => self.play(command),
+            command @ (Library::Read(_) | Library::Watch(_)) => self.keep_up(command, post),
+            other => self.detach_library(other, post),
+        }
+    }
+
+    /// Starts library work on its own thread, which the stop button for its
+    /// kind can stop.
+    fn detach_library(&mut self, command: crate::app::library::Cmd, post: Post) {
+        let stop = Cancel::default();
+        if let Some(kind) = command.kind() {
+            self.stops.insert(kind, stop.clone());
+        }
+        library::run(command, post, stop, Arc::clone(&self.web));
+    }
+
+    /// Plays, pauses, seeks and mutes the video in the viewer.
+    fn play(&mut self, command: crate::app::library::Cmd) {
+        use crate::app::library::Cmd as Library;
+        match command {
+            Library::Play { path, from } => self.player.play(path, from),
+            Library::Pause => self.player.pause(),
+            Library::Seek { path, at } => self.player.seek(path, at),
+            Library::Mute(muted) => self.player.mute(muted),
+            _ => {}
+        }
+    }
+
+    /// Hands work to the threads that keep running beside the app: reading
+    /// descriptions and watching the library's folders.
+    /// Hands writes to files to the writer thread, which does them in turn.
+    fn save(&self, command: crate::app::library::Cmd) {
+        use crate::app::library::Cmd as Library;
+        match command {
+            Library::Write { root, items } => self.writer.write(root, items),
+            Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
+            Library::SaveShares { root, shares } => self.writer.shares(root, shares),
+            Library::WriteInto { root, items } => {
+                self.writer.write_into(root, items, cache_folder().map(|c| sin_library::scans(&c)));
+            }
+            Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
+            Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
+            Library::Organise { root, job } => self.writer.organise(root, job),
+            _ => {}
+        }
+    }
+
+    fn keep_up(&mut self, command: crate::app::library::Cmd, post: Post) {
+        use crate::app::library::Cmd as Library;
+        match command {
+            Library::Read(text) => drop(self.describer.send(text)),
+            Library::Watch(folders) => {
+                self.watcher =
+                    Some(library::watching::watch(folders, library::watching::EVERY, post));
+            }
+            _ => {}
+        }
+    }
+
+    /// Stops library work: thumbnails at once, the rest when they next
+    /// look at their stop token.
+    fn stop(&self, kind: Kind, post: &Post) {
+        if kind == Kind::Thumbnails {
+            self.loader.stop_ahead();
+            post.send(tasks::Msg::Progress(Kind::Thumbnails, 0, 0));
+        } else if let Some(stop) = self.stops.get(&kind) {
+            stop.request();
+        }
+    }
+
+    fn frame(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        while let Ok(msg) = self.inbox.try_recv() {
+            self.apply(msg, &ctx);
+        }
+        self.loader.deliver(&mut self.gallery, &ctx);
+        self.player.keep(self.app.library.video_in_view().as_deref());
+        self.player.tick(&ctx, &mut self.gallery);
+        for msg in view::app::show(&self.app, &self.gallery, ui) {
+            self.apply(msg, &ctx);
+        }
+        let root = self.app.library.root.clone();
+        self.loader.request(self.gallery.take_wanted(), root.as_deref());
+        self.keep_pictures(&ctx);
+    }
+
+    /// Forgets the pictures that no longer look as asked: map tiles from
+    /// another server, photos in other colours.
+    fn keep_pictures(&mut self, ctx: &egui::Context) {
+        if self.loader.set_server(&self.app.map.server) {
+            self.gallery.forget_tiles();
+        }
+        match self.loader.set_colours(&self.app.library.screen) {
+            Some(Ok(())) => self.gallery.forget_photos(),
+            Some(Err(why)) => self.apply(colours::Msg::Unusable(why).into(), ctx),
+            None => {}
+        }
+    }
+}
+
+impl eframe::App for Shell {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame(ui);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        for (key, value) in settings::app_pairs(&self.app) {
+            storage.set_string(key, value);
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

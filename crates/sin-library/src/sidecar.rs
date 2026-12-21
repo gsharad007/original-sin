@@ -1,0 +1,309 @@
+//! Metadata lives in XMP sidecars next to each photo, never inside it. A
+//! photo with no sidecar starts with what it says of itself; once it has
+//! one, the sidecar is the record.
+
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use sin_catalog::{Albums, Meta, Shares, xmp};
+use sin_core::{MediaKind, Said};
+
+use sin_imaging::files::replace;
+
+const FOLDER: &str = ".original-sin";
+const ALBUMS: &str = "albums.json";
+const SHARES: &str = "shared.json";
+
+fn appended(photo: &Path, extension: &str) -> PathBuf {
+    let mut name = photo.file_name().map(OsString::from).unwrap_or_default();
+    name.push(".");
+    name.push(extension);
+    photo.with_file_name(name)
+}
+
+/// The sidecar of a photo: an existing `IMG_1.JPG.xmp` or `IMG_1.xmp`, or
+/// where a new `IMG_1.JPG.xmp` would go.
+#[must_use]
+pub fn sidecar_of(root: &Path, relative: &Path) -> PathBuf {
+    let photo = root.join(relative);
+    let candidates = ["xmp", "XMP"]
+        .into_iter()
+        .flat_map(|ext| [appended(&photo, ext), photo.with_extension(ext)]);
+    candidates.into_iter().find(|c| c.is_file()).unwrap_or_else(|| appended(&photo, "xmp"))
+}
+
+/// What the photo's sidecar holds, or nothing if it has none.
+#[must_use]
+pub fn read_meta(root: &Path, relative: &Path) -> Meta {
+    read_meta_or(root, relative, None)
+}
+
+/// What the photo's sidecar holds or, if it has none, what the photo says.
+#[must_use]
+pub fn read_meta_or(root: &Path, relative: &Path, said: Option<&Said>) -> Meta {
+    fs::read_to_string(sidecar_of(root, relative))
+        .map_or_else(|_| said.map(Meta::told).unwrap_or_default(), |text| xmp::read(&text))
+}
+
+/// The largest photo read to see whether it says anything.
+const LARGEST: u64 = 256 << 20;
+
+/// Whether the photo itself says anything, so that taking the last of it
+/// off needs a sidecar to say so.
+fn says_anything(photo: &Path) -> bool {
+    let extension = photo.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    let small = fs::metadata(photo).is_ok_and(|m| m.len() <= LARGEST);
+    MediaKind::from_extension(extension) == Some(MediaKind::Photo)
+        && small
+        && fs::read(photo).is_ok_and(|bytes| sin_engine::said_in(&bytes).is_some())
+}
+
+/// Writes the metadata into the photo's sidecar, keeping whatever other tools
+/// stored there.
+///
+/// A photo with nothing to say and no sidecar gets none, unless the photo
+/// itself says something that was taken off.
+///
+/// # Errors
+///
+/// Fails when the sidecar cannot be read or written.
+pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
+    let photo = root.join(relative);
+    if !photo.is_file() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "the photo is gone"));
+    }
+    let target = sidecar_of(root, relative);
+    let existing = fs::read_to_string(&target).ok();
+    if existing.is_none() && meta.is_empty() && !says_anything(&photo) {
+        return Ok(());
+    }
+    replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
+}
+
+/// The sidecar of a photo's virtual copy, which holds all the copy is:
+/// `IMG_1.JPG.copy2.xmp` for copy 2 of `IMG_1.JPG`.
+#[must_use]
+pub fn copy_sidecar(root: &Path, relative: &Path, copy: u16) -> PathBuf {
+    appended(&root.join(relative), &format!("copy{copy}.xmp"))
+}
+
+/// The photo's name and copy number a sidecar's name gives, if it names a
+/// virtual copy's.
+pub(crate) fn copy_named(name: &OsStr) -> Option<(&str, u16)> {
+    let (photo, number) = name.to_str()?.strip_suffix(".xmp")?.rsplit_once(".copy")?;
+    let digits = !number.starts_with('0') && number.bytes().all(|b| b.is_ascii_digit());
+    let copy = number.parse().ok().filter(|&copy| digits && copy > 0 && !photo.is_empty())?;
+    Some((photo, copy))
+}
+
+/// The virtual copies kept in one folder: each photo's path, as `folder`
+/// is given, with a copy's number. A copy whose photo is gone is left out.
+pub(crate) fn copies_in(root: &Path, folder: &Path) -> Vec<(PathBuf, u16)> {
+    let Ok(listing) = fs::read_dir(root.join(folder)) else { return Vec::new() };
+    let named = listing.filter_map(Result::ok).filter_map(|found| {
+        let name = found.file_name();
+        let (photo, copy) = copy_named(&name)?;
+        Some((folder.join(photo), copy))
+    });
+    named.filter(|(photo, _)| root.join(photo).is_file()).collect()
+}
+
+/// What the photo's sidecar holds, or for a virtual copy its own.
+#[must_use]
+pub fn read_meta_of(root: &Path, relative: &Path, copy: u16) -> Meta {
+    if copy == 0 {
+        return read_meta(root, relative);
+    }
+    let text = fs::read_to_string(copy_sidecar(root, relative, copy));
+    text.map(|text| xmp::read(&text)).unwrap_or_default()
+}
+
+/// Writes the metadata of a photo, or of one of its virtual copies. A
+/// copy's sidecar is written even when it says nothing, as it is what
+/// keeps the copy.
+///
+/// # Errors
+///
+/// Fails when a sidecar cannot be read or written.
+pub fn write_meta_of(root: &Path, relative: &Path, copy: u16, meta: &Meta) -> io::Result<()> {
+    if copy == 0 {
+        return write_meta(root, relative, meta);
+    }
+    if !root.join(relative).is_file() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "the photo is gone"));
+    }
+    let target = copy_sidecar(root, relative, copy);
+    let existing = fs::read_to_string(&target).ok();
+    replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
+}
+
+/// Where the library's albums are kept.
+#[must_use]
+pub fn albums_file(root: &Path) -> PathBuf {
+    root.join(FOLDER).join(ALBUMS)
+}
+
+/// The library's albums; none if the file is missing or cannot be read.
+#[must_use]
+pub fn load_albums(root: &Path) -> Albums {
+    fs::read_to_string(albums_file(root)).map(|text| Albums::from_json(&text)).unwrap_or_default()
+}
+
+/// Writes the albums into the library's albums file.
+///
+/// # Errors
+///
+/// Fails when the file cannot be written.
+pub fn save_albums(root: &Path, albums: &Albums) -> io::Result<()> {
+    replace(&albums_file(root), albums.to_json().as_bytes())
+}
+
+/// Where the record of albums shared through Google Drive is kept.
+#[must_use]
+pub fn shares_file(root: &Path) -> PathBuf {
+    root.join(FOLDER).join(SHARES)
+}
+
+/// The albums shared through Google Drive; none if the file is missing or
+/// cannot be read.
+#[must_use]
+pub fn load_shares(root: &Path) -> Shares {
+    fs::read_to_string(shares_file(root)).map(|text| Shares::from_json(&text)).unwrap_or_default()
+}
+
+/// Writes the shared albums into the library's shares file.
+///
+/// # Errors
+///
+/// Fails when the file cannot be written.
+pub fn save_shares(root: &Path, shares: &Shares) -> io::Result<()> {
+    replace(&shares_file(root), shares.to_json().as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_catalog::{Rating, Tag};
+
+    use super::*;
+
+    fn rated() -> Meta {
+        Meta {
+            rating: Rating::new(3).expect("rating"),
+            tags: Tag::parse("Trips/Rome").into_iter().collect(),
+            ..Meta::default()
+        }
+    }
+
+    #[test]
+    fn metadata_round_trips_through_a_new_sidecar() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("a.jpg"), b"photo").expect("write");
+        write_meta(root.path(), Path::new("a.jpg"), &rated()).expect("write meta");
+        assert!(root.path().join("a.jpg.xmp").is_file());
+        assert_eq!(read_meta(root.path(), Path::new("a.jpg")), rated());
+        assert_eq!(fs::read(root.path().join("a.jpg")).expect("read"), b"photo");
+    }
+
+    #[test]
+    fn an_existing_lightroom_style_sidecar_is_used() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("b.cr2"), b"raw").expect("write");
+        fs::write(root.path().join("b.xmp"), xmp::write(None, &rated())).expect("write");
+        assert_eq!(sidecar_of(root.path(), Path::new("b.cr2")), root.path().join("b.xmp"));
+        assert_eq!(read_meta(root.path(), Path::new("b.cr2")), rated());
+        write_meta(root.path(), Path::new("b.cr2"), &Meta::default()).expect("clear");
+        assert!(read_meta(root.path(), Path::new("b.cr2")).is_empty());
+        assert!(!root.path().join("b.cr2.xmp").exists());
+    }
+
+    /// A JPEG header whose packet gives three stars and a tag.
+    fn saying() -> Vec<u8> {
+        let packet = xmp::write(None, &rated());
+        let payload = [&b"http://ns.adobe.com/xap/1.0/\0"[..], packet.as_bytes()].concat();
+        let length = u16::try_from(payload.len() + 2).expect("short").to_be_bytes();
+        [&[0xFF, 0xD8, 0xFF, 0xE1][..], &length, &payload, &[0xFF, 0xDA]].concat()
+    }
+
+    #[test]
+    fn a_photo_without_a_sidecar_says_what_it_holds_until_one_is_written() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("d.jpg"), saying()).expect("write");
+        let said = sin_engine::said_in(&saying()).expect("said");
+        let photo = Path::new("d.jpg");
+        assert_eq!(read_meta_or(root.path(), photo, Some(&said)), rated());
+        assert!(read_meta(root.path(), photo).is_empty(), "nothing said, nothing told");
+        write_meta(root.path(), photo, &Meta::default()).expect("taken off");
+        assert!(root.path().join("d.jpg.xmp").is_file(), "what was taken off stays off");
+        assert!(read_meta_or(root.path(), photo, Some(&said)).is_empty());
+    }
+
+    #[test]
+    fn nothing_is_written_for_empty_metadata_or_missing_photos() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("c.jpg"), b"photo").expect("write");
+        write_meta(root.path(), Path::new("c.jpg"), &Meta::default()).expect("nothing");
+        assert!(!root.path().join("c.jpg.xmp").exists());
+        assert!(write_meta(root.path(), Path::new("gone.jpg"), &rated()).is_err());
+        assert!(read_meta(root.path(), Path::new("gone.jpg")).is_empty());
+    }
+
+    #[test]
+    fn a_virtual_copy_keeps_its_own_sidecar_even_when_it_says_nothing() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::create_dir(root.path().join("trip")).expect("folder");
+        fs::write(root.path().join("trip/a.jpg"), b"photo").expect("write");
+        let photo = Path::new("trip/a.jpg");
+        write_meta_of(root.path(), photo, 2, &Meta::default()).expect("empty copy");
+        write_meta_of(root.path(), photo, 3, &rated()).expect("rated copy");
+        write_meta_of(root.path(), photo, 0, &Meta::default()).expect("the photo");
+        assert!(root.path().join("trip/a.jpg.copy2.xmp").is_file());
+        assert!(!root.path().join("trip/a.jpg.xmp").exists());
+        assert_eq!(read_meta_of(root.path(), photo, 3), rated());
+        assert!(read_meta_of(root.path(), photo, 0).is_empty());
+        let mut found = copies_in(root.path(), Path::new("trip"));
+        found.sort();
+        assert_eq!(found, [(photo.to_path_buf(), 2), (photo.to_path_buf(), 3)]);
+        assert!(write_meta_of(root.path(), Path::new("gone.jpg"), 1, &rated()).is_err());
+    }
+
+    #[test]
+    fn only_a_copy_sidecar_names_a_copy() {
+        let named = |name: &'static str| copy_named(OsStr::new(name));
+        assert_eq!(named("IMG_1.JPG.copy12.xmp"), Some(("IMG_1.JPG", 12)));
+        for not in ["a.jpg.xmp", "a.jpg.copy0.xmp", "a.jpg.copy02.xmp", "a.jpg.copy.xmp"] {
+            assert_eq!(named(not), None, "{not}");
+        }
+        for not in ["a.jpg.copy+2.xmp", ".copy2.xmp", "a.jpg.copy2.XMP", "a.jpg.copy99999.xmp"] {
+            assert_eq!(named(not), None, "{not}");
+        }
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("gone.jpg.copy1.xmp"), b"").expect("orphan");
+        assert_eq!(copies_in(root.path(), Path::new("")), []);
+        assert_eq!(copies_in(root.path(), Path::new("missing")), []);
+    }
+
+    #[test]
+    fn albums_are_kept_in_the_library() {
+        let root = tempfile::tempdir().expect("temp");
+        assert_eq!(load_albums(root.path()), Albums::default());
+        let mut albums = Albums::default();
+        albums.add("Trip", [Path::new("a.jpg")]);
+        save_albums(root.path(), &albums).expect("save");
+        assert_eq!(load_albums(root.path()), albums);
+        assert!(albums_file(root.path()).starts_with(root.path().join(".original-sin")));
+    }
+
+    #[test]
+    fn shared_albums_are_kept_in_the_library_beside_the_albums() {
+        let root = tempfile::tempdir().expect("temp");
+        assert_eq!(load_shares(root.path()), Shares::default());
+        let mut shares = Shares::default();
+        let people = ["ann@example.com".to_owned()].into();
+        shares.set("Trip", sin_catalog::shares::Share::new(people, true));
+        save_shares(root.path(), &shares).expect("save");
+        assert_eq!(load_shares(root.path()), shares);
+        assert_eq!(shares_file(root.path()).parent(), albums_file(root.path()).parent());
+    }
+}

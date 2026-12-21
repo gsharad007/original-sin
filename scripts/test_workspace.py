@@ -1,0 +1,129 @@
+import unittest
+
+from workspace import Crate, Metadata, crates, libs, reaches, roots
+
+METADATA: Metadata = {
+    "workspace_root": "/w",
+    "workspace_members": ["path+file:///w/crates/core#0.1.0", "path+file:///w/crates/app#0.1.0"],
+    "packages": [
+        {
+            "id": "path+file:///w/crates/core#0.1.0",
+            "name": "core",
+            "manifest_path": "/w/crates/core/Cargo.toml",
+            "publish": None,
+            "dependencies": [{"name": "proptest", "kind": "dev"}, {"name": "serde", "kind": None}],
+            "targets": [
+                {"name": "core", "kind": ["lib"], "src_path": "/w/crates/core/src/lib.rs"},
+                {"name": "props", "kind": ["test"], "src_path": "/w/crates/core/tests/props.rs"},
+            ],
+        },
+        {
+            "id": "path+file:///w/crates/app#0.1.0",
+            "name": "app",
+            "manifest_path": "/w/crates/app/Cargo.toml",
+            "publish": [],
+            "dependencies": [{"name": "loom", "kind": "dev"}],
+            "targets": [
+                {"name": "app", "kind": ["bin"], "src_path": "/w/crates/app/src/main.rs"},
+                {"name": "tool", "kind": ["bin"], "src_path": "/w/crates/app/src/bin/tool.rs"},
+                {"name": "derive", "kind": ["proc-macro"], "src_path": "/w/crates/app/src/lib.rs"},
+            ],
+        },
+        {
+            "id": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.0",
+            "name": "serde",
+            "manifest_path": "/r/serde/Cargo.toml",
+            "publish": None,
+            "dependencies": [],
+            "targets": [{"name": "serde", "kind": ["lib"]}],
+        },
+    ],
+}
+
+
+class Crates(unittest.TestCase):
+    def test_only_workspace_members_are_listed(self) -> None:
+        self.assertEqual([crate.name for crate in crates(METADATA)], ["app", "core"])
+
+    def test_publish_null_means_published_and_empty_list_means_private(self) -> None:
+        found = {crate.name: crate.published for crate in crates(METADATA)}
+        self.assertEqual(found, {"app": False, "core": True})
+
+    def test_dev_dependencies_and_binaries_are_read(self) -> None:
+        app = next(crate for crate in crates(METADATA) if crate.name == "app")
+        self.assertEqual(app, Crate("app", "crates/app", published=False, dev=("loom",), bins=("app", "tool")))
+
+    def test_roots_are_the_library_binary_and_macro_sources_of_members(self) -> None:
+        self.assertEqual(
+            roots(METADATA),
+            [
+                ("app", "crates/app/src/main.rs"),
+                ("app", "crates/app/src/bin/tool.rs"),
+                ("app", "crates/app/src/lib.rs"),
+                ("core", "crates/core/src/lib.rs"),
+            ],
+        )
+
+    def test_libs_are_the_members_with_a_library_or_macro_target(self) -> None:
+        self.assertEqual(libs(METADATA), ["app", "core"])
+
+    def test_a_member_with_only_binaries_has_no_library(self) -> None:
+        app: Metadata = METADATA["packages"][1]
+        only_bins: Metadata = {**METADATA, "packages": [{**app, "targets": [{"name": "a", "kind": ["bin"]}]}]}
+        self.assertEqual(libs(only_bins), [])
+
+
+RESOLVED: Metadata = {
+    "workspace_members": ["core", "app"],
+    "packages": [
+        {"id": "core", "name": "core"},
+        {"id": "app", "name": "app"},
+        {"id": "serde", "name": "serde"},
+        {"id": "derive", "name": "serde_derive"},
+        {"id": "tokio", "name": "tokio"},
+        {"id": "proptest", "name": "proptest"},
+        {"id": "cc", "name": "cc"},
+    ],
+    "resolve": {
+        "nodes": [
+            {
+                "id": "core",
+                "deps": [
+                    {"pkg": "serde", "dep_kinds": [{"kind": None}]},
+                    {"pkg": "proptest", "dep_kinds": [{"kind": "dev"}]},
+                    {"pkg": "cc", "dep_kinds": [{"kind": "build"}]},
+                ],
+            },
+            {
+                "id": "app",
+                "deps": [
+                    {"pkg": "core", "dep_kinds": [{"kind": None}]},
+                    {"pkg": "tokio", "dep_kinds": [{"kind": "dev"}, {"kind": None}]},
+                ],
+            },
+            {"id": "serde", "deps": [{"pkg": "derive", "dep_kinds": [{"kind": None}]}]},
+            {"id": "derive", "deps": []},
+            {"id": "tokio", "deps": []},
+            {"id": "proptest", "deps": [{"pkg": "tokio", "dep_kinds": [{"kind": None}]}]},
+            {"id": "cc", "deps": []},
+        ],
+    },
+}
+
+
+class Reaches(unittest.TestCase):
+    def test_a_member_reaches_its_normal_and_build_dependencies_and_theirs(self) -> None:
+        self.assertEqual(reaches(RESOLVED)["core"], ("cc", "serde", "serde_derive"))
+
+    def test_dev_dependencies_and_what_they_pull_in_are_not_reached(self) -> None:
+        self.assertNotIn("tokio", reaches(RESOLVED)["core"])
+
+    def test_a_dependency_that_is_also_dev_still_counts(self) -> None:
+        self.assertEqual(reaches(RESOLVED)["app"], ("cc", "core", "serde", "serde_derive", "tokio"))
+
+    def test_only_members_are_keys(self) -> None:
+        self.assertEqual(sorted(reaches(RESOLVED)), ["app", "core"])
+
+
+if __name__ == "__main__":
+    unittest.main()

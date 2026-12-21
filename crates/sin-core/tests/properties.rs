@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+//! Properties of the judge and the plan over random files.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -129,7 +129,7 @@ proptest! {
 
     #[test]
     fn hash_parsing_never_panics(text in "\\PC{0,80}") {
-        let _ = ContentHash::parse_hex(&text);
+        let _parsed = ContentHash::parse_hex(&text);
     }
 
     #[test]
@@ -142,12 +142,12 @@ proptest! {
 
     #[test]
     fn exif_time_parsing_never_panics(text in "\\PC{0,40}") {
-        let _ = LocalSecond::parse_exif(&text);
+        let _parsed = LocalSecond::parse_exif(&text);
     }
 
     #[test]
     fn sidecar_matching_never_panics(media in "\\PC{0,40}", json in "\\PC{0,60}") {
-        let _ = is_sidecar_for(&media, &json);
+        let _matched = is_sidecar_for(&media, &json);
     }
 
     #[test]

@@ -79,9 +79,9 @@ fn header(mut header: egui_extras::TableRow<'_, '_>) {
 }
 
 fn table_row(findings: &Findings, mut row: egui_extras::TableRow<'_, '_>) -> Option<Msg> {
-    let index = findings.visible[row.index()];
-    let judgement = &findings.scan.judgements[index];
-    let described = describe(judgement, &findings.actions[index]);
+    let index = *findings.visible.get(row.index())?;
+    let (judgement, action) = findings.row(index)?;
+    let described = describe(judgement, action);
     row.col(|ui| badge(ui, described.label, theme::bucket_color(described.bucket)));
     row.col(|ui| path_label(ui, &judgement.takeout));
     row.col(|ui| {

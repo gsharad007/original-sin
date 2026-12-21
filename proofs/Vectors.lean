@@ -1,19 +1,7 @@
 import OriginalSin.Model
+import OriginalSin.Gen
 
 open OriginalSin
-
-structure Gen where
-  state : UInt64
-
-def Gen.next (g : Gen) : Prod UInt64 Gen :=
-  let a := g.state ^^^ (g.state <<< 13)
-  let b := a ^^^ (a >>> 7)
-  let c := b ^^^ (b <<< 17)
-  (c, Gen.mk c)
-
-def Gen.below (g : Gen) (n : Nat) : Prod Nat Gen :=
-  let (x, g) := g.next
-  ((x >>> 11).toNat % n, g)
 
 def genItem (id : Nat) (g : Gen) : Prod Item Gen :=
   let (content, g) := g.below 4
@@ -23,12 +11,14 @@ def genItem (id : Nat) (g : Gen) : Prod Item Gen :=
   let (camera, g) := g.below 3
   let (visual, g) := g.below 5
   let (scale, g) := g.below 2
-  ({ id, content, photo := kind != 0,
-     moment := if moment == 0 then none else some (moment - 1),
-     shape := [1000, 1333, 1343, 1344, 1500].getD shape 1000,
-     camera := if camera == 0 then none else some (camera - 1),
-     visual := if visual == 0 then none else some ([0, 3, 6, 13].getD (visual - 1) 0),
-     scale }, g)
+  let item : Item := {
+    id, content, photo := kind != 0,
+    moment := if moment == 0 then none else some (moment - 1),
+    shape := [1000, 1333, 1343, 1344, 1500].getD shape 1000,
+    camera := if camera == 0 then none else some (camera - 1),
+    visual := if visual == 0 then none else some ([0, 3, 6, 13].getD (visual - 1) 0),
+    scale }
+  (item, g)
 
 def genItems : Nat -> Nat -> Gen -> Prod (List Item) Gen
   | 0, _, g => ([], g)

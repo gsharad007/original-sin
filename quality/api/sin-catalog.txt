@@ -1,0 +1,1832 @@
+pub mod sin_catalog
+pub mod sin_catalog::develop
+pub mod sin_catalog::develop::lightroom
+pub fn sin_catalog::develop::lightroom::recipe(&[(alloc::string::String, alloc::string::String)]) -> core::option::Option<sin_catalog::develop::Develop>
+pub enum sin_catalog::develop::Adjust
+pub sin_catalog::develop::Adjust::AddLocal(sin_catalog::develop::Local)
+pub sin_catalog::develop::Adjust::AddPatch(sin_catalog::develop::Patch)
+pub sin_catalog::develop::Adjust::AddRedEye(sin_catalog::develop::Spot)
+pub sin_catalog::develop::Adjust::All(sin_catalog::develop::Develop)
+pub sin_catalog::develop::Adjust::AutoColour(bool)
+pub sin_catalog::develop::Adjust::AutoContrast(bool)
+pub sin_catalog::develop::Adjust::Band(usize, sin_catalog::develop::Part, i8)
+pub sin_catalog::develop::Adjust::Clarity(i8)
+pub sin_catalog::develop::Adjust::ClearBands
+pub sin_catalog::develop::Adjust::ClearPatches
+pub sin_catalog::develop::Adjust::ClearRedEye
+pub sin_catalog::develop::Adjust::Contrast(i8)
+pub sin_catalog::develop::Adjust::Crop(core::option::Option<sin_catalog::develop::Crop>)
+pub sin_catalog::develop::Adjust::Curve(sin_catalog::develop::Curve)
+pub sin_catalog::develop::Adjust::Dehaze(i8)
+pub sin_catalog::develop::Adjust::Effect(sin_catalog::develop::Effect)
+pub sin_catalog::develop::Adjust::Exposure(i8)
+pub sin_catalog::develop::Adjust::Finish(sin_catalog::develop::Finish)
+pub sin_catalog::develop::Adjust::Highlights(i8)
+pub sin_catalog::develop::Adjust::Levels(u8, u8)
+pub sin_catalog::develop::Adjust::Look(sin_catalog::develop::Develop)
+pub sin_catalog::develop::Adjust::Lucky
+pub sin_catalog::develop::Adjust::Midtones(i8)
+pub sin_catalog::develop::Adjust::Neutral(core::option::Option<sin_catalog::develop::Neutral>)
+pub sin_catalog::develop::Adjust::Noise(u8)
+pub sin_catalog::develop::Adjust::Optic(sin_catalog::develop::Optic)
+pub sin_catalog::develop::Adjust::RemoveLocal(usize)
+pub sin_catalog::develop::Adjust::Saturation(i8)
+pub sin_catalog::develop::Adjust::SetLocal(usize, sin_catalog::develop::Local)
+pub sin_catalog::develop::Adjust::Shadows(i8)
+pub sin_catalog::develop::Adjust::Sharpen(u8)
+pub sin_catalog::develop::Adjust::Straighten(i16)
+pub sin_catalog::develop::Adjust::UndoPatch
+pub sin_catalog::develop::Adjust::Warmth(i8)
+impl sin_catalog::Adjust
+pub fn sin_catalog::Adjust::apply(&self, &mut sin_catalog::develop::Develop)
+impl core::clone::Clone for sin_catalog::Adjust
+pub fn sin_catalog::Adjust::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Adjust
+impl core::cmp::PartialEq for sin_catalog::Adjust
+pub fn sin_catalog::Adjust::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::Adjust
+pub fn sin_catalog::Adjust::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Adjust
+pub enum sin_catalog::develop::Area
+pub sin_catalog::develop::Area::Graduated
+pub sin_catalog::develop::Area::Graduated::from: sin_catalog::develop::Point
+pub sin_catalog::develop::Area::Graduated::to: sin_catalog::develop::Point
+pub sin_catalog::develop::Area::Radial
+pub sin_catalog::develop::Area::Radial::outside: bool
+pub sin_catalog::develop::Area::Radial::spot: sin_catalog::develop::Spot
+impl core::clone::Clone for sin_catalog::develop::Area
+pub fn sin_catalog::develop::Area::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Area
+impl core::cmp::PartialEq for sin_catalog::develop::Area
+pub fn sin_catalog::develop::Area::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Area
+pub fn sin_catalog::develop::Area::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Area
+pub fn sin_catalog::develop::Area::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Area
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Area
+pub enum sin_catalog::develop::Bend
+pub sin_catalog::develop::Bend::Poly3([sin_catalog::develop::Term; 1])
+pub sin_catalog::develop::Bend::Poly5([sin_catalog::develop::Term; 2])
+pub sin_catalog::develop::Bend::PtLens([sin_catalog::develop::Term; 3])
+impl sin_catalog::develop::Bend
+pub const fn sin_catalog::develop::Bend::name(self) -> &'static str
+pub fn sin_catalog::develop::Bend::named(&str) -> core::option::Option<Self>
+pub fn sin_catalog::develop::Bend::terms(self) -> alloc::vec::Vec<sin_catalog::develop::Term>
+pub fn sin_catalog::develop::Bend::with(self, &[sin_catalog::develop::Term]) -> core::option::Option<Self>
+impl core::clone::Clone for sin_catalog::develop::Bend
+pub fn sin_catalog::develop::Bend::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Bend
+impl core::cmp::PartialEq for sin_catalog::develop::Bend
+pub fn sin_catalog::develop::Bend::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Bend
+pub fn sin_catalog::develop::Bend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Bend
+pub fn sin_catalog::develop::Bend::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Bend
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Bend
+pub enum sin_catalog::develop::Effect
+pub sin_catalog::develop::Effect::Filter(core::option::Option<u16>)
+pub sin_catalog::develop::Effect::Focal(core::option::Option<sin_catalog::develop::Spot>)
+pub sin_catalog::develop::Effect::Glow(u8)
+pub sin_catalog::develop::Effect::Grain(u8)
+pub sin_catalog::develop::Effect::SoftFocus(u8)
+pub sin_catalog::develop::Effect::Tint(core::option::Option<sin_catalog::develop::Tint>)
+pub sin_catalog::develop::Effect::Vignette(i8)
+impl sin_catalog::develop::Effect
+pub fn sin_catalog::develop::Effect::apply(self, &mut sin_catalog::develop::Effects)
+impl core::clone::Clone for sin_catalog::develop::Effect
+pub fn sin_catalog::develop::Effect::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Effect
+impl core::cmp::PartialEq for sin_catalog::develop::Effect
+pub fn sin_catalog::develop::Effect::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Effect
+pub fn sin_catalog::develop::Effect::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Effect
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Effect
+pub enum sin_catalog::develop::Finish
+pub sin_catalog::develop::Finish::BlackWhite
+pub sin_catalog::develop::Finish::Colour
+pub sin_catalog::develop::Finish::Sepia
+impl sin_catalog::develop::Finish
+pub const sin_catalog::develop::Finish::ALL: [Self; 3]
+pub const fn sin_catalog::develop::Finish::name(self) -> &'static str
+impl core::clone::Clone for sin_catalog::develop::Finish
+pub fn sin_catalog::develop::Finish::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Finish
+impl core::cmp::PartialEq for sin_catalog::develop::Finish
+pub fn sin_catalog::develop::Finish::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Finish
+pub fn sin_catalog::develop::Finish::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Finish
+pub fn sin_catalog::develop::Finish::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Finish
+pub fn sin_catalog::develop::Finish::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Finish
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Finish
+pub enum sin_catalog::develop::Fringe
+pub sin_catalog::develop::Fringe::Linear([sin_catalog::develop::Term; 2])
+pub sin_catalog::develop::Fringe::Poly3([sin_catalog::develop::Term; 6])
+impl sin_catalog::develop::Fringe
+pub const fn sin_catalog::develop::Fringe::name(self) -> &'static str
+pub fn sin_catalog::develop::Fringe::named(&str) -> core::option::Option<Self>
+pub fn sin_catalog::develop::Fringe::terms(self) -> alloc::vec::Vec<sin_catalog::develop::Term>
+pub fn sin_catalog::develop::Fringe::with(self, &[sin_catalog::develop::Term]) -> core::option::Option<Self>
+impl core::clone::Clone for sin_catalog::develop::Fringe
+pub fn sin_catalog::develop::Fringe::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Fringe
+impl core::cmp::PartialEq for sin_catalog::develop::Fringe
+pub fn sin_catalog::develop::Fringe::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Fringe
+pub fn sin_catalog::develop::Fringe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Fringe
+pub fn sin_catalog::develop::Fringe::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Fringe
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Fringe
+pub enum sin_catalog::develop::Mend
+pub sin_catalog::develop::Mend::Clone
+pub sin_catalog::develop::Mend::Heal
+impl core::clone::Clone for sin_catalog::develop::Mend
+pub fn sin_catalog::develop::Mend::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Mend
+impl core::cmp::PartialEq for sin_catalog::develop::Mend
+pub fn sin_catalog::develop::Mend::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Mend
+pub fn sin_catalog::develop::Mend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Mend
+pub fn sin_catalog::develop::Mend::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Mend
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Mend
+pub enum sin_catalog::develop::Optic
+pub sin_catalog::develop::Optic::BlueFringe(i8)
+pub sin_catalog::develop::Optic::Distortion(i8)
+pub sin_catalog::develop::Optic::Horizontal(i8)
+pub sin_catalog::develop::Optic::Profile(core::option::Option<alloc::boxed::Box<sin_catalog::develop::Profile>>)
+pub sin_catalog::develop::Optic::RedFringe(i8)
+pub sin_catalog::develop::Optic::Vertical(i8)
+pub sin_catalog::develop::Optic::Vignetting(i8)
+impl sin_catalog::develop::Optic
+pub fn sin_catalog::develop::Optic::apply(&self, &mut sin_catalog::develop::Optics)
+impl core::clone::Clone for sin_catalog::develop::Optic
+pub fn sin_catalog::develop::Optic::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Optic
+impl core::cmp::PartialEq for sin_catalog::develop::Optic
+pub fn sin_catalog::develop::Optic::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Optic
+pub fn sin_catalog::develop::Optic::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Optic
+pub enum sin_catalog::develop::Part
+pub sin_catalog::develop::Part::Hue
+pub sin_catalog::develop::Part::Lightness
+pub sin_catalog::develop::Part::Saturation
+impl core::clone::Clone for sin_catalog::develop::Part
+pub fn sin_catalog::develop::Part::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Part
+impl core::cmp::PartialEq for sin_catalog::develop::Part
+pub fn sin_catalog::develop::Part::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Part
+pub fn sin_catalog::develop::Part::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Part
+pub fn sin_catalog::develop::Part::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Part
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Part
+pub struct sin_catalog::develop::Bands
+pub sin_catalog::develop::Bands::hue: [i8; 8]
+pub sin_catalog::develop::Bands::lightness: [i8; 8]
+pub sin_catalog::develop::Bands::saturation: [i8; 8]
+impl sin_catalog::develop::Bands
+pub fn sin_catalog::develop::Bands::apply(&self, [f32; 3]) -> [f32; 3]
+pub fn sin_catalog::develop::Bands::get(&self, usize, sin_catalog::develop::Part) -> i8
+pub fn sin_catalog::develop::Bands::is_none(&self) -> bool
+pub fn sin_catalog::develop::Bands::set(&mut self, usize, sin_catalog::develop::Part, i8)
+impl core::clone::Clone for sin_catalog::develop::Bands
+pub fn sin_catalog::develop::Bands::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Bands
+impl core::cmp::PartialEq for sin_catalog::develop::Bands
+pub fn sin_catalog::develop::Bands::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Bands
+pub fn sin_catalog::develop::Bands::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Bands
+pub fn sin_catalog::develop::Bands::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Bands
+pub fn sin_catalog::develop::Bands::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Bands
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Bands
+pub struct sin_catalog::develop::Crop
+impl sin_catalog::develop::Crop
+pub fn sin_catalog::develop::Crop::edges(self) -> [f64; 4]
+pub fn sin_catalog::develop::Crop::height(self) -> f64
+pub fn sin_catalog::develop::Crop::new(f64, f64, f64, f64) -> core::option::Option<Self>
+pub fn sin_catalog::develop::Crop::width(self) -> f64
+impl core::clone::Clone for sin_catalog::develop::Crop
+pub fn sin_catalog::develop::Crop::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Crop
+impl core::cmp::PartialEq for sin_catalog::develop::Crop
+pub fn sin_catalog::develop::Crop::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Crop
+pub fn sin_catalog::develop::Crop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Crop
+pub fn sin_catalog::develop::Crop::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Crop
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Crop
+pub struct sin_catalog::develop::Curve
+impl sin_catalog::develop::Curve
+pub const sin_catalog::develop::Curve::MOST: usize
+pub fn sin_catalog::develop::Curve::at(&self, f64) -> f64
+pub const fn sin_catalog::develop::Curve::is_straight(&self) -> bool
+pub fn sin_catalog::develop::Curve::knots(&self) -> alloc::vec::Vec<[u8; 2]>
+pub fn sin_catalog::develop::Curve::line(&self) -> sin_catalog::develop::Line
+pub fn sin_catalog::develop::Curve::new(impl core::iter::traits::collect::IntoIterator<Item = [u8; 2]>) -> Self
+pub fn sin_catalog::develop::Curve::points(&self) -> &[[u8; 2]]
+impl core::clone::Clone for sin_catalog::develop::Curve
+pub fn sin_catalog::develop::Curve::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Curve
+impl core::cmp::PartialEq for sin_catalog::develop::Curve
+pub fn sin_catalog::develop::Curve::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Curve
+pub fn sin_catalog::develop::Curve::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Curve
+pub fn sin_catalog::develop::Curve::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Curve
+pub fn sin_catalog::develop::Curve::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Curve
+pub struct sin_catalog::develop::Develop
+pub sin_catalog::develop::Develop::auto_colour: bool
+pub sin_catalog::develop::Develop::auto_contrast: bool
+pub sin_catalog::develop::Develop::bands: sin_catalog::develop::Bands
+pub sin_catalog::develop::Develop::black: u8
+pub sin_catalog::develop::Develop::clarity: i8
+pub sin_catalog::develop::Develop::contrast: i8
+pub sin_catalog::develop::Develop::crop: core::option::Option<sin_catalog::develop::Crop>
+pub sin_catalog::develop::Develop::curve: sin_catalog::develop::Curve
+pub sin_catalog::develop::Develop::dehaze: i8
+pub sin_catalog::develop::Develop::effects: sin_catalog::develop::Effects
+pub sin_catalog::develop::Develop::exposure: i8
+pub sin_catalog::develop::Develop::finish: sin_catalog::develop::Finish
+pub sin_catalog::develop::Develop::highlights: i8
+pub sin_catalog::develop::Develop::local: alloc::vec::Vec<sin_catalog::develop::Local>
+pub sin_catalog::develop::Develop::midtones: i8
+pub sin_catalog::develop::Develop::neutral: core::option::Option<sin_catalog::develop::Neutral>
+pub sin_catalog::develop::Develop::noise: u8
+pub sin_catalog::develop::Develop::optics: sin_catalog::develop::Optics
+pub sin_catalog::develop::Develop::patches: alloc::vec::Vec<sin_catalog::develop::Patch>
+pub sin_catalog::develop::Develop::red_eye: alloc::vec::Vec<sin_catalog::develop::Spot>
+pub sin_catalog::develop::Develop::saturation: i8
+pub sin_catalog::develop::Develop::shadows: i8
+pub sin_catalog::develop::Develop::sharpen: u8
+pub sin_catalog::develop::Develop::straighten: i16
+pub sin_catalog::develop::Develop::warmth: i8
+pub sin_catalog::develop::Develop::white: u8
+impl sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::camera_shape(&self, f64, f64) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::mapping(&self, f64, f64) -> sin_catalog::develop::Mapping
+pub fn sin_catalog::develop::Develop::place_point(&self, (f64, f64), (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::placed_circle(&self, sin_catalog::develop::Spot, (f64, f64)) -> [f64; 3]
+pub fn sin_catalog::develop::Develop::shape(&self, f64, f64) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::source_point(&self, (f64, f64), (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::tilt_degrees(&self) -> f64
+impl sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::deep_tables(&self, &sin_catalog::develop::Levels) -> [alloc::vec::Vec<u16>; 3]
+pub fn sin_catalog::develop::Develop::grade(&self) -> sin_catalog::develop::Grade
+pub fn sin_catalog::develop::Develop::level_tables(&self, &sin_catalog::develop::Levels) -> [[f32; 256]; 3]
+pub fn sin_catalog::develop::Develop::tables(&self, &sin_catalog::develop::Levels) -> [[u8; 256]; 3]
+impl sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::is_untouched(&self) -> bool
+pub fn sin_catalog::develop::Develop::needs_the_cpu(&self) -> bool
+pub fn sin_catalog::develop::Develop::tone_is_untouched(&self) -> bool
+pub fn sin_catalog::develop::Develop::uncropped(&self) -> Self
+impl sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::look(&self) -> Self
+pub fn sin_catalog::develop::Develop::with_look(&self, &Self) -> Self
+impl core::clone::Clone for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Develop
+impl core::cmp::PartialEq for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Develop
+pub struct sin_catalog::develop::Effects
+pub sin_catalog::develop::Effects::filter: core::option::Option<u16>
+pub sin_catalog::develop::Effects::focal: core::option::Option<sin_catalog::develop::Spot>
+pub sin_catalog::develop::Effects::glow: u8
+pub sin_catalog::develop::Effects::grain: u8
+pub sin_catalog::develop::Effects::soft_focus: u8
+pub sin_catalog::develop::Effects::tint: core::option::Option<sin_catalog::develop::Tint>
+pub sin_catalog::develop::Effects::vignette: i8
+impl sin_catalog::develop::Effects
+pub fn sin_catalog::develop::Effects::is_none(&self) -> bool
+impl core::clone::Clone for sin_catalog::develop::Effects
+pub fn sin_catalog::develop::Effects::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Effects
+impl core::cmp::PartialEq for sin_catalog::develop::Effects
+pub fn sin_catalog::develop::Effects::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Effects
+pub fn sin_catalog::develop::Effects::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Effects
+pub fn sin_catalog::develop::Effects::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Effects
+pub fn sin_catalog::develop::Effects::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Effects
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Effects
+pub struct sin_catalog::develop::Fitted
+impl sin_catalog::develop::Fitted
+pub const fn sin_catalog::develop::Fitted::bends(&self) -> bool
+pub fn sin_catalog::develop::Fitted::place(&self, (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::develop::Fitted::read(&self, (f64, f64)) -> (f64, f64, f64)
+pub fn sin_catalog::develop::Fitted::source(&self, (f64, f64)) -> (f64, f64)
+impl core::clone::Clone for sin_catalog::develop::Fitted
+pub fn sin_catalog::develop::Fitted::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Fitted
+pub fn sin_catalog::develop::Fitted::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Fitted
+pub fn sin_catalog::develop::Fitted::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Fitted
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Fitted
+pub struct sin_catalog::develop::Grade
+impl sin_catalog::develop::Grade
+pub fn sin_catalog::develop::Grade::apply(&self, [u8; 3]) -> [u8; 3]
+pub fn sin_catalog::develop::Grade::apply_levels(&self, [f32; 3]) -> [f32; 3]
+pub fn sin_catalog::develop::Grade::is_neutral(&self) -> bool
+pub const fn sin_catalog::develop::Grade::parts(&self) -> (f32, f32, sin_catalog::develop::Finish)
+impl core::clone::Clone for sin_catalog::develop::Grade
+pub fn sin_catalog::develop::Grade::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Grade
+pub fn sin_catalog::develop::Grade::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Grade
+pub fn sin_catalog::develop::Grade::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Grade
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Grade
+pub struct sin_catalog::develop::Lens
+pub sin_catalog::develop::Lens::blue: f64
+pub sin_catalog::develop::Lens::light: f64
+pub sin_catalog::develop::Lens::red: f64
+impl core::clone::Clone for sin_catalog::develop::Lens
+pub fn sin_catalog::develop::Lens::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Lens
+pub fn sin_catalog::develop::Lens::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Lens
+pub fn sin_catalog::develop::Lens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Lens
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Lens
+pub struct sin_catalog::develop::Line
+impl sin_catalog::develop::Line
+pub fn sin_catalog::develop::Line::at(&self, f64) -> f64
+impl core::clone::Clone for sin_catalog::develop::Line
+pub fn sin_catalog::develop::Line::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Line
+pub fn sin_catalog::develop::Line::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Line
+pub fn sin_catalog::develop::Line::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Line
+pub fn sin_catalog::develop::Line::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Line
+pub struct sin_catalog::develop::Local
+pub sin_catalog::develop::Local::area: sin_catalog::develop::Area
+pub sin_catalog::develop::Local::exposure: i8
+pub sin_catalog::develop::Local::saturation: i8
+pub sin_catalog::develop::Local::warmth: i8
+impl sin_catalog::develop::Local
+pub fn sin_catalog::develop::Local::clamped(self) -> Self
+pub const fn sin_catalog::develop::Local::new(sin_catalog::develop::Area) -> Self
+impl core::clone::Clone for sin_catalog::develop::Local
+pub fn sin_catalog::develop::Local::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Local
+impl core::cmp::PartialEq for sin_catalog::develop::Local
+pub fn sin_catalog::develop::Local::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Local
+pub fn sin_catalog::develop::Local::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Local
+pub fn sin_catalog::develop::Local::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Local
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Local
+pub struct sin_catalog::develop::Mapping
+impl sin_catalog::develop::Mapping
+pub const fn sin_catalog::develop::Mapping::crop(&self) -> [f64; 4]
+pub fn sin_catalog::develop::Mapping::is_level(&self) -> bool
+pub fn sin_catalog::develop::Mapping::is_plain(&self) -> bool
+pub const fn sin_catalog::develop::Mapping::is_unbent(&self) -> bool
+pub fn sin_catalog::develop::Mapping::place(&self, (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::develop::Mapping::source(&self, (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::develop::Mapping::zoom(&self) -> f64
+impl core::clone::Clone for sin_catalog::develop::Mapping
+pub fn sin_catalog::develop::Mapping::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Mapping
+pub fn sin_catalog::develop::Mapping::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Mapping
+pub fn sin_catalog::develop::Mapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Mapping
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Mapping
+pub struct sin_catalog::develop::Neutral
+impl sin_catalog::develop::Neutral
+pub fn sin_catalog::develop::Neutral::gains(self) -> [f64; 3]
+pub fn sin_catalog::develop::Neutral::new(u16, u16) -> Self
+pub const fn sin_catalog::develop::Neutral::parts(self) -> (u16, u16)
+pub fn sin_catalog::develop::Neutral::picked([f64; 3]) -> core::option::Option<Self>
+impl core::clone::Clone for sin_catalog::develop::Neutral
+pub fn sin_catalog::develop::Neutral::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Neutral
+impl core::cmp::PartialEq for sin_catalog::develop::Neutral
+pub fn sin_catalog::develop::Neutral::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Neutral
+pub fn sin_catalog::develop::Neutral::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Neutral
+pub fn sin_catalog::develop::Neutral::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Neutral
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Neutral
+pub struct sin_catalog::develop::Optics
+pub sin_catalog::develop::Optics::blue_fringe: i8
+pub sin_catalog::develop::Optics::distortion: i8
+pub sin_catalog::develop::Optics::horizontal: i8
+pub sin_catalog::develop::Optics::profile: core::option::Option<alloc::boxed::Box<sin_catalog::develop::Profile>>
+pub sin_catalog::develop::Optics::red_fringe: i8
+pub sin_catalog::develop::Optics::vertical: i8
+pub sin_catalog::develop::Optics::vignetting: i8
+impl sin_catalog::develop::Optics
+pub fn sin_catalog::develop::Optics::is_none(&self) -> bool
+pub fn sin_catalog::develop::Optics::lens(&self, (f64, f64), (f64, f64)) -> sin_catalog::develop::Lens
+pub fn sin_catalog::develop::Optics::reading(&self, (f64, f64)) -> sin_catalog::develop::Reading
+pub const fn sin_catalog::develop::Optics::reads_apart(&self) -> bool
+pub fn sin_catalog::develop::Optics::warp(&self, f64, f64) -> core::option::Option<sin_catalog::develop::Warp>
+impl core::clone::Clone for sin_catalog::develop::Optics
+pub fn sin_catalog::develop::Optics::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Optics
+impl core::cmp::PartialEq for sin_catalog::develop::Optics
+pub fn sin_catalog::develop::Optics::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Optics
+pub fn sin_catalog::develop::Optics::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Optics
+pub fn sin_catalog::develop::Optics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Optics
+pub fn sin_catalog::develop::Optics::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Optics
+pub struct sin_catalog::develop::Patch
+pub sin_catalog::develop::Patch::from: core::option::Option<sin_catalog::develop::Point>
+pub sin_catalog::develop::Patch::mend: sin_catalog::develop::Mend
+pub sin_catalog::develop::Patch::spot: sin_catalog::develop::Spot
+impl sin_catalog::develop::Patch
+pub const fn sin_catalog::develop::Patch::copy(sin_catalog::develop::Spot, sin_catalog::develop::Point) -> Self
+pub const fn sin_catalog::develop::Patch::heal(sin_catalog::develop::Spot) -> Self
+impl core::clone::Clone for sin_catalog::develop::Patch
+pub fn sin_catalog::develop::Patch::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Patch
+impl core::cmp::PartialEq for sin_catalog::develop::Patch
+pub fn sin_catalog::develop::Patch::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Patch
+pub fn sin_catalog::develop::Patch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Patch
+pub fn sin_catalog::develop::Patch::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Patch
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Patch
+pub struct sin_catalog::develop::Point
+impl sin_catalog::develop::Point
+pub fn sin_catalog::develop::Point::new(f64, f64) -> core::option::Option<Self>
+pub fn sin_catalog::develop::Point::parts(self) -> [f64; 2]
+impl core::clone::Clone for sin_catalog::develop::Point
+pub fn sin_catalog::develop::Point::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Point
+impl core::cmp::PartialEq for sin_catalog::develop::Point
+pub fn sin_catalog::develop::Point::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Point
+pub fn sin_catalog::develop::Point::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Point
+pub fn sin_catalog::develop::Point::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Point
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Point
+pub struct sin_catalog::develop::Preset
+pub sin_catalog::develop::Preset::look: sin_catalog::develop::Develop
+pub sin_catalog::develop::Preset::name: alloc::string::String
+impl sin_catalog::develop::Preset
+pub fn sin_catalog::develop::Preset::from_line(&str) -> core::option::Option<Self>
+pub fn sin_catalog::develop::Preset::new(&str, &sin_catalog::develop::Develop) -> Self
+pub fn sin_catalog::develop::Preset::to_line(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::develop::Preset
+pub fn sin_catalog::develop::Preset::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Preset
+impl core::cmp::PartialEq for sin_catalog::develop::Preset
+pub fn sin_catalog::develop::Preset::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Preset
+pub fn sin_catalog::develop::Preset::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Preset
+pub fn sin_catalog::develop::Preset::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Preset
+pub struct sin_catalog::develop::Profile
+pub sin_catalog::develop::Profile::aspect: sin_catalog::develop::Term
+pub sin_catalog::develop::Profile::bend: core::option::Option<sin_catalog::develop::Bend>
+pub sin_catalog::develop::Profile::fringe: core::option::Option<sin_catalog::develop::Fringe>
+pub sin_catalog::develop::Profile::scale: sin_catalog::develop::Term
+pub sin_catalog::develop::Profile::shade: core::option::Option<[sin_catalog::develop::Term; 3]>
+impl sin_catalog::develop::Profile
+pub fn sin_catalog::develop::Profile::fitted(self, (f64, f64)) -> sin_catalog::develop::Fitted
+pub fn sin_catalog::develop::Profile::read(&str) -> core::option::Option<Self>
+pub const fn sin_catalog::develop::Profile::reads_apart(&self) -> bool
+pub fn sin_catalog::develop::Profile::written(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::develop::Profile
+pub fn sin_catalog::develop::Profile::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Profile
+impl core::cmp::PartialEq for sin_catalog::develop::Profile
+pub fn sin_catalog::develop::Profile::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Profile
+pub fn sin_catalog::develop::Profile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Profile
+pub fn sin_catalog::develop::Profile::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Profile
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Profile
+pub struct sin_catalog::develop::Reading
+impl sin_catalog::develop::Reading
+pub fn sin_catalog::develop::Reading::lens(&self, (f64, f64)) -> sin_catalog::develop::Lens
+impl core::clone::Clone for sin_catalog::develop::Reading
+pub fn sin_catalog::develop::Reading::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Reading
+pub fn sin_catalog::develop::Reading::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Reading
+pub fn sin_catalog::develop::Reading::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Reading
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Reading
+pub struct sin_catalog::develop::Spot
+impl sin_catalog::develop::Spot
+pub fn sin_catalog::develop::Spot::new(f64, f64, f64) -> core::option::Option<Self>
+pub fn sin_catalog::develop::Spot::parts(self) -> [f64; 3]
+impl core::clone::Clone for sin_catalog::develop::Spot
+pub fn sin_catalog::develop::Spot::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Spot
+impl core::cmp::PartialEq for sin_catalog::develop::Spot
+pub fn sin_catalog::develop::Spot::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Spot
+pub fn sin_catalog::develop::Spot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Spot
+pub fn sin_catalog::develop::Spot::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Spot
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Spot
+pub struct sin_catalog::develop::Straighten
+impl sin_catalog::develop::Straighten
+pub fn sin_catalog::develop::Straighten::is_level(&self) -> bool
+pub fn sin_catalog::develop::Straighten::new(f64, f64, f64) -> Self
+pub fn sin_catalog::develop::Straighten::source(&self, f64, f64) -> (f64, f64)
+impl core::clone::Clone for sin_catalog::develop::Straighten
+pub fn sin_catalog::develop::Straighten::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Straighten
+pub fn sin_catalog::develop::Straighten::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Straighten
+pub fn sin_catalog::develop::Straighten::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Straighten
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Straighten
+pub struct sin_catalog::develop::Term(_)
+impl sin_catalog::develop::Term
+pub const sin_catalog::develop::Term::ONE: Self
+pub fn sin_catalog::develop::Term::get(self) -> f64
+pub fn sin_catalog::develop::Term::new(f32) -> core::option::Option<Self>
+impl core::clone::Clone for sin_catalog::develop::Term
+pub fn sin_catalog::develop::Term::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Term
+impl core::cmp::PartialEq for sin_catalog::develop::Term
+pub fn sin_catalog::develop::Term::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Term
+pub fn sin_catalog::develop::Term::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Term
+pub fn sin_catalog::develop::Term::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Term
+pub fn sin_catalog::develop::Term::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Term
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Term
+pub struct sin_catalog::develop::Tint
+impl sin_catalog::develop::Tint
+pub const fn sin_catalog::develop::Tint::hue(self) -> u16
+pub fn sin_catalog::develop::Tint::new(u16, u8) -> core::option::Option<Self>
+pub const fn sin_catalog::develop::Tint::strength(self) -> u8
+impl core::clone::Clone for sin_catalog::develop::Tint
+pub fn sin_catalog::develop::Tint::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Tint
+impl core::cmp::PartialEq for sin_catalog::develop::Tint
+pub fn sin_catalog::develop::Tint::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Tint
+pub fn sin_catalog::develop::Tint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Tint
+pub fn sin_catalog::develop::Tint::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::develop::Tint
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Tint
+pub struct sin_catalog::develop::Warp
+impl sin_catalog::develop::Warp
+pub fn sin_catalog::develop::Warp::place(&self, (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::develop::Warp::source(&self, (f64, f64)) -> (f64, f64)
+pub const fn sin_catalog::develop::Warp::zoom(&self) -> f64
+impl core::clone::Clone for sin_catalog::develop::Warp
+pub fn sin_catalog::develop::Warp::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Warp
+pub fn sin_catalog::develop::Warp::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Warp
+pub fn sin_catalog::develop::Warp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Warp
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Warp
+pub const sin_catalog::develop::BANDS: [(&str, u16); 8]
+pub const sin_catalog::develop::MOST_TILT: i16
+pub const sin_catalog::develop::WHOLE: u16
+pub fn sin_catalog::develop::hue_colour(u16) -> [f64; 3]
+pub type sin_catalog::develop::Levels = [[u32; 256]; 3]
+pub mod sin_catalog::events
+pub struct sin_catalog::events::Event
+pub sin_catalog::events::Event::count: usize
+pub sin_catalog::events::Event::first: i64
+pub sin_catalog::events::Event::last: i64
+pub sin_catalog::events::Event::town: core::option::Option<alloc::string::String>
+impl sin_catalog::events::Event
+pub fn sin_catalog::events::Event::days(&self) -> alloc::string::String
+pub const fn sin_catalog::events::Event::holds(&self, i64) -> bool
+pub fn sin_catalog::events::Event::title(&self) -> alloc::string::String
+pub fn sin_catalog::events::Event::year(&self) -> i32
+impl core::clone::Clone for sin_catalog::events::Event
+pub fn sin_catalog::events::Event::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::events::Event
+impl core::cmp::PartialEq for sin_catalog::events::Event
+pub fn sin_catalog::events::Event::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::events::Event
+pub fn sin_catalog::events::Event::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::events::Event
+pub const sin_catalog::events::FEWEST: usize
+pub const sin_catalog::events::GAP_SECONDS: i64
+pub fn sin_catalog::events::find(&[sin_catalog::Entry]) -> alloc::vec::Vec<sin_catalog::events::Event>
+pub mod sin_catalog::gpx
+pub struct sin_catalog::gpx::Clock
+pub sin_catalog::gpx::Clock::ahead_of_utc: i64
+pub sin_catalog::gpx::Clock::max_gap: i64
+impl sin_catalog::gpx::Clock
+pub const sin_catalog::gpx::Clock::GPS_REACH: i64
+impl core::clone::Clone for sin_catalog::gpx::Clock
+pub fn sin_catalog::gpx::Clock::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::gpx::Clock
+impl core::cmp::PartialEq for sin_catalog::gpx::Clock
+pub fn sin_catalog::gpx::Clock::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::gpx::Clock
+pub fn sin_catalog::gpx::Clock::default() -> Self
+impl core::fmt::Debug for sin_catalog::gpx::Clock
+pub fn sin_catalog::gpx::Clock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::gpx::Clock
+impl core::marker::StructuralPartialEq for sin_catalog::gpx::Clock
+pub struct sin_catalog::gpx::Stay
+pub sin_catalog::gpx::Stay::from: sin_core::moment::UtcSecond
+pub sin_catalog::gpx::Stay::place: sin_core::place::Place
+pub sin_catalog::gpx::Stay::to: sin_core::moment::UtcSecond
+impl core::clone::Clone for sin_catalog::gpx::Stay
+pub fn sin_catalog::gpx::Stay::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::gpx::Stay
+impl core::cmp::PartialEq for sin_catalog::gpx::Stay
+pub fn sin_catalog::gpx::Stay::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::gpx::Stay
+pub fn sin_catalog::gpx::Stay::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::gpx::Stay
+impl core::marker::StructuralPartialEq for sin_catalog::gpx::Stay
+pub struct sin_catalog::gpx::Track
+impl sin_catalog::gpx::Track
+pub fn sin_catalog::gpx::Track::ahead_at(&self, sin_core::moment::LocalSecond) -> core::option::Option<i64>
+pub const fn sin_catalog::gpx::Track::is_empty(&self) -> bool
+pub fn sin_catalog::gpx::Track::join(impl core::iter::traits::collect::IntoIterator<Item = Self>) -> Self
+pub fn sin_catalog::gpx::Track::locate(&self, sin_core::moment::LocalSecond, sin_catalog::gpx::Clock) -> core::option::Option<sin_core::place::Place>
+pub fn sin_catalog::gpx::Track::locate_at(&self, sin_core::moment::UtcSecond, i64) -> core::option::Option<sin_core::place::Place>
+pub fn sin_catalog::gpx::Track::new(alloc::vec::Vec<sin_catalog::gpx::TrackPoint>) -> Self
+pub fn sin_catalog::gpx::Track::parse_gpx(&str) -> Self
+pub const fn sin_catalog::gpx::Track::points(&self) -> &[sin_catalog::gpx::TrackPoint]
+pub const fn sin_catalog::gpx::Track::reach(&self) -> i64
+pub fn sin_catalog::gpx::Track::span(&self) -> core::option::Option<(sin_core::moment::UtcSecond, sin_core::moment::UtcSecond)>
+pub const fn sin_catalog::gpx::Track::stays(&self) -> &[sin_catalog::gpx::Stay]
+impl core::clone::Clone for sin_catalog::gpx::Track
+pub fn sin_catalog::gpx::Track::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::gpx::Track
+impl core::cmp::PartialEq for sin_catalog::gpx::Track
+pub fn sin_catalog::gpx::Track::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::gpx::Track
+pub fn sin_catalog::gpx::Track::default() -> Self
+impl core::fmt::Debug for sin_catalog::gpx::Track
+pub fn sin_catalog::gpx::Track::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::gpx::Track
+pub struct sin_catalog::gpx::TrackPoint
+pub sin_catalog::gpx::TrackPoint::at: sin_core::moment::UtcSecond
+pub sin_catalog::gpx::TrackPoint::place: sin_core::place::Place
+impl core::clone::Clone for sin_catalog::gpx::TrackPoint
+pub fn sin_catalog::gpx::TrackPoint::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::gpx::TrackPoint
+impl core::cmp::PartialEq for sin_catalog::gpx::TrackPoint
+pub fn sin_catalog::gpx::TrackPoint::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::gpx::TrackPoint
+pub fn sin_catalog::gpx::TrackPoint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::gpx::TrackPoint
+impl core::marker::StructuralPartialEq for sin_catalog::gpx::TrackPoint
+pub mod sin_catalog::growing
+pub struct sin_catalog::growing::Grown
+pub sin_catalog::growing::Grown::at: usize
+pub sin_catalog::growing::Grown::face: sin_catalog::Area
+pub sin_catalog::growing::Grown::taken: i64
+impl sin_catalog::growing::Grown
+pub fn sin_catalog::growing::Grown::when(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::growing::Grown
+pub fn sin_catalog::growing::Grown::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::growing::Grown
+impl core::cmp::PartialEq for sin_catalog::growing::Grown
+pub fn sin_catalog::growing::Grown::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::growing::Grown
+pub fn sin_catalog::growing::Grown::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::growing::Grown
+impl core::marker::StructuralPartialEq for sin_catalog::growing::Grown
+pub const sin_catalog::growing::MOST: usize
+pub const sin_catalog::growing::SMALLEST: f64
+pub fn sin_catalog::growing::photos(&[sin_catalog::Entry], &str) -> alloc::vec::Vec<sin_catalog::growing::Grown>
+pub mod sin_catalog::highlights
+pub const sin_catalog::highlights::FEWEST: usize
+pub const sin_catalog::highlights::MOST: usize
+pub fn sin_catalog::highlights::how_many(usize) -> usize
+pub fn sin_catalog::highlights::pick(&[sin_catalog::Entry], &[usize], &[alloc::vec::Vec<usize>]) -> alloc::vec::Vec<usize>
+pub fn sin_catalog::highlights::score(&sin_catalog::Entry) -> i32
+pub mod sin_catalog::history
+pub fn sin_catalog::history::parse(impl alloc::io::buf_read::BufRead) -> core::result::Result<sin_catalog::gpx::Track, alloc::string::String>
+pub mod sin_catalog::lenses
+pub struct sin_catalog::lenses::Found
+pub sin_catalog::lenses::Found::lens: alloc::string::String
+pub sin_catalog::lenses::Found::profile: sin_catalog::develop::Profile
+impl core::clone::Clone for sin_catalog::lenses::Found
+pub fn sin_catalog::lenses::Found::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::lenses::Found
+impl core::cmp::PartialEq for sin_catalog::lenses::Found
+pub fn sin_catalog::lenses::Found::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::lenses::Found
+pub fn sin_catalog::lenses::Found::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::lenses::Found
+pub struct sin_catalog::lenses::Lenses
+impl sin_catalog::lenses::Lenses
+pub fn sin_catalog::lenses::Lenses::add(&mut self, &str) -> core::result::Result<usize, alloc::string::String>
+pub fn sin_catalog::lenses::Lenses::find(&self, &sin_catalog::lenses::Shot) -> core::option::Option<sin_catalog::lenses::Found>
+pub const fn sin_catalog::lenses::Lenses::is_empty(&self) -> bool
+pub const fn sin_catalog::lenses::Lenses::len(&self) -> usize
+impl core::default::Default for sin_catalog::lenses::Lenses
+pub fn sin_catalog::lenses::Lenses::default() -> Self
+impl core::fmt::Debug for sin_catalog::lenses::Lenses
+pub fn sin_catalog::lenses::Lenses::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_catalog::lenses::Shot
+pub sin_catalog::lenses::Shot::aperture: core::option::Option<f64>
+pub sin_catalog::lenses::Shot::camera_maker: alloc::string::String
+pub sin_catalog::lenses::Shot::camera_model: alloc::string::String
+pub sin_catalog::lenses::Shot::crop: core::option::Option<f64>
+pub sin_catalog::lenses::Shot::distance: core::option::Option<f64>
+pub sin_catalog::lenses::Shot::focal: f64
+pub sin_catalog::lenses::Shot::lens_maker: alloc::string::String
+pub sin_catalog::lenses::Shot::lens_model: alloc::string::String
+impl core::clone::Clone for sin_catalog::lenses::Shot
+pub fn sin_catalog::lenses::Shot::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::lenses::Shot
+pub fn sin_catalog::lenses::Shot::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::lenses::Shot
+pub fn sin_catalog::lenses::Shot::default() -> Self
+impl core::fmt::Debug for sin_catalog::lenses::Shot
+pub fn sin_catalog::lenses::Shot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::lenses::Shot
+pub mod sin_catalog::map
+pub struct sin_catalog::map::Cluster
+pub sin_catalog::map::Cluster::members: alloc::vec::Vec<usize>
+pub sin_catalog::map::Cluster::x: f64
+pub sin_catalog::map::Cluster::y: f64
+impl core::clone::Clone for sin_catalog::map::Cluster
+pub fn sin_catalog::map::Cluster::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::map::Cluster
+pub fn sin_catalog::map::Cluster::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::map::Cluster
+pub fn sin_catalog::map::Cluster::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::map::Cluster
+pub struct sin_catalog::map::MapView
+pub sin_catalog::map::MapView::latitude: f64
+pub sin_catalog::map::MapView::longitude: f64
+pub sin_catalog::map::MapView::zoom: f64
+impl sin_catalog::map::MapView
+pub fn sin_catalog::map::MapView::fit(&[sin_core::place::Place], (f64, f64)) -> Self
+pub fn sin_catalog::map::MapView::from_screen(&self, (f64, f64), (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::map::MapView::panned(self, f64, f64) -> Self
+pub fn sin_catalog::map::MapView::tiles(&self, (f64, f64)) -> alloc::vec::Vec<sin_catalog::map::TileSpot>
+pub fn sin_catalog::map::MapView::to_screen(&self, sin_core::place::Place, (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::map::MapView::zoomed(self, f64, (f64, f64), (f64, f64)) -> Self
+impl core::clone::Clone for sin_catalog::map::MapView
+pub fn sin_catalog::map::MapView::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::map::MapView
+pub fn sin_catalog::map::MapView::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::map::MapView
+pub fn sin_catalog::map::MapView::default() -> Self
+impl core::fmt::Debug for sin_catalog::map::MapView
+pub fn sin_catalog::map::MapView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::map::MapView
+impl core::marker::StructuralPartialEq for sin_catalog::map::MapView
+pub struct sin_catalog::map::TileKey
+pub sin_catalog::map::TileKey::x: u32
+pub sin_catalog::map::TileKey::y: u32
+pub sin_catalog::map::TileKey::z: u8
+impl core::clone::Clone for sin_catalog::map::TileKey
+pub fn sin_catalog::map::TileKey::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::map::TileKey
+impl core::cmp::Ord for sin_catalog::map::TileKey
+pub fn sin_catalog::map::TileKey::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_catalog::map::TileKey
+pub fn sin_catalog::map::TileKey::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_catalog::map::TileKey
+pub fn sin_catalog::map::TileKey::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_catalog::map::TileKey
+pub fn sin_catalog::map::TileKey::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::map::TileKey
+pub fn sin_catalog::map::TileKey::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::map::TileKey
+impl core::marker::StructuralPartialEq for sin_catalog::map::TileKey
+pub struct sin_catalog::map::TileSpot
+pub sin_catalog::map::TileSpot::key: sin_catalog::map::TileKey
+pub sin_catalog::map::TileSpot::left: f64
+pub sin_catalog::map::TileSpot::size: f64
+pub sin_catalog::map::TileSpot::top: f64
+impl core::clone::Clone for sin_catalog::map::TileSpot
+pub fn sin_catalog::map::TileSpot::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::map::TileSpot
+pub fn sin_catalog::map::TileSpot::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::map::TileSpot
+pub fn sin_catalog::map::TileSpot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::map::TileSpot
+impl core::marker::StructuralPartialEq for sin_catalog::map::TileSpot
+pub const sin_catalog::map::MAX_ZOOM: f64
+pub const sin_catalog::map::MIN_ZOOM: f64
+pub const sin_catalog::map::TILE_SIZE: f64
+pub fn sin_catalog::map::clusters(&[(usize, sin_core::place::Place)], &sin_catalog::map::MapView, (f64, f64), f64) -> alloc::vec::Vec<sin_catalog::map::Cluster>
+pub fn sin_catalog::map::project(f64, f64, f64) -> (f64, f64)
+pub fn sin_catalog::map::unproject(f64, f64, f64) -> (f64, f64)
+pub mod sin_catalog::naming
+pub const sin_catalog::naming::TOKENS: [&str; 6]
+pub fn sin_catalog::naming::file_name(&str, &sin_catalog::Entry, usize, &str) -> alloc::string::String
+pub mod sin_catalog::picasa
+pub struct sin_catalog::picasa::PicasaFile
+pub sin_catalog::picasa::PicasaFile::albums: alloc::vec::Vec<alloc::string::String>
+pub sin_catalog::picasa::PicasaFile::caption: core::option::Option<alloc::string::String>
+pub sin_catalog::picasa::PicasaFile::faces: alloc::vec::Vec<(sin_catalog::Area, alloc::string::String)>
+pub sin_catalog::picasa::PicasaFile::keywords: alloc::vec::Vec<alloc::string::String>
+pub sin_catalog::picasa::PicasaFile::rotation: sin_catalog::Rotation
+pub sin_catalog::picasa::PicasaFile::starred: bool
+impl core::clone::Clone for sin_catalog::picasa::PicasaFile
+pub fn sin_catalog::picasa::PicasaFile::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::picasa::PicasaFile
+impl core::cmp::PartialEq for sin_catalog::picasa::PicasaFile
+pub fn sin_catalog::picasa::PicasaFile::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::picasa::PicasaFile
+pub fn sin_catalog::picasa::PicasaFile::default() -> Self
+impl core::fmt::Debug for sin_catalog::picasa::PicasaFile
+pub fn sin_catalog::picasa::PicasaFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::picasa::PicasaFile
+pub struct sin_catalog::picasa::PicasaFolder
+pub sin_catalog::picasa::PicasaFolder::albums: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub sin_catalog::picasa::PicasaFolder::contacts: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub sin_catalog::picasa::PicasaFolder::files: alloc::collections::btree::map::BTreeMap<alloc::string::String, sin_catalog::picasa::PicasaFile>
+impl sin_catalog::picasa::PicasaFolder
+pub fn sin_catalog::picasa::PicasaFolder::album_members(&self) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<alloc::string::String>>
+pub fn sin_catalog::picasa::PicasaFolder::edits(&self, &str, &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> alloc::vec::Vec<sin_catalog::Edit>
+pub fn sin_catalog::picasa::PicasaFolder::parse(&str) -> Self
+impl core::clone::Clone for sin_catalog::picasa::PicasaFolder
+pub fn sin_catalog::picasa::PicasaFolder::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::picasa::PicasaFolder
+impl core::cmp::PartialEq for sin_catalog::picasa::PicasaFolder
+pub fn sin_catalog::picasa::PicasaFolder::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::picasa::PicasaFolder
+pub fn sin_catalog::picasa::PicasaFolder::default() -> Self
+impl core::fmt::Debug for sin_catalog::picasa::PicasaFolder
+pub fn sin_catalog::picasa::PicasaFolder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::picasa::PicasaFolder
+pub fn sin_catalog::picasa::contacts_xml(&str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub mod sin_catalog::places
+pub struct sin_catalog::places::Gazetteer
+impl sin_catalog::places::Gazetteer
+pub fn sin_catalog::places::Gazetteer::from_text(&str) -> Self
+pub const fn sin_catalog::places::Gazetteer::is_empty(&self) -> bool
+pub const fn sin_catalog::places::Gazetteer::len(&self) -> usize
+pub fn sin_catalog::places::Gazetteer::name_of(&self, sin_core::place::Place) -> core::option::Option<sin_catalog::PlaceName>
+pub fn sin_catalog::places::Gazetteer::nearest(&self, sin_core::place::Place) -> core::option::Option<(&sin_catalog::places::Town, f64)>
+pub fn sin_catalog::places::Gazetteer::new(alloc::vec::Vec<sin_catalog::places::Town>) -> Self
+pub fn sin_catalog::places::Gazetteer::to_text(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::places::Gazetteer
+pub fn sin_catalog::places::Gazetteer::clone(&self) -> Self
+impl core::default::Default for sin_catalog::places::Gazetteer
+pub fn sin_catalog::places::Gazetteer::default() -> Self
+impl core::fmt::Debug for sin_catalog::places::Gazetteer
+pub fn sin_catalog::places::Gazetteer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_catalog::places::Town
+pub sin_catalog::places::Town::country: alloc::string::String
+pub sin_catalog::places::Town::latitude: f64
+pub sin_catalog::places::Town::longitude: f64
+pub sin_catalog::places::Town::name: alloc::string::String
+impl core::clone::Clone for sin_catalog::places::Town
+pub fn sin_catalog::places::Town::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::places::Town
+pub fn sin_catalog::places::Town::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::places::Town
+pub fn sin_catalog::places::Town::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::places::Town
+pub fn sin_catalog::places::distance_km((f64, f64), (f64, f64)) -> f64
+pub fn sin_catalog::places::parse_countries(&str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub fn sin_catalog::places::parse_towns(&str, &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> alloc::vec::Vec<sin_catalog::places::Town>
+pub mod sin_catalog::quality
+pub struct sin_catalog::quality::Quality
+pub sin_catalog::quality::Quality::eyes_closed: u8
+pub sin_catalog::quality::Quality::faces: u8
+pub sin_catalog::quality::Quality::sharpness: u16
+impl sin_catalog::quality::Quality
+pub const fn sin_catalog::quality::Quality::has_closed_eyes(self) -> bool
+pub const fn sin_catalog::quality::Quality::is_blurry(self) -> bool
+impl core::clone::Clone for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::quality::Quality
+impl core::cmp::PartialEq for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::default() -> Self
+impl core::fmt::Debug for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::quality::Quality
+impl core::marker::StructuralPartialEq for sin_catalog::quality::Quality
+pub const sin_catalog::quality::BLURRY: u16
+pub const sin_catalog::quality::BURST_GAP: i64
+pub fn sin_catalog::quality::best_of(&[usize], &[sin_catalog::Entry]) -> core::option::Option<usize>
+pub fn sin_catalog::quality::bursts(&[sin_catalog::Entry]) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
+pub mod sin_catalog::shares
+pub struct sin_catalog::shares::Member
+pub sin_catalog::shares::Member::key: alloc::string::String
+pub sin_catalog::shares::Member::look: alloc::string::String
+impl core::clone::Clone for sin_catalog::shares::Member
+pub fn sin_catalog::shares::Member::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::shares::Member
+impl core::cmp::PartialEq for sin_catalog::shares::Member
+pub fn sin_catalog::shares::Member::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::shares::Member
+pub fn sin_catalog::shares::Member::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::shares::Member
+pub struct sin_catalog::shares::Plan
+pub sin_catalog::shares::Plan::fetch: alloc::vec::Vec<alloc::string::String>
+pub sin_catalog::shares::Plan::remove: alloc::vec::Vec<alloc::string::String>
+pub sin_catalog::shares::Plan::send: alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for sin_catalog::shares::Plan
+pub fn sin_catalog::shares::Plan::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::shares::Plan
+impl core::cmp::PartialEq for sin_catalog::shares::Plan
+pub fn sin_catalog::shares::Plan::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::shares::Plan
+pub fn sin_catalog::shares::Plan::default() -> Self
+impl core::fmt::Debug for sin_catalog::shares::Plan
+pub fn sin_catalog::shares::Plan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::shares::Plan
+pub struct sin_catalog::shares::Sent
+pub sin_catalog::shares::Sent::id: alloc::string::String
+pub sin_catalog::shares::Sent::look: alloc::string::String
+impl core::clone::Clone for sin_catalog::shares::Sent
+pub fn sin_catalog::shares::Sent::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::shares::Sent
+impl core::cmp::PartialEq for sin_catalog::shares::Sent
+pub fn sin_catalog::shares::Sent::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::shares::Sent
+pub fn sin_catalog::shares::Sent::default() -> Self
+impl core::fmt::Debug for sin_catalog::shares::Sent
+pub fn sin_catalog::shares::Sent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::shares::Sent
+impl serde_core::ser::Serialize for sin_catalog::shares::Sent
+pub fn sin_catalog::shares::Sent::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for sin_catalog::shares::Sent
+pub fn sin_catalog::shares::Sent::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct sin_catalog::shares::Share
+pub sin_catalog::shares::Share::can_add: bool
+pub sin_catalog::shares::Share::folder: alloc::string::String
+pub sin_catalog::shares::Share::people: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+pub sin_catalog::shares::Share::received: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub sin_catalog::shares::Share::sent: alloc::collections::btree::map::BTreeMap<alloc::string::String, sin_catalog::shares::Sent>
+pub sin_catalog::shares::Share::stale: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+pub sin_catalog::shares::Share::told: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+impl sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::forget_gone(&mut self, &[sin_catalog::shares::Member], &alloc::collections::btree::set::BTreeSet<alloc::string::String>)
+pub fn sin_catalog::shares::Share::merge(&mut self, Self)
+pub fn sin_catalog::shares::Share::new(alloc::collections::btree::set::BTreeSet<alloc::string::String>, bool) -> Self
+pub fn sin_catalog::shares::Share::plan(&self, &[sin_catalog::shares::Member], &alloc::collections::btree::set::BTreeSet<alloc::string::String>) -> sin_catalog::shares::Plan
+pub fn sin_catalog::shares::Share::received_file(&mut self, &str, &str)
+pub fn sin_catalog::shares::Share::removed(&mut self, &str)
+pub fn sin_catalog::shares::Share::sent_copy(&mut self, &str, &str, &str)
+pub fn sin_catalog::shares::Share::untold(&self) -> alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::shares::Share
+impl core::cmp::PartialEq for sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::default() -> Self
+impl core::fmt::Debug for sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::shares::Share
+impl serde_core::ser::Serialize for sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct sin_catalog::shares::Shares
+impl sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::from_json(&str) -> Self
+pub fn sin_catalog::shares::Shares::get(&self, &str) -> core::option::Option<&sin_catalog::shares::Share>
+pub fn sin_catalog::shares::Shares::is_empty(&self) -> bool
+pub fn sin_catalog::shares::Shares::merge(&mut self, Self)
+pub fn sin_catalog::shares::Shares::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
+pub fn sin_catalog::shares::Shares::read(&str) -> core::option::Option<Self>
+pub fn sin_catalog::shares::Shares::rename(&mut self, &str, &str)
+pub fn sin_catalog::shares::Shares::set(&mut self, &str, sin_catalog::shares::Share)
+pub fn sin_catalog::shares::Shares::stop(&mut self, &str) -> core::option::Option<sin_catalog::shares::Share>
+pub fn sin_catalog::shares::Shares::to_json(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::shares::Shares
+impl core::cmp::PartialEq for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::default() -> Self
+impl core::fmt::Debug for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::shares::Shares
+impl serde_core::ser::Serialize for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub mod sin_catalog::stacks
+pub enum sin_catalog::stacks::Part
+pub sin_catalog::stacks::Part::Cover
+pub sin_catalog::stacks::Part::Live
+pub sin_catalog::stacks::Part::Raw
+impl core::clone::Clone for sin_catalog::stacks::Part
+pub fn sin_catalog::stacks::Part::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::stacks::Part
+impl core::cmp::PartialEq for sin_catalog::stacks::Part
+pub fn sin_catalog::stacks::Part::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::stacks::Part
+pub fn sin_catalog::stacks::Part::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::stacks::Part
+impl core::marker::StructuralPartialEq for sin_catalog::stacks::Part
+pub struct sin_catalog::stacks::Stacks
+impl sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::cover_of(&self, usize) -> core::option::Option<usize>
+pub fn sin_catalog::stacks::Stacks::find(&[sin_catalog::Entry]) -> Self
+pub fn sin_catalog::stacks::Stacks::hide(&self, &mut alloc::vec::Vec<usize>)
+pub fn sin_catalog::stacks::Stacks::is_empty(&self) -> bool
+pub fn sin_catalog::stacks::Stacks::len(&self) -> usize
+pub fn sin_catalog::stacks::Stacks::members(&self, usize) -> alloc::vec::Vec<usize>
+pub fn sin_catalog::stacks::Stacks::partners(&self, usize) -> &[usize]
+impl core::clone::Clone for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::stacks::Stacks
+impl core::cmp::PartialEq for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::default() -> Self
+impl core::fmt::Debug for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::part(&sin_catalog::Entry) -> core::option::Option<sin_catalog::stacks::Part>
+pub mod sin_catalog::trips
+pub struct sin_catalog::trips::Trip
+pub sin_catalog::trips::Trip::count: usize
+pub sin_catalog::trips::Trip::farthest_km: u32
+pub sin_catalog::trips::Trip::first: i64
+pub sin_catalog::trips::Trip::last: i64
+pub sin_catalog::trips::Trip::name: core::option::Option<alloc::string::String>
+impl sin_catalog::trips::Trip
+pub fn sin_catalog::trips::Trip::days(&self) -> alloc::string::String
+pub fn sin_catalog::trips::Trip::title(&self) -> alloc::string::String
+pub fn sin_catalog::trips::Trip::year(&self) -> i32
+impl core::clone::Clone for sin_catalog::trips::Trip
+pub fn sin_catalog::trips::Trip::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::trips::Trip
+impl core::cmp::PartialEq for sin_catalog::trips::Trip
+pub fn sin_catalog::trips::Trip::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::trips::Trip
+pub fn sin_catalog::trips::Trip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::trips::Trip
+pub const sin_catalog::trips::AWAY_KM: f64
+pub const sin_catalog::trips::FEWEST: usize
+pub const sin_catalog::trips::FEWEST_AWAY: usize
+pub const sin_catalog::trips::GAP_SECONDS: i64
+pub fn sin_catalog::trips::find(&[sin_catalog::Entry]) -> alloc::vec::Vec<sin_catalog::trips::Trip>
+pub mod sin_catalog::when
+pub fn sin_catalog::when::parse(&str) -> core::option::Option<sin_core::moment::LocalSecond>
+pub fn sin_catalog::when::parse_shift(&str) -> core::option::Option<i64>
+pub fn sin_catalog::when::xmp_text(sin_core::moment::LocalSecond) -> alloc::string::String
+pub mod sin_catalog::xmp
+pub fn sin_catalog::xmp::embedded(&[u8]) -> core::option::Option<&str>
+pub fn sin_catalog::xmp::for_copy(&sin_catalog::Entry, bool) -> core::option::Option<alloc::string::String>
+pub fn sin_catalog::xmp::read(&str) -> sin_catalog::Meta
+pub fn sin_catalog::xmp::said(&str) -> sin_core::said::Said
+pub fn sin_catalog::xmp::write(core::option::Option<&str>, &sin_catalog::Meta) -> alloc::string::String
+pub enum sin_catalog::Adjust
+pub sin_catalog::Adjust::AddLocal(sin_catalog::develop::Local)
+pub sin_catalog::Adjust::AddPatch(sin_catalog::develop::Patch)
+pub sin_catalog::Adjust::AddRedEye(sin_catalog::develop::Spot)
+pub sin_catalog::Adjust::All(sin_catalog::develop::Develop)
+pub sin_catalog::Adjust::AutoColour(bool)
+pub sin_catalog::Adjust::AutoContrast(bool)
+pub sin_catalog::Adjust::Band(usize, sin_catalog::develop::Part, i8)
+pub sin_catalog::Adjust::Clarity(i8)
+pub sin_catalog::Adjust::ClearBands
+pub sin_catalog::Adjust::ClearPatches
+pub sin_catalog::Adjust::ClearRedEye
+pub sin_catalog::Adjust::Contrast(i8)
+pub sin_catalog::Adjust::Crop(core::option::Option<sin_catalog::develop::Crop>)
+pub sin_catalog::Adjust::Curve(sin_catalog::develop::Curve)
+pub sin_catalog::Adjust::Dehaze(i8)
+pub sin_catalog::Adjust::Effect(sin_catalog::develop::Effect)
+pub sin_catalog::Adjust::Exposure(i8)
+pub sin_catalog::Adjust::Finish(sin_catalog::develop::Finish)
+pub sin_catalog::Adjust::Highlights(i8)
+pub sin_catalog::Adjust::Levels(u8, u8)
+pub sin_catalog::Adjust::Look(sin_catalog::develop::Develop)
+pub sin_catalog::Adjust::Lucky
+pub sin_catalog::Adjust::Midtones(i8)
+pub sin_catalog::Adjust::Neutral(core::option::Option<sin_catalog::develop::Neutral>)
+pub sin_catalog::Adjust::Noise(u8)
+pub sin_catalog::Adjust::Optic(sin_catalog::develop::Optic)
+pub sin_catalog::Adjust::RemoveLocal(usize)
+pub sin_catalog::Adjust::Saturation(i8)
+pub sin_catalog::Adjust::SetLocal(usize, sin_catalog::develop::Local)
+pub sin_catalog::Adjust::Shadows(i8)
+pub sin_catalog::Adjust::Sharpen(u8)
+pub sin_catalog::Adjust::Straighten(i16)
+pub sin_catalog::Adjust::UndoPatch
+pub sin_catalog::Adjust::Warmth(i8)
+impl sin_catalog::Adjust
+pub fn sin_catalog::Adjust::apply(&self, &mut sin_catalog::develop::Develop)
+impl core::clone::Clone for sin_catalog::Adjust
+pub fn sin_catalog::Adjust::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Adjust
+impl core::cmp::PartialEq for sin_catalog::Adjust
+pub fn sin_catalog::Adjust::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::Adjust
+pub fn sin_catalog::Adjust::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Adjust
+pub enum sin_catalog::Collection
+pub sin_catalog::Collection::Album(alloc::string::String)
+pub sin_catalog::Collection::All
+pub sin_catalog::Collection::Area(sin_catalog::Bounds)
+pub sin_catalog::Collection::Blurry
+pub sin_catalog::Collection::Bursts
+pub sin_catalog::Collection::Camera(alloc::string::String)
+pub sin_catalog::Collection::ClosedEyes
+pub sin_catalog::Collection::Country(alloc::string::String)
+pub sin_catalog::Collection::Duplicates
+pub sin_catalog::Collection::Event(i64, i64)
+pub sin_catalog::Collection::Favorites
+pub sin_catalog::Collection::Folder(std::path::PathBuf)
+pub sin_catalog::Collection::Month(i32, u8)
+pub sin_catalog::Collection::OnThisDay(u8, u8)
+pub sin_catalog::Collection::Paths(alloc::vec::Vec<std::path::PathBuf>)
+pub sin_catalog::Collection::Person(alloc::string::String)
+pub sin_catalog::Collection::Picked
+pub sin_catalog::Collection::Rejected
+pub sin_catalog::Collection::Search(alloc::string::String)
+pub sin_catalog::Collection::Tag(sin_catalog::Tag)
+pub sin_catalog::Collection::Thing(alloc::string::String)
+pub sin_catalog::Collection::Town(alloc::string::String, alloc::string::String)
+pub sin_catalog::Collection::Undated
+pub sin_catalog::Collection::Unplaced
+pub sin_catalog::Collection::Untagged
+pub sin_catalog::Collection::Year(i32)
+impl core::clone::Clone for sin_catalog::Collection
+pub fn sin_catalog::Collection::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::Collection
+pub fn sin_catalog::Collection::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::Collection
+pub fn sin_catalog::Collection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Collection
+pub enum sin_catalog::Edit
+pub sin_catalog::Edit::AddPerson(sin_catalog::Face)
+pub sin_catalog::Edit::AddTag(sin_catalog::Tag)
+pub sin_catalog::Edit::Caption(core::option::Option<alloc::string::String>)
+pub sin_catalog::Edit::Copyright(core::option::Option<alloc::string::String>)
+pub sin_catalog::Edit::Creator(core::option::Option<alloc::string::String>)
+pub sin_catalog::Edit::Develop(sin_catalog::Adjust)
+pub sin_catalog::Edit::Favorite(bool)
+pub sin_catalog::Edit::Flag(sin_catalog::Flag)
+pub sin_catalog::Edit::Label(core::option::Option<sin_catalog::Label>)
+pub sin_catalog::Edit::Place(core::option::Option<sin_core::place::Place>)
+pub sin_catalog::Edit::Rate(sin_catalog::Rating)
+pub sin_catalog::Edit::RemovePerson(alloc::string::String)
+pub sin_catalog::Edit::RemoveTag(sin_catalog::Tag)
+pub sin_catalog::Edit::Rotate(sin_catalog::Rotation)
+pub sin_catalog::Edit::Taken(core::option::Option<sin_core::moment::LocalSecond>)
+impl sin_catalog::Edit
+pub fn sin_catalog::Edit::applied(&self, &sin_catalog::Meta) -> sin_catalog::Meta
+pub fn sin_catalog::Edit::apply(&self, &mut sin_catalog::Meta)
+pub const fn sin_catalog::Edit::shared_in_stacks(&self) -> bool
+impl core::clone::Clone for sin_catalog::Edit
+pub fn sin_catalog::Edit::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Edit
+impl core::cmp::PartialEq for sin_catalog::Edit
+pub fn sin_catalog::Edit::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::Edit
+pub fn sin_catalog::Edit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Edit
+pub enum sin_catalog::Flag
+pub sin_catalog::Flag::Picked
+pub sin_catalog::Flag::Rejected
+pub sin_catalog::Flag::Unflagged
+impl core::clone::Clone for sin_catalog::Flag
+pub fn sin_catalog::Flag::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Flag
+impl core::cmp::PartialEq for sin_catalog::Flag
+pub fn sin_catalog::Flag::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Flag
+pub fn sin_catalog::Flag::default() -> Self
+impl core::fmt::Debug for sin_catalog::Flag
+pub fn sin_catalog::Flag::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::Flag
+pub fn sin_catalog::Flag::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::Flag
+impl core::marker::StructuralPartialEq for sin_catalog::Flag
+pub enum sin_catalog::Label
+pub sin_catalog::Label::Blue
+pub sin_catalog::Label::Green
+pub sin_catalog::Label::Purple
+pub sin_catalog::Label::Red
+pub sin_catalog::Label::Yellow
+impl sin_catalog::Label
+pub const sin_catalog::Label::ALL: [Self; 5]
+pub const fn sin_catalog::Label::name(self) -> &'static str
+pub fn sin_catalog::Label::parse(&str) -> core::option::Option<Self>
+impl core::clone::Clone for sin_catalog::Label
+pub fn sin_catalog::Label::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Label
+impl core::cmp::Ord for sin_catalog::Label
+pub fn sin_catalog::Label::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_catalog::Label
+pub fn sin_catalog::Label::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_catalog::Label
+pub fn sin_catalog::Label::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_catalog::Label
+pub fn sin_catalog::Label::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::Label
+pub fn sin_catalog::Label::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::Label
+impl core::marker::StructuralPartialEq for sin_catalog::Label
+pub enum sin_catalog::Part
+pub sin_catalog::Part::Cover
+pub sin_catalog::Part::Live
+pub sin_catalog::Part::Raw
+impl core::clone::Clone for sin_catalog::stacks::Part
+pub fn sin_catalog::stacks::Part::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::stacks::Part
+impl core::cmp::PartialEq for sin_catalog::stacks::Part
+pub fn sin_catalog::stacks::Part::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::stacks::Part
+pub fn sin_catalog::stacks::Part::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::stacks::Part
+impl core::marker::StructuralPartialEq for sin_catalog::stacks::Part
+pub enum sin_catalog::SortKey
+pub sin_catalog::SortKey::Date
+pub sin_catalog::SortKey::Folder
+pub sin_catalog::SortKey::Name
+pub sin_catalog::SortKey::Rating
+pub sin_catalog::SortKey::Size
+impl sin_catalog::SortKey
+pub const sin_catalog::SortKey::ALL: [Self; 5]
+impl core::clone::Clone for sin_catalog::SortKey
+pub fn sin_catalog::SortKey::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::SortKey
+impl core::cmp::PartialEq for sin_catalog::SortKey
+pub fn sin_catalog::SortKey::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::SortKey
+pub fn sin_catalog::SortKey::default() -> Self
+impl core::fmt::Debug for sin_catalog::SortKey
+pub fn sin_catalog::SortKey::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::SortKey
+impl core::marker::StructuralPartialEq for sin_catalog::SortKey
+pub struct sin_catalog::Albums
+impl sin_catalog::Albums
+pub fn sin_catalog::Albums::add<'a>(&mut self, &str, impl core::iter::traits::collect::IntoIterator<Item = &'a std::path::Path>) -> bool
+pub fn sin_catalog::Albums::albums_of(&self, &std::path::Path) -> alloc::vec::Vec<&str>
+pub fn sin_catalog::Albums::contains(&self, &str, &std::path::Path) -> bool
+pub fn sin_catalog::Albums::count(&self, &str) -> usize
+pub fn sin_catalog::Albums::delete(&mut self, &str)
+pub fn sin_catalog::Albums::forget(&mut self, &std::path::Path) -> alloc::vec::Vec<alloc::string::String>
+pub fn sin_catalog::Albums::forget_search(&mut self, &str)
+pub fn sin_catalog::Albums::from_json(&str) -> Self
+pub fn sin_catalog::Albums::key(&std::path::Path) -> alloc::string::String
+pub fn sin_catalog::Albums::members(&self, &str) -> alloc::vec::Vec<std::path::PathBuf>
+pub fn sin_catalog::Albums::merge(&mut self, Self)
+pub fn sin_catalog::Albums::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
+pub fn sin_catalog::Albums::read(&str) -> core::option::Option<Self>
+pub fn sin_catalog::Albums::relocate(&mut self, &std::path::Path, &std::path::Path) -> bool
+pub fn sin_catalog::Albums::remove<'a>(&mut self, &str, impl core::iter::traits::collect::IntoIterator<Item = &'a std::path::Path>)
+pub fn sin_catalog::Albums::rename(&mut self, &str, &str) -> bool
+pub fn sin_catalog::Albums::save_search(&mut self, &str, &str) -> bool
+pub fn sin_catalog::Albums::search(&self, &str) -> core::option::Option<&str>
+pub fn sin_catalog::Albums::searches(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&str, &str)>
+pub fn sin_catalog::Albums::to_json(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::Albums
+pub fn sin_catalog::Albums::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Albums
+impl core::cmp::PartialEq for sin_catalog::Albums
+pub fn sin_catalog::Albums::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Albums
+pub fn sin_catalog::Albums::default() -> Self
+impl core::fmt::Debug for sin_catalog::Albums
+pub fn sin_catalog::Albums::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Albums
+impl serde_core::ser::Serialize for sin_catalog::Albums
+pub fn sin_catalog::Albums::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for sin_catalog::Albums
+pub fn sin_catalog::Albums::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct sin_catalog::Area
+pub sin_catalog::Area::h: u16
+pub sin_catalog::Area::w: u16
+pub sin_catalog::Area::x: u16
+pub sin_catalog::Area::y: u16
+impl sin_catalog::Area
+pub const sin_catalog::Area::SCALE: f64
+pub fn sin_catalog::Area::fractions(self) -> [f64; 4]
+pub fn sin_catalog::Area::from_fractions(f64, f64, f64, f64) -> core::option::Option<Self>
+impl core::clone::Clone for sin_catalog::Area
+pub fn sin_catalog::Area::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Area
+impl core::cmp::PartialEq for sin_catalog::Area
+pub fn sin_catalog::Area::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::Area
+pub fn sin_catalog::Area::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::Area
+pub fn sin_catalog::Area::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::Area
+impl core::marker::StructuralPartialEq for sin_catalog::Area
+pub struct sin_catalog::Bounds
+pub sin_catalog::Bounds::east: f64
+pub sin_catalog::Bounds::north: f64
+pub sin_catalog::Bounds::south: f64
+pub sin_catalog::Bounds::west: f64
+impl sin_catalog::Bounds
+pub fn sin_catalog::Bounds::contains(&self, f64, f64) -> bool
+impl core::clone::Clone for sin_catalog::Bounds
+pub fn sin_catalog::Bounds::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::Bounds
+pub fn sin_catalog::Bounds::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::Bounds
+pub fn sin_catalog::Bounds::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::Bounds
+impl core::marker::StructuralPartialEq for sin_catalog::Bounds
+pub struct sin_catalog::Catalog
+pub sin_catalog::Catalog::albums: sin_catalog::Albums
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::add(&mut self, sin_catalog::Entry) -> core::option::Option<usize>
+pub fn sin_catalog::Catalog::add_copy(&mut self, usize) -> core::option::Option<usize>
+pub const fn sin_catalog::Catalog::entries(&self) -> &[sin_catalog::Entry]
+pub fn sin_catalog::Catalog::files(&self) -> impl core::iter::traits::iterator::Iterator<Item = &sin_catalog::Entry>
+pub fn sin_catalog::Catalog::find(&self, &std::path::Path) -> core::option::Option<usize>
+pub fn sin_catalog::Catalog::find_copy(&self, &std::path::Path, u16) -> core::option::Option<usize>
+pub fn sin_catalog::Catalog::get(&self, usize) -> core::option::Option<&sin_catalog::Entry>
+pub const fn sin_catalog::Catalog::is_empty(&self) -> bool
+pub const fn sin_catalog::Catalog::len(&self) -> usize
+pub fn sin_catalog::Catalog::new(alloc::vec::Vec<sin_catalog::Entry>, sin_catalog::Albums) -> Self
+pub fn sin_catalog::Catalog::original_of(&self, usize) -> core::option::Option<usize>
+pub fn sin_catalog::Catalog::relocate(&mut self, &std::path::Path, std::path::PathBuf) -> core::option::Option<usize>
+pub fn sin_catalog::Catalog::remove(&mut self, &[std::path::PathBuf]) -> alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>
+pub fn sin_catalog::Catalog::remove_copies(&mut self, &[(std::path::PathBuf, u16)]) -> alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>
+pub fn sin_catalog::Catalog::restore(&mut self, alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>)
+pub const fn sin_catalog::Catalog::stacks(&self) -> &sin_catalog::stacks::Stacks
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::apply(&mut self, &[usize], &sin_catalog::Edit) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
+pub fn sin_catalog::Catalog::replace_meta(&mut self, usize, sin_catalog::Meta) -> core::option::Option<sin_catalog::Meta>
+pub fn sin_catalog::Catalog::shift_dates(&mut self, &[usize], i64) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::best_of_bursts(&self) -> alloc::collections::btree::set::BTreeSet<usize>
+pub fn sin_catalog::Catalog::bursts(&self) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
+pub fn sin_catalog::Catalog::judge(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<sin_catalog::quality::Quality>)
+pub fn sin_catalog::Catalog::learn_looks(&mut self, &std::collections::hash::map::HashMap<sin_core::hash::ContentHash, sin_core::hash::VisualHash>) -> usize
+pub fn sin_catalog::Catalog::name_places(&mut self, &sin_catalog::places::Gazetteer)
+pub fn sin_catalog::Catalog::read(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
+pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
+pub fn sin_catalog::Catalog::trips(&self) -> &[sin_catalog::trips::Trip]
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::duplicate_groups(&self) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
+pub fn sin_catalog::Catalog::duplicates(&self) -> alloc::collections::btree::set::BTreeSet<usize>
+pub fn sin_catalog::Catalog::forget_likeness(&mut self)
+pub fn sin_catalog::Catalog::highlights(&self, &[usize]) -> alloc::vec::Vec<usize>
+pub const fn sin_catalog::Catalog::is_likened(&self) -> bool
+pub fn sin_catalog::Catalog::liken<P>(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<P>, impl core::ops::function::Fn(&P, &P) -> bool)
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::overview(&self) -> sin_catalog::Overview
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::select(&self, &sin_catalog::Collection, &sin_catalog::Query, sin_catalog::Sort) -> alloc::vec::Vec<usize>
+impl core::clone::Clone for sin_catalog::Catalog
+pub fn sin_catalog::Catalog::clone(&self) -> Self
+impl core::default::Default for sin_catalog::Catalog
+pub fn sin_catalog::Catalog::default() -> Self
+impl core::fmt::Debug for sin_catalog::Catalog
+pub fn sin_catalog::Catalog::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_catalog::Country
+pub sin_catalog::Country::count: usize
+pub sin_catalog::Country::name: alloc::string::String
+pub sin_catalog::Country::towns: alloc::vec::Vec<(alloc::string::String, usize)>
+impl core::clone::Clone for sin_catalog::Country
+pub fn sin_catalog::Country::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Country
+impl core::cmp::PartialEq for sin_catalog::Country
+pub fn sin_catalog::Country::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Country
+pub fn sin_catalog::Country::default() -> Self
+impl core::fmt::Debug for sin_catalog::Country
+pub fn sin_catalog::Country::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Country
+pub struct sin_catalog::Develop
+pub sin_catalog::Develop::auto_colour: bool
+pub sin_catalog::Develop::auto_contrast: bool
+pub sin_catalog::Develop::bands: sin_catalog::develop::Bands
+pub sin_catalog::Develop::black: u8
+pub sin_catalog::Develop::clarity: i8
+pub sin_catalog::Develop::contrast: i8
+pub sin_catalog::Develop::crop: core::option::Option<sin_catalog::develop::Crop>
+pub sin_catalog::Develop::curve: sin_catalog::develop::Curve
+pub sin_catalog::Develop::dehaze: i8
+pub sin_catalog::Develop::effects: sin_catalog::develop::Effects
+pub sin_catalog::Develop::exposure: i8
+pub sin_catalog::Develop::finish: sin_catalog::develop::Finish
+pub sin_catalog::Develop::highlights: i8
+pub sin_catalog::Develop::local: alloc::vec::Vec<sin_catalog::develop::Local>
+pub sin_catalog::Develop::midtones: i8
+pub sin_catalog::Develop::neutral: core::option::Option<sin_catalog::develop::Neutral>
+pub sin_catalog::Develop::noise: u8
+pub sin_catalog::Develop::optics: sin_catalog::develop::Optics
+pub sin_catalog::Develop::patches: alloc::vec::Vec<sin_catalog::develop::Patch>
+pub sin_catalog::Develop::red_eye: alloc::vec::Vec<sin_catalog::develop::Spot>
+pub sin_catalog::Develop::saturation: i8
+pub sin_catalog::Develop::shadows: i8
+pub sin_catalog::Develop::sharpen: u8
+pub sin_catalog::Develop::straighten: i16
+pub sin_catalog::Develop::warmth: i8
+pub sin_catalog::Develop::white: u8
+impl sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::camera_shape(&self, f64, f64) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::mapping(&self, f64, f64) -> sin_catalog::develop::Mapping
+pub fn sin_catalog::develop::Develop::place_point(&self, (f64, f64), (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::placed_circle(&self, sin_catalog::develop::Spot, (f64, f64)) -> [f64; 3]
+pub fn sin_catalog::develop::Develop::shape(&self, f64, f64) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::source_point(&self, (f64, f64), (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::tilt_degrees(&self) -> f64
+impl sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::deep_tables(&self, &sin_catalog::develop::Levels) -> [alloc::vec::Vec<u16>; 3]
+pub fn sin_catalog::develop::Develop::grade(&self) -> sin_catalog::develop::Grade
+pub fn sin_catalog::develop::Develop::level_tables(&self, &sin_catalog::develop::Levels) -> [[f32; 256]; 3]
+pub fn sin_catalog::develop::Develop::tables(&self, &sin_catalog::develop::Levels) -> [[u8; 256]; 3]
+impl sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::is_untouched(&self) -> bool
+pub fn sin_catalog::develop::Develop::needs_the_cpu(&self) -> bool
+pub fn sin_catalog::develop::Develop::tone_is_untouched(&self) -> bool
+pub fn sin_catalog::develop::Develop::uncropped(&self) -> Self
+impl sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::look(&self) -> Self
+pub fn sin_catalog::develop::Develop::with_look(&self, &Self) -> Self
+impl core::clone::Clone for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::develop::Develop
+impl core::cmp::PartialEq for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::default() -> Self
+impl core::fmt::Debug for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::develop::Develop
+pub fn sin_catalog::develop::Develop::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Develop
+pub struct sin_catalog::Entry
+pub sin_catalog::Entry::copy: u16
+pub sin_catalog::Entry::facts: sin_core::facts::Facts
+pub sin_catalog::Entry::meta: sin_catalog::Meta
+pub sin_catalog::Entry::place_name: core::option::Option<sin_catalog::PlaceName>
+pub sin_catalog::Entry::quality: core::option::Option<sin_catalog::quality::Quality>
+pub sin_catalog::Entry::things: alloc::vec::Vec<alloc::string::String>
+pub sin_catalog::Entry::writing: alloc::vec::Vec<alloc::string::String>
+impl sin_catalog::Entry
+pub fn sin_catalog::Entry::camera(&self) -> core::option::Option<&str>
+pub fn sin_catalog::Entry::caption(&self) -> core::option::Option<&str>
+pub fn sin_catalog::Entry::copied(&self, u16, sin_catalog::Meta) -> Self
+pub fn sin_catalog::Entry::date(&self) -> core::option::Option<time::date::Date>
+pub fn sin_catalog::Entry::folder(&self) -> &std::path::Path
+pub fn sin_catalog::Entry::haystack(&self) -> alloc::string::String
+pub const fn sin_catalog::Entry::is_copy(&self) -> bool
+pub fn sin_catalog::Entry::is_video(&self) -> bool
+pub fn sin_catalog::Entry::iso_date(&self) -> core::option::Option<alloc::string::String>
+pub fn sin_catalog::Entry::local(&self) -> core::option::Option<sin_core::moment::LocalSecond>
+pub fn sin_catalog::Entry::moment(&self) -> core::option::Option<i64>
+pub fn sin_catalog::Entry::name(&self) -> alloc::string::String
+pub const fn sin_catalog::Entry::new(sin_core::facts::Facts, sin_catalog::Meta) -> Self
+pub fn sin_catalog::Entry::path(&self) -> &std::path::Path
+pub fn sin_catalog::Entry::place(&self) -> core::option::Option<sin_core::place::Place>
+pub fn sin_catalog::Entry::taken(&self) -> core::option::Option<i64>
+impl core::clone::Clone for sin_catalog::Entry
+pub fn sin_catalog::Entry::clone(&self) -> Self
+impl core::fmt::Debug for sin_catalog::Entry
+pub fn sin_catalog::Entry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_catalog::Event
+pub sin_catalog::Event::count: usize
+pub sin_catalog::Event::first: i64
+pub sin_catalog::Event::last: i64
+pub sin_catalog::Event::town: core::option::Option<alloc::string::String>
+impl sin_catalog::events::Event
+pub fn sin_catalog::events::Event::days(&self) -> alloc::string::String
+pub const fn sin_catalog::events::Event::holds(&self, i64) -> bool
+pub fn sin_catalog::events::Event::title(&self) -> alloc::string::String
+pub fn sin_catalog::events::Event::year(&self) -> i32
+impl core::clone::Clone for sin_catalog::events::Event
+pub fn sin_catalog::events::Event::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::events::Event
+impl core::cmp::PartialEq for sin_catalog::events::Event
+pub fn sin_catalog::events::Event::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::events::Event
+pub fn sin_catalog::events::Event::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::events::Event
+pub struct sin_catalog::Face
+pub sin_catalog::Face::area: core::option::Option<sin_catalog::Area>
+pub sin_catalog::Face::name: alloc::string::String
+impl core::clone::Clone for sin_catalog::Face
+pub fn sin_catalog::Face::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Face
+impl core::cmp::PartialEq for sin_catalog::Face
+pub fn sin_catalog::Face::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::Face
+pub fn sin_catalog::Face::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::Face
+pub fn sin_catalog::Face::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_catalog::Face
+pub struct sin_catalog::Meta
+pub sin_catalog::Meta::caption: core::option::Option<alloc::string::String>
+pub sin_catalog::Meta::copyright: core::option::Option<alloc::string::String>
+pub sin_catalog::Meta::creator: core::option::Option<alloc::string::String>
+pub sin_catalog::Meta::develop: sin_catalog::develop::Develop
+pub sin_catalog::Meta::favorite: bool
+pub sin_catalog::Meta::flag: sin_catalog::Flag
+pub sin_catalog::Meta::label: core::option::Option<sin_catalog::Label>
+pub sin_catalog::Meta::people: alloc::vec::Vec<sin_catalog::Face>
+pub sin_catalog::Meta::place: core::option::Option<sin_core::place::Place>
+pub sin_catalog::Meta::rating: sin_catalog::Rating
+pub sin_catalog::Meta::rotation: sin_catalog::Rotation
+pub sin_catalog::Meta::tags: alloc::collections::btree::set::BTreeSet<sin_catalog::Tag>
+pub sin_catalog::Meta::taken: core::option::Option<sin_core::moment::LocalSecond>
+impl sin_catalog::Meta
+pub fn sin_catalog::Meta::has_person(&self, &str) -> bool
+pub fn sin_catalog::Meta::is_empty(&self) -> bool
+pub fn sin_catalog::Meta::merged(self, &Self) -> Self
+pub fn sin_catalog::Meta::names(&self) -> alloc::collections::btree::set::BTreeSet<&str>
+pub fn sin_catalog::Meta::told(&sin_core::said::Said) -> Self
+impl core::clone::Clone for sin_catalog::Meta
+pub fn sin_catalog::Meta::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Meta
+impl core::cmp::PartialEq for sin_catalog::Meta
+pub fn sin_catalog::Meta::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Meta
+pub fn sin_catalog::Meta::default() -> Self
+impl core::fmt::Debug for sin_catalog::Meta
+pub fn sin_catalog::Meta::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Meta
+pub struct sin_catalog::Overview
+pub sin_catalog::Overview::albums: alloc::vec::Vec<(alloc::string::String, usize)>
+pub sin_catalog::Overview::blurry: usize
+pub sin_catalog::Overview::cameras: alloc::vec::Vec<(alloc::string::String, usize)>
+pub sin_catalog::Overview::closed_eyes: usize
+pub sin_catalog::Overview::countries: alloc::vec::Vec<sin_catalog::Country>
+pub sin_catalog::Overview::events: alloc::vec::Vec<sin_catalog::events::Event>
+pub sin_catalog::Overview::favorites: usize
+pub sin_catalog::Overview::folders: alloc::vec::Vec<(std::path::PathBuf, usize)>
+pub sin_catalog::Overview::in_bursts: usize
+pub sin_catalog::Overview::people: alloc::vec::Vec<(alloc::string::String, usize)>
+pub sin_catalog::Overview::picked: usize
+pub sin_catalog::Overview::rejected: usize
+pub sin_catalog::Overview::searches: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub sin_catalog::Overview::tags: alloc::vec::Vec<(sin_catalog::Tag, usize)>
+pub sin_catalog::Overview::things: alloc::vec::Vec<(alloc::string::String, usize)>
+pub sin_catalog::Overview::total: usize
+pub sin_catalog::Overview::trips: alloc::vec::Vec<sin_catalog::trips::Trip>
+pub sin_catalog::Overview::undated: usize
+pub sin_catalog::Overview::unplaced: usize
+pub sin_catalog::Overview::untagged: usize
+pub sin_catalog::Overview::years: alloc::vec::Vec<sin_catalog::Year>
+impl core::clone::Clone for sin_catalog::Overview
+pub fn sin_catalog::Overview::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Overview
+impl core::cmp::PartialEq for sin_catalog::Overview
+pub fn sin_catalog::Overview::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Overview
+pub fn sin_catalog::Overview::default() -> Self
+impl core::fmt::Debug for sin_catalog::Overview
+pub fn sin_catalog::Overview::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Overview
+pub struct sin_catalog::PlaceName
+pub sin_catalog::PlaceName::city: alloc::string::String
+pub sin_catalog::PlaceName::country: alloc::string::String
+impl sin_catalog::PlaceName
+pub fn sin_catalog::PlaceName::label(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::PlaceName
+pub fn sin_catalog::PlaceName::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::PlaceName
+impl core::cmp::Ord for sin_catalog::PlaceName
+pub fn sin_catalog::PlaceName::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_catalog::PlaceName
+pub fn sin_catalog::PlaceName::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_catalog::PlaceName
+pub fn sin_catalog::PlaceName::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_catalog::PlaceName
+pub fn sin_catalog::PlaceName::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::PlaceName
+pub fn sin_catalog::PlaceName::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_catalog::PlaceName
+pub struct sin_catalog::Quality
+pub sin_catalog::Quality::eyes_closed: u8
+pub sin_catalog::Quality::faces: u8
+pub sin_catalog::Quality::sharpness: u16
+impl sin_catalog::quality::Quality
+pub const fn sin_catalog::quality::Quality::has_closed_eyes(self) -> bool
+pub const fn sin_catalog::quality::Quality::is_blurry(self) -> bool
+impl core::clone::Clone for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::quality::Quality
+impl core::cmp::PartialEq for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::default() -> Self
+impl core::fmt::Debug for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::quality::Quality
+pub fn sin_catalog::quality::Quality::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::quality::Quality
+impl core::marker::StructuralPartialEq for sin_catalog::quality::Quality
+pub struct sin_catalog::Query
+impl sin_catalog::Query
+pub const fn sin_catalog::Query::is_empty(&self) -> bool
+pub fn sin_catalog::Query::matches(&self, &sin_catalog::Entry, &sin_catalog::Albums) -> bool
+pub fn sin_catalog::Query::parse(&str) -> Self
+pub fn sin_catalog::Query::without_words(&self) -> Self
+pub fn sin_catalog::Query::words(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::Query
+pub fn sin_catalog::Query::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Query
+impl core::cmp::PartialEq for sin_catalog::Query
+pub fn sin_catalog::Query::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Query
+pub fn sin_catalog::Query::default() -> Self
+impl core::fmt::Debug for sin_catalog::Query
+pub fn sin_catalog::Query::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Query
+pub struct sin_catalog::Rating(_)
+impl sin_catalog::Rating
+pub const sin_catalog::Rating::MAX: u8
+pub const fn sin_catalog::Rating::new(u8) -> core::option::Option<Self>
+pub const fn sin_catalog::Rating::stars(self) -> u8
+impl core::clone::Clone for sin_catalog::Rating
+pub fn sin_catalog::Rating::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Rating
+impl core::cmp::Ord for sin_catalog::Rating
+pub fn sin_catalog::Rating::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_catalog::Rating
+pub fn sin_catalog::Rating::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_catalog::Rating
+pub fn sin_catalog::Rating::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::default::Default for sin_catalog::Rating
+pub fn sin_catalog::Rating::default() -> Self
+impl core::fmt::Debug for sin_catalog::Rating
+pub fn sin_catalog::Rating::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::Rating
+pub fn sin_catalog::Rating::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::Rating
+impl core::marker::StructuralPartialEq for sin_catalog::Rating
+pub struct sin_catalog::Rotation(_)
+impl sin_catalog::Rotation
+pub fn sin_catalog::Rotation::degrees(self) -> u16
+pub fn sin_catalog::Rotation::from_degrees(i64) -> core::option::Option<Self>
+pub const fn sin_catalog::Rotation::quarter_turns(u8) -> Self
+pub const fn sin_catalog::Rotation::then(self, Self) -> Self
+pub fn sin_catalog::Rotation::turn_point(self, (f64, f64)) -> (f64, f64)
+pub const fn sin_catalog::Rotation::turns(self) -> u8
+pub fn sin_catalog::Rotation::unturn_point(self, (f64, f64)) -> (f64, f64)
+impl core::clone::Clone for sin_catalog::Rotation
+pub fn sin_catalog::Rotation::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Rotation
+impl core::cmp::PartialEq for sin_catalog::Rotation
+pub fn sin_catalog::Rotation::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Rotation
+pub fn sin_catalog::Rotation::default() -> Self
+impl core::fmt::Debug for sin_catalog::Rotation
+pub fn sin_catalog::Rotation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::Rotation
+pub fn sin_catalog::Rotation::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::Rotation
+impl core::marker::StructuralPartialEq for sin_catalog::Rotation
+pub struct sin_catalog::Shares
+impl sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::from_json(&str) -> Self
+pub fn sin_catalog::shares::Shares::get(&self, &str) -> core::option::Option<&sin_catalog::shares::Share>
+pub fn sin_catalog::shares::Shares::is_empty(&self) -> bool
+pub fn sin_catalog::shares::Shares::merge(&mut self, Self)
+pub fn sin_catalog::shares::Shares::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
+pub fn sin_catalog::shares::Shares::read(&str) -> core::option::Option<Self>
+pub fn sin_catalog::shares::Shares::rename(&mut self, &str, &str)
+pub fn sin_catalog::shares::Shares::set(&mut self, &str, sin_catalog::shares::Share)
+pub fn sin_catalog::shares::Shares::stop(&mut self, &str) -> core::option::Option<sin_catalog::shares::Share>
+pub fn sin_catalog::shares::Shares::to_json(&self) -> alloc::string::String
+impl core::clone::Clone for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::shares::Shares
+impl core::cmp::PartialEq for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::default() -> Self
+impl core::fmt::Debug for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::shares::Shares
+impl serde_core::ser::Serialize for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub struct sin_catalog::Sort
+pub sin_catalog::Sort::descending: bool
+pub sin_catalog::Sort::key: sin_catalog::SortKey
+impl core::clone::Clone for sin_catalog::Sort
+pub fn sin_catalog::Sort::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Sort
+impl core::cmp::PartialEq for sin_catalog::Sort
+pub fn sin_catalog::Sort::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Sort
+pub fn sin_catalog::Sort::default() -> Self
+impl core::fmt::Debug for sin_catalog::Sort
+pub fn sin_catalog::Sort::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::Sort
+impl core::marker::StructuralPartialEq for sin_catalog::Sort
+pub struct sin_catalog::Stacks
+impl sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::cover_of(&self, usize) -> core::option::Option<usize>
+pub fn sin_catalog::stacks::Stacks::find(&[sin_catalog::Entry]) -> Self
+pub fn sin_catalog::stacks::Stacks::hide(&self, &mut alloc::vec::Vec<usize>)
+pub fn sin_catalog::stacks::Stacks::is_empty(&self) -> bool
+pub fn sin_catalog::stacks::Stacks::len(&self) -> usize
+pub fn sin_catalog::stacks::Stacks::members(&self, usize) -> alloc::vec::Vec<usize>
+pub fn sin_catalog::stacks::Stacks::partners(&self, usize) -> &[usize]
+impl core::clone::Clone for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::stacks::Stacks
+impl core::cmp::PartialEq for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::default() -> Self
+impl core::fmt::Debug for sin_catalog::stacks::Stacks
+pub fn sin_catalog::stacks::Stacks::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::stacks::Stacks
+pub struct sin_catalog::Tag(_)
+impl sin_catalog::Tag
+pub fn sin_catalog::Tag::as_str(&self) -> &str
+pub fn sin_catalog::Tag::depth(&self) -> usize
+pub fn sin_catalog::Tag::is_within(&self, &Self) -> bool
+pub fn sin_catalog::Tag::joined(&self, char) -> alloc::string::String
+pub fn sin_catalog::Tag::leaf(&self) -> &str
+pub fn sin_catalog::Tag::parent(&self) -> core::option::Option<Self>
+pub fn sin_catalog::Tag::parse(&str) -> core::option::Option<Self>
+pub fn sin_catalog::Tag::segments(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
+impl core::clone::Clone for sin_catalog::Tag
+pub fn sin_catalog::Tag::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Tag
+impl core::cmp::Ord for sin_catalog::Tag
+pub fn sin_catalog::Tag::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_catalog::Tag
+pub fn sin_catalog::Tag::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_catalog::Tag
+pub fn sin_catalog::Tag::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_catalog::Tag
+pub fn sin_catalog::Tag::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_catalog::Tag
+pub fn sin_catalog::Tag::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::Tag
+pub fn sin_catalog::Tag::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_catalog::Tag
+pub struct sin_catalog::Trip
+pub sin_catalog::Trip::count: usize
+pub sin_catalog::Trip::farthest_km: u32
+pub sin_catalog::Trip::first: i64
+pub sin_catalog::Trip::last: i64
+pub sin_catalog::Trip::name: core::option::Option<alloc::string::String>
+impl sin_catalog::trips::Trip
+pub fn sin_catalog::trips::Trip::days(&self) -> alloc::string::String
+pub fn sin_catalog::trips::Trip::title(&self) -> alloc::string::String
+pub fn sin_catalog::trips::Trip::year(&self) -> i32
+impl core::clone::Clone for sin_catalog::trips::Trip
+pub fn sin_catalog::trips::Trip::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::trips::Trip
+impl core::cmp::PartialEq for sin_catalog::trips::Trip
+pub fn sin_catalog::trips::Trip::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::trips::Trip
+pub fn sin_catalog::trips::Trip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::trips::Trip
+pub struct sin_catalog::Year
+pub sin_catalog::Year::count: usize
+pub sin_catalog::Year::months: alloc::vec::Vec<(u8, usize)>
+pub sin_catalog::Year::year: i32
+impl core::clone::Clone for sin_catalog::Year
+pub fn sin_catalog::Year::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Year
+impl core::cmp::PartialEq for sin_catalog::Year
+pub fn sin_catalog::Year::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Year
+pub fn sin_catalog::Year::default() -> Self
+impl core::fmt::Debug for sin_catalog::Year
+pub fn sin_catalog::Year::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::Year

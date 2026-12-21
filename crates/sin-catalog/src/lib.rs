@@ -1,0 +1,43 @@
+//! The pure catalog: every photo with what the user keeps about it, the edits
+//! and how they are drawn, search, albums, places, events and trips; no files
+//! or network.
+#![forbid(unsafe_code)]
+
+mod albums;
+mod catalog;
+pub mod develop;
+mod duplicates;
+mod entry;
+pub mod events;
+pub mod gpx;
+pub mod growing;
+pub mod highlights;
+pub mod history;
+pub mod lenses;
+pub mod map;
+mod meta;
+pub mod naming;
+pub mod picasa;
+pub mod places;
+pub mod quality;
+mod query;
+pub mod shares;
+pub mod stacks;
+#[cfg(test)]
+mod testing;
+pub mod trips;
+pub mod when;
+mod xml;
+pub mod xmp;
+
+pub use albums::Albums;
+pub use catalog::{Bounds, Catalog, Collection, Country, Overview, Sort, SortKey, Year};
+pub use develop::{Adjust, Develop};
+pub use entry::{Entry, PlaceName};
+pub use events::Event;
+pub use meta::{Area, Edit, Face, Flag, Label, Meta, Rating, Rotation, Tag};
+pub use quality::Quality;
+pub use query::Query;
+pub use shares::Shares;
+pub use stacks::{Part, Stacks};
+pub use trips::Trip;

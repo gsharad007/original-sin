@@ -1,3 +1,6 @@
+//! The pure core of a merge: the facts read from each file, the judge that
+//! decides which Takeout files the library already holds, and the plan of
+//! copies that follows.
 #![forbid(unsafe_code)]
 
 mod camera;
@@ -5,10 +8,12 @@ mod facts;
 mod hash;
 mod judge;
 mod layout;
+mod live;
 mod moment;
 mod place;
 mod plan;
 mod roots;
+mod said;
 mod shape;
 mod sidecar;
 mod verdict;
@@ -18,10 +23,12 @@ pub use facts::{Facts, MediaKind};
 pub use hash::{ContentHash, VisualHash};
 pub use judge::judge;
 pub use layout::Layout;
+pub use live::LiveId;
 pub use moment::{LocalSecond, UtcSecond};
 pub use place::Place;
 pub use plan::{Action, Choice, CopyJob, Decisions, Plan, SkipReason};
 pub use roots::{Library, Root, Roots, RootsError, Takeout};
+pub use said::{Person, Said};
 pub use shape::Dimensions;
 pub use sidecar::is_sidecar_for;
 pub use verdict::{Doubt, Judgement, Tier, Verdict};

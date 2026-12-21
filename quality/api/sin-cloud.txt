@@ -1,0 +1,247 @@
+pub mod sin_cloud
+pub mod sin_cloud::drive
+pub mod sin_cloud::drive::share
+pub mod sin_cloud::drive::upload
+pub struct sin_cloud::drive::upload::Upload
+pub sin_cloud::drive::upload::Upload::content: sin_cloud::http::Content
+pub sin_cloud::drive::upload::Upload::name: alloc::string::String
+impl core::clone::Clone for sin_cloud::drive::upload::Upload
+pub fn sin_cloud::drive::upload::Upload::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::drive::upload::Upload
+impl core::cmp::PartialEq for sin_cloud::drive::upload::Upload
+pub fn sin_cloud::drive::upload::Upload::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::drive::upload::Upload
+pub fn sin_cloud::drive::upload::Upload::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::drive::upload::Upload
+pub fn sin_cloud::drive::upload::folder_link(&str) -> alloc::string::String
+pub enum sin_cloud::drive::Fetched
+pub sin_cloud::drive::Fetched::AlreadyHere(std::path::PathBuf)
+pub sin_cloud::drive::Fetched::Failed(std::path::PathBuf, alloc::string::String)
+pub sin_cloud::drive::Fetched::Saved(std::path::PathBuf)
+impl core::clone::Clone for sin_cloud::drive::Fetched
+pub fn sin_cloud::drive::Fetched::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::drive::Fetched
+impl core::cmp::PartialEq for sin_cloud::drive::Fetched
+pub fn sin_cloud::drive::Fetched::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::drive::Fetched
+pub fn sin_cloud::drive::Fetched::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::drive::Fetched
+pub struct sin_cloud::drive::Drive<'t>
+impl sin_cloud::drive::Drive<'_>
+pub fn sin_cloud::drive::Drive<'_>::bin(&mut self, &str) -> core::result::Result<(), sin_cloud::http::Failure>
+pub fn sin_cloud::drive::Drive<'_>::share_with(&mut self, &str, &str, bool) -> core::result::Result<(), sin_cloud::http::Failure>
+impl sin_cloud::drive::Drive<'_>
+pub fn sin_cloud::drive::Drive<'_>::make_folder(&mut self, &str) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>
+pub fn sin_cloud::drive::Drive<'_>::upload(&mut self, &str, &sin_cloud::drive::upload::Upload, &dyn core::ops::function::Fn(u32)) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>
+impl<'t> sin_cloud::drive::Drive<'t>
+pub fn sin_cloud::drive::Drive<'t>::download(&mut self, &[sin_cloud::drive::RemoteFile], &std::path::Path, &core::sync::atomic::AtomicBool, &dyn core::ops::function::Fn(usize, &sin_cloud::drive::Fetched)) -> alloc::vec::Vec<sin_cloud::drive::Fetched>
+pub fn sin_cloud::drive::Drive<'t>::into_session(self) -> sin_cloud::oauth::Session
+pub fn sin_cloud::drive::Drive<'t>::list_media(&mut self, &str, &core::sync::atomic::AtomicBool) -> core::result::Result<alloc::vec::Vec<sin_cloud::drive::RemoteFile>, sin_cloud::http::Failure>
+pub fn sin_cloud::drive::Drive<'t>::new(&'t dyn sin_cloud::http::Transport, sin_cloud::oauth::Session) -> Self
+pub fn sin_cloud::drive::Drive<'t>::who(&mut self) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>
+pub struct sin_cloud::drive::RemoteFile
+pub sin_cloud::drive::RemoteFile::id: alloc::string::String
+pub sin_cloud::drive::RemoteFile::md5: core::option::Option<alloc::string::String>
+pub sin_cloud::drive::RemoteFile::modified: core::option::Option<std::time::SystemTime>
+pub sin_cloud::drive::RemoteFile::relative: std::path::PathBuf
+pub sin_cloud::drive::RemoteFile::size: core::option::Option<u64>
+impl core::clone::Clone for sin_cloud::drive::RemoteFile
+pub fn sin_cloud::drive::RemoteFile::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::drive::RemoteFile
+impl core::cmp::PartialEq for sin_cloud::drive::RemoteFile
+pub fn sin_cloud::drive::RemoteFile::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::drive::RemoteFile
+pub fn sin_cloud::drive::RemoteFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::drive::RemoteFile
+pub fn sin_cloud::drive::folder_id(&str) -> core::option::Option<alloc::string::String>
+pub fn sin_cloud::drive::is_media(&str, &str) -> bool
+pub fn sin_cloud::drive::safe_name(&str) -> alloc::string::String
+pub mod sin_cloud::http
+pub enum sin_cloud::http::Body
+pub sin_cloud::http::Body::Empty
+pub sin_cloud::http::Body::Form(alloc::vec::Vec<(alloc::string::String, alloc::string::String)>)
+pub sin_cloud::http::Body::Json(alloc::string::String)
+pub sin_cloud::http::Body::Patch(alloc::string::String)
+pub sin_cloud::http::Body::Related
+pub sin_cloud::http::Body::Related::content: sin_cloud::http::Content
+pub sin_cloud::http::Body::Related::metadata: alloc::string::String
+pub sin_cloud::http::Body::Related::mime: alloc::string::String
+impl core::clone::Clone for sin_cloud::http::Body
+pub fn sin_cloud::http::Body::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::http::Body
+impl core::cmp::PartialEq for sin_cloud::http::Body
+pub fn sin_cloud::http::Body::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::http::Body
+pub fn sin_cloud::http::Body::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::http::Body
+pub enum sin_cloud::http::Content
+pub sin_cloud::http::Content::Bytes(alloc::rcs::arc::Arc<[u8]>)
+pub sin_cloud::http::Content::File(std::path::PathBuf)
+impl sin_cloud::http::Content
+pub fn sin_cloud::http::Content::open(&self) -> core::io::error::Result<(u64, alloc::boxed::Box<(dyn alloc::io::read::Read + core::marker::Send)>)>
+impl core::clone::Clone for sin_cloud::http::Content
+pub fn sin_cloud::http::Content::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::http::Content
+impl core::cmp::PartialEq for sin_cloud::http::Content
+pub fn sin_cloud::http::Content::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::http::Content
+pub fn sin_cloud::http::Content::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::http::Content
+pub enum sin_cloud::http::Failure
+pub sin_cloud::http::Failure::Cancelled
+pub sin_cloud::http::Failure::Format(alloc::string::String)
+pub sin_cloud::http::Failure::Io(alloc::string::String)
+pub sin_cloud::http::Failure::Network(alloc::string::String)
+pub sin_cloud::http::Failure::Status(u16, alloc::string::String)
+impl core::clone::Clone for sin_cloud::http::Failure
+pub fn sin_cloud::http::Failure::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::http::Failure
+impl core::cmp::PartialEq for sin_cloud::http::Failure
+pub fn sin_cloud::http::Failure::eq(&self, &Self) -> bool
+impl core::convert::From<core::io::error::Error> for sin_cloud::http::Failure
+pub fn sin_cloud::http::Failure::from(core::io::error::Error) -> Self
+impl core::fmt::Debug for sin_cloud::http::Failure
+pub fn sin_cloud::http::Failure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_cloud::http::Failure
+pub fn sin_cloud::http::Failure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::http::Failure
+pub struct sin_cloud::http::Request
+pub sin_cloud::http::Request::bearer: core::option::Option<alloc::string::String>
+pub sin_cloud::http::Request::body: sin_cloud::http::Body
+pub sin_cloud::http::Request::url: alloc::string::String
+impl sin_cloud::http::Request
+pub fn sin_cloud::http::Request::form(impl core::convert::Into<alloc::string::String>, &[(&str, &str)]) -> Self
+pub fn sin_cloud::http::Request::get(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn sin_cloud::http::Request::json(impl core::convert::Into<alloc::string::String>, alloc::string::String) -> Self
+pub fn sin_cloud::http::Request::patch(impl core::convert::Into<alloc::string::String>, alloc::string::String) -> Self
+pub fn sin_cloud::http::Request::related(impl core::convert::Into<alloc::string::String>, alloc::string::String, &str, sin_cloud::http::Content) -> Self
+pub fn sin_cloud::http::Request::with_bearer(self, &str) -> Self
+impl core::clone::Clone for sin_cloud::http::Request
+pub fn sin_cloud::http::Request::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::http::Request
+impl core::cmp::PartialEq for sin_cloud::http::Request
+pub fn sin_cloud::http::Request::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::http::Request
+pub fn sin_cloud::http::Request::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::http::Request
+pub struct sin_cloud::http::Web
+impl core::default::Default for sin_cloud::http::Web
+pub fn sin_cloud::http::Web::default() -> Self
+impl sin_cloud::http::Transport for sin_cloud::http::Web
+pub fn sin_cloud::http::Web::fetch(&self, &sin_cloud::http::Request) -> core::result::Result<alloc::vec::Vec<u8>, sin_cloud::http::Failure>
+pub fn sin_cloud::http::Web::stream(&self, &sin_cloud::http::Request, &mut dyn core::io::write::Write) -> core::result::Result<u64, sin_cloud::http::Failure>
+pub const sin_cloud::http::USER_AGENT: &str
+pub trait sin_cloud::http::Transport: core::marker::Send + core::marker::Sync
+pub fn sin_cloud::http::Transport::fetch(&self, &sin_cloud::http::Request) -> core::result::Result<alloc::vec::Vec<u8>, sin_cloud::http::Failure>
+pub fn sin_cloud::http::Transport::stream(&self, &sin_cloud::http::Request, &mut dyn core::io::write::Write) -> core::result::Result<u64, sin_cloud::http::Failure>
+impl sin_cloud::http::Transport for sin_cloud::http::Web
+pub fn sin_cloud::http::Web::fetch(&self, &sin_cloud::http::Request) -> core::result::Result<alloc::vec::Vec<u8>, sin_cloud::http::Failure>
+pub fn sin_cloud::http::Web::stream(&self, &sin_cloud::http::Request, &mut dyn core::io::write::Write) -> core::result::Result<u64, sin_cloud::http::Failure>
+pub fn sin_cloud::http::decode(&str) -> alloc::string::String
+pub fn sin_cloud::http::encode(&str) -> alloc::string::String
+pub mod sin_cloud::models
+pub const sin_cloud::models::CLIP_MEGABYTES: u64
+pub const sin_cloud::models::CLIP_MODEL: &str
+pub const sin_cloud::models::FACE_MODEL: &str
+pub const sin_cloud::models::FACE_MODEL_MEGABYTES: u64
+pub const sin_cloud::models::TEXT_MEGABYTES: u64
+pub const sin_cloud::models::THINGS_MODEL: &str
+pub const sin_cloud::models::THINGS_MODEL_MEGABYTES: u64
+pub fn sin_cloud::models::clip(&std::path::Path) -> core::option::Option<(std::path::PathBuf, std::path::PathBuf)>
+pub fn sin_cloud::models::clip_files(&std::path::Path) -> (std::path::PathBuf, std::path::PathBuf)
+pub fn sin_cloud::models::face_model(&std::path::Path) -> core::option::Option<std::path::PathBuf>
+pub fn sin_cloud::models::face_model_file(&std::path::Path) -> std::path::PathBuf
+pub fn sin_cloud::models::fetch_clip(&dyn sin_cloud::http::Transport, &std::path::Path) -> core::result::Result<(std::path::PathBuf, std::path::PathBuf), sin_cloud::http::Failure>
+pub fn sin_cloud::models::fetch_face_model(&dyn sin_cloud::http::Transport, &std::path::Path) -> core::result::Result<std::path::PathBuf, sin_cloud::http::Failure>
+pub fn sin_cloud::models::fetch_text_models(&dyn sin_cloud::http::Transport, &std::path::Path) -> core::result::Result<(std::path::PathBuf, std::path::PathBuf), sin_cloud::http::Failure>
+pub fn sin_cloud::models::fetch_things_model(&dyn sin_cloud::http::Transport, &std::path::Path) -> core::result::Result<std::path::PathBuf, sin_cloud::http::Failure>
+pub fn sin_cloud::models::text_files(&std::path::Path) -> (std::path::PathBuf, std::path::PathBuf)
+pub mod sin_cloud::oauth
+pub struct sin_cloud::oauth::Client
+pub sin_cloud::oauth::Client::id: alloc::string::String
+pub sin_cloud::oauth::Client::secret: alloc::string::String
+impl sin_cloud::oauth::Client
+pub fn sin_cloud::oauth::Client::is_set(&self) -> bool
+impl core::clone::Clone for sin_cloud::oauth::Client
+pub fn sin_cloud::oauth::Client::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::oauth::Client
+impl core::cmp::PartialEq for sin_cloud::oauth::Client
+pub fn sin_cloud::oauth::Client::eq(&self, &Self) -> bool
+impl core::default::Default for sin_cloud::oauth::Client
+pub fn sin_cloud::oauth::Client::default() -> Self
+impl core::fmt::Debug for sin_cloud::oauth::Client
+pub fn sin_cloud::oauth::Client::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::oauth::Client
+pub struct sin_cloud::oauth::Pending
+impl sin_cloud::oauth::Pending
+pub fn sin_cloud::oauth::Pending::begin(&sin_cloud::oauth::Client, &str) -> core::result::Result<(Self, alloc::string::String), sin_cloud::http::Failure>
+pub fn sin_cloud::oauth::Pending::finish(self, &dyn sin_cloud::http::Transport, &sin_cloud::oauth::Client, core::time::Duration) -> core::result::Result<sin_cloud::oauth::Tokens, sin_cloud::http::Failure>
+pub struct sin_cloud::oauth::Session
+impl sin_cloud::oauth::Session
+pub fn sin_cloud::oauth::Session::access(&mut self, &dyn sin_cloud::http::Transport) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>
+pub fn sin_cloud::oauth::Session::new(sin_cloud::oauth::Client, sin_cloud::oauth::Tokens) -> Self
+pub fn sin_cloud::oauth::Session::refresh_token(&self) -> core::option::Option<&str>
+pub fn sin_cloud::oauth::Session::renew(&mut self, &dyn sin_cloud::http::Transport) -> core::result::Result<(), sin_cloud::http::Failure>
+pub fn sin_cloud::oauth::Session::resume(&dyn sin_cloud::http::Transport, sin_cloud::oauth::Client, &str) -> core::result::Result<Self, sin_cloud::http::Failure>
+impl core::clone::Clone for sin_cloud::oauth::Session
+pub fn sin_cloud::oauth::Session::clone(&self) -> Self
+impl core::fmt::Debug for sin_cloud::oauth::Session
+pub fn sin_cloud::oauth::Session::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_cloud::oauth::Tokens
+pub sin_cloud::oauth::Tokens::access_token: alloc::string::String
+pub sin_cloud::oauth::Tokens::expires_in: core::option::Option<u64>
+pub sin_cloud::oauth::Tokens::refresh_token: core::option::Option<alloc::string::String>
+impl core::clone::Clone for sin_cloud::oauth::Tokens
+pub fn sin_cloud::oauth::Tokens::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::oauth::Tokens
+impl core::cmp::PartialEq for sin_cloud::oauth::Tokens
+pub fn sin_cloud::oauth::Tokens::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::oauth::Tokens
+pub fn sin_cloud::oauth::Tokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::oauth::Tokens
+impl<'de> serde_core::de::Deserialize<'de> for sin_cloud::oauth::Tokens
+pub fn sin_cloud::oauth::Tokens::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub const sin_cloud::oauth::DRIVE: &str
+pub fn sin_cloud::oauth::base64_url(&[u8]) -> alloc::string::String
+pub fn sin_cloud::oauth::challenge(&str) -> alloc::string::String
+pub fn sin_cloud::oauth::code_from_request(&str, &str) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>
+pub fn sin_cloud::oauth::refresh(&dyn sin_cloud::http::Transport, &sin_cloud::oauth::Client, &str) -> core::result::Result<sin_cloud::oauth::Tokens, sin_cloud::http::Failure>
+pub mod sin_cloud::places
+pub const sin_cloud::places::ATTRIBUTION: &str
+pub const sin_cloud::places::COUNTRIES: &str
+pub const sin_cloud::places::TOWNS: &str
+pub fn sin_cloud::places::download(&dyn sin_cloud::http::Transport, &std::path::Path) -> core::result::Result<sin_catalog::places::Gazetteer, sin_cloud::http::Failure>
+pub fn sin_cloud::places::load(&std::path::Path) -> core::option::Option<sin_catalog::places::Gazetteer>
+pub fn sin_cloud::places::places_file(&std::path::Path) -> std::path::PathBuf
+pub mod sin_cloud::releases
+pub struct sin_cloud::releases::Release
+pub sin_cloud::releases::Release::page: alloc::string::String
+pub sin_cloud::releases::Release::version: alloc::string::String
+impl core::clone::Clone for sin_cloud::releases::Release
+pub fn sin_cloud::releases::Release::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::releases::Release
+impl core::cmp::PartialEq for sin_cloud::releases::Release
+pub fn sin_cloud::releases::Release::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::releases::Release
+pub fn sin_cloud::releases::Release::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::releases::Release
+pub fn sin_cloud::releases::is_newer(&str, &str) -> bool
+pub fn sin_cloud::releases::latest(&dyn sin_cloud::http::Transport, &str) -> core::result::Result<sin_cloud::releases::Release, sin_cloud::http::Failure>
+pub mod sin_cloud::tiles
+pub struct sin_cloud::tiles::Tiles
+impl sin_cloud::tiles::Tiles
+pub fn sin_cloud::tiles::Tiles::cached(&self, sin_catalog::map::TileKey) -> core::option::Option<alloc::vec::Vec<u8>>
+pub fn sin_cloud::tiles::Tiles::fetch(&self, &dyn sin_cloud::http::Transport, sin_catalog::map::TileKey) -> core::result::Result<alloc::vec::Vec<u8>, sin_cloud::http::Failure>
+pub fn sin_cloud::tiles::Tiles::new(&str, &std::path::Path) -> Self
+pub fn sin_cloud::tiles::Tiles::path(&self, sin_catalog::map::TileKey) -> std::path::PathBuf
+pub fn sin_cloud::tiles::Tiles::url(&self, sin_catalog::map::TileKey) -> alloc::string::String
+impl core::clone::Clone for sin_cloud::tiles::Tiles
+pub fn sin_cloud::tiles::Tiles::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::tiles::Tiles
+impl core::cmp::PartialEq for sin_cloud::tiles::Tiles
+pub fn sin_cloud::tiles::Tiles::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::tiles::Tiles
+pub fn sin_cloud::tiles::Tiles::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::tiles::Tiles
+pub const sin_cloud::tiles::ATTRIBUTION: &str
+pub const sin_cloud::tiles::OPENSTREETMAP: &str

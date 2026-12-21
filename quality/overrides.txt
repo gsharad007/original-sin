@@ -1,0 +1,3 @@
+# versions forced over what a pinned tool declares, each with its record in quality/deviations.txt
+mcp==1.30.0
+wcmatch==13.0

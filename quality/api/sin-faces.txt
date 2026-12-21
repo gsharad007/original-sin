@@ -1,0 +1,58 @@
+pub mod sin_faces
+pub use sin_faces::Error
+pub struct sin_faces::Detector
+impl sin_faces::Detector
+pub fn sin_faces::Detector::find(&self, &image::images::buffer::RgbImage) -> core::result::Result<alloc::vec::Vec<sin_faces::Found>, sin_model::Error>
+pub fn sin_faces::Detector::new() -> core::result::Result<Self, sin_model::Error>
+pub struct sin_faces::Found
+pub sin_faces::Found::marks: [[f32; 2]; 5]
+pub sin_faces::Found::rect: [f32; 4]
+pub sin_faces::Found::score: f32
+impl core::clone::Clone for sin_faces::Found
+pub fn sin_faces::Found::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_faces::Found
+pub fn sin_faces::Found::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_faces::Found
+pub fn sin_faces::Found::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_faces::Found
+impl core::marker::StructuralPartialEq for sin_faces::Found
+pub struct sin_faces::Pupil
+pub sin_faces::Pupil::centre: [f32; 2]
+pub sin_faces::Pupil::radius: f32
+impl core::clone::Clone for sin_faces::Pupil
+pub fn sin_faces::Pupil::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_faces::Pupil
+pub fn sin_faces::Pupil::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_faces::Pupil
+pub fn sin_faces::Pupil::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_faces::Pupil
+impl core::marker::StructuralPartialEq for sin_faces::Pupil
+pub struct sin_faces::Recognizer
+impl sin_faces::Recognizer
+pub fn sin_faces::Recognizer::describe(&self, &image::images::buffer::RgbImage, &sin_faces::Found) -> core::result::Result<sin_faces::Signature, sin_model::Error>
+pub fn sin_faces::Recognizer::from_bytes(&[u8]) -> core::result::Result<Self, sin_model::Error>
+pub struct sin_faces::Signature(_)
+impl sin_faces::Signature
+pub fn sin_faces::Signature::from_hex(&str) -> core::option::Option<Self>
+pub fn sin_faces::Signature::made_up(f32) -> core::option::Option<Self>
+pub fn sin_faces::Signature::mean<'a>(impl core::iter::traits::collect::IntoIterator<Item = &'a Self>) -> core::option::Option<Self>
+pub fn sin_faces::Signature::new(&[f32]) -> core::option::Option<Self>
+pub fn sin_faces::Signature::similarity(&self, &Self) -> f32
+pub fn sin_faces::Signature::to_hex(&self) -> alloc::string::String
+impl core::clone::Clone for sin_faces::Signature
+pub fn sin_faces::Signature::clone(&self) -> Self
+impl core::cmp::Eq for sin_faces::Signature
+impl core::cmp::PartialEq for sin_faces::Signature
+pub fn sin_faces::Signature::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_faces::Signature
+pub fn sin_faces::Signature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_faces::Signature
+pub fn sin_faces::Signature::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_faces::Signature
+pub const sin_faces::MIN_SCORE: f32
+pub const sin_faces::SAME_PERSON: f32
+pub fn sin_faces::aligned(&image::images::buffer::RgbImage, &[[f32; 2]; 5]) -> image::images::buffer::RgbImage
+pub fn sin_faces::eyes_open(&image::images::buffer::RgbImage, &sin_faces::Found) -> core::option::Option<bool>
+pub fn sin_faces::groups(&[sin_faces::Signature], f32) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
+pub fn sin_faces::nearest<'a, T>(&sin_faces::Signature, &'a [(T, sin_faces::Signature)], f32) -> core::option::Option<&'a T>
+pub fn sin_faces::red_pupils(&image::images::buffer::RgbImage, &sin_faces::Found) -> alloc::vec::Vec<sin_faces::Pupil>

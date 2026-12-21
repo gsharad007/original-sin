@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+//! Media kinds, shapes and the richer rule.
 
 use std::path::PathBuf;
 

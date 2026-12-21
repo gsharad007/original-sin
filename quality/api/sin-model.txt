@@ -1,0 +1,21 @@
+pub mod sin_model
+pub struct sin_model::Error(pub alloc::string::String)
+impl core::clone::Clone for sin_model::Error
+pub fn sin_model::Error::clone(&self) -> Self
+impl core::cmp::Eq for sin_model::Error
+impl core::cmp::PartialEq for sin_model::Error
+pub fn sin_model::Error::eq(&self, &Self) -> bool
+impl core::convert::From<anyhow::Error> for sin_model::Error
+pub fn sin_model::Error::from(tract_data::TractError) -> Self
+impl core::convert::From<core::io::error::Error> for sin_model::Error
+pub fn sin_model::Error::from(core::io::error::Error) -> Self
+impl core::error::Error for sin_model::Error
+impl core::fmt::Debug for sin_model::Error
+pub fn sin_model::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_model::Error
+pub fn sin_model::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_model::Error
+pub fn sin_model::centred([u8; 3], [f32; 3], [f32; 3]) -> [f32; 3]
+pub fn sin_model::middle_square(&image::images::buffer::RgbImage, (u32, u32), image::imageops::sample::FilterType) -> core::option::Option<image::images::buffer::RgbImage>
+pub fn sin_model::planes(&image::images::buffer::RgbImage, usize, impl core::ops::function::Fn([u8; 3]) -> [f32; 3]) -> alloc::vec::Vec<f32>
+pub fn sin_model::tensor(&image::images::buffer::RgbImage, usize, impl core::ops::function::Fn([u8; 3]) -> [f32; 3]) -> core::result::Result<tract_data::tensor::Tensor, sin_model::Error>

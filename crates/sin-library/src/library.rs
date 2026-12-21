@@ -1,0 +1,103 @@
+//! Opens a library for browsing: every photo, what the user said about it in
+//! its sidecar, the library's albums, and any look-alike hashes worked out.
+//! Photos in folders added to the library from elsewhere are known by their
+//! full path.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use rayon::prelude::*;
+use sin_catalog::{Catalog, Entry};
+use sin_engine::{Cancel, Cancelled, Index, Progress, Unreadable};
+
+use crate::sidecar::{copies_in, load_albums, read_meta_of, read_meta_or};
+use sin_imaging::kept::Kept;
+use sin_sight::looks::Looks;
+
+/// A library as opened from disk.
+#[derive(Debug, Default)]
+pub struct Opened {
+    /// Its photos and everything kept about them.
+    pub catalog: Catalog,
+    /// The files that could not be read, and why.
+    pub unreadable: Vec<Unreadable>,
+    /// The folders added to the library, each with whether it is there: a
+    /// disk not plugged in is still the library's.
+    pub folders: Vec<(PathBuf, bool)>,
+}
+
+/// Where the scans of the photos are kept in the app's cache.
+#[must_use]
+pub fn scans(cache: &Path) -> PathBuf {
+    cache.join("scans")
+}
+
+/// Opens the library at `root`: its catalog, edits and caches.
+///
+/// # Errors
+///
+/// Fails only when the opening is cancelled.
+pub fn open(
+    root: &Path,
+    cache: Option<&Path>,
+    cancel: &Cancel,
+    report: &(dyn Fn(Progress) + Sync),
+) -> Result<Opened, Cancelled> {
+    let scans = cache.map(scans);
+    let mut index = sin_engine::index(root, scans.as_deref(), cancel, report)?;
+    let folders: Vec<(PathBuf, bool)> =
+        crate::folders::load(root).into_iter().map(|f| (f.clone(), f.is_dir())).collect();
+    for (folder, _) in folders.iter().filter(|(_, there)| *there) {
+        let more = sin_engine::index(folder, scans.as_deref(), cancel, report)?;
+        take_in(&mut index, more, folder);
+    }
+    let looks = cache.map(Looks::load).unwrap_or_default();
+    let catalog = Catalog::new(entries(root, index.facts, &looks), load_albums(root));
+    Ok(Opened { catalog, unreadable: index.unreadable, folders })
+}
+
+/// Each photo with what its sidecar says, or with none what the photo
+/// says of itself, then its virtual copies.
+fn entries(root: &Path, facts: Vec<sin_core::Facts>, looks: &Looks) -> Vec<Entry> {
+    let mut entries: Vec<Entry> = facts
+        .into_par_iter()
+        .map(|mut facts| {
+            facts.visual = facts.visual.or_else(|| looks.get(facts.content));
+            let meta = read_meta_or(root, &facts.path, facts.said.as_deref());
+            Entry::new(facts, meta)
+        })
+        .collect();
+    let copies = copies_of(root, &entries);
+    entries.extend(copies);
+    entries
+}
+
+/// The virtual copies kept beside the photos, each with its own sidecar
+/// read. Each folder is read once, whatever number of photos it holds.
+fn copies_of(root: &Path, photos: &[Entry]) -> Vec<Entry> {
+    let folders: HashSet<&Path> = photos.iter().map(Entry::folder).collect();
+    let kept: Vec<(PathBuf, u16)> =
+        folders.into_par_iter().flat_map_iter(|folder| copies_in(root, folder)).collect();
+    let mut found: HashMap<PathBuf, Vec<u16>> = HashMap::new();
+    for (photo, copy) in kept {
+        found.entry(photo).or_default().push(copy);
+    }
+    let copied = photos.par_iter().filter_map(|photo| Some((photo, found.get(photo.path())?)));
+    copied
+        .flat_map_iter(|(photo, copies)| {
+            copies.iter().map(|&copy| photo.copied(copy, read_meta_of(root, photo.path(), copy)))
+        })
+        .collect()
+}
+
+/// Adds what was found in an added folder, under its full path.
+fn take_in(index: &mut Index, more: Index, folder: &Path) {
+    for mut facts in more.facts {
+        facts.path = folder.join(&facts.path);
+        index.facts.push(facts);
+    }
+    for mut unreadable in more.unreadable {
+        unreadable.path = folder.join(&unreadable.path);
+        index.unreadable.push(unreadable);
+    }
+}

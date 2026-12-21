@@ -2,13 +2,13 @@ use sin_core::Layout;
 use sin_engine::{Phase, Thoroughness};
 
 pub(crate) const TITLE: &str = "Original Sin";
-pub(crate) const TAGLINE: &str = "Originals always win. Google's copies only fill the gaps.";
+pub(crate) const TAGLINE: &str = "Originals always win. Imports only fill the gaps.";
 pub(crate) const LIBRARY_TITLE: &str = "Your library";
 pub(crate) const LIBRARY_HINT: &str =
-    "The originals: where FastStone downloads your phone and camera.";
-pub(crate) const TAKEOUT_TITLE: &str = "Google Takeout";
-pub(crate) const TAKEOUT_HINT: &str =
-    "A Takeout folder or .zip. Zips are read in place, never extracted. Only ever read.";
+    "The originals: the folder your photos live in. Nothing in it is ever changed.";
+pub(crate) const TAKEOUT_TITLE: &str = "Import from";
+pub(crate) const TAKEOUT_HINT: &str = "A phone, camera card, folder, Drive download or Google Takeout \
+        (.zip read in place). Only ever read; copies already in your library are skipped.";
 pub(crate) const DROP_HERE: &str = "Drop a folder here";
 pub(crate) const BROWSE: &str = "Folder...";
 pub(crate) const BROWSE_ZIP: &str = "Zip file...";
@@ -38,9 +38,24 @@ pub(crate) const BACK: &str = "Start over";
 pub(crate) const OPEN_LIBRARY: &str = "Open library folder";
 pub(crate) const SCAN_AGAIN: &str = "Scan again";
 pub(crate) const STEPS: [&str; 4] = ["Choose", "Scan", "Judge", "Absolve"];
+pub(crate) const DRIVE_FIRST: &str = "To upload or share albums, first add your Google client under \
+        Import \u{203a} Google Drive. You will be asked to sign in when the work starts.";
 
 pub(crate) fn photos(count: usize) -> String {
-    if count == 1 { "1 photo".to_owned() } else { format!("{count} photos") }
+    if count == 1 { "1 photo".to_owned() } else { format!("{} photos", self::count(count)) }
+}
+
+/// A count with its thousands set apart: 20,000.
+pub(crate) fn count(count: usize) -> String {
+    let digits = count.to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
 }
 
 pub(crate) fn human_bytes(bytes: u64) -> String {
@@ -113,5 +128,8 @@ mod tests {
     #[test]
     fn counts_are_pluralised() {
         assert_eq!((photos(1), photos(2)), ("1 photo".to_owned(), "2 photos".to_owned()));
+        assert_eq!(photos(20_000), "20,000 photos");
+        let counts = [0, 999, 1000, 12_345, 1_234_567].map(count);
+        assert_eq!(counts, ["0", "999", "1,000", "12,345", "1,234,567"]);
     }
 }

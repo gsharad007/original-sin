@@ -6,3 +6,9 @@ target
 **/mutants.out*/
 rustc-ice-*.txt
 proofs/.lake/
+test-models/
+/.tools/
+node_modules/
+__pycache__/
+*.pyc
+test-photos/

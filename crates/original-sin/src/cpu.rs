@@ -1,13 +1,24 @@
 const REQUIRED: [&str; 8] = ["avx", "avx2", "bmi1", "bmi2", "fma", "lzcnt", "movbe", "f16c"];
 
+/// Checks that this processor has the instructions the app was built for.
+///
+/// # Errors
+///
+/// Fails with what to tell the user when one is missing.
 pub fn check() -> Result<(), String> {
     check_with(detected)
 }
 
+/// Whether the check passed; if not, tells `report` what is missing.
 pub fn guard(verdict: Result<(), String>, report: impl FnOnce(&str)) -> bool {
     verdict.map_err(|reason| report(&reason)).is_ok()
 }
 
+/// Checks, through `has`, that the processor has the instructions the app was built for.
+///
+/// # Errors
+///
+/// Fails with what to tell the user when one is missing.
 pub fn check_with(has: impl Fn(&str) -> bool) -> Result<(), String> {
     let missing: Vec<_> = REQUIRED.into_iter().filter(|feature| !has(feature)).collect();
     if missing.is_empty() {

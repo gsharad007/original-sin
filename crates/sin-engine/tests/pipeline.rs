@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+//! A scan, the copies after it and a second scan, end to end.
 
 use std::fs;
 
@@ -9,16 +9,14 @@ use sin_engine::{
 use tempfile::TempDir;
 
 mod support;
-use support::{TAKEN, jobs_of, jpeg, put, quiet, roots, run_quick, with_exif};
+use support::{
+    TAKEN, World, jobs_of, jpeg, landed_on_its_day, original, put, quiet, roots, run_quick,
+    with_exif, world,
+};
 
-struct Fixture {
-    library: TempDir,
-    takeout: TempDir,
-}
-
-fn fixture() -> Fixture {
-    let fixture = Fixture { library: TempDir::new().unwrap(), takeout: TempDir::new().unwrap() };
-    let original = with_exif(&jpeg(400, 300, 10), TAKEN);
+fn fixture() -> World {
+    let fixture = world();
+    let original = original();
     put(fixture.library.path(), "2024/2024-03-15/A.jpg", &original);
     put(fixture.takeout.path(), "Takeout/Photos from 2024/A.jpg", &original);
     put(
@@ -35,7 +33,7 @@ fn fixture() -> Fixture {
     fixture
 }
 
-fn run(fixture: &Fixture) -> sin_engine::Scan {
+fn run(fixture: &World) -> sin_engine::Scan {
     run_quick(&roots(fixture.library.path(), fixture.takeout.path()))
 }
 
@@ -66,9 +64,7 @@ fn absolution_copies_verified_files_stamped_from_the_sidecar() {
     let roots = choose_roots(fixture.library.path(), fixture.takeout.path()).unwrap();
     let outcomes = absolve(&roots, &jobs, &Cancel::default(), &quiet);
     assert!(outcomes.iter().all(|o| o.result.is_ok()));
-    let landed = fixture.library.path().join("2024/2024-03-09/C.jpg");
-    let mtime = landed.metadata().unwrap().modified().unwrap();
-    assert_eq!(mtime.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(), 1_710_000_000);
+    landed_on_its_day(fixture.library.path());
     assert!(fixture.takeout.path().join("Takeout/Photos from 2024/C.jpg").exists());
 }
 

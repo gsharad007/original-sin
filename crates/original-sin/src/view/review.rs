@@ -23,9 +23,9 @@ pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 fn queue(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
     ScrollArea::vertical().show_rows(ui, 26.0, findings.visible.len(), |ui, range| {
-        for &index in &findings.visible[range] {
-            let judgement = &findings.scan.judgements[index];
-            let row = describe(judgement, &findings.actions[index]);
+        let shown = findings.visible.get(range).unwrap_or_default();
+        for (judgement, action) in shown.iter().filter_map(|&index| findings.row(index)) {
+            let row = describe(judgement, action);
             let name = judgement
                 .takeout
                 .file_name()
@@ -79,12 +79,12 @@ fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
     let incoming = findings.takeout_facts(path);
     let notes = incoming.zip(original.map(|(facts, _)| facts)).map(|(a, b)| quality_notes(a, b));
     let height = (ui.available_height() - RESERVED_BELOW_IMAGES).max(120.0);
-    ui.columns(2, |columns| {
+    ui.columns_const(|[left, right]| {
         let (mine, theirs) = notes.unzip();
         let file = original.map(|(facts, root)| (facts, Picture::File(root.join(facts.path()))));
         let taken = incoming.map(|facts| (facts, Picture::Takeout(&findings.preview, path)));
-        side(&mut columns[0], text::YOUR_ORIGINAL, file, mine.flatten(), height);
-        side(&mut columns[1], text::FROM_TAKEOUT, taken, theirs.flatten(), height);
+        side(left, text::YOUR_ORIGINAL, file, mine.flatten(), height);
+        side(right, text::FROM_TAKEOUT, taken, theirs.flatten(), height);
     });
     Vec::new()
 }

@@ -1,0 +1,22 @@
+pub mod sin_things
+pub use sin_things::Error
+pub struct sin_things::Namer
+impl sin_things::Namer
+pub fn sin_things::Namer::from_bytes(&[u8]) -> core::result::Result<Self, sin_model::Error>
+pub fn sin_things::Namer::name(&self, &image::images::buffer::RgbImage) -> core::result::Result<alloc::vec::Vec<sin_things::Seen>, sin_model::Error>
+pub struct sin_things::Seen
+pub sin_things::Seen::sure: u8
+pub sin_things::Seen::word: alloc::string::String
+impl core::clone::Clone for sin_things::Seen
+pub fn sin_things::Seen::clone(&self) -> Self
+impl core::cmp::Eq for sin_things::Seen
+impl core::cmp::PartialEq for sin_things::Seen
+pub fn sin_things::Seen::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_things::Seen
+pub fn sin_things::Seen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_things::Seen
+pub fn sin_things::Seen::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for sin_things::Seen
+pub fn sin_things::class_name(usize) -> core::option::Option<&'static str>
+pub fn sin_things::group_words() -> impl core::iter::traits::iterator::Iterator<Item = &'static str>
+pub fn sin_things::words(&[f32]) -> alloc::vec::Vec<sin_things::Seen>
