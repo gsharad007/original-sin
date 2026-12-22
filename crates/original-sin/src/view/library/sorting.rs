@@ -62,7 +62,8 @@ fn progress(library: &Library, sorting: &Sorting, ui: &mut egui::Ui) {
         if total == 0 { 1.0 } else { f32::nearest_from(done) / f32::nearest_from(total) };
     ui.add(ProgressBar::new(fraction).desired_width(120.0));
     let at = format!("Photo {} of {}", text::count(done + 1), text::count(total));
-    ui.label(muted(format!("{at}   {}", tally(library, sorting))));
+    let said = muted(format!("{at}   {}", tally(library, sorting)));
+    ui.add(egui::Label::new(said).truncate());
 }
 
 /// "3 kept", "1 favourite" and "2 binned, freeing 12 MB", joined by middle dots.

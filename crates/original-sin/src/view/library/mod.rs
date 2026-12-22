@@ -1,5 +1,6 @@
 //! The Library tab: collections, grid and info panel, or the viewer.
 
+mod about;
 pub(crate) mod actions;
 mod badges;
 mod chosen;
@@ -10,12 +11,14 @@ mod crop;
 mod details;
 mod faces;
 mod family;
+pub(crate) mod fixed;
 mod grid;
 mod growing;
 mod heading;
 mod info;
 mod keys;
 mod layout;
+mod listing;
 mod menu;
 mod movie;
 mod organise;
@@ -147,10 +150,7 @@ pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
         }
         Status::Failed(why) => failed(why, ui),
         Status::Open => {
-            let mut picked = match &library.viewer {
-                Some(view) => in_viewer(library, view, gallery, ui),
-                None => browser(library, gallery, ui),
-            };
+            let mut picked = framed(library, gallery, ui);
             picked.extend(dialogs(library, ui));
             picked
         }
@@ -232,62 +232,56 @@ fn failed(why: &str, ui: &mut egui::Ui) -> Vec<Msg> {
     .inner
 }
 
-/// A resizable side panel in the panel colour, this wide to begin with,
-/// and what is picked in it.
+/// A bar across the window, always of one height.
+pub(crate) fn bar<R>(panel: Panel, ui: &mut egui::Ui, show: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let slim = Frame::new().fill(theme::PANEL).inner_margin(Margin::symmetric(8, 2));
+    panel.resizable(false).exact_size(fixed::BAR + 4.0).frame(slim).show(ui, show).inner
+}
+
+/// A side panel in the panel colour, always of one width.
 fn side(
     (panel, width): (Panel, f32),
     ui: &mut egui::Ui,
     show: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
 ) -> Vec<Msg> {
-    let frame = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10));
-    panel.resizable(true).default_size(width).frame(frame).show(ui, show).inner
+    let frame = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(6));
+    panel.resizable(false).exact_size(width).frame(frame).show(ui, show).inner
 }
 
-fn browser(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = Vec::new();
+/// The one frame the grid and the viewer share: a row above, the bar of
+/// what is done to photos below, a panel at each side, and the photos.
+fn framed(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = bar(Panel::top("heading"), ui, |ui| heading::show(library, ui));
+    picked.extend(bar(Panel::bottom("chosen"), ui, |ui| chosen::show(library, ui)));
     if library.looks.collections {
-        let panel = (Panel::left("collections"), 210.0);
+        let panel = (Panel::left("collections"), fixed::LEFT);
         picked.extend(side(panel, ui, |ui| sidebar::show(library, ui)));
     }
-    if library.looks.info {
-        picked.extend(side((Panel::right("info"), 260.0), ui, |ui| info::show(library, ui)));
+    let editing = library.retouch.open && library.viewer.is_some();
+    if editing || library.looks.info {
+        let panel = (Panel::right("info"), fixed::RIGHT);
+        let show = if editing { retouch::show } else { info::show };
+        picked.extend(side(panel, ui, |ui| show(library, ui)));
     }
-    let slim = Frame::new().inner_margin(Margin::symmetric(10, 8));
-    let heading = Panel::top("toolbar").frame(slim);
-    picked.extend(heading.show(ui, |ui| heading::show(library, ui)).inner);
-    if chosen::wanted(library) {
-        let bar = Panel::bottom("chosen").frame(slim.fill(theme::CARD));
-        picked.extend(bar.show(ui, |ui| chosen::show(library, ui)).inner);
-    }
-    CentralPanel::default().frame(Frame::new().inner_margin(Margin::same(8))).show(ui, |ui| {
-        picked.extend(faces::banner(library, ui));
-        picked.extend(grid::show(library, gallery, ui));
-    });
+    picked.extend(photos(library, gallery, ui));
     picked
 }
 
-fn in_viewer(
-    library: &Library,
-    view: &crate::app::library::Viewer,
-    gallery: &Gallery,
-    ui: &mut egui::Ui,
-) -> Vec<Msg> {
+/// The grid, or one photo in its place.
+fn photos(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
+    let edge = Frame::new().inner_margin(Margin::same(4));
+    let Some(view) = &library.viewer else {
+        let grid = CentralPanel::default().frame(edge);
+        return grid.show(ui, |ui| grid::show(library, gallery, ui)).inner;
+    };
+    let black = edge.fill(egui::Color32::BLACK);
     let mut picked = Vec::new();
-    if library.retouch.open {
-        let panel = (Panel::right("viewer-info"), 280.0);
-        picked.extend(side(panel, ui, |ui| retouch::show(library, ui)));
-    } else if library.looks.info && library.sorting.is_none() {
-        let panel = (Panel::right("viewer-info"), 280.0);
-        picked.extend(side(panel, ui, |ui| info::show(library, ui)));
-    }
-    let black = Frame::new().fill(egui::Color32::BLACK).inner_margin(Margin::same(6));
-    if library.sorting.is_none() && library.shown.len() > 1 {
-        let strip = Panel::bottom("strip").frame(black);
+    if library.sorting.is_none() {
+        let strip = Panel::bottom("strip").resizable(false).frame(black);
         let show = |ui: &mut egui::Ui| strip::show(library, gallery, view.at, ui);
         picked.extend(strip.show(ui, show).inner);
     }
-    CentralPanel::default().frame(black).show(ui, |ui| {
-        picked.extend(viewer::show(library, view, gallery, ui));
-    });
+    let photo = CentralPanel::default().frame(black);
+    picked.extend(photo.show(ui, |ui| viewer::show(library, view, gallery, ui)).inner);
     picked
 }

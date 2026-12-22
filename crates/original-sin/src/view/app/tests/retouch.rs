@@ -55,8 +55,9 @@ pub(super) fn recipe(harness: &Harness<'static, State>) -> Develop {
 
 /// The middle of the viewer, where the picture is drawn.
 pub(super) fn middle(harness: &Harness<'static, State>) -> egui::Pos2 {
-    let panel = harness.get_by_label("Info").rect().min.x;
-    egui::pos2(panel / 2.0, 445.0)
+    let row = harness.get_by_label("Info").rect().max.y;
+    let bar = harness.get_by_label("Choose none (Esc)").rect().min.y;
+    egui::pos2(606.0, f32::midpoint(row, bar - 66.0))
 }
 
 #[test]
@@ -65,12 +66,13 @@ fn one_click_fixes_finishes_and_moving_edits() {
     assert!(harness.state().app.library.retouch.open);
     press_in_view(&mut harness, "\u{2728} I'm feeling lucky");
     assert!(recipe(&harness).auto_contrast && recipe(&harness).auto_colour);
-    for label in ["Sepia", "Copy edits", "Reset all"] {
+    for label in ["Colour", "Sepia", "Copy edits", "Reset all"] {
         press_in_view(&mut harness, label);
     }
     assert!(recipe(&harness).is_untouched());
     press_in_view(&mut harness, "Paste edits");
     assert_eq!(recipe(&harness).finish, Finish::Sepia);
+    press_in_view(&mut harness, "Fix");
     press_in_view(&mut harness, "Auto colour");
     assert!(!recipe(&harness).auto_colour);
     press_in_view(&mut harness, "Info");
@@ -95,11 +97,9 @@ fn sliders_save_what_the_keys_set() {
 #[test]
 fn holding_the_button_shows_the_original() {
     let mut harness = editing_a();
-    harness.get_by_label("Black & white").click();
+    press_in_view(&mut harness, "Colour");
+    press_in_view(&mut harness, "Black & white");
     harness.state_mut().app.library.card = Some("A card".into());
-    harness.run();
-    harness.get_by_label("Drawn on A card when that is faster.");
-    harness.get_by_label("Hold to see the original").scroll_to_me();
     harness.run();
     let button = harness.get_by_label("Hold to see the original").rect().center();
     harness.hover_at(button);
@@ -189,27 +189,31 @@ fn nudge(harness: &mut Harness<'static, State>, label: &str, key: Key) {
 #[test]
 fn the_detail_lens_and_hue_sliders_save_what_the_keys_set() {
     let mut harness = editing_a();
+    press_in_view(&mut harness, "Detail");
     nudge(&mut harness, "Noise reduction", Key::ArrowRight);
     nudge(&mut harness, "Clarity", Key::ArrowLeft);
     nudge(&mut harness, "Dehaze", Key::ArrowRight);
-    press_in_view(&mut harness, "Lens and perspective");
+    press_in_view(&mut harness, "Lens");
     nudge(&mut harness, "Upright", Key::ArrowRight);
     nudge(&mut harness, "Red fringe", Key::ArrowLeft);
     let done = recipe(&harness);
     assert_eq!((done.noise, done.clarity, done.dehaze), (1, -1, 1));
     assert_eq!((done.optics.vertical, done.optics.red_fringe), (1, -1));
-    press_in_view(&mut harness, "Colour by hue");
-    press_in_view(&mut harness, "Saturation by hue");
-    nudge(&mut harness, "Blue", Key::ArrowLeft);
+    press_in_view(&mut harness, "Hues");
+    let blues = harness.get_all_by_role_and_label(Role::Slider, "Blue");
+    blues.into_iter().nth(1).expect("its saturation").focus();
+    harness.run();
+    harness.key_press(Key::ArrowLeft);
+    harness.run();
     assert_eq!(recipe(&harness).bands.get(5, Part::Saturation), -1);
-    press_in_view(&mut harness, "Reset colour by hue");
+    press_in_view(&mut harness, "Reset hues");
     assert!(recipe(&harness).bands.is_none());
 }
 
 #[test]
 fn a_lens_profile_is_asked_for_and_can_be_taken_off() {
     let mut harness = editing_a();
-    press_in_view(&mut harness, "Lens and perspective");
+    press_in_view(&mut harness, "Lens");
     press_in_view(&mut harness, "Use lens profile");
     let asked = asked_for(
         &harness,
@@ -249,6 +253,7 @@ fn sample_asked(harness: &Harness<'static, State>) -> Option<(std::path::PathBuf
 #[test]
 fn white_balance_is_picked_with_one_click_on_the_photo() {
     let mut harness = editing_a();
+    press_in_view(&mut harness, "Colour");
     press_in_view(&mut harness, "Pick white balance\u{2026}");
     assert_eq!(harness.state().app.library.retouch.brush, Some(Brush::Neutral));
     harness.get_by_label("Click a part that should be grey or white.");
@@ -264,19 +269,18 @@ fn white_balance_is_picked_with_one_click_on_the_photo() {
     assert!(recipe(&harness).neutral.is_none());
 }
 
-/// Types `text` into the only text field showing.
+/// Types `text` into the last text field, which is the panel's.
 fn type_in(harness: &mut Harness<'static, State>, text: &str) {
-    harness.get_by_role(Role::TextInput).scroll_to_me();
+    harness.get_all_by_role(Role::TextInput).last().expect("the field").click();
     harness.run();
-    harness.get_by_role(Role::TextInput).click();
-    harness.run();
-    harness.get_by_role(Role::TextInput).type_text(text);
+    harness.get_all_by_role(Role::TextInput).last().expect("the field").type_text(text);
     harness.run();
 }
 
 #[test]
 fn a_look_is_kept_as_a_preset_and_given_from_the_panel() {
     let mut harness = editing_a();
+    press_in_view(&mut harness, "Colour");
     press_in_view(&mut harness, "Sepia");
     press_in_view(&mut harness, "Presets");
     harness.get_by_label("No presets yet.");
@@ -288,13 +292,7 @@ fn a_look_is_kept_as_a_preset_and_given_from_the_panel() {
     assert!(recipe(&harness).is_untouched());
     press_in_view(&mut harness, "Old photo");
     assert_eq!(recipe(&harness).finish, Finish::Sepia);
-    // WHY: the task list has a forget button too; this is the one on the preset's row
-    let row = harness.get_by_label("Old photo").rect().center().y;
-    let forget = harness
-        .get_all_by_label("\u{2716}")
-        .find(|node| (node.rect().center().y - row).abs() < 4.0);
-    forget.expect("on the preset's row").click();
-    harness.run();
+    press_in_view(&mut harness, "Forget Old photo");
     assert_eq!(harness.state().app.library.retouch.presets, []);
 }
 
@@ -322,7 +320,7 @@ fn the_grid_menu_fixes_the_chosen_photos_and_sets_the_watermark() {
     harness.run();
     harness.get_by_label("Edits").hover();
     harness.run();
-    harness.get_by_label("Black & white").click();
+    press_in_view(&mut harness, "Black & white");
     harness.run();
     assert_eq!(recipe(&harness).finish, Finish::BlackWhite);
     hover_tool(&mut harness, "Export settings");

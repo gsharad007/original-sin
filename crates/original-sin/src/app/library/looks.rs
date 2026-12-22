@@ -1,6 +1,7 @@
 //! What surrounds the photos: the panels on either side, and whether
 //! thumbnails fill their squares or show the whole photo.
 
+pub(crate) use super::tabs::{About, Kit, Section};
 use super::{Cmd, Library};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,20 +12,30 @@ pub struct Looks {
     pub info: bool,
     /// Thumbnails show the whole photo rather than fill their square.
     pub whole: bool,
+    /// What the list of collections holds.
+    pub section: Section,
+    /// What the foot of the info panel says.
+    pub about: About,
+    /// Which edits the edit panel shows.
+    pub kit: Kit,
 }
 
 impl Default for Looks {
     fn default() -> Self {
-        Self { collections: true, info: true, whole: false }
+        let (section, about, kit) = (Section::default(), About::default(), Kit::default());
+        Self { collections: true, info: true, whole: false, section, about, kit }
     }
 }
 
-/// Each turns one part on or off.
+/// Turning one part on or off, or going to a panel's tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Msg {
     Collections,
     Info,
     Whole,
+    Section(Section),
+    About(About),
+    Kit(Kit),
 }
 
 impl Looks {
@@ -32,23 +43,28 @@ impl Looks {
     #[must_use]
     pub fn to_text(self) -> String {
         let parts = [(self.collections, "collections"), (self.info, "info"), (self.whole, "whole")];
-        let on: Vec<&str> = parts.into_iter().filter_map(|(on, name)| on.then_some(name)).collect();
-        on.join(" ")
+        let on = parts.into_iter().filter_map(|(on, name)| on.then_some(name));
+        let tabs = [self.section.name(), self.about.name(), self.kit.name()];
+        on.chain(tabs).collect::<Vec<_>>().join(" ")
     }
 
     #[must_use]
     pub fn from_text(text: &str) -> Self {
         let on = |name| text.split(' ').any(|part| part == name);
-        Self { collections: on("collections"), info: on("info"), whole: on("whole") }
+        let (section, about, kit) = (Section::among(text), About::among(text), Kit::among(text));
+        let (collections, info, whole) = (on("collections"), on("info"), on("whole"));
+        Self { collections, info, whole, section, about, kit }
     }
 
     const fn turn(&mut self, msg: Msg) {
-        let part = match msg {
-            Msg::Collections => &mut self.collections,
-            Msg::Info => &mut self.info,
-            Msg::Whole => &mut self.whole,
-        };
-        *part = !*part;
+        match msg {
+            Msg::Collections => self.collections = !self.collections,
+            Msg::Info => self.info = !self.info,
+            Msg::Whole => self.whole = !self.whole,
+            Msg::Section(section) => self.section = section,
+            Msg::About(about) => self.about = about,
+            Msg::Kit(kit) => self.kit = kit,
+        }
     }
 }
 
@@ -65,12 +81,11 @@ mod tests {
     #[test]
     fn each_part_turns_on_and_off_and_is_remembered() {
         let mut library = Library::default();
-        assert_eq!(library.looks, Looks { collections: true, info: true, whole: false });
-        for msg in [Msg::Collections, Msg::Info, Msg::Whole] {
+        let tabs = [Msg::Section(Section::Tags), Msg::About(About::Rights), Msg::Kit(Kit::Lens)];
+        for msg in [Msg::Collections, Msg::Info, Msg::Whole].into_iter().chain(tabs) {
             drop(library.look(msg));
         }
-        assert_eq!(library.looks, Looks { collections: false, info: false, whole: true });
-        assert_eq!(library.looks.to_text(), "whole");
+        assert_eq!(library.looks.to_text(), "whole Tags Rights Lens");
         for looks in [library.looks, Looks::default()] {
             assert_eq!(Looks::from_text(&looks.to_text()), looks);
         }

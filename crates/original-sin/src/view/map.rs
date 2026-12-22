@@ -2,11 +2,13 @@
 //! Drag to pan, scroll to zoom, click a cluster to see its photos, and
 //! right-click to place the chosen photos there.
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, TextEdit, Vec2};
+use eframe::egui::{
+    self, Align2, Color32, FontId, Panel, Pos2, Rect, Sense, Stroke, TextEdit, Vec2,
+};
 use sin_catalog::map::{Cluster, MapView, clusters};
 use sin_cloud::tiles::{ATTRIBUTION, OPENSTREETMAP};
 
-use super::library::{muted, steady_menu};
+use super::library::{bar, muted, steady_menu};
 use crate::app::{App, Msg, map};
 use crate::gallery::{Gallery, Key};
 use crate::{text, theme};
@@ -15,7 +17,7 @@ use sin_cast::NearestFrom;
 const CELL: f64 = 56.0;
 
 pub(crate) fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = bar(app, ui);
+    let mut picked = bar(Panel::top("map-heading"), ui, |ui| heading(app, ui));
     let area = ui.available_rect_before_wrap();
     let response = ui.allocate_rect(area, Sense::click_and_drag());
     let size = (f64::from(area.width()), f64::from(area.height()));
@@ -63,14 +65,14 @@ fn placed(app: &App) -> String {
     format!("{} of {all} on the map", text::count(placed))
 }
 
-fn bar(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        ui.add_space(16.0);
-        ui.label(muted(placed(app)));
-        let right = egui::Layout::right_to_left(egui::Align::Center);
-        ui.with_layout(right, |ui| map_buttons(app, ui)).inner
-    })
-    .inner
+fn heading(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+    let row = |ui: &mut egui::Ui| {
+        let picked = map_buttons(app, ui);
+        let words = egui::Label::new(muted(placed(app))).truncate();
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(words));
+        picked
+    };
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), row).inner
 }
 
 fn map_buttons(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {

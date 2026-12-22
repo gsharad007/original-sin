@@ -35,7 +35,7 @@ fn the_finder_goes_to_albums_and_searches_photos() {
     harness.key_press(Key::Enter);
     harness.run();
     assert_eq!(harness.state().app.library.query, "zebra");
-    press(&mut harness, "Clear the search");
+    press(&mut harness, "Clear search");
     assert_eq!(harness.state().app.library.query, "");
 }
 
@@ -52,9 +52,9 @@ fn escape_closes_the_finder_and_nothing_else() {
 }
 
 #[test]
-fn several_chosen_photos_bring_a_bar_that_changes_them_all() {
+fn the_bar_changes_every_chosen_photo() {
     let mut harness = harness(idle_app());
-    assert!(harness.query_by_label("Add to album").is_none());
+    harness.get_by_label("0 chosen");
     harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
     harness.run();
     harness.get_by_label("3 chosen");
@@ -66,8 +66,7 @@ fn several_chosen_photos_bring_a_bar_that_changes_them_all() {
     harness.run();
     let albums = &harness.state().app.library.catalog.albums;
     assert_eq!(albums.albums_of(std::path::Path::new("b.jpg")), ["Trip"]);
-    harness.get_all_by_label("\u{2716}").last().expect("in the bar").click();
-    harness.run();
+    press(&mut harness, "Choose none (Esc)");
     assert!(harness.state().app.library.selected.is_empty());
 }
 

@@ -105,11 +105,11 @@ fn typed(palette: &Palette, ui: &mut egui::Ui) -> Option<Msg> {
 
 /// The lines, the picked one lit; which was clicked.
 fn listed(lines: &[Line], at: usize, ui: &mut egui::Ui) -> Option<usize> {
-    if lines.is_empty() {
-        ui.label(muted("Nothing goes by that name."));
-    }
     let area = ScrollArea::vertical().max_height(LIST).min_scrolled_height(LIST);
-    let shown = area.auto_shrink([false, true]).show(ui, |ui| {
+    let shown = area.auto_shrink(false).show(ui, |ui| {
+        if lines.is_empty() {
+            ui.label(muted("Nothing goes by that name."));
+        }
         ui.spacing_mut().item_spacing.y = 2.0;
         let rows = lines.iter().enumerate();
         rows.filter(|(row, line)| shown(line, *row == at, ui)).map(|(row, _)| row).last()

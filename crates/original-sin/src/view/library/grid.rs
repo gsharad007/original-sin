@@ -3,9 +3,10 @@
 
 use std::sync::Arc;
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, ScrollArea, vec2};
+use eframe::egui::{self, Align2, FontId, Pos2, Rect, ScrollArea, vec2};
 use sin_catalog::{Collection, Entry, SortKey};
 
+use super::fixed::pane;
 use super::keys;
 use super::layout::{GAP, HEADING, Layout, Month, Row, name_of, squares};
 use super::tile::Scene;
@@ -29,7 +30,8 @@ pub(super) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
     if library.shown.is_empty() {
         return empty(library, ui);
     }
-    let layout = laid_out(library, squares(ui.available_width(), library.thumb_size), ui);
+    let width = ui.available_width() - ui.spacing().scroll.allocated_width();
+    let layout = laid_out(library, squares(width, library.thumb_size), ui);
     let seen = last_seen(ui);
     let mut messages = Vec::new();
     let output = follow_focus(library, &layout, seen).show_viewport(ui, |ui, view| {
@@ -40,9 +42,7 @@ pub(super) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
     });
     let (top, bottom) = (output.inner.top(), output.inner.bottom());
     see(Seen { focus: library.focus, top, bottom }, ui);
-    if just_scrolled((top - seen.top).abs() > 2.0, ui) {
-        scrolled_to(&layout, (top, output.inner_rect), ui);
-    }
+    note_month(&layout, top, ui);
     messages.extend(sizing(library, output.inner_rect, ui));
     messages.extend(keys::grid(library, &layout, ui));
     messages
@@ -118,7 +118,7 @@ fn way_on(library: &Library) -> (String, &'static str, Msg) {
 /// A scroll area that brings the focused photo into view when the focus
 /// has moved somewhere off screen, scrolling no further than it must.
 fn follow_focus(library: &Library, layout: &Layout, seen: Seen) -> ScrollArea {
-    let area = ScrollArea::vertical().auto_shrink(false);
+    let area = pane("grid");
     if seen.focus == library.focus || seen.bottom <= seen.top {
         return area;
     }
@@ -156,32 +156,23 @@ fn heading(name: &str, at: Pos2, ui: &egui::Ui) {
     ui.painter().text(at, Align2::LEFT_CENTER, name, font, colour);
 }
 
-/// Whether the grid is scrolling, or stopped less than a moment ago.
-fn just_scrolled(moved: bool, ui: &egui::Ui) -> bool {
-    let id = ui.scope_id().with("grid-scrolled");
-    let now = ui.input(|input| input.time);
-    if moved {
-        ui.data_mut(|data| data.insert_temp(id, now));
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(850));
-    }
-    ui.data(|data| data.get_temp::<f64>(id)).is_some_and(|then| now - then < 0.8)
+/// The months at the top of the grid as it was last drawn.
+pub(super) fn month_in_view(ui: &egui::Ui) -> Option<String> {
+    ui.data(|data| data.get_temp::<Option<String>>(month_id())).flatten()
 }
 
-/// Says the month at the top of the view, beside the scroll bar.
-fn scrolled_to(layout: &Layout, (top, area): (f32, Rect), ui: &egui::Ui) {
+fn month_id() -> egui::Id {
+    egui::Id::unique("month-in-view")
+}
+
+/// Notes the months at the top of the view for the row above to say.
+fn note_month(layout: &Layout, top: f32, ui: &egui::Ui) {
     let rows = layout.rows.iter().take_while(|row| row.top - HEADING <= top + 1.0);
-    if let Some(named) = rows.filter_map(|row| row.heading).last() {
-        pill(&name_of(named), area.right_top() + vec2(-14.0, 14.0), ui);
+    let month = rows.filter_map(|row| row.heading).last().map(name_of);
+    if month != month_in_view(ui) {
+        ui.data_mut(|data| data.insert_temp(month_id(), month));
+        ui.ctx().request_repaint();
     }
-}
-
-fn pill(text: &str, corner: Pos2, ui: &egui::Ui) {
-    let painter = ui.painter();
-    let font = FontId::proportional(14.0);
-    let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::WHITE);
-    let place = Align2::RIGHT_TOP.anchor_size(corner, galley.size());
-    painter.rect_filled(place.expand2(vec2(12.0, 6.0)), 14.0, Color32::from_black_alpha(200));
-    painter.galley(place.min, galley, Color32::WHITE);
 }
 
 /// Ctrl and the wheel, or a pinch, over the photos changes their size.

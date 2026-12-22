@@ -138,7 +138,7 @@ fn a_virtual_copy_is_made_from_the_menu_and_removed_from_the_edit_panel() {
     let mut harness = super::retouch::editing_a();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::Quote);
     harness.run();
-    super::retouch::press_in_view(&mut harness, "Remove this copy\u{2026}");
+    super::retouch::press_in_view(&mut harness, "Remove copy\u{2026}");
     harness.get_by_label("Remove a.jpg (copy 1)?");
     harness.state_mut().app.library.tasks.finish(crate::app::tasks::Kind::Export);
     press(&mut harness, "Remove");

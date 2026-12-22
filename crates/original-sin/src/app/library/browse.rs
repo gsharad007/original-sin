@@ -73,7 +73,10 @@ impl Library {
                 self.viewer = None;
                 self.faces.chosen = None;
             }
-            Msg::Search(query) => self.query = query,
+            Msg::Search(query) => {
+                self.query = query;
+                self.viewer = None;
+            }
             Msg::SortBy(key) => self.sort.key = key,
             Msg::Reverse => self.sort.descending = !self.sort.descending,
             Msg::ThumbSize(size) => self.thumb_size = size.clamp(THUMB_SIZES.0, THUMB_SIZES.1),

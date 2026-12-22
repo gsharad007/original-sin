@@ -55,10 +55,12 @@ fn judged(import: u8, covered: u8, doubtful: u8) -> Model {
 
 #[test]
 fn setup_offers_both_folders_and_nothing_to_find_yet() {
-    let harness = harness(Model::default());
+    let mut harness = harness(Model::default());
     harness.get_by_label("Your library");
     harness.get_by_label("Import from");
-    assert!(harness.query_by_label("Find new photos").is_none());
+    harness.get_by_label("Find new photos").click();
+    harness.run();
+    assert!(matches!(harness.state().screen, Screen::Setup(_)), "nothing to look through yet");
 }
 
 #[test]

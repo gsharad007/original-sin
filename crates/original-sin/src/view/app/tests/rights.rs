@@ -13,7 +13,7 @@ fn a_saved_template_sets_the_creator_and_copyright_and_can_be_forgotten() {
     let template =
         Template { name: "Work".into(), creator: "Ann".into(), copyright: "\u{a9} Acme".into() };
     harness.state_mut().app.library.templates.push(template);
-    harness.get_by_label("Creator and copyright").click();
+    harness.get_by_label("Rights").click();
     harness.run();
     harness.get_by_label("Work").click();
     harness.run();

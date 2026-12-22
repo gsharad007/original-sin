@@ -1,15 +1,18 @@
-//! The row over the grid, which says what is shown and how.
+//! The row over the photos, the same height and with the same ends in the
+//! grid and the viewer: what is shown at the left, how at the right.
 
-use eframe::egui::{self, RichText, Slider};
+use eframe::egui::{self, Align, Button, Layout, RichText, Slider};
 use sin_catalog::{Collection, SortKey};
 
-use super::{collections, muted, steady_menu};
+use super::fixed::line;
+use super::{chrome, collections, faces, growing, retouch, steady_menu};
 use crate::app::Msg;
-use crate::app::library::{Library, THUMB_SIZES, browse, judging, looks, sorting};
+use crate::app::library::retouch::Msg as Retouch;
+use crate::app::library::{Library, THUMB_SIZES, browse, judging, looks, sorting, viewer};
 use crate::text;
 
-/// Narrower than this, the buttons are signs without words.
-const WORDY: f32 = 560.0;
+/// Room for the name of what is shown.
+const TITLE: f32 = 290.0;
 
 const fn sort_name(key: SortKey) -> &'static str {
     match key {
@@ -21,26 +24,51 @@ const fn sort_name(key: SortKey) -> &'static str {
     }
 }
 
-/// The row over the grid: what is shown and how many, then what can be
-/// done with all of it.
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let wordy = ui.available_width() > WORDY;
-    ui.horizontal(|ui| {
+    let row = |ui: &mut egui::Ui| {
         let mut picked: Vec<Msg> = panels(ui).into_iter().collect();
-        ui.label(RichText::new(collections::title(library)).strong().size(16.0));
-        ui.label(muted(summary(library)));
-        picked.extend(offered(library, ui));
-        let right = egui::Layout::right_to_left(egui::Align::Center);
-        picked.extend(ui.with_layout(right, |ui| buttons(library, wordy, ui)).inner);
+        if let Some(sorting) = &library.sorting {
+            picked.extend(super::sorting::bar(library, sorting, ui));
+            return picked;
+        }
+        picked.extend(back(library, ui));
+        line(ui, TITLE, title(library, ui));
+        let right = Layout::right_to_left(Align::Center);
+        picked.extend(ui.with_layout(right, |ui| tools(library, ui)).inner);
         picked
-    })
-    .inner
+    };
+    ui.horizontal_centered(row).inner
 }
 
-fn buttons(library: &Library, wordy: bool, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = steady_menu(ui, "View", |ui| view(library, ui)).unwrap_or_default();
-    picked.extend(sort_through(library, wordy, ui));
-    picked.extend(highlights(library, wordy, ui));
+/// What is shown: a photo by its place, name and date, or a collection
+/// with how many it holds and the month in view.
+fn title(library: &Library, ui: &egui::Ui) -> RichText {
+    if let Some(view) = &library.viewer {
+        return RichText::new(chrome::whereabouts(library, view.at)).strong();
+    }
+    if let Some(group) = library.faces.chosen_group() {
+        return RichText::new(faces::how_many(group.faces.len())).strong();
+    }
+    let month = super::grid::month_in_view(ui).map(|month| format!(" \u{b7} {month}"));
+    let what = format!("{} \u{b7} {}", collections::title(library), summary(library));
+    RichText::new(format!("{what}{}", month.unwrap_or_default())).strong()
+}
+
+/// From the right end: the panels, how things are shown, and last what
+/// this collection or photo alone offers, which moves nothing by coming.
+fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = side_panel(library, ui);
+    ui.separator();
+    if let Some(view) = &library.viewer {
+        picked.extend(chrome::looking(library, view, ui));
+        picked.extend(chrome::stack(library, view.at, ui));
+        return picked;
+    }
+    picked.extend(steady_menu(ui, "View", |ui| view(library, ui)).unwrap_or_default());
+    picked.extend(sort_through(library, ui));
+    picked.extend(highlights(library, ui));
+    let rest = Layout::left_to_right(Align::Center);
+    picked.extend(ui.with_layout(rest, |ui| offered(library, ui)).inner);
     picked
 }
 
@@ -50,10 +78,33 @@ fn panels(ui: &mut egui::Ui) -> Option<Msg> {
     button.clicked().then(|| looks::Msg::Collections.into())
 }
 
+/// Back from a photo to the grid.
+fn back(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let back = ui.add_enabled(library.viewer.is_some(), Button::new("\u{2b05} Back"));
+    back.on_hover_text("To the grid (Esc)").clicked().then(|| viewer::Msg::Close.into())
+}
+
+/// What the panel at the right holds: editing the photo, or reading about
+/// it.
+fn side_panel(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let editing = library.retouch.open && library.viewer.is_some();
+    let edit = Button::selectable(editing, "Edit");
+    let edit = ui.add_enabled(library.current().is_some(), edit).on_hover_text("E").clicked();
+    let reading = library.looks.info && !editing;
+    let info = ui.selectable_label(reading, "Info").on_hover_text("I").clicked();
+    let turned = info && (!editing || !library.looks.info);
+    let mut picked: Vec<Msg> = turned.then(|| looks::Msg::Info.into()).into_iter().collect();
+    match library.focus.filter(|_| library.viewer.is_none()) {
+        Some(at) if edit => picked.extend(retouch::open_editor(at)),
+        _ => picked.extend((edit || (info && editing)).then(|| Retouch::Panel(!editing).into())),
+    }
+    picked
+}
+
 /// What this collection alone offers.
 fn offered(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let growing = super::growing::button(library, ui);
-    growing.into_iter().chain(keep_best(library, ui)).collect()
+    let growing = growing::button(library, ui).into_iter().chain(keep_best(library, ui));
+    growing.collect::<Vec<_>>().into_iter().chain(faces::naming(library, ui)).collect()
 }
 
 /// How the grid is ordered and how it looks.
@@ -66,11 +117,9 @@ fn view(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-fn showing(library: &Library, ui: &mut egui::Ui) -> impl Iterator<Item = Msg> {
+fn showing(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let whole = switch(ui, library.looks.whole, ("Whole photos", WHOLE));
-    let info = switch(ui, library.looks.info, ("Info panel (I)", INFO));
-    let turned = [(whole, looks::Msg::Whole), (info, looks::Msg::Info)];
-    turned.into_iter().filter(|(turned, _)| *turned).map(|(_, msg)| msg.into())
+    whole.then(|| looks::Msg::Whole.into())
 }
 
 fn order(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -89,7 +138,6 @@ fn switch(ui: &mut egui::Ui, on: bool, (label, hover): (&str, &str)) -> bool {
 }
 
 const TURNED: &str = "Or else oldest or lowest first.";
-const INFO: &str = "What is known of the photo in focus, and the fields to change it.";
 const WHOLE: &str = "Shows each photo whole rather than filling its square.";
 
 fn size(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
@@ -100,15 +148,14 @@ fn size(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     changed.then(|| browse::Msg::ThumbSize(size).into())
 }
 
-/// When some photos have partners: a RAW, or a Live Photo's video, kept
-/// under the photo that stands for them, or shown on their own.
+/// Whether a RAW, or a Live Photo's video, is kept under the photo that
+/// stands for it, or shown on its own.
 fn stacking(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
-    if library.catalog.stacks().is_empty() {
-        return None;
-    }
     let hover = "Shows a RAW+JPEG pair, or a Live Photo and its video, as one photo. \
                     Stars, tags and moves then apply to the whole stack.";
-    let clicked = switch(ui, !library.separate_pairs, ("Stack pairs", hover));
+    let some = !library.catalog.stacks().is_empty();
+    let on = !library.separate_pairs;
+    let clicked = ui.add_enabled_ui(some, |ui| switch(ui, on, ("Stack pairs", hover))).inner;
     clicked.then(|| browse::Msg::SeparatePairs(!library.separate_pairs).into())
 }
 
@@ -123,27 +170,21 @@ fn keep_best(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     button.clicked().then(|| judging::Msg::KeepBest.into())
 }
 
-/// A button's words beside its sign, or the sign alone where space is short.
-fn worded(label: &str, wordy: bool) -> &str {
-    if wordy { label } else { label.split(' ').next().unwrap_or(label) }
-}
-
 /// Shows only the best and most varied photos of what is shown, or all.
-fn highlights(library: &Library, wordy: bool, ui: &mut egui::Ui) -> Option<Msg> {
+fn highlights(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let on = library.highlights.is_some();
     let hover = "Shows only the best and most varied photos: those you love, then the \
                     best of each stretch of time, one of each burst or set of look-alikes, \
                     and no rejected, blurry or shut-eyed photos, screenshots or documents.";
-    let label = worded("\u{2728} Highlights", wordy);
+    let label = "\u{2728} Highlights";
     let clicked = ui.selectable_label(on, label).on_hover_text(hover).clicked();
     clicked.then(|| browse::Msg::Highlights(!on).into())
 }
 
 /// Goes through the chosen photos, or all shown, one at a time.
-fn sort_through(library: &Library, wordy: bool, ui: &mut egui::Ui) -> Option<Msg> {
+fn sort_through(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let (label, hover) = super::sorting::START;
-    let button = egui::Button::new(worded(label, wordy));
-    let button = ui.add_enabled(!library.shown.is_empty(), button);
+    let button = ui.add_enabled(!library.shown.is_empty(), Button::new(label));
     button.on_hover_text(hover).clicked().then(|| sorting::Msg::Start.into())
 }
 

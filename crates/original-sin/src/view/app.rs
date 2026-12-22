@@ -3,7 +3,8 @@
 
 use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel, RichText};
 
-use super::library::muted;
+use super::library::fixed::pane;
+use super::library::{bar, muted};
 use crate::app::library::Status;
 use crate::app::{App, Msg, Tab, updates};
 use crate::gallery::Gallery;
@@ -22,15 +23,8 @@ const fn tab_name(tab: Tab) -> &'static str {
 pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked: Vec<Msg> = super::palette::opened(app, ui).into_iter().collect();
     picked.extend(super::palette::show(app, ui));
-    if !is_viewing(app) {
-        let slim = Frame::new().inner_margin(Margin::symmetric(16, 8));
-        picked.extend(Panel::top("tabs").frame(slim).show(ui, |ui| tabs(app, ui)).inner);
-    }
-    if super::tasks::wanted(&app.library) {
-        Panel::bottom("status")
-            .frame(Frame::new().inner_margin(Margin::symmetric(16, 6)))
-            .show(ui, |ui| picked.extend(super::tasks::show(&app.library, ui)));
-    }
+    picked.extend(bar(Panel::top("tabs"), ui, |ui| tabs(app, ui)));
+    picked.extend(bar(Panel::bottom("status"), ui, |ui| status(app, ui)));
     if app.tab != Tab::Import {
         picked.extend(dropped(app, ui));
     }
@@ -38,11 +32,6 @@ pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(tab(app, gallery, ui));
     });
     picked
-}
-
-/// Whether one photo has the window to itself, without the tabs.
-fn is_viewing(app: &App) -> bool {
-    app.tab == Tab::Library && app.library.is_open() && app.library.viewer.is_some()
 }
 
 fn tab(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -56,39 +45,37 @@ fn tab(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     }
 }
 
+/// The app's name, the tabs, then search and the tools, which are about
+/// the photos shown on the grid and the map alike.
 fn tabs(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        let about = about(app, ui);
-        ui.add_space(12.0);
-        let picked: Vec<Msg> = Tab::ALL
-            .into_iter()
-            .filter(|&tab| {
-                ui.selectable_label(app.tab == tab, RichText::new(tab_name(tab)).size(16.0))
-                    .clicked()
-            })
-            .map(Msg::Tab)
-            .collect();
-        picked.into_iter().chain(about).chain(trailing(app, ui)).collect()
-    })
-    .inner
+    let row = |ui: &mut egui::Ui| {
+        let mut picked = about(app, ui);
+        let named = |tab: &Tab| ui.selectable_label(app.tab == *tab, tab_name(*tab)).clicked();
+        picked.extend(Tab::ALL.into_iter().filter(named).map(Msg::Tab));
+        let usable = app.tab != Tab::Import && app.library.is_open();
+        let right = Layout::right_to_left(Align::Center);
+        let tools = |ui: &mut egui::Ui| super::library::toolbar::bar(&app.library, ui);
+        picked.extend(ui.with_layout(right, |ui| ui.add_enabled_ui(usable, tools).inner).inner);
+        picked
+    };
+    ui.horizontal_centered(row).inner
 }
 
-/// The right of the top bar: how far an import is, or else search and the
-/// tools, which are about the photos shown on the grid and the map alike.
-fn trailing(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
-    if app.tab == Tab::Import {
-        ui.add_space(20.0);
-        super::steps::progress(ui, &app.merge.screen);
-    }
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        let mut picked: Vec<Msg> = newer(app, ui).into_iter().collect();
-        picked.extend(place(app, ui));
-        if app.tab != Tab::Import && app.library.is_open() {
-            picked.extend(super::library::toolbar::bar(&app.library, ui));
-        }
+/// The line at the foot of the window: the work under way at the left, and
+/// at the right end a newer version or the way out of a visit.
+fn status(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+    let row = |ui: &mut egui::Ui| {
+        let mut picked = super::tasks::work(&app.library, ui);
+        let ends = |ui: &mut egui::Ui| {
+            picked.extend(newer(app, ui));
+            picked.extend(place(app, ui));
+            let rest = Layout::left_to_right(Align::Center);
+            picked.extend(ui.with_layout(rest, |ui| super::tasks::notice(&app.library, ui)).inner);
+        };
+        ui.with_layout(Layout::right_to_left(Align::Center), ends);
         picked
-    })
-    .inner
+    };
+    ui.horizontal_centered(row).inner
 }
 
 /// While looking at a folder that is not the library: which, and the way
@@ -103,7 +90,7 @@ fn place(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
 /// The app's name, which opens a menu with the library's folder, the way
 /// to another, its version and whether to say when a newer one is out.
 fn about(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
-    let name = RichText::new(text::TITLE).heading().color(theme::ACCENT);
+    let name = RichText::new(text::TITLE).strong().color(theme::ACCENT);
     let title = ui.add(egui::Label::new(name).sense(egui::Sense::click()));
     let shown = egui::Popup::menu(&title).show(|ui| {
         let mut picked = home(app, ui);
@@ -161,17 +148,26 @@ fn dropped(app: &App, ui: &egui::Ui) -> Option<Msg> {
     Some(Msg::OpenPath(path, folder))
 }
 
+/// The steps of an import where the other tabs say what is shown, and the
+/// step itself below. What can grow is last, so that it moves nothing.
 fn import(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+    let steps = |ui: &mut egui::Ui| super::steps::progress(ui, &app.merge.screen);
+    bar(Panel::top("steps"), ui, |ui| ui.horizontal_centered(steps));
+    let page = Frame::new().inner_margin(Margin::same(10));
+    let shown = pane("import").show(ui, |ui| page.show(ui, |ui| step(app, ui)).inner);
+    shown.inner
+}
+
+fn step(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+    let setting_up = matches!(app.merge.screen, Screen::Setup(_));
     let mut picked = Vec::new();
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        Frame::new().inner_margin(Margin::same(24)).show(ui, |ui| {
-            if matches!(app.merge.screen, Screen::Setup(_)) {
-                picked.extend(super::sources::show(app, ui));
-                ui.add_space(8.0);
-            }
-            picked.extend(super::screen(&app.merge.screen, ui).into_iter().map(Msg::Merge));
-        });
-    });
+    if setting_up {
+        picked.extend(super::sources::show(app, ui));
+    }
+    picked.extend(super::screen(&app.merge.screen, ui).into_iter().map(Msg::Merge));
+    if setting_up {
+        picked.extend(super::sources::online(&app.drive, ui));
+    }
     picked
 }
 

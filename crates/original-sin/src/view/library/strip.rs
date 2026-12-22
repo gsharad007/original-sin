@@ -15,40 +15,32 @@ use crate::theme;
 /// A neighbour's width in the strip, and the space around it.
 const FRAME: f32 = 58.0;
 const SPACE: f32 = 4.0;
-/// How far from the sides the pointer brings up the arrows.
-const REACH: f32 = 90.0;
 
-/// An arrow at each side while the pointer is near it, to step by.
+/// An arrow at each side to step by, faint where there is no way on.
 pub(super) fn arrows(library: &Library, at: usize, (area, ui): (Rect, &egui::Ui)) -> Option<Msg> {
     let here = library.shown_for(at);
     let previous = (area.left_center() + Vec2::new(34.0, 0.0), "\u{25c0}", "Previous photo", -1);
     let next = (area.right_center() - Vec2::new(34.0, 0.0), "\u{25b6}", "Next photo", 1);
     let there = |steps| library.neighbour(here, steps).is_some_and(|next| next != here);
-    let mut sides = [previous, next].into_iter().filter(|&(.., steps)| there(steps));
-    let clicked = sides.find(|&(at, sign, name, _)| arrow((at, sign), name, ui));
-    clicked.map(|(.., steps)| viewer::Msg::Step(steps).into())
+    let clicked = [previous, next].map(|(at, sign, name, steps)| {
+        arrow((at, sign), (name, there(steps)), ui).then_some(steps)
+    });
+    clicked.into_iter().flatten().next().map(|steps| viewer::Msg::Step(steps).into())
 }
 
-/// Draws an arrow if the pointer is near; whether it was clicked.
-fn arrow((centre, sign): (Pos2, &str), name: &str, ui: &egui::Ui) -> bool {
+/// Draws an arrow; whether it was clicked and leads somewhere.
+fn arrow((centre, sign): (Pos2, &str), (name, there): (&str, bool), ui: &egui::Ui) -> bool {
     let space = Rect::from_center_size(centre, Vec2::splat(44.0));
     let button = ui.interact(space, ui.scope_id().with(name), Sense::click());
-    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-    if is_near(centre, ui) {
-        disc((centre, sign), if button.hovered() { 200 } else { 110 }, ui);
-    }
-    button.clicked()
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, there, name));
+    disc((centre, sign), if button.hovered() && there { 200 } else { 60 }, ui);
+    button.clicked() && there
 }
 
 fn disc((centre, sign): (Pos2, &str), shade: u8, ui: &egui::Ui) {
     ui.painter().circle_filled(centre, 22.0, Color32::from_black_alpha(shade));
     let font = FontId::proportional(18.0);
     ui.painter().text(centre, Align2::CENTER_CENTER, sign, font, Color32::WHITE);
-}
-
-fn is_near(centre: Pos2, ui: &egui::Ui) -> bool {
-    let pointer = ui.input(|input| input.pointer.hover_pos());
-    pointer.is_some_and(|at| (at.x - centre.x).abs() < REACH && ui.clip_rect().contains(at))
 }
 
 /// The photos either side of the one at `at`, to go straight to.

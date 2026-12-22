@@ -1,73 +1,114 @@
-//! The bar under the grid while several photos are chosen: what is done
-//! most with many photos at once, one click away.
+//! The bar under the photos: what is done most to the chosen photos, or to
+//! the one in focus, always in the same places, in the grid and the viewer
+//! alike.
 
-use eframe::egui::{self, RichText};
-use sin_catalog::{Edit, Flag, Rating, Rotation};
+use eframe::egui::{self, Button, RichText};
+use sin_catalog::{Edit, Flag, Label, Meta, Rating, Rotation};
 
 use super::actions::{self, Action};
-use super::{close_once_done, field, info, steady_menu};
+use super::fixed::{cross, line};
+use super::info::apply;
+use super::{badges, close_once_done, field, steady_menu};
 use crate::app::Msg;
 use crate::app::library::{Field, Library, browse, edit, organise};
 use crate::{text, theme};
 
-/// Whether enough photos are chosen for the bar to be of use.
-pub(super) fn wanted(library: &Library) -> bool {
-    library.selected.len() > 1
-}
+/// Room for "100,000 chosen".
+const COUNT: f32 = 96.0;
+const MENU: f32 = 220.0;
 
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal_wrapped(|ui| {
-        let count = text::count(library.selected.len());
-        ui.label(RichText::new(format!("{count} chosen")).color(theme::ACCENT).strong());
-        let clear = ui.button("\u{2716}").on_hover_text("Choose none (Esc)").clicked();
-        let mut picked: Vec<Msg> =
-            clear.then(|| browse::Msg::SelectNone.into()).into_iter().collect();
-        picked.extend(info::stars(Rating::default(), ui));
-        picked.extend(marks(ui));
-        picked.extend(filed(library, ui));
-        picked.extend(given(library, ui));
-        let trash = ui.button("\u{1f5d1}").on_hover_text("Move to trash\u{2026} (Del)").clicked();
-        picked.extend(trash.then(|| organise::Msg::Trash.into()));
+    let photo = library.current().and_then(|at| library.catalog.get(at));
+    let meta = photo.map(|entry| entry.meta.clone()).unwrap_or_default();
+    let bar = |ui: &mut egui::Ui| {
+        let mut picked: Vec<Msg> = count(library, ui).into_iter().collect();
+        ui.add_enabled_ui(photo.is_some(), |ui| {
+            picked.extend(judging(&meta, ui));
+            ui.separator();
+            picked.extend(filing(library, ui));
+        });
         picked
-    })
-    .inner
+    };
+    ui.horizontal_centered(bar).inner
 }
 
-/// The menus that share the photos and make new things of them.
-fn given(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+/// How many photos what follows is done to, and letting them go.
+fn count(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let count = library.selected.len();
+    let words = RichText::new(format!("{} chosen", text::count(count)));
+    let words = if count > 1 { words.color(theme::ACCENT) } else { words.color(theme::MUTED) };
+    line(ui, COUNT, words);
+    cross(ui, count > 0, "Choose none (Esc)").then(|| browse::Msg::SelectNone.into())
+}
+
+fn judging(meta: &Meta, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = stars(meta.rating, ui);
+    ui.separator();
+    picked.extend(marks(meta, ui));
+    ui.separator();
+    picked.extend(labels(meta.label, ui));
+    picked
+}
+
+/// One to five stars; clicking the lit top star clears the rating.
+fn stars(rating: Rating, ui: &mut egui::Ui) -> Vec<Msg> {
+    let lit = |stars| if rating.stars() >= stars { "\u{2605}" } else { "\u{2606}" };
+    let clicked = (1..=Rating::MAX).filter(|&stars| {
+        let star = ui.add(Button::new(lit(stars)).frame(false));
+        star.on_hover_text(format!("{stars} stars ({stars})")).clicked()
+    });
+    let rated =
+        clicked.filter_map(|stars| Rating::new(if rating.stars() == stars { 0 } else { stars }));
+    rated.map(|rating| apply(Edit::Rate(rating))).collect()
+}
+
+/// Favourite, the flags and turning, those that are on lit.
+fn marks(meta: &Meta, ui: &mut egui::Ui) -> Vec<Msg> {
+    let flag = |flag| Edit::Flag(if meta.flag == flag { Flag::Unflagged } else { flag });
+    let turn = |quarters| Edit::Rotate(Rotation::quarter_turns(quarters));
+    let marks = [
+        ("\u{2665}", "Favourite (F)", meta.favorite, Edit::Favorite(!meta.favorite)),
+        ("\u{2691}", "Pick (P)", meta.flag == Flag::Picked, flag(Flag::Picked)),
+        ("\u{2297}", "Reject (X)", meta.flag == Flag::Rejected, flag(Flag::Rejected)),
+        ("\u{27f2}", "Turn left (L)", false, turn(3)),
+        ("\u{27f3}", "Turn right (R)", false, turn(1)),
+    ];
+    let clicked = marks.into_iter().filter(|(sign, hover, on, _)| {
+        let mark = Button::selectable(*on, *sign).min_size(egui::vec2(24.0, 0.0));
+        ui.add(mark).on_hover_text(*hover).clicked()
+    });
+    clicked.map(|(.., change)| apply(change)).collect()
+}
+
+fn labels(current: Option<Label>, ui: &mut egui::Ui) -> Vec<Msg> {
+    let clicked = Label::ALL.into_iter().filter(|&label| {
+        let mark = if current == Some(label) { "\u{2b1b}" } else { "\u{25a0}" };
+        let mark = RichText::new(mark).color(badges::label_color(label));
+        let button = Button::new(mark).frame(false).min_size(egui::vec2(16.0, 0.0));
+        ui.add(button).on_hover_text(label.name()).clicked()
+    });
+    clicked.map(|label| apply(Edit::Label((current != Some(label)).then_some(label)))).collect()
+}
+
+/// Albums, tags, sharing, making and the trash.
+fn filing(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let album = steady_menu(ui, "Add to album", |ui| album_menu(library, ui));
+    let tag = steady_menu(ui, "Tag", |ui| tag_menu(library, ui));
     let menus: [(&str, &[Action]); 2] = [("Share", &actions::SHARING), ("Make", &actions::MAKING)];
     let shown = menus.map(|(name, actions)| {
         ui.menu_button(name, |ui| actions::buttons(actions, library, ui)).inner
     });
-    shown.into_iter().flatten().flatten().collect()
+    let trash = ui.button("\u{1f5d1}").on_hover_text("Move to trash\u{2026} (Del)").clicked();
+    let trash = trash.then(|| organise::Msg::Trash.into());
+    [album, tag].into_iter().chain(shown).flatten().flatten().chain(trash).collect()
 }
 
-const MARKS: [(&str, &str, Edit); 3] = [
-    ("\u{2665}", "Favourite (F)", Edit::Favorite(true)),
-    ("\u{2691}", "Pick (P)", Edit::Flag(Flag::Picked)),
-    ("\u{2297}", "Reject (X)", Edit::Flag(Flag::Rejected)),
-];
-
-fn marks(ui: &mut egui::Ui) -> Vec<Msg> {
-    let turn = ("\u{27f3}", "Turn right (R)", Edit::Rotate(Rotation::quarter_turns(1)));
-    let marks = MARKS.into_iter().chain([turn]);
-    let clicked = marks.filter(|(sign, hover, _)| ui.button(*sign).on_hover_text(*hover).clicked());
-    clicked.map(|(_, _, change)| edit::Msg::Apply(change).into()).collect()
-}
-
-/// Putting the photos in an album, or tagging them.
-fn filed(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = Vec::new();
-    steady_menu(ui, "Add to album", |ui| picked.extend(album_menu(library, ui)));
-    steady_menu(ui, "Tag", |ui| {
-        ui.set_max_width(MENU);
-        picked.extend(field(library, ui, Field::Tag, "beach, Places/France"));
-        close_once_done(&picked, ui);
-    });
+fn tag_menu(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.set_max_width(MENU);
+    let picked = field(library, ui, Field::Tag, "beach, Places/France");
+    close_once_done(&picked, ui);
     picked
 }
-
-const MENU: f32 = 220.0;
 
 /// A new album by name, or any there is already.
 pub(super) fn album_menu(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -82,6 +123,6 @@ pub(super) fn album_menu(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 /// Puts the chosen photos in the album of this name.
-pub(super) fn join(name: &str) -> [Msg; 2] {
+fn join(name: &str) -> [Msg; 2] {
     [edit::Msg::Draft(Field::Album, name.to_owned()).into(), edit::Msg::Commit(Field::Album).into()]
 }

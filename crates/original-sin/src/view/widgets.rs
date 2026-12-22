@@ -1,6 +1,9 @@
-use eframe::egui::{self, Button, Color32, CornerRadius, Frame, Margin, RichText, Stroke};
+use eframe::egui::{self, Atom, Button, Color32, CornerRadius, Frame, Margin, RichText, Stroke};
 
 use crate::theme;
+
+/// Wide enough for any count, so that the buttons beside it stay put.
+const PRIMARY: egui::Vec2 = egui::vec2(180.0, 28.0);
 
 pub(super) fn card<R>(
     ui: &mut egui::Ui,
@@ -11,22 +14,32 @@ pub(super) fn card<R>(
     Frame::new()
         .fill(theme::CARD)
         .stroke(stroke)
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::same(16))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::same(10))
         .show(ui, body)
 }
 
+/// The words in the middle of a button wider than they are.
+fn centred(text: RichText) -> (Atom<'static>, RichText, Atom<'static>) {
+    (Atom::grow(), text, Atom::grow())
+}
+
 pub(super) fn primary(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
-    let text = RichText::new(label).strong().size(16.0).color(Color32::WHITE);
-    let button = Button::new(text).fill(theme::ACCENT).min_size(egui::vec2(140.0, 36.0));
+    let text = RichText::new(label).strong().color(Color32::WHITE);
+    let button = Button::new(centred(text)).fill(theme::ACCENT).min_size(PRIMARY);
     ui.add_enabled(enabled, button)
 }
 
+/// A plain button as large as the stressed one it may stand in for.
+pub(super) fn plain(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
+    ui.add_enabled(enabled, Button::new(centred(RichText::new(label))).min_size(PRIMARY))
+}
+
 pub(super) fn positive(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let text = RichText::new(label).strong().size(16.0).color(Color32::BLACK);
-    let button = Button::new(text)
+    let text = RichText::new(label).strong().color(Color32::BLACK);
+    let button = Button::new(centred(text))
         .fill(theme::bucket_color(crate::model::Bucket::ToImport))
-        .min_size(egui::vec2(140.0, 36.0));
+        .min_size(PRIMARY);
     ui.add(button)
 }
 

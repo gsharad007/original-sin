@@ -6,6 +6,7 @@ use eframe::egui::{self, Key, Modifiers, Panel, RichText, ScrollArea, TextureOpt
 use sin_core::{Choice, Facts, Verdict};
 
 use super::describe::describe;
+use super::library::fixed::{cell, line};
 use super::widgets::{badge, card, muted, path_label, positive, primary};
 use crate::model::{Findings, Msg, Preview, Stance, is_previewable};
 use crate::text;
@@ -117,15 +118,21 @@ fn side(
     card(ui, None, |ui| {
         ui.label(RichText::new(title).strong());
         let Some((facts, picture)) = shown else { return };
-        match picture {
-            Picture::File(full) => file_preview(ui, &full, height),
-            Picture::Takeout(preview, path) => takeout_preview(ui, preview, path, height),
-        }
+        // WHY: as high before the picture is there as after, so that nothing below moves
+        ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
+            ui.set_min_size(egui::vec2(ui.available_width(), height));
+            match picture {
+                Picture::File(full) => file_preview(ui, &full, height),
+                Picture::Takeout(preview, path) => takeout_preview(ui, preview, path, height),
+            }
+        });
         path_label(ui, facts.path());
-        ui.label(muted(facts_line(facts)));
-        if let Some(note) = note {
-            badge(ui, note, theme::ACCENT);
-        }
+        line(ui, ui.available_width(), muted(facts_line(facts)));
+        cell(ui, ui.available_width(), |ui| {
+            if let Some(note) = note {
+                badge(ui, note, theme::ACCENT);
+            }
+        });
     });
 }
 
@@ -203,9 +210,9 @@ fn choices(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
             messages.extend(next(findings, path));
         }
     });
-    if stance_of(findings, path).is_some_and(|stance| stance != Stance::Pending) {
-        ui.label(muted("Decided. Choose again to change your mind."));
-    }
+    let decided = stance_of(findings, path).is_some_and(|stance| stance != Stance::Pending);
+    let says = if decided { "Decided. Choose again to change your mind." } else { "" };
+    line(ui, ui.available_width(), muted(says));
     messages
 }
 
@@ -214,23 +221,21 @@ fn stance_of(findings: &Findings, path: &Path) -> Option<Stance> {
     findings.actions.get(index).map(Stance::of)
 }
 
+/// Settling all that are left at once, dim when none are.
 fn bulk(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
-    if findings.tally.undecided == 0 {
-        return Vec::new();
-    }
     ui.separator();
-    let mut messages = Vec::new();
-    ui.horizontal(|ui| {
-        messages.extend(
-            ui.button(text::KEEP_ALL).clicked().then_some(Msg::DecideAll(Choice::KeepOriginal)),
-        );
-        messages.extend(
-            ui.button(text::IMPORT_ALL).clicked().then_some(Msg::DecideAll(Choice::ImportTakeout)),
-        );
-    });
-    if findings.richer_pending() > 0 {
-        let label = format!("{} ({})", text::IMPORT_RICHER, findings.richer_pending());
-        messages.extend(ui.button(label).clicked().then_some(Msg::ImportAllRicher));
-    }
-    messages
+    let (undecided, richer) = (findings.tally.undecided > 0, findings.richer_pending());
+    let label = format!("{} ({richer})", text::IMPORT_RICHER);
+    let buttons = [
+        (text::KEEP_ALL, undecided, Msg::DecideAll(Choice::KeepOriginal)),
+        (text::IMPORT_ALL, undecided, Msg::DecideAll(Choice::ImportTakeout)),
+        (label.as_str(), richer > 0, Msg::ImportAllRicher),
+    ];
+    let row = |ui: &mut egui::Ui| {
+        let clicked = buttons
+            .into_iter()
+            .filter(|(label, able, _)| ui.add_enabled(*able, egui::Button::new(*label)).clicked());
+        clicked.map(|(.., msg)| msg).collect()
+    };
+    ui.horizontal_wrapped(row).inner
 }

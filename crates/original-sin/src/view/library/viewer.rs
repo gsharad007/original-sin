@@ -7,7 +7,7 @@
 use eframe::egui::{self, Color32, CursorIcon, Rect, Sense, Stroke, TextureHandle, Vec2};
 use sin_catalog::{Develop, Entry};
 
-use super::{chrome, crop, faces, keys, picture, strip};
+use super::{crop, faces, keys, picture, strip};
 use crate::app::Msg;
 use crate::app::library::retouch::{self, Brush};
 use crate::app::library::{Library, Viewer, Zoom, viewer};
@@ -31,7 +31,7 @@ pub(super) fn show(
     gallery: &Gallery,
     ui: &mut egui::Ui,
 ) -> Vec<Msg> {
-    let mut picked = chrome::top_bar(library, view, ui);
+    let mut picked = Vec::new();
     let area = ui.available_rect_before_wrap();
     let response = ui.allocate_rect(area, Sense::click_and_drag());
     preload(library, view, gallery);

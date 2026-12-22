@@ -37,7 +37,7 @@ fn highlights_are_turned_on_and_off_above_the_grid() {
     harness.get_by_label("\u{2728} Highlights").click();
     harness.run();
     assert!(harness.state().app.library.highlights.is_some());
-    harness.get_by_label("2 highlights of 2 photos");
+    harness.get_by_label_contains("2 highlights of 2 photos");
     harness.get_by_label("\u{2728} Highlights").click();
     harness.run();
     assert!(harness.state().app.library.highlights.is_none());

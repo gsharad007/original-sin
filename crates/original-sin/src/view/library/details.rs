@@ -1,5 +1,5 @@
 //! Camera settings and a histogram, like `FastStone`'s and Lightroom's info
-//! panels. Read from the file only while the section is open.
+//! panels. Read from the file only while their tab is open.
 
 use eframe::egui::{self, Color32, Grid, Pos2, Rect, Sense, Shape, Stroke, vec2};
 use sin_catalog::Entry;
@@ -13,11 +13,6 @@ use sin_cast::NearestFrom;
 const HEIGHT: f32 = 70.0;
 
 pub(super) fn show(library: &Library, at: usize, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
-    let header = egui::CollapsingHeader::new("Camera details").id_salt("camera-details");
-    header.show(ui, |ui| body(library, at, entry, ui)).body_returned.unwrap_or_default()
-}
-
-fn body(library: &Library, at: usize, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     if entry.is_video() {
         ui.label(muted("Videos have no camera details here."));
         return Vec::new();

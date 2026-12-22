@@ -49,6 +49,7 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
     let mut app = library_app();
     app.drive.client.id = "client".into();
     let mut harness = harness(app);
+    press(&mut harness, "Albums");
     harness.get_by_label("Trip   1").click_secondary();
     harness.run();
     press(&mut harness, "Share with family\u{2026}");
@@ -56,7 +57,8 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
     harness.get_by_label("They may add photos of their own").click();
     harness.run();
     write(&mut harness, "ann@example.com");
-    press(&mut harness, "Share");
+    harness.get_all_by_label("Share").last().expect("in the dialog").click();
+    harness.run();
     let ann = BTreeSet::from(["ann@example.com".to_owned()]);
     assert_eq!(sent_shares(&harness), Some(ann));
     let updating =
@@ -68,6 +70,7 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
 #[test]
 fn typing_in_the_open_dialog_writes_addresses_and_leaves_the_photos() {
     let mut harness = harness(library_app());
+    press(&mut harness, "Albums");
     harness.get_by_label("Trip   1").click_secondary();
     harness.run();
     press(&mut harness, "Share with family\u{2026}");
@@ -90,7 +93,8 @@ fn a_shared_album_says_so_and_can_stop_being_kept_shared() {
     let people = BTreeSet::from(["ann@example.com".to_owned()]);
     app.library.shares.set("Trip", Share::new(people, false));
     let mut harness = harness(app);
-    harness.get_by_label("Trip   1   shared").click_secondary();
+    press(&mut harness, "Albums");
+    harness.get_by_label("Trip (shared)   1").click_secondary();
     harness.run();
     press(&mut harness, "Stop keeping it shared");
     assert!(harness.state().app.library.shares.is_empty());
@@ -102,6 +106,7 @@ fn a_shared_album_says_so_and_can_stop_being_kept_shared() {
 #[test]
 fn the_dialog_can_be_left_without_sharing() {
     let mut harness = harness(library_app());
+    press(&mut harness, "Albums");
     harness.get_by_label("Trip   1").click_secondary();
     harness.run();
     press(&mut harness, "Share with family\u{2026}");

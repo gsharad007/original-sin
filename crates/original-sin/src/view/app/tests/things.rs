@@ -30,7 +30,7 @@ fn naming_starts_from_the_tools_menu() {
 #[test]
 fn things_are_listed_and_shown_with_the_photo() {
     let mut harness = with_a_dog();
-    press(&mut harness, "Things (2)");
+    press(&mut harness, "Things");
     press(&mut harness, "beagle   1");
     assert_eq!(harness.state().app.library.collection, Collection::Thing("beagle".into()));
     harness.get_by_role_and_label(Role::Button, "a.jpg").click();

@@ -4,6 +4,7 @@ use eframe::egui::{self, RichText};
 use sin_core::Layout;
 use sin_engine::Thoroughness;
 
+use super::library::fixed::line;
 use super::widgets::{card, muted, primary};
 use crate::model::{Msg, Setup, Side};
 use crate::text;
@@ -21,7 +22,7 @@ pub(super) fn show(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
             messages.extend(folder_card(right, Side::Takeout, setup.takeout.as_deref()));
         });
     }
-    egui::CollapsingHeader::new("Options").show(ui, |ui| messages.extend(options(setup, ui)));
+    messages.extend(options(setup, ui));
     messages.extend(footer(setup, ui));
     messages
 }
@@ -46,9 +47,9 @@ fn folder_card(ui: &mut egui::Ui, side: Side, chosen: Option<&Path>) -> Vec<Msg>
         ui.set_min_width(ui.available_width());
         ui.label(RichText::new(title).heading());
         ui.label(muted(hint));
-        if let Some(path) = chosen {
-            ui.label(RichText::new(path.display().to_string()).monospace());
-        }
+        let path = chosen.map_or_else(|| "None chosen yet".into(), Path::to_string_lossy);
+        let path = RichText::new(path).monospace();
+        line(ui, ui.available_width(), if chosen.is_some() { path } else { path.weak() });
         browse_buttons(ui, side)
     });
     let dropped = dropped_onto(ui, response.response.rect).map(|path| Msg::Picked(side, path));
@@ -104,10 +105,9 @@ fn options(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
 fn footer(setup: &Setup, ui: &mut egui::Ui) -> Option<Msg> {
     let problem =
         setup.problem.clone().or_else(|| setup.overlaps().then(|| text::OVERLAP.to_owned()));
-    if let Some(problem) = problem {
-        ui.label(RichText::new(format!("Problem: {problem}")).color(theme::DANGER));
-    }
-    setup.takeout.as_ref()?;
     let ready = setup.request().is_some();
-    primary(ui, text::SCAN, ready).clicked().then_some(Msg::StartScan)
+    let scan = primary(ui, text::SCAN, ready).clicked().then_some(Msg::StartScan);
+    let problem = problem.map(|problem| format!("Problem: {problem}")).unwrap_or_default();
+    line(ui, ui.available_width(), RichText::new(problem).color(theme::DANGER));
+    scan
 }

@@ -7,13 +7,14 @@ use crate::theme;
 
 pub(super) fn show(finished: &Finished, ui: &mut egui::Ui) -> Vec<Msg> {
     card(ui, None, |ui| headline(ui, finished.summary()));
+    let picked = actions(finished.summary().copied > 0, ui);
     failures(finished, ui);
-    actions(finished.summary().copied > 0, ui)
+    picked
 }
 
 fn headline(ui: &mut egui::Ui, summary: Summary) {
     let title = if summary.failed == 0 { "All in." } else { "Done, with problems." };
-    ui.label(RichText::new(title).size(32.0).strong());
+    ui.label(RichText::new(title).size(24.0).strong());
     ui.label(muted(text::NOTHING_DELETED));
     ui.label(format!(
         "{} copied ({})",
@@ -51,7 +52,7 @@ fn failures(finished: &Finished, ui: &mut egui::Ui) {
 
 fn actions(copied: bool, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
-        let show = copied && primary(ui, text::SHOW_NEW, true).clicked();
+        let show = primary(ui, text::SHOW_NEW, copied).clicked();
         let more = ui.button(text::SCAN_AGAIN).clicked().then_some(Msg::Restart);
         let open = ui.button(text::OPEN_LIBRARY).clicked().then_some(Msg::OpenLibrary);
         let export = ui.button(text::EXPORT).clicked().then_some(Msg::ExportReport);

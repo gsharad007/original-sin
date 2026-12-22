@@ -29,7 +29,7 @@ fn a_windows_phone_is_copied_from_and_says_how_it_went() {
     staged.failed.push("a.jpg: It is locked.".into());
     drop(harness.state_mut().app.step(crate::app::phone::Msg::Copied(Ok(staged)).into()));
     harness.run();
-    harness.get_by_label("a.jpg: It is locked.");
+    harness.get_by_label_contains("a.jpg: It is locked.");
     let failed = crate::app::phone::Msg::Copied(Err("gone".into()));
     let copy = crate::app::phone::Msg::Copy("Pixel 8".into(), pixel_route());
     drop(harness.state_mut().app.step(copy.into()));

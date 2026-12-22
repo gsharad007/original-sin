@@ -1,16 +1,19 @@
-use eframe::egui::{self, CursorIcon, Panel, RichText, Sense};
+use eframe::egui::{self, CursorIcon, Id, Modal, Panel, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
 use super::describe::describe;
 use super::review;
-use super::widgets::{badge, card, muted, path_label, primary};
+use super::widgets::{badge, card, muted, path_label, plain, primary};
 use crate::model::{Bucket, Commit, Filter, Findings, Msg};
 use crate::text;
 use crate::theme;
 
 pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
-    Panel::bottom("commit").show(ui, |ui| messages.extend(commit_bar(findings, ui)));
+    Panel::bottom("commit")
+        .resizable(false)
+        .show(ui, |ui| messages.extend(commit_bar(findings, ui)));
+    messages.extend(asked(findings, ui));
     messages.extend(summary(findings, ui));
     if findings.filter == Filter::Only(Bucket::NeedsReview) {
         messages.extend(review::show(findings, ui));
@@ -28,9 +31,8 @@ fn summary(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
         (Bucket::AlreadyHave, tally.already_have, "already in your library"),
         (Bucket::Duplicate, tally.duplicates, "repeated in the import"),
     ];
-    let cards: Vec<_> = cards.into_iter().filter(|(_, count, _)| *count > 0).collect();
     let mut messages = Vec::new();
-    ui.columns(cards.len().max(1), |columns| {
+    ui.columns(cards.len(), |columns| {
         for (column, (bucket, count, caption)) in columns.iter_mut().zip(cards) {
             messages.extend(stat_card(column, findings.filter, (bucket, count, caption)));
         }
@@ -47,7 +49,7 @@ fn stat_card(
     let color = theme::bucket_color(bucket);
     let shown = card(ui, selected.then_some(color), |ui| {
         ui.set_min_width(ui.available_width());
-        ui.label(RichText::new(count.to_string()).size(30.0).strong().color(color));
+        ui.label(RichText::new(count.to_string()).size(22.0).strong().color(color));
         ui.label(muted(caption));
     });
     let click = shown.response.interact(Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
@@ -92,55 +94,45 @@ fn table_row(findings: &Findings, mut row: egui_extras::TableRow<'_, '_>) -> Opt
     row.response().clicked().then(|| Msg::Select(judgement.takeout.clone()))
 }
 
+/// The buttons, each always in its place, the likeliest one stressed:
+/// settling the doubts while there are any, else copying.
 fn commit_bar(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut messages = Vec::new();
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            messages.extend(match findings.commit {
-                Commit::Idle => idle_buttons(findings, ui),
-                Commit::Confirming => confirm_buttons(findings, ui),
-            });
-        });
-    });
-    messages
+    let buttons = |ui: &mut egui::Ui| {
+        let doubts = findings.tally.undecided > 0;
+        let copy = copy_button(findings, !doubts, ui);
+        let review = review_button(findings, doubts, ui);
+        let asides = asides(ui);
+        ui.add(egui::Label::new(muted(outlook(findings))).truncate());
+        copy.into_iter().chain(review).chain(asides).collect()
+    };
+    let size = egui::vec2(ui.available_width(), 32.0);
+    ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), buttons)
+        .inner
 }
 
-/// What to do next, the likeliest at the right: settling the doubts while
-/// there are any, else copying.
-fn idle_buttons(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
-    let tally = findings.tally;
+fn review_button(findings: &Findings, main: bool, ui: &mut egui::Ui) -> Option<Msg> {
     let reviewing = findings.filter == Filter::Only(Bucket::NeedsReview);
-    let review = tally.undecided > 0 && !reviewing;
-    let mut messages = Vec::new();
-    if review {
-        messages.extend(review_button(tally.undecided, ui));
-    }
-    messages.extend(copy_button(findings, !review, ui));
-    messages.extend(asides(ui));
-    ui.label(muted(outlook(findings)));
-    messages
-}
-
-fn review_button(undecided: usize, ui: &mut egui::Ui) -> Option<Msg> {
-    let clicked = primary(ui, &format!("Review {}", text::photos(undecided)), true).clicked();
+    let label = match findings.tally.undecided {
+        0 => "Nothing to review".to_owned(),
+        undecided => format!("Review {}", text::photos(undecided)),
+    };
+    let show = if main && !reviewing { primary } else { plain };
+    let clicked = show(ui, &label, main && !reviewing).clicked();
     clicked.then_some(Msg::Show(Filter::Only(Bucket::NeedsReview)))
 }
 
 /// What is seldom wanted: starting over, and saving a report.
-fn asides(ui: &mut egui::Ui) -> impl Iterator<Item = Msg> {
+fn asides(ui: &mut egui::Ui) -> impl Iterator<Item = Msg> + use<> {
     let back = ui.button(text::BACK).clicked().then_some(Msg::Restart);
     let export = ui.button(text::EXPORT).clicked().then_some(Msg::ExportReport);
     [back, export].into_iter().flatten()
 }
 
 fn copy_button(findings: &Findings, main: bool, ui: &mut egui::Ui) -> Option<Msg> {
-    let tally = findings.tally;
-    let label = format!("Copy {}", text::photos(tally.copies));
-    let some = tally.copies > 0;
-    let plain = |ui: &mut egui::Ui| ui.add_enabled(some, egui::Button::new(label.as_str()));
-    let button = if main { primary(ui, &label, some) } else { plain(ui) };
-    button.clicked().then_some(Msg::AskCommit)
+    let copies = findings.tally.copies;
+    let show = if main { primary } else { plain };
+    let clicked = show(ui, &format!("Copy {}", text::photos(copies)), copies > 0).clicked();
+    clicked.then_some(Msg::AskCommit)
 }
 
 /// What copying would do, or that there is nothing to copy.
@@ -159,11 +151,22 @@ fn question(copies: usize, undecided: usize) -> String {
     format!("Copy {}?{left_out}", text::photos(copies))
 }
 
-/// Asked before every copy, saying what it would leave out.
-fn confirm_buttons(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
+/// Asked over the page before every copy, saying what it would leave out.
+fn asked(findings: &Findings, ui: &egui::Ui) -> Vec<Msg> {
+    if findings.commit != Commit::Confirming {
+        return Vec::new();
+    }
     let tally = findings.tally;
-    let yes = primary(ui, "Yes, copy", true).clicked().then_some(Msg::Commit);
-    let no = ui.button(text::CANCEL).clicked().then_some(Msg::DropCommit);
-    ui.label(question(tally.copies, tally.undecided));
-    [yes, no].into_iter().flatten().collect()
+    let shown = Modal::new(Id::unique("confirm-copy")).show(ui.ctx(), |ui| {
+        ui.label(RichText::new(question(tally.copies, tally.undecided)).strong());
+        ui.label(muted(outlook(findings)));
+        ui.horizontal(|ui| {
+            let yes = primary(ui, "Yes, copy", true).clicked().then_some(Msg::Commit);
+            let no = plain(ui, text::CANCEL, true).clicked().then_some(Msg::DropCommit);
+            yes.or(no)
+        })
+        .inner
+    });
+    let closed = shown.should_close().then_some(Msg::DropCommit);
+    shown.inner.or(closed).into_iter().collect()
 }

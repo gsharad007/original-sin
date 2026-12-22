@@ -4,7 +4,7 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use sin_catalog::develop::{Adjust, Curve, Develop};
 
-use super::{Msg, adjust, send, tucked};
+use super::{Msg, able_row, adjust, send};
 use crate::app::library::retouch as edit;
 use sin_cast::{NearestFrom, SaturatingFrom};
 
@@ -48,12 +48,11 @@ impl Held {
 }
 
 pub(super) fn show(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    tucked("Curve", ui, |ui| {
-        let mut picked = editor(&recipe.curve, ui);
-        let reset = ui.add_enabled(!recipe.curve.is_straight(), egui::Button::new("Reset curve"));
-        picked.extend(reset.clicked().then(|| adjust(Adjust::Curve(Curve::default()))));
-        picked
-    })
+    let mut picked = editor(&recipe.curve, ui);
+    let bent = !recipe.curve.is_straight();
+    let straight = adjust(Adjust::Curve(Curve::default()));
+    picked.extend(able_row(ui, [("Reset curve", bent, straight)]));
+    picked
 }
 
 fn editor(curve: &Curve, ui: &mut egui::Ui) -> Vec<Msg> {
