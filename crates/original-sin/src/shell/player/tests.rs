@@ -34,6 +34,13 @@ fn plays_to_the_end(player: &mut Player, gallery: &mut Gallery, (path, at): (Pat
     assert!(ended.at > 0.8, "{}", ended.at);
 }
 
+/// Lets time run a little, then pauses: what showed before and after.
+fn runs_then_pauses(player: &mut Player, gallery: &mut Gallery) -> (Showing, Showing) {
+    let later = until(player, gallery, |s| s.at > 0.3).expect("time runs");
+    player.pause();
+    (later, until(player, gallery, |s| !s.playing).expect("paused"))
+}
+
 /// Ticks until `done` says so, or five seconds pass.
 fn until(
     player: &mut Player,
@@ -59,9 +66,7 @@ fn a_video_plays_pauses_and_stops_at_its_end() {
     player.play(path.clone(), 0.0);
     let started = until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
     assert!(started.playing && (started.duration - 1.0).abs() < 0.1, "{}", started.duration);
-    let later = until(&mut player, &mut gallery, |s| s.at > 0.3).expect("time runs");
-    player.pause();
-    let paused = until(&mut player, &mut gallery, |s| !s.playing).expect("paused");
+    let (later, paused) = runs_then_pauses(&mut player, &mut gallery);
     assert!(paused.at >= later.at);
     thread::sleep(Duration::from_millis(100));
     player.tick(&egui::Context::default(), &mut gallery);
@@ -138,6 +143,21 @@ fn listen(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
             thread::sleep(Duration::from_millis(10));
         }
     }));
+}
+
+#[test]
+fn a_video_goes_on_without_its_speaker_and_the_next_finds_another() {
+    let Some((_folder, path)) = clip() else { return };
+    let (mut player, mut gallery) = stage(silent);
+    player.play(path.clone(), 0.0);
+    until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
+    player.speaker.as_ref().expect("the speaker").unplug();
+    let (_, paused) = runs_then_pauses(&mut player, &mut gallery);
+    player.play(path, paused.at);
+    let speaker = player.speaker.as_ref().expect("another speaker");
+    assert!(!speaker.shared.is_lost());
+    until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
+    assert!(player.playing.as_ref().is_some_and(|p| p.sound.is_some()), "with sound again");
 }
 
 #[test]

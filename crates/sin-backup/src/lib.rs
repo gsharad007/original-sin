@@ -80,13 +80,9 @@ pub fn back_up(
     report: &dyn Fn(usize, usize),
 ) -> Result<Summary, String> {
     let Folders { places, missing } = places(plan, others)?;
-    let files: Vec<(usize, PathBuf)> = places
-        .iter()
-        .enumerate()
-        .flat_map(|(at, (from, _))| library_files(from).into_iter().map(move |file| (at, file)))
-        .collect();
     let mut summary = Summary::default();
     summary.failed.extend(missing.into_iter().map(|folder| (folder, NOT_THERE.to_owned())));
+    let files = all_files(&places, &mut summary);
     for (done, (at, relative)) in files.iter().enumerate() {
         if cancel.is_requested() {
             summary.stopped = true;
@@ -99,6 +95,19 @@ pub fn back_up(
         report(done + 1, files.len());
     }
     Ok(summary)
+}
+
+/// Every file of each folder, with which folder it is in; what could not
+/// be listed is counted as not backed up.
+fn all_files(places: &[(PathBuf, PathBuf)], summary: &mut Summary) -> Vec<(usize, PathBuf)> {
+    let mut files = Vec::new();
+    for (at, (from, _)) in places.iter().enumerate() {
+        let (found, unlisted) = library_files(from);
+        files.extend(found.into_iter().map(|file| (at, file)));
+        let shown = |path: PathBuf| if at == 0 { path } else { from.join(path) };
+        summary.failed.extend(unlisted.into_iter().map(|(path, why)| (shown(path), why)));
+    }
+    files
 }
 
 impl Summary {
@@ -168,18 +177,24 @@ pub fn check_places(library: &Path, backup: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Every file in the library, as paths inside it, in a steady order.
-fn library_files(library: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = WalkDir::new(library)
-        .follow_links(false)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_file())
-        .filter_map(|entry| entry.path().strip_prefix(library).ok().map(Path::to_path_buf))
-        .filter(|relative| !is_partial(relative))
-        .collect();
+/// Every file in the library, as paths inside it, in a steady order, and
+/// the folders and files that could not be listed, with why.
+fn library_files(library: &Path) -> (Vec<PathBuf>, Vec<(PathBuf, String)>) {
+    let inside = |path: &Path| path.strip_prefix(library).unwrap_or(path).to_path_buf();
+    let (mut files, mut unlisted) = (Vec::new(), Vec::new());
+    for found in WalkDir::new(library).follow_links(false) {
+        match found {
+            Ok(entry) if entry.file_type().is_file() => files.push(inside(entry.path())),
+            Ok(_) => {}
+            Err(why) => {
+                let path = why.path().map(inside).unwrap_or_default();
+                unlisted.push((path, format!("it could not be listed: {why}")));
+            }
+        }
+    }
+    files.retain(|relative| !is_partial(relative));
     files.sort();
-    files
+    (files, unlisted)
 }
 
 fn is_partial(path: &Path) -> bool {
@@ -204,7 +219,7 @@ fn back_up_one(plan: Plan<'_>, relative: &Path) -> Result<Done, String> {
     if same_file(&facts, &there) && (!plan.deep || same_content(&source, &target)?) {
         return Ok(Done::Unchanged);
     }
-    let aside = plan.backup.join(OWN_FOLDER).join("replaced").join(plan.stamp).join(relative);
+    let aside = free_aside(plan, relative);
     set_aside(&target, &aside)?;
     copy_checked(&source, &target, &facts).inspect_err(|_| drop(fs::rename(&aside, &target)))?;
     Ok(Done::Replaced)
@@ -221,8 +236,24 @@ fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     a.len() == b.len() && near
 }
 
-fn same_content(a: &Path, b: &Path) -> Result<bool, String> {
-    Ok(hash_file(a)? == hash_file(b)?)
+/// Whether the backup's copy holds what the library's file does. A copy
+/// that cannot be read, as on a disk going bad, does not.
+fn same_content(source: &Path, copy: &Path) -> Result<bool, String> {
+    let ours = hash_file(source)?;
+    Ok(hash_file(copy).is_ok_and(|theirs| theirs == ours))
+}
+
+/// Where to keep the backup's earlier copy of a file: in the folder for
+/// this time, or one numbered after it while an earlier copy is there.
+fn free_aside(plan: Plan<'_>, relative: &Path) -> PathBuf {
+    let replaced = plan.backup.join(OWN_FOLDER).join("replaced");
+    let numbered = (2..=u32::MAX).map(|n| format!("{} ({n})", plan.stamp));
+    let mut places = std::iter::once(plan.stamp.to_owned())
+        .chain(numbered)
+        .map(|folder| replaced.join(folder).join(relative));
+    places
+        .find(|place| fs::symlink_metadata(place).is_err())
+        .unwrap_or_else(|| replaced.join(plan.stamp).join(relative))
 }
 
 /// Moves the backup's earlier copy out of the way, keeping it.

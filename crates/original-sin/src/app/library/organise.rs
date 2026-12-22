@@ -194,7 +194,7 @@ impl Library {
 type Said = (&'static str, &'static str);
 
 /// A photo's path, with which virtual copy of it, or 0 for the photo.
-type Identity = (PathBuf, u16);
+pub(super) type Identity = (PathBuf, u16);
 
 /// "Moved 3 photos." with the first failure, if any.
 fn report((verb, tail): Said, done: usize, failed: &[(PathBuf, String)]) -> String {

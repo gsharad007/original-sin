@@ -99,6 +99,8 @@ impl Library {
     fn commit_to_photos(&mut self, field: Field, text: String) -> Vec<Cmd> {
         match field {
             Field::Tag => self.edits_then_clear(field, &tag_edits(&text)),
+            // WHY: the field commits whenever it is left, also by someone who only read it
+            Field::Caption if text == self.own_caption() => Vec::new(),
             Field::Caption => {
                 let caption = Some(text).filter(|t| !t.is_empty());
                 self.edit(Msg::Apply(Edit::Caption(caption)))
@@ -109,6 +111,12 @@ impl Library {
                 self.edits_then_clear(field, &[Edit::AddPerson(Face { name: text, area })])
             }
         }
+    }
+
+    /// The caption of the photo in focus, which the field shows.
+    fn own_caption(&self) -> &str {
+        let entry = self.current().and_then(|at| self.catalog.get(at));
+        entry.and_then(sin_catalog::Entry::caption).unwrap_or_default().trim()
     }
 
     /// An album joined, a search saved or creator and copyright saved,
@@ -255,6 +263,20 @@ mod tests {
         assert!(meta.has_person("Ada"));
         assert_eq!(meta.caption.as_deref(), Some("At the sea"));
         assert_eq!(typed(&mut library, Field::Person, "  "), Vec::<Cmd>::new());
+    }
+
+    #[test]
+    fn leaving_the_caption_unchanged_leaves_every_caption() {
+        let mut library = library(&["a.jpg", "b.jpg"]);
+        library.selected = [0, 1].into();
+        library.focus = Some(0);
+        drop(library.catalog.replace_meta(1, sin_catalog::Meta::default()));
+        drop(library.catalog.apply(&[1], &Edit::Caption(Some("Dawn".into()))));
+        library.sync_drafts();
+        assert_eq!(library.edit(Msg::Commit(Field::Caption)), Vec::<Cmd>::new());
+        assert_eq!(library.catalog.entries()[1].caption(), Some("Dawn"));
+        assert_eq!(written(&typed(&mut library, Field::Caption, "Dusk")), 2, "typed, for both");
+        assert_eq!(written(&typed(&mut library, Field::Caption, "")), 2, "cleared, for both");
     }
 
     #[test]

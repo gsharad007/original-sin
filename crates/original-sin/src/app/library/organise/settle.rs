@@ -59,7 +59,7 @@ impl Library {
     }
 
     /// What finds the photo or copy at `at` again once positions change.
-    fn identity(&self, at: usize) -> Option<Identity> {
+    pub(in crate::app::library) fn identity(&self, at: usize) -> Option<Identity> {
         self.catalog.get(at).map(|entry| (entry.path().to_path_buf(), entry.copy))
     }
 

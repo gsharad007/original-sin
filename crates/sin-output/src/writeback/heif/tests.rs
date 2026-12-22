@@ -39,6 +39,38 @@ fn a_heic_photo_gains_an_item_for_its_packet_and_keeps_its_picture() {
     }
 }
 
+/// The photo with a packet said to describe the picture `item` in place of
+/// its primary one, as an iPhone's gain map has.
+fn describing_another(heic: &[u8], item: u16) -> Vec<u8> {
+    let said =
+        sin_catalog::Meta { place: sin_core::Place::try_new(1.0, 2.0, None), ..Default::default() };
+    let mut bytes = write(heic, &said).expect("written").expect("changed");
+    let iref = File::read(&bytes).and_then(|f| f.child(*b"iref")).expect("references");
+    bytes[iref.end - 2..iref.end].copy_from_slice(&item.to_be_bytes());
+    bytes
+}
+
+#[test]
+fn the_packet_of_another_picture_in_the_file_is_left_alone() {
+    let heic = describing_another(TURNED, 77);
+    let theirs = |bytes: &[u8]| {
+        let file = File::read(bytes).expect("read");
+        let id = file.infos.iter().find(|info| info.xmp).expect("a packet").id;
+        let place = file.iloc.items.iter().find(|l| l.item == id).expect("placed");
+        file.data(bytes, place).expect("in the file")
+    };
+    assert!(File::read(&heic).expect("read").xmp().is_none(), "none of the photo's own");
+    let written = write(&heic, &starred()).expect("written").expect("changed");
+    assert_eq!(theirs(&written), theirs(&heic));
+    assert_eq!(heic_pixels(&written), heic_pixels(TURNED));
+    let (_, text) = own_packet(&written, &File::read(&written).expect("read")).expect("ours");
+    assert_eq!(sin_catalog::xmp::read(&text).caption.as_deref(), Some("Low tide"));
+    assert_eq!(write(&written, &starred()), Ok(None), "nothing new to say");
+    assert_eq!(sin_engine::said_in(&heic), None, "theirs says nothing of the photo");
+    let read_back = sin_engine::said_in(&written).expect("ours, though it comes second");
+    assert_eq!(read_back.caption.as_deref(), Some("Low tide"));
+}
+
 #[test]
 fn a_longer_packet_fits_in_the_room_left_then_moves_to_the_end() {
     assert_eq!(heic_pixels(&grown(TURNED)), heic_pixels(TURNED));

@@ -75,6 +75,13 @@ impl Reader<'_> {
         self.take(N)?.try_into().ok()
     }
 
+    /// The item a reference is from, and those it is to.
+    pub(super) fn reference(&mut self, wide: bool) -> Option<(u32, Vec<u32>)> {
+        let (from, count) = (self.id(wide)?, self.u16()?);
+        let to = (0..count).map(|_| self.id(wide)).collect::<Option<_>>()?;
+        Some((from, to))
+    }
+
     pub(super) fn u8(&mut self) -> Option<u8> {
         Some(self.array::<1>()?[0])
     }

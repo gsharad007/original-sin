@@ -38,6 +38,12 @@ pub enum Cmd {
         root: PathBuf,
         shares: Shares,
     },
+    /// Keep what updating shared albums did in the library it was done
+    /// for, which is not the one open now.
+    KeepUpdates {
+        root: PathBuf,
+        updates: Vec<family::Update>,
+    },
     PickFolder(Purpose),
     PickGpx,
     /// Ask for music for a slideshow.

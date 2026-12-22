@@ -34,9 +34,13 @@ fn pressed(ui: &egui::Ui, key: Key) -> bool {
 /// Whether keys belong to something else: a text field or an open dialog.
 fn elsewhere(library: &Library, ui: &egui::Ui) -> bool {
     let summary = library.sorting.is_some() && library.viewer.is_none();
-    let dialog = library.organising.asking() || library.printing.open || library.collaging.open;
-    let making = library.slideshowing.open || library.growing.person.is_some();
-    ui.ctx().egui_wants_keyboard_input() || dialog || making || summary
+    ui.ctx().egui_wants_keyboard_input() || in_dialog(library) || summary
+}
+
+const fn in_dialog(library: &Library) -> bool {
+    let making = library.printing.open || library.collaging.open || library.slideshowing.open;
+    let about = library.growing.person.is_some() || library.sharing.album.is_some();
+    library.organising.asking() || making || about
 }
 
 /// Shortcuts that change the chosen photos, in the grid and the viewer alike.

@@ -7,7 +7,6 @@ use sin_catalog::Entry;
 use sin_library::organise::Job;
 
 use super::{Ask, Cmd, Library};
-use crate::app::tasks::Kind;
 
 const FORGET: &str =
     "Only the copies' own edits and details go, to the system's trash. The photo stays.";
@@ -28,7 +27,7 @@ impl Library {
             .filter_map(|&at| self.catalog.get(at))
             .map(|entry| (entry.path().to_path_buf(), entry.copy, entry.meta.clone()))
             .collect();
-        self.tasks.add(Kind::Save, items.len());
+        self.saving(&items);
         self.show_copies(&made);
         vec![Cmd::Write { root, items }]
     }

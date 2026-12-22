@@ -185,14 +185,8 @@ impl Shell {
 
     fn run_library(&mut self, command: crate::app::library::Cmd, post: Post) {
         use crate::app::library::Cmd as Library;
+        let Some(command) = self.save(command) else { return };
         match command {
-            command @ (Library::Write { .. }
-            | Library::SaveAlbums { .. }
-            | Library::SaveShares { .. }
-            | Library::WriteInto { .. }
-            | Library::SaveThings(_)
-            | Library::SaveFaces(_)
-            | Library::Organise { .. }) => self.save(command),
             Library::MakeThumbnails { root, photos, limit } => {
                 self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
             }
@@ -207,13 +201,16 @@ impl Shell {
     }
 
     /// Starts library work on its own thread, which the stop button for its
-    /// kind can stop.
+    /// kind can stop. A library is read once every save is on disk.
     fn detach_library(&mut self, command: crate::app::library::Cmd, post: Post) {
         let stop = Cancel::default();
-        if let Some(kind) = command.kind() {
-            self.stops.insert(kind, stop.clone());
+        self.stops.extend(command.kind().map(|kind| (kind, stop.clone())));
+        let web = Arc::clone(&self.web);
+        if matches!(command, crate::app::library::Cmd::Open { .. }) {
+            self.writer.then(move || library::run(command, post, stop, web));
+        } else {
+            library::run(command, post, stop, web);
         }
-        library::run(command, post, stop, Arc::clone(&self.web));
     }
 
     /// Plays, pauses, seeks and mutes the video in the viewer.
@@ -231,20 +228,22 @@ impl Shell {
     /// Hands work to the threads that keep running beside the app: reading
     /// descriptions and watching the library's folders.
     /// Hands writes to files to the writer thread, which does them in turn.
-    fn save(&self, command: crate::app::library::Cmd) {
+    fn save(&self, command: crate::app::library::Cmd) -> Option<crate::app::library::Cmd> {
         use crate::app::library::Cmd as Library;
         match command {
             Library::Write { root, items } => self.writer.write(root, items),
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
             Library::SaveShares { root, shares } => self.writer.shares(root, shares),
+            Library::KeepUpdates { root, updates } => self.writer.updates(root, updates),
             Library::WriteInto { root, items } => {
                 self.writer.write_into(root, items, cache_folder().map(|c| sin_library::scans(&c)));
             }
             Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
             Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
             Library::Organise { root, job } => self.writer.organise(root, job),
-            _ => {}
+            other => return Some(other),
         }
+        None
     }
 
     fn keep_up(&mut self, command: crate::app::library::Cmd, post: Post) {

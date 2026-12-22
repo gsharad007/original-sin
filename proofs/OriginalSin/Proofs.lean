@@ -62,7 +62,7 @@ theorem import_iff :
         | cons c cs => simp [hr]
       | cons o ps => cases ps with
         | nil =>
-          by_cases hc : (rest library takeout).countP (shotAlike o) == 1 <;>
+          by_cases hc : (claimants takeout).countP (shotAlike o) == 1 <;>
             by_cases hw : richer t o = true <;> simp [hr, hc, hw]
         | cons p ps => simp [hr]
   . have hr' : isRep takeout t = false := by simpa using hr
@@ -120,7 +120,7 @@ theorem absolution_idempotent (library takeout : List Item) :
 theorem coveredMoment_shape {o : Nat} (h : judgeOne library takeout t = .coveredMoment o) :
     exists a, Membership.mem library a /\ a.id = o /\ owners library t = [a] /\
       isRep takeout t = true /\ exactOwner library t = none /\
-      (rest library takeout).countP (shotAlike a) = 1 /\ richer t a = false := by
+      (claimants takeout).countP (shotAlike a) = 1 /\ richer t a = false := by
   unfold judgeOne at h
   by_cases hr : isRep takeout t = true
   . cases hx : exactOwner library t with
@@ -132,7 +132,7 @@ theorem coveredMoment_shape {o : Nat} (h : judgeOne library takeout t = .covered
         | cons c cs => simp [hr, hx, ho, htw] at h
       | cons a ps => cases ps with
         | nil =>
-          by_cases hc : (rest library takeout).countP (shotAlike a) = 1
+          by_cases hc : (claimants takeout).countP (shotAlike a) = 1
           . have hmem : Membership.mem (owners library t) a := by simp [ho]
             by_cases hw : richer t a = true
             . simp [hr, hx, ho, hc, hw] at h
@@ -146,9 +146,9 @@ theorem coveredMoment_shape {o : Nat} (h : judgeOne library takeout t = .covered
   . have hr' : isRep takeout t = false := by simpa using hr
     simp [hr'] at h
 
-theorem mem_rest {r : Item} (hm : Membership.mem takeout r) (hr : isRep takeout r = true)
-    (hx : exactOwner library r = none) : Membership.mem (rest library takeout) r := by
-  simp [rest, List.mem_filter, hm, hr, hx]
+theorem mem_claimants {r : Item} (hm : Membership.mem takeout r) (hr : isRep takeout r = true) :
+    Membership.mem (claimants takeout) r := by
+  simp [claimants, List.mem_filter, hm, hr]
 
 theorem moment_exclusive
     (hid : forall a, Membership.mem library a -> forall b, Membership.mem library b ->
@@ -164,28 +164,49 @@ theorem moment_exclusive
   have i1 := s1.2.1
   have ow1 := s1.2.2.1
   have r1 := s1.2.2.2.1
-  have x1 := s1.2.2.2.2.1
   have c1 := s1.2.2.2.2.2.1
   have ha2 := s2.1
   have i2 := s2.2.1
   have ow2 := s2.2.2.1
   have r2 := s2.2.2.2.1
-  have x2 := s2.2.2.2.2.1
   have same : a1 = a2 := hid a1 ha1 a2 ha2 (i1.trans i2.symm)
   have alike : forall {t : Item}, owners library t = [a1] -> shotAlike a1 t = true := by
     intro t ow
     have hmem : Membership.mem (owners library t) a1 := by simp [ow]
     exact shotAlike_symm (List.mem_filter.mp hmem).2
-  have in1 : Membership.mem ((rest library takeout).filter (shotAlike a1)) t1 :=
-    List.mem_filter.mpr (And.intro (mem_rest m1 r1 x1) (alike ow1))
-  have in2 : Membership.mem ((rest library takeout).filter (shotAlike a1)) t2 :=
-    List.mem_filter.mpr (And.intro (mem_rest m2 r2 x2) (alike (by rw [same]; exact ow2)))
+  have in1 : Membership.mem ((claimants takeout).filter (shotAlike a1)) t1 :=
+    List.mem_filter.mpr (And.intro (mem_claimants m1 r1) (alike ow1))
+  have in2 : Membership.mem ((claimants takeout).filter (shotAlike a1)) t2 :=
+    List.mem_filter.mpr (And.intro (mem_claimants m2 r2) (alike (by rw [same]; exact ow2)))
   rw [List.countP_eq_length_filter] at c1
   cases List.length_eq_one_iff.mp c1 with
   | intro x hx =>
   rw [hx] at in1 in2
   simp at in1 in2
   exact in1.trans in2.symm
+
+theorem coveredMoment_sole_claimant {o : Nat} (m : Membership.mem takeout t)
+    (h : judgeOne library takeout t = .coveredMoment o) :
+    exists a, Membership.mem library a /\ a.id = o /\
+      forall r, Membership.mem takeout r -> isRep takeout r = true ->
+        shotAlike a r = true -> r = t := by
+  cases coveredMoment_shape h with
+  | intro a s =>
+  refine Exists.intro a (And.intro s.1 (And.intro s.2.1 ?_))
+  intro r hm hr hs
+  have ho : Membership.mem (owners library t) a := by simp [s.2.2.1]
+  have ht : Membership.mem ((claimants takeout).filter (shotAlike a)) t :=
+    List.mem_filter.mpr
+      (And.intro (mem_claimants m s.2.2.2.1) (shotAlike_symm (List.mem_filter.mp ho).2))
+  have hr' : Membership.mem ((claimants takeout).filter (shotAlike a)) r :=
+    List.mem_filter.mpr (And.intro (mem_claimants hm hr) hs)
+  have c := s.2.2.2.2.2.1
+  rw [List.countP_eq_length_filter] at c
+  cases List.length_eq_one_iff.mp c with
+  | intro x hx =>
+  rw [hx] at ht hr'
+  simp at ht hr'
+  exact hr'.trans ht.symm
 
 theorem richer_waits_for_a_decision (decision : Nat -> Option Bool) {i : Nat}
     (h : judgeOne library takeout t = .richer i) (hd : decision t.id = none) :
@@ -205,7 +226,7 @@ theorem richer_is_strictly_larger {i : Nat} (h : judgeOne library takeout t = .r
         | cons c cs => simp [hr, hx, ho, htw] at h
       | cons a ps => cases ps with
         | nil =>
-          by_cases hc : (rest library takeout).countP (shotAlike a) = 1
+          by_cases hc : (claimants takeout).countP (shotAlike a) = 1
           . have hmem : Membership.mem (owners library t) a := by simp [ho]
             by_cases hw : richer t a = true
             . simp [hr, hx, ho, hc, hw] at h

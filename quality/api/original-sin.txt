@@ -147,6 +147,7 @@ pub struct original_sin::model::Absolving
 pub original_sin::model::Absolving::actions: alloc::vec::Vec<sin_core::plan::Action>
 pub original_sin::model::Absolving::request: original_sin::model::ScanRequest
 pub original_sin::model::Absolving::under_way: original_sin::model::UnderWay
+pub original_sin::model::Absolving::unread: usize
 impl original_sin::model::Absolving
 pub const fn original_sin::model::Absolving::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>) -> Self
 impl core::fmt::Debug for original_sin::model::Absolving
@@ -177,7 +178,9 @@ pub struct original_sin::model::Finished
 pub original_sin::model::Finished::actions: alloc::vec::Vec<sin_core::plan::Action>
 pub original_sin::model::Finished::outcomes: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>
 pub original_sin::model::Finished::request: original_sin::model::ScanRequest
+pub original_sin::model::Finished::unread: usize
 impl original_sin::model::Finished
+pub fn original_sin::model::Finished::all_in(&self) -> bool
 pub fn original_sin::model::Finished::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>, alloc::vec::Vec<sin_engine::absolve::Outcome>) -> Self
 pub fn original_sin::model::Finished::summary(&self) -> original_sin::model::Summary
 impl core::fmt::Debug for original_sin::model::Finished

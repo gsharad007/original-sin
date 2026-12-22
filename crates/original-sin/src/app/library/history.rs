@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use sin_catalog::{Albums, Area, Meta};
 use sin_core::ContentHash;
 
+use super::reread::Change;
 use super::{Cmd, Library};
 
 /// How many steps are kept; the oldest are forgotten first.
@@ -166,10 +167,12 @@ impl Library {
     fn keep_guesses(&mut self, guesses: &[Guess]) -> Vec<Cmd> {
         let mut commands = Vec::new();
         if guesses.iter().any(|guess| matches!(guess, Guess::Words(..))) {
+            self.changing([Change::Things]);
             self.see_things();
             commands.push(Cmd::SaveThings(self.things.clone()));
         }
         if guesses.iter().any(|guess| matches!(guess, Guess::Apart(..))) {
+            self.changing([Change::Faces]);
             commands.push(Cmd::SaveFaces(self.faces.index.clone()));
         }
         commands
@@ -192,7 +195,7 @@ impl Library {
         let entries = step.metas.iter().filter_map(|&(at, _)| self.catalog.get(at));
         let items: Vec<_> =
             entries.map(|e| (e.path().to_path_buf(), e.copy, e.meta.clone())).collect();
-        self.tasks.add(crate::app::tasks::Kind::Save, items.len());
+        self.saving(&items);
         let mut commands = Vec::new();
         if !items.is_empty() {
             commands.push(Cmd::Write { root: root.clone(), items });
@@ -202,6 +205,7 @@ impl Library {
             commands.extend(self.write_into(&photos));
         }
         if step.albums.is_some() {
+            self.changing([Change::Albums]);
             commands.push(Cmd::SaveAlbums { root, albums: self.catalog.albums.clone() });
         }
         commands

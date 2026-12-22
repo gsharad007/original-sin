@@ -57,8 +57,8 @@ def leader (takeout : List Item) (t : Item) : Nat :=
 def exactOwner (library : List Item) (t : Item) : Option Item :=
   library.find? (fun x => x.content == t.content)
 
-def rest (library takeout : List Item) : List Item :=
-  takeout.filter fun r => isRep takeout r && (exactOwner library r).isNone
+def claimants (takeout : List Item) : List Item :=
+  takeout.filter (isRep takeout)
 
 def owners (library : List Item) (t : Item) : List Item :=
   library.filter (shotAlike t)
@@ -78,7 +78,7 @@ def judgeOne (library takeout : List Item) (t : Item) : Verdict :=
         | [] => .import_
         | cs => .lookalike (cs.map (fun x => x.id))
       | [o] =>
-        if (rest library takeout).countP (shotAlike o) == 1 then
+        if (claimants takeout).countP (shotAlike o) == 1 then
           (if richer t o then .richer o.id else .coveredMoment o.id)
         else .burst [o.id]
       | os => .burst (os.map (fun x => x.id))

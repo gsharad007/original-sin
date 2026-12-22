@@ -9,12 +9,24 @@ use std::path::{Path, PathBuf};
 
 use sin_catalog::{Albums, Meta, Shares, xmp};
 use sin_core::{MediaKind, Said};
+use sin_engine::Unreadable;
 
 use sin_imaging::files::replace;
 
 const FOLDER: &str = ".original-sin";
 const ALBUMS: &str = "albums.json";
 const SHARES: &str = "shared.json";
+
+/// What a file about to be written over holds, or nothing if it is not
+/// there. Any other failure is an error: taken as nothing, all the file
+/// holds would be lost.
+fn existing(file: &Path) -> io::Result<Option<String>> {
+    match fs::read_to_string(file) {
+        Ok(text) => Ok(Some(text)),
+        Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(why) => Err(why),
+    }
+}
 
 fn appended(photo: &Path, extension: &str) -> PathBuf {
     let mut name = photo.file_name().map(OsString::from).unwrap_or_default();
@@ -75,7 +87,7 @@ pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the photo is gone"));
     }
     let target = sidecar_of(root, relative);
-    let existing = fs::read_to_string(&target).ok();
+    let existing = existing(&target)?;
     if existing.is_none() && meta.is_empty() && !says_anything(&photo) {
         return Ok(());
     }
@@ -135,8 +147,29 @@ pub fn write_meta_of(root: &Path, relative: &Path, copy: u16, meta: &Meta) -> io
         return Err(io::Error::new(io::ErrorKind::NotFound, "the photo is gone"));
     }
     let target = copy_sidecar(root, relative, copy);
-    let existing = fs::read_to_string(&target).ok();
+    let existing = existing(&target)?;
     replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
+}
+
+/// What one of the library's own records holds, as `read` understands it;
+/// nothing if the file is missing or blank.
+fn record<T: Default>(file: &Path, read: fn(&str) -> Option<T>) -> io::Result<T> {
+    let text = existing(file)?.filter(|text| !text.trim().is_empty());
+    let Some(text) = text else { return Ok(T::default()) };
+    read(&text).ok_or_else(|| {
+        let said = format!("{} is damaged, so it is left as it is", file.display());
+        io::Error::new(io::ErrorKind::InvalidData, said)
+    })
+}
+
+/// The library's own records that are there but cannot be read, and why.
+pub(crate) fn unread_records(root: &Path) -> Vec<Unreadable> {
+    let (albums, shares) = (albums_file(root), shares_file(root));
+    let failed = [
+        record(&albums, Albums::read).err().map(|why| Unreadable::new(albums, &why)),
+        record(&shares, Shares::read).err().map(|why| Unreadable::new(shares, &why)),
+    ];
+    failed.into_iter().flatten().collect()
 }
 
 /// Where the library's albums are kept.
@@ -148,16 +181,19 @@ pub fn albums_file(root: &Path) -> PathBuf {
 /// The library's albums; none if the file is missing or cannot be read.
 #[must_use]
 pub fn load_albums(root: &Path) -> Albums {
-    fs::read_to_string(albums_file(root)).map(|text| Albums::from_json(&text)).unwrap_or_default()
+    record(&albums_file(root), Albums::read).unwrap_or_default()
 }
 
 /// Writes the albums into the library's albums file.
 ///
 /// # Errors
 ///
-/// Fails when the file cannot be written.
+/// Fails when the file cannot be written, or holds albums that cannot be
+/// read, which saving would lose.
 pub fn save_albums(root: &Path, albums: &Albums) -> io::Result<()> {
-    replace(&albums_file(root), albums.to_json().as_bytes())
+    let file = albums_file(root);
+    record(&file, Albums::read)?;
+    replace(&file, albums.to_json().as_bytes())
 }
 
 /// Where the record of albums shared through Google Drive is kept.
@@ -170,16 +206,19 @@ pub fn shares_file(root: &Path) -> PathBuf {
 /// cannot be read.
 #[must_use]
 pub fn load_shares(root: &Path) -> Shares {
-    fs::read_to_string(shares_file(root)).map(|text| Shares::from_json(&text)).unwrap_or_default()
+    record(&shares_file(root), Shares::read).unwrap_or_default()
 }
 
 /// Writes the shared albums into the library's shares file.
 ///
 /// # Errors
 ///
-/// Fails when the file cannot be written.
+/// Fails when the file cannot be written, or holds shares that cannot be
+/// read, which saving would lose.
 pub fn save_shares(root: &Path, shares: &Shares) -> io::Result<()> {
-    replace(&shares_file(root), shares.to_json().as_bytes())
+    let file = shares_file(root);
+    record(&file, Shares::read)?;
+    replace(&file, shares.to_json().as_bytes())
 }
 
 #[cfg(test)]
@@ -250,6 +289,18 @@ mod tests {
     }
 
     #[test]
+    fn a_sidecar_that_cannot_be_read_is_never_written_over() {
+        let root = tempfile::tempdir().expect("temp");
+        fs::write(root.path().join("a.jpg"), b"photo").expect("write");
+        let latin = b"<x:xmpmeta xmlns:x='adobe:ns:meta/'>caf\xe9</x:xmpmeta>";
+        for (name, copy) in [("a.jpg.xmp", 0), ("a.jpg.copy1.xmp", 1)] {
+            fs::write(root.path().join(name), latin).expect("write");
+            assert!(write_meta_of(root.path(), Path::new("a.jpg"), copy, &rated()).is_err());
+            assert_eq!(fs::read(root.path().join(name)).expect("read"), latin);
+        }
+    }
+
+    #[test]
     fn a_virtual_copy_keeps_its_own_sidecar_even_when_it_says_nothing() {
         let root = tempfile::tempdir().expect("temp");
         fs::create_dir(root.path().join("trip")).expect("folder");
@@ -293,6 +344,24 @@ mod tests {
         save_albums(root.path(), &albums).expect("save");
         assert_eq!(load_albums(root.path()), albums);
         assert!(albums_file(root.path()).starts_with(root.path().join(".original-sin")));
+    }
+
+    #[test]
+    fn damaged_records_are_told_of_and_never_written_over() {
+        let root = tempfile::tempdir().expect("temp");
+        assert_eq!(unread_records(root.path()), []);
+        let (albums, shares) = (albums_file(root.path()), shares_file(root.path()));
+        fs::create_dir(root.path().join(FOLDER)).expect("folder");
+        fs::write(&albums, r#"{"albums": {"Trip": ["a."#).expect("cut short");
+        fs::write(&shares, b"\xff").expect("garbage");
+        let unread: Vec<_> = unread_records(root.path()).into_iter().map(|u| u.path).collect();
+        assert_eq!(unread, [albums.clone(), shares.clone()]);
+        assert!(save_albums(root.path(), &Albums::default()).is_err());
+        assert!(save_shares(root.path(), &Shares::default()).is_err());
+        assert_eq!(fs::read(&albums).expect("read"), br#"{"albums": {"Trip": ["a."#);
+        assert_eq!(fs::read(&shares).expect("read"), b"\xff");
+        fs::write(&albums, "\n").expect("blank");
+        save_albums(root.path(), &Albums::default()).expect("nothing to lose");
     }
 
     #[test]

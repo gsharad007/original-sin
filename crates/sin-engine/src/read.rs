@@ -86,7 +86,7 @@ impl Source<'_> {
             .and_then(|json| opener.read_all(self.root, &json).ok())
             .map(|bytes| sidecar::parse(&String::from_utf8_lossy(&bytes)))
             .unwrap_or_default();
-        facts.utc = found.taken;
+        facts.utc = found.taken.or(facts.utc);
         facts.place = found.place;
         facts.caption = found.caption;
         facts.modified = item.modified;

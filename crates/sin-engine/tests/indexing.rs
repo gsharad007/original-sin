@@ -140,6 +140,20 @@ fn a_video_giving_only_universal_time_is_put_on_the_clock_of_the_photos_beside_i
     }
 }
 
+#[test]
+fn a_takeout_video_without_a_sidecar_keeps_the_time_it_gives_itself() {
+    let world = support::world();
+    let taken = 1_562_241_600;
+    put(world.takeout.path(), "Photos from 2019/bare.mp4", &android_video(taken));
+    put(world.takeout.path(), "Photos from 2019/told.mp4", &android_video(taken + 1));
+    let told = support::sidecar(taken + 500, "");
+    put(world.takeout.path(), "Photos from 2019/told.mp4.json", told.as_bytes());
+    let found = support::run_quick(&support::roots(world.library.path(), world.takeout.path()));
+    let given: Vec<_> =
+        found.takeout.iter().map(|f| f.utc.map(sin_core::UtcSecond::unix)).collect();
+    assert_eq!(given, [Some(taken), Some(taken + 500)]);
+}
+
 /// A Live Photo whose halves are named apart: the HEIC is the library's
 /// own small test picture given, by `ExifTool`, an Apple maker note holding
 /// a content identifier; the video carries the same one.

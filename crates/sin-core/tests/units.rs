@@ -20,6 +20,12 @@ fn extensions_pick_the_media_kind_whatever_their_case() {
     assert_eq!(MediaKind::from_extension("jpg"), Some(MediaKind::Photo));
     assert_eq!(MediaKind::from_extension("HEIC"), Some(MediaKind::Photo));
     assert_eq!(MediaKind::from_extension("Mp4"), Some(MediaKind::Video));
+    for raw in ["pef", "SRW", "nrw", "srf", "sr2", "x3f"] {
+        assert_eq!(MediaKind::from_extension(raw), Some(MediaKind::Photo), "{raw}");
+    }
+    for video in ["m2ts", "MPG", "mpeg"] {
+        assert_eq!(MediaKind::from_extension(video), Some(MediaKind::Video), "{video}");
+    }
     assert_eq!(MediaKind::from_extension("txt"), None);
     assert_eq!(MediaKind::from_extension(""), None);
 }

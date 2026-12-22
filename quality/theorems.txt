@@ -12,8 +12,9 @@ OriginalSin.Proofs OriginalSin.twins_nil_iff
 OriginalSin.Proofs OriginalSin.import_monotone
 OriginalSin.Proofs OriginalSin.absolution_idempotent
 OriginalSin.Proofs OriginalSin.coveredMoment_shape
-OriginalSin.Proofs OriginalSin.mem_rest
+OriginalSin.Proofs OriginalSin.mem_claimants
 OriginalSin.Proofs OriginalSin.moment_exclusive
+OriginalSin.Proofs OriginalSin.coveredMoment_sole_claimant
 OriginalSin.Proofs OriginalSin.richer_waits_for_a_decision
 OriginalSin.Proofs OriginalSin.richer_is_strictly_larger
 OriginalSin.ShareProofs OriginalSin.Shares.copyOf_mem

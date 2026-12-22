@@ -169,6 +169,13 @@ fn imported(app: &mut App, takeout: &str, outcomes: Vec<sin_engine::Outcome>) ->
     app.step(Msg::Merge(merge::Msg::Absolved(outcomes)))
 }
 
+/// Four photos copied from the phone into `/stage`.
+fn staged(app: &mut App) {
+    let staged =
+        sin_devices::portable::Staged { folder: "/stage".into(), copied: 4, ..Default::default() };
+    drop(app.step(phone::Msg::Copied(Ok(staged)).into()));
+}
+
 #[test]
 fn a_phone_is_copied_from_then_imported_and_its_copies_dropped() {
     let mut app = App::default();
@@ -179,15 +186,41 @@ fn a_phone_is_copied_from_then_imported_and_its_copies_dropped() {
     assert_eq!(shown, Some((1, 4)), "shown in the status line");
     let stop = app.step(tasks::Msg::Stop(Kind::Phone).into());
     assert!(matches!(&stop[..], [Cmd::Phone(phone::Cmd::Cancel)]));
-    let staged =
-        sin_devices::portable::Staged { folder: "/stage".into(), copied: 4, ..Default::default() };
-    drop(app.step(phone::Msg::Copied(Ok(staged)).into()));
+    staged(&mut app);
     assert_eq!(app.library.notice.as_deref(), Some("Copied 4 files from Pixel 8."));
     assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));
     let done = imported(&mut app, "/stage", vec![]);
     assert!(
         done.iter().any(|c| matches!(c, Cmd::Phone(phone::Cmd::Forget(f)) if f.ends_with("stage")))
     );
+}
+
+/// Whether the phone's copies are dropped once an import ends that left
+/// these actions, and this many files unread.
+fn dropped_after(actions: Vec<sin_core::Action>, unread: usize) -> bool {
+    let mut app = App::default();
+    drop(app.step(phone::Msg::Copy("Pixel 8".into(), pixel()).into()));
+    staged(&mut app);
+    absolving(&mut app, "/stage");
+    if let Screen::Absolving(absolving) = &mut app.merge.screen {
+        (absolving.actions, absolving.unread) = (actions, unread);
+    }
+    let done = app.step(Msg::Merge(merge::Msg::Absolved(vec![])));
+    done.iter().any(|c| matches!(c, Cmd::Phone(phone::Cmd::Forget(_))))
+}
+
+#[test]
+fn a_phones_copies_stay_while_one_waits_for_a_choice_or_could_not_be_read() {
+    let owned =
+        sin_core::Action::Skip { path: "a.jpg".into(), why: sin_core::SkipReason::KeptOriginal };
+    let waiting = sin_core::Action::Decide {
+        path: "b.jpg".into(),
+        doubt: sin_core::Doubt::Burst,
+        candidates: Vec::new(),
+    };
+    assert!(dropped_after(vec![owned.clone()], 0));
+    assert!(!dropped_after(vec![owned.clone(), waiting], 0));
+    assert!(!dropped_after(vec![owned], 1));
 }
 
 #[test]

@@ -30,6 +30,8 @@ pub struct Finished {
     pub request: ScanRequest,
     /// What was planned for each Takeout file.
     pub actions: Vec<Action>,
+    /// How many Takeout files the scan could not read.
+    pub unread: usize,
     /// What became of each copy.
     pub outcomes: Arc<Vec<Outcome>>,
 }
@@ -38,7 +40,7 @@ impl Finished {
     /// The end of copying, with what became of each file.
     #[must_use]
     pub fn new(request: ScanRequest, actions: Vec<Action>, outcomes: Vec<Outcome>) -> Self {
-        Self { request, actions, outcomes: Arc::new(outcomes) }
+        Self { request, actions, unread: 0, outcomes: Arc::new(outcomes) }
     }
 
     /// The numbers to show.
@@ -56,6 +58,15 @@ impl Finished {
                 .filter(|o| o.result.as_ref().is_ok_and(|c| c.metadata_restored))
                 .count(),
         }
+    }
+
+    /// Whether every Takeout file is now in the library: none failed, was
+    /// left out or could not be read, and none still waits for a choice.
+    #[must_use]
+    pub fn all_in(&self) -> bool {
+        let Summary { failed, left_out, .. } = self.summary();
+        let waiting = self.actions.iter().any(|a| matches!(a, Action::Decide { .. }));
+        failed + left_out + self.unread == 0 && !waiting
     }
 
     #[expect(clippy::needless_pass_by_value, reason = "every screen handler takes Msg by value")]

@@ -27,7 +27,10 @@ const MAX_PREVIEW_CANDIDATES: usize = 256;
 /// to, across.
 const LOOK_SIDE: u32 = 768;
 
-const RAW: [&str; 9] = ["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef"];
+const RAW: [&str; 14] = [
+    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw",
+    "x3f",
+];
 
 /// Whether the file is a camera's raw file, by its extension.
 #[must_use]

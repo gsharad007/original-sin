@@ -180,10 +180,18 @@ impl Findings {
         Self { preview, ..self }
     }
 
+    /// How many files of the Takeout could not be read.
+    fn unread(&self) -> usize {
+        let takeout = &self.request.takeout;
+        self.scan.unreadable.iter().filter(|file| file.path.starts_with(takeout)).count()
+    }
+
     fn absolve(self) -> (Screen, Vec<Cmd>) {
         let jobs = self.jobs();
         let command = Cmd::Absolve { request: self.request.clone(), jobs };
-        (Screen::Absolving(Absolving::new(self.request, self.actions)), vec![command])
+        let unread = self.unread();
+        let absolving = Absolving { unread, ..Absolving::new(self.request, self.actions) };
+        (Screen::Absolving(absolving), vec![command])
     }
 
     fn export(self) -> (Screen, Vec<Cmd>) {

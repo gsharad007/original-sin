@@ -25,6 +25,7 @@ mod growing;
 mod import;
 mod info;
 mod judging;
+mod mapping;
 mod menus;
 mod organise;
 mod print;

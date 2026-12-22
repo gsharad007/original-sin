@@ -10,7 +10,7 @@ use rayon::prelude::*;
 use sin_catalog::{Catalog, Entry};
 use sin_engine::{Cancel, Cancelled, Index, Progress, Unreadable};
 
-use crate::sidecar::{copies_in, load_albums, read_meta_of, read_meta_or};
+use crate::sidecar::{copies_in, load_albums, read_meta_of, read_meta_or, unread_records};
 use sin_imaging::kept::Kept;
 use sin_sight::looks::Looks;
 
@@ -19,7 +19,8 @@ use sin_sight::looks::Looks;
 pub struct Opened {
     /// Its photos and everything kept about them.
     pub catalog: Catalog,
-    /// The files that could not be read, and why.
+    /// The files, the library's own records among them, that could not be
+    /// read, and why.
     pub unreadable: Vec<Unreadable>,
     /// The folders added to the library, each with whether it is there: a
     /// disk not plugged in is still the library's.
@@ -51,6 +52,7 @@ pub fn open(
         let more = sin_engine::index(folder, scans.as_deref(), cancel, report)?;
         take_in(&mut index, more, folder);
     }
+    index.unreadable.extend(unread_records(root));
     let looks = cache.map(Looks::load).unwrap_or_default();
     let catalog = Catalog::new(entries(root, index.facts, &looks), load_albums(root));
     Ok(Opened { catalog, unreadable: index.unreadable, folders })

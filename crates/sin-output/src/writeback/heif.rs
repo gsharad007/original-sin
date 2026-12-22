@@ -1,6 +1,8 @@
 //! HEIF files, HEIC and AVIF, keep their packet as an item of the `meta`
 //! box: a `mime` item of type `application/rdf+xml`, which a `cdsc`
-//! reference says describes the picture, its bytes placed by `iloc`.
+//! reference says describes the picture, its bytes placed by `iloc`. A
+//! packet that describes another picture in the file, such as a phone's
+//! HDR gain map, is left alone.
 //!
 //! A packet that fits where the old one was is written there, with the
 //! room left over as spaces. Otherwise the old one is blanked and the new
@@ -10,6 +12,7 @@
 
 mod boxes;
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use boxes::{Boxed, Extent, Iloc, Info, Location, Reader, boxed, boxes, put_id};
@@ -36,6 +39,8 @@ struct File {
     iloc: Iloc,
     infos: Vec<Info>,
     primary: u32,
+    /// The items each `cdsc` reference says an item describes.
+    described: BTreeMap<u32, Vec<u32>>,
 }
 
 impl File {
@@ -46,17 +51,23 @@ impl File {
         let iloc = Iloc::read(bytes, find(b"iloc")?)?;
         let infos = infos(bytes, find(b"iinf")?)?;
         let primary = primary(bytes, find(b"pitm")?)?;
-        Some(Self { top, meta, children, iloc, infos, primary })
+        let described = find(b"iref").map_or_else(|| Some(BTreeMap::new()), |b| cdsc(bytes, b))?;
+        Some(Self { top, meta, children, iloc, infos, primary, described })
     }
 
     fn child(&self, kind: [u8; 4]) -> Option<Boxed> {
         self.children.iter().copied().find(|b| b.kind == kind)
     }
 
-    /// The XMP packet's place, if the file has one.
+    /// The place of the photo's XMP packet, if the file has one: the one
+    /// that describes the primary picture, else one not said to describe
+    /// any.
     fn xmp(&self) -> Option<&Location> {
-        let info = self.infos.iter().find(|info| info.xmp)?;
-        self.iloc.items.iter().find(|location| location.item == info.id)
+        let packets = || self.infos.iter().filter(|info| info.xmp).map(|info| info.id);
+        let describes = |id: &u32| self.described.get(id).map(|to| to.contains(&self.primary));
+        let ours = packets().find(|id| describes(id) == Some(true));
+        let id = ours.or_else(|| packets().find(|id| describes(id).is_none()))?;
+        self.iloc.items.iter().find(|location| location.item == id)
     }
 
     /// An item's bytes, if they are in this file.
@@ -95,6 +106,19 @@ fn primary(bytes: &[u8], pitm: Boxed) -> Option<u32> {
     let wide = reader.u8()? != 0;
     reader.take(3)?;
     reader.id(wide)
+}
+
+/// The items each item describes, by the `cdsc` references in the `iref`
+/// box.
+fn cdsc(bytes: &[u8], iref: Boxed) -> Option<BTreeMap<u32, Vec<u32>>> {
+    let wide = bytes.get(iref.body)? != &0;
+    let mut described = BTreeMap::<u32, Vec<u32>>::new();
+    let references = boxes(bytes, iref.body.checked_add(4)?..iref.end)?;
+    for reference in references.into_iter().filter(|b| &b.kind == b"cdsc") {
+        let (from, to) = Reader::body(bytes, reference)?.reference(wide)?;
+        described.entry(from).or_default().extend(to);
+    }
+    Some(described)
 }
 
 /// Where an extent lies, from the location's base, inside `within`; to its
@@ -347,18 +371,17 @@ fn check(
     (packet, old): (&str, Option<Moved>),
 ) -> Option<()> {
     let new = File::read(out)?;
-    let (written, text) = sole_packet(out, &new)?;
+    let (written, text) = own_packet(out, &new)?;
     (unpadded(&text) == unpadded(packet) && new.primary == file.primary).then_some(())?;
     same_items(bytes, out, (file, &new), written)?;
     let Some(moved) = old else { return same_boxes(bytes, out, file, &new) };
     same_but_blanked(bytes, out, (file, &new), moved)
 }
 
-/// The id and text of the one XMP packet the written file holds.
-fn sole_packet(out: &[u8], new: &File) -> Option<(u32, String)> {
-    let packets: Vec<&Info> = new.infos.iter().filter(|info| info.xmp).collect();
-    let [written] = packets[..] else { return None };
-    Some((written.id, String::from_utf8(new.data(out, new.xmp()?)?).ok()?))
+/// The id and text of the photo's own XMP packet in the written file.
+fn own_packet(out: &[u8], new: &File) -> Option<(u32, String)> {
+    let written = new.xmp()?;
+    Some((written.item, String::from_utf8(new.data(out, written)?).ok()?))
 }
 
 /// Whether the old packet is blanked or rewritten where it was, and the

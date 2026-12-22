@@ -32,8 +32,7 @@ impl Value<'_> {
 }
 
 fn list_items(element: &Element) -> Vec<String> {
-    let container = element.elements().find(|e| is_container(e));
-    container.map_or_else(
+    container_of(element).map_or_else(
         || vec![element.text()].into_iter().filter(|t| !t.trim().is_empty()).collect(),
         |container| {
             container.elements().filter(|li| li.name.is(RDF, "li")).map(Element::text).collect()
@@ -41,14 +40,14 @@ fn list_items(element: &Element) -> Vec<String> {
     )
 }
 
-fn is_container(element: &Element) -> bool {
-    ["Bag", "Seq", "Alt"].iter().any(|kind| element.name.is(RDF, kind))
+/// The bag, sequence or choice an element holds its items in.
+pub(super) fn container_of(element: &Element) -> Option<&Element> {
+    let is_container = |e: &&Element| ["Bag", "Seq", "Alt"].iter().any(|kind| e.name.is(RDF, kind));
+    element.elements().find(is_container)
 }
 
 fn alt_text(element: &Element) -> String {
-    let Some(container) = element.elements().find(|e| is_container(e)) else {
-        return element.text();
-    };
+    let Some(container) = container_of(element) else { return element.text() };
     let items: Vec<&Element> = container.elements().filter(|li| li.name.is(RDF, "li")).collect();
     let default = items.iter().find(|li| li.attr(XML, "lang").as_deref() == Some("x-default"));
     default.or_else(|| items.first()).map(|li| li.text()).unwrap_or_default()
@@ -179,18 +178,7 @@ impl Found {
     pub(super) fn regions(&mut self, value: &Value<'_>) {
         let Value::Node(regions) = value else { return };
         for region in regions.descendants().into_iter().filter(|e| e.name.is(RDF, "li")) {
-            self.region(region);
-        }
-    }
-
-    pub(super) fn region(&mut self, region: &Element) {
-        let fields = fields(region);
-        let text_of =
-            |local: &str| fields.iter().find(|(n, _)| n.is(MWG_RS, local)).map(|(_, v)| v.text());
-        let is_face = text_of("Type").is_none_or(|kind| kind.eq_ignore_ascii_case("face"));
-        let area = fields.iter().find(|(n, _)| n.is(MWG_RS, "Area")).and_then(|(_, v)| area_of(v));
-        if let Some(name) = text_of("Name").filter(|_| is_face) {
-            self.person(&name, area);
+            self.meta.people.extend(named_face(region));
         }
     }
 
@@ -225,6 +213,15 @@ impl Found {
         self.meta.develop = theirs.unwrap_or(self.meta.develop);
         self.meta
     }
+}
+
+/// The face a region names, if it is of a face and has a name.
+pub(super) fn named_face(region: &Element) -> Option<Face> {
+    let fields = fields(region);
+    let field = |local: &str| fields.iter().find(|(n, _)| n.is(MWG_RS, local)).map(|(_, v)| v);
+    let is_face = field("Type").is_none_or(|kind| kind.text().eq_ignore_ascii_case("face"));
+    let name = field("Name").filter(|_| is_face)?.text().trim().to_owned();
+    (!name.is_empty()).then(|| Face { name, area: field("Area").and_then(area_of) })
 }
 
 fn area_of(value: &Value<'_>) -> Option<Area> {

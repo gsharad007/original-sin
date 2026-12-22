@@ -1,4 +1,7 @@
 const SUPPLEMENTAL: &str = "supplemental-metadata";
+/// Where Google cuts a sidecar's name, before `.json` and any number, in
+/// UTF-16 units.
+const CUT: usize = 46;
 
 /// Whether the JSON file named `json` is the Takeout sidecar of the media
 /// file named `media`, however Google shortened, numbered or marked it
@@ -10,6 +13,7 @@ pub fn is_sidecar_for(media: &str, json: &str) -> bool {
             Some((media.to_owned(), "")),
             without_edited(media).map(|base| (base, "")),
             renumbered(media),
+            renumbered(media).and_then(|(base, number)| Some((without_edited(&base)?, number))),
         ]
         .into_iter()
         .flatten()
@@ -17,13 +21,15 @@ pub fn is_sidecar_for(media: &str, json: &str) -> bool {
     })
 }
 
+/// Whether `stem`, without its number, is the media file's name, alone or
+/// with some of [`SUPPLEMENTAL`] after it. A name cut for its length may
+/// end anywhere, even within the media file's own.
 fn names_the_media(base: &str, number: &str, stem: &str) -> bool {
     stem.strip_suffix(number).is_some_and(|stem| {
+        let reaches_the_tail = stem.len() > base.len() + 1;
+        let is_cut = stem.encode_utf16().count() >= CUT;
         stem == base
-            || stem
-                .strip_prefix(base)
-                .and_then(|rest| rest.strip_prefix('.'))
-                .is_some_and(|tail| !tail.is_empty() && SUPPLEMENTAL.starts_with(tail))
+            || ((reaches_the_tail || is_cut) && format!("{base}.{SUPPLEMENTAL}").starts_with(stem))
     })
 }
 

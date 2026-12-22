@@ -2,13 +2,14 @@ use std::collections::BTreeSet;
 
 use sin_core::Place;
 
+use super::regions::{Foreign, regions};
 use super::{
-    DC, DIGIKAM, LR, MANAGED, MWG_RS, PREFIXES, RDF, SIN, SKELETON, X, coordinate_text,
-    descriptions, fields,
+    DC, DIGIKAM, LR, MANAGED, PREFIXES, RDF, SIN, SKELETON, X, coordinate_text, descriptions,
+    fields,
 };
 use crate::Entry;
 use crate::develop::lightroom::CRS;
-use crate::meta::{Area, Flag, Meta, Tag};
+use crate::meta::{Flag, Meta, Tag};
 use crate::xml::{self, Document, Element, Node, escaped};
 
 /// Writes `meta` into `existing` (or a fresh packet), keeping every property it
@@ -55,12 +56,15 @@ pub fn for_copy(entry: &Entry, place: bool) -> Option<String> {
     (!meta.is_empty()).then(|| write(None, &meta))
 }
 
-/// Puts `meta` in place of what this app wrote before. Beside Lightroom's
+/// Puts `meta` in place of what this app wrote before, keeping the regions
+/// of other tools beside the named faces. Beside Lightroom's
 /// settings, `sin:Recipe` says this app's recipe is now the one, so that
 /// a recipe set back to nothing stays so.
 fn replace_ours(rdf: &mut Element, meta: &Meta, lightroom: bool) {
+    let mut foreign = Foreign::default();
     for node in &mut rdf.children {
         if let Node::Element(description) = node {
+            foreign.take(description);
             strip_managed(description);
         }
     }
@@ -68,8 +72,8 @@ fn replace_ours(rdf: &mut Element, meta: &Meta, lightroom: bool) {
     while matches!(rdf.children.last(), Some(Node::Text(t)) if t.trim().is_empty()) {
         rdf.children.pop();
     }
-    if !meta.is_empty() || lightroom {
-        rdf.children.push(Node::Element(description_of(meta, lightroom)));
+    if !meta.is_empty() || lightroom || !foreign.is_empty() {
+        rdf.children.push(Node::Element(description_of(meta, lightroom, &foreign)));
     }
     rdf.children.push(Node::Text("\n ".to_owned()));
 }
@@ -102,7 +106,7 @@ fn is_bare(description: &Element) -> bool {
     only_about && description.elements().next().is_none()
 }
 
-fn description_of(meta: &Meta, own_recipe: bool) -> Element {
+fn description_of(meta: &Meta, own_recipe: bool, foreign: &Foreign) -> Element {
     let mut attrs: Vec<(String, String)> = PREFIXES
         .iter()
         .filter(|(prefix, _)| *prefix != "rdf")
@@ -114,7 +118,7 @@ fn description_of(meta: &Meta, own_recipe: bool) -> Element {
         attrs.push(("sin:Recipe".to_owned(), "own".to_owned()));
     }
     let mut description = Element::new("rdf:Description", RDF, attrs);
-    for child in complex_properties(meta) {
+    for child in complex_properties(meta, foreign) {
         description = description.with(Node::Text("\n   ".to_owned())).with(Node::Element(child));
     }
     description.with(Node::Text("\n  ".to_owned()))
@@ -170,12 +174,12 @@ fn tag_properties(meta: &Meta) -> Vec<Element> {
     ]
 }
 
-fn complex_properties(meta: &Meta) -> Vec<Element> {
+fn complex_properties(meta: &Meta, foreign: &Foreign) -> Vec<Element> {
     let mut found = tag_properties(meta);
     found.extend(meta.caption.as_deref().map(|text| alternative("dc:description", text)));
     found.extend(meta.creator.as_deref().map(creators));
     found.extend(meta.copyright.as_deref().map(|text| alternative("dc:rights", text)));
-    found.extend(regions(meta));
+    found.extend(regions(meta, foreign));
     let unplaced = meta.people.iter().filter(|f| f.area.is_none()).map(|f| f.name.clone());
     let unplaced: Vec<String> = unplaced.collect();
     if !unplaced.is_empty() {
@@ -206,34 +210,4 @@ fn alternative(raw: &str, text: &str) -> Element {
 fn creators(text: &str) -> Element {
     let names = text.split(';').map(str::trim).filter(|name| !name.is_empty());
     list("dc:creator", DC, "rdf:Seq", names.map(str::to_owned))
-}
-
-pub(super) fn regions(meta: &Meta) -> Option<Element> {
-    let placed: Vec<(&str, Area)> =
-        meta.people.iter().filter_map(|f| Some((f.name.as_str(), f.area?))).collect();
-    if placed.is_empty() {
-        return None;
-    }
-    let bag = placed.into_iter().fold(Element::new("rdf:Bag", RDF, vec![]), |bag, (name, area)| {
-        bag.with(Node::Element(region(name, area)))
-    });
-    let resource = || vec![("rdf:parseType".to_owned(), "Resource".to_owned())];
-    let list = Element::new("mwg-rs:RegionList", MWG_RS, vec![]).with(Node::Element(bag));
-    Some(Element::new("mwg-rs:Regions", MWG_RS, resource()).with(Node::Element(list)))
-}
-
-pub(super) fn region(name: &str, area: Area) -> Element {
-    let [x, y, w, h] = area.fractions();
-    let attrs = [("x", x), ("y", y), ("w", w), ("h", h)]
-        .map(|(key, value)| (format!("stArea:{key}"), format!("{value:.4}")))
-        .into_iter()
-        .chain([("stArea:unit".to_owned(), "normalized".to_owned())])
-        .collect();
-    let field = |raw: &str, text: &str| {
-        Node::Element(Element::new(raw, MWG_RS, vec![]).with(Node::Text(escaped(text))))
-    };
-    Element::new("rdf:li", RDF, vec![("rdf:parseType".to_owned(), "Resource".to_owned())])
-        .with(field("mwg-rs:Name", name))
-        .with(field("mwg-rs:Type", "Face"))
-        .with(Node::Element(Element::new("mwg-rs:Area", MWG_RS, attrs)))
 }

@@ -85,10 +85,12 @@ impl App {
     /// reads the library again if it is the one open.
     fn after_import(&mut self) -> Vec<Cmd> {
         let Screen::Finished(done) = &self.merge.screen else { return Vec::new() };
-        let summary = done.summary();
-        let clean = summary.failed == 0 && summary.left_out == 0;
-        let mut commands: Vec<Cmd> =
-            self.phone.imported(&done.request.takeout, clean).map(Cmd::Phone).into_iter().collect();
+        let mut commands: Vec<Cmd> = self
+            .phone
+            .imported(&done.request.takeout, done.all_in())
+            .map(Cmd::Phone)
+            .into_iter()
+            .collect();
         if self.library.root.is_some() && self.library.root == self.library_root() {
             let reload = self.library.on(library::load::Msg::Reload.into());
             commands.extend(reload.into_iter().map(Cmd::Library));

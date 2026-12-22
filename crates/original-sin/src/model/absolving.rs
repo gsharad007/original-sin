@@ -13,6 +13,8 @@ pub struct Absolving {
     pub request: ScanRequest,
     /// What was planned for each Takeout file.
     pub actions: Vec<Action>,
+    /// How many Takeout files the scan could not read.
+    pub unread: usize,
     /// How far the copying has got, and whether the user has asked it to
     /// stop.
     pub under_way: UnderWay,
@@ -22,13 +24,14 @@ impl Absolving {
     /// The copying of this plan, just started.
     #[must_use]
     pub const fn new(request: ScanRequest, actions: Vec<Action>) -> Self {
-        Self { request, actions, under_way: UnderWay::STARTED }
+        Self { request, actions, unread: 0, under_way: UnderWay::STARTED }
     }
 
     pub(super) fn on(mut self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match self.under_way.take(msg) {
             Err(Msg::Absolved(outcomes)) => {
-                (Screen::Finished(Finished::new(self.request, self.actions, outcomes)), vec![])
+                let finished = Finished::new(self.request, self.actions, outcomes);
+                (Screen::Finished(Finished { unread: self.unread, ..finished }), vec![])
             }
             taken => (Screen::Absolving(self), taken.unwrap_or_default()),
         }

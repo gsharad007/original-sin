@@ -34,7 +34,10 @@ pub enum Part {
 const SAME_MOMENT: i64 = 86_400;
 
 const COVERS: &[&str] = &["jpg", "jpeg", "heic", "heif", "hif"];
-const RAWS: &[&str] = &["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef"];
+const RAWS: &[&str] = &[
+    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw",
+    "x3f",
+];
 const LIVES: &[&str] = &["mov", "mp4"];
 
 /// Every stack in a catalog.

@@ -56,7 +56,7 @@ pub(super) fn collage(making: &Making, cancel: &Cancel, post: &Post) {
         collage::save(&making.root, &picture)
             .map_err(|error| format!("{}: {error}", collage::FOLDER))
     });
-    post.send(collage_msg::Made(Box::new(saved)));
+    post.send(collage_msg::Made(making.root.clone(), Box::new(saved)));
 }
 
 /// Merges the exposures and saves the result beside the photo the others
@@ -71,7 +71,7 @@ pub(super) fn merge(merging: &Merging, cancel: &Cancel, post: &Post) {
         made::save(&merging.root, &merged.picture, origin, merge::WHAT, made::Format::Tiff)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
-    post.send(merge_msg::Merged(Box::new(saved)));
+    post.send(merge_msg::Merged(merging.root.clone(), Box::new(saved)));
 }
 
 /// Splits each scan into its prints, one scan after another, until all
@@ -103,7 +103,7 @@ pub(super) fn stitch(stitching: &Stitching, cancel: &Cancel, post: &Post) {
         made::save(&stitching.root, &stitched.picture, origin, panorama::WHAT, made::Format::Jpeg)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
-    post.send(stitch_msg::Stitched(Box::new(saved)));
+    post.send(stitch_msg::Stitched(stitching.root.clone(), Box::new(saved)));
 }
 
 /// Draws the pages and saves them in `folder`, after clearing out old
@@ -213,7 +213,7 @@ mod tests {
 
     fn made(inbox: &Inbox) -> Result<sin_core::Facts, String> {
         hear(inbox, |msg| match msg {
-            Library::Collage(collage_msg::Made(made)) => Some(*made),
+            Library::Collage(collage_msg::Made(_, made)) => Some(*made),
             _ => None,
         })
     }

@@ -48,31 +48,14 @@ fn every_file_is_copied_with_its_time_and_only_once() {
 }
 
 #[test]
-fn a_changed_file_is_copied_again_and_its_earlier_copy_kept() {
-    let (_top, library, backup) = places();
-    drop(run(&library, &backup, false));
-    write(&library.join("2024/a.jpg.xmp"), b"<xmp rating='5'/>");
-    fs::remove_file(library.join("2024/a.jpg")).expect("remove");
-    let summary = run(&library, &backup, false);
-    assert_eq!((summary.added, summary.replaced, summary.unchanged), (0, 1, 1));
-    assert_eq!(fs::read(backup.join("2024/a.jpg.xmp")).expect("new"), b"<xmp rating='5'/>");
-    let aside = backup.join(OWN_FOLDER).join("replaced/2026-12-09 10-00/2024/a.jpg.xmp");
-    assert_eq!(fs::read(aside).expect("kept"), b"<xmp/>");
-    assert!(backup.join("2024/a.jpg").exists(), "nothing is deleted from the backup");
-}
-
-#[test]
-fn a_deep_backup_finds_copies_that_differ_at_the_same_size_and_time() {
-    let (_top, library, backup) = places();
-    drop(run(&library, &backup, false));
-    let copy = backup.join("2024/a.jpg");
-    let time = fs::metadata(&copy).and_then(|m| m.modified()).expect("time");
-    fs::write(&copy, b"photo b").expect("damage");
-    File::options().write(true).open(&copy).and_then(|f| f.set_modified(time)).expect("time");
-    assert_eq!(run(&library, &backup, false).unchanged, 3, "size and time alone miss it");
-    let deep = run(&library, &backup, true);
-    assert_eq!((deep.replaced, deep.unchanged), (1, 2));
-    assert_eq!(fs::read(&copy).expect("copy"), b"photo a");
+fn what_cannot_be_listed_is_told() {
+    let (top, library, _) = places();
+    assert_eq!(library_files(&library).1, []);
+    let (files, unlisted) = library_files(&top.path().join("missing"));
+    assert_eq!(files, Vec::<std::path::PathBuf>::new());
+    let [(path, why)] = &unlisted[..] else { panic!("one failure: {unlisted:?}") };
+    assert_eq!(path, Path::new(""));
+    assert!(why.starts_with("it could not be listed"), "{why}");
 }
 
 #[test]
@@ -188,3 +171,5 @@ fn a_windows_drive_is_named_by_its_letter() {
     let place = place_of(backup, Path::new(r"D:\Photos"));
     assert_eq!(place, backup.join(OTHER_FOLDERS).join("D").join("Photos"));
 }
+
+mod earlier;

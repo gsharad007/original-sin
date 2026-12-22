@@ -4,8 +4,8 @@
 //! ffmpeg decodes them. Each frame of the window takes the pictures whose
 //! time has come and draws the newest. Time is kept by the speaker: the
 //! sound it has played says how far in the video is, so pictures wait for
-//! sound that is late. Without sound, or once it ends, the system clock
-//! keeps time instead.
+//! sound that is late. Without sound, or once it ends or the speaker is
+//! gone, the system clock keeps time instead.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
@@ -119,19 +119,23 @@ impl Playback {
     }
 
     /// How far in the video is: by the sound while it plays, else by the
-    /// clock, which takes over where the sound ended.
+    /// clock, which takes over where the sound ended or the speaker went.
     fn position(&mut self, speaker: Option<&Speaker>) -> f64 {
-        if let (Some(generation), Some(speaker)) = (self.sound, speaker) {
-            let shared = &speaker.shared;
-            let samples = f64::from(speaker.rate) * f64::from(speaker.channels);
-            let heard = self.from + f64::nearest_from(shared.played()) / samples;
-            if shared.generation() == generation && !shared.drained() {
-                return heard;
-            }
-            self.sound = None;
-            self.clock = Clock::at(heard);
-            self.clock.run(self.wanted && self.begun);
+        let (Some(generation), Some(speaker)) = (self.sound, speaker) else {
+            return self.clock.now();
+        };
+        let shared = &speaker.shared;
+        let samples = f64::from(speaker.rate) * f64::from(speaker.channels);
+        let heard = self.from + f64::nearest_from(shared.played()) / samples;
+        if shared.generation() == generation && !shared.drained() && !shared.is_lost() {
+            return heard;
         }
+        if shared.is_lost() {
+            shared.pause(true);
+        }
+        self.sound = None;
+        self.clock = Clock::at(heard);
+        self.clock.run(self.wanted && self.begun);
         self.clock.now()
     }
 
@@ -230,35 +234,46 @@ pub(crate) struct Player {
     speaker: Option<Speaker>,
     open_speaker: fn() -> Option<Speaker>,
     tried_speaker: bool,
+    /// There was a speaker once, so one is looked for again when it is gone.
+    had_speaker: bool,
     muted: bool,
 }
 
 impl Player {
     pub(crate) fn new(open_speaker: fn() -> Option<Speaker>) -> Self {
-        Self { playing: None, speaker: None, open_speaker, tried_speaker: false, muted: false }
+        Self {
+            playing: None,
+            speaker: None,
+            open_speaker,
+            tried_speaker: false,
+            had_speaker: false,
+            muted: false,
+        }
     }
 
-    /// Opens the speaker the first time a video plays.
-    fn open_speaker(&mut self) {
-        if !self.tried_speaker {
-            self.tried_speaker = true;
-            self.speaker = (self.open_speaker)();
-            if let Some(speaker) = &self.speaker {
-                speaker.shared.mute(self.muted);
-            }
+    /// Opens the speaker the first time a video plays, and again once the
+    /// one there was is gone; says whether it is another one now.
+    fn open_speaker(&mut self) -> bool {
+        let lost = self.speaker.as_ref().is_some_and(|speaker| speaker.shared.is_lost());
+        if self.tried_speaker && !lost {
+            return false;
         }
+        self.speaker = (self.open_speaker)().inspect(|speaker| speaker.shared.mute(self.muted));
+        self.had_speaker |= self.speaker.is_some();
+        self.tried_speaker = self.speaker.is_some() || !self.had_speaker;
+        lost || self.speaker.is_some()
     }
 
     /// Plays `path` from `from` seconds in. The video already paused
     /// there just goes on; one at its end starts again.
     pub(crate) fn play(&mut self, path: PathBuf, from: f64) {
-        self.open_speaker();
+        let another = self.open_speaker();
         let speaker = self.speaker.as_ref();
         let mut from = from;
         if let Some(playing) = self.playing.as_mut().filter(|playing| playing.path == path) {
             if playing.at_end() {
                 from = 0.0;
-            } else if (playing.shown - from).abs() < 0.05 {
+            } else if !another && (playing.shown - from).abs() < 0.05 {
                 playing.wanted = true;
                 playing.running(speaker);
                 return;

@@ -163,13 +163,19 @@ fn gestures(
     picked
 }
 
+/// The menu of a right click, which places the chosen photos where the
+/// click fell, wherever the pointer goes from there to the menu.
 fn place_menu(app: &App, response: &egui::Response, (area, view): (Rect, MapView)) -> Vec<Msg> {
     let chosen = app.library.targets().len();
     let size = (f64::from(area.width()), f64::from(area.height()));
-    let spot =
-        response.ctx.input(|input| input.pointer.latest_pos()).unwrap_or_else(|| area.center());
-    let target =
-        view.from_screen((f64::from(spot.x - area.min.x), f64::from(spot.y - area.min.y)), size);
+    let at = |spot: Pos2| {
+        view.from_screen((f64::from(spot.x - area.min.x), f64::from(spot.y - area.min.y)), size)
+    };
+    if let Some(spot) = response.interact_pointer_pos().filter(|_| response.secondary_clicked()) {
+        response.ctx.data_mut(|data| data.insert_temp(response.id, at(spot)));
+    }
+    let clicked = response.ctx.data(|data| data.get_temp::<(f64, f64)>(response.id));
+    let target = clicked.unwrap_or_else(|| at(area.center()));
     let mut picked = Vec::new();
     response.context_menu(|ui| {
         let label = format!("Place {chosen} chosen photos here");

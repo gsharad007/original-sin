@@ -43,6 +43,16 @@ pub(crate) fn consume_enter(ui: &egui::Ui) -> bool {
     ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
 }
 
+/// Whether a dialog's field, noted under `id`, is shown for the first time
+/// since the dialog opened, to take the keyboard once.
+pub(super) fn is_fresh(ui: &egui::Ui, id: Id) -> bool {
+    ui.data_mut(|data| {
+        let fresh = data.get_temp::<()>(id).is_none();
+        data.insert_temp(id, ());
+        fresh
+    })
+}
+
 /// A dialog over the window: what it picks, then `enter` if Enter is
 /// pressed and there is one, then `close` if it was closed.
 pub(super) fn dialog_over(

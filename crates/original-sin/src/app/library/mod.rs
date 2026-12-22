@@ -19,6 +19,7 @@ pub(crate) mod merge;
 pub(crate) mod organise;
 pub(crate) mod print;
 pub(crate) mod prints;
+mod reread;
 pub(crate) mod retouch;
 pub(crate) mod rights;
 pub(crate) mod share;
@@ -151,6 +152,8 @@ pub struct Library {
     pub arriving: Option<usize>,
     /// Photos came or went while the library could not be read again.
     pub noticed: bool,
+    /// What was changed since reading the library began.
+    pub(crate) changed: BTreeSet<reread::Change>,
     pub printing: Printing,
     pub collaging: Collaging,
     pub slideshowing: slideshow::Slideshowing,
@@ -223,6 +226,7 @@ impl Default for Library {
             watching: Vec::new(),
             arriving: None,
             noticed: false,
+            changed: BTreeSet::new(),
             printing: Printing::default(),
             collaging: Collaging::default(),
             slideshowing: slideshow::Slideshowing::default(),

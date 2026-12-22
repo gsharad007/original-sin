@@ -1113,6 +1113,7 @@ pub fn sin_catalog::when::xmp_text(sin_core::moment::LocalSecond) -> alloc::stri
 pub mod sin_catalog::xmp
 pub fn sin_catalog::xmp::embedded(&[u8]) -> core::option::Option<&str>
 pub fn sin_catalog::xmp::for_copy(&sin_catalog::Entry, bool) -> core::option::Option<alloc::string::String>
+pub fn sin_catalog::xmp::packets(&[u8]) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 pub fn sin_catalog::xmp::read(&str) -> sin_catalog::Meta
 pub fn sin_catalog::xmp::said(&str) -> sin_core::said::Said
 pub fn sin_catalog::xmp::write(core::option::Option<&str>, &sin_catalog::Meta) -> alloc::string::String

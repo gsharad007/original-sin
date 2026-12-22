@@ -7,7 +7,7 @@ use eframe::egui::text_edit::TextEditState;
 use eframe::egui::{self, Button, Id, Modal, RichText, TextEdit};
 use sin_catalog::naming::TOKENS;
 
-use super::{consume_enter, muted};
+use super::{consume_enter, is_fresh, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::organise::{Ask, Msg as Organise, Renaming};
@@ -102,8 +102,7 @@ fn pattern(template: &str, ui: &mut egui::Ui) -> Vec<Msg> {
     let label = ui.label("New name");
     let field = TextEdit::singleline(&mut text).desired_width(f32::INFINITY);
     let typed = ui.add(field).labelled_by(label.id);
-    if ui.data(|data| data.get_temp::<()>(fresh())).is_none() {
-        ui.data_mut(|data| data.insert_temp(fresh(), ()));
+    if is_fresh(ui, fresh()) {
         select_all(ui, typed.id, &text);
         typed.request_focus();
     }

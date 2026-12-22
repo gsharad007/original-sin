@@ -59,6 +59,17 @@ Feature: Originals always win
       | Photos from 2024/A.jpg | review burst  | 2024/2024-03-15/A.jpg |
       | Photos from 2024/B.jpg | review burst  | 2024/2024-03-15/A.jpg |
 
+  Scenario: An edited copy beside the exact copy of an original goes to review
+    Given the Takeout holds
+      | path                          | content | taken               | size      | camera  |
+      | Photos from 2024/A.jpg        | a       | 2024-03-15 10:20:30 | 4000x3000 | Pixel 7 |
+      | Photos from 2024/A-edited.jpg | z       | 2024-03-15 10:20:30 | 4000x3000 | Pixel 7 |
+    When the Takeout is judged
+    Then the verdicts are
+      | takeout                       | verdict       | detail                |
+      | Photos from 2024/A.jpg        | covered exact | 2024/2024-03-15/A.jpg |
+      | Photos from 2024/A-edited.jpg | review burst  | 2024/2024-03-15/A.jpg |
+
   Scenario: A Takeout photo with no UTC-to-local ambiguity never matches by moment
     Given the Takeout holds
       | path                   | content | utc_taken           | size      | camera  |

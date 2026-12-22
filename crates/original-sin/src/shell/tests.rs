@@ -17,6 +17,7 @@ use crate::app::{Tab, library};
 use crate::model::{self as merge, Side};
 
 mod family;
+mod saving;
 
 /// A network that answers every request with the same bytes, or fails.
 pub(crate) struct Canned(pub(crate) Result<Vec<u8>, Failure>, pub(crate) Mutex<Vec<String>>);
@@ -253,7 +254,9 @@ fn pages_collages_and_place_names_are_made_in_the_background() {
     let options = sin_stitch::collage::CollageOptions::default();
     let making = library::collage::Making { root, items: Vec::new(), options };
     let making = library::Cmd::Collage(making);
-    ran(&mut shell, making, |m| matches!(m, library::Msg::Collage(library::collage::Msg::Made(_))));
+    ran(&mut shell, making, |m| {
+        matches!(m, library::Msg::Collage(library::collage::Msg::Made(..)))
+    });
     ran(&mut shell, library::Cmd::Places, |m| matches!(m, Tool(library::tools::Msg::Places(_))));
     let kinds = [Kind::Print, Kind::Collage, Kind::Places];
     assert!(kinds.iter().all(|k| shell.stops.contains_key(k)));
@@ -266,11 +269,11 @@ fn merges_and_panoramas_are_made_in_the_background() {
     let mut shell = shell();
     let merging = library::merge::Merging { root: root.clone(), items: Vec::new() };
     let merged =
-        |m: &library::Msg| matches!(m, library::Msg::Merge(library::merge::Msg::Merged(_)));
+        |m: &library::Msg| matches!(m, library::Msg::Merge(library::merge::Msg::Merged(..)));
     ran(&mut shell, library::Cmd::Merge(merging), merged);
     let stitching = library::stitch::Stitching { root, items: Vec::new() };
     let stitched =
-        |m: &library::Msg| matches!(m, library::Msg::Stitch(library::stitch::Msg::Stitched(_)));
+        |m: &library::Msg| matches!(m, library::Msg::Stitch(library::stitch::Msg::Stitched(..)));
     ran(&mut shell, library::Cmd::Stitch(stitching), stitched);
     assert!([Kind::Merge, Kind::Stitch].iter().all(|k| shell.stops.contains_key(k)));
 }

@@ -147,6 +147,11 @@ impl Default for Retouch {
 }
 
 impl Retouch {
+    /// What stays for another library: the presets.
+    pub(super) fn kept(&mut self) -> Self {
+        Self { presets: std::mem::take(&mut self.presets), ..Self::default() }
+    }
+
     /// Drops whatever was half done to the photo being left.
     pub(super) fn leave_photo(&mut self) {
         self.brush = None;

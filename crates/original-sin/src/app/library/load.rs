@@ -94,6 +94,7 @@ impl Library {
         if !self.is_open() {
             self.status = Status::Opening;
         }
+        self.changed.clear();
         self.tasks.start(Kind::Open, 0);
         commands.push(Cmd::Open { root });
         commands
@@ -117,6 +118,7 @@ impl Library {
             copy_details: self.copy_details,
             templates: std::mem::take(&mut self.templates),
             video: self.video.kept(),
+            retouch: self.retouch.kept(),
             ..Self::default()
         };
         stops
@@ -138,9 +140,10 @@ impl Library {
         }
     }
 
-    /// Shows what was read; what was said before stays unless something
-    /// could not be read.
-    fn take_in(&mut self, found: Found) -> Vec<Cmd> {
+    /// Shows what was read, with what was changed meanwhile; what was said
+    /// before stays unless something could not be read.
+    fn take_in(&mut self, mut found: Found) -> Vec<Cmd> {
+        self.keep_changes(&mut found);
         let Found { opened, gazetteer, faces, things, writing, qualities, points, merged, shares } =
             found;
         let unreadable = opened.unreadable.len();
@@ -190,15 +193,21 @@ impl Library {
         Some(Cmd::MakeThumbnails { root, photos, limit: self.thumb_limit })
     }
 
+    /// Tells the catalog what was found in its photos and judged of them.
+    fn tell_found(&self, catalog: &mut Catalog) {
+        let words = Words { things: &self.things, points: &self.points, faces: &self.faces.index };
+        catalog.see(|content| words.of(content));
+        catalog.read(|content| self.writing.words(content));
+        catalog.judge(|content| self.qualities.get(content));
+    }
+
     /// Takes a freshly opened catalog, keeping what the user was looking at.
     pub(crate) fn adopt(&mut self, mut catalog: Catalog, gazetteer: Option<Gazetteer>) {
         if let Some(gazetteer) = &gazetteer {
             catalog.name_places(gazetteer);
         }
-        let words = Words { things: &self.things, points: &self.points, faces: &self.faces.index };
-        catalog.see(|content| words.of(content));
-        catalog.read(|content| self.writing.words(content));
-        catalog.judge(|content| self.qualities.get(content));
+        self.tell_found(&mut catalog);
+        let chosen = self.chosen();
         self.catalog = catalog;
         self.gazetteer = gazetteer.or_else(|| self.gazetteer.take());
         self.status = Status::Open;
@@ -210,6 +219,7 @@ impl Library {
         self.details = None;
         self.retouch.leave_photo();
         self.faces.picked = None;
+        self.choose_again(&chosen);
         self.recount();
         self.reselect();
     }
@@ -238,6 +248,7 @@ fn merged_told(merged: &sin_library::conflicts::Merged) -> Option<String> {
 #[cfg(test)]
 mod tests {
 
+    use sin_catalog::Develop;
     use sin_engine::Phase;
 
     use super::*;
@@ -351,10 +362,13 @@ mod tests {
         library.query = "x".into();
         library.thumb_limit = 1 << 30;
         library.by_description = true;
+        let warm = sin_catalog::develop::Preset { name: "Warm".into(), look: Develop::default() };
+        library.retouch.presets = vec![warm.clone()];
         assert_eq!(library.load(Msg::Card("A card".into())), Vec::<Cmd>::new());
         drop(library.load(Msg::Open("/other".into())));
         assert!(library.query.is_empty() && library.catalog.is_empty());
         assert_eq!(library.thumb_limit, 1 << 30, "a setting, kept");
+        assert_eq!(library.retouch.presets, [warm], "so are the presets");
         assert!(library.by_description, "so is Describe, until a library has no points");
         drop(library.load(Msg::Done("/other".into(), found(&["b.jpg"]))));
         assert!(!library.by_description, "this one was never looked at");

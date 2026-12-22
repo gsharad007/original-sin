@@ -20,10 +20,11 @@ pub enum MediaKind {
 impl MediaKind {
     const PHOTOS: &'static [&'static str] = &[
         "jpg", "jpeg", "png", "heic", "heif", "hif", "avif", "webp", "gif", "tif", "tiff", "bmp",
-        "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf",
+        "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw",
+        "x3f",
     ];
     const VIDEOS: &'static [&'static str] =
-        &["mp4", "mov", "m4v", "avi", "mkv", "3gp", "mts", "wmv", "webm"];
+        &["mp4", "mov", "m4v", "avi", "mkv", "3gp", "mts", "m2ts", "mpg", "mpeg", "wmv", "webm"];
 
     /// The kind of file an extension, in any case, names; none if it is
     /// neither a photo nor a video.

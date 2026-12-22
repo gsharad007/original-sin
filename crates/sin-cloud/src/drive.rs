@@ -270,7 +270,8 @@ impl<'t> Drive<'t> {
         Ok(found)
     }
 
-    /// Downloads `files` below `into`; `report` hears after each one.
+    /// Downloads `files` below `into`; `report` hears after each one. The
+    /// file on its way when stopped is given up.
     pub fn download(
         &mut self,
         files: &[RemoteFile],
@@ -280,36 +281,50 @@ impl<'t> Drive<'t> {
     ) -> Vec<Fetched> {
         let mut outcomes = Vec::with_capacity(files.len());
         for (done, file) in files.iter().enumerate() {
-            if stop.load(Ordering::Relaxed) {
-                break;
-            }
-            let outcome = self.download_one(file, into);
+            let Some(outcome) = self.unless_stopped(file, (into, stop)) else { break };
             report(done + 1, &outcome);
             outcomes.push(outcome);
         }
         outcomes
     }
 
-    fn download_one(&mut self, file: &RemoteFile, into: &Path) -> Fetched {
+    /// What came of downloading one file; nothing if stopped before it or
+    /// during it.
+    fn unless_stopped(
+        &mut self,
+        file: &RemoteFile,
+        (into, stop): (&Path, &AtomicBool),
+    ) -> Option<Fetched> {
+        let going = || !stop.load(Ordering::Relaxed);
+        let outcome = going().then(|| self.download_one(file, (into, stop)))?;
+        (going() || !matches!(outcome, Fetched::Failed(..))).then_some(outcome)
+    }
+
+    fn download_one(&mut self, file: &RemoteFile, (into, stop): (&Path, &AtomicBool)) -> Fetched {
         let target = into.join(&file.relative);
         match already_here(&target, file) {
             Ok(true) => return Fetched::AlreadyHere(target),
             Ok(false) => {}
             Err(e) => return Fetched::Failed(target, e.to_string()),
         }
-        match self.save(file, &target) {
+        match self.save(file, (&target, stop)) {
             Ok(saved) => Fetched::Saved(saved),
             Err(failure) => Fetched::Failed(target, failure.to_string()),
         }
     }
 
-    fn save(&mut self, file: &RemoteFile, target: &Path) -> Result<PathBuf, Failure> {
+    fn save(
+        &mut self,
+        file: &RemoteFile,
+        (target, stop): (&Path, &AtomicBool),
+    ) -> Result<PathBuf, Failure> {
         let folder = target.parent().unwrap_or(target);
         fs::create_dir_all(folder)?;
         let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let partial = folder.join(format!(".{name}.partial"));
         let url = format!("{FILES}/{}?alt=media&supportsAllDrives=true", encode(&file.id));
-        let written = self.stream_into(&url, &partial, file);
+        let mut sink = Hashing { file: File::create(&partial)?, md5: Md5::new(), bytes: 0, stop };
+        let written = self.stream_into(&url, &mut sink).and_then(|()| sink.finish(file));
         let placed = written.and_then(|()| place(&partial, folder, &name));
         if placed.is_err() {
             drop(fs::remove_file(&partial));
@@ -317,19 +332,18 @@ impl<'t> Drive<'t> {
         placed
     }
 
-    fn stream_into(&mut self, url: &str, partial: &Path, file: &RemoteFile) -> Result<(), Failure> {
-        let mut sink = Hashing { file: File::create(partial)?, md5: Md5::new(), bytes: 0 };
+    fn stream_into(&mut self, url: &str, sink: &mut Hashing<'_>) -> Result<(), Failure> {
         let request = self.authorised(url)?;
-        match self.transport.stream(&request, &mut sink) {
+        match self.transport.stream(&request, sink) {
             Err(Failure::Status(401, _)) => {
                 self.session.renew(self.transport)?;
-                self.transport.stream(&self.authorised(url)?, &mut sink)?;
+                self.transport.stream(&self.authorised(url)?, sink)?;
             }
             other => {
                 other?;
             }
         }
-        sink.finish(file)
+        Ok(())
     }
 }
 
@@ -372,14 +386,19 @@ fn place(partial: &Path, folder: &Path, name: &str) -> Result<PathBuf, Failure> 
     Ok(free)
 }
 
-struct Hashing {
+struct Hashing<'a> {
     file: File,
     md5: Md5,
     bytes: u64,
+    /// Whether the user stopped the download, which refuses the rest.
+    stop: &'a AtomicBool,
 }
 
-impl Write for Hashing {
+impl Write for Hashing<'_> {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        if self.stop.load(Ordering::Relaxed) {
+            return Err(io::Error::other("stopped"));
+        }
         let written = self.file.write(buffer)?;
         self.md5.update(buffer.get(..written).unwrap_or_default());
         self.bytes += u64::saturating_from(written);
@@ -391,7 +410,7 @@ impl Write for Hashing {
     }
 }
 
-impl Hashing {
+impl Hashing<'_> {
     fn finish(self, expected: &RemoteFile) -> Result<(), Failure> {
         if expected.size.is_some_and(|size| size != self.bytes) {
             return Err(Failure::Format(format!(

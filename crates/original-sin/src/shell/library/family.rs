@@ -14,7 +14,7 @@ use sin_output::export::ExportOptions;
 
 use super::super::Post;
 use super::sharing::{send, signed_in};
-use crate::app::library::family::{Msg, Outgoing, Photo, Update, Updating};
+use crate::app::library::family::{Msg, Outgoing, Photo, Update, Updating, merge_updates};
 use crate::app::tasks::{self, Kind};
 
 /// The folder in the library that photos from shared albums are saved in,
@@ -47,9 +47,9 @@ impl Work<'_> {
     /// One album brought up to date as far as it could be; what could not
     /// be done is told, and the record says what was.
     fn album(&mut self, drive: &mut Drive<'_>, outgoing: Outgoing) -> Update {
-        let Outgoing { name, mut share, photos } = outgoing;
+        let Outgoing { name, mut share, photos, away } = outgoing;
         let mut update = Update { name, ..Update::default() };
-        if let Err(why) = self.bring(drive, &mut share, &photos, &mut update) {
+        if let Err(why) = self.bring(drive, &mut share, (&photos, &away), &mut update) {
             update.failed.push(why);
         }
         update.stopped = self.cancel.is_requested();
@@ -61,7 +61,7 @@ impl Work<'_> {
         &mut self,
         drive: &mut Drive<'_>,
         share: &mut Share,
-        photos: &[Photo],
+        (photos, away): (&[Photo], &BTreeSet<String>),
         update: &mut Update,
     ) -> Result<(), String> {
         if share.folder.is_empty() {
@@ -71,7 +71,8 @@ impl Work<'_> {
         let files = drive.list_media(&share.folder, self.cancel.flag());
         let files = files.map_err(|e| e.to_string())?;
         let there: BTreeSet<String> = files.iter().map(|file| file.id.clone()).collect();
-        let members: Vec<Member> = photos.iter().map(member).collect();
+        let mut members: Vec<Member> = photos.iter().map(member).collect();
+        members.extend(kept_as_sent(share, away));
         let plan = share.plan(&members, &there);
         self.bin(drive, share, &plan.remove, update);
         self.send_all(drive, share, (photos, &plan.send), update);
@@ -156,6 +157,21 @@ fn tell(drive: &mut Drive<'_>, share: &mut Share, update: &mut Update) {
 
 fn member(photo: &Photo) -> Member {
     Member { key: photo.key.clone(), look: photo.look.clone() }
+}
+
+/// Photos of the album not to be found now, looking as they were sent, so
+/// their copies stay as they are.
+fn kept_as_sent(share: &Share, away: &BTreeSet<String>) -> Vec<Member> {
+    let sent = share.sent.iter().filter(|(key, _)| away.contains(*key));
+    sent.map(|(key, sent)| Member { key: key.clone(), look: sent.look.clone() }).collect()
+}
+
+/// Keeps what updating did in the library at `root`, which is not open.
+pub(super) fn keep(root: &Path, updates: Vec<Update>) -> std::io::Result<()> {
+    let (mut shares, mut albums) = (sin_library::load_shares(root), sin_library::load_albums(root));
+    let received = merge_updates(updates, &mut shares, &mut albums);
+    sin_library::save_shares(root, &shares)?;
+    if received { sin_library::save_albums(root, &albums) } else { Ok(()) }
 }
 
 fn name_of(path: &Path) -> String {
