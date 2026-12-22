@@ -20,6 +20,7 @@ mod effects;
 mod events;
 mod faces;
 mod family;
+mod finder;
 mod folders;
 mod growing;
 mod import;
@@ -97,9 +98,34 @@ fn idle_app() -> App {
 /// menu opened.
 fn tool_opened(app: App, label: &str) -> Harness<'static, State> {
     let mut harness = harness(app);
-    press(&mut harness, "Tools");
-    press(&mut harness, label);
+    press_tool(&mut harness, label);
     harness
+}
+
+/// Opens the Tools menu, and the one of its menus that has this label.
+fn show_tool(harness: &mut Harness<'static, State>, label: &str) {
+    press(harness, "Tools");
+    for menu in ["Make", "Share", "Find", "Library", "Settings"] {
+        harness.get_all_by_label(menu).last().expect(menu).click();
+        harness.run();
+        if harness.query_all_by_label(label).next().is_some() {
+            return;
+        }
+    }
+    panic!("{label} is in none of the menus");
+}
+
+/// Clicks the tool under this label, in whichever menu it is.
+fn press_tool(harness: &mut Harness<'static, State>, label: &str) {
+    show_tool(harness, label);
+    press(harness, label);
+}
+
+/// Points at the menu under this label, within the Tools menus.
+fn hover_tool(harness: &mut Harness<'static, State>, label: &str) {
+    show_tool(harness, label);
+    harness.get_by_label(label).hover();
+    harness.run();
 }
 
 /// Whether the app asked the shell for a command `wanted` takes.
@@ -147,7 +173,7 @@ fn the_library_shows_collections_grid_and_details() {
     harness.get_by_label("All photos   3");
     harness.get_by_label("Exporting");
     harness.get_by_label("Hello");
-    harness.get_by_label("Caption");
+    harness.get_by_label("Camera details");
     harness.get_by_label("Trip   1");
     harness.get_by_label("Timeline").click();
     harness.run();
@@ -225,12 +251,10 @@ fn places_list_countries_and_their_towns() {
 }
 
 #[test]
-fn the_order_box_sorts_by_what_is_picked() {
+fn the_view_menu_sorts_by_what_is_picked() {
     let mut harness = harness(library_app());
-    harness.get_by_role(Role::ComboBox).click();
-    harness.run();
-    harness.get_by_label("Name").click();
-    harness.run();
+    press(&mut harness, "View");
+    press(&mut harness, "Name");
     assert_eq!(harness.state().app.library.sort.key, sin_catalog::SortKey::Name);
 }
 
@@ -272,10 +296,7 @@ fn the_thumbnail_cache_shows_what_it_holds_and_takes_a_limit() {
     let mut app = library_app();
     app.library.thumb_usage = Some(sin_imaging::thumbs::Usage { files: 1200, bytes: 20 << 20 });
     let mut harness = harness(app);
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label("Thumbnail cache").hover();
-    harness.run();
+    hover_tool(&mut harness, "Thumbnail cache");
     harness.get_by_label("Holds 20.0 MB in 1,200 thumbnails");
     harness.get_by_label("At most 512 MB").click();
     harness.run();

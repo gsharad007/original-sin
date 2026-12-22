@@ -28,18 +28,6 @@ fn adjust(change: Adjust) -> Msg {
     send(edit::Msg::Adjust(change))
 }
 
-/// The Info and Edit tabs at the top of the viewer's side panel.
-pub(super) fn tabs(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
-    let open = library.retouch.open;
-    ui.horizontal(|ui| {
-        let info = ui.selectable_label(!open, "Info").clicked() && open;
-        let edit = ui.selectable_label(open, "Edit").on_hover_text("E").clicked() && !open;
-        ui.separator();
-        (info || edit).then(|| send(edit::Msg::Panel(!open)))
-    })
-    .inner
-}
-
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let Some(entry) = library.current().and_then(|at| library.catalog.get(at)) else {
         return Vec::new();

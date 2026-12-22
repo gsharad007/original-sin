@@ -8,7 +8,7 @@ use sin_catalog::{Area, Collection};
 use sin_faces::Signature;
 use sin_sight::faces::{Group, Searched, Spotted};
 
-use super::{State, harness, idle_app, press};
+use super::{State, harness, idle_app, press, press_tool};
 use crate::app::library as lib;
 use crate::gallery::Key as Picture;
 
@@ -43,8 +43,7 @@ fn named(harness: &Harness<'static, State>, name: &str) -> usize {
 #[test]
 fn faces_are_found_from_the_tools_menu() {
     let mut harness = with_faces();
-    press(&mut harness, "Tools");
-    press(&mut harness, "Find and group faces");
+    press_tool(&mut harness, "Find and group faces");
     let sent = &harness.state().sent;
     assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::FindFaces(_)))));
 }
@@ -95,8 +94,7 @@ fn the_viewer_outlines_faces_and_a_click_picks_one() {
     let mut harness = viewing_b();
     press(&mut harness, "Faces");
     assert!(harness.state().app.library.faces.boxes);
-    let panel = harness.get_by_label("Info").rect().min.x;
-    let middle = egui::pos2(panel / 2.0, 445.0);
+    let middle = egui::pos2(500.0, 385.0);
     harness.hover_at(middle);
     harness.run();
     harness.drag_at(middle);

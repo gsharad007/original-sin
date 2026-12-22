@@ -6,7 +6,7 @@ use common::chosen;
 
 use eframe::egui::Key;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use original_sin::model::{Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen};
 use original_sin::view::view;
 use sin_core::{Action, ContentHash, CopyJob, Layout};
@@ -54,17 +54,17 @@ fn judged(import: u8, covered: u8, doubtful: u8) -> Model {
 }
 
 #[test]
-fn setup_offers_both_folders_and_a_disabled_scan() {
+fn setup_offers_both_folders_and_nothing_to_find_yet() {
     let harness = harness(Model::default());
     harness.get_by_label("Your library");
     harness.get_by_label("Import from");
-    assert!(harness.get_by_label("Scan").accesskit_node().is_disabled());
+    assert!(harness.query_by_label("Find new photos").is_none());
 }
 
 #[test]
 fn scan_button_starts_scanning_once_both_folders_are_chosen() {
     let mut harness = harness(chosen());
-    harness.get_by_label("Scan").click();
+    harness.get_by_label("Find new photos").click();
     harness.run_steps(2);
     assert!(matches!(harness.state().screen, Screen::Scanning(_)));
 }
@@ -72,15 +72,15 @@ fn scan_button_starts_scanning_once_both_folders_are_chosen() {
 #[test]
 fn findings_summarise_the_scan_with_text_not_only_colour() {
     let harness = harness(judged(3, 2, 2));
-    harness.get_by_label("need your call");
-    harness.get_by_label("to import");
+    harness.get_by_label("for you to decide");
+    harness.get_by_label("new");
     harness.get_by_label("already in your library");
 }
 
 #[test]
 fn the_k_key_keeps_the_original_in_the_confession_booth() {
     let mut harness = harness(judged(0, 0, 2));
-    harness.get_by_label("need your call").click();
+    harness.get_by_label("for you to decide").click();
     harness.run_steps(2);
     settle(&mut harness);
     harness.run();
@@ -91,11 +91,21 @@ fn the_k_key_keeps_the_original_in_the_confession_booth() {
 }
 
 #[test]
-fn absolving_asks_for_confirmation_before_copying() {
+fn one_click_copies_when_there_is_nothing_to_decide() {
     let mut harness = harness(judged(3, 0, 0));
-    harness.get_by_label("Absolve").click();
+    harness.get_by_label_contains("into /photos");
+    harness.get_by_label("Copy 3 photos").click();
+    harness.run_steps(2);
+    assert!(matches!(harness.state().screen, Screen::Absolving(_)));
+}
+
+#[test]
+fn copying_asks_first_while_photos_are_undecided() {
+    let mut harness = harness(judged(3, 0, 2));
+    harness.get_by_label("Review 2 photos");
+    harness.get_by_label("Copy 3 photos").click();
     harness.run();
-    harness.get_by_label_contains("Copy 3 photos into /photos?");
+    harness.get_by_label("Copy 3 photos? 2 undecided will be left out.");
     harness.get_by_label("Yes, copy").click();
     harness.run_steps(2);
     assert!(matches!(harness.state().screen, Screen::Absolving(_)));
@@ -104,7 +114,7 @@ fn absolving_asks_for_confirmation_before_copying() {
 #[test]
 fn setup_offers_a_zip_picker_for_the_takeout() {
     let harness = harness(Model::default());
-    harness.get_by_label("Zip file...");
+    harness.get_by_label("Choose zip\u{2026}");
 }
 
 #[test]
@@ -113,12 +123,12 @@ fn a_higher_quality_takeout_copy_is_flagged_and_can_be_imported_in_bulk() {
     drop(model.step(Msg::StartScan));
     drop(model.step(Msg::ScanEnded(ScanEnd::Done(Box::new(common::richer_scan(2))))));
     let mut harness = harness(model);
-    harness.get_by_label("need your call").click();
+    harness.get_by_label("for you to decide").click();
     harness.run_steps(2);
     settle(&mut harness);
     harness.run();
     harness.get_by_label("Higher quality than your original");
-    harness.get_by_label("Import the higher-quality Takeout copies (2)").click();
+    harness.get_by_label("Import those of higher quality (2)").click();
     let findings = settled(&mut harness).expect("findings");
     assert_eq!(findings.tally.undecided, 0);
     assert_eq!(findings.tally.copies, 2);
@@ -173,7 +183,7 @@ fn logging(model: Model) -> Harness<'static, Logged> {
 #[test]
 fn a_clean_run_is_declared_absolved_with_its_totals() {
     let harness = harness(done(2, vec![copied("a.jpg", false), copied("b.jpg", false)]));
-    harness.get_by_label("Absolved.");
+    harness.get_by_label("All in.");
     harness.get_by_label_contains("2 photos copied");
     assert!(harness.query_by_label_contains("failed").is_none());
     assert!(harness.query_by_label_contains("cancelled").is_none());
@@ -202,12 +212,14 @@ fn a_cancelled_run_says_how_many_were_left_out() {
 #[test]
 fn the_finished_screen_offers_to_open_export_and_restart() {
     let mut harness = logging(done(1, vec![copied("a.jpg", false)]));
-    harness.get_by_label("Open library folder").click();
+    harness.get_by_label("Show the new photos").click();
     harness.run_steps(2);
-    harness.get_by_label("Export CSV report").click();
+    harness.get_by_label("Open folder").click();
     harness.run_steps(2);
-    assert_eq!(harness.state().1, ["OpenLibrary", "ExportReport"]);
-    harness.get_by_label("Scan again").click();
+    harness.get_by_label("Save a report\u{2026}").click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().1, ["ShowNew", "OpenLibrary", "ExportReport"]);
+    harness.get_by_label("Import more").click();
     harness.run_steps(2);
     assert!(matches!(harness.state().0.screen, Screen::Setup(_)));
 }

@@ -104,7 +104,13 @@ impl Library {
     /// use, and keeping the settings and the work that goes on regardless.
     fn leave(&mut self) -> Vec<Cmd> {
         let stops = self.tasks.abandon_library_work().into_iter().map(Cmd::Stop).collect();
-        *self = Self {
+        *self = self.kept();
+        stops
+    }
+
+    /// An empty library with this one's settings and its work under way.
+    fn kept(&mut self) -> Self {
+        Self {
             today: self.today,
             thumb_size: self.thumb_size,
             thumb_limit: self.thumb_limit,
@@ -112,6 +118,8 @@ impl Library {
             backups: std::mem::take(&mut self.backups),
             by_description: self.by_description,
             separate_pairs: self.separate_pairs,
+            looks: self.looks,
+            arranged: self.arranged,
             write_back: self.write_back,
             screen: std::mem::take(&mut self.screen),
             tasks: std::mem::take(&mut self.tasks),
@@ -120,8 +128,7 @@ impl Library {
             video: self.video.kept(),
             retouch: self.retouch.kept(),
             ..Self::default()
-        };
-        stops
+        }
     }
 
     fn finish(&mut self, found: Result<Found, String>) -> Vec<Cmd> {

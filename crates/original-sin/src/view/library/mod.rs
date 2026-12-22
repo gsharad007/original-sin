@@ -1,14 +1,21 @@
 //! The Library tab: collections, grid and info panel, or the viewer.
 
+pub(crate) mod actions;
+mod badges;
+mod chosen;
+mod chrome;
 mod collage;
+pub(crate) mod collections;
 mod crop;
 mod details;
 mod faces;
 mod family;
 mod grid;
 mod growing;
+mod heading;
 mod info;
 mod keys;
+mod layout;
 mod menu;
 mod movie;
 mod organise;
@@ -17,12 +24,18 @@ mod print;
 mod retouch;
 mod sidebar;
 mod sorting;
-mod toolbar;
+mod strip;
+mod tile;
+pub(crate) mod toolbar;
 mod video;
 mod viewer;
 
+use std::path::Path;
+
+use eframe::egui::containers::menu::{self as menus, MenuButton, MenuConfig, SubMenuButton};
 use eframe::egui::{
-    self, CentralPanel, Frame, Id, Margin, Modal, Panel, ProgressBar, RichText, TextEdit,
+    self, CentralPanel, Frame, Id, Margin, Modal, Panel, PopupCloseBehavior, ProgressBar, RichText,
+    TextEdit,
 };
 
 use crate::app::Msg;
@@ -30,6 +43,7 @@ use crate::app::library::{Field, Library, Status, edit, load};
 use crate::app::tasks::Kind;
 use crate::gallery::Gallery;
 use crate::model::{self as merge, Side};
+use crate::view::widgets::primary;
 use crate::{text, theme};
 use sin_cast::NearestFrom;
 
@@ -86,6 +100,32 @@ pub(super) fn minutes(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
+/// A menu that stays open while the fields, switches and sliders in it are
+/// used, until something in it calls `Ui::close` or a click falls outside.
+pub(crate) fn steady_menu<R>(
+    ui: &mut egui::Ui,
+    label: &str,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    let steady = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+    let shown = if menus::is_in_menu(ui) {
+        SubMenuButton::new(label).config(steady).ui(ui, contents).1
+    } else {
+        MenuButton::new(label).config(steady).ui(ui, contents).1
+    };
+    shown.map(|shown| shown.inner)
+}
+
+/// Closes the menu these came from once what was typed in it is entered.
+fn close_once_done(picked: &[Msg], ui: &egui::Ui) {
+    let entered = |msg: &Msg| {
+        matches!(msg, Msg::Library(crate::app::library::Msg::Edit(edit::Msg::Commit(_))))
+    };
+    if picked.iter().any(entered) {
+        ui.close();
+    }
+}
+
 /// A one-line text field bound to a draft; Enter commits it.
 pub(crate) fn field(library: &Library, ui: &mut egui::Ui, field: Field, hint: &str) -> Vec<Msg> {
     let mut text = library.draft(field).to_owned();
@@ -100,7 +140,7 @@ pub(crate) fn field(library: &Library, ui: &mut egui::Ui, field: Field, hint: &s
 
 pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     match &library.status {
-        Status::Closed => closed(ui),
+        Status::Closed => Vec::new(),
         Status::Opening => {
             let open = library.tasks.get(Kind::Open);
             opening(open.map_or(0, |t| t.done), open.map_or(0, |t| t.total), ui)
@@ -129,22 +169,39 @@ fn dialogs(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked
 }
 
-fn closed(ui: &mut egui::Ui) -> Vec<Msg> {
+/// The first screen: choosing the folder that holds the photos, or taking
+/// the computer's own pictures folder with one click.
+pub(crate) fn closed(pictures: Option<&Path>, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.vertical_centered(|ui| {
-        ui.add_space(80.0);
-        ui.heading("Your photo library");
-        ui.label(muted(
-            "Choose the folder that holds your photos. Nothing in it moves unless you ask;",
-        ));
-        ui.label(muted("tags, ratings and captions go into small .xmp files beside each photo."));
-        ui.add_space(12.0);
-        ui.button("Choose library folder\u{2026}")
-            .clicked()
-            .then(|| merge::Msg::Browse(Side::Library).into())
+        ui.add_space(ui.available_height() / 4.0);
+        ui.label(RichText::new("Where are your photos?").size(26.0).strong());
+        ui.add_space(4.0);
+        ui.label(muted(WELCOME));
+        ui.add_space(16.0);
+        let choose = if pictures.is_some() { "Choose another folder\u{2026}" } else { CHOOSE };
+        let own = pictures.and_then(|folder| pictures_button(folder, ui));
+        let clicked = if pictures.is_some() {
+            ui.button(choose).clicked()
+        } else {
+            primary(ui, choose, true).clicked()
+        };
+        ui.label(muted("or drop a folder here").small());
+        own.or_else(|| clicked.then(|| merge::Msg::Browse(Side::Library).into()))
     })
     .inner
     .into_iter()
     .collect()
+}
+
+const CHOOSE: &str = "Choose library folder\u{2026}";
+const WELCOME: &str = "Your photos stay where they are. Stars, tags and captions go into small \
+                        files beside them.";
+
+fn pictures_button(folder: &Path, ui: &mut egui::Ui) -> Option<Msg> {
+    let name = folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy();
+    let button = primary(ui, &format!("Use my {name} folder"), true);
+    let clicked = button.on_hover_text(folder.display().to_string()).clicked();
+    clicked.then(|| merge::Msg::Picked(Side::Library, folder.to_path_buf()).into())
 }
 
 fn opening(done: usize, total: usize, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -187,14 +244,21 @@ fn side(
 }
 
 fn browser(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = side((Panel::left("collections"), 230.0), ui, |ui| sidebar::show(library, ui));
-    picked.extend(side((Panel::right("info"), 280.0), ui, |ui| info::show(library, ui)));
-    Panel::top("toolbar").frame(Frame::new().inner_margin(Margin::symmetric(10, 8))).show(
-        ui,
-        |ui| {
-            picked.extend(toolbar::show(library, ui));
-        },
-    );
+    let mut picked = Vec::new();
+    if library.looks.collections {
+        let panel = (Panel::left("collections"), 210.0);
+        picked.extend(side(panel, ui, |ui| sidebar::show(library, ui)));
+    }
+    if library.looks.info {
+        picked.extend(side((Panel::right("info"), 260.0), ui, |ui| info::show(library, ui)));
+    }
+    let slim = Frame::new().inner_margin(Margin::symmetric(10, 8));
+    let heading = Panel::top("toolbar").frame(slim);
+    picked.extend(heading.show(ui, |ui| heading::show(library, ui)).inner);
+    if chosen::wanted(library) {
+        let bar = Panel::bottom("chosen").frame(slim.fill(theme::CARD));
+        picked.extend(bar.show(ui, |ui| chosen::show(library, ui)).inner);
+    }
     CentralPanel::default().frame(Frame::new().inner_margin(Margin::same(8))).show(ui, |ui| {
         picked.extend(faces::banner(library, ui));
         picked.extend(grid::show(library, gallery, ui));
@@ -208,19 +272,22 @@ fn in_viewer(
     gallery: &Gallery,
     ui: &mut egui::Ui,
 ) -> Vec<Msg> {
-    let mut picked = side((Panel::right("viewer-info"), 280.0), ui, |ui| {
-        let mut picked: Vec<Msg> = retouch::tabs(library, ui).into_iter().collect();
-        if library.retouch.open {
-            picked.extend(retouch::show(library, ui));
-        } else {
-            picked.extend(info::show(library, ui));
-        }
-        picked
+    let mut picked = Vec::new();
+    if library.retouch.open {
+        let panel = (Panel::right("viewer-info"), 280.0);
+        picked.extend(side(panel, ui, |ui| retouch::show(library, ui)));
+    } else if library.looks.info && library.sorting.is_none() {
+        let panel = (Panel::right("viewer-info"), 280.0);
+        picked.extend(side(panel, ui, |ui| info::show(library, ui)));
+    }
+    let black = Frame::new().fill(egui::Color32::BLACK).inner_margin(Margin::same(6));
+    if library.sorting.is_none() && library.shown.len() > 1 {
+        let strip = Panel::bottom("strip").frame(black);
+        let show = |ui: &mut egui::Ui| strip::show(library, gallery, view.at, ui);
+        picked.extend(strip.show(ui, show).inner);
+    }
+    CentralPanel::default().frame(black).show(ui, |ui| {
+        picked.extend(viewer::show(library, view, gallery, ui));
     });
-    CentralPanel::default()
-        .frame(Frame::new().fill(egui::Color32::BLACK).inner_margin(Margin::same(6)))
-        .show(ui, |ui| {
-            picked.extend(viewer::show(library, view, gallery, ui));
-        });
     picked
 }

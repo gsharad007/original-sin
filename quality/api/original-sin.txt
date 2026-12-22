@@ -86,6 +86,7 @@ pub original_sin::model::Msg::Restart
 pub original_sin::model::Msg::ScanEnded(original_sin::model::ScanEnd)
 pub original_sin::model::Msg::Select(std::path::PathBuf)
 pub original_sin::model::Msg::Show(original_sin::model::Filter)
+pub original_sin::model::Msg::ShowNew
 pub original_sin::model::Msg::StartScan
 impl core::fmt::Debug for original_sin::model::Msg
 pub fn original_sin::model::Msg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

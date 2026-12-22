@@ -11,12 +11,7 @@ fn the_photo_and_tools_menus_send_their_commands() {
     let flag = b.map(|at| harness.state().app.library.catalog.entries()[at].meta.flag);
     assert_eq!(flag, Some(Flag::Picked));
     let mut harness = self::harness(library_app());
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label_contains("Export settings").hover();
-    harness.run();
-    harness.get_by_label("Find copies and look-alikes").click();
-    harness.run();
+    press_tool(&mut harness, "Find copies and look-alikes");
     assert!(harness.state().app.library.tasks.is_running(Kind::LookAlikes));
 }
 
@@ -32,20 +27,14 @@ fn the_photo_menu_rates_and_opens_the_editor() {
     assert_eq!(Some(a_meta(&harness).rating), Rating::new(3));
     harness.get_by_role_and_label(Role::Button, "a.jpg").click_secondary();
     harness.run();
-    harness.get_by_label("Edits").hover();
-    harness.run();
-    harness.get_by_label("Edit in viewer (E)").click();
-    harness.run();
+    press(&mut harness, "Edit (E)");
     assert!(harness.state().app.library.viewer.is_some());
 }
 
 #[test]
 fn the_export_format_is_chosen_in_its_settings() {
     let mut harness = focused_on_a();
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label_contains("Export settings").hover();
-    harness.run();
+    hover_tool(&mut harness, "Export settings");
     harness.get_by_label("PNG").click();
     harness.run();
     assert_eq!(harness.state().app.library.format, sin_output::export::Format::Png);
@@ -54,10 +43,7 @@ fn the_export_format_is_chosen_in_its_settings() {
 #[test]
 fn a_web_gallery_is_titled_in_its_settings_and_asks_where_to_go() {
     let mut harness = focused_on_a();
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label_contains("Sharing settings").hover();
-    harness.run();
+    hover_tool(&mut harness, "Sharing settings");
     harness.get_by_label_contains("Title of web galleries and Drive folders");
     harness.get_by_label("Make a web gallery\u{2026}").click();
     harness.run();
@@ -74,10 +60,7 @@ fn a_web_gallery_is_titled_in_its_settings_and_asks_where_to_go() {
 fn dates_are_fixed_from_the_tools_menu() {
     let mut harness = focused_on_a();
     *harness.state_mut().app.library.draft_mut(Field::Taken) = "2001-02-03 04:05".into();
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label_contains("Fix dates").hover();
-    harness.run();
+    hover_tool(&mut harness, "Fix dates");
     harness.get_by_label("Set chosen photos").click();
     harness.run();
     let taken = a_meta(&harness).taken.map(|t| t.to_string());

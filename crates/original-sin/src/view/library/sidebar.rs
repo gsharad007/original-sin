@@ -357,6 +357,6 @@ fn country(library: &Library, ui: &mut egui::Ui, country: &Country) -> Vec<Msg> 
     })
 }
 
-fn month_name(month: u8) -> &'static str {
+pub(super) fn month_name(month: u8) -> &'static str {
     MONTHS.get(usize::from(month).wrapping_sub(1)).copied().unwrap_or("Unknown month")
 }

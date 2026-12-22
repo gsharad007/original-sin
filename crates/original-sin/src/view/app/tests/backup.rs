@@ -3,7 +3,7 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, asked_for, harness, library_app};
+use super::{State, asked_for, harness, hover_tool, library_app};
 use crate::app::Cmd;
 use crate::app::library::backup::Place;
 use crate::app::library::{Cmd as LibraryCmd, Purpose};
@@ -16,10 +16,7 @@ fn backup_menu(place: Option<Place>) -> Harness<'static, State> {
         app.library.backups.insert("/lib".into(), place);
     }
     let mut harness = harness(app);
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label("Backup").hover();
-    harness.run();
+    hover_tool(&mut harness, "Backup");
     harness
 }
 

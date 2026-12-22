@@ -63,6 +63,8 @@ pub enum Msg {
     ExportReport,
     /// The user asked to open the library's folder.
     OpenLibrary,
+    /// Shows the photos just brought in, in the app's own library.
+    ShowNew,
     /// The user asked to start again.
     Restart,
 }

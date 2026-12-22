@@ -4,9 +4,10 @@
 use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel, RichText};
 
 use super::library::muted;
+use crate::app::library::Status;
 use crate::app::{App, Msg, Tab, updates};
 use crate::gallery::Gallery;
-use crate::model::Screen;
+use crate::model::{self as merge, Screen};
 use crate::{text, theme};
 
 const fn tab_name(tab: Tab) -> &'static str {
@@ -19,32 +20,46 @@ const fn tab_name(tab: Tab) -> &'static str {
 
 /// Draws the window and returns the messages the user's clicks give.
 pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = Vec::new();
-    Panel::top("tabs").frame(Frame::new().inner_margin(Margin::symmetric(16, 10))).show(ui, |ui| {
-        picked.extend(tabs(app, ui));
-    });
+    let mut picked: Vec<Msg> = super::palette::opened(app, ui).into_iter().collect();
+    picked.extend(super::palette::show(app, ui));
+    if !is_viewing(app) {
+        let slim = Frame::new().inner_margin(Margin::symmetric(16, 8));
+        picked.extend(Panel::top("tabs").frame(slim).show(ui, |ui| tabs(app, ui)).inner);
+    }
     if super::tasks::wanted(&app.library) {
         Panel::bottom("status")
             .frame(Frame::new().inner_margin(Margin::symmetric(16, 6)))
             .show(ui, |ui| picked.extend(super::tasks::show(&app.library, ui)));
     }
     if app.tab != Tab::Import {
-        picked.extend(dropped(ui));
+        picked.extend(dropped(app, ui));
     }
     CentralPanel::default().frame(Frame::new().fill(theme::PANEL)).show(ui, |ui| {
-        picked.extend(match app.tab {
-            Tab::Library => super::library::show(&app.library, gallery, ui),
-            Tab::Import => import(app, ui),
-            Tab::Map => super::map::show(app, gallery, ui),
-        });
+        picked.extend(tab(app, gallery, ui));
     });
     picked
+}
+
+/// Whether one photo has the window to itself, without the tabs.
+fn is_viewing(app: &App) -> bool {
+    app.tab == Tab::Library && app.library.is_open() && app.library.viewer.is_some()
+}
+
+fn tab(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
+    match app.tab {
+        Tab::Library if app.library.status == Status::Closed => {
+            super::library::closed(app.pictures.as_deref(), ui)
+        }
+        Tab::Library => super::library::show(&app.library, gallery, ui),
+        Tab::Import => import(app, ui),
+        Tab::Map => super::map::show(app, gallery, ui),
+    }
 }
 
 fn tabs(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
         let about = about(app, ui);
-        ui.add_space(20.0);
+        ui.add_space(12.0);
         let picked: Vec<Msg> = Tab::ALL
             .into_iter()
             .filter(|&tab| {
@@ -58,40 +73,62 @@ fn tabs(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     .inner
 }
 
-fn trailing(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
+/// The right of the top bar: how far an import is, or else search and the
+/// tools, which are about the photos shown on the grid and the map alike.
+fn trailing(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     if app.tab == Tab::Import {
         ui.add_space(20.0);
         super::steps::progress(ui, &app.merge.screen);
     }
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        let newer = newer(app, ui);
-        newer.or_else(|| place(app, ui))
+        let mut picked: Vec<Msg> = newer(app, ui).into_iter().collect();
+        picked.extend(place(app, ui));
+        if app.tab != Tab::Import && app.library.is_open() {
+            picked.extend(super::library::toolbar::bar(&app.library, ui));
+        }
+        picked
     })
     .inner
 }
 
-/// The folder open, and the way out of a visit.
+/// While looking at a folder that is not the library: which, and the way
+/// out.
 fn place(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
-    let root = app.library.root.as_ref()?;
-    let leave = app.visiting.as_ref().and_then(|_| leave_visit(app, ui));
-    let looking = if app.visiting.is_some() { "Looking at " } else { "" };
-    ui.add(egui::Label::new(muted(format!("{looking}{}", root.display()))).truncate());
+    let folder = app.visiting.as_ref()?;
+    let leave = leave_visit(app, ui);
+    ui.label(muted(format!("Looking at {}", folder.display())));
     leave
 }
 
-/// The app's name, which opens a menu with its version and whether to say
-/// when a newer one is out.
-fn about(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
+/// The app's name, which opens a menu with the library's folder, the way
+/// to another, its version and whether to say when a newer one is out.
+fn about(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let name = RichText::new(text::TITLE).heading().color(theme::ACCENT);
     let title = ui.add(egui::Label::new(name).sense(egui::Sense::click()));
     let shown = egui::Popup::menu(&title).show(|ui| {
+        let mut picked = home(app, ui);
         ui.label(format!("Version {}", updates::VERSION));
         let mut check = app.updates.check;
         let changed = ui.checkbox(&mut check, "Tell me when a newer version is out").changed();
         ui.label(muted("Asks GitHub once as the app opens. Nothing is installed by itself."));
-        changed.then(|| updates::Msg::Check(check).into())
+        picked.extend(changed.then(|| updates::Msg::Check(check).into()));
+        picked
     });
-    shown.and_then(|shown| shown.inner)
+    shown.map(|shown| shown.inner).unwrap_or_default()
+}
+
+/// The library's folder, and the way to open another.
+fn home(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+    let Some(root) = app.library_root() else { return Vec::new() };
+    ui.label(muted(root.display().to_string()));
+    let busy = !matches!(app.merge.screen, Screen::Setup(_) | Screen::Finished(_));
+    let other = ui.add_enabled(!busy, egui::Button::new("Open another library\u{2026}"));
+    let other = other.on_disabled_hover_text("Finish the import first").clicked();
+    ui.separator();
+    if !other {
+        return Vec::new();
+    }
+    [merge::Msg::Restart, merge::Msg::Browse(merge::Side::Library)].map(Msg::Merge).into()
 }
 
 /// A newer version, when one is out: a button that opens its download page.
@@ -113,10 +150,14 @@ fn leave_visit(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
     }
 }
 
-/// A photo or folder dropped on the window, opened as a double-click would.
-fn dropped(ui: &egui::Ui) -> Option<Msg> {
+/// A photo or folder dropped on the window, opened as a double-click
+/// would; the first folder dropped, before there is a library, becomes it.
+fn dropped(app: &App, ui: &egui::Ui) -> Option<Msg> {
     let path = ui.input(|input| Some(input.raw.dropped_files.first()?.path().to_path_buf()))?;
     let folder = path.is_dir();
+    if folder && app.library_root().is_none() && app.visiting.is_none() {
+        return Some(merge::Msg::Picked(merge::Side::Library, path).into());
+    }
     Some(Msg::OpenPath(path, folder))
 }
 

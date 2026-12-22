@@ -3,14 +3,16 @@
 //! R and L turn, arrows move, Enter views, Esc goes back, Space plays,
 //! Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. E opens the photo with
 //! the edit panel. F2 renames, Delete asks to move to the trash, Ctrl+'
-//! makes a virtual copy and Ctrl+P prints.
+//! makes a virtual copy, Ctrl+P prints and Ctrl+E exports. I and B show or
+//! hide the panels.
 
 use eframe::egui::{self, Key, Modifiers};
 use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
 
+use super::layout::Layout;
 use crate::app::Msg;
 use crate::app::library::browse::{self, Click};
-use crate::app::library::{Library, Zoom, sorting, viewer};
+use crate::app::library::{Library, Tool, Zoom, looks, sorting, tools, viewer};
 
 const STARS: [Key; 6] = [Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
 const LABELS: [(Key, Label); 4] = [
@@ -56,11 +58,18 @@ pub(super) fn edits(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
         .collect();
     picked.extend(history(ui));
     picked.extend(files(ui));
+    picked.extend(panels(ui));
     picked
 }
 
+/// I shows or hides the info panel, and B the collections.
+fn panels(ui: &egui::Ui) -> Option<Msg> {
+    let panels = [(Key::I, looks::Msg::Info), (Key::B, looks::Msg::Collections)];
+    panels.into_iter().find(|&(key, _)| pressed(ui, key)).map(|(_, msg)| msg.into())
+}
+
 /// F2 renames; Delete asks to move to the trash; Ctrl+' makes a virtual
-/// copy; Ctrl+P prints.
+/// copy; Ctrl+P prints and Ctrl+E exports.
 fn files(ui: &egui::Ui) -> Option<Msg> {
     use crate::app::library::organise::Msg as Organise;
     if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::P)) {
@@ -68,6 +77,9 @@ fn files(ui: &egui::Ui) -> Option<Msg> {
     }
     if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::Quote)) {
         return Some(Organise::VirtualCopy.into());
+    }
+    if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::E)) {
+        return Some(tools::Msg::Run(Tool::Export).into());
     }
     if pressed(ui, Key::F2) {
         return Some(Organise::Rename.into());
@@ -123,15 +135,14 @@ fn turning(ui: &egui::Ui) -> impl Iterator<Item = Edit> {
     turns.collect::<Vec<_>>().into_iter()
 }
 
-/// Moving around the grid; `columns` is how many thumbnails fit across.
-pub(super) fn grid(library: &Library, columns: usize, ui: &egui::Ui) -> Vec<Msg> {
+/// Moving around the grid as it is laid out.
+pub(super) fn grid(library: &Library, layout: &Layout, ui: &egui::Ui) -> Vec<Msg> {
     if elsewhere(library, ui) {
         return Vec::new();
     }
     let mut messages = edits(library, ui);
     let shift = ui.input(|input| input.modifiers.shift);
-    let step = movement(ui, columns, library.shown.len());
-    let target = step.and_then(|steps| library.focus.and_then(|at| library.neighbour(at, steps)));
+    let target = moved(library, layout, ui);
     messages.extend(
         target.map(|at| browse::Msg::Click(Click { at, toggle: false, range: shift }).into()),
     );
@@ -154,19 +165,37 @@ fn opening(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     pressed(ui, Key::Enter).then(|| viewer::Msg::Open(at).into()).into_iter().collect()
 }
 
-fn movement(ui: &egui::Ui, columns: usize, count: usize) -> Option<isize> {
-    let columns = isize::try_from(columns).unwrap_or(1);
-    let count = isize::try_from(count).unwrap_or(isize::MAX);
-    let moves = [
-        (Key::ArrowLeft, -1),
-        (Key::ArrowRight, 1),
-        (Key::ArrowUp, -columns),
-        (Key::ArrowDown, columns),
-        (Key::Home, -count),
-        (Key::End, count),
-    ];
-    moves.into_iter().find(|(key, _)| pressed(ui, *key)).map(|(_, steps)| steps)
+/// How many rows Page Up and Page Down move.
+const PAGE: isize = 4;
+
+/// The photo the arrow keys, Home, End and the page keys move to.
+fn moved(library: &Library, layout: &Layout, ui: &egui::Ui) -> Option<usize> {
+    let focus = library.focus?;
+    let key = MOVES.into_iter().find(|&(key, _)| pressed(ui, key))?.1;
+    let position = library.shown.iter().position(|&at| at == focus)?;
+    let steps = match key {
+        Move::Along(steps) => steps,
+        Move::Rows(rows) => layout.down(position, rows),
+    };
+    library.neighbour(focus, steps)
 }
+
+#[derive(Clone, Copy)]
+enum Move {
+    Along(isize),
+    Rows(isize),
+}
+
+const MOVES: [(Key, Move); 8] = [
+    (Key::ArrowLeft, Move::Along(-1)),
+    (Key::ArrowRight, Move::Along(1)),
+    (Key::ArrowUp, Move::Rows(-1)),
+    (Key::ArrowDown, Move::Rows(1)),
+    (Key::PageUp, Move::Rows(-PAGE)),
+    (Key::PageDown, Move::Rows(PAGE)),
+    (Key::Home, Move::Along(isize::MIN)),
+    (Key::End, Move::Along(isize::MAX)),
+];
 
 /// Viewer keys: stepping, zoom, slideshow, compare, face boxes and closing.
 pub(super) fn viewer(library: &Library, fitted: f32, ui: &egui::Ui) -> Vec<Msg> {

@@ -1,10 +1,9 @@
 //! The library's folders, from the Tools menu: adding one and taking one
 //! out again.
 
-use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, asked_for, harness, library_app};
+use super::*;
 use crate::app::Cmd;
 use crate::app::library::{Cmd as LibraryCmd, Purpose};
 
@@ -12,10 +11,7 @@ fn folders_menu() -> Harness<'static, State> {
     let mut app = library_app();
     app.library.folders = vec![("/disk/old".into(), true), ("/stick".into(), false)];
     let mut harness = harness(app);
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label("Folders").hover();
-    harness.run();
+    hover_tool(&mut harness, "Folders");
     harness
 }
 

@@ -2,18 +2,16 @@
 
 use eframe::egui::{self, Button};
 use sin_catalog::develop::{Adjust, Develop, Finish};
-use sin_catalog::{Edit, Flag, Rating, Rotation};
+use sin_catalog::{Edit, Flag, Rating};
 use sin_output::export::Format;
 use sin_output::watermark::Corner;
 
-use super::{field, retouch};
+use super::{actions, chosen, close_once_done, field, muted, retouch, steady_menu};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::rights::{self, CopyDetails};
-use crate::app::library::{
-    Field, Library, Tool, collage, describe, edit, faces, family, judging, load, merge, organise,
-    print, prints, slideshow, stitch, things, tools, writeback, writing,
-};
+use crate::app::library::{Field, Library, Tool, edit, organise, tools, viewer, writeback};
+use crate::app::palette;
 
 mod settings;
 use settings::{backup, cache, library_folders, screen_colours};
@@ -28,46 +26,54 @@ fn apply(ui: &mut egui::Ui, label: &str, change: Edit) -> Option<Msg> {
 
 /// What a right-click on a photo offers.
 pub(super) fn photo(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let favorite =
-        library.current().and_then(|at| library.catalog.get(at)).is_some_and(|e| e.meta.favorite);
-    let mut picked = vec![
-        apply(
-            ui,
-            if favorite { "Unfavourite (F)" } else { "Favourite (F)" },
-            Edit::Favorite(!favorite),
-        ),
-        apply(ui, "Pick (P)", Edit::Flag(Flag::Picked)),
-        apply(ui, "Reject (X)", Edit::Flag(Flag::Rejected)),
-        apply(ui, "Unflag (U)", Edit::Flag(Flag::Unflagged)),
-        apply(ui, "Turn right (R)", Edit::Rotate(Rotation::quarter_turns(1))),
-        apply(ui, "Turn left (L)", Edit::Rotate(Rotation::quarter_turns(3))),
-    ];
-    picked.extend(more(library, ui));
-    picked.extend(files(ui));
-    picked.into_iter().flatten().collect()
-}
-
-/// The rating and edit submenus, and taking a face out of the group on
-/// show.
-fn more(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
-    let mut picked = Vec::new();
-    ui.menu_button("Rating", |ui| picked.extend(ratings(ui)));
-    ui.menu_button("Edits", |ui| picked.extend(edits(library, ui)));
+    let mut picked = opening(library, ui);
+    ui.separator();
+    picked.extend(judging(library, ui).into_iter().flatten());
+    ui.menu_button("Rating", |ui| picked.extend(ratings(ui).into_iter().flatten()));
+    ui.menu_button("Edits", |ui| picked.extend(edits(library, ui).into_iter().flatten()));
+    steady_menu(ui, "Add to album", |ui| picked.extend(chosen::album_menu(library, ui)));
+    ui.menu_button("Share", |ui| picked.extend(actions::buttons(&actions::SHARING, library, ui)));
     if library.faces.chosen.is_some() {
-        picked.push(super::faces::not_them(library, ui));
+        picked.extend(super::faces::not_them(library, ui));
     }
     ui.separator();
+    picked.extend(files(ui).into_iter().flatten());
     picked
 }
 
-/// Opening, showing, moving, renaming and binning the file.
+/// Looking at the photo, or editing it.
+fn opening(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let Some(at) = library.current() else { return Vec::new() };
+    let mut picked: Vec<Msg> =
+        item(ui, "Open (Enter)", viewer::Msg::Open(at)).into_iter().collect();
+    if ui.button("Edit (E)").clicked() {
+        picked.extend(retouch::open_editor(at));
+    }
+    picked
+}
+
+/// Favourite and flags: only those that would change something.
+fn judging(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
+    let meta = library.current().and_then(|at| library.catalog.get(at)).map(|entry| &entry.meta);
+    let favorite = meta.is_some_and(|meta| meta.favorite);
+    let flag = meta.map_or(Flag::Unflagged, |meta| meta.flag);
+    let label = if favorite { "Unfavourite (F)" } else { "Favourite (F)" };
+    let mut picked = vec![apply(ui, label, Edit::Favorite(!favorite))];
+    let flags = [
+        ("Pick (P)", Flag::Picked),
+        ("Reject (X)", Flag::Rejected),
+        ("Unflag (U)", Flag::Unflagged),
+    ];
+    let others = flags.into_iter().filter(|(_, other)| *other != flag);
+    picked.extend(others.map(|(label, other)| apply(ui, label, Edit::Flag(other))));
+    picked
+}
+
+/// Showing, moving, renaming and binning the file.
 fn files(ui: &mut egui::Ui) -> [Option<Msg>; 5] {
-    let open = item(ui, "Open in default app", tools::Msg::Run(Tool::OpenFile));
-    let show = item(ui, "Show in folder", tools::Msg::Run(Tool::ShowInFolder));
-    ui.separator();
     [
-        open,
-        show,
+        item(ui, "Show in folder", tools::Msg::Run(Tool::ShowInFolder)),
+        item(ui, "Open in default app", tools::Msg::Run(Tool::OpenFile)),
         item(ui, "Move to folder\u{2026}", organise::Msg::Move),
         item(ui, "Rename\u{2026} (F2)", organise::Msg::Rename),
         item(ui, "Move to trash\u{2026} (Del)", organise::Msg::Trash),
@@ -77,18 +83,14 @@ fn files(ui: &mut egui::Ui) -> [Option<Msg>; 5] {
 /// Picasa's one-click fixes for every chosen photo, and moving edits from
 /// one photo to others.
 fn edits(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
-    let mut picked = Vec::new();
-    if let Some(at) = library.current().filter(|_| ui.button("Edit in viewer (E)").clicked()) {
-        picked.extend(retouch::open_editor(at).map(Some));
-    }
-    picked.extend([
+    let mut picked = vec![
         fix(ui, "\u{2728} I'm feeling lucky", Adjust::Lucky),
         fix(ui, "Auto contrast", Adjust::AutoContrast(true)),
         fix(ui, "Auto colour", Adjust::AutoColour(true)),
         fix(ui, "Black & white", Adjust::Finish(Finish::BlackWhite)),
         fix(ui, "Sepia", Adjust::Finish(Finish::Sepia)),
         fix(ui, "Sharpen", Adjust::Sharpen(40)),
-    ]);
+    ];
     ui.separator();
     picked.extend(moving(library, ui));
     picked.extend(presets(library, ui));
@@ -147,72 +149,66 @@ fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
         .collect()
 }
 
-/// The batch tools, with their few settings.
+/// One menu of the Tools menu: its name and what it shows.
+type Menu = (&'static str, fn(&Library, &mut egui::Ui) -> Vec<Msg>);
+
+const TOOLS: [Menu; 5] = [
+    ("Make", |library, ui| actions::buttons(&actions::MAKING, library, ui)),
+    ("Share", sharing),
+    ("Find", finding),
+    ("Library", keeping),
+    ("Settings", settings),
+];
+
+/// Everything that is done to many photos at once or to the library, in a
+/// few short menus, with the finder first.
 pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let made = making(ui);
-    let growing = super::growing::menu(library, ui);
-    let picked = vec![
-        item(ui, "Geotag from a track or location history\u{2026}", tools::Msg::Run(Tool::Geotag)),
-        item(ui, "Find copies and look-alikes", tools::Msg::Run(Tool::LookAlikes)),
-        item(ui, "Name places (GeoNames)", tools::Msg::Run(Tool::NamePlaces)),
-        find_faces(ui),
-        find_things(ui),
-        read_writing(ui),
-        find_flaws(ui),
-        learn_descriptions(ui),
-        item(ui, "Import Picasa stars, tags and albums", tools::Msg::Run(Tool::Picasa)),
-        item(ui, "Reload library", load::Msg::Reload),
-    ];
+    let find = Button::new("Do or find anything\u{2026}").right_text(muted("Ctrl+K"));
+    let find = ui.add(find).clicked().then(|| palette::Msg::Open.into());
     ui.separator();
-    let picked = made.into_iter().chain(picked).flatten().chain(growing);
-    picked.chain(submenus(library, ui)).collect()
+    find.into_iter().chain(menus(&TOOLS, library, ui)).collect()
 }
 
-/// The tools that make something of the photos: copies, pages, pictures,
-/// videos and galleries.
-fn making(ui: &mut egui::Ui) -> [Option<Msg>; 11] {
-    [
-        item(ui, "Export copies\u{2026}", tools::Msg::Run(Tool::Export)),
-        item(ui, "Print\u{2026} (Ctrl+P)", print::Msg::Open),
-        item(ui, "Make a collage\u{2026}", collage::Msg::Open),
-        item(ui, "Merge exposures (HDR)", merge::Msg::Start),
-        item(ui, "Stitch a panorama", stitch::Msg::Start),
-        split_prints(ui),
-        item(ui, "Make a slideshow video\u{2026}", slideshow::Msg::Open),
-        item(ui, "Contact sheet\u{2026}", tools::Msg::Run(Tool::ContactSheet)),
-        web_gallery(ui),
-        upload(ui),
-        update_shared(ui),
-    ]
+fn menus(menus: &[Menu], library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let shown = menus.iter().map(|(name, show)| ui.menu_button(*name, |ui| show(library, ui)));
+    shown.filter_map(|menu| menu.inner).flatten().collect()
 }
 
-/// Splitting the chosen scans into their prints.
-fn split_prints(ui: &mut egui::Ui) -> Option<Msg> {
-    let hover = "Finds each print laid on the scanner in the chosen scans, straightens it \
-                    and saves it beside the scan as a photo of its own. Leave a gap around \
-                    each print.";
-    let button = ui.button("Split scanned prints").on_hover_text(hover);
-    button.clicked().then(|| prints::Msg::Start.into())
+/// Menus of settings, which stay open while they are changed.
+fn settled(menus: &[Menu], library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let shown = menus.iter().map(|(name, show)| steady_menu(ui, name, |ui| show(library, ui)));
+    shown.flatten().flatten().collect()
 }
 
-/// The tools' settings, and backing up, each in a menu of its own.
-fn submenus(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    type Menu = fn(&Library, &mut egui::Ui) -> Vec<Msg>;
-    let menus: [(&str, Menu); 8] = [
-        ("Folders", library_folders),
-        ("Export settings", export_settings),
-        ("Sharing settings", sharing_settings),
-        ("Fix dates", dates),
+fn sharing(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let picked = actions::buttons(&actions::SHARING, library, ui);
+    ui.separator();
+    let own: [Menu; 2] =
+        [("Export settings", export_settings), ("Sharing settings", sharing_settings)];
+    picked.into_iter().chain(settled(&own, library, ui)).collect()
+}
+
+fn finding(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = actions::buttons(&actions::FINDING, library, ui);
+    ui.separator();
+    picked.extend(actions::buttons(&actions::PLACING, library, ui));
+    picked.extend(super::growing::menu(library, ui));
+    picked
+}
+
+fn keeping(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut picked = menus(&[("Backup", backup), ("Folders", library_folders)], library, ui);
+    picked.extend(settled(&[("Fix dates", dates)], library, ui));
+    picked.into_iter().chain(actions::buttons(&actions::KEEPING, library, ui)).collect()
+}
+
+fn settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let own: [Menu; 3] = [
         ("Details in files", in_files),
         ("Thumbnail cache", cache),
         ("Screen colours", screen_colours),
-        ("Backup", backup),
     ];
-    let mut picked = Vec::new();
-    for (name, show) in menus {
-        ui.menu_button(name, |ui| picked.extend(show(library, ui)));
-    }
-    picked
+    settled(&own, library, ui)
 }
 
 /// Writing what is said about photos into the photos themselves.
@@ -236,66 +232,6 @@ fn in_files(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-/// Naming what photos show, with what it fetches the first time.
-fn find_things(ui: &mut egui::Ui) -> Option<Msg> {
-    let hover = format!(
-        "Looks at every photo and names what it shows (dog, beach, church, pizza\u{2026}), \
-            so you can search for it and browse it under Things. The first time, it \
-            downloads a {} MB model from GitHub. Your photos never leave this computer.",
-        sin_cloud::models::THINGS_MODEL_MEGABYTES
-    );
-    let button = ui.button("Find what photos show").on_hover_text(hover);
-    button.clicked().then(|| things::Msg::Find.into())
-}
-
-/// Reading the text in photos, with what it fetches the first time.
-fn read_writing(ui: &mut egui::Ui) -> Option<Msg> {
-    let hover = format!(
-        "Reads the words written in every photo (signs, shirts, menus, \
-            whiteboards), so you can find a photo by them with text:word in the \
-            search box. The first time, it downloads {} MB of models from GitHub. \
-            Your photos never leave this computer.",
-        sin_cloud::models::TEXT_MEGABYTES
-    );
-    let button = ui.button("Read text in photos").on_hover_text(hover);
-    button.clicked().then(|| writing::Msg::Read.into())
-}
-
-/// Judging photos for blur and shut eyes, with nothing to fetch.
-fn find_flaws(ui: &mut egui::Ui) -> Option<Msg> {
-    let hover = "Looks at every photo for blur and for eyes shut, and finds photos \
-                    taken in quick runs, so you can choose which to keep under Blurry, \
-                    Eyes shut and Bursts. Nothing is downloaded and your photos never \
-                    leave this computer.";
-    let button = ui.button("Find blurry photos, shut eyes and bursts").on_hover_text(hover);
-    button.clicked().then(|| judging::Msg::Judge.into())
-}
-
-/// Looking at photos so they can be found by description.
-fn learn_descriptions(ui: &mut egui::Ui) -> Option<Msg> {
-    let hover = format!(
-        "Looks at every photo once, so you can find photos by describing them \
-            (kids on a beach at sunset) with Describe beside the search box. The first \
-            time, it downloads a {} MB model from GitHub. Your photos never leave this \
-            computer.",
-        sin_cloud::models::CLIP_MEGABYTES
-    );
-    let button = ui.button("Learn to search by description").on_hover_text(hover);
-    button.clicked().then(|| describe::Msg::Learn.into())
-}
-
-/// Finding faces, with what it fetches the first time.
-fn find_faces(ui: &mut egui::Ui) -> Option<Msg> {
-    let hover = format!(
-        "Finds faces in every photo and gathers look-alikes under Unnamed faces. \
-            The first time, it downloads a {} MB face model from GitHub. \
-            Your photos never leave this computer.",
-        sin_cloud::models::FACE_MODEL_MEGABYTES
-    );
-    let button = ui.button("Find and group faces").on_hover_text(hover);
-    button.clicked().then(|| faces::Msg::Find.into())
-}
-
 /// Picasa's "Adjust date and time": shift or set the chosen photos' times.
 /// The corrected time goes in the sidecar; the file keeps its own.
 fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -306,6 +242,7 @@ fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label("Or set them to");
     picked.extend(field(library, ui, Field::Taken, "2024-03-01 10:00"));
     picked.extend(item(ui, "Set chosen photos", edit::Msg::Commit(Field::Taken)));
+    close_once_done(&picked, ui);
     ui.separator();
     picked.extend(apply(ui, "Back to the camera's times", Edit::Taken(None)));
     picked
@@ -347,37 +284,12 @@ fn copy_details(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         .collect()
 }
 
-/// A web gallery of the chosen photos, or of all shown.
-fn web_gallery(ui: &mut egui::Ui) -> Option<Msg> {
-    let hint = "A page of the photos with their captions, in a new folder, to open in any \
-                browser, copy to a stick or put on a website. It needs no internet.";
-    let made = ui.button("Make a web gallery\u{2026}").on_hover_text(hint).clicked();
-    made.then(|| tools::Msg::Run(Tool::Gallery).into())
-}
-
-/// Copies of the chosen photos, or of all shown, in a new Drive folder.
-fn upload(ui: &mut egui::Ui) -> Option<Msg> {
-    let hint = "Copies made as the export settings say, in a new folder in your Google \
-                Drive. Set up Google Drive under Import first.";
-    let sent = ui.button("Upload to Google Drive\u{2026}").on_hover_text(hint).clicked();
-    sent.then(|| tools::Msg::Run(Tool::Upload).into())
-}
-
-/// Albums shared with family, brought up to date both ways.
-fn update_shared(ui: &mut egui::Ui) -> Option<Msg> {
-    let hint = "Sends the shared albums' new and changed photos to their Drive folders, takes \
-                out those no longer in them, and brings in what family added. Right-click \
-                an album to share it.";
-    let update = ui.button("Update shared albums").on_hover_text(hint).clicked();
-    update.then(|| family::Msg::Update.into())
-}
-
 /// The title of galleries and Drive folders; the rest follows the export
 /// settings.
 fn sharing_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.label("Title of web galleries and Drive folders (empty names it after what is shown)");
     let picked = field(library, ui, Field::ShareTitle, &library.share_title());
-    ui.label(super::muted(
+    ui.label(muted(
         "Galleries take their size and watermark from the export settings; uploads also \
             take the format and file names.",
     ));

@@ -23,13 +23,11 @@ fn the_toolbar_fits_beside_the_info_panel() {
     }
     let edge = harness.get_all_by_label("Resize panel").map(|n| n.rect().min.x).fold(0.0, f32::max);
     assert!(edge > 800.0, "the info panel grew to start at {edge}");
-    for control in ["Tools", "Save search", "\u{2b07}"] {
+    let row = ["\u{2630}", "\u{2728} Highlights", "View"];
+    for control in row {
         assert!(harness.get_by_label(control).rect().max.x <= edge, "{control} is hidden");
     }
-    for role in [Role::ComboBox, Role::Slider] {
-        assert!(harness.get_by_role(role).rect().max.x <= edge, "{role:?} is hidden");
-    }
-    let rows = ["Tools", "\u{2b07}"].map(|control| harness.get_by_label(control).rect().center().y);
+    let rows = row.map(|control| harness.get_by_label(control).rect().center().y);
     assert!((rows[0] - rows[1]).abs() < 4.0, "the toolbar is one row: {rows:?}");
 }
 

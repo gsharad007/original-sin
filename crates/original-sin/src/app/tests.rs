@@ -53,6 +53,26 @@ fn a_chosen_source_becomes_the_import_folder() {
 }
 
 #[test]
+fn choosing_a_source_starts_comparing_it_with_the_library() {
+    let mut app = with_library("/lib");
+    let commands = app.step(Msg::UseSource("/media/cam/DCIM".into()));
+    assert!(matches!(&commands[..], [Cmd::Merge(merge::Cmd::Scan(_))]), "{commands:?}");
+    assert!(matches!(app.merge.screen, merge::Screen::Scanning(_)));
+}
+
+#[test]
+fn the_new_photos_are_shown_alone_after_an_import() {
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg"]);
+    absolving(&mut app, "/t");
+    drop(app.step(Msg::Merge(merge::Msg::Absolved(vec![]))));
+    app.tab = Tab::Import;
+    drop(app.step(Msg::Merge(merge::Msg::ShowNew)));
+    assert_eq!(app.tab, Tab::Library);
+    assert_eq!(app.library.collection, sin_catalog::Collection::Paths(Vec::new()));
+}
+
+#[test]
 fn a_finished_import_reloads_the_open_library() {
     let mut app = with_library("/lib");
     app.library = library(&["a.jpg"]);

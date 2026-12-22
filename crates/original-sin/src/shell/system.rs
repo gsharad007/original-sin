@@ -63,6 +63,16 @@ pub(super) fn today() -> (u8, u8) {
     (u8::from(now.month()), now.day())
 }
 
+/// The user's own pictures folder, if there is one and it is not empty.
+pub(super) fn pictures() -> Option<PathBuf> {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    let named = std::env::var_os("XDG_PICTURES_DIR").map(PathBuf::from);
+    let usual = Path::new(&home).join("Pictures");
+    let holds_some =
+        |folder: &PathBuf| std::fs::read_dir(folder).is_ok_and(|mut files| files.next().is_some());
+    named.into_iter().chain([usual]).find(holds_some)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

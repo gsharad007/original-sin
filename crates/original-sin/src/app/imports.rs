@@ -1,3 +1,5 @@
+use sin_catalog::Collection;
+
 use super::{App, Cmd, Msg, Tab, drive, library, phone, tasks, unless_none};
 use crate::model::{self as merge, Screen, Side};
 use crate::text;
@@ -64,13 +66,29 @@ impl App {
         }
     }
 
+    /// Shows the photos the import brought in, and nothing else.
+    fn show_new(&mut self) -> Vec<Cmd> {
+        let Screen::Finished(done) = &self.merge.screen else { return Vec::new() };
+        let copied = done.outcomes.iter().filter(|outcome| outcome.result.is_ok());
+        let paths = copied.map(|outcome| outcome.job.to.clone()).collect();
+        self.visiting = None;
+        let commands = self.switch(Tab::Library);
+        drop(self.library.on(library::browse::Msg::Show(Collection::Paths(paths)).into()));
+        commands
+    }
+
+    /// Steps the import; choosing where photos come from starts comparing
+    /// them with the library at once, when there is one.
     pub(super) fn merge_step(&mut self, msg: merge::Msg) -> Vec<Cmd> {
+        if matches!(msg, merge::Msg::ShowNew) {
+            return self.show_new();
+        }
         let finished = matches!(msg, merge::Msg::Absolved(_));
         let chose_library = matches!(msg, merge::Msg::Picked(Side::Library, _));
         if chose_library {
             self.visiting = None;
         }
-        let mut commands: Vec<Cmd> = self.merge.step(msg).into_iter().map(Cmd::Merge).collect();
+        let mut commands = self.wizard(msg);
         if chose_library && self.tab != Tab::Import {
             commands.extend(self.open_library());
         }
@@ -79,6 +97,15 @@ impl App {
             commands.extend(self.after_import());
         }
         commands
+    }
+
+    fn wizard(&mut self, msg: merge::Msg) -> Vec<Cmd> {
+        let chose_source = matches!(msg, merge::Msg::Picked(Side::Takeout, _));
+        let mut steps = self.merge.step(msg);
+        if chose_source {
+            steps.extend(self.merge.step(merge::Msg::StartScan));
+        }
+        steps.into_iter().map(Cmd::Merge).collect()
     }
 
     /// Once an import ends: drops a phone's copies if they all went in, and

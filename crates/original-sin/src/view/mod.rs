@@ -4,6 +4,7 @@ mod findings;
 mod finished;
 mod library;
 mod map;
+mod palette;
 mod progress;
 mod review;
 mod setup;

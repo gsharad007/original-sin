@@ -15,6 +15,7 @@ pub(crate) mod growing;
 pub(crate) mod history;
 pub(crate) mod judging;
 pub(crate) mod load;
+pub(crate) mod looks;
 pub(crate) mod merge;
 pub(crate) mod organise;
 pub(crate) mod print;
@@ -27,6 +28,7 @@ pub(crate) mod slideshow;
 pub(crate) mod sorting;
 mod stacking;
 pub(crate) mod stitch;
+pub(crate) mod studying;
 pub(crate) mod things;
 pub(crate) mod tools;
 pub(crate) mod upload;
@@ -36,7 +38,7 @@ mod work;
 pub(crate) mod writeback;
 pub(crate) mod writing;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 
 use sin_catalog::gpx::Track;
@@ -45,12 +47,13 @@ use sin_catalog::{Catalog, Collection, Develop, Overview, Shares, Sort};
 use sin_output::export::Format;
 use sin_output::watermark::Corner;
 
-use crate::app::tasks::Tasks;
+use crate::app::tasks::{Kind, Tasks};
 
 pub(crate) use collage::Collaging;
 pub(crate) use details::Details;
 pub(crate) use edit::Field;
 pub(crate) use faces::Faces;
+pub(crate) use looks::Looks;
 pub(crate) use organise::Organising;
 pub(crate) use print::Printing;
 pub(crate) use retouch::Retouch;
@@ -89,6 +92,12 @@ pub struct Library {
     pub query: String,
     pub sort: Sort,
     pub shown: Vec<usize>,
+    /// How often what is shown was worked out, so the grid knows when to
+    /// lay it out again.
+    pub arranged: u64,
+    pub looks: Looks,
+    /// Looking at photos still to be done, one kind after another.
+    pub lined_up: VecDeque<Kind>,
     /// While only the best and most varied photos are shown, how many
     /// there were to show before they were picked.
     pub highlights: Option<usize>,
@@ -185,6 +194,9 @@ impl Default for Library {
             query: String::new(),
             sort: Sort::default(),
             shown: Vec::new(),
+            arranged: 0,
+            looks: Looks::default(),
+            lined_up: VecDeque::new(),
             highlights: None,
             selected: BTreeSet::new(),
             focus: None,
@@ -272,10 +284,16 @@ pub enum Msg {
     Video(video::Msg),
     Writeback(writeback::Msg),
     Sorting(sorting::Msg),
+    Looks(looks::Msg),
+    Studying(studying::Msg),
 }
 
 impl Library {
     pub fn on(&mut self, msg: Msg) -> Vec<Cmd> {
+        self.answer(msg).into_iter().chain(self.next_study()).collect()
+    }
+
+    fn answer(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Load(msg) => self.load(msg),
             Msg::Browse(msg) => {
@@ -288,7 +306,7 @@ impl Library {
             Msg::Retouch(msg) => self.retouch(msg),
             Msg::Faces(msg) => self.faces(msg),
             Msg::Organise(msg) => self.organise(msg),
-            Msg::Sorting(msg) => self.sort_through(msg),
+            Msg::Studying(msg) => self.study(msg),
             other => self.on_tool(other),
         }
     }
@@ -324,12 +342,14 @@ impl Library {
         }
     }
 
-    /// What galleries, uploads and shared albums say.
+    /// What galleries, uploads, shared albums and the panels say.
     fn on_sharing(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Share(msg) => self.share(msg),
             Msg::Upload(msg) => self.upload(msg),
             Msg::Family(msg) => self.family(msg),
+            Msg::Sorting(msg) => self.sort_through(msg),
+            Msg::Looks(msg) => self.look(msg),
             _ => Vec::new(),
         }
     }
@@ -396,7 +416,9 @@ into_library!(
     rights => Rights,
     video => Video,
     writeback => Writeback,
-    sorting => Sorting
+    sorting => Sorting,
+    looks => Looks,
+    studying => Studying
 );
 
 /// A count and its noun, `one` for a single one and `many` otherwise.

@@ -16,13 +16,10 @@ use sin_devices::{Device, Place};
 pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
     card(ui, None, |ui| {
+        ui.set_min_width(ui.available_width());
         ui.label(RichText::new("Phones and cameras").strong());
         ui.horizontal_wrapped(|ui| {
-            for device in &app.devices {
-                let chip =
-                    ui.button(format!("\u{1f4f7}  {}", device.name)).on_hover_text(device.shown());
-                picked.extend(chip.clicked().then(|| chosen(device)));
-            }
+            picked.extend(app.devices.iter().filter_map(|device| chip(device, ui)));
             if app.devices.is_empty() {
                 ui.label(muted(
                     "Plug in a phone (as a USB drive or file transfer), a camera or a card reader.",
@@ -34,6 +31,11 @@ pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
         CollapsingHeader::new("Google Drive").show(ui, |ui| picked.extend(drive(&app.drive, ui)));
     });
     picked
+}
+
+fn chip(device: &Device, ui: &mut egui::Ui) -> Option<Msg> {
+    let chip = ui.button(format!("\u{1f4f7}  {}", device.name)).on_hover_text(device.shown());
+    chip.clicked().then(|| chosen(device))
 }
 
 /// Choosing a device: a mounted one is imported from straight away; one
@@ -152,10 +154,9 @@ fn describe(stage: &Stage) -> String {
         Stage::Downloading { done, total, failed } => {
             format!("Downloading {done} of {total} ({failed} failed)")
         }
-        Stage::Done { saved, already, failed } => format!(
-            "Downloaded {saved}, {already} were already here, {} failed. Ready to scan below.",
-            failed.len()
-        ),
+        Stage::Done { saved, already, failed } => {
+            format!("Downloaded {saved}, {already} were already here, {} failed.", failed.len())
+        }
     }
 }
 

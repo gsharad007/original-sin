@@ -9,7 +9,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::shares::Share;
 
-use super::{State, asked_for, harness, library_app, press};
+use super::{State, asked_for, harness, library_app, press, press_tool};
 use crate::app::Cmd;
 use crate::app::library::Cmd as LibraryCmd;
 
@@ -94,8 +94,7 @@ fn a_shared_album_says_so_and_can_stop_being_kept_shared() {
     harness.run();
     press(&mut harness, "Stop keeping it shared");
     assert!(harness.state().app.library.shares.is_empty());
-    press(&mut harness, "Tools");
-    press(&mut harness, "Update shared albums");
+    press_tool(&mut harness, "Update shared albums");
     let notice = harness.state().app.library.notice.clone();
     assert_eq!(notice.as_deref(), Some("No albums are shared yet."));
 }

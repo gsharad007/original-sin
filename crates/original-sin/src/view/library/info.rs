@@ -3,9 +3,8 @@
 
 use eframe::egui::{self, Button, RichText, ScrollArea, TextEdit};
 use sin_catalog::{Edit, Entry, Flag, Label, Rating, Rotation, Tag};
-use sin_core::Facts;
 
-use super::{field, grid, muted};
+use super::{badges, chosen, field, muted};
 use crate::app::Msg;
 use crate::app::library::{Field, Library, Tool, edit, rights, things, tools};
 use crate::text;
@@ -24,12 +23,13 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         picked.extend(facts(library, entry, ui));
         stacked(library, at, ui);
-        picked.extend(super::details::show(library, at, entry, ui));
         picked.extend(judgement(entry, ui));
         picked.extend(words(library, entry, ui));
-        picked.extend(owner(library, ui));
-        picked.extend(place(library, entry, ui));
         picked.extend(albums(library, entry, ui));
+        ui.separator();
+        picked.extend(place(library, entry, ui));
+        picked.extend(super::details::show(library, at, entry, ui));
+        picked.extend(owner(library, ui));
     });
     picked
 }
@@ -44,22 +44,27 @@ fn facts(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
         );
     }
     ui.label(muted(when(entry)));
-    ui.label(muted(size_line(&entry.facts)));
-    if let Some(camera) = entry.camera() {
-        ui.label(muted(camera));
-    }
-    let picked = shows(entry, ui);
-    ui.label(muted(entry.folder().display().to_string()).small());
+    ui.label(muted(size_line(entry)));
+    let mut picked = shows(entry, ui);
+    picked.extend(folder(entry, ui));
     picked
 }
 
-/// The photo's width and height, if known, and how many bytes it holds.
-fn size_line(facts: &Facts) -> String {
-    let shape = facts
-        .shape
-        .map(|d| format!("{} \u{d7} {} \u{b7} ", d.width(), d.height()))
-        .unwrap_or_default();
-    format!("{shape}{}", text::human_bytes(facts.bytes))
+/// The folder the photo is in, which opens where it is kept.
+fn folder(entry: &Entry, ui: &mut egui::Ui) -> Option<Msg> {
+    let name = entry.folder().display().to_string();
+    let name = if name.is_empty() { "Show in folder" } else { &name };
+    let link = ui.link(muted(name).small()).on_hover_text("Show in folder");
+    link.clicked().then(|| tools::Msg::Run(Tool::ShowInFolder).into())
+}
+
+/// The photo's width and height and its camera, if known, and how many
+/// bytes it holds.
+fn size_line(entry: &Entry) -> String {
+    let shape = entry.facts.shape.map(|d| format!("{} \u{d7} {}", d.width(), d.height()));
+    let camera = entry.camera().map(str::to_owned);
+    let parts = [shape, Some(text::human_bytes(entry.facts.bytes)), camera];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ")
 }
 
 /// The other files of the photo's stack, which its stars, tags and
@@ -118,9 +123,8 @@ fn flaws(entry: &Entry, ui: &mut egui::Ui) {
 }
 
 fn when(entry: &Entry) -> String {
-    let (Some(date), Some(local)) = (entry.iso_date(), entry.local()) else {
-        return "No date".to_owned();
-    };
+    let Some(date) = entry.iso_date() else { return "No date".to_owned() };
+    let Some(local) = entry.local() else { return format!("{date}, going by the file") };
     let day = local.unix().rem_euclid(86_400);
     format!("{date}  {:02}:{:02}", day / 3600, day % 3600 / 60)
 }
@@ -147,7 +151,7 @@ fn judgement(entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 /// One to five stars; clicking the lit top star clears the rating.
-fn stars(rating: Rating, ui: &mut egui::Ui) -> Vec<Msg> {
+pub(super) fn stars(rating: Rating, ui: &mut egui::Ui) -> Vec<Msg> {
     (1..=Rating::MAX)
         .filter(|&stars| {
             let lit = rating.stars() >= stars;
@@ -163,14 +167,15 @@ fn stars(rating: Rating, ui: &mut egui::Ui) -> Vec<Msg> {
 fn flags(flag: Flag, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
         let choices = [
-            ("\u{2691} Pick", Flag::Picked),
-            ("\u{2716} Reject", Flag::Rejected),
-            ("Unflag", Flag::Unflagged),
+            ("\u{2691} Pick", "P, or U for neither", Flag::Picked),
+            ("\u{2716} Reject", "X, or U for neither", Flag::Rejected),
         ];
         let mut picked: Vec<Msg> = choices
             .into_iter()
-            .filter(|(label, f)| ui.selectable_label(flag == *f, *label).clicked())
-            .map(|(_, f)| apply(Edit::Flag(f)))
+            .filter(|(label, hover, f)| {
+                ui.selectable_label(flag == *f, *label).on_hover_text(*hover).clicked()
+            })
+            .map(|(_, _, f)| apply(Edit::Flag(if flag == f { Flag::Unflagged } else { f })))
             .collect();
         let turns = [("\u{27f2}", "Turn left (L)", 3), ("\u{27f3}", "Turn right (R)", 1)];
         for (glyph, hint, quarters) in turns {
@@ -188,7 +193,7 @@ fn labels(current: Option<Label>, ui: &mut egui::Ui) -> Vec<Msg> {
             .into_iter()
             .filter(|&label| {
                 let mark = if current == Some(label) { "\u{2b1b}" } else { "\u{25a0}" };
-                let text = RichText::new(mark).color(grid::label_color(label)).size(18.0);
+                let text = RichText::new(mark).color(badges::label_color(label)).size(18.0);
                 ui.add(Button::new(text).frame(false)).on_hover_text(label.name()).clicked()
             })
             .map(|label| apply(Edit::Label((current != Some(label)).then_some(label))))
@@ -199,12 +204,10 @@ fn labels(current: Option<Label>, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn words(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = caption(library, ui);
-    ui.label(RichText::new("Tags").strong());
     picked.extend(removable(ui, entry.meta.tags.iter().map(Tag::as_str), |tag| {
         Tag::parse(tag).map(|t| apply(Edit::RemoveTag(t)))
     }));
     picked.extend(field(library, ui, Field::Tag, "Add tags: beach, Places/France"));
-    ui.label(RichText::new("People").strong());
     let names = entry.meta.people.iter().map(|face| face.name.as_str());
     picked.extend(removable(ui, names, |name| Some(apply(Edit::RemovePerson(name.to_owned())))));
     let hint = if library.faces.picked.is_some() { "Name the face picked" } else { "Add a person" };
@@ -214,10 +217,12 @@ fn words(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn caption(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
-    ui.label(RichText::new("Caption").strong());
     let mut text = library.draft(Field::Caption).to_owned();
     let typed = ui.add(
-        TextEdit::multiline(&mut text).desired_rows(2).hint_text("Say something about this photo"),
+        TextEdit::multiline(&mut text)
+            .desired_rows(1)
+            .desired_width(f32::INFINITY)
+            .hint_text("Add a caption"),
     );
     let mut picked: Vec<Msg> = typed
         .changed()
@@ -230,9 +235,7 @@ fn caption(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// Who made the photo and who owns it, typed or from a saved template.
 fn owner(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.separator();
-    let header = egui::CollapsingHeader::new(RichText::new("Creator and copyright").strong())
-        .id_salt("creator-and-copyright");
+    let header = egui::CollapsingHeader::new("Creator and copyright");
     header.show(ui, |ui| owner_fields(library, ui)).body_returned.unwrap_or_default()
 }
 
@@ -271,12 +274,17 @@ fn removable<'a>(
     chips(ui, (names, "Remove"), remove)
 }
 
-/// A row of chips, each with a cross that does what `hover` says.
+/// A row of chips, each with a cross that does what `hover` says; nothing
+/// at all, not even its space, when there are none.
 fn chips<'a>(
     ui: &mut egui::Ui,
     (names, hover): (impl Iterator<Item = &'a str>, &str),
     remove: impl Fn(&str) -> Option<Msg>,
 ) -> Vec<Msg> {
+    let mut names = names.peekable();
+    if names.peek().is_none() {
+        return Vec::new();
+    }
     ui.horizontal_wrapped(|ui| {
         names
             .filter(|name| ui.button(format!("{name}  \u{2716}")).on_hover_text(hover).clicked())
@@ -287,8 +295,6 @@ fn chips<'a>(
 }
 
 fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.separator();
-    ui.label(RichText::new("Place").strong());
     let mut picked = Vec::new();
     if let Some(place) = entry.place() {
         let named = entry.place_name.as_ref().map(|name| format!("{} \u{b7} ", name.label()));
@@ -298,7 +304,7 @@ fn place(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     if entry.meta.place.is_some() {
         picked.extend(ui.button("Clear place").clicked().then(|| apply(Edit::Place(None))));
     }
-    let typing = egui::CollapsingHeader::new("Type coordinates").id_salt("type-coordinates");
+    let typing = egui::CollapsingHeader::new("Type coordinates");
     picked.extend(typing.show(ui, |ui| coordinates(library, ui)).body_returned.unwrap_or_default());
     if library.track.is_some() {
         picked.extend(track(library, ui));
@@ -328,29 +334,25 @@ fn track(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-/// One-click buttons for the first few albums.
-fn quick_albums(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = Vec::new();
-    for name in library.catalog.albums.names().take(12) {
-        if ui.small_button(format!("+ {name}")).clicked() {
-            picked.push(edit::Msg::Draft(Field::Album, name.to_owned()).into());
-            picked.push(edit::Msg::Commit(Field::Album).into());
-        }
-    }
-    picked
+/// One-click buttons for a few of the albums the photo is not in.
+fn quick_albums(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
+    let albums = &library.catalog.albums;
+    let already = albums.albums_of(entry.path());
+    let others = albums.names().filter(|name| !already.contains(name)).take(MOST_ALBUMS);
+    let clicked = others.filter(|name| ui.small_button(format!("+ {name}")).clicked());
+    clicked.flat_map(chosen::join).collect()
 }
 
+const MOST_ALBUMS: usize = 6;
+
 fn albums(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.separator();
-    ui.label(RichText::new("Albums").strong());
     let mut picked =
         removable(ui, library.catalog.albums.albums_of(entry.path()).into_iter(), |name| {
             Some(edit::Msg::LeaveAlbum(name.to_owned()).into())
         });
     picked.extend(field(library, ui, Field::Album, "Add to album"));
-    picked.extend(ui.horizontal_wrapped(|ui| quick_albums(library, ui)).inner);
-    picked.extend(
-        ui.button("Show in folder").clicked().then(|| tools::Msg::Run(Tool::ShowInFolder).into()),
-    );
+    if library.catalog.albums.names().next().is_some() {
+        picked.extend(ui.horizontal_wrapped(|ui| quick_albums(library, entry, ui)).inner);
+    }
     picked
 }

@@ -2,42 +2,40 @@ use sin_core::Layout;
 use sin_engine::{Phase, Thoroughness};
 
 pub(crate) const TITLE: &str = "Original Sin";
-pub(crate) const TAGLINE: &str = "Originals always win. Imports only fill the gaps.";
 pub(crate) const LIBRARY_TITLE: &str = "Your library";
 pub(crate) const LIBRARY_HINT: &str =
-    "The originals: the folder your photos live in. Nothing in it is ever changed.";
+    "The folder your photos live in. Importing only ever adds to it.";
 pub(crate) const TAKEOUT_TITLE: &str = "Import from";
-pub(crate) const TAKEOUT_HINT: &str = "A phone, camera card, folder, Drive download or Google Takeout \
-        (.zip read in place). Only ever read; copies already in your library are skipped.";
-pub(crate) const DROP_HERE: &str = "Drop a folder here";
-pub(crate) const BROWSE: &str = "Folder...";
-pub(crate) const BROWSE_ZIP: &str = "Zip file...";
-pub(crate) const SCAN: &str = "Scan";
+pub(crate) const TAKEOUT_HINT: &str = "Any folder, or a Google Takeout zip. It is only ever read, and \
+        photos you already have are skipped.";
+pub(crate) const DROP_HERE: &str = "or drop a folder here";
+pub(crate) const BROWSE: &str = "Choose folder\u{2026}";
+pub(crate) const BROWSE_ZIP: &str = "Choose zip\u{2026}";
+pub(crate) const SCAN: &str = "Find new photos";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const CANCELLING: &str = "Cancelling...";
 pub(crate) const OVERLAP: &str = "The two folders must not contain one another.";
-pub(crate) const REVIEW_NOW: &str = "Review now";
 pub(crate) const KEEP_ORIGINAL: &str = "Keep my original (K)";
 pub(crate) const IMPORT_THIS: &str = "Import this one (I)";
 pub(crate) const SKIP_FOR_NOW: &str = "Skip for now (Right)";
-pub(crate) const KEEP_ALL: &str = "Keep originals for all remaining";
-pub(crate) const IMPORT_ALL: &str = "Import all remaining";
-pub(crate) const IMPORT_RICHER: &str = "Import the higher-quality Takeout copies";
+pub(crate) const KEEP_ALL: &str = "Keep all my originals";
+pub(crate) const IMPORT_ALL: &str = "Import all of these";
+pub(crate) const IMPORT_RICHER: &str = "Import those of higher quality";
 pub(crate) const TAKEOUT_RICHER: &str = "Higher quality than your original";
 pub(crate) const ORIGINAL_RICHER: &str = "Your original is the higher quality";
 pub(crate) const RESTORED: &str = "had their capture time, place or caption written back";
 pub(crate) const YOUR_ORIGINAL: &str = "Your original";
-pub(crate) const FROM_TAKEOUT: &str = "From Takeout";
-pub(crate) const ALL_SETTLED: &str = "Every doubt is settled. Nothing left to confess.";
+pub(crate) const FROM_TAKEOUT: &str = "The new copy";
+pub(crate) const ALL_SETTLED: &str = "All decided.";
 pub(crate) const NO_PREVIEW: &str = "No preview for this format";
-pub(crate) const EXPORT: &str = "Export CSV report";
-pub(crate) const ABSOLVE: &str = "Absolve";
+pub(crate) const EXPORT: &str = "Save a report\u{2026}";
 pub(crate) const NOTHING_DELETED: &str =
-    "Your Takeout was only read. Nothing was moved or deleted.";
+    "The photos were only copied. Nothing was moved or deleted.";
 pub(crate) const BACK: &str = "Start over";
-pub(crate) const OPEN_LIBRARY: &str = "Open library folder";
-pub(crate) const SCAN_AGAIN: &str = "Scan again";
-pub(crate) const STEPS: [&str; 4] = ["Choose", "Scan", "Judge", "Absolve"];
+pub(crate) const OPEN_LIBRARY: &str = "Open folder";
+pub(crate) const SHOW_NEW: &str = "Show the new photos";
+pub(crate) const SCAN_AGAIN: &str = "Import more";
+pub(crate) const STEPS: [&str; 4] = ["Choose", "Compare", "Check", "Copy"];
 pub(crate) const DRIVE_FIRST: &str = "To upload or share albums, first add your Google client under \
         Import \u{203a} Google Drive. You will be asked to sign in when the work starts.";
 
@@ -89,7 +87,7 @@ pub(crate) const fn phase_name(phase: Phase) -> &'static str {
     match phase {
         Phase::Listing => "Finding photos",
         Phase::ReadingLibrary => "Reading your library",
-        Phase::ReadingTakeout => "Reading the Takeout",
+        Phase::ReadingTakeout => "Reading the new photos",
         Phase::Comparing => "Comparing",
         Phase::Looking => "Comparing how photos look",
         Phase::Copying => "Copying",

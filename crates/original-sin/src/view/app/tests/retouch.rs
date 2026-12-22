@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::develop::{Crop, Develop, Finish, Part};
 
-use super::{State, a_meta, asked_for, harness, library_app};
+use super::{State, a_meta, asked_for, harness, hover_tool, library_app};
 use crate::app::Cmd;
 use crate::app::library::retouch::Brush;
 use crate::app::library::{self as lib, Cmd as LibraryCmd};
@@ -325,10 +325,7 @@ fn the_grid_menu_fixes_the_chosen_photos_and_sets_the_watermark() {
     harness.get_by_label("Black & white").click();
     harness.run();
     assert_eq!(recipe(&harness).finish, Finish::BlackWhite);
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label_contains("Export settings").hover();
-    harness.run();
+    hover_tool(&mut harness, "Export settings");
     harness.get_by_label("Top left").click();
     harness.run();
     let corner = harness.state().app.library.corner;

@@ -31,9 +31,13 @@ fn the_info_panel_files_and_places_the_photo() {
         harness.run();
     }
     assert!(a_meta(&harness).tags.is_empty());
-    harness.get_by_label("\u{2b07}").click();
+    press(&mut harness, "View");
+    press(&mut harness, "Newest or highest first");
+    harness.key_press(Key::Escape);
     harness.run();
     assert!(!harness.state().app.library.sort.descending);
+    harness.state_mut().app.library.query = "a".into();
+    harness.run();
     harness.get_by_label("Save search").click();
     harness.run();
     harness.get_by_label("Save").click();

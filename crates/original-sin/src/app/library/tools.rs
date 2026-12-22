@@ -224,11 +224,30 @@ impl Library {
             .map(|e| (e.path().to_path_buf(), e.facts.content))
             .collect();
         if photos.is_empty() {
-            self.collection = Collection::Duplicates;
-            self.reselect();
+            self.show_look_alikes();
             return Vec::new();
         }
         self.start(Kind::LookAlikes, photos.len(), Cmd::Analyse { root, photos })
+    }
+
+    /// Shows the copies and look-alikes; not in the middle of finding
+    /// everything, which is to leave the screen alone.
+    fn show_look_alikes(&mut self) -> bool {
+        let asked = self.lined_up.is_empty();
+        if asked {
+            self.collection = Collection::Duplicates;
+            self.reselect();
+        }
+        asked
+    }
+
+    fn look_alikes_found(&self) -> String {
+        let found = format!("{} photos are copies or look-alikes.", self.shown.len());
+        if self.points.is_empty() {
+            format!("{found} Learn to search by description to find scenes shot twice too.")
+        } else {
+            found
+        }
     }
 
     fn took_looks(&mut self, found: Result<Looks, String>) {
@@ -237,14 +256,9 @@ impl Library {
             Ok(found) => {
                 let map: HashMap<_, _> = found.into_iter().collect();
                 self.catalog.learn_looks(&map);
-                self.collection = Collection::Duplicates;
-                self.reselect();
-                let found = format!("{} photos are copies or look-alikes.", self.shown.len());
-                self.notice = Some(if self.points.is_empty() {
-                    format!("{found} Learn to search by description to find scenes shot twice too.")
-                } else {
-                    found
-                });
+                if self.show_look_alikes() {
+                    self.notice = Some(self.look_alikes_found());
+                }
             }
             Err(why) => self.notice = Some(why),
         }

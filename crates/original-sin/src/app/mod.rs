@@ -4,6 +4,7 @@
 pub(crate) mod drive;
 pub(crate) mod library;
 pub(crate) mod map;
+pub(crate) mod palette;
 pub(crate) mod phone;
 pub(crate) mod tasks;
 pub(crate) mod updates;
@@ -45,6 +46,10 @@ pub struct App {
     pub visiting: Option<PathBuf>,
     /// A photo to show in the viewer once its folder has been read.
     pub opening: Option<PathBuf>,
+    /// The list that finds any action or collection, while it is open.
+    pub palette: Option<palette::Palette>,
+    /// The computer's own pictures folder, offered as the first library.
+    pub pictures: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -64,6 +69,7 @@ pub enum Msg {
     OpenPath(PathBuf, bool),
     /// Stop looking at a folder and go back to the library.
     LeaveVisit,
+    Palette(palette::Msg),
 }
 
 #[derive(Debug)]
@@ -110,6 +116,10 @@ impl App {
             Msg::Phone(msg) => self.phone_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
             Msg::Updates(msg) => self.updates.on(msg).map(Cmd::Updates).into_iter().collect(),
+            Msg::Palette(msg) => {
+                self.palette = palette::answered(self.palette.take(), msg);
+                Vec::new()
+            }
             other => self.place_step(other),
         }
     }
@@ -231,6 +241,7 @@ impl App {
     /// Asks whichever part of the app runs the work to stop it.
     fn stop(&mut self, kind: tasks::Kind) -> Vec<Cmd> {
         self.library.tasks.stopping(kind);
+        self.library.forget_studies(kind);
         match kind {
             tasks::Kind::Compare | tasks::Kind::Import => {
                 self.merge_step(merge::Msg::CancelRequested)
@@ -298,7 +309,8 @@ into_app!(
     map::Msg => Map,
     phone::Msg => Phone,
     tasks::Msg => Tasks,
-    updates::Msg => Updates
+    updates::Msg => Updates,
+    palette::Msg => Palette
 );
 
 into_library!(
@@ -330,7 +342,9 @@ into_library!(
     library::rights::Msg,
     library::video::Msg,
     library::writeback::Msg,
-    library::sorting::Msg
+    library::sorting::Msg,
+    library::looks::Msg,
+    library::studying::Msg
 );
 
 /// The command, signed in to Google Drive if it uses it.

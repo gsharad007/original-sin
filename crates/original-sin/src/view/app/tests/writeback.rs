@@ -3,14 +3,11 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, asked_for, focused_on_a};
+use super::{State, asked_for, focused_on_a, hover_tool};
 use crate::app::library as lib;
 
 fn in_files_menu(harness: &mut Harness<'static, State>) {
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label_contains("Details in files").hover();
-    harness.run();
+    hover_tool(harness, "Details in files");
 }
 
 #[test]

@@ -134,6 +134,7 @@ impl Shell {
     #[expect(clippy::too_many_lines, reason = "one line per field")]
     fn with_app(mut app: App, ctx: &egui::Context) -> Self {
         app.library.today = system::today();
+        app.pictures = system::pictures();
         let (outbox, inbox) = channel();
         let web = network();
         let post = Post { outbox: outbox.clone(), ctx: ctx.clone() };

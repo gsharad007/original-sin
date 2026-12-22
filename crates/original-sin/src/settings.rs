@@ -5,11 +5,11 @@ use sin_core::Layout;
 use sin_engine::Thoroughness;
 
 use crate::app::App;
-use crate::app::library::Library;
 use crate::app::library::backup::{Backups, Place};
 use crate::app::library::colours::Colours;
 use crate::app::library::rights::{CopyDetails, Template};
 use crate::app::library::writeback::Details;
+use crate::app::library::{Library, Looks};
 use crate::model::{Model, Screen, Setup};
 
 pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
@@ -51,6 +51,7 @@ const COPY_DETAILS: &str = "copy-details";
 const TEMPLATES: &str = "rights-templates";
 const PAIRS: &str = "stack-pairs";
 const INTO_FILES: &str = "write-into-files";
+const LOOKS: &str = "looks";
 const PRESETS: &str = "edit-presets";
 
 /// The whole app as it was left: the import setup, the Drive client, the
@@ -73,6 +74,7 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
         library.thumb_limit = limit;
     }
     library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
+    library.looks = get(LOOKS).map(|text| Looks::from_text(&text)).unwrap_or_default();
     library.by_description = get(DESCRIBE).as_deref() == Some("on");
     library.separate_pairs = get(PAIRS).as_deref() == Some("off");
     library.write_back = Details::also_in_photos(get(INTO_FILES).as_deref() == Some("on"));
@@ -164,6 +166,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (SCREEN, colours_text(&app.library.screen)),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
         (TEMPLATES, templates_text(&app.library.templates)),
+        (LOOKS, app.library.looks.to_text()),
         (PRESETS, presets_text(&app.library.retouch.presets)),
     ]);
     pairs
