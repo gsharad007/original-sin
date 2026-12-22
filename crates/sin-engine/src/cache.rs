@@ -13,8 +13,9 @@ use crate::rewritten::Rewritten;
 
 /// 3 added the universal time videos give; 4 what photos say of
 /// themselves; 5 left out clocks worked out rather than read; 6 the
-/// identifier a Live Photo's picture and video share.
-const VERSION: u32 = 6;
+/// identifier a Live Photo's picture and video share; 7 the dates of
+/// photos whose details are broken in part.
+const VERSION: u32 = 7;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -130,6 +131,10 @@ fn entries_of<R: serde::de::DeserializeOwned>(bytes: &[u8]) -> Option<Vec<(Key, 
 /// version 5 a video giving only universal time was kept on this
 /// computer's clock; it is put on a clock again.
 fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
+    if version == 6 {
+        let records = entries_of::<Record>(bytes)?;
+        return Some(records.into_iter().filter(|(_, record)| is_dated(record)).collect());
+    }
     let records: Vec<(Key, Record)> = match version {
         3 => entries_of::<Basics>(bytes)?.into_iter().map(|(k, r)| (k, r.into())).collect(),
         4 | 5 => entries_of::<RecordFive>(bytes)?.into_iter().map(|(k, r)| (k, r.into())).collect(),
@@ -139,6 +144,12 @@ fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
     let zone = jiff::tz::TimeZone::system();
     let upgrade = |record| if version < 5 { unguessed(record, &zone) } else { record };
     Some(kept.map(|(key, record)| (key, upgrade(record))).collect())
+}
+
+/// Whether a file's date was read: before version 7 a photo went without
+/// when any of its details were broken, so those are read again.
+const fn is_dated(record: &Record) -> bool {
+    record.basics.local.is_some() || record.basics.utc.is_some()
 }
 
 fn is_long_video(key: &Key) -> bool {
@@ -378,6 +389,18 @@ mod tests {
         assert_eq!((video.local, video.utc), when);
         assert!(cache.lookup(&item("a.jpg", LONG)).is_none());
         assert!(cache.lookup(&item("live.mov", 3 << 20)).is_none(), "maybe a Live Photo's");
+    }
+
+    #[test]
+    fn a_version_six_scan_reads_photos_without_a_date_again() {
+        let folder = tempfile::tempdir().expect("temp");
+        let (dated, mut undated) = (record_of(&known("a.jpg")), record_of(&known("b.jpg")));
+        undated.basics = Basics { local: None, utc: None, ..undated.basics };
+        let entries =
+            vec![(key_of(&item("a.jpg", 1)), dated), (key_of(&item("b.jpg", 2)), undated)];
+        let cache = stored_by(6, entries, &folder.path().join("six"));
+        assert!(cache.lookup(&item("a.jpg", 1)).is_some());
+        assert!(cache.lookup(&item("b.jpg", 2)).is_none());
     }
 
     /// A video giving only universal time, as version 4 or 5 kept it on a

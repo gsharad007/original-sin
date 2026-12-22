@@ -1,7 +1,6 @@
 //! Camera settings for the info panel, read on demand from one file.
 
 use std::fs;
-use std::io::Cursor;
 use std::path::Path;
 
 use exif::{In, Tag};
@@ -32,9 +31,7 @@ pub fn details(root: &Path, relative: &Path) -> Vec<(String, String)> {
 }
 
 fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
-    let Ok(exif) = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)) else {
-        return Vec::new();
-    };
+    let Some(exif) = sin_engine::exif_in(bytes) else { return Vec::new() };
     SHOWN
         .iter()
         .filter_map(|(label, tag)| {

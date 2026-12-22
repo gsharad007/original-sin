@@ -142,9 +142,7 @@ pub fn written(
 
 /// The camera and lens the photo's own EXIF names.
 fn kept(bytes: &[u8]) -> Vec<Field> {
-    let Ok(exif) = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)) else {
-        return Vec::new();
-    };
+    let Some(exif) = sin_engine::exif_in(bytes) else { return Vec::new() };
     let found = KEPT.iter().filter_map(|&tag| exif.get_field(tag, In::PRIMARY));
     found.map(|field| Field { ifd_num: In::PRIMARY, ..field.clone() }).collect()
 }

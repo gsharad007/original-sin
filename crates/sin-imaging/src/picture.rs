@@ -115,7 +115,7 @@ fn camera_look(bytes: &[u8]) -> Option<sin_raw::Look> {
 }
 
 fn container_orientation(bytes: &[u8]) -> Option<Orientation> {
-    let exif = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)).ok()?;
+    let exif = sin_engine::exif_in(bytes)?;
     let value = exif.get_field(Tag::Orientation, In::PRIMARY)?.value.get_uint(0)?;
     Orientation::from_exif(u8::try_from(value).ok()?)
 }

@@ -61,7 +61,7 @@ pub(crate) fn describe(
     bytes: Option<&[u8]>,
     moov: Option<&[u8]>,
 ) -> Facts {
-    let exif = bytes.and_then(read_exif);
+    let exif = bytes.and_then(exif_in);
     let length = bytes.map_or(item.bytes, |kept| u64::saturating_from(kept.len()));
     let video = moov.map(video::said).unwrap_or_default();
     let local = exif.as_ref().and_then(taken);
@@ -111,7 +111,7 @@ pub(crate) fn has_readable_exif(bytes: &[u8]) -> bool {
 }
 
 pub(crate) fn has_any_exif(bytes: &[u8]) -> bool {
-    read_exif(bytes).is_some_and(|exif| exif.fields().next().is_some())
+    exif_in(bytes).is_some_and(|exif| exif.fields().next().is_some())
 }
 
 fn dimensions(bytes: &[u8]) -> Option<Dimensions> {
@@ -119,14 +119,27 @@ fn dimensions(bytes: &[u8]) -> Option<Dimensions> {
     Dimensions::try_new(u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?)
 }
 
-/// A photo's EXIF. A JPEG's is looked for in its header only: the library
-/// would otherwise read a JPEG without EXIF to its end.
-pub(crate) fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
-    let reader = exif::Reader::new();
-    match crate::jpeg::header(bytes) {
-        Some(header) => reader.read_raw(crate::jpeg::exif(header)?.to_vec()).ok(),
-        None => reader.read_from_container(&mut Cursor::new(bytes)).ok(),
-    }
+/// A photo's EXIF, with what can be read of it when some of it is broken:
+/// many programs leave a stray value behind, which harms nothing else.
+#[must_use]
+pub fn exif_in(bytes: &[u8]) -> Option<exif::Exif> {
+    let mut reader = exif::Reader::new();
+    let read = read_with(reader.continue_on_error(true), bytes)?;
+    read.or_else(|error| error.distill_partial_result(|_| {})).ok()
+}
+
+/// A photo's EXIF, if every part of it can be read.
+fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
+    read_with(&exif::Reader::new(), bytes)?.ok()
+}
+
+/// What `reader` makes of a photo's EXIF. A JPEG's is looked for in its
+/// header only: a JPEG without EXIF would otherwise be read to its end.
+fn read_with(reader: &exif::Reader, bytes: &[u8]) -> Option<Result<exif::Exif, exif::Error>> {
+    Some(match crate::jpeg::header(bytes) {
+        Some(header) => reader.read_raw(crate::jpeg::exif(header)?.to_vec()),
+        None => reader.read_from_container(&mut Cursor::new(bytes)),
+    })
 }
 
 fn place(exif: &exif::Exif) -> Option<Place> {
@@ -237,6 +250,26 @@ mod tests {
         assert_eq!(saved, Some(UtcSecond::from_unix(local + 5 * 3600 + 1800)), "when it was saved");
         assert_eq!(utc_of(&[taken]), None, "no offset");
         assert_eq!(utc_of(&[(Tag::OffsetTimeOriginal, "+09:00")]), None, "no time");
+    }
+
+    /// Details whose second part ends in a stray value where the next
+    /// part's place belongs, as a widely used Python library writes them.
+    fn with_a_stray_value(taken: &str) -> Vec<u8> {
+        let first = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x87\x69\0\x04\0\0\0\x01\0\0\0\x1a\0\0\0\0";
+        let second = b"\0\x01\x90\x03\0\x02\0\0\0\x14\0\0\0\x2c\x32\x30\x32\x34";
+        let payload = [&first[..], second, taken.as_bytes(), b"\0"].concat();
+        crate::fixture::with_app1(&[0xFF, 0xD8, 0xFF, 0xD9], &payload)
+    }
+
+    #[test]
+    fn a_stray_value_in_a_photos_details_loses_nothing_else() {
+        let taken = "2024:03:15 10:20:30";
+        let bytes = with_a_stray_value(taken);
+        assert!(read_exif(&bytes).is_none(), "not every part can be read");
+        let content = ContentHash::from_bytes([3; 32]);
+        let facts = describe(&item(MediaKind::Photo, 1), content, Some(&bytes), None);
+        assert_eq!(facts.local, LocalSecond::parse_exif(taken));
+        assert!(has_any_exif(&bytes) && !has_readable_exif(&bytes));
     }
 
     #[test]

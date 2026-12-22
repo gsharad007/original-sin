@@ -162,6 +162,7 @@ pub const sin_engine::MOST_DECODED_BYTES: u64
 pub fn sin_engine::absolve(&sin_core::roots::Roots, &[sin_core::plan::CopyJob], &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> alloc::vec::Vec<sin_engine::Outcome>
 pub fn sin_engine::choose_roots(&std::path::Path, &std::path::Path) -> core::result::Result<sin_core::roots::Roots, sin_engine::RootsFailure>
 pub fn sin_engine::decoded(impl image::io::decoder::ImageDecoder) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_engine::exif_in(&[u8]) -> core::option::Option<exif::exifimpl::Exif>
 pub fn sin_engine::hash_of(&[u8]) -> sin_core::hash::ContentHash
 pub fn sin_engine::index(&std::path::Path, core::option::Option<&std::path::Path>, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Index, sin_engine::Cancelled>
 pub fn sin_engine::place_fields(sin_core::place::Place) -> alloc::vec::Vec<exif::tiff::Field>

@@ -14,7 +14,6 @@
 
 mod hdr;
 
-use std::io::Cursor;
 use std::sync::Arc;
 
 use exif::{In, Tag, Value};
@@ -61,9 +60,7 @@ pub fn source(bytes: &[u8], profile: Option<Vec<u8>>) -> Option<Source> {
 /// Whether the Exif in the file says Adobe RGB: colour space uncalibrated
 /// and the R03 interoperability rule.
 fn adobe_in_exif(bytes: &[u8]) -> bool {
-    let Ok(exif) = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)) else {
-        return false;
-    };
+    let Some(exif) = sin_engine::exif_in(bytes) else { return false };
     let uncalibrated = exif
         .get_field(Tag::ColorSpace, In::PRIMARY)
         .and_then(|field| field.value.get_uint(0))

@@ -7,7 +7,6 @@
 //! that distance.
 
 use std::f64::consts::FRAC_PI_2;
-use std::io::Cursor;
 
 use exif::{Exif, In, Tag, Value};
 
@@ -26,7 +25,7 @@ const STEPS: u32 = 16;
 /// which cameras such as Canon's give by its pixels to the inch or
 /// centimetre. `size` is the photo's size in pixels.
 pub(super) fn full_frame(bytes: &[u8], size: (u32, u32)) -> Option<f64> {
-    let exif = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)).ok()?;
+    let exif = sin_engine::exif_in(bytes)?;
     let said = number(&exif, Tag::FocalLengthIn35mmFilm).filter(|focal| *focal > 0.0);
     said.or_else(|| {
         let focal = number(&exif, Tag::FocalLength).filter(|focal| *focal > 0.0)?;
