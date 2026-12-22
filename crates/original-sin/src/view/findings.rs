@@ -107,7 +107,7 @@ fn commit_bar(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 /// What to do next, the likeliest at the right: settling the doubts while
-/// there are any, else copying, which takes one click as nothing is lost.
+/// there are any, else copying.
 fn idle_buttons(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let tally = findings.tally;
     let reviewing = findings.filter == Filter::Only(Bucket::NeedsReview);
@@ -134,15 +134,13 @@ fn asides(ui: &mut egui::Ui) -> impl Iterator<Item = Msg> {
     [back, export].into_iter().flatten()
 }
 
-fn copy_button(findings: &Findings, main: bool, ui: &mut egui::Ui) -> Vec<Msg> {
+fn copy_button(findings: &Findings, main: bool, ui: &mut egui::Ui) -> Option<Msg> {
     let tally = findings.tally;
     let label = format!("Copy {}", text::photos(tally.copies));
     let some = tally.copies > 0;
     let plain = |ui: &mut egui::Ui| ui.add_enabled(some, egui::Button::new(label.as_str()));
     let button = if main { primary(ui, &label, some) } else { plain(ui) };
-    let settled = button.clicked() && tally.undecided == 0;
-    let ask = button.clicked().then_some(Msg::AskCommit);
-    ask.into_iter().chain(settled.then_some(Msg::Commit)).collect()
+    button.clicked().then_some(Msg::AskCommit)
 }
 
 /// What copying would do, or that there is nothing to copy.
@@ -155,12 +153,17 @@ fn outlook(findings: &Findings) -> String {
     format!("{} into {into}", text::human_bytes(tally.copy_bytes))
 }
 
-/// Asked only when copying now would leave undecided photos out.
+fn question(copies: usize, undecided: usize) -> String {
+    let left_out = format!(" {} undecided will be left out.", text::count(undecided));
+    let left_out = if undecided > 0 { left_out.as_str() } else { "" };
+    format!("Copy {}?{left_out}", text::photos(copies))
+}
+
+/// Asked before every copy, saying what it would leave out.
 fn confirm_buttons(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let tally = findings.tally;
     let yes = primary(ui, "Yes, copy", true).clicked().then_some(Msg::Commit);
     let no = ui.button(text::CANCEL).clicked().then_some(Msg::DropCommit);
-    let (copies, undecided) = (text::photos(tally.copies), text::count(tally.undecided));
-    ui.label(format!("Copy {copies}? {undecided} undecided will be left out."));
+    ui.label(question(tally.copies, tally.undecided));
     [yes, no].into_iter().flatten().collect()
 }

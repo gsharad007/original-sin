@@ -90,25 +90,32 @@ fn the_k_key_keeps_the_original_in_the_confession_booth() {
     assert_eq!(findings.tally.undecided, 1);
 }
 
-#[test]
-fn one_click_copies_when_there_is_nothing_to_decide() {
-    let mut harness = harness(judged(3, 0, 0));
-    harness.get_by_label_contains("into /photos");
+/// Copies the three photos, which must ask `question` before it starts.
+fn copies_once_asked(mut harness: Harness<'static, Model>, question: &str) {
     harness.get_by_label("Copy 3 photos").click();
+    harness.run();
+    assert!(settled(&mut harness).is_some(), "nothing is copied before the answer");
+    harness.get_by_label(question);
+    harness.get_by_label("Yes, copy").click();
     harness.run_steps(2);
-    assert!(matches!(harness.state().screen, Screen::Absolving(_)));
+    assert!(
+        matches!(harness.state().screen, Screen::Absolving(_)),
+        "the answer starts the copying"
+    );
 }
 
 #[test]
-fn copying_asks_first_while_photos_are_undecided() {
-    let mut harness = harness(judged(3, 0, 2));
+fn copying_asks_first_even_with_nothing_left_to_decide() {
+    let harness = harness(judged(3, 0, 0));
+    harness.get_by_label_contains("into /photos");
+    copies_once_asked(harness, "Copy 3 photos?");
+}
+
+#[test]
+fn copying_says_how_many_undecided_photos_it_leaves_out() {
+    let harness = harness(judged(3, 0, 2));
     harness.get_by_label("Review 2 photos");
-    harness.get_by_label("Copy 3 photos").click();
-    harness.run();
-    harness.get_by_label("Copy 3 photos? 2 undecided will be left out.");
-    harness.get_by_label("Yes, copy").click();
-    harness.run_steps(2);
-    assert!(matches!(harness.state().screen, Screen::Absolving(_)));
+    copies_once_asked(harness, "Copy 3 photos? 2 undecided will be left out.");
 }
 
 #[test]
