@@ -2,7 +2,7 @@
 //! thumbnails fill their squares or show the whole photo.
 
 pub(crate) use super::tabs::{About, Kit, Section};
-use super::{Cmd, Library};
+use super::{Cmd, Field, Library};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Looks {
@@ -18,12 +18,15 @@ pub struct Looks {
     pub about: About,
     /// Which edits the edit panel shows.
     pub kit: Kit,
+    /// The field of the info panel that is to have the keyboard next.
+    pub field: Option<Field>,
 }
 
 impl Default for Looks {
     fn default() -> Self {
         let (section, about, kit) = (Section::default(), About::default(), Kit::default());
-        Self { collections: true, info: true, whole: false, section, about, kit }
+        let (collections, info) = (true, true);
+        Self { collections, info, whole: false, section, about, kit, field: None }
     }
 }
 
@@ -36,6 +39,10 @@ pub enum Msg {
     Section(Section),
     About(About),
     Kit(Kit),
+    /// Shows the info panel with the keyboard in one of its fields.
+    Write(Field),
+    /// The field has the keyboard.
+    Writing,
 }
 
 impl Looks {
@@ -53,7 +60,7 @@ impl Looks {
         let on = |name| text.split(' ').any(|part| part == name);
         let (section, about, kit) = (Section::among(text), About::among(text), Kit::among(text));
         let (collections, info, whole) = (on("collections"), on("info"), on("whole"));
-        Self { collections, info, whole, section, about, kit }
+        Self { collections, info, whole, section, about, kit, field: None }
     }
 
     const fn turn(&mut self, msg: Msg) {
@@ -61,15 +68,28 @@ impl Looks {
             Msg::Collections => self.collections = !self.collections,
             Msg::Info => self.info = !self.info,
             Msg::Whole => self.whole = !self.whole,
+            Msg::Write(field) => (self.info, self.field) = (true, Some(field)),
+            Msg::Writing => self.field = None,
+            tab => self.open(tab),
+        }
+    }
+
+    const fn open(&mut self, tab: Msg) {
+        match tab {
             Msg::Section(section) => self.section = section,
             Msg::About(about) => self.about = about,
             Msg::Kit(kit) => self.kit = kit,
+            _ => {}
         }
     }
 }
 
 impl Library {
     pub(super) fn look(&mut self, msg: Msg) -> Vec<Cmd> {
+        if matches!(msg, Msg::Write(_)) && self.retouch.open {
+            self.retouch.open = false;
+            self.retouch.leave_photo();
+        }
         self.no_command(|library| library.looks.turn(msg))
     }
 }

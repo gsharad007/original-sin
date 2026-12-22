@@ -1,7 +1,9 @@
 //! The window: tabs along the top, a status line along the bottom, and the
 //! chosen tab in between.
 
-use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel, RichText};
+use eframe::egui::{
+    self, Align, CentralPanel, Frame, Key, Layout, Margin, Modifiers, Panel, RichText,
+};
 
 use super::library::fixed::pane;
 use super::library::{bar, muted};
@@ -21,8 +23,12 @@ const fn tab_name(tab: Tab) -> &'static str {
 
 /// Draws the window and returns the messages the user's clicks give.
 pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
+    super::reach::install(ui.ctx());
     let mut picked: Vec<Msg> = super::palette::opened(app, ui).into_iter().collect();
+    picked.extend(super::sheet::turned(app, ui));
+    picked.extend(gone_to(ui));
     picked.extend(super::palette::show(app, ui));
+    picked.extend(super::sheet::show(app, ui));
     picked.extend(bar(Panel::top("tabs"), ui, |ui| tabs(app, ui)));
     picked.extend(bar(Panel::bottom("status"), ui, |ui| status(app, ui)));
     if app.tab != Tab::Import {
@@ -32,6 +38,13 @@ pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(tab(app, gallery, ui));
     });
     picked
+}
+
+/// Ctrl with 1, 2 or 3 goes to a tab.
+fn gone_to(ui: &egui::Ui) -> Option<Msg> {
+    let keys = [Key::Num1, Key::Num2, Key::Num3].into_iter().zip(Tab::ALL);
+    let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key));
+    keys.into_iter().find(|&(key, _)| pressed(key)).map(|(_, tab)| Msg::Tab(tab))
 }
 
 fn tab(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {

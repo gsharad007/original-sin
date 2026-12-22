@@ -9,14 +9,15 @@ use eframe::egui::{
 use eframe::egui::scroll_area::ScrollBarVisibility;
 use eframe::egui::style::ScrollStyle;
 
+use crate::view::reach;
 use crate::{text, theme};
 
 /// The height of every row, and of the bars above and below the photos.
 pub(crate) const ROW: f32 = 20.0;
 pub(crate) const BAR: f32 = 24.0;
 /// The widths of the panels at the sides.
-pub(super) const LEFT: f32 = 196.0;
-pub(super) const RIGHT: f32 = 264.0;
+pub(crate) const LEFT: f32 = 196.0;
+pub(crate) const RIGHT: f32 = 264.0;
 
 /// One row of a list: its name, cut short if it must be, and at the right
 /// end how many photos it holds; dim when it holds none.
@@ -90,6 +91,7 @@ pub(super) fn slot<R>(
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    reach::late(ui, rect);
     let mut inside = ui.new_child(UiBuilder::new().id_salt(name).max_rect(rect));
     // WHY: a bar over the words, so that their width does not turn on how many there are
     inside.spacing_mut().scroll = ScrollStyle::thin();

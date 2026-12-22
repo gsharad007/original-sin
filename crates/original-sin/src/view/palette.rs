@@ -4,6 +4,7 @@
 use eframe::egui::{self, Align2, Id, Key, Modal, Modifiers, RichText, ScrollArea, TextEdit, vec2};
 
 use super::library::actions::{self, Action};
+use super::library::doable::{self, Doable};
 use super::library::{collections, muted};
 use crate::app::library::browse;
 use crate::app::palette::{self, Palette, rank};
@@ -20,30 +21,23 @@ const MOST: usize = 60;
 struct Line {
     name: String,
     aside: String,
-    msg: Msg,
+    msgs: Vec<Msg>,
 }
 
 impl Line {
     fn new(name: impl Into<String>, aside: impl Into<String>, msg: Msg) -> Self {
-        Self { name: name.into(), aside: aside.into(), msg }
+        Self { name: name.into(), aside: aside.into(), msgs: vec![msg] }
     }
 }
 
-/// The keys that open the finder: Ctrl+K, F1 or a question mark.
+/// Ctrl+K opens the finder.
 pub(super) fn opened(app: &App, ui: &egui::Ui) -> Option<Msg> {
     if app.palette.is_some() || !app.library.is_open() {
         return None;
     }
-    let typing = ui.ctx().egui_wants_keyboard_input();
-    let called = ui.input_mut(|input| {
-        let asked = || input.events.contains(&egui::Event::Text("?".into()));
-        let asked = !typing && asked();
-        KEYS.iter().any(|&(modifiers, key)| input.consume_key(modifiers, key)) || asked
-    });
+    let called = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::K));
     called.then(|| palette::Msg::Open.into())
 }
-
-const KEYS: [(Modifiers, Key); 2] = [(Modifiers::COMMAND, Key::K), (Modifiers::NONE, Key::F1)];
 
 pub(super) fn show(app: &App, ui: &egui::Ui) -> Vec<Msg> {
     let Some(palette) = &app.palette else { return Vec::new() };
@@ -66,7 +60,7 @@ fn body(app: &App, palette: &Palette, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked: Vec<Msg> = changed.collect();
     let done = listed(&lines, at, ui).or_else(|| entered(ui).then_some(at));
     let done = done.and_then(|at| lines.into_iter().nth(at));
-    picked.extend(done.into_iter().flat_map(|line| answers(line.msg)));
+    picked.extend(done.into_iter().flat_map(|line| answers(line.msgs)));
     picked
 }
 
@@ -75,11 +69,12 @@ fn entered(ui: &egui::Ui) -> bool {
 }
 
 /// Closing the finder, and what was picked in it.
-fn answers(msg: Msg) -> Vec<Msg> {
+fn answers(msgs: Vec<Msg>) -> Vec<Msg> {
     let mut picked = vec![palette::Msg::Close.into()];
     // WHY: the dialogs and photos an action is about are in the library
-    picked.extend((!matches!(msg, Msg::Tab(_))).then_some(Msg::Tab(Tab::Library)));
-    picked.push(msg);
+    let stays = msgs.iter().any(|msg| matches!(msg, Msg::Tab(_) | Msg::Keys(_)));
+    picked.extend((!stays).then_some(Msg::Tab(Tab::Library)));
+    picked.extend(msgs);
     picked
 }
 
@@ -145,16 +140,19 @@ fn ranked(line: Line, query: &str) -> Option<(usize, Line)> {
     rank(&line.name, query).map(|rank| (rank, line))
 }
 
-const TABS: [(&str, Tab); 3] = [
-    ("Go to the library", Tab::Library),
-    ("Import photos", Tab::Import),
-    ("Go to the map", Tab::Map),
+const TABS: [(&str, &str, Tab); 3] = [
+    ("Go to the library", "Ctrl+1", Tab::Library),
+    ("Import photos", "Ctrl+2", Tab::Import),
+    ("Go to the map", "Ctrl+3", Tab::Map),
 ];
 
 fn actions(app: &App) -> impl Iterator<Item = Line> {
-    let tabs = TABS.map(|(name, tab)| Line::new(name, "", Msg::Tab(tab)));
+    let tabs = TABS.map(|(name, keys, tab)| Line::new(name, keys, Msg::Tab(tab)));
+    let keys = Line::new("Show every key", "?", Msg::Keys(true));
+    let more = doable::all(&app.library).into_iter();
+    let more = more.map(|Doable { name, keys, msgs }| Line { name, aside: keys.into(), msgs });
     let line = |action: Action| Line::new(action.name, action.keys, action.msg(&app.library));
-    actions::all().map(line).chain(tabs)
+    actions::all().map(line).chain(tabs).chain([keys]).chain(more)
 }
 
 /// Every collection with a name, and how many photos it holds.

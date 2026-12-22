@@ -19,6 +19,15 @@ macro_rules! tabs {
                 }
             }
 
+            /// The tab so many places on, going round at either end.
+            #[must_use]
+            pub fn beside(self, steps: isize) -> Self {
+                let at = Self::ALL.iter().position(|&tab| tab == self).unwrap_or_default();
+                let count = Self::ALL.len();
+                let to = at.saturating_add(count).saturating_add_signed(steps);
+                Self::ALL.iter().copied().cycle().nth(to.checked_rem(count).unwrap_or(0)).unwrap_or(self)
+            }
+
             /// The tab named among these words, else the first.
             #[must_use]
             pub fn among(text: &str) -> Self {

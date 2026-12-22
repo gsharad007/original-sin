@@ -6,6 +6,7 @@ use sin_catalog::develop::{Adjust, Curve, Develop};
 
 use super::{Msg, able_row, adjust, send};
 use crate::app::library::retouch as edit;
+use crate::view::reach::{self, Surface};
 use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// How near a press must be to a point to take hold of it, in points.
@@ -58,6 +59,7 @@ pub(super) fn show(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
 fn editor(curve: &Curve, ui: &mut egui::Ui) -> Vec<Msg> {
     let side = ui.available_width().clamp(120.0, 240.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click_and_drag());
+    reach::surface(ui, Surface { space: response.interact_rect, drags: true, always: false });
     paint(curve, rect, ui);
     let origin = ui.input(|input| input.pointer.press_origin());
     if response.drag_started()

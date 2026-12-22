@@ -72,7 +72,7 @@ impl Scene<'_> {
     fn frame(&self, at: usize, steps: i32, space: Rect) -> Option<Msg> {
         let entry = self.library.catalog.get(at)?;
         let id = self.ui.scope_id().with(("frame", at));
-        let button = self.ui.interact(space, id, Sense::click()).on_hover_text(entry.name());
+        let button = self.ui.interact(space, id, Sense::CLICK).on_hover_text(entry.name());
         self.neighbour(entry, space);
         self.stress(steps == 0, button.hovered(), space);
         let steps = isize::try_from(steps).ok()?;

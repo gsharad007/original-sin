@@ -24,7 +24,14 @@ fn centred(text: RichText) -> (Atom<'static>, RichText, Atom<'static>) {
     (Atom::grow(), text, Atom::grow())
 }
 
+/// The one button a page is for, which Enter clicks too.
 pub(super) fn primary(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
+    let button = stressed(ui, label, enabled);
+    super::reach::primary(ui, &button);
+    button
+}
+
+pub(super) fn stressed(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
     let text = RichText::new(label).strong().color(Color32::WHITE);
     let button = Button::new(centred(text)).fill(theme::ACCENT).min_size(PRIMARY);
     ui.add_enabled(enabled, button)
@@ -67,4 +74,11 @@ pub(super) fn path_label(ui: &mut egui::Ui, path: &std::path::Path) {
 
 pub(super) fn muted(text: impl Into<String>) -> RichText {
     RichText::new(text.into()).color(theme::MUTED)
+}
+
+/// A cross at a point, its arms so long.
+pub(crate) fn cross(painter: &egui::Painter, (at, arm): (egui::Pos2, f32), line: egui::Stroke) {
+    for way in [egui::Vec2::X, egui::Vec2::Y] {
+        painter.line_segment([at - way * arm, at + way * arm], line);
+    }
 }

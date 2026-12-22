@@ -30,6 +30,8 @@ pub enum Msg {
     Reverse,
     ThumbSize(f32),
     Click(Click),
+    /// Goes to a photo, and chooses it no more or less than it was.
+    Focus(usize),
     SelectAll,
     SelectNone,
     /// Shows RAW+JPEG pairs and Live Photos as separate files, or as one.
@@ -56,6 +58,10 @@ impl Library {
         let reshow = reshows(&msg);
         match msg {
             Msg::Click(click) => self.click(click),
+            Msg::Focus(at) => {
+                self.focus = Some(at);
+                self.sync_drafts();
+            }
             Msg::SelectAll => self.selected = self.shown.iter().copied().collect(),
             Msg::SelectNone => self.selected.clear(),
             other => self.show_as(other),

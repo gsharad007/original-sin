@@ -2,6 +2,8 @@
 //! Drag to pan, scroll to zoom, click a cluster to see its photos, and
 //! right-click to place the chosen photos there.
 
+mod keys;
+
 use eframe::egui::{
     self, Align2, Color32, FontId, Panel, Pos2, Rect, Sense, Stroke, TextEdit, Vec2,
 };
@@ -9,8 +11,9 @@ use sin_catalog::map::{Cluster, MapView, clusters};
 use sin_cloud::tiles::{ATTRIBUTION, OPENSTREETMAP};
 
 use super::library::{bar, muted, steady_menu};
+use super::widgets::cross;
 use crate::app::{App, Msg, map};
-use crate::gallery::{Gallery, Key};
+use crate::gallery::{Gallery, Key as Picture};
 use crate::{text, theme};
 use sin_cast::NearestFrom;
 
@@ -19,7 +22,7 @@ const CELL: f64 = 56.0;
 pub(crate) fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = bar(Panel::top("map-heading"), ui, |ui| heading(app, ui));
     let area = ui.available_rect_before_wrap();
-    let response = ui.allocate_rect(area, Sense::click_and_drag());
+    let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
     let size = (f64::from(area.width()), f64::from(area.height()));
     if !app.map.fitted && app.library.is_open() {
         picked.push(map::Msg::Fit(size).into());
@@ -29,6 +32,7 @@ pub(crate) fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> 
     draw(&ui.painter_at(area), gallery, (area, view), &groups);
     picked.extend(gestures(&response, ui, (area, view), &groups));
     picked.extend(place_menu(app, &response, (area, view)));
+    picked.extend(keys::pressed(ui, area, &groups));
     picked
 }
 
@@ -42,6 +46,8 @@ fn draw(
     for group in groups {
         draw_cluster(painter, area, group);
     }
+    // WHY: the keys and the button above work where the cross is
+    cross(painter, (area.center(), 7.0), Stroke::new(1.5, theme::ACCENT));
     painter.text(
         area.right_bottom() - Vec2::new(6.0, 4.0),
         Align2::RIGHT_BOTTOM,
@@ -75,12 +81,25 @@ fn heading(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), row).inner
 }
 
+/// Room for any count, so that the words beside it stay put.
+const PLACE: f32 = 210.0;
+
 fn map_buttons(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let source = steady_menu(ui, "Map source", |ui| source(app, ui)).flatten();
     let Vec2 { x, y } = ui.ctx().content_rect().size();
     let fit = ui.button("Fit photos").clicked();
     let fit = fit.then(|| map::Msg::Fit((f64::from(x), f64::from(y))).into());
-    source.into_iter().chain(fit).collect()
+    source.into_iter().chain(fit).chain(place_button(app, ui)).collect()
+}
+
+/// Places the chosen photos where the cross in the middle is.
+fn place_button(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
+    let chosen = app.library.targets().len();
+    let label = format!("Place {} in the middle", text::photos(chosen));
+    let place = egui::Button::new(label).min_size(egui::vec2(PLACE, 0.0));
+    let place = ui.add_enabled(chosen > 0, place).on_hover_text("Or right-click the map").clicked();
+    let MapView { latitude, longitude, .. } = app.map.view;
+    place.then(|| map::Msg::PlaceChosen(latitude, longitude).into())
 }
 
 /// The address the map's pictures come from, used once it is all typed.
@@ -109,7 +128,7 @@ fn draw_tiles(painter: &egui::Painter, gallery: &Gallery, view: MapView, area: R
             screen(area, spot.left, spot.top),
             Vec2::splat(f32::nearest_from(spot.size)),
         );
-        match gallery.get(&Key::Tile(spot.key)) {
+        match gallery.get(&Picture::Tile(spot.key)) {
             Some(texture) => {
                 let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
                 painter.image(texture.id(), rect, uv, Color32::WHITE);

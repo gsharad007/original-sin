@@ -12,6 +12,7 @@ use crate::app::Msg;
 use crate::app::library::retouch::{self, Brush};
 use crate::app::library::{Library, Viewer, Zoom, viewer};
 use crate::gallery::{Gallery, Key};
+use crate::view::reach::{self, Surface};
 use sin_cast::NearestFrom;
 
 /// Where a photo was drawn, for the brushes.
@@ -33,7 +34,7 @@ pub(super) fn show(
 ) -> Vec<Msg> {
     let mut picked = Vec::new();
     let area = ui.available_rect_before_wrap();
-    let response = ui.allocate_rect(area, Sense::click_and_drag());
+    let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
     preload(library, view, gallery);
     let panes = panes(area, 1 + view.compare.len());
     let Some((&first, others)) = panes.split_first() else { return picked };
@@ -199,6 +200,8 @@ fn brushed(
     let Some(rect) = drawn.rect.filter(|r| r.width() > 1.0 && r.height() > 1.0) else {
         return Vec::new();
     };
+    let drags = matches!(brush, Brush::Crop | Brush::Radial | Brush::Graduated);
+    reach::surface(ui, Surface { space: rect, drags, always: true });
     match brush {
         Brush::Crop => cropping(library, response, (rect, drawn.turns), ui),
         Brush::RedEye | Brush::Heal | Brush::Clone | Brush::Focal => {

@@ -2,13 +2,15 @@
 //! and on the group's thumbnails.
 
 use eframe::egui::{
-    self, Align2, Button, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, TextEdit, Vec2,
+    self, Align2, Button, Color32, FontId, Painter, Pos2, Rect, Sense, Stroke, StrokeKind,
+    TextEdit, Vec2,
 };
 use sin_catalog::{Area, Develop};
 
 use super::crop;
 use crate::app::Msg;
 use crate::app::library::{Library, faces};
+use crate::view::reach;
 use sin_cast::NearestFrom;
 
 const UNNAMED: Color32 = Color32::from_rgb(250, 204, 21);
@@ -106,13 +108,17 @@ pub(super) fn outlines(
         let chosen = library.faces.picked.is_some_and(|picked| picked == area);
         let over = hover.is_some_and(|p| rect.contains(p));
         outline(&painter, rect, name, (chosen, over));
-        let clicked =
-            response.clicked() && response.interact_pointer_pos().is_some_and(|p| rect.contains(p));
-        if clicked && name.is_none() {
+        if name.is_none() && pressed(ui, (rect, area)) {
             picked = Some(faces::Msg::Pick((!chosen).then_some(area)).into());
         }
     }
     picked
+}
+
+/// Whether an unnamed face was clicked, by the pointer or by its letters.
+fn pressed(ui: &egui::Ui, (rect, area): (Rect, Area)) -> bool {
+    reach::late(ui, rect);
+    ui.interact(rect, ui.scope_id().with((area.x, area.y)), Sense::click()).clicked()
 }
 
 fn outline(painter: &Painter, rect: Rect, name: Option<&str>, (chosen, over): (bool, bool)) {

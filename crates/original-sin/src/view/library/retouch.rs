@@ -5,22 +5,24 @@
 //! the photo.
 
 mod curve;
+mod dial;
 mod effects;
 mod hands;
 mod local;
 mod presets;
 mod tools;
 
-use std::ops::RangeInclusive;
-
-use eframe::egui::{self, Button, Slider};
+use eframe::egui::{self, Button};
 use sin_catalog::develop::{Adjust, Develop, Finish, MOST_TILT};
+
+use dial::{Dial, tuned};
 
 use super::fixed::{line, pane, tabs};
 use super::muted;
 use crate::app::Msg;
 use crate::app::library::retouch::{self as edit, Brush};
 use crate::app::library::{Kit, Library, looks, viewer};
+use crate::view::reach;
 use sin_cast::SaturatingFrom;
 
 /// The height kept for what is done with all the edits at once.
@@ -50,7 +52,10 @@ fn panel(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     let all = Kit::ALL.iter().map(|&tab| (tab, tab.name(), true));
     let tab = ui.scope(|ui| tabs(ui, 3, all, kit)).inner;
     let mut picked: Vec<Msg> = tab.map(|tab| looks::Msg::Kit(tab).into()).into_iter().collect();
-    let edits = pane(kit.name()).max_height((ui.available_height() - FOOT).max(60.0));
+    let room = (ui.available_height() - FOOT).max(60.0);
+    let edits = pane(kit.name()).max_height(room);
+    let space = ui.available_rect_before_wrap();
+    reach::late(ui, space.with_max_y(space.top() + room));
     picked.extend(edits.show(ui, |ui| edited(library, recipe, ui)).inner);
     picked.extend(footer(library, recipe, ui));
     picked
@@ -168,9 +173,10 @@ fn footer(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
     let mut picked = Vec::new();
     let button = ui.add_enabled(!recipe.is_untouched(), Button::new("Hold to see the original"));
-    let pressed = button.is_pointer_button_down_on();
+    let held = !reach::typing(ui.ctx()) && ui.input(|input| input.key_down(egui::Key::O));
+    let pressed = button.is_pointer_button_down_on() || (held && button.enabled());
     if let Some(card) = &library.card {
-        button.on_hover_text(format!("Drawn on {card} when that is faster."));
+        button.on_hover_text(format!("Or hold O. Drawn on {card} when that is faster."));
     }
     if pressed != library.retouch.original {
         picked.push(send(edit::Msg::Original(pressed)));
@@ -222,53 +228,6 @@ fn amount(ui: &mut egui::Ui, label: &str, value: i8, make: fn(i8) -> Adjust) -> 
 
 fn signed(value: f64) -> i8 {
     i8::saturating_from(value.round().clamp(-100.0, 100.0))
-}
-
-/// What a slider shows: its value, range, step and where it rests.
-struct Dial<'a> {
-    label: &'a str,
-    value: f64,
-    range: RangeInclusive<f64>,
-    step: f64,
-    rest: f64,
-}
-
-impl<'a> Dial<'a> {
-    const fn new(label: &'a str, value: f64, range: RangeInclusive<f64>) -> Self {
-        let rest = 0.0_f64.clamp(*range.start(), *range.end());
-        Self { label, value, range, step: 1.0, rest }
-    }
-
-    const fn step(self, step: f64) -> Self {
-        Self { step, ..self }
-    }
-
-    const fn resting(self, rest: f64) -> Self {
-        Self { rest, ..self }
-    }
-}
-
-/// A slider that previews while dragged and saves once let go. A double
-/// click puts it back to rest.
-fn tuned(ui: &mut egui::Ui, dial: Dial<'_>, make: impl Fn(f64) -> Adjust) -> Vec<Msg> {
-    let mut moved = dial.value;
-    let decimals = usize::from(dial.step < 1.0);
-    let slider = Slider::new(&mut moved, dial.range)
-        .step_by(dial.step)
-        .fixed_decimals(decimals)
-        .text(dial.label);
-    let response = ui.add(slider);
-    let mut picked = Vec::new();
-    if response.double_clicked() {
-        return vec![adjust(make(dial.rest))];
-    }
-    if response.changed() {
-        picked.push(send(edit::Msg::Preview(make(moved))));
-    }
-    if response.drag_stopped() || (response.changed() && !response.dragged()) {
-        picked.push(adjust(make(moved)));
-    }
-    picked
 }
 
 /// The edit panel from the grid: open the photo with the panel showing.

@@ -165,8 +165,10 @@ const TOOLS: [Menu; 5] = [
 pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let find = Button::new("Do or find anything\u{2026}").right_text(muted("Ctrl+K"));
     let find = ui.add(find).clicked().then(|| palette::Msg::Open.into());
+    let keys = ui.add(Button::new("Every key\u{2026}").right_text(muted("?")));
+    let keys = keys.clicked().then_some(Msg::Keys(true));
     ui.separator();
-    find.into_iter().chain(menus(&TOOLS, library, ui)).collect()
+    find.into_iter().chain(keys).chain(menus(&TOOLS, library, ui)).collect()
 }
 
 fn menus(menus: &[Menu], library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {

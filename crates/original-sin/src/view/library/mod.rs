@@ -9,6 +9,7 @@ mod collage;
 pub(crate) mod collections;
 mod crop;
 mod details;
+pub(crate) mod doable;
 mod faces;
 mod family;
 pub(crate) mod fixed;
@@ -131,14 +132,24 @@ fn close_once_done(picked: &[Msg], ui: &egui::Ui) {
 
 /// A one-line text field bound to a draft; Enter commits it.
 pub(crate) fn field(library: &Library, ui: &mut egui::Ui, field: Field, hint: &str) -> Vec<Msg> {
+    let id = ui.next_auto_id();
+    field_at(library, ui, (field, id, hint)).0
+}
+
+/// The same field, known by `id`, and how it was used.
+fn field_at(
+    library: &Library,
+    ui: &mut egui::Ui,
+    (field, id, hint): (Field, Id, &str),
+) -> (Vec<Msg>, egui::Response) {
     let mut text = library.draft(field).to_owned();
-    let typed =
-        ui.add(TextEdit::singleline(&mut text).hint_text(hint).desired_width(f32::INFINITY));
+    let edit = TextEdit::singleline(&mut text).id(id).hint_text(hint);
+    let typed = ui.add(edit.desired_width(f32::INFINITY));
     let entered = typed.lost_focus() && consume_enter(ui);
     let mut picked: Vec<Msg> =
         typed.changed().then(|| edit::Msg::Draft(field, text).into()).into_iter().collect();
     picked.extend(entered.then(|| edit::Msg::Commit(field).into()));
-    picked
+    (picked, typed)
 }
 
 pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {

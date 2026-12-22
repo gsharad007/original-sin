@@ -207,10 +207,10 @@ const LOOKING: [Action; 14] = [
     key("Show or hide the info panel", "I", |_| looks::Msg::Info.into()),
     key("Show or hide the collections", "B", |_| looks::Msg::Collections.into()),
     act("Show whole photos, or fill the squares", Plain, |_| looks::Msg::Whole.into()),
-    act("Highlights: only the best photos, or all", Plain, |library| {
+    key("Highlights: only the best photos, or all", "H", |library| {
         browse::Msg::Highlights(library.highlights.is_none()).into()
     }),
-    act("Sort through photos one at a time", Plain, |_| sorting::Msg::Start.into()),
+    key("Sort through photos one at a time", "S", |_| sorting::Msg::Start.into()),
     act("Order by date taken", Plain, |_| browse::Msg::SortBy(SortKey::Date).into()),
     act("Order by name", Plain, |_| browse::Msg::SortBy(SortKey::Name).into()),
     act("Order by rating", Plain, |_| browse::Msg::SortBy(SortKey::Rating).into()),

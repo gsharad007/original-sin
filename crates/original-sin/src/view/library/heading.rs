@@ -10,6 +10,7 @@ use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{Library, THUMB_SIZES, browse, judging, looks, sorting, viewer};
 use crate::text;
+use crate::view::reach;
 
 /// Room for the name of what is shown.
 const TITLE: f32 = 290.0;
@@ -61,12 +62,14 @@ fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
     if let Some(view) = &library.viewer {
         picked.extend(chrome::looking(library, view, ui));
+        reach::late(ui, ui.available_rect_before_wrap());
         picked.extend(chrome::stack(library, view.at, ui));
         return picked;
     }
     picked.extend(steady_menu(ui, "View", |ui| view(library, ui)).unwrap_or_default());
     picked.extend(sort_through(library, ui));
     picked.extend(highlights(library, ui));
+    reach::late(ui, ui.available_rect_before_wrap());
     let rest = Layout::left_to_right(Align::Center);
     picked.extend(ui.with_layout(rest, |ui| offered(library, ui)).inner);
     picked

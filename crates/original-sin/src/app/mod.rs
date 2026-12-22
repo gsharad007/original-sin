@@ -48,6 +48,8 @@ pub struct App {
     pub opening: Option<PathBuf>,
     /// The list that finds any action or collection, while it is open.
     pub palette: Option<palette::Palette>,
+    /// Whether the sheet of keys is on show.
+    pub keys: bool,
     /// The computer's own pictures folder, offered as the first library.
     pub pictures: Option<PathBuf>,
 }
@@ -70,6 +72,8 @@ pub enum Msg {
     /// Stop looking at a folder and go back to the library.
     LeaveVisit,
     Palette(palette::Msg),
+    /// Shows the sheet of keys, or puts it away.
+    Keys(bool),
 }
 
 #[derive(Debug)]
@@ -116,10 +120,7 @@ impl App {
             Msg::Phone(msg) => self.phone_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
             Msg::Updates(msg) => self.updates.on(msg).map(Cmd::Updates).into_iter().collect(),
-            Msg::Palette(msg) => {
-                self.palette = palette::answered(self.palette.take(), msg);
-                Vec::new()
-            }
+            Msg::Palette(_) | Msg::Keys(_) => self.over(msg),
             other => self.place_step(other),
         }
     }
@@ -214,11 +215,8 @@ impl App {
         if current && self.library.status != library::Status::Closed {
             return Vec::new();
         }
-        self.library
-            .on(library::load::Msg::Open(root).into())
-            .into_iter()
-            .map(Cmd::Library)
-            .collect()
+        let commands = self.library.on(library::load::Msg::Open(root).into());
+        commands.into_iter().map(Cmd::Library).collect()
     }
 
     /// Progress, stopping and the last word from background work, whichever

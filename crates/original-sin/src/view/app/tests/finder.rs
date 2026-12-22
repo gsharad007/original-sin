@@ -23,13 +23,14 @@ fn a_few_letters_and_enter_do_an_action() {
 #[test]
 fn the_finder_goes_to_albums_and_searches_photos() {
     let mut harness = harness(idle_app());
-    harness.key_press(Key::F1);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::K);
     harness.run();
     typed(&mut harness, "trip");
     harness.get_by_label_contains("Album \u{b7}").click();
     harness.run();
     assert_eq!(harness.state().app.library.collection, Collection::Album("Trip".into()));
-    typed(&mut harness, "?");
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    harness.run();
     typed(&mut harness, "zebra");
     harness.key_press(Key::ArrowDown);
     harness.key_press(Key::Enter);

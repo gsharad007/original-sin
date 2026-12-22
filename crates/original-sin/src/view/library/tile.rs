@@ -28,7 +28,7 @@ impl Scene<'_> {
     pub(super) fn tile(&self, at: usize, rect: Rect) -> Vec<Msg> {
         let Some(entry) = self.library.catalog.get(at) else { return Vec::new() };
         let id = self.ui.scope_id().with(("tile", at));
-        let response = self.ui.interact(rect, id, Sense::click());
+        let response = self.ui.interact(rect, id, Sense::CLICK);
         if self.ui.is_rect_visible(rect) {
             self.paint((at, entry), rect, response.hovered());
         }

@@ -8,6 +8,8 @@ pub(crate) const CARD: Color32 = Color32::from_rgb(30, 34, 44);
 pub(crate) const MUTED: Color32 = Color32::from_rgb(150, 158, 176);
 pub(crate) const FAINT: Color32 = Color32::from_rgb(92, 99, 115);
 pub(crate) const DANGER: Color32 = Color32::from_rgb(248, 113, 113);
+/// The letters that click what they stand on.
+pub(crate) const LETTERS: Color32 = Color32::from_rgb(253, 224, 71);
 const BACKGROUND: Color32 = Color32::from_rgb(15, 17, 21);
 
 pub(crate) const fn bucket_color(bucket: Bucket) -> Color32 {

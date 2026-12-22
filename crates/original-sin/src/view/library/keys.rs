@@ -4,7 +4,10 @@
 //! Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. E opens the photo with
 //! the edit panel. F2 renames, Delete asks to move to the trash, Ctrl+'
 //! makes a virtual copy, Ctrl+P prints and Ctrl+E exports. I and B show or
-//! hide the panels.
+//! hide the panels, and the square brackets go through the right one's
+//! tabs. T, A, W and D go to the fields for tags, albums, people and the
+//! caption. Ctrl with the arrows moves without choosing, and Space chooses
+//! one photo more. The sheet of keys lists them all.
 
 use eframe::egui::{self, Key, Modifiers};
 use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
@@ -12,31 +15,39 @@ use sin_catalog::{Edit, Flag, Label, Rating, Rotation};
 use super::layout::Layout;
 use crate::app::Msg;
 use crate::app::library::browse::{self, Click};
-use crate::app::library::{Library, Tool, Zoom, looks, sorting, tools, viewer};
+use crate::app::library::{Field, Library, THUMB_SIZES, Tool, Zoom, looks, sorting, tools, viewer};
+use crate::view::reach;
 
 const STARS: [Key; 6] = [Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
-const LABELS: [(Key, Label); 4] = [
+const LABELS: [(Key, Label); 5] = [
     (Key::Num6, Label::Red),
     (Key::Num7, Label::Yellow),
     (Key::Num8, Label::Green),
     (Key::Num9, Label::Blue),
+    (Key::V, Label::Purple),
 ];
 
 /// Whether `key` was pressed without Ctrl (Cmd on a Mac), judged by the
-/// key's own event: Ctrl may be let go again within the same frame.
+/// key's own event: Ctrl may be let go again within the same frame. While
+/// a slider or button has the keyboard, the keys that work it are its own.
 fn pressed(ui: &egui::Ui, key: Key) -> bool {
-    ui.input(|input| {
-        input.events.iter().any(|event| {
-            matches!(event, egui::Event::Key { key: down, pressed: true, modifiers, .. }
-                if *down == key && !modifiers.command)
-        })
-    })
+    let own = OWN.contains(&key) && ui.ctx().egui_wants_keyboard_input();
+    let down = |event: &egui::Event| {
+        matches!(event, egui::Event::Key { key: down, pressed: true, modifiers, .. }
+            if *down == key && !modifiers.command)
+    };
+    !own && ui.input(|input| input.events.iter().any(down))
 }
+
+/// The keys that a slider or button answers itself.
+const OWN: [Key; 6] =
+    [Key::ArrowLeft, Key::ArrowRight, Key::ArrowUp, Key::ArrowDown, Key::Space, Key::Enter];
 
 /// Whether keys belong to something else: a text field or an open dialog.
 fn elsewhere(library: &Library, ui: &egui::Ui) -> bool {
     let summary = library.sorting.is_some() && library.viewer.is_none();
-    ui.ctx().egui_wants_keyboard_input() || in_dialog(library) || summary
+    let over = ui.memory(|memory| memory.top_modal_layer().is_some());
+    reach::typing(ui.ctx()) || over || in_dialog(library) || summary
 }
 
 const fn in_dialog(library: &Library) -> bool {
@@ -59,7 +70,33 @@ pub(super) fn edits(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked.extend(history(ui));
     picked.extend(files(ui));
     picked.extend(panels(ui));
+    picked.extend(turned(library, ui));
+    picked.extend(fields(ui));
     picked
+}
+
+/// The square brackets go to the tab before or after, of the edits or of
+/// what is said of the photo.
+fn turned(library: &Library, ui: &egui::Ui) -> Option<Msg> {
+    let steps = [(Key::OpenBracket, -1), (Key::CloseBracket, 1)];
+    let (_, by) = steps.into_iter().find(|&(key, _)| pressed(ui, key))?;
+    let editing = library.retouch.open && library.viewer.is_some();
+    let kit = looks::Msg::Kit(library.looks.kit.beside(by));
+    let about = looks::Msg::About(library.looks.about.beside(by));
+    Some(if editing { kit } else { about }.into())
+}
+
+/// The fields a letter goes to.
+const FIELDS: [(Key, Field); 4] = [
+    (Key::T, Field::Tag),
+    (Key::A, Field::Album),
+    (Key::W, Field::Person),
+    (Key::D, Field::Caption),
+];
+
+fn fields(ui: &egui::Ui) -> Option<Msg> {
+    let field = FIELDS.into_iter().find(|&(key, _)| pressed(ui, key))?.1;
+    Some(looks::Msg::Write(field).into())
 }
 
 /// I shows or hides the info panel, and B the collections.
@@ -142,10 +179,12 @@ pub(super) fn grid(library: &Library, layout: &Layout, ui: &egui::Ui) -> Vec<Msg
     }
     let mut messages = edits(library, ui);
     let shift = ui.input(|input| input.modifiers.shift);
-    let target = moved(library, layout, ui);
+    let target = moved(library, layout, way(|key| pressed(ui, key)));
     messages.extend(
         target.map(|at| browse::Msg::Click(Click { at, toggle: false, range: shift }).into()),
     );
+    messages.extend(choosing(library, layout, ui));
+    messages.extend(showing(library, ui));
     if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::A)) {
         messages.push(browse::Msg::SelectAll.into());
     }
@@ -155,6 +194,29 @@ pub(super) fn grid(library: &Library, layout: &Layout, ui: &egui::Ui) -> Vec<Msg
     messages.extend(opening(library, ui));
     messages
 }
+
+/// Ctrl with the keys that move goes to a photo without choosing it; Space
+/// chooses the one gone to, or lets it go.
+fn choosing(library: &Library, layout: &Layout, ui: &egui::Ui) -> Option<Msg> {
+    let with = |key| ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key));
+    let gone = moved(library, layout, way(with)).map(browse::Msg::Focus);
+    let space = library.focus.filter(|_| pressed(ui, Key::Space));
+    let chosen = space.map(|at| browse::Msg::Click(Click { at, toggle: true, range: false }));
+    gone.or(chosen).map(Msg::from)
+}
+
+/// S sorts through the photos, H shows the highlights, and plus and minus
+/// make the thumbnails larger and smaller.
+fn showing(library: &Library, ui: &egui::Ui) -> Option<Msg> {
+    let sort = pressed(ui, Key::S).then(|| sorting::Msg::Start.into());
+    let best = browse::Msg::Highlights(library.highlights.is_none());
+    let best = pressed(ui, Key::H).then(|| best.into());
+    let sized = SIZES.into_iter().find(|&(key, _)| pressed(ui, key));
+    let sized = sized.map(|(_, by)| (library.thumb_size * by).clamp(THUMB_SIZES.0, THUMB_SIZES.1));
+    sized.map(|size| browse::Msg::ThumbSize(size).into()).or(best).or(sort)
+}
+
+const SIZES: [(Key, f32); 3] = [(Key::Plus, 1.25), (Key::Equals, 1.25), (Key::Minus, 0.8)];
 
 /// Enter views the focused photo; E opens it for editing.
 fn opening(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
@@ -169,15 +231,18 @@ fn opening(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
 const PAGE: isize = 4;
 
 /// The photo the arrow keys, Home, End and the page keys move to.
-fn moved(library: &Library, layout: &Layout, ui: &egui::Ui) -> Option<usize> {
+fn moved(library: &Library, layout: &Layout, way: Option<Move>) -> Option<usize> {
     let focus = library.focus?;
-    let key = MOVES.into_iter().find(|&(key, _)| pressed(ui, key))?.1;
     let position = library.shown.iter().position(|&at| at == focus)?;
-    let steps = match key {
+    let steps = match way? {
         Move::Along(steps) => steps,
         Move::Rows(rows) => layout.down(position, rows),
     };
     library.neighbour(focus, steps)
+}
+
+fn way(pressed: impl Fn(Key) -> bool) -> Option<Move> {
+    MOVES.into_iter().find(|&(key, _)| pressed(key)).map(|(_, way)| way)
 }
 
 #[derive(Clone, Copy)]

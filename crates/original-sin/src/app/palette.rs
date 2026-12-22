@@ -1,6 +1,8 @@
 //! Finding anything by typing: every action, album, person, place, tag and
 //! date in one list, so nothing has to be looked for in a menu.
 
+use super::{App, Cmd};
+
 /// The list as it stands: what was typed, and which line is picked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Palette {
@@ -15,6 +17,18 @@ pub enum Msg {
     Type(String),
     /// Picks the line this far down.
     Pick(usize),
+}
+
+impl App {
+    /// The finder and the sheet of keys, which lie over the window.
+    pub(super) fn over(&mut self, msg: super::Msg) -> Vec<Cmd> {
+        match msg {
+            super::Msg::Palette(msg) => self.palette = answered(self.palette.take(), msg),
+            super::Msg::Keys(shown) => self.keys = shown,
+            _ => {}
+        }
+        Vec::new()
+    }
 }
 
 /// The list after `msg`; `None` when it is closed.

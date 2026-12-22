@@ -6,7 +6,7 @@ use eframe::egui::{self, RichText, TextEdit};
 use sin_catalog::{Edit, Entry, Tag};
 
 use super::fixed::{line, pane, slot, tabs};
-use super::{about, field, muted};
+use super::{about, field_at, muted};
 use crate::app::Msg;
 use crate::app::library::{About, Field, Library, Tool, edit, looks, tools};
 use crate::text;
@@ -85,12 +85,12 @@ fn when(entry: &Entry) -> String {
 
 fn words(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = slot(ui, ("caption", CAPTION), |ui| caption(library, ui));
-    picked.extend(field(library, ui, Field::Tag, "Add tags: beach, Places/France"));
+    picked.extend(written(library, ui, (Field::Tag, "Add tags: beach, Places/France")));
     let tags = entry.meta.tags.iter().map(Tag::as_str);
     let untag = |tag: &str| Tag::parse(tag).map(|t| apply(Edit::RemoveTag(t)));
     picked.extend(slot(ui, ("tags", TAGS), |ui| chips(ui, (tags, "Remove"), untag)));
     let hint = if library.faces.picked.is_some() { "Name the face picked" } else { "Add a person" };
-    picked.extend(field(library, ui, Field::Person, hint));
+    picked.extend(written(library, ui, (Field::Person, hint)));
     let names = entry.meta.people.iter().map(|face| face.name.as_str());
     let unname = |name: &str| Some(apply(Edit::RemovePerson(name.to_owned())));
     picked.extend(slot(ui, ("people", CHIPS), |ui| chips(ui, (names, "Remove"), unname)));
@@ -98,17 +98,39 @@ fn words(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
+/// Where a field of the panel is known by.
+fn place(field: Field) -> egui::Id {
+    egui::Id::unique(("info", field))
+}
+
+/// Gives the field the keyboard when that was asked for.
+fn asked(library: &Library, field: Field, typed: &egui::Response) -> Option<Msg> {
+    let asked = library.looks.field == Some(field);
+    if asked {
+        typed.request_focus();
+    }
+    asked.then(|| looks::Msg::Writing.into())
+}
+
+/// A field that a key goes to.
+fn written(library: &Library, ui: &mut egui::Ui, (field, hint): (Field, &str)) -> Vec<Msg> {
+    let (mut picked, typed) = field_at(library, ui, (field, place(field), hint));
+    picked.extend(asked(library, field, &typed));
+    picked
+}
+
 fn caption(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut text = library.draft(Field::Caption).to_owned();
     let field = TextEdit::multiline(&mut text).desired_rows(2).desired_width(f32::INFINITY);
-    let typed = ui.add(field.hint_text("Add a caption"));
+    let typed = ui.add(field.id(place(Field::Caption)).hint_text("Add a caption"));
+    let written = asked(library, Field::Caption, &typed);
     let draft = typed.changed().then(|| edit::Msg::Draft(Field::Caption, text).into());
     let commit = typed.lost_focus().then(|| edit::Msg::Commit(Field::Caption).into());
-    draft.into_iter().chain(commit).collect()
+    draft.into_iter().chain(commit).chain(written).collect()
 }
 
 fn albums(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = field(library, ui, Field::Album, "Put in an album");
+    let mut picked = written(library, ui, (Field::Album, "Put in an album"));
     let albums = library.catalog.albums.albums_of(entry.path()).into_iter();
     let leave = |name: &str| Some(edit::Msg::LeaveAlbum(name.to_owned()).into());
     picked.extend(slot(ui, ("albums", CHIPS), |ui| chips(ui, (albums, "Remove"), leave)));

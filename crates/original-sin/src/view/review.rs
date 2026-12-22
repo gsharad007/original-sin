@@ -7,7 +7,7 @@ use sin_core::{Choice, Facts, Verdict};
 
 use super::describe::describe;
 use super::library::fixed::{cell, line};
-use super::widgets::{badge, card, muted, path_label, positive, primary};
+use super::widgets::{badge, card, muted, path_label, positive, stressed};
 use crate::model::{Findings, Msg, Preview, Stance, is_previewable};
 use crate::text;
 use crate::theme;
@@ -199,7 +199,7 @@ fn choices(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
     ui.horizontal(|ui| {
         messages.extend(
-            primary(ui, text::KEEP_ORIGINAL, true)
+            stressed(ui, text::KEEP_ORIGINAL, true)
                 .clicked()
                 .then_some(Msg::Decide(Choice::KeepOriginal)),
         );
