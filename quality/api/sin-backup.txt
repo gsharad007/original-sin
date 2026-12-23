@@ -3,6 +3,7 @@ pub struct sin_backup::Plan<'a>
 pub sin_backup::Plan::backup: &'a std::path::Path
 pub sin_backup::Plan::deep: bool
 pub sin_backup::Plan::library: &'a std::path::Path
+pub sin_backup::Plan::scans: core::option::Option<&'a std::path::Path>
 pub sin_backup::Plan::stamp: &'a str
 impl<'a> core::clone::Clone for sin_backup::Plan<'a>
 pub fn sin_backup::Plan<'a>::clone(&self) -> Self

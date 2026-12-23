@@ -2,7 +2,8 @@
 //! disk.
 //!
 //! Every file in the library is copied to the same place in the backup,
-//! unless a copy of the same size and time is already there. Each copy is
+//! unless a copy of the same size and time is already there; a file this
+//! app wrote details into since is compared by hash. Each copy is
 //! read back and compared by hash with what was read from the library
 //! before it counts, and is written under a temporary name until then.
 //!
@@ -23,6 +24,10 @@ use std::time::{Duration, SystemTime};
 
 use sin_engine::Cancel;
 use walkdir::WalkDir;
+
+mod rewrites;
+
+use rewrites::Rewrites;
 
 /// The backup's own folder, which is never copied into itself.
 pub const OWN_FOLDER: &str = ".original-sin-backup";
@@ -63,6 +68,8 @@ pub struct Plan<'a> {
     pub stamp: &'a str,
     /// Also compare every copy already there, by hash, with the library.
     pub deep: bool,
+    /// The scan cache, which says which files this app wrote into, if any.
+    pub scans: Option<&'a Path>,
 }
 
 /// Backs the library up, file by file, until done or stopped: its own
@@ -83,17 +90,20 @@ pub fn back_up(
     let mut summary = Summary::default();
     summary.failed.extend(missing.into_iter().map(|folder| (folder, NOT_THERE.to_owned())));
     let files = all_files(&places, &mut summary);
+    let rewrites = Rewrites::load(plan);
     for (done, (at, relative)) in files.iter().enumerate() {
         if cancel.is_requested() {
             summary.stopped = true;
             break;
         }
         let Some((from, to)) = places.get(*at) else { continue };
-        let outcome = back_up_one(Plan { library: from, backup: to, ..plan }, relative);
+        let place = Plan { library: from, backup: to, ..plan };
+        let outcome = back_up_one(rewrites.plan(place, relative), relative);
         let shown = if *at == 0 { relative.clone() } else { from.join(relative) };
         summary.count(shown, outcome);
         report(done + 1, files.len());
     }
+    rewrites.compared(&summary);
     Ok(summary)
 }
 

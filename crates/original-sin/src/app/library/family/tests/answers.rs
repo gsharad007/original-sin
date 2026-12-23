@@ -31,6 +31,22 @@ fn what_family_added_joins_the_album_and_is_kept() {
 }
 
 #[test]
+fn someone_taken_off_while_updating_stays_off() {
+    let mut library = with_trip();
+    let mut before = Share::new(addresses("ann@example.com, bob@example.com"), true);
+    before.told.clone_from(&before.people);
+    library.shares.set("Trip", before.clone());
+    let mut now = before.clone();
+    now.set_people(ann(), false);
+    library.shares.set("Trip", now);
+    let update = Update { name: "Trip".into(), share: before, ..Update::default() };
+    drop(library.family(Msg::Updated("/lib".into(), Ok(vec![update]))));
+    let trip = library.shares.get("Trip").expect("kept");
+    assert_eq!((&trip.people, trip.can_add), (&ann(), false));
+    assert_eq!(trip.unwanted(), ["bob@example.com"], "to take off at the next update");
+}
+
+#[test]
 fn copies_another_computer_sent_read_in_while_updating_are_kept() {
     let mut library = with_trip();
     let mut now = Share::new(ann(), false);

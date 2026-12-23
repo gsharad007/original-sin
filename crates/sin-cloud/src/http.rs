@@ -24,6 +24,8 @@ pub const USER_AGENT: &str = concat!(
 pub enum Body {
     /// Nothing, sent with a GET.
     Empty,
+    /// Nothing, sent with a DELETE to take away what is there.
+    Delete,
     /// Form fields, URL-encoded, sent with a POST.
     Form(Vec<(String, String)>),
     /// JSON, sent with a POST.
@@ -95,6 +97,11 @@ impl Request {
     /// A GET of `url`.
     pub fn get(url: impl Into<String>) -> Self {
         Self { url: url.into(), bearer: None, body: Body::Empty }
+    }
+
+    /// A DELETE of `url`.
+    pub fn delete(url: impl Into<String>) -> Self {
+        Self { url: url.into(), bearer: None, body: Body::Delete }
     }
 
     /// A POST of these form fields to `url`.
@@ -204,6 +211,14 @@ impl Default for Web {
 }
 
 impl Web {
+    /// A request that sends nothing but itself.
+    fn bare(&self, request: &Request) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
+        if request.body == Body::Delete {
+            return self.agent.delete(&request.url);
+        }
+        self.agent.get(&request.url)
+    }
+
     fn giving_up_after(silence: Duration) -> Self {
         #[expect(
             deprecated,
@@ -238,8 +253,8 @@ fn network(error: ureq::Error) -> Failure {
 impl Web {
     fn call(&self, request: &Request) -> Answer {
         let bearer = request.bearer.as_ref().map(|token| format!("Bearer {token}"));
-        if request.body == Body::Empty {
-            let call = self.agent.get(&request.url);
+        if matches!(request.body, Body::Empty | Body::Delete) {
+            let call = self.bare(request);
             let call = match bearer {
                 Some(value) => call.header("Authorization", value),
                 None => call,
@@ -281,7 +296,7 @@ fn post(call: ureq::RequestBuilder<ureq::typestate::WithBody>, body: &Body) -> A
             .send(json.as_str())
             .map_err(network),
         Body::Related { metadata, mime, content } => related_post(call, metadata, mime, content),
-        Body::Empty => call.send_empty().map_err(network),
+        Body::Empty | Body::Delete => call.send_empty().map_err(network),
     }
 }
 

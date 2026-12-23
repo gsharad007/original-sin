@@ -25,8 +25,8 @@ pub(super) fn run(command: Cmd, post: Post, stop: &Arc<AtomicBool>, web: Arc<dyn
         Cmd::List { session, folder } => {
             detach(move || post.send(Msg::Listed(list(web.as_ref(), session, &folder, &stop))));
         }
-        Cmd::Download { session, files, folder } => {
-            let into = staging(&folder);
+        Cmd::Download { session, files, folder, account } => {
+            let into = staging(&folder, &account);
             detach(move || {
                 let job = Download { session, files: &files, into, stop: &stop };
                 post.send(Msg::Downloaded(download(web.as_ref(), job, &post)));
@@ -56,9 +56,11 @@ fn list(
     Ok((drive.into_session(), files))
 }
 
-/// Where a Drive folder is downloaded before it is imported.
-fn staging(folder: &str) -> PathBuf {
-    let safe = sin_cloud::drive::safe_name(folder);
+/// Where a Drive folder is downloaded before it is imported. Every account
+/// calls the whole of its Drive `root`, so that is kept by account.
+fn staging(folder: &str, account: &str) -> PathBuf {
+    let named = if folder == "root" { format!("root of {account}") } else { folder.to_owned() };
+    let safe = sin_cloud::drive::safe_name(&named);
     cache_folder().unwrap_or_else(std::env::temp_dir).join("drive").join(safe)
 }
 

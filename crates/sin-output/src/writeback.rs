@@ -13,7 +13,7 @@ use std::path::Path;
 
 use sin_catalog::{Meta, xmp};
 use sin_core::ContentHash;
-use sin_engine::{Rewritten, hash_of};
+use sin_engine::{Rewritten, Written, hash_of};
 
 use crate::embed::crc32;
 
@@ -64,7 +64,8 @@ fn shared(meta: &Meta) -> Meta {
 /// Only a photo of a kind in [`WRITABLE`] whose details differ is written.
 /// Before the photo is
 /// replaced, its new hash is kept in the scan cache `scans` against
-/// `first`, the hash the library knows it by.
+/// `first`, the hash the library knows it by, and that it was written into,
+/// for backups.
 ///
 /// # Errors
 ///
@@ -89,7 +90,9 @@ pub fn write_into(
         return Err(fail(&"the file is read-only"));
     }
     if let Some(scans) = scans {
-        Rewritten::remember(scans, hash_of(&rewritten), first).map_err(|e| fail(&e))?;
+        Rewritten::remember(scans, hash_of(&rewritten), first)
+            .and_then(|()| Written::note(scans, &path))
+            .map_err(|e| fail(&e))?;
     }
     replace_keeping_times(&path, &rewritten, &old).map_err(|e| fail(&e))?;
     Ok(true)

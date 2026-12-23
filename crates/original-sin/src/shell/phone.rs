@@ -23,17 +23,19 @@ pub(super) fn run(command: Cmd, post: Post, stop: &mut Cancel) {
 
 fn copy(device: &Portable, stop: &Cancel, post: &Post) -> Result<portable::Staged, String> {
     let told = |done, total| post.send(Msg::Progress(done, total));
-    portable::stage(&PowerShell, device, &staging(device.device()), stop, &told)
+    portable::stage(&PowerShell, device, &staging(device), stop, &told)
 }
 
-/// Where a device's photos wait to be imported.
-fn staging(device: &str) -> PathBuf {
-    let safe = sin_cloud::drive::safe_name(device);
+/// Where a device's photos wait to be imported, those on each of its cards
+/// apart: two cards may each hold a photo of the same name and size.
+fn staging(device: &Portable) -> PathBuf {
+    let safe = sin_cloud::drive::safe_name(&device.storage().join(" - "));
     cache_folder().unwrap_or_else(std::env::temp_dir).join("phones").join(safe)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::time::Duration;
 
     use super::*;
@@ -41,8 +43,13 @@ mod tests {
 
     #[test]
     fn each_device_waits_in_its_own_folder() {
-        let folder = staging("Pixel: 8");
-        assert!(folder.ends_with("phones/Pixel_ 8") || folder.ends_with("phones\\Pixel_ 8"));
+        let folder = |route: &[&str]| {
+            staging(&Portable::new(None, route.iter().map(|&name| name.to_owned()).collect()))
+        };
+        assert!(folder(&["Pixel: 8", "DCIM"]).ends_with(Path::new("phones").join("Pixel_ 8")));
+        let cards = [folder(&["R5", "CF 1", "DCIM"]), folder(&["R5", "SD 2", "DCIM"])];
+        assert!(cards[0].ends_with(Path::new("phones").join("R5 - CF 1")));
+        assert_ne!(cards[0], cards[1], "each card is remembered on its own");
     }
 
     #[test]

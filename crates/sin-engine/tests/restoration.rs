@@ -13,7 +13,7 @@ use exif::{In, Tag, Value};
 use image::ImageReader;
 use sin_core::{Roots, Verdict};
 use sin_engine::fixture::{with_app1, with_empty_exif};
-use sin_engine::{Cancel, Outcome, ScanOptions, Thoroughness, absolve, scan};
+use sin_engine::{Cancel, Outcome, Rewritten, ScanOptions, Thoroughness, absolve, scan};
 
 mod support;
 use support::{TAKEN, World, jobs_of, jpeg, put, quiet, roots, run_quick, sidecar, with_exif};
@@ -58,7 +58,12 @@ fn restored(media: &[u8]) -> (World, Roots, Vec<Outcome>) {
 fn restored_with(takeout: (&[u8], &[u8])) -> (World, Roots, Vec<Outcome>) {
     let world = world(takeout);
     let roots = roots(world.library.path(), world.takeout.path());
-    let outcomes = absolve(&roots, &jobs_of(run_quick(&roots)), &Cancel::default(), &quiet);
+    let outcomes = absolve(
+        &roots,
+        (&jobs_of(run_quick(&roots)), &Rewritten::default()),
+        &Cancel::default(),
+        &quiet,
+    );
     (world, roots, outcomes)
 }
 

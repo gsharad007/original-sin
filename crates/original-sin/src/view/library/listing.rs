@@ -203,7 +203,8 @@ fn album(library: &Library, name: &str, count: usize) -> Row {
 
 /// Sharing the album with family, or no longer, and deleting it.
 fn album_actions(name: &str, shared: bool) -> Vec<(&'static str, Msg)> {
-    let share = if shared { "Share with more people\u{2026}" } else { "Share with family\u{2026}" };
+    let share =
+        if shared { "Change who it is shared with\u{2026}" } else { "Share with family\u{2026}" };
     let mut actions = vec![(share, family::Msg::Open(name.to_owned()).into())];
     if shared {
         actions.push(("Stop keeping it shared", family::Msg::Stop(name.to_owned()).into()));

@@ -29,7 +29,7 @@ fn failing(library: &Path, backup: &Path) -> (Summary, Vec<PathBuf>) {
 }
 
 fn run(library: &Path, backup: &Path, deep: bool) -> Summary {
-    let plan = Plan { library, backup, stamp: "2026-12-09 10-00", deep };
+    let plan = Plan { library, backup, stamp: "2026-12-09 10-00", deep, scans: None };
     back_up(plan, &[], &Cancel::default(), &|_, _| {}).expect("backed up")
 }
 
@@ -64,7 +64,7 @@ fn a_backup_inside_the_library_or_holding_it_is_refused() {
     let inside = library.join("backup");
     fs::create_dir_all(&inside).expect("inside");
     for (from, to) in [(&library, &inside), (&library, &top.path().to_path_buf())] {
-        let plan = Plan { library: from, backup: to, stamp: "s", deep: false };
+        let plan = Plan { library: from, backup: to, stamp: "s", deep: false, scans: None };
         let refused = back_up(plan, &[], &Cancel::default(), &|_, _| {});
         assert!(refused.is_err_and(|why| why.contains("outside the library")));
     }
@@ -84,7 +84,7 @@ fn stopping_ends_it_between_files_and_progress_is_told() {
             cancel.request();
         }
     };
-    let plan = Plan { library: &library, backup: &backup, stamp: "s", deep: false };
+    let plan = Plan { library: &library, backup: &backup, stamp: "s", deep: false, scans: None };
     let summary = back_up(plan, &[], &cancel, &report).expect("stopped");
     assert!(summary.stopped && summary.added == 1);
     assert_eq!(told.into_inner(), [(1, 3)]);
@@ -132,7 +132,7 @@ fn added_folders_are_backed_up_under_other_folders() {
     let other = top.path().join("disk/Photos");
     write(&other.join("2019/old.jpg"), b"old photo");
     let unplugged = top.path().join("unplugged");
-    let plan = Plan { library: &library, backup: &backup, stamp: "s", deep: false };
+    let plan = Plan { library: &library, backup: &backup, stamp: "s", deep: false, scans: None };
     let others = [other.clone(), unplugged.clone()];
     let summary = back_up(plan, &others, &Cancel::default(), &|_, _| {}).expect("backed up");
     assert_eq!(summary.added, 4);
@@ -152,7 +152,7 @@ fn a_backup_inside_an_added_folder_is_refused() {
     let other = top.path().join("other");
     let inside = other.join("backup");
     fs::create_dir_all(&inside).expect("inside");
-    let plan = Plan { library: &library, backup: &inside, stamp: "s", deep: false };
+    let plan = Plan { library: &library, backup: &inside, stamp: "s", deep: false, scans: None };
     let refused = back_up(plan, &[other], &Cancel::default(), &|_, _| {});
     assert!(refused.is_err_and(|why| why.contains("outside the library")));
 }
@@ -173,3 +173,5 @@ fn a_windows_drive_is_named_by_its_letter() {
 }
 
 mod earlier;
+
+mod rewritten;

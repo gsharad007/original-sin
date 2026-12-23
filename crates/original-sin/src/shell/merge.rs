@@ -82,8 +82,9 @@ fn absolve_in_background(
     cancel: &Cancel,
     post: &Post,
 ) {
+    let known = scans_folder().map(|scans| sin_engine::Rewritten::load(&scans)).unwrap_or_default();
     let outcomes = choose_roots(&request.library, &request.takeout)
-        .map(|roots| sin_engine::absolve(&roots, jobs, cancel, &progress_to(post)))
+        .map(|roots| sin_engine::absolve(&roots, (jobs, &known), cancel, &progress_to(post)))
         .unwrap_or_default();
     post.send(Msg::Absolved(outcomes));
 }

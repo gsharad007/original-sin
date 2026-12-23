@@ -60,7 +60,7 @@ impl Library {
             }
             Msg::Commit(field) => self.commit(field),
             Msg::LeaveAlbum(name) => self.leave_album(&name),
-            Msg::DeleteAlbum(name) => self.change_albums(|albums| albums.delete(&name)),
+            Msg::DeleteAlbum(name) => self.delete_album(&name),
             Msg::ForgetSearch(name) => self.change_albums(|albums| albums.forget_search(&name)),
             Msg::Saved(result) => {
                 self.saved(result);
@@ -208,7 +208,16 @@ impl Library {
     fn change_albums(&mut self, change: impl FnOnce(&mut sin_catalog::Albums)) -> Vec<Cmd> {
         let before = self.catalog.albums.clone();
         change(&mut self.catalog.albums);
-        self.remember(Step::albums(before))
+        let shares = self.unshare_since(&before);
+        self.remember(Step::albums(before, shares))
+    }
+
+    /// Deletes an album, which is then no longer shared either.
+    fn delete_album(&mut self, name: &str) -> Vec<Cmd> {
+        if self.shares.get(name).is_some() {
+            self.notice = Some(super::family::no_longer_kept(name));
+        }
+        self.change_albums(|albums| albums.delete(name))
     }
 
     pub(crate) fn target_paths(&self) -> Vec<PathBuf> {

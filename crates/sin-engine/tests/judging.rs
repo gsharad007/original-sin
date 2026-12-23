@@ -109,3 +109,21 @@ fn a_corrupt_cache_file_is_ignored() {
     }
     assert_eq!(run_with(&roots, &options).judgements[0].verdict, Verdict::Import);
 }
+
+#[test]
+fn a_quick_scan_says_the_same_after_a_deep_one_as_before() {
+    let (world, cache) = (world(), TempDir::new().unwrap());
+    put(world.library.path(), "2024/S.jpg", &encode(&gradient(400, 300)));
+    put(world.takeout.path(), "Photos from 2024/S.jpg", &encode(&gradient(200, 150)));
+    let verdict = |depth| {
+        let cache_folder = Some(cache.path().into());
+        let options = ScanOptions { cache_folder, ..ScanOptions::new(depth) };
+        let roots = roots(world.library.path(), world.takeout.path());
+        run_with(&roots, &options).judgements.remove(0).verdict
+    };
+    let depths = [Thoroughness::Quick, Thoroughness::Deep, Thoroughness::Quick, Thoroughness::Deep];
+    let [first, looked, second, again] = depths.map(verdict);
+    assert_eq!((&first, &second), (&Verdict::Import, &first));
+    assert!(matches!(looked, Verdict::Review { doubt: Doubt::Lookalike, .. }));
+    assert_eq!(looked, again);
+}

@@ -52,7 +52,7 @@ impl core::marker::StructuralPartialEq for sin_output::export::ExportOptions
 pub fn sin_output::export::copy_of(&std::path::Path, &sin_output::export::ExportItem, &sin_output::export::ExportOptions) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn sin_output::export::encode(&image::images::dynimage::DynamicImage, sin_output::export::Format) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn sin_output::export::export(&std::path::Path, &[sin_output::export::ExportItem], &sin_output::export::ExportOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> alloc::vec::Vec<sin_output::export::Exported>
-pub fn sin_output::export::look_of(&sin_output::export::ExportItem, &sin_output::export::ExportOptions) -> alloc::string::String
+pub fn sin_output::export::look_of(&sin_output::export::ExportItem, sin_core::hash::ContentHash, &sin_output::export::ExportOptions) -> alloc::string::String
 pub type sin_output::export::Exported = core::result::Result<std::path::PathBuf, alloc::string::String>
 pub mod sin_output::gallery
 pub struct sin_output::gallery::Gallery

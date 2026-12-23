@@ -31,6 +31,7 @@ mod source;
 mod unreadable;
 mod video;
 mod visual;
+mod written;
 
 pub use absolve::{Copied, CopyError, Outcome, absolve};
 pub use cancel::{Cancel, Cancelled};
@@ -46,3 +47,4 @@ pub use said::said_in;
 pub use scan::{Scan, ScanOptions, Thoroughness, scan};
 pub use unreadable::Unreadable;
 pub use visual::{MOST_DECODED_BYTES, decoded, visual_hash_of};
+pub use written::Written;

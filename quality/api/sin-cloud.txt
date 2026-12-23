@@ -1,6 +1,18 @@
 pub mod sin_cloud
 pub mod sin_cloud::drive
 pub mod sin_cloud::drive::share
+pub struct sin_cloud::drive::share::Permission
+pub sin_cloud::drive::share::Permission::address: alloc::string::String
+pub sin_cloud::drive::share::Permission::can_add: bool
+pub sin_cloud::drive::share::Permission::id: alloc::string::String
+impl core::clone::Clone for sin_cloud::drive::share::Permission
+pub fn sin_cloud::drive::share::Permission::clone(&self) -> Self
+impl core::cmp::Eq for sin_cloud::drive::share::Permission
+impl core::cmp::PartialEq for sin_cloud::drive::share::Permission
+pub fn sin_cloud::drive::share::Permission::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_cloud::drive::share::Permission
+pub fn sin_cloud::drive::share::Permission::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_cloud::drive::share::Permission
 pub mod sin_cloud::drive::upload
 pub struct sin_cloud::drive::upload::Upload
 pub sin_cloud::drive::upload::Upload::content: sin_cloud::http::Content
@@ -29,7 +41,10 @@ impl core::marker::StructuralPartialEq for sin_cloud::drive::Fetched
 pub struct sin_cloud::drive::Drive<'t>
 impl sin_cloud::drive::Drive<'_>
 pub fn sin_cloud::drive::Drive<'_>::bin(&mut self, &str) -> core::result::Result<(), sin_cloud::http::Failure>
-pub fn sin_cloud::drive::Drive<'_>::share_with(&mut self, &str, &str, bool) -> core::result::Result<(), sin_cloud::http::Failure>
+pub fn sin_cloud::drive::Drive<'_>::let_add(&mut self, &str, &str, bool) -> core::result::Result<(), sin_cloud::http::Failure>
+pub fn sin_cloud::drive::Drive<'_>::share_with(&mut self, &str, &str, bool) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>
+pub fn sin_cloud::drive::Drive<'_>::shared_with(&mut self, &str) -> core::result::Result<alloc::vec::Vec<sin_cloud::drive::share::Permission>, sin_cloud::http::Failure>
+pub fn sin_cloud::drive::Drive<'_>::unshare(&mut self, &str, &str) -> core::result::Result<(), sin_cloud::http::Failure>
 impl sin_cloud::drive::Drive<'_>
 pub fn sin_cloud::drive::Drive<'_>::make_folder(&mut self, &str) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>
 pub fn sin_cloud::drive::Drive<'_>::upload(&mut self, &str, &sin_cloud::drive::upload::Upload, &dyn core::ops::function::Fn(u32)) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>
@@ -58,6 +73,7 @@ pub fn sin_cloud::drive::is_media(&str, &str) -> bool
 pub fn sin_cloud::drive::safe_name(&str) -> alloc::string::String
 pub mod sin_cloud::http
 pub enum sin_cloud::http::Body
+pub sin_cloud::http::Body::Delete
 pub sin_cloud::http::Body::Empty
 pub sin_cloud::http::Body::Form(alloc::vec::Vec<(alloc::string::String, alloc::string::String)>)
 pub sin_cloud::http::Body::Json(alloc::string::String)
@@ -110,6 +126,7 @@ pub sin_cloud::http::Request::bearer: core::option::Option<alloc::string::String
 pub sin_cloud::http::Request::body: sin_cloud::http::Body
 pub sin_cloud::http::Request::url: alloc::string::String
 impl sin_cloud::http::Request
+pub fn sin_cloud::http::Request::delete(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn sin_cloud::http::Request::form(impl core::convert::Into<alloc::string::String>, &[(&str, &str)]) -> Self
 pub fn sin_cloud::http::Request::get(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn sin_cloud::http::Request::json(impl core::convert::Into<alloc::string::String>, alloc::string::String) -> Self

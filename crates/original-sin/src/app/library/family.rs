@@ -131,26 +131,56 @@ impl Library {
             return Vec::new();
         }
         let mut share = self.shares.get(&album).cloned().unwrap_or_default();
-        share.people.extend(people);
-        share.can_add |= self.sharing.can_add;
+        share.set_people(people, self.sharing.can_add);
         self.shares.set(&album, share);
         let mut commands = self.save_shares();
-        commands.extend(self.update_shared(Some(&album)));
+        commands.extend(self.share_now(&album));
         commands
+    }
+
+    /// Makes the change in Google Drive too, or says when that will be.
+    fn share_now(&mut self, album: &str) -> Vec<Cmd> {
+        let update = self.update_shared(Some(album));
+        if update.is_empty() {
+            let why = self.notice.take().unwrap_or_default();
+            let when = "Google Drive hears of the change when you next update the shared albums.";
+            self.notice = Some(format!("{why} {when}"));
+        }
+        update
     }
 
     fn stop_sharing(&mut self, album: &str) -> Vec<Cmd> {
         if self.shares.stop(album).is_none() {
             return Vec::new();
         }
-        self.notice = Some(format!(
-            "\u{201c}{album}\u{201d} is no longer kept up to date. Its Drive folder stays shared as it \
-                is; remove it in Google Drive to stop sharing it."
-        ));
+        self.notice = Some(no_longer_kept(album));
         self.save_shares()
     }
 
-    fn save_shares(&mut self) -> Vec<Cmd> {
+    /// Stops sharing each album made or deleted since `before`, giving how
+    /// each was shared: a new album of an old one's name is not for the
+    /// people the old one was for.
+    pub(super) fn unshare_since(&mut self, before: &Albums) -> Vec<Shared> {
+        let there = |albums: &Albums, name: &str| albums.names().any(|album| album == name);
+        let changed = |name: &&str| there(before, name) != there(&self.catalog.albums, name);
+        let names: Vec<String> = self.shares.names().filter(changed).map(str::to_owned).collect();
+        let mut were = Vec::new();
+        for name in names {
+            were.push(self.share_as((name, None)));
+        }
+        were
+    }
+
+    /// Shares an album this way, or not at all, giving how it was.
+    pub(super) fn share_as(&mut self, (name, share): Shared) -> Shared {
+        let was = self.shares.stop(&name);
+        if let Some(share) = share {
+            self.shares.set(&name, share);
+        }
+        (name, was)
+    }
+
+    pub(super) fn save_shares(&mut self) -> Vec<Cmd> {
         self.changing([Change::Shares]);
         let root = self.root.clone();
         root.map(|root| Cmd::SaveShares { root, shares: self.shares.clone() }).into_iter().collect()
@@ -206,7 +236,7 @@ impl Library {
                     format!("{}.{}", stem_of(path), options.format.extension(path))
                 };
                 let item = self.export_item(entry, file_name);
-                let look = export::look_of(&item, options);
+                let look = export::look_of(&item, entry.facts.content, options);
                 Photo { key: Albums::key(path), item, look, whole }
             })
             .collect()
@@ -249,10 +279,20 @@ impl Library {
     }
 }
 
+/// An album's name and how it is shared, if it is.
+pub(super) type Shared = (String, Option<Share>);
+
+pub(super) fn no_longer_kept(album: &str) -> String {
+    format!(
+        "\u{201c}{album}\u{201d} is no longer kept up to date. Its Drive folder stays shared as it \
+            is; remove it in Google Drive to stop sharing it."
+    )
+}
+
 /// Keeps each album's record, merged with what the record came to say
-/// meanwhile (people added, or copies another computer sent that a
-/// reopening read), and puts what the family added in the album; says
-/// whether they added any.
+/// meanwhile (copies another computer sent that a reopening read), and
+/// puts what the family added in the album; says whether they added any.
+/// Who it is for stays as the record says now.
 pub(crate) fn merge_updates(
     updates: Vec<Update>,
     shares: &mut Shares,
@@ -261,7 +301,7 @@ pub(crate) fn merge_updates(
     let mut received = false;
     for Update { name, mut share, received: photos, .. } in updates {
         let Some(now) = shares.get(&name) else { continue };
-        share.merge(now.clone());
+        share.catch_up(now.clone());
         shares.set(&name, share);
         received |= albums.add(&name, photos.iter().map(PathBuf::as_path));
     }

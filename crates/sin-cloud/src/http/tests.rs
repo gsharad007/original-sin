@@ -95,6 +95,15 @@ fn json_and_files_on_disk_are_sent_as_they_are() {
 }
 
 #[test]
+fn taking_away_is_a_delete_with_no_body() {
+    let (address, served) = serve_once();
+    let request = Request::delete(format!("{address}/permissions/P")).with_bearer("t");
+    drop(Web::default().fetch(&request).expect("answered"));
+    let seen = served.join().expect("served");
+    assert!(seen.starts_with("DELETE /permissions/P ") && seen.contains("Bearer t"), "{seen}");
+}
+
+#[test]
 fn a_connection_gone_silent_fails_and_keeps_what_came() {
     let (address, served) = serve(|mut stream| {
         stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhalf").expect("half");

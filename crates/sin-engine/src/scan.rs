@@ -134,7 +134,7 @@ fn compare(
     report: Report<'_>,
 ) -> Result<Vec<Judgement>, Cancelled> {
     report(Progress { phase: Phase::Comparing, done: 0, total: takeout.len() });
-    let judgements = sin_core::judge(library, takeout);
+    let judgements = judged_unseen(library, takeout);
     match depth {
         Thoroughness::Quick => Ok(judgements),
         Thoroughness::Deep => {
@@ -143,6 +143,18 @@ fn compare(
             deepen(roots, (library, takeout), judgements, &looker)
         }
     }
+}
+
+/// The verdicts without looking at the pictures. What an earlier scan saw
+/// of them is put aside, so that the same files always get the same
+/// verdicts, and then put back to be remembered.
+fn judged_unseen(library: &mut [Facts], takeout: &mut [Facts]) -> Vec<Judgement> {
+    let both = library.iter_mut().chain(takeout.iter_mut());
+    let looks: Vec<_> = both.map(|facts| facts.visual.take()).collect();
+    let judgements = sin_core::judge(library, takeout);
+    let both = library.iter_mut().chain(takeout);
+    both.zip(looks).for_each(|(facts, look)| facts.visual = look);
+    judgements
 }
 
 fn unreadable_of(

@@ -110,11 +110,36 @@ fn updating(library: &mut Library) -> Updating {
 #[test]
 fn photos_not_in_sight_are_told_apart_from_photos_taken_out() {
     let mut library = with_trip();
-    library.catalog.albums.add("Trip", [Path::new("/usb/d.jpg")]);
+    let elsewhere = Path::new(if cfg!(windows) { "D:/usb/d.jpg" } else { "/usb/d.jpg" });
+    library.catalog.albums.add("Trip", [elsewhere]);
     library.shares.set("Trip", Share::new(ann(), false));
     let away: Vec<BTreeSet<String>> =
         updating(&mut library).albums.into_iter().map(|album| album.away).collect();
-    assert_eq!(away, [BTreeSet::from([Albums::key(Path::new("/usb/d.jpg"))])]);
+    assert_eq!(away, [BTreeSet::from([Albums::key(elsewhere)])]);
+}
+
+#[test]
+fn people_left_out_of_the_dialog_are_no_longer_shared_with() {
+    let mut library = with_trip();
+    let both = addresses("ann@example.com, bob@example.com");
+    library.shares.set("Trip", Share::new(both, true));
+    library.family(Msg::Open("Trip".into()));
+    library.family(Msg::People("ann@example.com".into()));
+    library.family(Msg::CanAdd(false));
+    drop(library.family(Msg::Share));
+    let trip = library.shares.get("Trip").expect("shared");
+    assert_eq!((&trip.people, trip.can_add), (&ann(), false));
+}
+
+#[test]
+fn a_change_made_while_updating_says_when_drive_hears_of_it() {
+    let mut library = with_trip();
+    library.tasks.start(Kind::Family, 1);
+    library.family(Msg::Open("Trip".into()));
+    library.family(Msg::People("ann@example.com".into()));
+    assert!(matches!(&library.family(Msg::Share)[..], [Cmd::SaveShares { .. }]));
+    assert!(library.notice.as_deref().is_some_and(|why| why.contains("when you next update")));
 }
 
 mod answers;
+mod deleted;

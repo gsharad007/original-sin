@@ -158,8 +158,25 @@ pub fn sin_engine::Unreadable::eq(&self, &Self) -> bool
 impl core::fmt::Debug for sin_engine::Unreadable
 pub fn sin_engine::Unreadable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_engine::Unreadable
+pub struct sin_engine::Written
+impl sin_engine::Written
+pub fn sin_engine::Written::files(&self) -> &[alloc::string::String]
+pub fn sin_engine::Written::id(&self) -> &str
+pub fn sin_engine::Written::load(&std::path::Path) -> Self
+pub fn sin_engine::Written::named(&std::path::Path) -> alloc::string::String
+pub fn sin_engine::Written::note(&std::path::Path, &std::path::Path) -> core::io::error::Result<()>
+impl core::clone::Clone for sin_engine::Written
+pub fn sin_engine::Written::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Written
+impl core::cmp::PartialEq for sin_engine::Written
+pub fn sin_engine::Written::eq(&self, &Self) -> bool
+impl core::default::Default for sin_engine::Written
+pub fn sin_engine::Written::default() -> Self
+impl core::fmt::Debug for sin_engine::Written
+pub fn sin_engine::Written::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_engine::Written
 pub const sin_engine::MOST_DECODED_BYTES: u64
-pub fn sin_engine::absolve(&sin_core::roots::Roots, &[sin_core::plan::CopyJob], &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> alloc::vec::Vec<sin_engine::Outcome>
+pub fn sin_engine::absolve(&sin_core::roots::Roots, (&[sin_core::plan::CopyJob], &sin_engine::Rewritten), &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> alloc::vec::Vec<sin_engine::Outcome>
 pub fn sin_engine::choose_roots(&std::path::Path, &std::path::Path) -> core::result::Result<sin_core::roots::Roots, sin_engine::RootsFailure>
 pub fn sin_engine::decoded(impl image::io::decoder::ImageDecoder) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub fn sin_engine::exif_in(&[u8]) -> core::option::Option<exif::exifimpl::Exif>

@@ -1,7 +1,7 @@
 //! Bringing shared albums up to date with their Drive folders on a worker
-//! thread: making and sharing each folder, putting in Drive's bin the
-//! copies of photos changed or taken out, sending new and changed copies,
-//! and saving what the family added in the library.
+//! thread: making and sharing each folder, sending new and changed copies,
+//! then putting in Drive's bin those they replace and those of photos
+//! taken out, and saving what the family added in the library.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -16,6 +16,8 @@ use super::super::Post;
 use super::sharing::{send, signed_in};
 use crate::app::library::family::{Msg, Outgoing, Photo, Update, Updating, merge_updates};
 use crate::app::tasks::{self, Kind};
+
+mod people;
 
 /// The folder in the library that photos from shared albums are saved in,
 /// one folder for each album.
@@ -67,15 +69,16 @@ impl Work<'_> {
         if share.folder.is_empty() {
             share.folder = drive.make_folder(&update.name).map_err(|e| e.to_string())?;
         }
-        tell(drive, share, update);
+        people::settle(drive, share, update);
         let files = drive.list_media(&share.folder, self.cancel.flag());
         let files = files.map_err(|e| e.to_string())?;
         let there: BTreeSet<String> = files.iter().map(|file| file.id.clone()).collect();
         let mut members: Vec<Member> = photos.iter().map(member).collect();
         members.extend(kept_as_sent(share, away));
         let plan = share.plan(&members, &there);
-        self.bin(drive, share, &plan.remove, update);
         self.send_all(drive, share, (photos, &plan.send), update);
+        let replaced = share.replaced(&plan);
+        self.bin(drive, share, &replaced, update);
         let wanted: BTreeSet<&String> = plan.fetch.iter().collect();
         let fetch: Vec<RemoteFile> = files.into_iter().filter(|f| wanted.contains(&f.id)).collect();
         self.fetch(drive, share, &fetch, update);
@@ -141,16 +144,6 @@ impl Work<'_> {
                     update.failed.push(format!("{}: {why}", name_of(&path)));
                 }
             }
-        }
-    }
-}
-
-/// Shares the folder with each person not yet told; Google emails them.
-fn tell(drive: &mut Drive<'_>, share: &mut Share, update: &mut Update) {
-    for address in share.untold() {
-        match drive.share_with(&share.folder, &address, share.can_add) {
-            Ok(()) => drop(share.told.insert(address)),
-            Err(why) => update.failed.push(format!("sharing with {address}: {why}")),
         }
     }
 }

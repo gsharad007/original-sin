@@ -949,6 +949,23 @@ pub const sin_catalog::quality::BURST_GAP: i64
 pub fn sin_catalog::quality::best_of(&[usize], &[sin_catalog::Entry]) -> core::option::Option<usize>
 pub fn sin_catalog::quality::bursts(&[sin_catalog::Entry]) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
 pub mod sin_catalog::shares
+pub struct sin_catalog::shares::Grant
+pub sin_catalog::shares::Grant::can_add: bool
+pub sin_catalog::shares::Grant::id: alloc::string::String
+impl core::clone::Clone for sin_catalog::shares::Grant
+pub fn sin_catalog::shares::Grant::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::shares::Grant
+impl core::cmp::PartialEq for sin_catalog::shares::Grant
+pub fn sin_catalog::shares::Grant::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::shares::Grant
+pub fn sin_catalog::shares::Grant::default() -> Self
+impl core::fmt::Debug for sin_catalog::shares::Grant
+pub fn sin_catalog::shares::Grant::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::shares::Grant
+impl serde_core::ser::Serialize for sin_catalog::shares::Grant
+pub fn sin_catalog::shares::Grant::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for sin_catalog::shares::Grant
+pub fn sin_catalog::shares::Grant::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct sin_catalog::shares::Member
 pub sin_catalog::shares::Member::key: alloc::string::String
 pub sin_catalog::shares::Member::look: alloc::string::String
@@ -994,11 +1011,22 @@ pub fn sin_catalog::shares::Sent::deserialize<__D>(__D) -> core::result::Result<
 pub struct sin_catalog::shares::Share
 pub sin_catalog::shares::Share::can_add: bool
 pub sin_catalog::shares::Share::folder: alloc::string::String
+pub sin_catalog::shares::Share::grants: alloc::collections::btree::map::BTreeMap<alloc::string::String, sin_catalog::shares::Grant>
 pub sin_catalog::shares::Share::people: alloc::collections::btree::set::BTreeSet<alloc::string::String>
 pub sin_catalog::shares::Share::received: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub sin_catalog::shares::Share::removed: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+pub sin_catalog::shares::Share::revoked: alloc::collections::btree::set::BTreeSet<alloc::string::String>
 pub sin_catalog::shares::Share::sent: alloc::collections::btree::map::BTreeMap<alloc::string::String, sin_catalog::shares::Sent>
 pub sin_catalog::shares::Share::stale: alloc::collections::btree::set::BTreeSet<alloc::string::String>
 pub sin_catalog::shares::Share::told: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+impl sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::catch_up(&mut self, Self)
+pub fn sin_catalog::shares::Share::granted(&mut self, &str, sin_catalog::shares::Grant)
+pub fn sin_catalog::shares::Share::outdated(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn sin_catalog::shares::Share::revoke(&mut self, &str)
+pub fn sin_catalog::shares::Share::set_people(&mut self, alloc::collections::btree::set::BTreeSet<alloc::string::String>, bool)
+pub fn sin_catalog::shares::Share::untold(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn sin_catalog::shares::Share::unwanted(&self) -> alloc::vec::Vec<alloc::string::String>
 impl sin_catalog::shares::Share
 pub fn sin_catalog::shares::Share::forget_gone(&mut self, &[sin_catalog::shares::Member], &alloc::collections::btree::set::BTreeSet<alloc::string::String>)
 pub fn sin_catalog::shares::Share::merge(&mut self, Self)
@@ -1006,8 +1034,8 @@ pub fn sin_catalog::shares::Share::new(alloc::collections::btree::set::BTreeSet<
 pub fn sin_catalog::shares::Share::plan(&self, &[sin_catalog::shares::Member], &alloc::collections::btree::set::BTreeSet<alloc::string::String>) -> sin_catalog::shares::Plan
 pub fn sin_catalog::shares::Share::received_file(&mut self, &str, &str)
 pub fn sin_catalog::shares::Share::removed(&mut self, &str)
+pub fn sin_catalog::shares::Share::replaced(&self, &sin_catalog::shares::Plan) -> alloc::vec::Vec<alloc::string::String>
 pub fn sin_catalog::shares::Share::sent_copy(&mut self, &str, &str, &str)
-pub fn sin_catalog::shares::Share::untold(&self) -> alloc::vec::Vec<alloc::string::String>
 impl core::clone::Clone for sin_catalog::shares::Share
 pub fn sin_catalog::shares::Share::clone(&self) -> Self
 impl core::cmp::Eq for sin_catalog::shares::Share
