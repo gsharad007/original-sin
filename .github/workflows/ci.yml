@@ -20,6 +20,7 @@ env:
   BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event_name == 'push' && github.ref_name != github.event.repository.default_branch && format('origin/{0}', github.event.repository.default_branch) || github.event.forced && '0000000000000000000000000000000000000000000000000000000000000000' || github.event.before || 'HEAD' }}
 jobs:
   pr:
+    name: linux-pr
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -32,6 +33,7 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
   fast:
+    name: linux-fast
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -66,6 +68,7 @@ jobs:
       - run: scripts/check/deviations.sh
       - run: scripts/check/pins.sh
   full:
+    name: linux-full
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 360
@@ -125,11 +128,13 @@ jobs:
         if: failure() && hashFiles('fuzz/artifacts/**') != ''
         with: { name: fuzz-crashes, path: fuzz/artifacts, retention-days: 7 }
   windows:
+    name: ${{ matrix.runner }}
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2022, windows-2025]
+        # WHY: releases are built on windows-2022, so each push tests there; the weekly run tests the newer one too
+        runner: ${{ fromJSON(github.event_name == 'push' && '["windows-2022"]' || '["windows-2022", "windows-2025"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     defaults:
@@ -159,6 +164,7 @@ jobs:
       - run: scripts/check/clippy.sh
       - run: scripts/check/test.sh
   deep:
+    name: linux-deep
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
     timeout-minutes: 360
