@@ -96,7 +96,8 @@ fn the_window_draws_every_tab_and_takes_background_messages() {
     // WHY: work started as the window opens answers in whichever frame it finishes
     let builder = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_max_steps(32);
     let mut harness = builder.build_eframe(|cc| Shell::new(cc, None));
-    harness.get_by_label("Choose library folder\u{2026}");
+    // WHY: "Choose another folder" where the computer has a folder for pictures to offer first
+    harness.get_by_label_contains("folder\u{2026}");
     harness.get_by_label("Import").click();
     harness.run();
     harness.get_by_label("Import from");
