@@ -7,7 +7,11 @@ use sin_catalog::Collection;
 
 pub(super) const EVERYWHERE: [Command; 3] = [
     does(("go.next-panel", "Go to the next panel"), &["Tab", "F6"], Does::Go(Way::Panel(1))),
-    does(("go.last-panel", "Go to the panel before"), &["Shift+Tab"], Does::Go(Way::Panel(-1))),
+    does(
+        ("go.last-panel", "Go to the panel before"),
+        &["Shift+Tab", "Shift+F6"],
+        Does::Go(Way::Panel(-1)),
+    ),
     does(("go.letters", "Letters to type for a click"), &[";", "Ctrl+;"], Does::Go(Way::Letters)),
 ];
 

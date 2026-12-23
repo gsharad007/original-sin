@@ -20,8 +20,6 @@ pub(super) struct Desk<'a> {
     pub app: &'a App,
     pub ctx: &'a Context,
     pub places: Vec<Place>,
-    /// Whether a photo was sorted in this frame.
-    sorted: bool,
 }
 
 /// What a key came to.
@@ -34,11 +32,11 @@ enum Found {
 
 impl<'a> Desk<'a> {
     pub(super) fn new(app: &'a App, ctx: &'a Context) -> Self {
-        Self { app, ctx, places: places(app, ctx), sorted: false }
+        Self { app, ctx, places: places(app, ctx) }
     }
 
     /// Does what the events that are commands say; what is left for others.
-    pub(super) fn answered(&mut self, events: Vec<Event>, picked: &mut Vec<Msg>) -> Vec<Event> {
+    pub(super) fn answered(&self, events: Vec<Event>, picked: &mut Vec<Msg>) -> Vec<Event> {
         let typing = reach::typing(self.ctx);
         let mut took = false;
         let mut goes = |event: &Event| {
@@ -51,7 +49,7 @@ impl<'a> Desk<'a> {
     }
 
     /// What one key says, or none if it is not for the app.
-    fn strike(&mut self, key: Struck, typing: bool) -> Option<Vec<Msg>> {
+    fn strike(&self, key: Struck, typing: bool) -> Option<Vec<Msg>> {
         let nudged = held::nudged(self, key);
         if nudged.is_some() {
             return nudged;
@@ -62,7 +60,7 @@ impl<'a> Desk<'a> {
     }
 
     /// What a key says after those of a sequence so far.
-    fn go_on(&mut self, before: &str, key: Struck) -> Option<Vec<Msg>> {
+    fn go_on(&self, before: &str, key: Struck) -> Option<Vec<Msg>> {
         let typed = format!("{before} {}", key.name()).trim_start().to_owned();
         match self.find(&typed, key) {
             Found::Command(place, command) => Some(self.done((place, command), key)),
@@ -115,11 +113,9 @@ impl<'a> Desk<'a> {
     }
 
     /// Does the command: at once, or by telling what is on screen.
-    fn done(&mut self, found: (Place, &'static Command), key: Struck) -> Vec<Msg> {
+    fn done(&self, found: (Place, &'static Command), key: Struck) -> Vec<Msg> {
         let (place, command) = found;
-        // WHY: one choice a frame, so two keys at once do not sort two photos
-        let again = place == Place::Sorting && std::mem::replace(&mut self.sorted, true);
-        if again || (key.repeat && !place.repeats()) {
+        if key.repeat && !place.repeats() {
             return Vec::new();
         }
         self.tell(command, key);

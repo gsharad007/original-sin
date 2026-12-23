@@ -3,5 +3,5 @@ files-over-200-lines 157
 functions-over-3-parameters 262
 functions-over-8-lines 1244
 functions-over-cognitive-15 0
-functions-over-cognitive-7 29
+functions-over-cognitive-7 28
 lint-expectations 45

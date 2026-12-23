@@ -40,11 +40,11 @@ pub(super) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
         messages.extend(rows.flat_map(|row| show_row(&scene, &layout, row)));
         view
     });
-    let (top, bottom) = (output.inner.top(), output.inner.bottom());
-    see(Seen { focus: library.focus, top, bottom }, ui);
-    note_month(&layout, top, ui);
+    let view = output.inner.y_range();
+    see(Seen { focus: library.focus, top: view.min, bottom: view.max }, ui);
+    note_month(&layout, view.min, ui);
     messages.extend(sizing(library, output.inner_rect, ui));
-    messages.extend(keys::grid(library, &layout, ui));
+    messages.extend(keys::grid(keys::Laid { library, layout: &layout, view }, ui));
     messages
 }
 

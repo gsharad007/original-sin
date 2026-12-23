@@ -13,7 +13,8 @@ impl Panels {
         let around = |space: Rect, line: (f32, Color32)| {
             painter.rect_stroke(space, 4.0, Stroke::from(line), StrokeKind::Inside);
         };
-        let panel = self.at.map(|panel| (panel, (2.0, theme::ACCENT)));
+        let panel =
+            self.at.and_then(|panel| self.space(panel)).map(|panel| (panel, (2.0, theme::ACCENT)));
         let thing = self.in_hand(ctx).map(|space| (space.expand(1.0), (1.5, Color32::WHITE)));
         for (space, line) in panel.into_iter().chain(thing) {
             around(space, line);

@@ -2,6 +2,8 @@
 
 use super::Library;
 
+mod compare;
+
 pub(crate) const ZOOM_RANGE: (f32, f32) = (0.05, 16.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,13 +28,19 @@ pub struct Viewer {
     pub compare: Vec<usize>,
 }
 
-/// How many photos the viewer shows at once when comparing.
-pub(crate) const MOST_COMPARED: usize = 4;
-
 impl Viewer {
     #[must_use]
     pub const fn new(at: usize) -> Self {
         Self { at, zoom: Zoom::Fit, pan: (0.0, 0.0), slideshow: None, compare: Vec::new() }
+    }
+
+    /// Another photo in place of this one, whole; while comparing, the
+    /// same part of it, as that is what is being compared.
+    const fn go_to(&mut self, at: usize) {
+        self.at = at;
+        if self.compare.is_empty() {
+            (self.zoom, self.pan) = (Zoom::Fit, (0.0, 0.0));
+        }
     }
 }
 
@@ -93,9 +101,17 @@ impl Library {
         }
         if let Some(viewer) = self.viewer.take() {
             let at = self.shown_for(viewer.at);
-            self.focus = Some(at);
+            self.come_back_to(at);
+        }
+    }
+
+    /// Goes to a photo in the grid, which is then chosen: with the others
+    /// if it was one of several, else alone.
+    fn come_back_to(&mut self, at: usize) {
+        self.focus = Some(at);
+        self.anchor = Some(at);
+        if !self.selected.contains(&at) {
             self.selected = [at].into();
-            self.anchor = Some(at);
         }
     }
 
@@ -113,15 +129,14 @@ impl Library {
 
     fn step_viewer(&mut self, steps: isize) {
         let Some(at) = self.viewer.as_ref().map(|v| self.shown_for(v.at)) else { return };
-        let next = self.neighbour(at, steps).or_else(|| self.shown.first().copied());
-        self.jump(next);
+        self.jump(self.following(at, steps).or_else(|| self.first_apart()));
     }
 
     pub(super) fn jump(&mut self, next: Option<usize>) {
         if let (Some(viewer), Some(next)) = (&mut self.viewer, next) {
             self.retouch.leave_photo();
             self.faces.picked = None;
-            *viewer = Viewer { at: next, zoom: Zoom::Fit, pan: (0.0, 0.0), ..viewer.clone() };
+            viewer.go_to(next);
             self.focus = Some(next);
             self.sync_drafts();
         }
@@ -133,26 +148,10 @@ impl Library {
         viewer.slideshow = Some(Slideshow { next_at: now + show.interval, ..show });
         let on_screen = viewer.at;
         let at = self.shown_for(on_screen);
-        if self.shown.last() == Some(&at) {
-            self.jump(self.shown.first().copied());
+        if self.following(at, 1) == Some(at) {
+            self.jump(self.first_apart());
         } else {
             self.step_viewer(1);
-        }
-    }
-
-    /// Puts other photos beside this one: the other chosen photos when two
-    /// to four are chosen, else the next one. Pressing again shows one.
-    fn compare(&mut self) {
-        let Some(at) = self.viewer.as_ref().map(|v| self.shown_for(v.at)) else { return };
-        let chosen = self.shown.iter().copied().filter(|&c| c != at && self.selected.contains(&c));
-        let chosen: Vec<usize> = chosen.collect();
-        let others = if (1..MOST_COMPARED).contains(&chosen.len()) {
-            chosen
-        } else {
-            self.neighbour(at, 1).filter(|&next| next != at).into_iter().collect()
-        };
-        if let Some(viewer) = &mut self.viewer {
-            viewer.compare = if viewer.compare.is_empty() { others } else { Vec::new() };
         }
     }
 }
@@ -188,7 +187,7 @@ mod tests {
     use super::*;
     use crate::app::library::testing::library;
 
-    fn viewing(names: &[&str]) -> Library {
+    pub(super) fn viewing(names: &[&str]) -> Library {
         let mut library = library(names);
         let first = library.shown[0];
         library.view(Msg::Open(first));
@@ -206,6 +205,19 @@ mod tests {
         assert_eq!(library.selected, [second].into());
         library.view(Msg::Step(1));
         assert!(library.viewer.is_none());
+    }
+
+    #[test]
+    fn closing_keeps_the_others_chosen_with_the_photo_seen_last() {
+        let mut library = viewing(&["a.jpg", "b.jpg", "c.jpg"]);
+        let shown = library.shown.clone();
+        library.selected = [shown[0], shown[1]].into();
+        library.view(Msg::Step(1));
+        library.view(Msg::Close);
+        assert_eq!((library.focus, library.selected.len()), (Some(shown[1]), 2));
+        library.view(Msg::Open(shown[2]));
+        library.view(Msg::Close);
+        assert_eq!(library.selected, [shown[2]].into(), "not one of them, so chosen alone");
     }
 
     #[test]
@@ -233,21 +245,5 @@ mod tests {
         assert_eq!(library.viewer.as_ref().map(|v| v.at), Some(library.shown[0]));
         library.view(Msg::Slideshow { now: 7.0, interval: 3.0 });
         assert!(library.viewer.as_ref().is_some_and(|v| v.slideshow.is_none()));
-    }
-
-    #[test]
-    fn compare_puts_the_other_chosen_photos_beside() {
-        let mut library = library(&["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"]);
-        let compared = |library: &Library| library.viewer.as_ref().map(|v| v.compare.clone());
-        let shown = library.shown.clone();
-        library.selected = [shown[0], shown[2], shown[3], shown[4]].into();
-        library.view(Msg::Open(shown[0]));
-        library.view(Msg::Compare);
-        assert_eq!(compared(&library), Some(vec![shown[2], shown[3], shown[4]]));
-        library.view(Msg::Compare);
-        assert_eq!(compared(&library), Some(vec![]));
-        library.selected = shown.iter().copied().collect();
-        library.view(Msg::Compare);
-        assert_eq!(compared(&library), Some(vec![shown[1]]));
     }
 }

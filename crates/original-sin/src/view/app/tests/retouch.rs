@@ -348,3 +348,21 @@ fn the_photo_pans_and_zooms_with_the_pointer() {
     let zoom = viewer(&harness).map(|v| v.zoom);
     assert_ne!(zoom, Some(lib::viewer::Zoom::Scale(1.0)), "the wheel zooms");
 }
+
+#[test]
+fn the_original_shows_while_a_key_with_ctrl_is_held() {
+    let mut harness = editing_a();
+    press_in_view(&mut harness, "Colour");
+    press_in_view(&mut harness, "Black & white");
+    let keys = "Original Sin\nhand.original\tCtrl+J";
+    harness.state_mut().app.keymap = crate::app::keymap::Keymap::from_text(keys);
+    for (modifiers, held) in [(egui::Modifiers::COMMAND, true), (egui::Modifiers::NONE, false)] {
+        harness.event(egui::Event::ModifiersChanged(modifiers));
+        harness.key_down(Key::J);
+        harness.run();
+        assert_eq!(harness.state().app.library.retouch.original, held);
+        harness.key_up(Key::J);
+        harness.run();
+        assert!(!harness.state().app.library.retouch.original);
+    }
+}

@@ -21,7 +21,7 @@ pub(super) fn arrows(library: &Library, at: usize, (area, ui): (Rect, &egui::Ui)
     let here = library.shown_for(at);
     let previous = (area.left_center() + Vec2::new(34.0, 0.0), "\u{25c0}", "Previous photo", -1);
     let next = (area.right_center() - Vec2::new(34.0, 0.0), "\u{25b6}", "Next photo", 1);
-    let there = |steps| library.neighbour(here, steps).is_some_and(|next| next != here);
+    let there = |steps| library.following(here, steps).is_some_and(|next| next != here);
     let clicked = [previous, next].map(|(at, sign, name, steps)| {
         arrow((at, sign), (name, there(steps)), ui).then_some(steps)
     });

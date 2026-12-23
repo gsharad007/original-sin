@@ -175,6 +175,15 @@ impl Library {
         self.remember(Step::metas(before))
     }
 
+    /// Whether every photo an edit applies to is a favourite.
+    pub fn are_favourites(&self) -> bool {
+        let is = |at: &usize| self.catalog.get(*at).is_some_and(|photo| photo.meta.favorite);
+        if self.viewer.is_some() || self.selected.is_empty() {
+            return self.current().as_ref().is_some_and(is);
+        }
+        self.selected.iter().all(is)
+    }
+
     fn place_from_drafts(&mut self) -> Vec<Cmd> {
         let parse = |text: &str| text.trim().replace(',', ".").parse::<f64>().ok();
         let (latitude, longitude) =

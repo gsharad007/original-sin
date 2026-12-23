@@ -12,8 +12,8 @@ pub(crate) enum Place {
     Marks,
     Zoom,
     Grid,
-    /// Moving over the grid: with Shift a run is chosen, and with Ctrl
-    /// nothing is.
+    /// Moving over the grid: with Shift a run is chosen, with Ctrl nothing
+    /// is, and with both the run is added to what was chosen.
     Moves,
     Viewer,
     /// Editing with a tool in hand.

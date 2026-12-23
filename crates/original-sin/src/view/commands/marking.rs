@@ -7,11 +7,11 @@ use super::{Command, Does, Title, does, say};
 use crate::app::Msg;
 use crate::app::library::{Field, Library, browse, edit, looks};
 
-/// The photo after the one in focus, if one photo is marked at a time.
+/// The photo after the one marked, if one is marked at a time.
 fn next(library: &Library) -> Option<Msg> {
-    let single = library.viewer.is_some() || library.selected.len() < 2;
-    let at = library.current().filter(|_| single && library.sorting.is_none())?;
-    let next = library.neighbour(at, 1).filter(|&next| next != at);
+    let targets = library.targets();
+    let [at] = *targets.as_slice() else { return None };
+    let next = library.following(at, 1).filter(|&next| next != at && library.sorting.is_none());
     next.map(|next| browse::Msg::GoOn(next).into())
 }
 
@@ -74,8 +74,7 @@ pub(super) const LABELS: [Command; 6] = [
 ];
 
 fn favourite(library: &Library) -> Edit {
-    let photo = library.current().and_then(|at| library.catalog.get(at));
-    Edit::Favorite(!photo.is_some_and(|photo| photo.meta.favorite))
+    Edit::Favorite(!library.are_favourites())
 }
 
 const NEXT_FLAG: &str = "Pick, reject, then the next";

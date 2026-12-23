@@ -77,7 +77,7 @@ pub(super) fn pressed(app: &App, ui: &Ui) -> Vec<Msg> {
 /// What the keys say that no command waits for.
 fn struck(app: &App, ui: &Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
-    let mut desk = Desk::new(app, ui.ctx());
+    let desk = Desk::new(app, ui.ctx());
     let events = ui.input_mut(|input| std::mem::take(&mut input.events));
     let kept = desk.answered(events, &mut picked);
     ui.input_mut(|input| input.events = kept);

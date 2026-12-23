@@ -21,6 +21,7 @@ const MENU: f32 = 220.0;
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let photo = library.current().and_then(|at| library.catalog.get(at));
     let meta = photo.map(|entry| entry.meta.clone()).unwrap_or_default();
+    let meta = Meta { favorite: library.are_favourites(), ..meta };
     let bar = |ui: &mut egui::Ui| {
         let mut picked: Vec<Msg> = count(library, ui).into_iter().collect();
         ui.add_enabled_ui(photo.is_some(), |ui| {

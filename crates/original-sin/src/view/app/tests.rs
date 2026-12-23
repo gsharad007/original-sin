@@ -31,6 +31,7 @@ mod judging;
 mod keyed;
 mod mapping;
 mod menus;
+mod ordered;
 mod organise;
 mod print;
 mod prints;

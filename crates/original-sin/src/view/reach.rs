@@ -12,6 +12,7 @@ mod pointer;
 mod probe;
 mod spelled;
 mod struck;
+mod turns;
 
 use std::collections::HashSet;
 
@@ -26,6 +27,7 @@ pub(crate) use pointer::Surface;
 pub(super) use probe::{letters, letters_at};
 pub(crate) use struck::Struck;
 use struck::{Desk, leave_field};
+use turns::Turns;
 
 use super::commands::{self, Does, Place, Way};
 use super::keys;
@@ -45,6 +47,7 @@ pub(crate) struct Reach {
     primary: Option<Rect>,
     panels: Panels,
     pointer: Pointer,
+    turns: Turns,
 }
 
 /// Puts the letters at hand, once.
@@ -119,6 +122,7 @@ impl Plugin for Reach {
     }
 
     fn input_hook(&mut self, ctx: &Context, input: &mut RawInput) {
+        self.turns.take(ctx, input);
         self.pointer.settle(input);
         if leave_field(ctx, input) {
             self.panels.leave();
@@ -138,6 +142,7 @@ impl Plugin for Reach {
         self.letter(ui.ctx());
         self.pointer.paint(ui.ctx());
         self.panels.end(ui.ctx());
+        self.turns.end(ui.ctx());
     }
 }
 

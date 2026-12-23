@@ -19,12 +19,12 @@ const PATIENCE: u8 = 3;
 pub(super) struct Panels {
     /// The panels of the page as drawn, and whether the photos or the map
     /// fill what they leave.
-    drawn: Vec<Rect>,
+    drawn: Vec<(Id, Rect)>,
     photos: bool,
     /// The panel that has the keys, if not the photos.
-    at: Option<Rect>,
+    at: Option<Id>,
     /// What had the keys last in each panel.
-    last: Vec<(Rect, Id)>,
+    last: Vec<(Id, Id)>,
     /// What the keys went to, until it is in view.
     sought: Option<Id>,
     /// Where the list of collections is, and frames left to go there.
@@ -40,8 +40,13 @@ impl Panels {
         (self.photos, self.list) = (false, None);
     }
 
-    pub(super) fn drew(&mut self, panel: Rect) {
+    pub(super) fn drew(&mut self, panel: (Id, Rect)) {
         self.drawn.push(panel);
+    }
+
+    /// Where a panel is now.
+    fn space(&self, panel: Id) -> Option<Rect> {
+        self.drawn.iter().find(|(known, _)| *known == panel).map(|(_, space)| *space)
     }
 
     pub(super) const fn drew_photos(&mut self) {
@@ -65,15 +70,16 @@ impl Panels {
     /// last are the photos.
     pub(super) fn turn(&mut self, ctx: &Context, steps: isize) {
         let drawn = self.drawn.iter().rev().copied();
-        let used = drawn.filter(|panel| !inside(ctx, *panel).is_empty()).map(Some);
-        let round: Vec<Option<Rect>> = std::iter::once(None).chain(used).collect();
+        let used = drawn.filter(|(_, space)| !inside(ctx, *space).is_empty());
+        let used = used.map(|(panel, _)| Some(panel));
+        let round: Vec<Option<Id>> = std::iter::once(None).chain(used).collect();
         let at = round.iter().position(|panel| *panel == self.at).unwrap_or(0);
         let to = at.saturating_add(round.len()).saturating_add_signed(steps);
         let to = to.checked_rem(round.len()).and_then(|to| round.get(to).copied()).flatten();
         self.enter(ctx, to);
     }
 
-    fn enter(&mut self, ctx: &Context, panel: Option<Rect>) {
+    fn enter(&mut self, ctx: &Context, panel: Option<Id>) {
         self.at = panel;
         match self.entry(ctx, panel) {
             Some(id) => self.go(ctx, id),
@@ -82,9 +88,9 @@ impl Panels {
     }
 
     /// What had the keys last in the panel, or the first thing in it.
-    fn entry(&self, ctx: &Context, panel: Option<Rect>) -> Option<Id> {
+    fn entry(&self, ctx: &Context, panel: Option<Id>) -> Option<Id> {
         let there = match panel {
-            Some(panel) => inside(ctx, panel),
+            Some(panel) => self.space(panel).map_or_else(Vec::new, |space| inside(ctx, space)),
             None if self.photos => return None,
             None => self.middle(ctx),
         };
@@ -130,10 +136,10 @@ impl Panels {
         ctx.memory(Memory::focused).is_some()
     }
 
-    fn first_slider(&self, ctx: &Context) -> Option<(Rect, Id)> {
-        let upright = self.drawn.iter().filter(|panel| !is_bar(**panel));
-        upright.copied().find_map(|panel| {
-            let sliders: Vec<_> = inside(ctx, panel).into_iter().filter(is_slider).collect();
+    fn first_slider(&self, ctx: &Context) -> Option<(Id, Id)> {
+        let upright = self.drawn.iter().filter(|(_, space)| !is_bar(*space));
+        upright.copied().find_map(|(panel, space)| {
+            let sliders: Vec<_> = inside(ctx, space).into_iter().filter(is_slider).collect();
             first(&sliders).map(|slider| (panel, slider.id))
         })
     }
@@ -141,14 +147,14 @@ impl Panels {
     /// The things of the panel that has this one, or of the middle.
     fn around(&self, ctx: &Context, id: Id) -> Vec<WidgetRect> {
         let has = |all: &Vec<WidgetRect>| all.iter().any(|widget| widget.id == id);
-        let panels = self.drawn.iter().map(|panel| inside(ctx, *panel));
+        let panels = self.drawn.iter().map(|(_, space)| inside(ctx, *space));
         panels.into_iter().find(has).unwrap_or_else(|| self.middle(ctx))
     }
 
     fn middle(&self, ctx: &Context) -> Vec<WidgetRect> {
         let mut all = usable(ctx, Frame::Drawn);
         let in_panel = |widget: &WidgetRect| {
-            self.drawn.iter().any(|panel| panel.contains(widget.interact_rect.center()))
+            self.drawn.iter().any(|(_, space)| space.contains(widget.interact_rect.center()))
         };
         all.retain(|widget| widget.interact_rect.is_positive() && !in_panel(widget));
         all
@@ -171,7 +177,7 @@ impl Panels {
         self.listed(ctx);
         let now = ctx.memory(Memory::focused);
         self.typed(now, ctx);
-        self.at = self.at.filter(|panel| self.drawn.contains(panel));
+        self.at = self.at.filter(|panel| self.space(*panel).is_some());
         if let Some(there) = self.at.zip(now) {
             self.last.retain(|(known, _)| *known != there.0);
             self.last.push(there);
@@ -199,7 +205,8 @@ impl Panels {
     }
 
     fn enter_row(&mut self, list: Rect, ctx: &Context) {
-        self.at = self.drawn.iter().copied().find(|panel| panel.contains(list.center()));
+        let holds = |(_, space): &&(Id, Rect)| space.contains(list.center());
+        self.at = self.drawn.iter().find(holds).map(|(panel, _)| *panel);
         let mut rows = usable(ctx, Frame::Drawing);
         rows.retain(|row| list.contains(row.interact_rect.center()));
         if let Some(row) = first(&rows) {
@@ -210,7 +217,7 @@ impl Panels {
 
 /// Says where a panel was drawn.
 pub(crate) fn panel(ui: &Ui, response: &Response) {
-    super::tell(ui, |reach| reach.panels.drew(response.rect));
+    super::tell(ui, |reach| reach.panels.drew((response.id, response.rect)));
 }
 
 /// Whether the key is an arrow for going on from here; those along a

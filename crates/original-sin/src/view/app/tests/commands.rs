@@ -58,6 +58,26 @@ fn tab_goes_round_the_panels_and_the_arrows_about_in_one() {
 }
 
 #[test]
+fn a_panel_keeps_the_keys_when_the_window_changes_size() {
+    let mut harness = focused_on_a();
+    let mut strike_tab = |size: egui::Vec2| {
+        harness.set_size(size);
+        harness.run();
+        strike(&mut harness, &[Key::Tab]);
+        focused(&harness)
+    };
+    let (wide, narrow) = (egui::vec2(1280.0, 860.0), egui::vec2(1240.0, 800.0));
+    let resized = [wide, narrow, wide].map(&mut strike_tab);
+    strike(&mut harness, &[Key::Escape]);
+    for (key, there) in [Key::Tab, Key::F6, Key::Tab].into_iter().zip(&resized) {
+        strike(&mut harness, &[key]);
+        assert_eq!(&focused(&harness), there);
+    }
+    with(&mut harness, Modifiers::SHIFT, Key::F6);
+    assert_eq!(focused(&harness), resized[1]);
+}
+
+#[test]
 fn every_thing_in_a_panel_can_be_gone_to_with_arrows() {
     let mut harness = retouch::editing_a();
     strike(&mut harness, &[Key::Tab]);

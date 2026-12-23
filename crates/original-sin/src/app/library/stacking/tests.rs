@@ -126,6 +126,7 @@ fn stepping_comparing_and_slideshows_go_on_from_the_partners_cover() {
     library.viewer = Some(Viewer::new(raw));
     send(&mut library, viewer::Msg::Compare);
     assert_eq!(library.viewer.as_ref().map(|v| v.compare.clone()), Some(vec![next]));
+    send(&mut library, viewer::Msg::Compare);
     send(&mut library, viewer::Msg::Slideshow { now: 0.0, interval: 4.0 });
     send(&mut library, viewer::Msg::Advance(5.0));
     assert_eq!(library.current(), Some(next));

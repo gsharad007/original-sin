@@ -134,7 +134,7 @@ fn panes(area: Rect, count: usize) -> Vec<Rect> {
 /// screen, asked for after these, still comes first.
 fn preload(library: &Library, view: &Viewer, gallery: &Gallery) {
     for steps in [1, -1] {
-        let near = library.neighbour(view.at, steps).and_then(|at| library.catalog.get(at));
+        let near = library.following(view.at, steps).and_then(|at| library.catalog.get(at));
         if let Some(entry) = near.filter(|e| !e.is_video()) {
             gallery.want(&Key::full(entry));
         }

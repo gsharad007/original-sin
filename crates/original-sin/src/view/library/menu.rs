@@ -62,7 +62,7 @@ fn opening(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// Favourite and flags: only those that would change something.
 fn judging(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
     let meta = library.current().and_then(|at| library.catalog.get(at)).map(|entry| &entry.meta);
-    let favorite = meta.is_some_and(|meta| meta.favorite);
+    let favorite = library.are_favourites();
     let flag = meta.map_or(Flag::Unflagged, |meta| meta.flag);
     let label = if favorite { "Unfavourite" } else { "Favourite" };
     let label = keys::with_key(ui, label, "mark.favourite");

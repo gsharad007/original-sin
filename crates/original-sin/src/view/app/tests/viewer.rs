@@ -40,8 +40,8 @@ fn the_viewer_steps_zooms_and_compares() {
     harness.get_by_label("100%").click();
     harness.run();
     harness.key_press(Key::Plus);
-    harness.key_press(Key::ArrowRight);
     harness.key_press(Key::Space);
+    harness.key_press(Key::ArrowRight);
     harness.run();
     assert!(harness.state().app.library.viewer.as_ref().is_some_and(|v| v.slideshow.is_some()));
     harness.get_by_label("\u{2b05} Back").click();

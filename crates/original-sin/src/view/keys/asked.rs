@@ -1,7 +1,7 @@
 //! What the rest of the view asks of the keys: whether a command was asked
 //! for, and what its keys are.
 
-use eframe::egui::{Key, Modifiers, Ui};
+use eframe::egui::{Key, Ui};
 
 use super::{Struck, Taken, board, keymap};
 use crate::app::Msg;
@@ -32,12 +32,15 @@ fn keys<'a>(id: &str, keymap: &'a Keymap) -> Vec<&'a str> {
     commands::find(id).map(|command| command.keys(keymap)).unwrap_or_default()
 }
 
-/// Whether a key of the command with this id is held down.
+/// Whether a key of the command with this id is held down, with Ctrl, Alt
+/// and Shift as it has them.
 pub(in crate::view) fn is_held(ui: &Ui, id: &str) -> bool {
     let keymap = keymap(ui.ctx());
     let keys = keys(id, &keymap);
-    let named = |key: &Key| Struck { key: *key, modifiers: Modifiers::NONE, repeat: false }.name();
-    let down = ui.input(|input| input.keys_down.iter().map(named).collect::<Vec<_>>());
+    let named = |key: &Key, modifiers| Struck { key: *key, modifiers, repeat: false }.name();
+    let down = ui.input(|input| {
+        input.keys_down.iter().map(|key| named(key, input.modifiers)).collect::<Vec<_>>()
+    });
     !reach::typing(ui.ctx()) && down.iter().any(|key| keys.contains(&key.as_str()))
 }
 
