@@ -124,7 +124,7 @@ impl Shell {
     }
 
     /// Looks for a graphics card to draw edits with, as `SIN_GPU` allows.
-    fn find_card(&self, ctx: &egui::Context) {
+    fn find_card(&mut self, ctx: &egui::Context) {
         let post = self.post(ctx);
         let setting = std::env::var("SIN_GPU").ok();
         let found = move |name| post.send(crate::app::library::load::Msg::Card(name));

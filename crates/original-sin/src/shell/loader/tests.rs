@@ -205,7 +205,7 @@ fn until(
 }
 
 /// The card the loader finds when software renderers may draw too, if any.
-fn card_found(loader: &Loader) -> Option<String> {
+fn card_found(loader: &mut Loader) -> Option<String> {
     let (said, heard) = std::sync::mpsc::channel();
     loader.find_card(Some("any".into()), move |name| {
         said.send(name).ok();
@@ -219,7 +219,7 @@ fn card_found(loader: &Loader) -> Option<String> {
 pub(super) fn edits_are_timed_on_the_card_when_there_is_one() {
     let root = one_png();
     let ((ctx, mut loader), mut gallery) = (started(None), Gallery::default());
-    let Some(name) = card_found(&loader) else { return };
+    let Some(name) = card_found(&mut loader) else { return };
     assert_ne!(name, "");
     let content = ContentHash::from_bytes([6; 32]);
     let develop = Develop { exposure: 40, ..Develop::default() };
@@ -270,4 +270,20 @@ fn a_profile_that_cannot_be_read_says_why() {
     assert_eq!(loader.set_colours(&Colours::Profile(real.clone())), Some(Ok(())));
     assert_eq!(loader.set_colours(&Colours::Profile(real)), None, "already so");
     assert_eq!(loader.set_colours(&Colours::Standard), Some(Ok(())));
+}
+
+#[test]
+fn a_loader_let_go_of_leaves_the_card_alone() {
+    let (_ctx, mut loader) = started(None);
+    let (told, heard) = std::sync::mpsc::channel::<String>();
+    loader.find_card(Some("off".into()), move |name| {
+        told.send(name).ok();
+    });
+    let shared = Arc::clone(&loader.shared);
+    drop(loader);
+    assert!(
+        heard.try_recv().is_err_and(|gone| gone == std::sync::mpsc::TryRecvError::Disconnected)
+    );
+    shared.card.find(Some(true));
+    assert!(shared.card.name().is_none(), "not even looked for");
 }

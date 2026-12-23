@@ -22,3 +22,9 @@ fn a_stand_in_runs_its_body() {
     let out = std::process::Command::new(&script).output().expect("ran");
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "stood in");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_stand_in_that_cannot_be_written_says_so() {
+    assert!(super::stand_in(std::path::Path::new("/no/folder"), "ffmpeg", "true").is_err());
+}

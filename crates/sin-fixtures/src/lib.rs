@@ -25,11 +25,12 @@ pub fn photo(name: &str) -> Option<PathBuf> {
 /// When the script cannot be written or made runnable.
 #[cfg(unix)]
 pub fn stand_in(folder: &std::path::Path, name: &str, body: &str) -> std::io::Result<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
     let script = folder.join(name);
-    std::fs::write(&script, format!("#!/bin/sh\n{body}\n"))?;
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))?;
-    Ok(script)
+    // WHY: a file this process has open to write is busy, and cannot run, while a program another test starts holds it
+    let write = "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod 755 \"$0\"";
+    let mut shell = std::process::Command::new("/bin/sh");
+    let written = shell.args(["-c", write]).arg(&script).arg(body).status()?;
+    if written.success() { Ok(script) } else { Err(std::io::Error::other("not written")) }
 }
 
 fn in_folder(folder: Option<OsString>, name: &str) -> Option<PathBuf> {

@@ -9,6 +9,7 @@ use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
 
 use eframe::egui::{self, ColorImage, TextureOptions};
 use image::{DynamicImage, RgbaImage};
@@ -19,6 +20,7 @@ use sin_imaging::{colour, picture, thumbs};
 
 mod ahead;
 mod card;
+mod gate;
 
 use ahead::Ahead;
 pub(crate) use ahead::{Tell, Told};
@@ -78,6 +80,8 @@ pub(super) struct Loader {
     done: Receiver<(Key, Option<ColorImage>)>,
     server: String,
     colours: Colours,
+    /// Looks for a graphics card.
+    search: Option<JoinHandle<()>>,
 }
 
 impl Loader {
@@ -106,24 +110,24 @@ impl Loader {
             detach(move || work(&shared, &sender, &ctx));
         }
         let (pending, server, colours) = (HashSet::new(), server.to_owned(), Colours::Standard);
-        Self { shared, pending, done, server, colours }
+        Self { shared, pending, done, server, colours, search: None }
     }
 
     /// Looks for a graphics card to draw edits with, in the background, as
     /// the `SIN_GPU` setting allows, and says which it found. Until then,
     /// and without one, the CPU draws.
     pub(super) fn find_card(
-        &self,
+        &mut self,
         setting: Option<String>,
         found: impl FnOnce(String) + Send + 'static,
     ) {
         let shared = Arc::clone(&self.shared);
-        detach(move || {
+        self.search = Some(std::thread::spawn(move || {
             shared.card.find(card::allowed(setting.as_deref()));
             if let Some(name) = shared.card.name() {
                 found(name.to_owned());
             }
-        });
+        }));
     }
 
     /// Queues the pictures that are wanted and not already on their way.
@@ -288,9 +292,13 @@ fn plan(
 }
 
 impl Drop for Loader {
-    /// Stops the work ahead, which no one is left to see.
+    /// Stops the work ahead, which no one is left to see, and waits for
+    /// the graphics card to be let go of: a driver still at work while the
+    /// app exits crashes it.
     fn drop(&mut self) {
         self.lock().ahead.restart();
+        self.shared.card.close();
+        let _ended = self.search.take().map(JoinHandle::join);
     }
 }
 
