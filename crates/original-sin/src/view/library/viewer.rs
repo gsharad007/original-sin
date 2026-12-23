@@ -47,7 +47,7 @@ pub(super) fn show(
     if library.catalog.get(view.at).is_some_and(Entry::is_video) {
         picked.extend(super::video::controls(library, gallery, first, ui));
     }
-    picked.extend(keys::viewer(library, main.fitted, ui));
+    picked.extend(keys::viewer(main.fitted, ui));
     picked.extend(view.slideshow.and_then(|show| advance(show.next_at, ui)));
     picked
 }

@@ -1,7 +1,9 @@
 pub mod app;
+mod commands;
 mod describe;
 mod findings;
 mod finished;
+mod keys;
 mod library;
 mod map;
 mod palette;

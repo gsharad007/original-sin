@@ -23,11 +23,24 @@ impl App {
     /// The finder and the sheet of keys, which lie over the window.
     pub(super) fn over(&mut self, msg: super::Msg) -> Vec<Cmd> {
         match msg {
-            super::Msg::Palette(msg) => self.palette = answered(self.palette.take(), msg),
-            super::Msg::Keys(shown) => self.keys = shown,
+            super::Msg::Palette(msg) => self.find(msg),
+            super::Msg::Keys(shown) => (self.keys, self.changing) = (shown, None),
+            super::Msg::Keymap(msg) => return self.rekey(msg),
             _ => {}
         }
         Vec::new()
+    }
+}
+
+impl App {
+    /// There is nothing to find without a library, and the finder and the
+    /// sheet of keys take each other's place.
+    fn find(&mut self, msg: Msg) {
+        let opens = msg == Msg::Open;
+        if !opens || self.library.is_open() {
+            self.keys &= !opens;
+            self.palette = answered(self.palette.take(), msg);
+        }
     }
 }
 

@@ -1,12 +1,11 @@
 //! The window: tabs along the top, a status line along the bottom, and the
 //! chosen tab in between.
 
-use eframe::egui::{
-    self, Align, CentralPanel, Frame, Key, Layout, Margin, Modifiers, Panel, RichText,
-};
+use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel, RichText};
 
 use super::library::fixed::pane;
 use super::library::{bar, muted};
+use super::reach;
 use crate::app::library::Status;
 use crate::app::{App, Msg, Tab, updates};
 use crate::gallery::Gallery;
@@ -23,10 +22,8 @@ const fn tab_name(tab: Tab) -> &'static str {
 
 /// Draws the window and returns the messages the user's clicks give.
 pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
-    super::reach::install(ui.ctx());
-    let mut picked: Vec<Msg> = super::palette::opened(app, ui).into_iter().collect();
-    picked.extend(super::sheet::turned(app, ui));
-    picked.extend(gone_to(ui));
+    reach::install(ui.ctx());
+    let mut picked = super::keys::pressed(app, ui);
     picked.extend(super::palette::show(app, ui));
     picked.extend(super::sheet::show(app, ui));
     picked.extend(bar(Panel::top("tabs"), ui, |ui| tabs(app, ui)));
@@ -38,13 +35,6 @@ pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.extend(tab(app, gallery, ui));
     });
     picked
-}
-
-/// Ctrl with 1, 2 or 3 goes to a tab.
-fn gone_to(ui: &egui::Ui) -> Option<Msg> {
-    let keys = [Key::Num1, Key::Num2, Key::Num3].into_iter().zip(Tab::ALL);
-    let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key));
-    keys.into_iter().find(|&(key, _)| pressed(key)).map(|(_, tab)| Msg::Tab(tab))
 }
 
 fn tab(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -167,7 +157,11 @@ fn import(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let steps = |ui: &mut egui::Ui| super::steps::progress(ui, &app.merge.screen);
     bar(Panel::top("steps"), ui, |ui| ui.horizontal_centered(steps));
     let page = Frame::new().inner_margin(Margin::same(10));
-    let shown = pane("import").show(ui, |ui| page.show(ui, |ui| step(app, ui)).inner);
+    let shown = pane("import").show(ui, |ui| {
+        let picked = page.show(ui, |ui| step(app, ui)).inner;
+        reach::follow(ui);
+        picked
+    });
     shown.inner
 }
 

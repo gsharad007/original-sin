@@ -130,3 +130,22 @@ fn everything_found_by_an_import_has_letters() {
     let ask = |harness: &mut Harness<'static, State>| reach::strike(harness, &[Key::Enter]);
     reach::lettered_over(&mut asking, ask, "when asked to copy");
 }
+
+#[test]
+fn the_photos_in_doubt_are_settled_by_keys() {
+    let mut harness = compared(true);
+    let undecided = |harness: &Harness<'static, State>| match &harness.state().app.merge.screen {
+        crate::model::Screen::Findings(findings) => Some(findings.tally.undecided),
+        _ => None,
+    };
+    harness.get_by_label("for you to decide").click();
+    harness.run_steps(3);
+    assert_eq!(undecided(&harness), Some(2));
+    harness.get_by_label("Keep my original (K)");
+    harness.key_press(Key::K);
+    harness.run_steps(3);
+    assert_eq!(undecided(&harness), Some(1));
+    harness.key_press(Key::I);
+    harness.run_steps(3);
+    assert_eq!(undecided(&harness), Some(0));
+}

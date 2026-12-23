@@ -10,7 +10,7 @@ use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{Library, THUMB_SIZES, browse, judging, looks, sorting, viewer};
 use crate::text;
-use crate::view::reach;
+use crate::view::{keys, reach};
 
 /// Room for the name of what is shown.
 const TITLE: f32 = 290.0;
@@ -77,14 +77,16 @@ fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// Hides the collections, or brings them back.
 fn panels(ui: &mut egui::Ui) -> Option<Msg> {
-    let button = ui.button("\u{2630}").on_hover_text("Show or hide the collections (B)");
+    let hint = keys::with_key(ui, "Show or hide the collections", "panel.list");
+    let button = ui.button("\u{2630}").on_hover_text(hint);
     button.clicked().then(|| looks::Msg::Collections.into())
 }
 
 /// Back from a photo to the grid.
 fn back(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let back = ui.add_enabled(library.viewer.is_some(), Button::new("\u{2b05} Back"));
-    back.on_hover_text("To the grid (Esc)").clicked().then(|| viewer::Msg::Close.into())
+    let hint = keys::with_key(ui, "To the grid", "photo.close");
+    back.on_hover_text(hint).clicked().then(|| viewer::Msg::Close.into())
 }
 
 /// What the panel at the right holds: editing the photo, or reading about
@@ -92,9 +94,11 @@ fn back(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
 fn side_panel(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let editing = library.retouch.open && library.viewer.is_some();
     let edit = Button::selectable(editing, "Edit");
-    let edit = ui.add_enabled(library.current().is_some(), edit).on_hover_text("E").clicked();
+    let edit = ui.add_enabled(library.current().is_some(), edit);
+    let edit = edit.on_hover_text(keys::key_of(ui, "edit.panel")).clicked();
     let reading = library.looks.info && !editing;
-    let info = ui.selectable_label(reading, "Info").on_hover_text("I").clicked();
+    let info = ui.selectable_label(reading, "Info");
+    let info = info.on_hover_text(keys::key_of(ui, "panel.info")).clicked();
     let turned = info && (!editing || !library.looks.info);
     let mut picked: Vec<Msg> = turned.then(|| looks::Msg::Info.into()).into_iter().collect();
     match library.focus.filter(|_| library.viewer.is_none()) {
@@ -122,7 +126,10 @@ fn view(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn showing(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let whole = switch(ui, library.looks.whole, ("Whole photos", WHOLE));
-    whole.then(|| looks::Msg::Whole.into())
+    let advance =
+        switch(ui, library.looks.after == looks::After::Next, ("Go on after marking", ADVANCE));
+    let turned = [(whole, looks::Msg::Whole), (advance, looks::Msg::Advance)];
+    turned.into_iter().find(|(turned, _)| *turned).map(|(_, msg)| msg.into())
 }
 
 fn order(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -141,6 +148,7 @@ fn switch(ui: &mut egui::Ui, on: bool, (label, hover): (&str, &str)) -> bool {
 }
 
 const TURNED: &str = "Or else oldest or lowest first.";
+const ADVANCE: &str = "Goes on to the next photo once a key gives one its stars, flag or label.";
 const WHOLE: &str = "Shows each photo whole rather than filling its square.";
 
 fn size(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {

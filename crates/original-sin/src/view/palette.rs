@@ -1,11 +1,12 @@
-//! The finder: Ctrl+K and a few letters do any action, or show any album,
+//! The finder: a key and a few letters do any action, or show any album,
 //! person, place, tag or month, without looking through a menu.
 
 use eframe::egui::{self, Align2, Id, Key, Modal, Modifiers, RichText, ScrollArea, TextEdit, vec2};
 
-use super::library::actions::{self, Action};
-use super::library::doable::{self, Doable};
-use super::library::{collections, muted};
+use super::commands::{self, shown};
+use super::keys;
+use super::library::{collections, found, muted};
+use crate::app::keymap;
 use crate::app::library::browse;
 use crate::app::palette::{self, Palette, rank};
 use crate::app::{App, Msg, Tab};
@@ -28,15 +29,6 @@ impl Line {
     fn new(name: impl Into<String>, aside: impl Into<String>, msg: Msg) -> Self {
         Self { name: name.into(), aside: aside.into(), msgs: vec![msg] }
     }
-}
-
-/// Ctrl+K opens the finder.
-pub(super) fn opened(app: &App, ui: &egui::Ui) -> Option<Msg> {
-    if app.palette.is_some() || !app.library.is_open() {
-        return None;
-    }
-    let called = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::K));
-    called.then(|| palette::Msg::Open.into())
 }
 
 pub(super) fn show(app: &App, ui: &egui::Ui) -> Vec<Msg> {
@@ -72,7 +64,7 @@ fn entered(ui: &egui::Ui) -> bool {
 fn answers(msgs: Vec<Msg>) -> Vec<Msg> {
     let mut picked = vec![palette::Msg::Close.into()];
     // WHY: the dialogs and photos an action is about are in the library
-    let stays = msgs.iter().any(|msg| matches!(msg, Msg::Tab(_) | Msg::Keys(_)));
+    let stays = msgs.iter().any(|msg| matches!(msg, Msg::Tab(_) | Msg::Keys(_) | Msg::Keymap(_)));
     picked.extend((!stays).then_some(Msg::Tab(Tab::Library)));
     picked.extend(msgs);
     picked
@@ -107,12 +99,12 @@ fn listed(lines: &[Line], at: usize, ui: &mut egui::Ui) -> Option<usize> {
         }
         ui.spacing_mut().item_spacing.y = 2.0;
         let rows = lines.iter().enumerate();
-        rows.filter(|(row, line)| shown(line, *row == at, ui)).map(|(row, _)| row).last()
+        rows.filter(|(row, line)| drawn(line, *row == at, ui)).map(|(row, _)| row).last()
     });
     shown.inner
 }
 
-fn shown(line: &Line, picked: bool, ui: &mut egui::Ui) -> bool {
+fn drawn(line: &Line, picked: bool, ui: &mut egui::Ui) -> bool {
     let aside = line.aside.as_str();
     let aside = if picked { RichText::new(aside) } else { muted(aside) };
     let button = egui::Button::selectable(picked, line.name.as_str()).right_text(aside);
@@ -140,19 +132,21 @@ fn ranked(line: Line, query: &str) -> Option<(usize, Line)> {
     rank(&line.name, query).map(|rank| (rank, line))
 }
 
-const TABS: [(&str, &str, Tab); 3] = [
-    ("Go to the library", "Ctrl+1", Tab::Library),
-    ("Import photos", "Ctrl+2", Tab::Import),
-    ("Go to the map", "Ctrl+3", Tab::Map),
-];
-
 fn actions(app: &App) -> impl Iterator<Item = Line> {
-    let tabs = TABS.map(|(name, keys, tab)| Line::new(name, keys, Msg::Tab(tab)));
-    let keys = Line::new("Show every key", "?", Msg::Keys(true));
-    let more = doable::all(&app.library).into_iter();
-    let more = more.map(|Doable { name, keys, msgs }| Line { name, aside: keys.into(), msgs });
-    let line = |action: Action| Line::new(action.name, action.keys, action.msg(&app.library));
-    actions::all().map(line).chain(tabs).chain([keys]).chain(more)
+    let own = Line::new("Change the keys\u{2026}", "", keymap::Msg::Change(true).into());
+    let more = found::all(&app.library).into_iter();
+    let more = more.map(|(name, msgs)| Line { name, aside: String::new(), msgs });
+    commanded(app).into_iter().chain([own]).chain(more)
+}
+
+/// The commands that do something now, each with its keys.
+fn commanded(app: &App) -> Vec<Line> {
+    let places = keys::beneath(app);
+    let offered = commands::offered(&app.library, &places).map(|(command, msgs)| {
+        let aside = shown(&command.keys(&app.keymap).join("  "));
+        Line { name: command.name.to_owned(), aside, msgs }
+    });
+    offered.collect()
 }
 
 /// Every collection with a name, and how many photos it holds.

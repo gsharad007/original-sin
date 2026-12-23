@@ -5,6 +5,7 @@ use sin_core::Layout;
 use sin_engine::Thoroughness;
 
 use crate::app::App;
+use crate::app::keymap::Keymap;
 use crate::app::library::backup::{Backups, Place};
 use crate::app::library::colours::Colours;
 use crate::app::library::rights::{CopyDetails, Template};
@@ -52,6 +53,7 @@ const TEMPLATES: &str = "rights-templates";
 const PAIRS: &str = "stack-pairs";
 const INTO_FILES: &str = "write-into-files";
 const LOOKS: &str = "looks";
+const KEYS: &str = "keys";
 const PRESETS: &str = "edit-presets";
 
 /// The whole app as it was left: the import setup, the Drive client, the
@@ -62,6 +64,7 @@ pub(crate) fn restore_app(get: impl Fn(&str) -> Option<String>) -> App {
     app.drive.client.secret = get(CLIENT_SECRET).unwrap_or_default();
     app.map.server = get(TILE_SERVER).unwrap_or_default();
     app.updates.check = get(CHECK_UPDATES).as_deref() != Some("off");
+    app.keymap = get(KEYS).map(|text| Keymap::from_text(&text)).unwrap_or_default();
     restore_library(&mut app.library, &get);
     app
 }
@@ -166,6 +169,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (SCREEN, colours_text(&app.library.screen)),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
         (TEMPLATES, templates_text(&app.library.templates)),
+        (KEYS, app.keymap.to_text()),
         (LOOKS, app.library.looks.to_text()),
         (PRESETS, presets_text(&app.library.retouch.presets)),
     ]);

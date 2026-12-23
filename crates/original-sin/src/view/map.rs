@@ -11,6 +11,7 @@ use sin_catalog::map::{Cluster, MapView, clusters};
 use sin_cloud::tiles::{ATTRIBUTION, OPENSTREETMAP};
 
 use super::library::{bar, muted, steady_menu};
+use super::reach;
 use super::widgets::cross;
 use crate::app::{App, Msg, map};
 use crate::gallery::{Gallery, Key as Picture};
@@ -21,6 +22,7 @@ const CELL: f64 = 56.0;
 
 pub(crate) fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = bar(Panel::top("map-heading"), ui, |ui| heading(app, ui));
+    reach::photos(ui);
     let area = ui.available_rect_before_wrap();
     let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
     let size = (f64::from(area.width()), f64::from(area.height()));

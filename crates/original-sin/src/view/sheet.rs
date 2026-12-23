@@ -1,154 +1,119 @@
-//! The sheet of keys: every key on one page, shown by a question mark, F1
-//! or the Tools menu.
+//! The page of keys: every key there is, by where it applies, and the way
+//! to change them. It is made from the commands themselves, so it says
+//! what the keys do now.
 
-use eframe::egui::{self, Id, Key, Modal, Modifiers, RichText, vec2};
+mod changing;
+mod listed;
+
+use eframe::egui::{self, Id, Key, Modal, Modifiers, RichText, ScrollArea, vec2};
 
 use super::library::muted;
-use super::reach;
+use crate::app::keymap::{self, Keymap, Scheme};
 use crate::app::{App, Msg};
 use crate::theme;
+use listed::{Line, Part, parts, spread};
 
-type Group = (&'static str, &'static [(&'static str, &'static str)]);
+const COLUMN: f32 = 268.0;
+const KEYS: f32 = 104.0;
+const LINE: f32 = 14.0;
+/// What the window needs beside the columns, and above and below them.
+const EDGE: f32 = 44.0;
+const FOOT: f32 = 100.0;
 
-const ANYWHERE: Group = (
-    "Anywhere",
-    &[
-        ("G", "Letters to type for a click"),
-        ("Shift + letters", "Right-click instead"),
-        ("Ctrl+G", "The same, from a text field"),
-        ("Ctrl+K", "Do or find anything"),
-        ("Ctrl+1  2  3", "Library, Import, Map"),
-        ("/  Ctrl+F", "Search"),
-        ("Enter", "The purple button"),
-        ("Esc", "Leave, close, go back"),
-        ("?  F1", "These keys"),
-    ],
-);
-const GRID: Group = (
-    "All photos",
-    &[
-        ("Arrows", "Move"),
-        ("Shift + arrows", "Choose a run"),
-        ("Ctrl + arrows", "Move, choosing nothing"),
-        ("Space", "Choose one more, or let it go"),
-        ("Ctrl+A  Esc", "Choose all, none"),
-        ("Enter", "Open"),
-        ("S", "Sort through"),
-        ("H", "Highlights"),
-        ("+  -", "Larger, smaller"),
-    ],
-);
-const MARKS: Group = (
-    "Marking",
-    &[
-        ("1 - 5  0", "Stars, none"),
-        ("F", "Favourite"),
-        ("P  X  U", "Pick, reject, neither"),
-        ("6  7  8  9  V", "Colour labels, left to right"),
-        ("L  R", "Turn left, right"),
-        ("T  A", "Tag, album"),
-        ("W  D", "Who, describe (caption)"),
-        ("Ctrl+Z", "Undo"),
-        ("Ctrl+Shift+Z", "Redo"),
-    ],
-);
-const FILES: Group = (
-    "Files and panels",
-    &[
-        ("F2  Del", "Rename, move to trash"),
-        ("Ctrl+E  Ctrl+P", "Export, print"),
-        ("Ctrl+'", "Virtual copy"),
-        ("B  I", "Collections, info"),
-        ("[  ]", "Tab before, after"),
-    ],
-);
-const PHOTO: Group = (
-    "One photo",
-    &[
-        ("Left  Right", "Previous, next"),
-        ("Z  +  -", "Full size, nearer, further"),
-        ("Space", "Slideshow, or play a video"),
-        ("C", "Compare"),
-        ("N", "Boxes round faces"),
-        ("I  O  M", "Video: start, end, sound"),
-    ],
-);
-const EDITING: Group = (
-    "Editing",
-    &[
-        ("E", "Edit, or stop"),
-        ("Down  Up", "Next, previous slider"),
-        ("Left  Right", "Slide it"),
-        ("O", "Hold to see the original"),
-        ("Arrows", "Move a tool in hand"),
-        ("Shift + arrows", "Move it further"),
-        ("Space", "Use it; for a box, start and end"),
-        ("Enter", "Apply the crop"),
-    ],
-);
-const SORTING: Group = (
-    "Sorting through",
-    &[("Right  P", "Keep"), ("Left  X", "Bin"), ("Up  F", "Favourite"), ("Down", "Go back one")],
-);
-const MAP: Group = (
-    "Map",
-    &[("Arrows  +  -", "Move, zoom"), ("Enter", "Photos nearest the middle"), ("0", "Fit all")],
-);
-const IMPORT: Group = ("Import", &[("K  I", "Keep mine, import"), ("Right", "Decide later")]);
-
-const COLUMNS: [&[Group]; 3] =
-    [&[ANYWHERE, GRID, MAP], &[MARKS, FILES, SORTING], &[PHOTO, EDITING, IMPORT]];
-
-const COLUMN: f32 = 260.0;
-const KEYS: f32 = 92.0;
-
-/// The keys that show the sheet, or put it away again.
-pub(super) fn turned(app: &App, ui: &egui::Ui) -> Option<Msg> {
-    if app.palette.is_some() || reach::typing(ui.ctx()) {
-        return None;
+pub(super) fn show(app: &App, ui: &egui::Ui) -> Vec<Msg> {
+    if app.changing.is_some() {
+        return changing::show(app, ui);
     }
-    let asked = ui.input_mut(|input| {
-        let mark = input.events.contains(&egui::Event::Text("?".into()));
-        input.consume_key(Modifiers::NONE, Key::F1) || mark
-    });
-    asked.then_some(Msg::Keys(!app.keys))
+    if app.keys { page(&app.keymap, ui) } else { Vec::new() }
 }
 
-pub(super) fn show(app: &App, ui: &egui::Ui) -> Option<Msg> {
-    if !app.keys {
-        return None;
-    }
-    let shown = Modal::new(Id::unique("keys")).show(ui.ctx(), |ui| {
+fn page(keymap: &Keymap, ui: &egui::Ui) -> Vec<Msg> {
+    let window = ui.ctx().content_rect().size();
+    // WHY: it is put in the middle by its size when last shown, so each size has its own
+    let id = Id::unique("keys").with((count(window.x), window.y.to_bits()));
+    let shown = Modal::new(id).show(ui.ctx(), |ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 1.0);
-        ui.horizontal_top(|ui| COLUMNS.iter().for_each(|groups| column(groups, ui)));
+        ui.style_mut().interaction.selectable_labels = false;
+        columns(keymap, ui);
+        ui.separator();
+        foot(keymap, ui)
     });
-    shown.should_close().then_some(Msg::Keys(false))
+    let closed = shown.should_close();
+    shown.inner.into_iter().chain(closed.then_some(Msg::Keys(false))).collect()
 }
 
-fn column(groups: &[Group], ui: &mut egui::Ui) {
+fn columns(keymap: &Keymap, ui: &mut egui::Ui) {
+    let window = ui.ctx().content_rect().size();
+    let columns = spread(parts(keymap), count(window.x));
+    let area = ScrollArea::vertical().max_height(window.y - FOOT);
+    let area = area.min_scrolled_height(window.y - FOOT);
+    area.show(ui, |ui| {
+        ui.spacing_mut().interact_size.y = LINE;
+        ui.scroll_with_delta(vec2(0.0, turned(ui)));
+        let draw = |ui: &mut egui::Ui| columns.iter().map(|parts| column(parts, ui)).count();
+        ui.horizontal_top(draw);
+    });
+}
+
+/// How far the keys turn the page.
+fn turned(ui: &egui::Ui) -> f32 {
+    const FAR: [(Key, f32); 4] = [
+        (Key::ArrowUp, 60.0),
+        (Key::ArrowDown, -60.0),
+        (Key::PageUp, 400.0),
+        (Key::PageDown, -400.0),
+    ];
+    let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+    FAR.into_iter().filter(|(key, _)| pressed(*key)).map(|(_, far)| far).sum()
+}
+
+/// How many columns fit side by side.
+fn count(width: f32) -> usize {
+    let fits = |count: &u8| f32::from(*count).mul_add(COLUMN, EDGE) < width;
+    usize::from([4, 3, 2].into_iter().find(fits).unwrap_or(1))
+}
+
+/// The set of keys to start from, and the way to change single ones.
+fn foot(keymap: &Keymap, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.horizontal(|ui| {
+        let mut picked = sets(keymap, ui);
+        let change = ui.button("Change the keys\u{2026}").clicked();
+        picked.extend(change.then(|| keymap::Msg::Change(true).into()));
+        picked
+    })
+    .inner
+}
+
+fn sets(keymap: &Keymap, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label(muted("Keys"));
+    let sets = Scheme::ALL.into_iter();
+    let clicked = sets.filter(|&set| ui.radio(keymap.scheme == set, set.name()).clicked());
+    clicked.map(|set| keymap::Msg::Start(set).into()).collect()
+}
+
+fn column(parts: &[Part], ui: &mut egui::Ui) {
     ui.vertical(|ui| {
-        ui.set_width(COLUMN);
-        for (name, keys) in groups {
-            ui.label(RichText::new(*name).strong().color(theme::ACCENT));
-            keys.iter().for_each(|line| row(*line, ui));
-            ui.add_space(6.0);
+        ui.set_width(COLUMN - 6.0);
+        for part in parts {
+            block(part, ui);
         }
     });
 }
 
-fn row((keys, does): (&str, &str), ui: &mut egui::Ui) {
+fn block((name, lines): &Part, ui: &mut egui::Ui) {
+    ui.label(RichText::new(*name).strong().color(theme::ACCENT));
+    for line in lines {
+        row(line, ui);
+    }
+    ui.add_space(6.0);
+}
+
+fn row((keys, does): &Line, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        let (place, _) = ui.allocate_exact_size(vec2(KEYS, 14.0), egui::Sense::hover());
+        let (place, _) = ui.allocate_exact_size(vec2(KEYS, LINE), egui::Sense::hover());
         let middle = egui::Align2::LEFT_CENTER;
         let font = egui::FontId::proportional(11.5);
         ui.painter().text(place.left_center(), middle, keys, font, egui::Color32::WHITE);
-        ui.label(muted(does).small());
+        ui.add(egui::Label::new(muted(*does).small()).truncate());
     });
-}
-
-/// Whether the sheet has this key, by the name the menus give it.
-#[cfg(test)]
-pub(super) fn lists(key: &str) -> bool {
-    let lines = COLUMNS.iter().copied().flatten().flat_map(|(_, keys)| keys.iter());
-    lines.into_iter().any(|(keys, _)| keys.split("  ").any(|one| one == key))
 }

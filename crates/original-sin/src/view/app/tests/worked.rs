@@ -15,8 +15,7 @@ fn recipe(harness: &Harness<'static, State>) -> Develop {
 #[test]
 fn sliders_are_gone_through_and_slid_as_one_step_to_undo() {
     let mut harness = retouch::editing_a();
-    strike(&mut harness, &[Key::ArrowDown]);
-    strike(&mut harness, &[Key::ArrowDown]);
+    strike(&mut harness, &[Key::ArrowDown; 4]);
     for _ in 0..5 {
         harness.key_down(Key::ArrowRight);
         harness.step();
@@ -78,7 +77,7 @@ fn tools_work_on_the_photo_with_the_arrows_and_space() {
 fn the_curve_is_bent_with_the_arrows_once_gone_to() {
     let mut harness = retouch::editing_a();
     press(&mut harness, "Curve");
-    strike(&mut harness, &[Key::G]);
+    strike(&mut harness, &[Key::Semicolon]);
     let at = harness.get_by_label("Reset curve").rect().center() - egui::vec2(0.0, 60.0);
     let name = letters_at(&harness.ctx, at).expect("the curve");
     let keys: Vec<Key> =

@@ -2,6 +2,7 @@
 //! folders, Google Drive and Takeout), and a map, tied together.
 
 pub(crate) mod drive;
+pub(crate) mod keymap;
 pub(crate) mod library;
 pub(crate) mod map;
 pub(crate) mod palette;
@@ -50,6 +51,9 @@ pub struct App {
     pub palette: Option<palette::Palette>,
     /// Whether the sheet of keys is on show.
     pub keys: bool,
+    /// Which keys do what, and the list of them while it is changed.
+    pub keymap: keymap::Keymap,
+    pub changing: Option<keymap::Changing>,
     /// The computer's own pictures folder, offered as the first library.
     pub pictures: Option<PathBuf>,
 }
@@ -74,6 +78,7 @@ pub enum Msg {
     Palette(palette::Msg),
     /// Shows the sheet of keys, or puts it away.
     Keys(bool),
+    Keymap(keymap::Msg),
 }
 
 #[derive(Debug)]
@@ -120,7 +125,7 @@ impl App {
             Msg::Phone(msg) => self.phone_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
             Msg::Updates(msg) => self.updates.on(msg).map(Cmd::Updates).into_iter().collect(),
-            Msg::Palette(_) | Msg::Keys(_) => self.over(msg),
+            Msg::Palette(_) | Msg::Keys(_) | Msg::Keymap(_) => self.over(msg),
             other => self.place_step(other),
         }
     }
@@ -308,7 +313,8 @@ into_app!(
     phone::Msg => Phone,
     tasks::Msg => Tasks,
     updates::Msg => Updates,
-    palette::Msg => Palette
+    palette::Msg => Palette,
+    keymap::Msg => Keymap
 );
 
 into_library!(

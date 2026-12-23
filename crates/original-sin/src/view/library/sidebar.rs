@@ -9,6 +9,7 @@ use super::fixed::{ROW, pane, row, tabs};
 use super::{listing, muted};
 use crate::app::Msg;
 use crate::app::library::{Library, Section, browse, judging, looks};
+use crate::view::reach;
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -106,6 +107,7 @@ fn list(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.label(muted(nothing(section)));
     }
     let area = pane(section.name());
+    reach::list(ui, ui.available_rect_before_wrap());
     let shown = area.show_rows(ui, ROW, length, |ui, range| {
         let rows = listing::rows(library, section, range);
         rows.into_iter().flat_map(|row| row.show(ui)).collect()

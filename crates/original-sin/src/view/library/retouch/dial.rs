@@ -36,7 +36,7 @@ impl<'a> Dial<'a> {
     fn slider(self, moved: &'a mut f64) -> Slider<'a> {
         let decimals = usize::from(self.step < 1.0);
         let slider = Slider::new(moved, self.range).step_by(self.step);
-        slider.fixed_decimals(decimals).text(self.label)
+        slider.fixed_decimals(decimals).text(self.label).update_while_editing(false)
     }
 }
 
@@ -45,7 +45,6 @@ impl<'a> Dial<'a> {
 pub(super) fn tuned(ui: &mut egui::Ui, dial: Dial<'_>, make: impl Fn(f64) -> Adjust) -> Vec<Msg> {
     let (last, rest, mut moved) = (dial.value, dial.rest, dial.value);
     let response = ui.add(dial.slider(&mut moved));
-    reach::follow_slider(ui, &response);
     if response.double_clicked() {
         return vec![adjust(make(rest))];
     }

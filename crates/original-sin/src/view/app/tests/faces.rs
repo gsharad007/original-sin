@@ -114,7 +114,7 @@ fn the_viewer_outlines_faces_and_a_click_picks_one() {
     harness.drop_at(middle);
     harness.run();
     assert_eq!(harness.state().app.library.faces.picked, Some(FACE));
-    super::reach::strike(&mut harness, &[Key::G]);
+    super::reach::strike(&mut harness, &[Key::Semicolon]);
     let name = crate::view::reach::letters_at(&harness.ctx, middle).expect("letters");
     for letter in name.to_uppercase().chars() {
         let key = Key::from_name(&letter.to_string()).expect("key");

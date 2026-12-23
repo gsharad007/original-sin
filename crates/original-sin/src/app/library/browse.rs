@@ -32,6 +32,8 @@ pub enum Msg {
     Click(Click),
     /// Goes to a photo, and chooses it no more or less than it was.
     Focus(usize),
+    /// Goes on to a photo, in the viewer if it is open.
+    GoOn(usize),
     SelectAll,
     SelectNone,
     /// Shows RAW+JPEG pairs and Live Photos as separate files, or as one.
@@ -62,6 +64,8 @@ impl Library {
                 self.focus = Some(at);
                 self.sync_drafts();
             }
+            Msg::GoOn(at) if self.viewer.is_some() => self.jump(Some(at)),
+            Msg::GoOn(at) => self.click(Click::plain(at)),
             Msg::SelectAll => self.selected = self.shown.iter().copied().collect(),
             Msg::SelectNone => self.selected.clear(),
             other => self.show_as(other),

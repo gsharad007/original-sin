@@ -2,10 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use eframe::egui::load::{SizeHint, TexturePoll};
-use eframe::egui::{self, Key, Modifiers, Panel, RichText, ScrollArea, TextureOptions};
+use eframe::egui::{self, Panel, RichText, ScrollArea, TextureOptions};
 use sin_core::{Choice, Facts, Verdict};
 
 use super::describe::describe;
+use super::keys::{here, with_key};
 use super::library::fixed::{cell, line};
 use super::widgets::{badge, card, muted, path_label, positive, stressed};
 use crate::model::{Findings, Msg, Preview, Stance, is_previewable};
@@ -56,10 +57,9 @@ fn booth(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn shortcuts(findings: &Findings, path: &Path, ui: &egui::Ui) -> Vec<Msg> {
-    let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
-    let keep = pressed(Key::K).then_some(Msg::Decide(Choice::KeepOriginal));
-    let import = pressed(Key::I).then_some(Msg::Decide(Choice::ImportTakeout));
-    let skip = pressed(Key::ArrowRight).then(|| next(findings, path)).flatten();
+    let keep = here(ui, "review.keep").then_some(Msg::Decide(Choice::KeepOriginal));
+    let import = here(ui, "review.import").then_some(Msg::Decide(Choice::ImportTakeout));
+    let skip = here(ui, "review.later").then(|| next(findings, path)).flatten();
     [keep, import, skip].into_iter().flatten().collect()
 }
 
@@ -196,24 +196,19 @@ fn facts_line(facts: &Facts) -> String {
 }
 
 fn choices(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut messages = Vec::new();
-    ui.horizontal(|ui| {
-        messages.extend(
-            stressed(ui, text::KEEP_ORIGINAL, true)
-                .clicked()
-                .then_some(Msg::Decide(Choice::KeepOriginal)),
-        );
-        messages.extend(
-            positive(ui, text::IMPORT_THIS).clicked().then_some(Msg::Decide(Choice::ImportTakeout)),
-        );
-        if ui.button(text::SKIP_FOR_NOW).clicked() {
-            messages.extend(next(findings, path));
-        }
+    let keep = with_key(ui, text::KEEP_ORIGINAL, "review.keep");
+    let import = with_key(ui, text::IMPORT_THIS, "review.import");
+    let skip = with_key(ui, text::SKIP_FOR_NOW, "review.later");
+    let shown = ui.horizontal(|ui| {
+        let keep = stressed(ui, &keep, true).clicked().then_some(Choice::KeepOriginal);
+        let import = positive(ui, &import).clicked().then_some(Choice::ImportTakeout);
+        let skipped = ui.button(skip).clicked().then(|| next(findings, path)).flatten();
+        [keep, import].into_iter().flatten().map(Msg::Decide).chain(skipped).collect()
     });
     let decided = stance_of(findings, path).is_some_and(|stance| stance != Stance::Pending);
     let says = if decided { "Decided. Choose again to change your mind." } else { "" };
     line(ui, ui.available_width(), muted(says));
-    messages
+    shown.inner
 }
 
 fn stance_of(findings: &Findings, path: &Path) -> Option<Stance> {

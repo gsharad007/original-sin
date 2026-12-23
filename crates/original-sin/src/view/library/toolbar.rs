@@ -1,11 +1,12 @@
 //! Search and the Tools menu, which sit in the window's top bar.
 
-use eframe::egui::{self, Button, Id, Key, Modifiers, TextEdit};
+use eframe::egui::{self, Button, Id, TextEdit};
 
 use super::fixed::cross;
 use super::{close_once_done, field, menu, steady_menu};
 use crate::app::Msg;
 use crate::app::library::{Field, Library, browse, describe, edit};
+use crate::view::keys;
 
 pub(crate) const SEARCH_HINT: &str =
     "Search words, #tag, @person, year:2023, place:Paris, is:fav, rating>=4";
@@ -25,11 +26,11 @@ pub(crate) fn bar(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn history(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let buttons = [
-        ("Redo", "Ctrl+Shift+Z", library.history.can_redo(), edit::Msg::Redo),
-        ("Undo", "Ctrl+Z", library.history.can_undo(), edit::Msg::Undo),
+        ("Redo", "again.redo", library.history.can_redo(), edit::Msg::Redo),
+        ("Undo", "again.undo", library.history.can_undo(), edit::Msg::Undo),
     ];
-    let clicked = buttons.into_iter().filter(|(label, keys, usable, _)| {
-        ui.add_enabled(*usable, Button::new(*label)).on_hover_text(*keys).clicked()
+    let clicked = buttons.into_iter().filter(|(label, id, usable, _)| {
+        ui.add_enabled(*usable, Button::new(*label)).on_hover_text(keys::key_of(ui, id)).clicked()
     });
     clicked.map(|(.., msg)| msg.into()).collect()
 }
@@ -61,24 +62,13 @@ fn search(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let mut query = library.query.clone();
     let hint = if library.by_description { DESCRIBE_HINT } else { SEARCH_HINT };
     let width = ui.available_width().max(120.0);
-    let wanted = wants_search(ui);
+    let wanted = keys::here(ui, "app.search");
     let field = TextEdit::singleline(&mut query).id(id).hint_text(hint).desired_width(width);
     let typed = ui.add(field);
     if wanted {
         typed.request_focus();
     }
     typed.changed().then(|| browse::Msg::Search(query).into())
-}
-
-fn wants_search(ui: &egui::Ui) -> bool {
-    if !ui.is_enabled() {
-        return false;
-    }
-    let free = !ui.ctx().egui_wants_keyboard_input();
-    ui.input_mut(|input| {
-        input.consume_key(Modifiers::COMMAND, Key::F)
-            || (free && input.consume_key(Modifiers::NONE, Key::Slash))
-    })
 }
 
 /// Reading the search's words as a description of what photos show.

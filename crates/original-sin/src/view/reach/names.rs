@@ -13,7 +13,7 @@ use crate::view::library::fixed::{BAR, LEFT, RIGHT};
 
 const LETTERS: &str = "asdfghjklqwertyuiopzxcvbnm";
 /// How far apart, down the window, two things of one row may be.
-const LEVEL: f32 = 8.0;
+pub(super) const LEVEL: f32 = 8.0;
 
 /// The first letters of the bars and panels: a second one for each 26
 /// things more.

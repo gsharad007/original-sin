@@ -27,6 +27,7 @@ pub(super) fn row(
     (name, indent, count): (&str, f32, Option<usize>),
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    reach::follow(ui);
     let counted = count.map(text::count);
     let label = counted.as_ref().map_or_else(|| name.to_owned(), |n| format!("{name}   {n}"));
     response.widget_info(|| {
@@ -96,7 +97,13 @@ pub(super) fn slot<R>(
     // WHY: a bar over the words, so that their width does not turn on how many there are
     inside.spacing_mut().scroll = ScrollStyle::thin();
     inside.spacing_mut().scroll.floating_allocated_width = 0.0;
-    ScrollArea::vertical().id_salt(name).auto_shrink(false).show(&mut inside, body).inner
+    let area = ScrollArea::vertical().id_salt(name).auto_shrink(false);
+    let followed = |ui: &mut egui::Ui| {
+        let shown = body(ui);
+        reach::follow(ui);
+        shown
+    };
+    area.show(&mut inside, followed).inner
 }
 
 /// A scrolling space whose bar always has its room.

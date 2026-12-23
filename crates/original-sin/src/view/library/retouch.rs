@@ -22,7 +22,7 @@ use super::muted;
 use crate::app::Msg;
 use crate::app::library::retouch::{self as edit, Brush};
 use crate::app::library::{Kit, Library, looks, viewer};
-use crate::view::reach;
+use crate::view::{keys, reach};
 use sin_cast::SaturatingFrom;
 
 /// The height kept for what is done with all the edits at once.
@@ -56,7 +56,12 @@ fn panel(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     let edits = pane(kit.name()).max_height(room);
     let space = ui.available_rect_before_wrap();
     reach::late(ui, space.with_max_y(space.top() + room));
-    picked.extend(edits.show(ui, |ui| edited(library, recipe, ui)).inner);
+    let shown = edits.show(ui, |ui| {
+        let picked = edited(library, recipe, ui);
+        reach::follow(ui);
+        picked
+    });
+    picked.extend(shown.inner);
     picked.extend(footer(library, recipe, ui));
     picked
 }
@@ -173,10 +178,12 @@ fn footer(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
     let mut picked = Vec::new();
     let button = ui.add_enabled(!recipe.is_untouched(), Button::new("Hold to see the original"));
-    let held = !reach::typing(ui.ctx()) && ui.input(|input| input.key_down(egui::Key::O));
+    let held = keys::is_held(ui, "hand.original");
     let pressed = button.is_pointer_button_down_on() || (held && button.enabled());
+    let key = keys::key_of(ui, "hand.original");
+    let or = if key.is_empty() { key } else { format!("Or hold {key}. ") };
     if let Some(card) = &library.card {
-        button.on_hover_text(format!("Or hold O. Drawn on {card} when that is faster."));
+        button.on_hover_text(format!("{or}Drawn on {card} when that is faster."));
     }
     if pressed != library.retouch.original {
         picked.push(send(edit::Msg::Original(pressed)));

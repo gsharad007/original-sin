@@ -8,6 +8,7 @@ use sin_catalog::Entry;
 use crate::app::Msg;
 use crate::app::library::{self as library, Library, Viewer, Zoom, viewer};
 use crate::text;
+use crate::view::keys;
 
 /// "3 of 365   beach.jpg   2023-06-04".
 pub(super) fn whereabouts(library: &Library, at: usize) -> String {
@@ -25,13 +26,19 @@ pub(super) fn looking(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Ve
     let now = ui.input(|input| input.time);
     let zoom = if view.zoom == Zoom::Fit { Zoom::Scale(1.0) } else { Zoom::Fit };
     let buttons = [
-        ("Compare", "C", !view.compare.is_empty(), viewer::Msg::Compare),
-        (PLAY, "Space", view.slideshow.is_some(), viewer::Msg::Slideshow { now, interval: 4.0 }),
-        ("100%", "Z", view.zoom != Zoom::Fit, viewer::Msg::Zoom(zoom)),
+        ("Compare", "photo.compare", !view.compare.is_empty(), viewer::Msg::Compare),
+        (
+            PLAY,
+            "photo.slideshow",
+            view.slideshow.is_some(),
+            viewer::Msg::Slideshow { now, interval: 4.0 },
+        ),
+        ("100%", "zoom.full", view.zoom != Zoom::Fit, viewer::Msg::Zoom(zoom)),
     ];
     let boxes = face_boxes(library, ui);
-    let clicked = buttons.into_iter().filter(|(label, keys, on, _)| {
-        ui.selectable_label(*on, *label).on_hover_text(*keys).clicked()
+    let clicked = buttons.into_iter().filter(|(label, id, on, _)| {
+        let key = keys::key_of(ui, id);
+        ui.selectable_label(*on, *label).on_hover_text(key).clicked()
     });
     boxes.into_iter().chain(clicked.map(|(.., msg)| msg.into())).collect()
 }
@@ -40,7 +47,8 @@ const PLAY: &str = "\u{25b6} Slideshow";
 
 /// Showing or hiding the boxes around faces.
 fn face_boxes(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
-    let boxes = ui.selectable_label(library.faces.boxes, "Faces").on_hover_text("N");
+    let boxes = ui.selectable_label(library.faces.boxes, "Faces");
+    let boxes = boxes.on_hover_text(keys::key_of(ui, "photo.faces"));
     boxes.clicked().then(|| library::faces::Msg::Boxes(!library.faces.boxes).into())
 }
 

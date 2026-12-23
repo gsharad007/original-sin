@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use sin_catalog::{Albums, Area, Meta};
+use sin_catalog::{Albums, Area, Edit, Meta};
 use sin_core::ContentHash;
 
 use super::reread::Change;
@@ -61,10 +61,18 @@ impl Step {
     }
 }
 
+/// The last change made to photos, to make to others again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Last {
+    Edits(Vec<Edit>),
+    Album(String),
+}
+
 #[derive(Debug, Default)]
 pub struct History {
     undo: Vec<Step>,
     redo: Vec<Step>,
+    pub(crate) last: Option<Last>,
 }
 
 impl History {
@@ -89,6 +97,7 @@ impl History {
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.last = None;
     }
 }
 

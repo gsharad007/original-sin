@@ -5,12 +5,13 @@
 use eframe::egui::{self, Button, RichText};
 use sin_catalog::{Edit, Flag, Label, Meta, Rating, Rotation};
 
-use super::actions::{self, Action};
 use super::fixed::{cross, line};
 use super::info::apply;
 use super::{badges, close_once_done, field, steady_menu};
 use crate::app::Msg;
 use crate::app::library::{Field, Library, browse, edit, organise};
+use crate::view::commands::{self, Command};
+use crate::view::keys;
 use crate::{text, theme};
 
 /// Room for "100,000 chosen".
@@ -38,7 +39,8 @@ fn count(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     let words = RichText::new(format!("{} chosen", text::count(count)));
     let words = if count > 1 { words.color(theme::ACCENT) } else { words.color(theme::MUTED) };
     line(ui, COUNT, words);
-    cross(ui, count > 0, "Choose none (Esc)").then(|| browse::Msg::SelectNone.into())
+    let none = keys::with_key(ui, "Choose none", "grid.none");
+    cross(ui, count > 0, &none).then(|| browse::Msg::SelectNone.into())
 }
 
 fn judging(meta: &Meta, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -50,34 +52,43 @@ fn judging(meta: &Meta, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
+fn starred(stars: u8, ui: &egui::Ui) -> String {
+    keys::with_key(ui, &format!("{stars} stars"), &format!("mark.{stars}"))
+}
+
 /// One to five stars; clicking the lit top star clears the rating.
 fn stars(rating: Rating, ui: &mut egui::Ui) -> Vec<Msg> {
     let lit = |stars| if rating.stars() >= stars { "\u{2605}" } else { "\u{2606}" };
     let clicked = (1..=Rating::MAX).filter(|&stars| {
         let star = ui.add(Button::new(lit(stars)).frame(false));
-        star.on_hover_text(format!("{stars} stars ({stars})")).clicked()
+        star.on_hover_text(starred(stars, ui)).clicked()
     });
     let rated =
         clicked.filter_map(|stars| Rating::new(if rating.stars() == stars { 0 } else { stars }));
     rated.map(|rating| apply(Edit::Rate(rating))).collect()
 }
 
+/// The commands that do what the marks below do.
+const MARKS: [&str; 5] = ["mark.favourite", "mark.pick", "mark.reject", "mark.left", "mark.right"];
+
 /// Favourite, the flags and turning, those that are on lit.
 fn marks(meta: &Meta, ui: &mut egui::Ui) -> Vec<Msg> {
     let flag = |flag| Edit::Flag(if meta.flag == flag { Flag::Unflagged } else { flag });
     let turn = |quarters| Edit::Rotate(Rotation::quarter_turns(quarters));
+    let is = |flag| meta.flag == flag;
     let marks = [
-        ("\u{2665}", "Favourite (F)", meta.favorite, Edit::Favorite(!meta.favorite)),
-        ("\u{2691}", "Pick (P)", meta.flag == Flag::Picked, flag(Flag::Picked)),
-        ("\u{2297}", "Reject (X)", meta.flag == Flag::Rejected, flag(Flag::Rejected)),
-        ("\u{27f2}", "Turn left (L)", false, turn(3)),
-        ("\u{27f3}", "Turn right (R)", false, turn(1)),
+        ("\u{2665}", "Favourite", meta.favorite, Edit::Favorite(!meta.favorite)),
+        ("\u{2691}", "Pick", is(Flag::Picked), flag(Flag::Picked)),
+        ("\u{2297}", "Reject", is(Flag::Rejected), flag(Flag::Rejected)),
+        ("\u{27f2}", "Turn left", false, turn(3)),
+        ("\u{27f3}", "Turn right", false, turn(1)),
     ];
-    let clicked = marks.into_iter().filter(|(sign, hover, on, _)| {
+    let clicked = marks.into_iter().zip(MARKS).filter(|((sign, name, on, _), id)| {
+        let hint = keys::with_key(ui, name, id);
         let mark = Button::selectable(*on, *sign).min_size(egui::vec2(24.0, 0.0));
-        ui.add(mark).on_hover_text(*hover).clicked()
+        ui.add(mark).on_hover_text(hint).clicked()
     });
-    clicked.map(|(.., change)| apply(change)).collect()
+    clicked.map(|((.., change), _)| apply(change)).collect()
 }
 
 fn labels(current: Option<Label>, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -85,22 +96,28 @@ fn labels(current: Option<Label>, ui: &mut egui::Ui) -> Vec<Msg> {
         let mark = if current == Some(label) { "\u{2b1b}" } else { "\u{25a0}" };
         let mark = RichText::new(mark).color(badges::label_color(label));
         let button = Button::new(mark).frame(false).min_size(egui::vec2(16.0, 0.0));
-        ui.add(button).on_hover_text(label.name()).clicked()
+        let id = format!("mark.{}", label.name().to_lowercase());
+        ui.add(button).on_hover_text(keys::with_key(ui, label.name(), &id)).clicked()
     });
     clicked.map(|label| apply(Edit::Label((current != Some(label)).then_some(label)))).collect()
 }
+
+const MENUS: [(&str, &[Command]); 2] = [("Share", &commands::SHARING), ("Make", &commands::MAKING)];
 
 /// Albums, tags, sharing, making and the trash.
 fn filing(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let album = steady_menu(ui, "Add to album", |ui| album_menu(library, ui));
     let tag = steady_menu(ui, "Tag", |ui| tag_menu(library, ui));
-    let menus: [(&str, &[Action]); 2] = [("Share", &actions::SHARING), ("Make", &actions::MAKING)];
-    let shown = menus.map(|(name, actions)| {
-        ui.menu_button(name, |ui| actions::buttons(actions, library, ui)).inner
+    let shown = MENUS.map(|(name, offered)| {
+        ui.menu_button(name, |ui| commands::buttons(offered, library, ui)).inner
     });
-    let trash = ui.button("\u{1f5d1}").on_hover_text("Move to trash\u{2026} (Del)").clicked();
-    let trash = trash.then(|| organise::Msg::Trash.into());
+    let trash = trash(ui).then(|| organise::Msg::Trash.into());
     [album, tag].into_iter().chain(shown).flatten().flatten().chain(trash).collect()
+}
+
+fn trash(ui: &mut egui::Ui) -> bool {
+    let hint = keys::with_key(ui, "Move to trash\u{2026}", "file.trash");
+    ui.button("\u{1f5d1}").on_hover_text(hint).clicked()
 }
 
 fn tag_menu(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {

@@ -64,7 +64,7 @@ pub(super) fn lettered_over(
 
 /// The same, while a menu or dialog lies over the controls `under` it.
 fn lettered_but(harness: &mut Harness<'static, State>, under: &[String], where_: &str) {
-    harness.key_press_modifiers(Modifiers::COMMAND, Key::G);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Semicolon);
     harness.run();
     let named = letters(&harness.ctx);
     assert!(!named.is_empty(), "no letters {where_}");
@@ -91,7 +91,7 @@ pub(super) fn strike(harness: &mut Harness<'static, State>, keys: &[Key]) {
 /// Shows the letters and types those of the control with this label.
 fn reach_for(harness: &mut Harness<'static, State>, label: &str, modifiers: Modifiers) {
     if letters(&harness.ctx).is_empty() {
-        harness.key_press(Key::G);
+        harness.key_press(Key::Semicolon);
         harness.run();
     }
     let at = harness.get_by_label(label).rect().center();
@@ -138,7 +138,7 @@ fn everything_in_menus_and_dialogs_has_letters_too() {
 
 /// The letters of each of these controls.
 fn names(harness: &mut Harness<'static, State>, labels: &[&str]) -> Vec<Option<String>> {
-    strike(harness, &[Key::G]);
+    strike(harness, &[Key::Semicolon]);
     let at = |label: &&str| harness.get_by_label(label).rect().center();
     let names = labels.iter().map(at).map(|at| letters_at(&harness.ctx, at)).collect();
     strike(harness, &[Key::Escape]);
@@ -188,12 +188,12 @@ fn shift_right_clicks() {
 #[test]
 fn letters_give_way_to_other_keys_and_the_pointer() {
     let mut harness = focused_on_a();
-    strike(&mut harness, &[Key::G, Key::Escape]);
+    strike(&mut harness, &[Key::Semicolon, Key::Escape]);
     assert_eq!(letters(&harness.ctx), [""; 0]);
     assert_eq!(harness.state().app.library.selected.len(), 1, "Esc only hid them");
-    strike(&mut harness, &[Key::G]);
+    strike(&mut harness, &[Key::Semicolon]);
     press(&mut harness, "Folders");
     assert_eq!(letters(&harness.ctx), [""; 0]);
-    strike(&mut harness, &[Key::G, Key::Enter]);
+    strike(&mut harness, &[Key::Semicolon, Key::Enter]);
     assert!(harness.state().app.library.viewer.is_some(), "Enter did what it does");
 }

@@ -4,7 +4,6 @@ mod common;
 
 use common::chosen;
 
-use eframe::egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use original_sin::model::{Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen};
@@ -77,19 +76,6 @@ fn findings_summarise_the_scan_with_text_not_only_colour() {
     harness.get_by_label("for you to decide");
     harness.get_by_label("new");
     harness.get_by_label("already in your library");
-}
-
-#[test]
-fn the_k_key_keeps_the_original_in_the_confession_booth() {
-    let mut harness = harness(judged(0, 0, 2));
-    harness.get_by_label("for you to decide").click();
-    harness.run_steps(2);
-    settle(&mut harness);
-    harness.run();
-    harness.get_by_label("Keep my original (K)");
-    harness.key_press(Key::K);
-    let findings = settled(&mut harness).expect("findings");
-    assert_eq!(findings.tally.undecided, 1);
 }
 
 /// Copies the three photos, which must ask `question` before it starts.

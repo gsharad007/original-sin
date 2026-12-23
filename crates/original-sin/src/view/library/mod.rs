@@ -1,7 +1,6 @@
 //! The Library tab: collections, grid and info panel, or the viewer.
 
 mod about;
-pub(crate) mod actions;
 mod badges;
 mod chosen;
 mod chrome;
@@ -9,10 +8,10 @@ mod collage;
 pub(crate) mod collections;
 mod crop;
 mod details;
-pub(crate) mod doable;
 mod faces;
 mod family;
 pub(crate) mod fixed;
+pub(crate) mod found;
 mod grid;
 mod growing;
 mod heading;
@@ -47,6 +46,7 @@ use crate::app::library::{Field, Library, Status, edit, load};
 use crate::app::tasks::Kind;
 use crate::gallery::Gallery;
 use crate::model::{self as merge, Side};
+use crate::view::reach;
 use crate::view::widgets::primary;
 use crate::{text, theme};
 use sin_cast::NearestFrom;
@@ -246,7 +246,9 @@ fn failed(why: &str, ui: &mut egui::Ui) -> Vec<Msg> {
 /// A bar across the window, always of one height.
 pub(crate) fn bar<R>(panel: Panel, ui: &mut egui::Ui, show: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let slim = Frame::new().fill(theme::PANEL).inner_margin(Margin::symmetric(8, 2));
-    panel.resizable(false).exact_size(fixed::BAR + 4.0).frame(slim).show(ui, show).inner
+    let shown = panel.resizable(false).exact_size(fixed::BAR + 4.0).frame(slim).show(ui, show);
+    reach::panel(ui, &shown.response);
+    shown.inner
 }
 
 /// A side panel in the panel colour, always of one width.
@@ -256,7 +258,9 @@ fn side(
     show: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
 ) -> Vec<Msg> {
     let frame = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(6));
-    panel.resizable(false).exact_size(width).frame(frame).show(ui, show).inner
+    let shown = panel.resizable(false).exact_size(width).frame(frame).show(ui, show);
+    reach::panel(ui, &shown.response);
+    shown.inner
 }
 
 /// The one frame the grid and the viewer share: a row above, the bar of
@@ -280,6 +284,7 @@ fn framed(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// The grid, or one photo in its place.
 fn photos(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
+    reach::photos(ui);
     let edge = Frame::new().inner_margin(Margin::same(4));
     let Some(view) = &library.viewer else {
         let grid = CentralPanel::default().frame(edge);

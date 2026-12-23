@@ -6,18 +6,25 @@ use sin_catalog::{Edit, Flag, Rating};
 use sin_output::export::Format;
 use sin_output::watermark::Corner;
 
-use super::{actions, chosen, close_once_done, field, muted, retouch, steady_menu};
+use super::{chosen, close_once_done, field, muted, retouch, steady_menu};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::rights::{self, CopyDetails};
 use crate::app::library::{Field, Library, Tool, edit, organise, tools, viewer, writeback};
 use crate::app::palette;
+use crate::view::{commands, keys};
 
 mod settings;
 use settings::{backup, cache, library_folders, screen_colours};
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
     ui.button(label).clicked().then(|| msg.into())
+}
+
+/// An item with the key of its command after its name.
+fn keyed(ui: &mut egui::Ui, (label, id): (&str, &str), msg: impl Into<Msg>) -> Option<Msg> {
+    let label = keys::with_key(ui, label, id);
+    item(ui, &label, msg)
 }
 
 fn apply(ui: &mut egui::Ui, label: &str, change: Edit) -> Option<Msg> {
@@ -32,7 +39,7 @@ pub(super) fn photo(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.menu_button("Rating", |ui| picked.extend(ratings(ui).into_iter().flatten()));
     ui.menu_button("Edits", |ui| picked.extend(edits(library, ui).into_iter().flatten()));
     steady_menu(ui, "Add to album", |ui| picked.extend(chosen::album_menu(library, ui)));
-    ui.menu_button("Share", |ui| picked.extend(actions::buttons(&actions::SHARING, library, ui)));
+    ui.menu_button("Share", |ui| picked.extend(commands::buttons(&commands::SHARING, library, ui)));
     if library.faces.chosen.is_some() {
         picked.extend(super::faces::not_them(library, ui));
     }
@@ -45,8 +52,8 @@ pub(super) fn photo(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn opening(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let Some(at) = library.current() else { return Vec::new() };
     let mut picked: Vec<Msg> =
-        item(ui, "Open (Enter)", viewer::Msg::Open(at)).into_iter().collect();
-    if ui.button("Edit (E)").clicked() {
+        keyed(ui, ("Open", "grid.open"), viewer::Msg::Open(at)).into_iter().collect();
+    if ui.button(keys::with_key(ui, "Edit", "edit.panel")).clicked() {
         picked.extend(retouch::open_editor(at));
     }
     picked
@@ -57,15 +64,17 @@ fn judging(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
     let meta = library.current().and_then(|at| library.catalog.get(at)).map(|entry| &entry.meta);
     let favorite = meta.is_some_and(|meta| meta.favorite);
     let flag = meta.map_or(Flag::Unflagged, |meta| meta.flag);
-    let label = if favorite { "Unfavourite (F)" } else { "Favourite (F)" };
-    let mut picked = vec![apply(ui, label, Edit::Favorite(!favorite))];
+    let label = if favorite { "Unfavourite" } else { "Favourite" };
+    let label = keys::with_key(ui, label, "mark.favourite");
+    let mut picked = vec![apply(ui, &label, Edit::Favorite(!favorite))];
     let flags = [
-        ("Pick (P)", Flag::Picked),
-        ("Reject (X)", Flag::Rejected),
-        ("Unflag (U)", Flag::Unflagged),
+        (("Pick", "mark.pick"), Flag::Picked),
+        (("Reject", "mark.reject"), Flag::Rejected),
+        (("Unflag", "mark.unflag"), Flag::Unflagged),
     ];
     let others = flags.into_iter().filter(|(_, other)| *other != flag);
-    picked.extend(others.map(|(label, other)| apply(ui, label, Edit::Flag(other))));
+    picked
+        .extend(others.map(|(label, other)| keyed(ui, label, edit::Msg::Apply(Edit::Flag(other)))));
     picked
 }
 
@@ -75,8 +84,8 @@ fn files(ui: &mut egui::Ui) -> [Option<Msg>; 5] {
         item(ui, "Show in folder", tools::Msg::Run(Tool::ShowInFolder)),
         item(ui, "Open in default app", tools::Msg::Run(Tool::OpenFile)),
         item(ui, "Move to folder\u{2026}", organise::Msg::Move),
-        item(ui, "Rename\u{2026} (F2)", organise::Msg::Rename),
-        item(ui, "Move to trash\u{2026} (Del)", organise::Msg::Trash),
+        keyed(ui, ("Rename\u{2026}", "file.rename"), organise::Msg::Rename),
+        keyed(ui, ("Move to trash\u{2026}", "file.trash"), organise::Msg::Trash),
     ]
 }
 
@@ -102,7 +111,8 @@ fn edits(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
 /// copies away.
 fn copies(library: &Library, ui: &mut egui::Ui) -> Vec<Option<Msg>> {
     ui.separator();
-    let mut picked = vec![item(ui, "Make virtual copy (Ctrl+')", organise::Msg::VirtualCopy)];
+    let mut picked =
+        vec![keyed(ui, ("Make virtual copy", "file.copy"), organise::Msg::VirtualCopy)];
     if library.only_copies() {
         picked.push(item(ui, "Remove virtual copy\u{2026}", organise::Msg::Trash));
     }
@@ -139,11 +149,9 @@ fn moving(library: &Library, ui: &mut egui::Ui) -> [Option<Msg>; 3] {
 fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
     (0..=Rating::MAX)
         .map(|stars| {
-            let label = if stars == 0 {
-                "No stars (0)".to_owned()
-            } else {
-                format!("{} ({stars})", "\u{2605}".repeat(usize::from(stars)))
-            };
+            let given = "\u{2605}".repeat(usize::from(stars));
+            let label = if stars == 0 { "No stars".to_owned() } else { given };
+            let label = keys::with_key(ui, &label, &format!("mark.{stars}"));
             Rating::new(stars).and_then(|rating| apply(ui, &label, Edit::Rate(rating)))
         })
         .collect()
@@ -153,7 +161,7 @@ fn ratings(ui: &mut egui::Ui) -> Vec<Option<Msg>> {
 type Menu = (&'static str, fn(&Library, &mut egui::Ui) -> Vec<Msg>);
 
 const TOOLS: [Menu; 5] = [
-    ("Make", |library, ui| actions::buttons(&actions::MAKING, library, ui)),
+    ("Make", |library, ui| commands::buttons(&commands::MAKING, library, ui)),
     ("Share", sharing),
     ("Find", finding),
     ("Library", keeping),
@@ -163,9 +171,11 @@ const TOOLS: [Menu; 5] = [
 /// Everything that is done to many photos at once or to the library, in a
 /// few short menus, with the finder first.
 pub(super) fn tools(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let find = Button::new("Do or find anything\u{2026}").right_text(muted("Ctrl+K"));
+    let find = Button::new("Do or find anything\u{2026}")
+        .right_text(muted(keys::key_of(ui, "app.finder")));
     let find = ui.add(find).clicked().then(|| palette::Msg::Open.into());
-    let keys = ui.add(Button::new("Every key\u{2026}").right_text(muted("?")));
+    let keys =
+        ui.add(Button::new("Every key\u{2026}").right_text(muted(keys::key_of(ui, "app.keys"))));
     let keys = keys.clicked().then_some(Msg::Keys(true));
     ui.separator();
     find.into_iter().chain(keys).chain(menus(&TOOLS, library, ui)).collect()
@@ -183,7 +193,7 @@ fn settled(menus: &[Menu], library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn sharing(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let picked = actions::buttons(&actions::SHARING, library, ui);
+    let picked = commands::buttons(&commands::SHARING, library, ui);
     ui.separator();
     let own: [Menu; 2] =
         [("Export settings", export_settings), ("Sharing settings", sharing_settings)];
@@ -191,9 +201,9 @@ fn sharing(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn finding(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = actions::buttons(&actions::FINDING, library, ui);
+    let mut picked = commands::buttons(&commands::FINDING, library, ui);
     ui.separator();
-    picked.extend(actions::buttons(&actions::PLACING, library, ui));
+    picked.extend(commands::buttons(&commands::PLACING, library, ui));
     picked.extend(super::growing::menu(library, ui));
     picked
 }
@@ -201,7 +211,7 @@ fn finding(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn keeping(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = menus(&[("Backup", backup), ("Folders", library_folders)], library, ui);
     picked.extend(settled(&[("Fix dates", dates)], library, ui));
-    picked.into_iter().chain(actions::buttons(&actions::KEEPING, library, ui)).collect()
+    picked.into_iter().chain(commands::buttons(&commands::KEEPING, library, ui)).collect()
 }
 
 fn settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {

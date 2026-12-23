@@ -8,6 +8,7 @@ use crate::app::Msg;
 use crate::app::library::sorting::{Choice, Msg as Sort, Sorting};
 use crate::app::library::{Library, Viewer, Zoom, viewer};
 use crate::text;
+use crate::view::keys;
 use sin_cast::NearestFrom;
 
 const KEEP: Color32 = Color32::from_rgb(52, 211, 153);
@@ -16,14 +17,14 @@ const FAVOURITE: Color32 = Color32::from_rgb(244, 63, 94);
 /// How far, as a share of the photo's pane, a drag must go to decide.
 const SWIPE: f32 = 0.2;
 
-/// Each choice's button, colour, word on the photo and keys.
+/// Each choice's button, colour, word on the photo and command.
 const CHOICES: [(Choice, &str, Color32, &str, &str); 3] = [
-    (Choice::Bin, "\u{2716} Bin", crate::theme::DANGER, "BIN", "\u{2b05} or X"),
-    (Choice::Favourite, "\u{2665} Favourite", FAVOURITE, "FAVOURITE", "\u{2b06} or F"),
-    (Choice::Keep, "\u{2714} Keep", KEEP, "KEEP", "\u{27a1} or P"),
+    (Choice::Bin, "\u{2716} Bin", crate::theme::DANGER, "BIN", "sort.bin"),
+    (Choice::Favourite, "\u{2665} Favourite", FAVOURITE, "FAVOURITE", "sort.favourite"),
+    (Choice::Keep, "\u{2714} Keep", KEEP, "KEEP", "sort.keep"),
 ];
 
-const BACK: (&str, &str) = ("\u{27f2} Back", "\u{2b07}, Backspace or Ctrl+Z");
+const BACK: (&str, &str) = ("\u{27f2} Back", "sort.back");
 
 /// The button that starts sorting, above the grid, and what it does.
 pub(super) const START: (&str, &str) = (
@@ -38,17 +39,17 @@ pub(super) const START: (&str, &str) = (
 pub(super) fn bar(library: &Library, sorting: &Sorting, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
     ui.horizontal(|ui| {
-        for (choice, label, colour, _, keys) in CHOICES {
+        for (choice, label, colour, _, id) in CHOICES {
             let button = egui::Button::new(RichText::new(label).color(colour).strong());
-            if ui.add(button).on_hover_text(keys).clicked() {
+            if ui.add(button).on_hover_text(keys::key_of(ui, id)).clicked() {
                 picked.push(Sort::Choose(choice).into());
             }
         }
         let back = ui.add_enabled(sorting.done() > 0, egui::Button::new(BACK.0));
-        if back.on_hover_text(BACK.1).clicked() {
+        if back.on_hover_text(keys::key_of(ui, BACK.1)).clicked() {
             picked.push(Sort::Back.into());
         }
-        if ui.button("Done").on_hover_text("Esc").clicked() {
+        if ui.button("Done").on_hover_text(keys::key_of(ui, "sort.stop")).clicked() {
             picked.push(Sort::Stop.into());
         }
         progress(library, sorting, ui);

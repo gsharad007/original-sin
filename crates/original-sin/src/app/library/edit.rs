@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use sin_catalog::{Edit, Face, Tag, when};
 use sin_core::Place;
 
-use super::history::Step;
+use super::history::{Last, Step};
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 
@@ -46,15 +46,14 @@ pub enum Msg {
     Saved(Result<usize, String>),
     Undo,
     Redo,
+    /// Makes the last change again, to the photos chosen now.
+    Repeat,
 }
 
 impl Library {
     pub(super) fn edit(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
-            Msg::Apply(edit) => {
-                let before = self.catalog.apply(&self.reach(&edit), &edit);
-                self.remember(Step::metas(before))
-            }
+            Msg::Apply(edit) => self.change(vec![edit]),
             Msg::Draft(field, text) => {
                 *self.draft_mut(field) = text;
                 Vec::new()
@@ -69,6 +68,7 @@ impl Library {
             }
             Msg::Undo => self.undo(),
             Msg::Redo => self.redo(),
+            Msg::Repeat => self.repeat(),
         }
     }
 
@@ -150,7 +150,22 @@ impl Library {
 
     fn edits_then_clear(&mut self, field: Field, edits: &[Edit]) -> Vec<Cmd> {
         self.draft_mut(field).clear();
-        self.apply_all(edits)
+        self.change(edits.to_vec())
+    }
+
+    /// A change the user made, kept to be made again.
+    fn change(&mut self, edits: Vec<Edit>) -> Vec<Cmd> {
+        let commands = self.apply_all(&edits);
+        self.history.last = Some(Last::Edits(edits));
+        commands
+    }
+
+    fn repeat(&mut self) -> Vec<Cmd> {
+        match self.history.last.clone() {
+            Some(Last::Edits(edits)) => self.apply_all(&edits),
+            Some(Last::Album(name)) => self.join_album(&name),
+            None => Vec::new(),
+        }
     }
 
     /// Applies the edits to the chosen photos as one step to undo.
@@ -175,6 +190,7 @@ impl Library {
 
     fn join_album(&mut self, name: &str) -> Vec<Cmd> {
         self.draft_mut(Field::Album).clear();
+        self.history.last = Some(Last::Album(name.to_owned()));
         let paths = self.target_paths();
         self.change_albums(|albums| {
             albums.add(name, paths.iter().map(PathBuf::as_path));

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use sin_catalog::Edit;
 use sin_catalog::develop::{Adjust, Crop, Develop, Point, Preset, Spot};
 
-use super::history::Step;
+use super::history::{Last, Step};
 use super::{Cmd, Library};
 
 mod lens_profiles;
@@ -303,7 +303,9 @@ impl Library {
     fn adjust(&mut self, adjust: Adjust) -> Vec<Cmd> {
         self.retouch.draft = None;
         self.retouch.original = false;
-        let before = self.catalog.apply(&self.targets(), &Edit::Develop(adjust));
+        let edit = Edit::Develop(adjust);
+        let before = self.catalog.apply(&self.targets(), &edit);
+        self.history.last = Some(Last::Edits(vec![edit]));
         self.remember(Step::metas(before))
     }
 

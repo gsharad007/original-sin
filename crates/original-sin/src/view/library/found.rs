@@ -1,0 +1,50 @@
+//! What the finder offers beside the commands: each album to join and
+//! preset to give, and what the collection on show allows.
+
+use sin_catalog::Collection;
+
+use crate::app::Msg;
+use crate::app::library::retouch::Msg as Retouch;
+use crate::app::library::{Field, Library, edit, family, judging};
+
+/// A name, and what does it.
+type Found = (String, Vec<Msg>);
+
+fn does(name: impl Into<String>, msg: impl Into<Msg>) -> Found {
+    (name.into(), vec![msg.into()])
+}
+
+pub(crate) fn all(library: &Library) -> Vec<Found> {
+    joining(library).into_iter().chain(here(library)).collect()
+}
+
+/// Each album to put photos in, and each preset to give them.
+fn joining(library: &Library) -> Vec<Found> {
+    let album = |name: &str| {
+        let draft = edit::Msg::Draft(Field::Album, name.to_owned());
+        let msgs = [draft, edit::Msg::Commit(Field::Album)].map(Msg::from).into();
+        (format!("Add to {name}"), msgs)
+    };
+    let preset = |(at, name)| does(format!("Give the look {name}"), Retouch::ApplyPreset(at));
+    let presets = library.retouch.presets.iter().map(|kept| &kept.name).enumerate();
+    library.catalog.albums.names().map(album).chain(presets.map(preset)).collect()
+}
+
+/// What a right click on the collection on show offers.
+fn here(library: &Library) -> Vec<Found> {
+    let forget = |name: &String| edit::Msg::ForgetSearch(name.clone());
+    match &library.collection {
+        Collection::Album(name) => album(library, name),
+        Collection::Search(name) => vec![does("Forget this search", forget(name))],
+        Collection::Bursts => vec![does("Keep the best of each burst", judging::Msg::KeepBest)],
+        _ => Vec::new(),
+    }
+}
+
+fn album(library: &Library, name: &str) -> Vec<Found> {
+    let share = does("Share this album\u{2026}", family::Msg::Open(name.to_owned()));
+    let stop = || does("Stop keeping this album shared", family::Msg::Stop(name.to_owned()));
+    let stop = library.shares.get(name).map(|_| stop());
+    let delete = does("Delete this album", edit::Msg::DeleteAlbum(name.to_owned()));
+    [Some(share), stop, Some(delete)].into_iter().flatten().collect()
+}
