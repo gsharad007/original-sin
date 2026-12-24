@@ -1,8 +1,10 @@
 //! A video in the viewer: playing it, and marking the part to keep as a
 //! trimmed copy beside it. The video itself is never changed.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use sin_catalog::Entry;
+use sin_core::ContentHash;
 use sin_video::trim::{Cut, STOPPED};
 
 use super::{Cmd, Library};
@@ -43,11 +45,12 @@ pub enum Msg {
 }
 
 /// A trim to make in the background: the part of `path` (in the library
-/// at `root`) between `span`'s seconds.
+/// at `root`, holding `content`) between `span`'s seconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trimming {
     pub root: PathBuf,
     pub path: PathBuf,
+    pub content: ContentHash,
     pub span: (f64, f64),
     pub cut: Cut,
 }
@@ -91,28 +94,29 @@ impl Library {
         }
     }
 
-    /// The video in the viewer, by its path in the library.
-    fn viewed_video(&self) -> Option<&Path> {
-        let entry = self.catalog.get(self.viewer.as_ref()?.at)?;
-        entry.is_video().then(|| entry.path())
+    fn viewed_video(&self) -> Option<&Entry> {
+        self.catalog.get(self.viewer.as_ref()?.at).filter(|entry| entry.is_video())
     }
 
     /// The video in the viewer, by its full path, for the player.
     pub fn video_in_view(&self) -> Option<PathBuf> {
-        Some(self.root.as_ref()?.join(self.viewed_video()?))
+        Some(self.root.as_ref()?.join(self.viewed_video()?.path()))
     }
 
     /// Where the part to keep of the video in the viewer starts and ends,
     /// as marked.
     pub fn marks(&self) -> (Option<f64>, Option<f64>) {
-        let here =
-            self.viewed_video().is_some_and(|path| self.video.marked.as_deref() == Some(path));
+        let here = self
+            .viewed_video()
+            .is_some_and(|entry| self.video.marked.as_deref() == Some(entry.path()));
         if here { (self.video.start, self.video.end) } else { (None, None) }
     }
 
     /// Marks one end; marks on another video are let go.
     fn mark(&mut self, end: End, at: f64) {
-        let Some(path) = self.viewed_video().map(Path::to_path_buf) else { return };
+        let Some(path) = self.viewed_video().map(|entry| entry.path().to_path_buf()) else {
+            return;
+        };
         if self.video.marked.as_ref() != Some(&path) {
             (self.video.start, self.video.end) = (None, None);
             self.video.marked = Some(path);
@@ -127,9 +131,9 @@ impl Library {
     /// Saves the marked part, from the start if no start is marked and to
     /// the end if no end is.
     fn trim(&mut self, length: f64) -> Vec<Cmd> {
-        let (Some(root), Some(path)) =
-            (self.root.clone(), self.viewed_video().map(Path::to_path_buf))
-        else {
+        let viewed = self.viewed_video();
+        let viewed = viewed.map(|entry| (entry.path().to_path_buf(), entry.facts.content));
+        let (Some(root), Some((path, content))) = (self.root.clone(), viewed) else {
             return Vec::new();
         };
         let (start, end) = self.marks();
@@ -139,7 +143,7 @@ impl Library {
                 Some("Mark where the part to keep starts, before where it ends.".to_owned());
             return Vec::new();
         }
-        let trimming = Trimming { root, path, span, cut: self.video.cut };
+        let trimming = Trimming { root, path, content, span, cut: self.video.cut };
         self.start(Kind::Trim, tenths(span.1 - span.0), Cmd::Trim(trimming))
     }
 

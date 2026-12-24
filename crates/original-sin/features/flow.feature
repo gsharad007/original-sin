@@ -92,9 +92,9 @@ Feature: From scan to absolution
     Then 0 higher-quality copies are waiting for a decision
     And 3 photos will be copied
 
-  Scenario: The summary mentions photos whose metadata was restored
+  Scenario: The summary mentions photos whose details were kept beside them
     Given a finished scan with 3 photos to import, 0 already covered and 0 doubtful photos
     When I ask to absolve
     And I confirm
     And the copy finishes with 2 successes and 1 failure
-    Then the summary says 1 photos had their metadata restored
+    Then the summary says 1 photos had their details kept beside them

@@ -9,6 +9,7 @@
 
 mod frames;
 pub mod grow;
+mod record;
 
 use std::borrow::Cow;
 use std::fs;
@@ -18,9 +19,11 @@ use std::process::{ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread;
 
+use sin_catalog::Making;
 use sin_engine::Cancel;
 
 use self::frames::{Card, Timing, brightness, card, card_size, layers};
+use self::record::{Shown, told};
 use super::trim::{STOPPED, run, wait};
 use sin_cast::SaturatingFrom;
 use sin_imaging::files::create_free;
@@ -62,6 +65,11 @@ impl Size {
     const fn pixels(self) -> (u32, u32) {
         (self.width, self.height)
     }
+
+    /// The size as a video's record gives it, such as `1920x1080`.
+    fn written(self) -> String {
+        format!("{}x{}", self.width, self.height)
+    }
 }
 
 /// How a slideshow video is made.
@@ -85,7 +93,20 @@ impl Default for SlideshowOptions {
     }
 }
 
-/// Makes the slideshow of the photos, in order, and gives its path.
+impl SlideshowOptions {
+    /// How a slideshow of these photos is made, but for its music.
+    fn making(&self, photos: &[&SheetItem]) -> Making {
+        let originals = photos.iter().map(|item| item.original()).collect();
+        Making::new("slideshow", originals)
+            .with("Size", &self.size.written())
+            .with("Seconds", &self.seconds)
+            .with("Fade", &self.fade)
+            .with("Zoom", &self.zoom)
+    }
+}
+
+/// Makes the slideshow of the photos, in order, and gives its path. The
+/// video says how it was made.
 ///
 /// It tells how many photos are done as it goes, and one more once the
 /// music is added. Stopping it, or failing, leaves nothing behind.
@@ -119,10 +140,11 @@ fn make_with(
     watch: Watch<'_>,
 ) -> Result<PathBuf, String> {
     let (width, height) = card_size(options.size.pixels(), options.zoom);
+    let shown = Shown::default();
     let draw = |at: usize| {
-        let photo = load(root, items.get(at)?, width.max(height))?;
+        let photo = load(root, items.get(at)?, width.max(height));
         let zoom = options.zoom.then_some(at.is_multiple_of(2));
-        Some(card(&photo, options.size.pixels(), zoom))
+        shown.noted(at, photo.map(|photo| card(&photo, options.size.pixels(), zoom)))
     };
     let plan = Plan {
         size: options.size,
@@ -132,7 +154,8 @@ fn make_with(
         count: items.len(),
         draw: &draw,
     };
-    made(program, root, &plan, watch)
+    let video = made(program, root, &plan, watch)?;
+    told(video, options.making(&shown.of(items)), plan.music)
 }
 
 /// A video to make of photos shown one after another: its frame size,

@@ -3,6 +3,12 @@
 use crate::meta::Meta;
 use crate::xml;
 
+mod extended;
+pub use extended::PART;
+
+mod making;
+pub use making::{continued, making, making_in, telling};
+
 mod said;
 
 pub use said::said;

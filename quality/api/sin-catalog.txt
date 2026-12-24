@@ -782,6 +782,45 @@ pub fn sin_catalog::lenses::Shot::default() -> Self
 impl core::fmt::Debug for sin_catalog::lenses::Shot
 pub fn sin_catalog::lenses::Shot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_catalog::lenses::Shot
+pub mod sin_catalog::making
+pub struct sin_catalog::making::Making
+pub sin_catalog::making::Making::app: alloc::string::String
+pub sin_catalog::making::Making::originals: alloc::vec::Vec<sin_catalog::making::Original>
+pub sin_catalog::making::Making::settings: sin_catalog::making::Settings
+pub sin_catalog::making::Making::what: alloc::string::String
+impl sin_catalog::making::Making
+pub fn sin_catalog::making::Making::new(&str, alloc::vec::Vec<sin_catalog::making::Original>) -> Self
+pub fn sin_catalog::making::Making::summary(&self) -> alloc::string::String
+pub fn sin_catalog::making::Making::with(self, &str, &dyn core::fmt::Display) -> Self
+impl core::clone::Clone for sin_catalog::making::Making
+pub fn sin_catalog::making::Making::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::making::Making
+impl core::cmp::PartialEq for sin_catalog::making::Making
+pub fn sin_catalog::making::Making::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::making::Making
+pub fn sin_catalog::making::Making::default() -> Self
+impl core::fmt::Debug for sin_catalog::making::Making
+pub fn sin_catalog::making::Making::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::making::Making
+pub struct sin_catalog::making::Original
+pub sin_catalog::making::Original::content: sin_core::hash::ContentHash
+pub sin_catalog::making::Original::develop: sin_catalog::develop::Develop
+pub sin_catalog::making::Original::name: alloc::string::String
+pub sin_catalog::making::Original::rotation: sin_catalog::Rotation
+pub sin_catalog::making::Original::settings: sin_catalog::making::Settings
+impl sin_catalog::making::Original
+pub fn sin_catalog::making::Original::new(&std::path::Path, sin_core::hash::ContentHash, (sin_catalog::Rotation, sin_catalog::develop::Develop)) -> Self
+pub fn sin_catalog::making::Original::whole(&std::path::Path, sin_core::hash::ContentHash) -> Self
+pub fn sin_catalog::making::Original::with(self, &str, &dyn core::fmt::Display) -> Self
+impl core::clone::Clone for sin_catalog::making::Original
+pub fn sin_catalog::making::Original::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::making::Original
+impl core::cmp::PartialEq for sin_catalog::making::Original
+pub fn sin_catalog::making::Original::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::making::Original
+pub fn sin_catalog::making::Original::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::making::Original
+pub type sin_catalog::making::Settings = alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
 pub mod sin_catalog::map
 pub struct sin_catalog::map::Cluster
 pub sin_catalog::map::Cluster::members: alloc::vec::Vec<usize>
@@ -1269,11 +1308,16 @@ pub const sin_catalog::wording::TOKENS: [&str; 6]
 pub fn sin_catalog::wording::filled(&str, &sin_catalog::Entry) -> alloc::string::String
 pub fn sin_catalog::wording::is_pattern(&str) -> bool
 pub mod sin_catalog::xmp
+pub const sin_catalog::xmp::PART: &[u8]
+pub fn sin_catalog::xmp::continued(core::option::Option<&str>, &str) -> alloc::string::String
 pub fn sin_catalog::xmp::embedded(&[u8]) -> core::option::Option<&str>
 pub fn sin_catalog::xmp::for_copy(&sin_catalog::Entry, bool) -> core::option::Option<alloc::string::String>
+pub fn sin_catalog::xmp::making(&str) -> core::option::Option<sin_catalog::making::Making>
+pub fn sin_catalog::xmp::making_in(&[u8]) -> core::option::Option<sin_catalog::making::Making>
 pub fn sin_catalog::xmp::packets(&[u8]) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 pub fn sin_catalog::xmp::read(&str) -> sin_catalog::Meta
 pub fn sin_catalog::xmp::said(&str) -> sin_core::said::Said
+pub fn sin_catalog::xmp::telling(core::option::Option<&str>, &sin_catalog::making::Making) -> alloc::string::String
 pub fn sin_catalog::xmp::write(core::option::Option<&str>, &sin_catalog::Meta) -> alloc::string::String
 pub enum sin_catalog::Adjust
 pub sin_catalog::Adjust::AddLocal(sin_catalog::develop::Local)
@@ -1828,6 +1872,25 @@ pub fn sin_catalog::Face::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt
 impl core::hash::Hash for sin_catalog::Face
 pub fn sin_catalog::Face::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for sin_catalog::Face
+pub struct sin_catalog::Making
+pub sin_catalog::Making::app: alloc::string::String
+pub sin_catalog::Making::originals: alloc::vec::Vec<sin_catalog::making::Original>
+pub sin_catalog::Making::settings: sin_catalog::making::Settings
+pub sin_catalog::Making::what: alloc::string::String
+impl sin_catalog::making::Making
+pub fn sin_catalog::making::Making::new(&str, alloc::vec::Vec<sin_catalog::making::Original>) -> Self
+pub fn sin_catalog::making::Making::summary(&self) -> alloc::string::String
+pub fn sin_catalog::making::Making::with(self, &str, &dyn core::fmt::Display) -> Self
+impl core::clone::Clone for sin_catalog::making::Making
+pub fn sin_catalog::making::Making::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::making::Making
+impl core::cmp::PartialEq for sin_catalog::making::Making
+pub fn sin_catalog::making::Making::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::making::Making
+pub fn sin_catalog::making::Making::default() -> Self
+impl core::fmt::Debug for sin_catalog::making::Making
+pub fn sin_catalog::making::Making::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::making::Making
 pub struct sin_catalog::Meta
 pub sin_catalog::Meta::caption: core::option::Option<alloc::string::String>
 pub sin_catalog::Meta::copyright: core::option::Option<alloc::string::String>
@@ -1861,6 +1924,24 @@ pub fn sin_catalog::Meta::default() -> Self
 impl core::fmt::Debug for sin_catalog::Meta
 pub fn sin_catalog::Meta::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_catalog::Meta
+pub struct sin_catalog::Original
+pub sin_catalog::Original::content: sin_core::hash::ContentHash
+pub sin_catalog::Original::develop: sin_catalog::develop::Develop
+pub sin_catalog::Original::name: alloc::string::String
+pub sin_catalog::Original::rotation: sin_catalog::Rotation
+pub sin_catalog::Original::settings: sin_catalog::making::Settings
+impl sin_catalog::making::Original
+pub fn sin_catalog::making::Original::new(&std::path::Path, sin_core::hash::ContentHash, (sin_catalog::Rotation, sin_catalog::develop::Develop)) -> Self
+pub fn sin_catalog::making::Original::whole(&std::path::Path, sin_core::hash::ContentHash) -> Self
+pub fn sin_catalog::making::Original::with(self, &str, &dyn core::fmt::Display) -> Self
+impl core::clone::Clone for sin_catalog::making::Original
+pub fn sin_catalog::making::Original::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::making::Original
+impl core::cmp::PartialEq for sin_catalog::making::Original
+pub fn sin_catalog::making::Original::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::making::Original
+pub fn sin_catalog::making::Original::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::making::Original
 pub struct sin_catalog::Overview
 pub sin_catalog::Overview::albums: alloc::vec::Vec<(alloc::string::String, usize)>
 pub sin_catalog::Overview::blurry: usize

@@ -19,7 +19,7 @@ use std::path::Path;
 
 use image::imageops;
 use rayon::prelude::*;
-use sin_catalog::Rotation;
+use sin_catalog::{Making, Rotation};
 use sin_engine::Cancel;
 
 use self::crop::Laid;
@@ -51,6 +51,14 @@ pub struct Stitched {
     /// Which of the photos, by its place in the list given, the others were
     /// placed against.
     pub reference: usize,
+}
+
+impl Stitched {
+    /// How it was made of these photos.
+    #[must_use]
+    pub fn making(&self, sources: &[Source]) -> Making {
+        made::of_all(WHAT, sources, self.reference)
+    }
 }
 
 /// One photo, small, as it was first read.

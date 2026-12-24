@@ -5,8 +5,8 @@ pub fn sin_engine::fixture::with_app1(&[u8], &[u8]) -> alloc::vec::Vec<u8>
 pub fn sin_engine::fixture::with_empty_exif(&[u8]) -> alloc::vec::Vec<u8>
 pub fn sin_engine::fixture::with_exif(&[u8], &[exif::tiff::Field]) -> alloc::vec::Vec<u8>
 pub enum sin_engine::CopyError
+pub sin_engine::CopyError::Details(core::io::error::Error)
 pub sin_engine::CopyError::Io(core::io::error::Error)
-pub sin_engine::CopyError::Ledger(core::io::error::Error)
 pub sin_engine::CopyError::Mismatch
 impl core::convert::From<core::io::error::Error> for sin_engine::CopyError
 pub fn sin_engine::CopyError::from(core::io::error::Error) -> Self
@@ -79,7 +79,7 @@ impl core::fmt::Display for sin_engine::Cancelled
 pub fn sin_engine::Cancelled::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_engine::Cancelled
 pub struct sin_engine::Copied
-pub sin_engine::Copied::metadata_restored: bool
+pub sin_engine::Copied::details_kept: bool
 impl core::clone::Clone for sin_engine::Copied
 pub fn sin_engine::Copied::clone(&self) -> Self
 impl core::cmp::Eq for sin_engine::Copied
@@ -118,7 +118,6 @@ pub struct sin_engine::Rewritten
 impl sin_engine::Rewritten
 pub fn sin_engine::Rewritten::first(&self, sin_core::hash::ContentHash) -> sin_core::hash::ContentHash
 pub fn sin_engine::Rewritten::load(&std::path::Path) -> Self
-pub fn sin_engine::Rewritten::remember(&std::path::Path, sin_core::hash::ContentHash, sin_core::hash::ContentHash) -> core::io::error::Result<()>
 impl core::clone::Clone for sin_engine::Rewritten
 pub fn sin_engine::Rewritten::clone(&self) -> Self
 impl core::cmp::Eq for sin_engine::Rewritten
@@ -166,7 +165,6 @@ pub fn sin_engine::Written::files(&self) -> &[alloc::string::String]
 pub fn sin_engine::Written::id(&self) -> &str
 pub fn sin_engine::Written::load(&std::path::Path) -> Self
 pub fn sin_engine::Written::named(&std::path::Path) -> alloc::string::String
-pub fn sin_engine::Written::note(&std::path::Path, &std::path::Path) -> core::io::error::Result<()>
 impl core::clone::Clone for sin_engine::Written
 pub fn sin_engine::Written::clone(&self) -> Self
 impl core::cmp::Eq for sin_engine::Written
@@ -178,8 +176,9 @@ impl core::fmt::Debug for sin_engine::Written
 pub fn sin_engine::Written::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_engine::Written
 pub const sin_engine::MOST_DECODED_BYTES: u64
-pub fn sin_engine::absolve(&sin_core::roots::Roots, (&[sin_core::plan::CopyJob], &sin_engine::Rewritten), &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> alloc::vec::Vec<sin_engine::Outcome>
+pub fn sin_engine::absolve(&sin_core::roots::Roots, (&[sin_core::plan::CopyJob], &sin_engine::Rewritten, sin_engine::Keep<'_>), &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> alloc::vec::Vec<sin_engine::Outcome>
 pub fn sin_engine::choose_roots(&std::path::Path, &std::path::Path) -> core::result::Result<sin_core::roots::Roots, sin_engine::RootsFailure>
+pub fn sin_engine::clock_here(sin_core::moment::UtcSecond) -> core::option::Option<sin_core::moment::LocalSecond>
 pub fn sin_engine::decoded(impl image::io::decoder::ImageDecoder) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub fn sin_engine::exif_in(&[u8]) -> core::option::Option<exif::exifimpl::Exif>
 pub fn sin_engine::hash_of(&[u8]) -> sin_core::hash::ContentHash
@@ -194,3 +193,4 @@ pub fn sin_engine::scan_file(&std::path::Path, &std::path::Path) -> std::path::P
 pub fn sin_engine::visual_hash_of(&image::images::dynimage::DynamicImage) -> sin_core::hash::VisualHash
 pub fn sin_engine::write_report(impl core::io::write::Write, &[sin_core::plan::Action], &[sin_engine::Outcome]) -> csv::error::Result<()>
 pub type sin_engine::Decode = fn(&[u8], &std::path::Path) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub type sin_engine::Keep<'a> = &'a dyn core::ops::function::Fn(&sin_core::plan::CopyJob, &sin_core::facts::Facts) -> core::io::error::Result<bool>

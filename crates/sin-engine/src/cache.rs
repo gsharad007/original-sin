@@ -69,7 +69,7 @@ pub(crate) struct Cache {
     entries: HashMap<Key, Record>,
     /// Whether an older version kept it.
     older: bool,
-    /// Photos this app wrote into, by their hash now.
+    /// Photos an earlier version wrote into, by their hash now.
     rewritten: Rewritten,
 }
 
@@ -118,7 +118,7 @@ impl Cache {
         item.kind == MediaKind::Photo && self.older
     }
 
-    /// The hash a photo is known by: its first, if this app wrote into it.
+    /// The hash a photo is known by: its first, if an earlier version wrote into it.
     pub(crate) fn first(&self, content: ContentHash) -> ContentHash {
         self.rewritten.first(content)
     }

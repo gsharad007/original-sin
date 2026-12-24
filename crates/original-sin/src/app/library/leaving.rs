@@ -40,7 +40,6 @@ impl Library {
             separate_pairs: self.separate_pairs,
             looks: self.looks,
             arranged: self.arranged,
-            write_back: self.write_back,
             copy_details: self.copy_details,
             alikes: Alikes { reading: false, ..self.alikes },
             ..Self::default()

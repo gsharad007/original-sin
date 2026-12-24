@@ -360,7 +360,6 @@ into_library!(
     library::folders::Msg,
     library::rights::Msg,
     library::video::Msg,
-    library::writeback::Msg,
     library::sorting::Msg,
     library::looks::Msg,
     library::studying::Msg,

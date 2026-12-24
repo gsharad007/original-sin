@@ -16,11 +16,12 @@ use std::sync::Mutex;
 
 use image::{DynamicImage, Rgba, RgbaImage, imageops};
 use rayon::prelude::*;
-use sin_catalog::{Area, Develop, Rotation};
+use sin_catalog::{Area, Develop, Making, Original, Rotation};
 use sin_engine::Cancel;
 use sin_faces::{Detector, Found};
 
 use super::frames::{Card, Timing};
+use super::record::{Shown, told};
 use super::{Plan, RATE, Size, made};
 use crate::trim::STOPPED;
 use sin_cast::{NearestFrom, SaturatingFrom};
@@ -82,6 +83,18 @@ pub struct GrowOptions {
     pub dates: bool,
 }
 
+impl GrowOptions {
+    /// How a video of these photos is made, but for its music.
+    fn making(&self, photos: &[&Grown]) -> Making {
+        let originals = photos.iter().map(|grown| grown.original()).collect();
+        Making::new("growing-up video", originals)
+            .with("Size", &self.size.written())
+            .with("Frames", &self.pace.frames)
+            .with("Blend", &self.blend)
+            .with("Dates", &self.dates)
+    }
+}
+
 impl Default for GrowOptions {
     fn default() -> Self {
         Self { size: Size::ALL[2], pace: Pace::ALL[1], blend: true, dates: true }
@@ -99,6 +112,15 @@ pub struct Grown {
     pub face: Area,
     /// When it was taken, in words.
     pub when: String,
+}
+
+impl Grown {
+    /// The photo as the video's record keeps it, with where the face is and
+    /// the words shown.
+    fn original(&self) -> Original {
+        let [x, y, w, h] = self.face.fractions();
+        self.item.original().with("Face", &format!("{x} {y} {w} {h}")).with("When", &self.when)
+    }
 }
 
 /// How many steps making the video of this many photos takes, before the
@@ -128,7 +150,7 @@ fn held(seconds: f64, pace: Pace) -> usize {
 }
 
 /// Makes the video of the person's photos, oldest first, and gives its
-/// path in the library's Slideshows folder.
+/// path in the library's Slideshows folder. The video says how it was made.
 ///
 /// It tells how many steps are done as it goes (see [`steps`]), and one
 /// more once the music is added. Stopping it, or failing, leaves nothing
@@ -155,12 +177,14 @@ pub fn make(
         detector: Detector::new().ok(),
         slides: slides(photos.len(), options.pace),
         last: Mutex::new(None),
+        shown: Shown::default(),
     };
     let draw = |at: usize| drawer.draw(at);
     let name = format!("{} growing up.mp4", file_safe(person));
     let (size, timing, count) = (options.size, timing(options), drawer.slides.len());
     let plan = Plan { size, timing, music, name: &name, count, draw: &draw };
     let made = made(program, root, &plan, (cancel, report));
+    let made = made.and_then(|video| told(video, options.making(&drawer.shown.of(photos)), music));
     made.map_err(|why| if why == STOPPED { "Stopped making the video.".to_owned() } else { why })
 }
 
@@ -179,6 +203,7 @@ struct Drawer<'a> {
     detector: Option<Detector>,
     slides: Vec<usize>,
     last: Mutex<Option<(usize, Option<Card>)>>,
+    shown: Shown,
 }
 
 impl Drawer<'_> {
@@ -192,6 +217,7 @@ impl Drawer<'_> {
         }
         let grown = self.photos.get(photo)?;
         let card = drawn(self.root, grown, self.options, self.detector.as_ref());
+        let card = self.shown.noted(photo, card);
         *last = Some((photo, card.clone()));
         card
     }

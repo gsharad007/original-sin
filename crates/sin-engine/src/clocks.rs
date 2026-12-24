@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use jiff::tz::TimeZone;
-use sin_core::{Camera, Facts, LocalSecond, MediaKind};
+use sin_core::{Camera, Facts, LocalSecond, MediaKind, UtcSecond};
 
 use crate::video::offset_then;
 
@@ -76,6 +76,14 @@ pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
             fact.clock_guessed = true;
         }
     }
+}
+
+/// The time this computer's clock showed at `utc`, for a photo of which
+/// nothing else says where it was taken.
+#[must_use]
+pub fn clock_here(utc: UtcSecond) -> Option<LocalSecond> {
+    let offset = offset_then(utc, &TimeZone::system())?;
+    Some(LocalSecond::from_unix(utc.unix() + offset))
 }
 
 fn is_unsettled(fact: &Facts) -> bool {

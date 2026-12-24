@@ -9,7 +9,7 @@ use sin_sight::faces::Candidate;
 use super::tools::Purpose;
 use super::{
     alikes, collage, describe, faces, family, growing, judging, merge, print, prints, retouch,
-    share, slideshow, stitch, things, upload, video, writeback, writing,
+    share, slideshow, stitch, things, upload, video, writing,
 };
 use crate::app::tasks::Kind;
 
@@ -23,11 +23,6 @@ pub enum Cmd {
     Write {
         root: PathBuf,
         items: Vec<(PathBuf, u16, Meta)>,
-    },
-    /// Write the details into the photos themselves, after their sidecars.
-    WriteInto {
-        root: PathBuf,
-        items: writeback::Items,
     },
     SaveAlbums {
         root: PathBuf,

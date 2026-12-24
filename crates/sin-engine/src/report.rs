@@ -57,15 +57,15 @@ fn decide_row(path: &Path, doubt: Doubt, candidates: &[PathBuf]) -> [String; 6] 
 
 fn result_of(outcome: Option<&Outcome>, executed: bool) -> String {
     match (outcome, executed) {
-        (Some(Outcome { result: Ok(done), .. }), _) => copied_text(done.metadata_restored),
+        (Some(Outcome { result: Ok(done), .. }), _) => copied_text(done.details_kept),
         (Some(Outcome { result: Err(error), .. }), _) => format!("failed: {error}"),
         (None, true) => "not attempted".into(),
         (None, false) => String::new(),
     }
 }
 
-fn copied_text(restored: bool) -> String {
-    if restored { "copied, metadata restored" } else { "copied" }.into()
+fn copied_text(details_kept: bool) -> String {
+    if details_kept { "copied, details kept beside it" } else { "copied" }.into()
 }
 
 fn skip_reason(why: &SkipReason) -> (&'static str, String) {
@@ -150,15 +150,15 @@ mod tests {
             Action::Copy(job("d.jpg")),
         ];
         let outcomes = [
-            outcome("a.jpg", Ok(Copied { metadata_restored: true })),
-            outcome("b.jpg", Ok(Copied { metadata_restored: false })),
+            outcome("a.jpg", Ok(Copied { details_kept: true })),
+            outcome("b.jpg", Ok(Copied { details_kept: false })),
             outcome("c.jpg", Err(CopyError::Io(io::Error::other("disk on fire")))),
         ];
         let results: Vec<_> =
             table(&actions, &outcomes).into_iter().map(|r| r[5].clone()).collect();
         assert_eq!(
             results,
-            ["copied, metadata restored", "copied", "failed: disk on fire", "not attempted"]
+            ["copied, details kept beside it", "copied", "failed: disk on fire", "not attempted"]
         );
     }
 

@@ -29,15 +29,15 @@ pub struct CopyJob {
     pub to: PathBuf,
     /// The time to set as the copy's last change.
     pub stamp: Option<UtcSecond>,
-    /// When the photo was taken, to write into it.
+    /// When the Takeout says it was taken, to keep beside the copy.
     pub taken: Option<UtcSecond>,
     /// The hash the file must have.
     pub content: ContentHash,
     /// How many bytes the file holds.
     pub bytes: u64,
-    /// Where the photo was taken, to write into it.
+    /// Where the Takeout says it was taken, to keep beside the copy.
     pub place: Option<Place>,
-    /// The caption to write into it.
+    /// The caption the Takeout gives it, to keep beside the copy.
     pub caption: Option<String>,
 }
 

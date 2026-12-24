@@ -10,6 +10,7 @@ mod find;
 use std::path::Path;
 
 use rayon::prelude::*;
+use sin_catalog::Making;
 use sin_core::Facts;
 
 pub use self::find::find;
@@ -50,8 +51,8 @@ pub fn split(root: &Path, source: &Source) -> Result<Vec<Facts>, String> {
     let scan = made::read(root, source)?;
     let named = |error: std::io::Error| format!("{}: {error}", source.origin.relative.display());
     let save = |(number, print): (usize, &Print)| {
-        let what = format!("{WHAT} {}", number + 1);
-        made::save(root, &cut(&scan, print), &source.origin, &what, Format::Jpeg).map_err(named)
+        let making = making(source, number, print);
+        made::save(root, &cut(&scan, print), &source.origin, &making, Format::Jpeg).map_err(named)
     };
     let mut saved: Vec<Facts> = Vec::new();
     for found in find(&scan).iter().enumerate() {
@@ -66,6 +67,17 @@ pub fn split(root: &Path, source: &Source) -> Result<Vec<Facts>, String> {
         }
     }
     Ok(saved)
+}
+
+/// How a print is made: from the scan, where it lies on it.
+fn making(source: &Source, number: usize, print: &Print) -> Making {
+    let ((x, y), (width, height)) = (print.centre, print.size);
+    Making::new(&format!("{WHAT} {}", number + 1), vec![source.original()])
+        .with("CentreX", &x)
+        .with("CentreY", &y)
+        .with("Width", &width)
+        .with("Height", &height)
+        .with("Angle", &print.angle)
 }
 
 /// The print cut out of the scan and turned level.

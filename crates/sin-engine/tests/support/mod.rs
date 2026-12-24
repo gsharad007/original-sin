@@ -14,7 +14,9 @@ use exif::{Field, In, Tag, Value};
 use image::{Rgb, RgbImage};
 use sin_core::{Action, CopyJob, Decisions, Layout, Plan, Roots};
 use sin_engine::fixture::{text as field, with_exif as with_fields};
-use sin_engine::{Cancel, Scan, ScanOptions, Thoroughness, choose_roots, scan};
+use sin_engine::{
+    Cancel, Keep, Outcome, Rewritten, Scan, ScanOptions, Thoroughness, absolve, choose_roots, scan,
+};
 use tempfile::TempDir;
 
 pub const TAKEN: &str = "2024:03:15 10:20:30";
@@ -98,6 +100,14 @@ pub fn jobs_of(found: Scan) -> Vec<CopyJob> {
         .into_iter()
         .filter_map(|a| if let Action::Copy(job) = a { Some(job) } else { None })
         .collect()
+}
+
+/// Keeps nothing beside a copy.
+pub const NOTHING: Keep<'_> = &|_, _| Ok(false);
+
+/// Copies the files, keeping nothing beside them.
+pub fn copied(roots: &Roots, jobs: &[CopyJob]) -> Vec<Outcome> {
+    absolve(roots, (jobs, &Rewritten::default(), NOTHING), &Cancel::default(), &quiet)
 }
 
 pub fn zip_of(path: &Path, entries: &[(&str, &[u8])]) {

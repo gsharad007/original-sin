@@ -112,6 +112,12 @@ pub(crate) fn pane(name: &str) -> ScrollArea {
     ScrollArea::vertical().id_salt(name).auto_shrink(false).scroll_bar_visibility(shown)
 }
 
+/// All the room there is, of which nothing inside takes more.
+pub(crate) fn within<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let (rect, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
+    body(&mut ui.new_child(UiBuilder::new().max_rect(rect)))
+}
+
 /// A place of one width in a row, whatever is in it.
 pub(crate) fn cell<R>(ui: &mut egui::Ui, width: f32, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let (rect, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());

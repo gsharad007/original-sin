@@ -120,15 +120,13 @@ fn files_on_a_disk_not_plugged_in_are_not_moved_or_binned_but_can_be_marked() {
         library.organising.ask.take().map(|ask| ask.question).as_deref(),
         Some("Move a.jpg to the trash?")
     );
-    library.write_back = crate::app::library::writeback::Details::AlsoInPhotos;
     let rate = sin_catalog::Edit::Favorite(true);
     let commands = library.on(crate::app::library::edit::Msg::Apply(rate).into());
     let written = commands.iter().map(|command| match command {
         Cmd::Write { items, .. } => ("beside", items.len()),
-        Cmd::WriteInto { items, .. } => ("into", items.len()),
         _ => ("else", 0),
     });
-    assert_eq!(written.collect::<Vec<_>>(), [("beside", 2), ("into", 1)]);
+    assert_eq!(written.collect::<Vec<_>>(), [("beside", 2)]);
 }
 
 #[test]

@@ -31,7 +31,7 @@ pub struct Way<'a> {
     pub library: &'a Path,
     /// The folders added to the library from elsewhere.
     pub others: &'a [PathBuf],
-    /// The scan cache, which says which files this app wrote into, if any.
+    /// The scan cache, which says which files an earlier version wrote into, if any.
     pub scans: Option<&'a Path>,
 }
 

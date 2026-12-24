@@ -1,7 +1,7 @@
 //! Camera settings and a histogram, like `FastStone`'s and Lightroom's info
 //! panels. Read from the file only while their tab is open.
 
-use eframe::egui::{self, Color32, Grid, Pos2, Rect, Sense, Shape, Stroke, vec2};
+use eframe::egui::{self, Color32, Grid, Label, Pos2, Rect, Sense, Shape, Stroke, vec2};
 use sin_catalog::Entry;
 use sin_imaging::picture::Histogram;
 
@@ -13,10 +13,6 @@ use sin_cast::NearestFrom;
 const HEIGHT: f32 = 70.0;
 
 pub(super) fn show(library: &Library, at: usize, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
-    if entry.is_video() {
-        ui.label(muted("Videos have no camera details here."));
-        return Vec::new();
-    }
     let Some(details) = library.current_details() else {
         ui.label(muted("Reading\u{2026}"));
         return vec![tools::Msg::WantDetails(at).into()];
@@ -55,12 +51,12 @@ fn seconds(time: f64) -> String {
 
 fn fields(fields: &[(String, String)], ui: &mut egui::Ui) {
     if fields.is_empty() {
-        ui.label(muted("This file keeps no camera details."));
+        ui.label(muted("This file says nothing of how it was taken or made."));
     }
     Grid::new("camera-fields").num_columns(2).striped(true).show(ui, |ui| {
         for (label, value) in fields {
             ui.label(muted(label.as_str()));
-            ui.label(value.as_str());
+            ui.add(Label::new(value.as_str()).wrap());
             ui.end_row();
         }
     });

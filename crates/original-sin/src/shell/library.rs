@@ -281,7 +281,8 @@ fn sheets(root: &Path, items: &[SheetItem], folder: &Path, post: &Post) {
     let mut made = Vec::new();
     for (page, chunk) in items.chunks(per_page.max(1)).enumerate() {
         let image = sheet::compose(root, chunk, layout, cache.as_deref());
-        made.push(sheet::save(&image, folder, &format!("contact-sheet-{:02}.jpg", page + 1)));
+        let name = format!("contact-sheet-{:02}.jpg", page + 1);
+        made.push(sheet::save(&image, (folder, &name), &layout.making(chunk)));
         post.send(tasks::Msg::Progress(Kind::Sheet, (page + 1) * per_page, items.len()));
     }
     let saved = made.iter().filter(|r| r.is_ok()).count();
@@ -315,11 +316,13 @@ fn read_pictures(reading: &alikes::Reading, cancel: &Cancel, post: &Post) {
     post.send(alikes::Msg::Pictures(found));
 }
 
-/// Camera settings from the file and a histogram of its edited thumbnail.
+/// Camera settings from the file, what it was made from, and a histogram
+/// of its edited thumbnail if it is a photo.
 fn details(root: &Path, (path, develop): (PathBuf, Develop), content: ContentHash, post: &Post) {
     let fields = sin_library::details(root, &path);
     let cache = cache_folder();
-    let thumbnail = picture::developed_thumbnail(root, &path, content, cache.as_deref(), &develop);
+    let draw = || picture::developed_thumbnail(root, &path, content, cache.as_deref(), &develop);
+    let thumbnail = if sin_imaging::video::is_video(&path) { None } else { draw() };
     let histogram = thumbnail.as_ref().map(picture::histogram);
     post.send(tools::Msg::Details(Box::new(Details { path, develop, fields, histogram })));
 }

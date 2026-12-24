@@ -13,8 +13,8 @@ use tempfile::TempDir;
 
 mod support;
 use support::{
-    TAKEN, World, encode, gradient, jobs_of, jpeg, put, quiet, roots, run_quick, same_in_both,
-    with_exif, world,
+    NOTHING, TAKEN, World, encode, gradient, jobs_of, jpeg, put, quiet, roots, run_quick,
+    same_in_both, with_exif, world,
 };
 
 fn seen(log: &Mutex<Vec<Progress>>, phase: Phase) -> (BTreeSet<usize>, BTreeSet<usize>) {
@@ -68,9 +68,9 @@ fn copying_counts_up_from_one() {
     let roots = roots(world.library.path(), world.takeout.path());
     let log = Mutex::new(Vec::new());
     let jobs = jobs_of(run_quick(&roots));
-    let outcomes = absolve(&roots, (&jobs, &Rewritten::default()), &Cancel::default(), &|p| {
-        log.lock().unwrap().push(p);
-    });
+    let tell = |progress| log.lock().unwrap().push(progress);
+    let outcomes =
+        absolve(&roots, (&jobs, &Rewritten::default(), NOTHING), &Cancel::default(), &tell);
     assert_eq!(outcomes.len(), 2);
     assert_eq!(seen(&log, Phase::Copying), ((1..=2).collect(), BTreeSet::from([2])));
 }

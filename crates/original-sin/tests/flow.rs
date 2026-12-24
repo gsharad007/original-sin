@@ -214,7 +214,7 @@ fn copy_finishes(scene: &mut Scene, successes: usize, failures: usize) {
         .enumerate()
         .map(|(n, job)| Outcome {
             result: if n < successes {
-                Ok(Copied { metadata_restored: n == 0 })
+                Ok(Copied { details_kept: n == 0 })
             } else {
                 Err(CopyError::Mismatch)
             },
@@ -289,10 +289,10 @@ fn zip_picker(scene: &mut Scene) {
     assert!(scene.commands.iter().any(|c| matches!(c, Cmd::PickZip)), "a zip is asked for");
 }
 
-#[then(expr = "the summary says {int} photos had their metadata restored")]
-fn restored(scene: &mut Scene, count: usize) {
+#[then(expr = "the summary says {int} photos had their details kept beside them")]
+fn details_kept(scene: &mut Scene, count: usize) {
     let Screen::Finished(finished) = &scene.model.screen else { panic!("not finished") };
-    assert_eq!(finished.summary().restored, count, "photos restored");
+    assert_eq!(finished.summary().details_kept, count, "photos with details beside them");
 }
 
 fn main() {

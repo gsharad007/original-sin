@@ -1,0 +1,88 @@
+//! How a file was made, written and read back, and kept apart from what a
+//! packet says of the file itself.
+
+use std::path::Path;
+
+use sin_core::ContentHash;
+
+use super::*;
+use crate::develop::tests::everything;
+use crate::{Making, Original};
+
+/// A collage of an edited photo and one whose face has words of its own.
+fn collage() -> Making {
+    let content = |byte| ContentHash::from_bytes([byte; 32]);
+    let edited = (Rotation::quarter_turns(3), everything());
+    let first = Original::new(Path::new("trip/A & \"B\" <1>.jpg"), content(1), edited);
+    let second = Original::whole(Path::new("b.heic"), content(2)).with("Face", &"0.5 0.25 0.1 1");
+    Making::new("collage", vec![first, second]).with("Style", &"Pile").with("Angle", &0.1_f64)
+}
+
+#[test]
+fn how_a_file_was_made_reads_back_whole() {
+    let written = telling(None, &collage());
+    assert_eq!(making(&written), Some(collage()), "{written}");
+    assert!(written.contains(&format!("sin:App=\"Original Sin {}", env!("CARGO_PKG_VERSION"))));
+    assert!(!written.contains("trip"), "folders are nobody else's business");
+    assert_eq!(making(&write(None, &rich())), None);
+    let none = Making::new("copy", Vec::new()).with("Watermark", &"two\nlines");
+    let back = making(&telling(None, &none)).expect("read");
+    assert_eq!(back.settings, [("Watermark".to_owned(), "two lines".to_owned())]);
+}
+
+#[test]
+fn the_record_never_passes_for_edits_still_to_be_made() {
+    let entry = photo("a.jpg", rich());
+    let packet = for_copy(&entry, true).expect("a packet");
+    let told = telling(Some(&packet), &collage());
+    assert_eq!(read(&told), read(&packet));
+    assert_eq!(read(&told).develop, crate::develop::Develop::default());
+    assert_eq!(read(&telling(None, &collage())), Meta::default());
+}
+
+#[test]
+fn a_new_record_takes_the_place_of_the_old_and_later_changes_keep_it() {
+    let other = Making::new("copy", Vec::new());
+    let told = telling(Some(&telling(Some(&write(None, &rich())), &collage())), &other);
+    assert_eq!((making(&told), told.matches("sin:MadeFrom").count()), (Some(other.clone()), 2));
+    let starred = Meta { rating: Rating::new(5).expect("stars"), ..read(&told) };
+    let changed = write(Some(&told), &starred);
+    assert_eq!((making(&changed), read(&changed)), (Some(other), starred));
+}
+
+#[test]
+fn names_past_the_first_few_are_counted() {
+    let named = |names: &[&str]| {
+        let whole =
+            |name: &&str| Original::whole(Path::new(name), ContentHash::from_bytes([0; 32]));
+        Making::new("collage", names.iter().map(whole).collect()).summary()
+    };
+    assert_eq!(named(&["a", "b", "c"]), "a, b, c");
+    assert_eq!(named(&["a", "b", "c", "d", "e"]), "a, b, c and 2 more");
+}
+
+/// The parts of a long packet, each a segment, with this many bytes in the
+/// whole.
+fn parts(texts: &[(u32, &str)], length: u32) -> Vec<u8> {
+    let segment = |&(offset, text): &(u32, &str)| {
+        let numbers = [length.to_be_bytes(), offset.to_be_bytes()].concat();
+        let body = [PART, &[b'A'; 32], &numbers, text.as_bytes()].concat();
+        let size = u16::try_from(body.len() + 2).expect("short").to_be_bytes();
+        [&[0xFF, 0xE1][..], &size, &body].concat()
+    };
+    let parts: Vec<Vec<u8>> = texts.iter().map(segment).collect();
+    [&[0xFF, 0xD8][..], &parts.concat(), &[0xFF, 0xD9]].concat()
+}
+
+#[test]
+fn a_long_packet_is_read_only_when_all_of_it_is_there() {
+    let whole = telling(None, &collage());
+    let whole = whole.lines().filter(|line| !line.contains("xpacket")).collect::<String>();
+    let length = u32::try_from(whole.len()).expect("short");
+    let (first, second) = whole.split_at(200);
+    let swapped = parts(&[(200, second), (0, first)], length);
+    assert_eq!(making_in(&swapped), Some(collage()));
+    assert_eq!(making_in(&parts(&[(0, first)], length)), None);
+    assert_eq!(making_in(&parts(&[], length)), None);
+    assert_eq!(making_in(b"\xFF\xD8\xFF\xE1\0"), None);
+}

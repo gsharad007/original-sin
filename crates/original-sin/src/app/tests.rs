@@ -385,7 +385,7 @@ fn what_an_import_brought_is_backed_up_at_once_if_the_user_wants_that() {
             place: None,
             caption: None,
         },
-        result: Ok(sin_engine::Copied { metadata_restored: false }),
+        result: Ok(sin_engine::Copied { details_kept: false }),
     };
     let backs_up = |app: &mut App, outcomes| {
         let done = imported(app, "/takeout", outcomes);

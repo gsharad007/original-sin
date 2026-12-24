@@ -114,7 +114,7 @@ pub(super) fn source(entry: &Entry) -> Source {
         camera: entry.facts.camera.clone(),
         xmp: sin_catalog::xmp::for_copy(entry, true),
     };
-    Source { rotation: entry.meta.rotation, origin }
+    Source { content: entry.facts.content, rotation: entry.meta.rotation, origin }
 }
 
 #[cfg(test)]

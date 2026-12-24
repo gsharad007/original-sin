@@ -11,7 +11,6 @@ use sin_library::away::Item;
 use sin_library::organise::{self, Job};
 
 use crate::app::library::family::Update;
-use crate::app::library::writeback::Items;
 use crate::app::library::{edit, organise as organising};
 use crate::shell::Post;
 
@@ -32,9 +31,6 @@ pub(super) enum Save {
     /// What an import brought besides photos.
     Gains(PathBuf, Gains),
     Cache(Option<PathBuf>, Kept),
-    /// Details to write into photos, and the scan cache to keep their new
-    /// hashes in.
-    Into(PathBuf, Items, Option<PathBuf>),
 }
 
 /// What is kept in the cache rather than beside the photos: the models'
@@ -124,11 +120,6 @@ impl Writer {
         self.give(Write::Save(Save::Shares(root, shares)));
     }
 
-    /// Writes details into the photos themselves.
-    pub(in crate::shell) fn write_into(&self, (root, scans): Place, items: Items) {
-        self.give(Write::Save(Save::Into(root, items, scans)));
-    }
-
     /// Saves corrected guesses into the cache, if there is one.
     pub(in crate::shell) fn cache(&self, kept: Kept, cache: Option<PathBuf>) {
         self.give(Write::Save(Save::Cache(cache, kept)));
@@ -162,7 +153,6 @@ pub(super) fn save(job: Save) -> Result<usize, String> {
         Save::Meta(root, items, scans) => details::write_beside(&root, scans.as_deref(), &items),
         records @ (Save::Albums(..) | Save::Shares(..) | Save::Updates(..)) => save_record(records),
         Save::Gains(root, gains) => sin_library::takeout::keep(&root, &gains).map(|()| 0),
-        Save::Into(root, items, scans) => details::write_into(&root, &items, scans.as_deref()),
         Save::Cache(None, _) => Ok(0),
         Save::Cache(Some(cache), Kept::Things(things)) => {
             things.save(&cache).map(|()| 0).map_err(|e| format!("what photos show: {e}"))

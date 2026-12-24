@@ -22,8 +22,8 @@ pub struct Summary {
     pub left_out: usize,
     /// The bytes copied.
     pub bytes: u64,
-    /// Files copied with their sidecar's details written into them.
-    pub restored: usize,
+    /// Files copied with details of the Takeout kept beside them.
+    pub details_kept: usize,
     /// The albums, people and favourites added.
     pub brings: Brings,
 }
@@ -83,9 +83,9 @@ impl Finished {
             failed: failed.len(),
             left_out: planned.saturating_sub(self.outcomes.len()),
             bytes: done.iter().map(|o| o.job.bytes).sum(),
-            restored: done
+            details_kept: done
                 .iter()
-                .filter(|o| o.result.as_ref().is_ok_and(|c| c.metadata_restored))
+                .filter(|o| o.result.as_ref().is_ok_and(|c| c.details_kept))
                 .count(),
             brings: Brings::of(&self.gains),
         }

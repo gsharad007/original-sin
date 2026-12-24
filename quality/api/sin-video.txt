@@ -181,5 +181,6 @@ pub fn sin_video::trim::Cut::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::
 impl core::marker::Copy for sin_video::trim::Cut
 impl core::marker::StructuralPartialEq for sin_video::trim::Cut
 pub const sin_video::trim::STOPPED: &str
+pub fn sin_video::trim::making(&std::path::Path, sin_core::hash::ContentHash, ((f64, f64), sin_video::trim::Cut)) -> sin_catalog::making::Making
 pub fn sin_video::trim::trim(&std::path::Path, &std::path::Path, (f64, f64), sin_video::trim::Cut, (&sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(f64) + core::marker::Sync))) -> core::result::Result<(), alloc::string::String>
 pub fn sin_video::trim::trimmed_name(&std::path::Path) -> std::path::PathBuf

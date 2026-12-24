@@ -50,6 +50,7 @@ pub type sin_library::organise::Bin<'a> = &'a dyn core::ops::function::Fn(&[std:
 pub type sin_library::organise::Outcome = (std::path::PathBuf, core::result::Result<(), alloc::string::String>)
 pub mod sin_library::takeout
 pub fn sin_library::takeout::keep(&std::path::Path, &sin_core::keepsakes::Gains) -> core::result::Result<(), alloc::string::String>
+pub fn sin_library::takeout::keep_details(&std::path::Path, &sin_core::plan::CopyJob, &sin_core::facts::Facts) -> core::io::error::Result<bool>
 pub fn sin_library::takeout::known(&std::path::Path, &sin_engine::scan::Scan) -> sin_core::keepsakes::Gains
 pub mod sin_library::watch
 pub struct sin_library::watch::Watch
@@ -98,5 +99,6 @@ pub fn sin_library::save_shares(&std::path::Path, &sin_catalog::shares::Shares) 
 pub fn sin_library::scans(&std::path::Path) -> std::path::PathBuf
 pub fn sin_library::shares_file(&std::path::Path) -> std::path::PathBuf
 pub fn sin_library::sidecar_of(&std::path::Path, &std::path::Path) -> std::path::PathBuf
+pub fn sin_library::tell_making(&std::path::Path, &std::path::Path, &sin_catalog::making::Making) -> core::io::error::Result<()>
 pub fn sin_library::write_meta(&std::path::Path, &std::path::Path, &sin_catalog::meta::Meta) -> core::io::error::Result<()>
 pub fn sin_library::write_meta_of(&std::path::Path, &std::path::Path, u16, &sin_catalog::meta::Meta) -> core::io::error::Result<()>

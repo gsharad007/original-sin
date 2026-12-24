@@ -271,14 +271,19 @@ pub(crate) fn bar<R>(panel: Panel, ui: &mut egui::Ui, show: impl FnOnce(&mut egu
     shown.inner
 }
 
-/// A side panel in the panel colour, always of one width.
+/// A side panel in the panel colour, always of one width: what is too wide
+/// for it is cut off.
 fn side(
     (panel, width): (Panel, f32),
     ui: &mut egui::Ui,
     show: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
 ) -> Vec<Msg> {
     let frame = Frame::new().fill(theme::PANEL).inner_margin(Margin::same(6));
-    let shown = panel.resizable(false).exact_size(width).frame(frame).show(ui, show);
+    let shown = panel
+        .resizable(false)
+        .exact_size(width)
+        .frame(frame)
+        .show(ui, |ui| fixed::within(ui, show));
     reach::panel(ui, &shown.response);
     shown.inner
 }

@@ -51,12 +51,19 @@ fn origin() -> Origin {
     }
 }
 
+/// How something is made of the camera's JPEG.
+fn making(what: &str) -> Making {
+    let content = sin_engine::hash_of(&camera_jpeg());
+    let source = Source { content, rotation: Rotation::quarter_turns(1), origin: origin() };
+    of_all(what, &[source], 0)
+}
+
 /// A library with the camera's JPEG in `trip`, and a photo made from it.
 fn made(kind: &str, format: Format) -> (tempfile::TempDir, Facts) {
     let root = tempfile::tempdir().expect("tempdir");
     fs::create_dir(root.path().join("trip")).expect("folder");
     fs::write(root.path().join("trip/a.jpg"), camera_jpeg()).expect("jpeg");
-    let facts = save(root.path(), &picture(), &origin(), kind, format).expect("saved");
+    let facts = save(root.path(), &picture(), &origin(), &making(kind), format).expect("saved");
     (root, facts)
 }
 
@@ -76,6 +83,7 @@ fn a_made_photo_is_saved_beside_its_origin_with_its_details() {
     let said = facts.said.as_deref().expect("said");
     let said = (said.tags.clone(), said.caption.as_deref());
     assert_eq!(said, (vec!["mountains".to_owned()], Some("Dawn")));
+    assert_eq!(sin_catalog::xmp::making_in(&bytes), Some(making("HDR")));
     let told = (facts.local, facts.place, facts.camera.clone(), facts.shape);
     let wanted = (origin().taken, origin().place, origin().camera, Dimensions::try_new(40, 30));
     assert_eq!(told, wanted);
@@ -109,17 +117,20 @@ fn a_large_made_photo_is_saved_as_a_jpeg_with_its_details() {
         (said.tags.clone(), said.caption.as_deref()),
         (vec!["mountains".to_owned()], Some("Dawn"))
     );
+    assert_eq!(sin_catalog::xmp::making_in(&bytes), Some(making("Panorama")));
 }
 
 #[test]
 fn a_second_merge_takes_a_new_name_and_a_missing_origin_still_saves() {
     let root = tempfile::tempdir().expect("tempdir");
     let bare = Origin { relative: "b.png".into(), ..Origin::default() };
-    let first = save(root.path(), &picture(), &bare, "HDR", Format::Tiff).expect("first");
-    let second = save(root.path(), &picture(), &bare, "HDR", Format::Tiff).expect("second");
+    let first = save(root.path(), &picture(), &bare, &making("HDR"), Format::Tiff).expect("first");
+    let second =
+        save(root.path(), &picture(), &bare, &making("HDR"), Format::Tiff).expect("second");
     assert_eq!((first.path, second.path), ("b (HDR).tif".into(), "b (HDR) (2).tif".into()));
     assert_eq!((second.local, second.camera, second.said), (None, None, None));
-    let jpeg = save(root.path(), &picture(), &bare, "Panorama", Format::Jpeg).expect("jpeg");
+    let jpeg =
+        save(root.path(), &picture(), &bare, &making("Panorama"), Format::Jpeg).expect("jpeg");
     assert_eq!(jpeg.path, PathBuf::from("b (Panorama).jpg"), "with nothing to say");
 }
 

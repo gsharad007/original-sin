@@ -52,9 +52,8 @@ pub(super) fn collage(making: &Making, cancel: &Cancel, post: &Post) {
     let total = making.items.len();
     let report = post.done_of(Kind::Collage, total);
     let made = collage::render(&making.root, &making.items, making.options, cancel, &report);
-    let saved = made.and_then(|picture| {
-        collage::save(&making.root, &picture)
-            .map_err(|error| format!("{}: {error}", collage::FOLDER))
+    let saved = made.and_then(|drawn| {
+        collage::save(&making.root, &drawn).map_err(|error| format!("{}: {error}", collage::FOLDER))
     });
     post.send(collage_msg::Made(making.root.clone(), Box::new(saved)));
 }
@@ -68,7 +67,8 @@ pub(super) fn merge(merging: &Merging, cancel: &Cancel, post: &Post) {
     let saved = merged.and_then(|merged| {
         let item = merging.items.get(merged.reference).ok_or_else(|| LOST.to_owned())?;
         let origin = &item.origin;
-        made::save(&merging.root, &merged.picture, origin, merge::WHAT, made::Format::Tiff)
+        let making = merged.making(&merging.items);
+        made::save(&merging.root, &merged.picture, origin, &making, made::Format::Tiff)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
     post.send(merge_msg::Merged(merging.root.clone(), Box::new(saved)));
@@ -100,7 +100,8 @@ pub(super) fn stitch(stitching: &Stitching, cancel: &Cancel, post: &Post) {
     let saved = stitched.and_then(|stitched| {
         let item = stitching.items.get(stitched.reference).ok_or_else(|| LOST.to_owned())?;
         let origin = &item.origin;
-        made::save(&stitching.root, &stitched.picture, origin, panorama::WHAT, made::Format::Jpeg)
+        let making = stitched.making(&stitching.items);
+        made::save(&stitching.root, &stitched.picture, origin, &making, made::Format::Jpeg)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
     post.send(stitch_msg::Stitched(stitching.root.clone(), Box::new(saved)));

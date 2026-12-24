@@ -13,6 +13,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::Duration;
 
+use sin_catalog::{Making, Original};
+use sin_core::ContentHash;
 use sin_engine::Cancel;
 
 use sin_imaging::video::{ffmpeg, input, quiet};
@@ -45,6 +47,21 @@ pub fn trimmed_name(path: &Path) -> PathBuf {
         .map(|name| path.with_file_name(name))
         .find(|candidate| !candidate.exists())
         .unwrap_or_else(|| path.with_file_name(format!("{stem} (trimmed){extension}")))
+}
+
+/// How the part of the video at `path` between `span`'s seconds is cut out.
+#[must_use]
+pub fn making(
+    path: &Path,
+    content: ContentHash,
+    ((from, until), cut): ((f64, f64), Cut),
+) -> Making {
+    let original = Original::whole(path, content).with("From", &from).with("Until", &until);
+    let cut = match cut {
+        Cut::Quick => "quick",
+        Cut::Exact => "exact",
+    };
+    Making::new("trimmed video", vec![original]).with("Cut", &cut)
 }
 
 /// Writes the part of `path` from `span.0` to `span.1` seconds to `to`,

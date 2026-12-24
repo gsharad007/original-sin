@@ -161,8 +161,8 @@ fn job(name: &str) -> CopyJob {
     }
 }
 
-fn copied(name: &str, restored: bool) -> Outcome {
-    Outcome { job: job(name), result: Ok(Copied { metadata_restored: restored }) }
+fn copied(name: &str, details_kept: bool) -> Outcome {
+    Outcome { job: job(name), result: Ok(Copied { details_kept }) }
 }
 
 fn failed(name: &str, reason: &str) -> Outcome {
@@ -204,7 +204,7 @@ fn a_clean_run_is_declared_absolved_with_its_totals() {
 }
 
 #[test]
-fn restored_metadata_is_reported() {
+fn details_kept_beside_copies_are_reported() {
     let harness = harness(done(2, vec![copied("a.jpg", true), copied("b.jpg", false)]));
     harness.get_by_label_contains("1 photo had their capture time");
 }

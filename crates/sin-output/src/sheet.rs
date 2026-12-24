@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, Rgba, RgbaImage};
 use rayon::prelude::*;
-use sin_catalog::{Develop, Rotation};
+use sin_catalog::{Develop, Making, Original, Rotation};
 use sin_core::ContentHash;
 
+use crate::embed::embed;
 use sin_imaging::files::create_free;
 use sin_imaging::picture::{developed_thumbnail, encode_jpeg, rotated};
 
@@ -24,6 +25,15 @@ pub struct SheetItem {
     pub develop: Develop,
 }
 
+impl SheetItem {
+    /// The photo as the record of what is made from it keeps it.
+    #[must_use]
+    pub fn original(&self) -> Original {
+        let edits = (self.rotation, self.develop.clone());
+        Original::new(&self.relative, self.content, edits)
+    }
+}
+
 /// How a contact sheet's photos are laid out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
@@ -38,6 +48,17 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         Self { columns: 5, cell: 240, gap: 12 }
+    }
+}
+
+impl Layout {
+    /// How a sheet of these photos laid out so is made.
+    #[must_use]
+    pub fn making(self, items: &[SheetItem]) -> Making {
+        Making::new("contact sheet", items.iter().map(SheetItem::original).collect())
+            .with("Columns", &self.columns)
+            .with("Cell", &self.cell)
+            .with("Gap", &self.gap)
     }
 }
 
@@ -75,13 +96,20 @@ fn tile(root: &Path, item: &SheetItem, cell: u32, cache: Option<&Path>) -> Optio
     Some(turned.resize(cell, cell, FilterType::Triangle).to_rgba8())
 }
 
-/// Saves the sheet as a JPEG next to nothing it could overwrite.
+/// Saves the sheet in the folder as a JPEG that says how it was made,
+/// under a name numbered if it is taken.
 ///
 /// # Errors
 ///
 /// Fails when the sheet cannot be encoded or written.
-pub fn save(page: &RgbaImage, folder: &Path, file_name: &str) -> std::io::Result<PathBuf> {
-    create_free(folder, file_name, &encode_jpeg(&DynamicImage::ImageRgba8(page.clone()), 90))
+pub fn save(
+    page: &RgbaImage,
+    (folder, file_name): (&Path, &str),
+    making: &Making,
+) -> std::io::Result<PathBuf> {
+    let jpeg = encode_jpeg(&DynamicImage::ImageRgba8(page.clone()), 90);
+    let jpeg = embed(&jpeg, None, making).map_err(std::io::Error::other)?;
+    create_free(folder, file_name, &jpeg)
 }
 
 #[cfg(test)]
@@ -109,8 +137,10 @@ mod tests {
         assert_eq!(page.dimensions(), (2 * 44 + 4, 2 * 44 + 4));
         assert!(page.get_pixel(24, 24).0[0] > 200 && page.get_pixel(24, 24).0[1] < 60);
         assert_eq!(page.get_pixel(68, 24).0, [255; 4]);
-        let saved = save(&page, root.path(), "sheet.jpg").expect("save");
-        assert_eq!(image::image_dimensions(saved).expect("dims"), page.dimensions());
+        let saved = save(&page, (root.path(), "sheet.jpg"), &layout.making(&items)).expect("save");
+        assert_eq!(image::image_dimensions(&saved).expect("dims"), page.dimensions());
+        let said = sin_catalog::xmp::making_in(&fs::read(saved).expect("read"));
+        assert_eq!(said, Some(layout.making(&items)));
     }
 
     #[test]

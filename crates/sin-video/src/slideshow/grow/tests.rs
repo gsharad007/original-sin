@@ -200,6 +200,9 @@ fn a_growing_up_video_holds_the_first_and_last_faces_and_is_named_for_them() {
     let clip = probe(&made).expect("a video");
     let seconds = 0.4 * f64::from(u32::try_from(steps(3, STEADY)).unwrap_or(0));
     assert!((clip.duration - seconds).abs() < 0.2 && clip.width == 160, "{clip:?} for {seconds}");
+    let said = crate::slideshow::tests::said_by(&made);
+    assert_eq!(said, options.making(&photos.iter().collect::<Vec<_>>()));
+    assert_eq!(said.originals[0].settings[1], ("When".to_owned(), "May 2024".to_owned()));
     let stopped = Cancel::default();
     stopped.request();
     let none = make((root, "Ana"), &photos, (&options, None), &stopped, &nothing);

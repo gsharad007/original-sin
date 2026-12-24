@@ -52,7 +52,6 @@ mod trips;
 mod video;
 mod viewer;
 mod worked;
-mod writeback;
 mod writing;
 
 struct State {
@@ -351,13 +350,21 @@ fn camera_details_show_once_read() {
         luma: [4; 256],
     };
     histogram.luma[128] = 9;
-    let path = "a.jpg".into();
-    let fields = vec![("ISO".to_owned(), "200".to_owned())];
+    tell_details(&mut harness, ("ISO", "200"), Some(histogram));
+    harness.get_by_label("200");
+}
+
+/// Has the app read this of the first photo's file.
+fn tell_details(
+    harness: &mut Harness<'static, State>,
+    (name, value): (&str, &str),
+    histogram: Option<sin_imaging::picture::Histogram>,
+) {
+    let fields = vec![(name.to_owned(), value.to_owned())];
     let develop = sin_catalog::Develop::default();
-    let details = lib::Details { path, develop, fields, histogram: Some(histogram) };
+    let details = lib::Details { path: "a.jpg".into(), develop, fields, histogram };
     drop(harness.state_mut().app.step(lib::tools::Msg::Details(Box::new(details)).into()));
     harness.run();
-    harness.get_by_label("200");
 }
 
 #[test]

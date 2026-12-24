@@ -11,19 +11,42 @@ use crate::Entry;
 use crate::develop::lightroom::CRS;
 use crate::meta::{Flag, Meta, Tag};
 use crate::when::When;
-use crate::xml::{self, Document, Element, Node, escaped};
+use crate::xml::{self, Document, Element, Name, Node, escaped};
 
 /// Writes `meta` into `existing` (or a fresh packet), keeping every property it
 /// does not manage exactly as it was.
+#[must_use]
 pub fn write(existing: Option<&str>, meta: &Meta) -> String {
-    let mut document = existing
-        .and_then(xml::parse)
-        .filter(|d| d.root().is_some_and(|r| r.name.is(X, "xmpmeta") || r.name.is(RDF, "RDF")))
-        .or_else(|| xml::parse(SKELETON))
-        .unwrap_or_default();
+    let mut document = opened(existing);
     let lightroom = has_lightroom(&document);
     if let Some(rdf) = document.root_mut().and_then(|root| root.find_mut(RDF, "RDF")) {
         replace_ours(rdf, meta, lightroom);
+    }
+    document.render()
+}
+
+/// The packet `existing`, or a fresh one if it is none.
+fn opened(existing: Option<&str>) -> Document {
+    existing
+        .and_then(xml::parse)
+        .filter(|d| d.root().is_some_and(|r| r.name.is(X, "xmpmeta") || r.name.is(RDF, "RDF")))
+        .or_else(|| xml::parse(SKELETON))
+        .unwrap_or_default()
+}
+
+/// The packet `existing`, or a fresh one, with `description` in place of
+/// the properties `replaces` names, and all else as it was.
+pub(super) fn beside(
+    existing: Option<&str>,
+    replaces: impl Fn(&Name) -> bool,
+    description: Element,
+) -> String {
+    let mut document = opened(existing);
+    if let Some(rdf) = document.root_mut().and_then(|root| root.find_mut(RDF, "RDF")) {
+        descriptions_in(rdf).for_each(|old| strip(old, &replaces));
+        tidied(rdf);
+        rdf.children.push(Node::Element(description));
+        rdf.children.push(Node::Text("\n ".to_owned()));
     }
     document.render()
 }
@@ -40,8 +63,9 @@ fn has_lightroom(document: &Document) -> bool {
 ///
 /// It holds who made it, the copyright, the caption, the tags, the stars,
 /// the colour label and when it was taken, and where if `place` says so.
-/// Nothing only this app reads goes in, nor face areas, which a crop would
-/// put in the wrong place.
+/// Face areas stay out, as a crop would put them in the wrong place, and so
+/// do the edits, which the copy shows already: [`super::telling`] says how
+/// it was made.
 pub fn for_copy(entry: &Entry, place: bool) -> Option<String> {
     let meta = Meta {
         rating: entry.meta.rating,
@@ -63,40 +87,45 @@ pub fn for_copy(entry: &Entry, place: bool) -> Option<String> {
 /// a recipe set back to nothing stays so.
 fn replace_ours(rdf: &mut Element, meta: &Meta, lightroom: bool) {
     let mut foreign = Foreign::default();
-    for node in &mut rdf.children {
-        if let Node::Element(description) = node {
-            foreign.take(description);
-            strip_managed(description);
-        }
+    for description in descriptions_in(rdf) {
+        foreign.take(description);
+        strip(description, &is_managed);
     }
-    drop_empty_descriptions(rdf);
-    while matches!(rdf.children.last(), Some(Node::Text(t)) if t.trim().is_empty()) {
-        rdf.children.pop();
-    }
+    tidied(rdf);
     if !meta.is_empty() || lightroom || !foreign.is_empty() {
         rdf.children.push(Node::Element(description_of(meta, lightroom, &foreign)));
     }
     rdf.children.push(Node::Text("\n ".to_owned()));
 }
 
-fn is_managed(name: &crate::xml::Name) -> bool {
+fn is_managed(name: &Name) -> bool {
     MANAGED.iter().any(|(ns, local)| name.is(ns, local))
         || crate::develop::NAMES.iter().any(|local| name.is(SIN, local))
 }
 
-fn strip_managed(element: &mut Element) {
-    if !element.name.is(RDF, "Description") {
-        return;
-    }
-    element.attrs.retain(|attr| !is_managed(&attr.name));
-    element.children.retain(|node| !matches!(node, Node::Element(e) if is_managed(&e.name)));
+/// Each description in the packet.
+fn descriptions_in(rdf: &mut Element) -> impl Iterator<Item = &mut Element> {
+    rdf.children.iter_mut().filter_map(|node| match node {
+        Node::Element(element) if element.name.is(RDF, "Description") => Some(element),
+        _ => None,
+    })
 }
 
-fn drop_empty_descriptions(element: &mut Element) {
-    element.children.retain(|node| match node {
+/// Takes the properties `gone` names off a description.
+fn strip(description: &mut Element, gone: &impl Fn(&Name) -> bool) {
+    description.attrs.retain(|attr| !gone(&attr.name));
+    description.children.retain(|node| !matches!(node, Node::Element(e) if gone(&e.name)));
+}
+
+/// Drops descriptions that say nothing any more, and the space at the end.
+fn tidied(rdf: &mut Element) {
+    rdf.children.retain(|node| match node {
         Node::Element(e) if e.name.is(RDF, "Description") => !is_bare(e),
         _ => true,
     });
+    while matches!(rdf.children.last(), Some(Node::Text(t)) if t.trim().is_empty()) {
+        rdf.children.pop();
+    }
 }
 
 fn is_bare(description: &Element) -> bool {

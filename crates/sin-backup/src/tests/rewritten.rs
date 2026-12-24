@@ -1,17 +1,21 @@
-//! Photos this app wrote into since the last backup.
+//! Photos an earlier version of this app wrote into since the last backup.
 
 use super::*;
 
-/// Changes a file as writing details into it does: same size, same time.
+/// Changes a file as writing details into it did: same size, same time.
 pub(crate) fn rewrite(path: &Path, bytes: &[u8], scans: &Path) {
     let time = fs::metadata(path).and_then(|m| m.modified()).expect("time");
-    sin_engine::Written::note(scans, path).expect("noted");
+    fs::create_dir_all(scans).expect("scans");
+    let record = scans.join("written.txt");
+    let before = fs::read_to_string(&record).unwrap_or_else(|_| "0123\n".to_owned());
+    let named = sin_engine::Written::named(path);
+    write(&record, format!("{before}{named}\n").as_bytes());
     write(path, bytes);
     File::options().write(true).open(path).and_then(|f| f.set_modified(time)).expect("dated");
 }
 
 #[test]
-fn a_quick_backup_takes_what_this_app_wrote_into_photos_once() {
+fn a_quick_backup_takes_what_was_written_into_photos_once() {
     let (top, library, backup) = places();
     let (scans, photo) = (top.path().join("scans"), library.join("2024/a.jpg"));
     let plan =

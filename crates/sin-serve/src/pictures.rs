@@ -3,10 +3,13 @@
 use std::fs::File;
 use std::sync::{Mutex, PoisonError};
 
-use image::DynamicImage;
-use sin_catalog::Entry;
+use image::{DynamicImage, RgbaImage};
+use sin_catalog::{Entry, Making, Original};
 use sin_imaging::develop::developed;
 use sin_imaging::picture::{base_or_kept, developed_thumbnail, encode_jpeg, rotated};
+use sin_output::embed::embed;
+use sin_output::export::Format;
+use sin_output::record;
 
 use crate::library::Library;
 use crate::reply::Reply;
@@ -26,23 +29,32 @@ pub(crate) fn small(library: &Library, entry: &Entry) -> Reply {
     let (path, content) = (entry.path(), entry.facts.content);
     let cache = library.cache.as_deref();
     let made = developed_thumbnail(&library.root, path, content, cache, &entry.meta.develop);
-    picture(entry, made.map(DynamicImage::ImageRgba8))
+    made.map_or_else(Reply::not_found, |made| Reply::jpeg(jpeg(entry, made)))
 }
 
-/// A photo as large as a screen shows it.
+/// A photo as large as a screen shows it, which says how it was made, as
+/// a browser may save it.
 pub(crate) fn large(library: &Library, entry: &Entry, easel: &Easel) -> Reply {
     let _turn = easel.0.lock().unwrap_or_else(PoisonError::into_inner);
     let recipe = &entry.meta.develop;
     let side = if recipe.crop.is_some() { SCREEN * 2 } else { SCREEN };
     let kept = (entry.facts.content, library.cache.as_deref());
     let whole = base_or_kept((&library.root, entry.path()), kept, side);
-    let made = whole.map(|whole| developed(&whole, recipe, Some(SCREEN)));
-    picture(entry, made.map(DynamicImage::ImageRgba8))
+    let made = whole.map(|whole| jpeg(entry, developed(&whole, recipe, Some(SCREEN))));
+    let told = made.and_then(|made| embed(&made, None, &making(entry)).ok());
+    told.map_or_else(Reply::not_found, Reply::jpeg)
 }
 
-fn picture(entry: &Entry, made: Option<DynamicImage>) -> Reply {
-    let Some(made) = made else { return Reply::not_found() };
-    Reply::jpeg(encode_jpeg(&rotated(made, entry.meta.rotation), QUALITY))
+/// The picture turned as the photo is shown.
+fn jpeg(entry: &Entry, made: RgbaImage) -> Vec<u8> {
+    encode_jpeg(&rotated(DynamicImage::ImageRgba8(made), entry.meta.rotation), QUALITY)
+}
+
+/// How the photo's large picture is made.
+fn making(entry: &Entry) -> Making {
+    let edits = (entry.meta.rotation, entry.meta.develop.clone());
+    let original = Original::new(entry.path(), entry.facts.content, edits);
+    record::copy(original, (Format::Jpeg { quality: QUALITY }, Some(SCREEN), None))
 }
 
 /// The file as it is, to be watched or, if asked, saved.
@@ -85,12 +97,16 @@ mod tests {
     use super::*;
     use crate::tests::{asking, on_disk};
 
-    /// The size of the picture a reply sends.
-    fn size(reply: Reply) -> (u32, u32) {
+    /// The picture a reply sends.
+    fn sent(reply: Reply) -> Vec<u8> {
         let mut sent = Vec::new();
         reply.send(&mut sent, true).expect("sent");
         let start = sent.windows(4).position(|end| end == b"\r\n\r\n").expect("a head") + 4;
-        let picture = image::load_from_memory(&sent[start..]).expect("a picture");
+        sent.split_off(start)
+    }
+
+    fn size(reply: Reply) -> (u32, u32) {
+        let picture = image::load_from_memory(&sent(reply)).expect("a picture");
         (picture.width(), picture.height())
     }
 
@@ -101,7 +117,11 @@ mod tests {
         assert_eq!(size(small(&library, &entry)), (256, 128));
         assert_eq!(size(large(&library, &entry, &Easel::default())), (400, 200));
         entry.meta.rotation = Rotation::from_degrees(90).expect("a turn");
-        assert_eq!(size(large(&library, &entry, &Easel::default())), (200, 400));
+        let turned = large(&library, &entry, &Easel::default());
+        let turned = sent(turned);
+        assert_eq!(sin_catalog::xmp::making_in(&turned), Some(making(&entry)));
+        let turned = image::load_from_memory(&turned).expect("a picture");
+        assert_eq!((turned.width(), turned.height()), (200, 400));
     }
 
     #[test]

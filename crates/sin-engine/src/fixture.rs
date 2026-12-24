@@ -1,5 +1,8 @@
 //! Photos made up for tests, here and in the crates built on this one.
 
+use std::io::Cursor;
+
+use exif::experimental::Writer;
 use exif::{Field, In, Tag, Value};
 
 /// A text field of the photo's details.
@@ -25,8 +28,19 @@ pub fn with_app1(jpeg: &[u8], payload: &[u8]) -> Vec<u8> {
 /// fields cannot be written.
 #[must_use]
 pub fn with_exif(jpeg: &[u8], fields: &[Field]) -> Vec<u8> {
-    crate::restore::exif_payload(fields)
-        .map_or_else(|| jpeg.to_vec(), |payload| with_app1(jpeg, &payload))
+    let written = |tiff: Vec<u8>| with_app1(jpeg, &[&b"Exif\0\0"[..], &tiff].concat());
+    tiff_of(fields, false).map_or_else(|| jpeg.to_vec(), written)
+}
+
+/// The fields as a TIFF directory, in either byte order.
+pub(crate) fn tiff_of(fields: &[Field], little_endian: bool) -> Option<Vec<u8>> {
+    let mut writer = Writer::new();
+    for field in fields {
+        writer.push_field(field);
+    }
+    let mut tiff = Cursor::new(Vec::new());
+    writer.write(&mut tiff, little_endian).ok()?;
+    Some(tiff.into_inner())
 }
 
 /// The JPEG with a details segment that holds nothing.

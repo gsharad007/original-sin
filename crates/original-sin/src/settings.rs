@@ -9,7 +9,6 @@ use crate::app::App;
 use crate::app::keymap::Keymap;
 use crate::app::library::colours::Colours;
 use crate::app::library::rights::CopyDetails;
-use crate::app::library::writeback::Details;
 use crate::app::library::{Library, Looks};
 use crate::model::{Model, Screen, Setup};
 
@@ -56,7 +55,6 @@ const COPY_DETAILS: &str = "copy-details";
 const TEMPLATES: &str = "rights-templates";
 const CODES: &str = "short-codes";
 const PAIRS: &str = "stack-pairs";
-const INTO_FILES: &str = "write-into-files";
 const LOOKS: &str = "looks";
 const KEYS: &str = "keys";
 const LIKENESS: &str = "likeness";
@@ -105,7 +103,6 @@ fn restore_places(library: &mut Library, get: impl Fn(&str) -> Option<String>) {
     library.large.on = on(LARGE_COPIES);
     library.by_description = on(DESCRIBE);
     library.separate_pairs = get(PAIRS).as_deref() == Some("off");
-    library.write_back = Details::also_in_photos(on(INTO_FILES));
 }
 
 /// The edit presets, one a line.
@@ -154,14 +151,13 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
     pairs
 }
 
-const fn switches(app: &App) -> [(&'static str, bool); 6] {
+const fn switches(app: &App) -> [(&'static str, bool); 5] {
     [
         (BACK_UP_IMPORTS, app.library.backups.after_import),
         (LARGE_COPIES, app.library.large.on),
         (CHECK_UPDATES, app.updates.check),
         (DESCRIBE, app.library.by_description),
         (PAIRS, !app.library.separate_pairs),
-        (INTO_FILES, app.library.write_back.in_photos()),
     ]
 }
 
@@ -229,14 +225,13 @@ mod tests {
     }
 
     #[test]
-    fn showing_stacks_apart_and_writing_into_files_survive_a_round_trip() {
+    fn showing_stacks_apart_survives_a_round_trip() {
         let mut app = restore_app(|_| None);
         assert!(!app.library.separate_pairs, "stacked unless asked");
-        assert_eq!(app.library.write_back, Details::InSidecars, "sidecars only unless asked");
-        (app.library.separate_pairs, app.library.write_back) = (true, Details::AlsoInPhotos);
+        app.library.separate_pairs = true;
         let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
         let back = restore_app(|key| stored.get(key).cloned()).library;
-        assert!(back.separate_pairs && back.write_back.in_photos());
+        assert!(back.separate_pairs);
     }
 
     #[test]

@@ -20,5 +20,5 @@ pub use library::{Opened, open, scans};
 pub use picasa::{PicasaImport, default_contacts, read_picasa};
 pub use sidecar::{
     albums_file, copy_sidecar, load_albums, load_shares, read_meta, read_meta_of, read_meta_or,
-    save_albums, save_shares, shares_file, sidecar_of, write_meta, write_meta_of,
+    save_albums, save_shares, shares_file, sidecar_of, tell_making, write_meta, write_meta_of,
 };

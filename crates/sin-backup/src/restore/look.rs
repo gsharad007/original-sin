@@ -64,7 +64,7 @@ fn there(file: &Path) -> Result<Option<fs::Metadata>, String> {
 /// A file, and what the system says of it.
 type Copied<'a> = (&'a Path, &'a fs::Metadata);
 
-/// The files this app wrote into since they were last backed up, which
+/// The files an earlier version wrote into since their last backup, which
 /// keep their times.
 fn rewrites(way: Way<'_>) -> Rewrites {
     let Way { backup, library, scans, .. } = way;

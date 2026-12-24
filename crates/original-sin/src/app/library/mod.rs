@@ -43,7 +43,6 @@ pub(crate) mod upload;
 pub(crate) mod video;
 pub(crate) mod viewer;
 mod work;
-pub(crate) mod writeback;
 pub(crate) mod writing;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
@@ -160,9 +159,6 @@ pub struct Library {
     /// Whether RAW+JPEG pairs and Live Photos show as separate files
     /// rather than one photo each.
     pub separate_pairs: bool,
-    /// Whether what is said about JPEG and PNG photos is written into the
-    /// photos too, or only into their sidecars.
-    pub write_back: writeback::Details,
     /// The description last read, and its point.
     pub description: Option<(String, Vec<f32>)>,
     /// The folders added to the library, each with whether it is there.
@@ -256,7 +252,6 @@ impl Default for Library {
             points: sin_sight::points::Points::default(),
             by_description: false,
             separate_pairs: false,
-            write_back: writeback::Details::InSidecars,
             description: None,
             folders: Vec::new(),
             watching: Vec::new(),
@@ -370,7 +365,6 @@ parts! {
     folders => Folders, folders;
     rights => Rights, rights;
     video => Video, video;
-    writeback => Writeback, writeback;
     sorting => Sorting, sort_through;
     looks => Looks, look;
     studying => Studying, study;

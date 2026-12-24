@@ -1,18 +1,15 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
-use std::path::Path;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 
-use sin_core::{ContentHash, CopyJob, Library, Root, Roots, Takeout};
+use sin_core::{CopyJob, Facts, Library, MediaKind, Root, Roots, Takeout};
 
 use crate::cancel::Cancel;
-use crate::ledger;
-use crate::probe::hash_and_keep;
+use crate::listing::Item;
+use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
 use crate::progress::{Phase, Progress, Report};
-use crate::restore;
 use crate::rewritten::Rewritten;
 use crate::source::Opener;
-
-const MAX_PATCHED_BYTES: u64 = 67_108_864;
 
 /// Why one file could not be copied into the library.
 #[derive(Debug, thiserror::Error)]
@@ -24,17 +21,18 @@ pub enum CopyError {
     /// removed.
     #[error("copy differs from its source and was discarded")]
     Mismatch,
-    /// The file was copied, but the import ledger could not record it.
-    #[error("copied, but the import ledger could not be updated: {0}")]
-    Ledger(io::Error),
+    /// The file was copied, but what the Takeout says of it could not be
+    /// kept beside it.
+    #[error("copied, but its date, place and caption could not be kept: {0}")]
+    Details(io::Error),
 }
 
 /// A file copied into the library.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Copied {
-    /// Whether the time, place and caption from its sidecar were written into
-    /// it.
-    pub metadata_restored: bool,
+    /// Whether the time, place or caption the Takeout gives, which the file
+    /// itself does not say, was kept beside it.
+    pub details_kept: bool,
 }
 
 /// What became of one copy.
@@ -46,19 +44,25 @@ pub struct Outcome {
     pub result: Result<Copied, CopyError>,
 }
 
-/// Copies each file from the Takeout into the library, checks it against what
-/// the scan saw and stamps it from its sidecar.
+/// Keeps what the Takeout says of a file beside its copy, given what the
+/// copy says of itself, and gives whether there was anything to keep.
+pub type Keep<'a> = &'a dyn Fn(&CopyJob, &Facts) -> io::Result<bool>;
+
+/// Copies each file from the Takeout into the library, byte for byte.
 ///
-/// It reports progress and stops when asked. A photo this app wrote into, as `known` tells, is
-/// known by its first hash and holds other bytes.
+/// Each copy is read back and checked against what the scan saw. `keep` is
+/// then given what the Takeout says of it, which never goes into the copy.
+/// It reports progress and stops when asked. A photo an earlier version
+/// wrote into, as `known` tells, is known by its first hash and holds other
+/// bytes.
 pub fn absolve(
     roots: &Roots,
-    (jobs, known): (&[CopyJob], &Rewritten),
+    (jobs, known, keep): (&[CopyJob], &Rewritten, Keep<'_>),
     cancel: &Cancel,
     report: Report<'_>,
 ) -> Vec<Outcome> {
     let mut opener = Opener::default();
-    let copying = Copying { library: roots.library(), takeout: roots.takeout(), known };
+    let copying = Copying { library: roots.library(), takeout: roots.takeout(), known, keep };
     jobs.iter()
         .enumerate()
         .take_while(|_| !cancel.is_requested())
@@ -70,11 +74,13 @@ pub fn absolve(
         .collect()
 }
 
-/// Where files are copied to and from, and which this app wrote into.
+/// Where files are copied to and from, which an earlier version wrote into,
+/// and what keeps what the Takeout says of them.
 struct Copying<'a> {
     library: &'a Root<Library>,
     takeout: &'a Root<Takeout>,
     known: &'a Rewritten,
+    keep: Keep<'a>,
 }
 
 impl Copying<'_> {
@@ -83,68 +89,51 @@ impl Copying<'_> {
         if let Some(folder) = target.parent() {
             fs::create_dir_all(folder)?;
         }
-        let metadata_restored = self.land(job, opener)?;
+        opener.read_with(self.takeout.path(), &job.from, |r| write_stream(r, &target))?;
+        let copy = self.verified(job, &target)?;
         restore_time(&target, job)?;
-        Ok(Copied { metadata_restored })
+        let details_kept =
+            if tells(job) { (self.keep)(job, &copy).map_err(CopyError::Details)? } else { false };
+        Ok(Copied { details_kept })
     }
 
-    fn land(&self, job: &CopyJob, opener: &mut Opener) -> Result<bool, CopyError> {
-        let target = self.library.path().join(&job.to);
-        let Some(patched) = self.restored_bytes(job, opener)? else {
-            opener.read_with(self.takeout.path(), &job.from, |r| write_stream(r, &target))?;
-            verify(&target, |hash| self.known.first(hash) == job.content)?;
-            return Ok(false);
-        };
-        let result = hash_of(&patched);
-        write_bytes(&target, &patched)?;
-        verify(&target, |hash| hash == result)?;
-        ledger::record(self.library.path(), &result, &job.content).map_err(CopyError::Ledger)?;
-        Ok(true)
-    }
-
-    fn restored_bytes(
-        &self,
-        job: &CopyJob,
-        opener: &mut Opener,
-    ) -> Result<Option<Vec<u8>>, CopyError> {
-        if !patchable(&job.to, job.bytes) {
-            return Ok(None);
-        }
-        let bytes = opener.read_all(self.takeout.path(), &job.from)?;
-        if self.known.first(hash_of(&bytes)) != job.content {
+    /// What the copy says of itself, once its bytes are found to be the
+    /// right ones; another is removed. It is only read for that when the
+    /// Takeout says something of it.
+    fn verified(&self, job: &CopyJob, target: &Path) -> Result<Facts, CopyError> {
+        let item = item_of(job);
+        let (keep, sniff) = (tells(job) && keeps_in_memory(&item), tells(job) && sniffs(&item));
+        let (actual, kept, moov) = hash_keep_and_sniff(&mut File::open(target)?, keep, sniff)?;
+        if self.known.first(actual) != job.content {
+            discard(target);
             return Err(CopyError::Mismatch);
         }
-        Ok(restore::patched(&bytes, job))
+        Ok(describe(&item, job.content, kept.as_deref(), moov.as_deref()))
     }
 }
 
-fn patchable(to: &Path, bytes: u64) -> bool {
-    let is = |e: &std::ffi::OsStr| ["jpg", "jpeg"].iter().any(|jpeg| e.eq_ignore_ascii_case(jpeg));
-    let is_jpeg = to.extension().is_some_and(is);
-    is_jpeg && bytes <= MAX_PATCHED_BYTES
+/// Whether the Takeout says when or where the file was taken, or gives it
+/// a caption.
+const fn tells(job: &CopyJob) -> bool {
+    job.taken.is_some() || job.place.is_some() || job.caption.is_some()
 }
 
-fn hash_of(bytes: &[u8]) -> ContentHash {
-    ContentHash::from_bytes(*blake3::hash(bytes).as_bytes())
+/// The copy, as a scan would list it.
+fn item_of(job: &CopyJob) -> Item {
+    let extension = job.to.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    Item {
+        relative: job.to.clone(),
+        kind: MediaKind::from_extension(extension).unwrap_or(MediaKind::Photo),
+        folder: job.to.parent().map(PathBuf::from).unwrap_or_default(),
+        bytes: job.bytes,
+        modified: job.stamp,
+        crc: 0,
+    }
 }
 
 fn write_stream(reader: &mut dyn Read, target: &Path) -> io::Result<()> {
     let mut out = OpenOptions::new().write(true).create_new(true).open(target)?;
     io::copy(reader, &mut out).and_then(|_| out.sync_all()).inspect_err(|_| discard(target))
-}
-
-fn write_bytes(target: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut out = OpenOptions::new().write(true).create_new(true).open(target)?;
-    out.write_all(bytes).and_then(|()| out.sync_all()).inspect_err(|_| discard(target))
-}
-
-fn verify(target: &Path, is_right: impl Fn(ContentHash) -> bool) -> Result<(), CopyError> {
-    let (actual, _) = hash_and_keep(&mut File::open(target)?, false)?;
-    if is_right(actual) {
-        return Ok(());
-    }
-    discard(target);
-    Err(CopyError::Mismatch)
 }
 
 fn restore_time(target: &Path, job: &CopyJob) -> io::Result<()> {
@@ -158,36 +147,6 @@ fn discard(own_partial_copy: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_jpegs_up_to_the_limit_are_patched() {
-        assert!(patchable(Path::new("a.jpg"), 0));
-        assert!(patchable(Path::new("a.JPEG"), MAX_PATCHED_BYTES));
-        assert!(!patchable(Path::new("a.jpg"), MAX_PATCHED_BYTES + 1));
-        assert!(!patchable(Path::new("a.png"), 10));
-        assert!(!patchable(Path::new("jpg"), 10));
-    }
-
-    #[test]
-    fn a_wrong_copy_is_rejected_and_removed() {
-        let folder = tempfile::tempdir().expect("temp");
-        let target = folder.path().join("copy.jpg");
-        fs::write(&target, b"actual").expect("write");
-        assert!(matches!(
-            verify(&target, |hash| hash == hash_of(b"expected")),
-            Err(CopyError::Mismatch)
-        ));
-        assert!(!target.exists());
-    }
-
-    #[test]
-    fn a_right_copy_is_kept() {
-        let folder = tempfile::tempdir().expect("temp");
-        let target = folder.path().join("copy.jpg");
-        fs::write(&target, b"same").expect("write");
-        assert!(verify(&target, |hash| hash == hash_of(b"same")).is_ok());
-        assert!(target.exists());
-    }
 
     #[test]
     fn a_failed_write_leaves_no_partial_file() {

@@ -95,6 +95,24 @@ fn the_details_stay_put_from_photo_to_photo() {
 }
 
 #[test]
+fn a_long_detail_takes_more_lines_and_no_more_width() {
+    let mut harness = focused_on_a();
+    let photo = |harness: &Harness<'static, State>| {
+        harness.get_by_role_and_label(Role::Button, "c.mp4").rect()
+    };
+    harness.get_by_label("Camera").click();
+    harness.run();
+    let before = photo(&harness);
+    let long = ["IMG_20260507_141058.jpg"; 3].join(", ");
+    tell_details(&mut harness, ("Made from", &long), None);
+    harness.run_steps(3);
+    assert_eq!(photo(&harness), before, "the photos keep their room");
+    let shown = harness.get_by_label(&long).rect();
+    let window = harness.ctx.content_rect();
+    assert!(window.contains_rect(shown) && shown.height() > 24.0, "{shown:?} in {window:?}");
+}
+
+#[test]
 fn taking_up_a_tool_moves_no_slider() {
     let mut harness = retouch::editing_a();
     let sliders = ["Hold to see the original", "Auto contrast", "\u{2728} I'm feeling lucky"];

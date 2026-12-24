@@ -1,16 +1,46 @@
-//! Keeps the albums, people and favourites of a Google Takeout in the
-//! library, only ever adding to what it says already.
+//! Keeps what a Google Takeout says of its photos in the library.
+//!
+//! That is the dates, places and captions the photos themselves do not
+//! give, and the albums, people and favourites. It only ever adds to what
+//! the library says already, and nothing is written into a photo.
 
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
-use sin_catalog::Albums;
-use sin_core::{Extras, Facts, Gains, Judgement, Verdict};
+use sin_catalog::{Albums, When};
+use sin_core::{CopyJob, Extras, Facts, Gains, Judgement, Verdict};
 use sin_engine::Scan;
 
 use crate::sidecar::{load_albums, read_meta_or, said_by, save_albums, write_meta};
+
+/// Says in the sidecar of a file just copied from a Takeout what the
+/// Takeout says of it and the file itself does not.
+///
+/// That is when and where it was taken, and its caption. Gives whether
+/// there was anything to say.
+///
+/// # Errors
+///
+/// Fails when the sidecar cannot be read or written.
+pub fn keep_details(root: &Path, job: &CopyJob, copy: &Facts) -> io::Result<bool> {
+    let before = read_meta_or(root, &job.to, copy.said.as_deref());
+    let mut meta = before.clone();
+    if copy.local.is_none() && copy.utc.is_none() && meta.taken.is_none() {
+        meta.taken = job.taken.and_then(sin_engine::clock_here).map(When::At);
+    }
+    if copy.place.is_none() && meta.place.is_none() {
+        meta.place = job.place;
+    }
+    if meta.caption.is_none() {
+        meta.caption.clone_from(&job.caption);
+    }
+    if meta == before {
+        return Ok(false);
+    }
+    write_meta(root, &job.to, &meta).map(|()| true)
+}
 
 /// What the library in `root` says already of the photos the Takeout may be
 /// telling of; nothing if it tells of none.

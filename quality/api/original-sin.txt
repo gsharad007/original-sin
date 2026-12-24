@@ -262,9 +262,9 @@ pub struct original_sin::model::Summary
 pub original_sin::model::Summary::brings: original_sin::model::Brings
 pub original_sin::model::Summary::bytes: u64
 pub original_sin::model::Summary::copied: usize
+pub original_sin::model::Summary::details_kept: usize
 pub original_sin::model::Summary::failed: usize
 pub original_sin::model::Summary::left_out: usize
-pub original_sin::model::Summary::restored: usize
 impl core::clone::Clone for original_sin::model::Summary
 pub fn original_sin::model::Summary::clone(&self) -> Self
 impl core::cmp::Eq for original_sin::model::Summary

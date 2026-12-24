@@ -1,4 +1,4 @@
-//! Reading and writing the boxes of a HEIF file that place its items.
+//! Reading and writing the boxes of an AVIF file that place its items.
 
 use std::ops::Range;
 
@@ -10,12 +10,6 @@ pub(super) struct Boxed {
     pub(super) start: usize,
     pub(super) body: usize,
     pub(super) end: usize,
-}
-
-impl Boxed {
-    pub(super) fn whole(self, bytes: &[u8]) -> &[u8] {
-        bytes.get(self.start..self.end).unwrap_or_default()
-    }
 }
 
 /// The boxes one after another in `range`. A box running to the end of
@@ -40,13 +34,13 @@ fn box_at(bytes: &[u8], at: usize) -> Option<Boxed> {
         1 => usize::try_from(header.u64()?).ok()?,
         size => usize::try_from(size).ok()?,
     };
-    let body = header.at + if &kind == b"uuid" { 16 } else { 0 };
+    let body = header.at;
     let end = at.checked_add(size)?;
     (body <= end).then_some(Boxed { kind, start: at, body, end })
 }
 
 /// A box of `kind` holding `body`.
-pub(super) fn boxed(kind: [u8; 4], body: &[u8]) -> Option<Vec<u8>> {
+pub(in crate::embed) fn boxed(kind: [u8; 4], body: &[u8]) -> Option<Vec<u8>> {
     let size = u32::try_from(body.len().checked_add(8)?).ok()?;
     Some([&size.to_be_bytes()[..], &kind, body].concat())
 }
@@ -65,7 +59,7 @@ impl<'a> Reader<'a> {
 }
 
 impl Reader<'_> {
-    pub(super) fn take(&mut self, length: usize) -> Option<&[u8]> {
+    fn take(&mut self, length: usize) -> Option<&[u8]> {
         let taken = self.bytes.get(self.at..self.at.checked_add(length)?)?;
         self.at += length;
         Some(taken)
@@ -73,13 +67,6 @@ impl Reader<'_> {
 
     pub(super) fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
         self.take(N)?.try_into().ok()
-    }
-
-    /// The item a reference is from, and those it is to.
-    pub(super) fn reference(&mut self, wide: bool) -> Option<(u32, Vec<u32>)> {
-        let (from, count) = (self.id(wide)?, self.u16()?);
-        let to = (0..count).map(|_| self.id(wide)).collect::<Option<_>>()?;
-        Some((from, to))
     }
 
     pub(super) fn u8(&mut self) -> Option<u8> {
@@ -111,14 +98,6 @@ impl Reader<'_> {
     /// An item id: two bytes in the first versions of a box, else four.
     pub(super) fn id(&mut self, wide: bool) -> Option<u32> {
         if wide { self.u32() } else { self.u16().map(u32::from) }
-    }
-
-    /// A string ended by a zero byte, or by the end of the box.
-    pub(super) fn text(&mut self) -> &[u8] {
-        let rest = self.bytes.get(self.at..).unwrap_or_default();
-        let length = rest.iter().position(|&byte| byte == 0).unwrap_or(rest.len());
-        self.at += (length + 1).min(rest.len());
-        rest.get(..length).unwrap_or_default()
     }
 }
 
@@ -245,36 +224,18 @@ impl Iloc {
     }
 }
 
-/// One item as the `iinf` box describes it, and where its `infe` box is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Info {
-    pub(super) id: u32,
-    /// Whether it is an XMP packet.
-    pub(super) xmp: bool,
-    pub(super) boxed: Boxed,
+/// The id of the item an `infe` box describes.
+pub(super) fn info_id(bytes: &[u8], boxed: Boxed) -> Option<u32> {
+    let mut reader = Reader::body(bytes, boxed)?;
+    let wide = reader.u8()? >= 3;
+    reader.array::<3>()?;
+    reader.id(wide)
 }
 
-impl Info {
-    pub(super) fn read(bytes: &[u8], boxed: Boxed) -> Option<Self> {
-        let mut reader = Reader::body(bytes, boxed)?;
-        let version = reader.u8()?;
-        reader.take(3)?;
-        let id = reader.id(version >= 3)?;
-        reader.u16()?;
-        let kind = if version >= 2 { reader.array::<4>()? } else { *b"mime" };
-        reader.text();
-        let xmp = &kind == b"mime" && reader.text() == super::XMP_TYPE;
-        Some(Self { id, xmp, boxed })
-    }
-
-    /// A new `infe` box for an XMP packet with this id.
-    pub(super) fn xmp(id: u32) -> Option<Vec<u8>> {
-        let mut body = vec![2, 0, 0, 0];
-        put_id(&mut body, false, id)?;
-        body.extend_from_slice(&[0, 0]);
-        body.extend_from_slice(b"mime\0");
-        body.extend_from_slice(super::XMP_TYPE);
-        body.push(0);
-        boxed(*b"infe", &body)
-    }
+/// A new `infe` box for an XMP packet with this id.
+pub(super) fn xmp_info(id: u32) -> Option<Vec<u8>> {
+    let mut body = vec![2, 0, 0, 0];
+    put_id(&mut body, false, id)?;
+    body.extend_from_slice(b"\0\0mime\0application/rdf+xml\0");
+    boxed(*b"infe", &body)
 }

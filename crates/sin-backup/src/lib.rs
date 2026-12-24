@@ -73,7 +73,7 @@ pub struct Plan<'a> {
     pub stamp: &'a str,
     /// Also compare every copy already there, by hash, with the library.
     pub deep: bool,
-    /// The scan cache, which says which files this app wrote into, if any.
+    /// The scan cache, which says which files an earlier version wrote into, if any.
     pub scans: Option<&'a Path>,
 }
 

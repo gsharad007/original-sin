@@ -264,7 +264,6 @@ impl Shell {
             Library::SaveShares { root, shares } => self.writer.shares(root, shares),
             Library::KeepUpdates { root, updates } => self.writer.updates(root, updates),
             Library::KeepGains { root, gains } => self.writer.gains(root, gains),
-            Library::WriteInto { root, items } => self.writer.write_into((root, scans()), items),
             Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
             Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
             Library::Organise { root, job } => self.writer.organise(root, job),

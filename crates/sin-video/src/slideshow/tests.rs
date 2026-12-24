@@ -151,6 +151,11 @@ fn frames_mix_the_photos_fading_into_each_other() {
     assert_eq!(dark.len(), 64 * 48 * 3);
 }
 
+/// How the video says it was made.
+pub(super) fn said_by(video: &Path) -> Making {
+    sin_catalog::xmp::making_in(&fs::read(video).expect("read")).expect("how it was made")
+}
+
 #[test]
 fn a_slideshow_shows_each_photo_in_turn_and_passes_over_unreadable_ones() {
     let folder = tempfile::tempdir().expect("folder");
@@ -170,6 +175,8 @@ fn a_slideshow_shows_each_photo_in_turn_and_passes_over_unreadable_ones() {
         assert!(near(*picture.get_pixel(32, 24), colour), "{at}: {:?}", picture.get_pixel(32, 24));
     }
     assert_eq!(*heard.lock().expect("lock"), [1, 3, 4]);
+    let shown = [&items[0], &items[2], &items[3]];
+    assert_eq!(said_by(&made), options.making(&shown), "without the one passed over");
     let again =
         make_with(&program, (folder.path(), &items), &options, (&Cancel::default(), &nothing));
     assert_eq!(again, Ok(folder.path().join("Slideshows/Slideshow (2).mp4")));
@@ -188,6 +195,7 @@ fn music_plays_again_under_the_photos_and_fades_out_at_the_end() {
     let items = library(folder.path(), &[Some([200, 0, 0]), Some([0, 0, 200])]);
     let heard = Mutex::new(Vec::new());
     let report = |done: usize| heard.lock().expect("lock").push(done);
+    let tune = sin_engine::hash_of(&fs::read(&music).expect("read"));
     let options = SlideshowOptions { music: Some(music), zoom: true, ..tiny(3) };
     let made = make(folder.path(), &items, &options, &Cancel::default(), &report).expect("made");
     let clip = probe(&made).expect("a video");
@@ -195,6 +203,8 @@ fn music_plays_again_under_the_photos_and_fades_out_at_the_end() {
     let (looped, ending) = (loudness(&made, 4.0), loudness(&made, 5.5));
     assert!(looped > 1000.0 && ending < looped / 2.0, "{looped} then {ending}");
     assert_eq!(*heard.lock().expect("lock"), [1, 2, 3]);
+    let last = said_by(&made).originals.pop().expect("the music, last");
+    assert_eq!((last.name.as_str(), last.content), ("tune.wav", tune));
     let left: Vec<_> = fs::read_dir(made.parent().expect("folder")).expect("list").collect();
     assert_eq!(left.len(), 1, "no file without sound is left");
 }

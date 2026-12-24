@@ -13,5 +13,5 @@ pub fn import_everything(roots: &Roots, found: Scan) {
         .into_iter()
         .filter_map(|action| if let Action::Copy(job) = action { Some(job) } else { None })
         .collect();
-    drop(absolve(roots, (&jobs, &Rewritten::default()), &Cancel::default(), &|_| {}));
+    drop(absolve(roots, (&jobs, &Rewritten::default(), &|_, _| Ok(false)), &Cancel::default(), &|_| {}));
 }

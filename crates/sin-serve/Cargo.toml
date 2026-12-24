@@ -19,6 +19,7 @@ sin-catalog = { path = "../sin-catalog" }
 sin-cloud = { path = "../sin-cloud" }
 sin-core = { path = "../sin-core" }
 sin-imaging = { path = "../sin-imaging" }
+sin-output = { path = "../sin-output" }
 time = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]

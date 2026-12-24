@@ -1,5 +1,5 @@
 use image::{ImageFormat, Rgb, RgbImage};
-use sin_catalog::{Albums, Develop, Meta, Rating, Rotation};
+use sin_catalog::{Albums, Develop, Meta, Rotation};
 use sin_cloud::http::Failure;
 use sin_core::ContentHash;
 use sin_library::organise::Job;
@@ -11,6 +11,8 @@ use super::*;
 use crate::app::Msg;
 use crate::app::library::{Msg as Library, edit, organise as organising, retouch};
 use crate::shell::tests::{Canned, Inbox, hear, post};
+
+mod untouched;
 
 fn photo(folder: &Path, name: &str) {
     let mut bytes = std::io::Cursor::new(Vec::new());
@@ -362,27 +364,6 @@ fn the_writer_keeps_corrected_guesses_in_the_cache_in_turn() {
     assert!(saved(&inbox).is_err_and(|why| why.starts_with("what photos show")));
     writer.cache(Kept::Faces(faces), Some(blocked.join("cache")));
     assert!(saved(&inbox).is_err_and(|why| why.starts_with("faces")));
-}
-
-#[test]
-fn the_writer_writes_details_into_photos_and_names_those_it_could_not() {
-    let folder = tempfile::tempdir().expect("temp");
-    let scans = folder.path().join("scans");
-    let (post, inbox) = post();
-    let writer = Writer::start(post);
-    photo(folder.path(), "a.png");
-    photo(folder.path(), "b.png");
-    let meta = sin_catalog::Meta { rating: Rating::new(4).expect("stars"), ..Default::default() };
-    let item = |name: &str| (PathBuf::from(name), ContentHash::from_bytes([1; 32]), meta.clone());
-    let root = folder.path().to_path_buf();
-    writer.write_into((root.clone(), Some(scans.clone())), vec![item("a.png"), item("b.png")]);
-    assert_eq!(saved(&inbox), Ok(2));
-    let written = std::fs::read(folder.path().join("a.png")).expect("photo");
-    assert!(written.windows(10).any(|bytes| bytes == b"xmp:Rating"));
-    writer.write_into((root.clone(), Some(scans)), vec![item("a.png"), item("gone.png")]);
-    assert!(saved(&inbox).is_err_and(|why| why.starts_with("into the photo ")));
-    writer.write_into((root, None), vec![item("gone.png"), item("lost.png")]);
-    assert!(saved(&inbox).is_err_and(|why| why.starts_with("into 2 photos, such as ")));
 }
 
 #[test]

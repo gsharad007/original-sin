@@ -33,7 +33,7 @@ fn near(pixel: Rgba<u8>, colour: [u8; 3]) -> bool {
     pixel.0[..3].iter().zip(colour).all(|(&a, b)| a.abs_diff(b) < 40)
 }
 
-fn draw(style: Style) -> RgbaImage {
+fn draw(style: Style) -> Collage {
     let root = library();
     let items = [item("red.jpg"), item("gone.jpg"), item("blue.jpg")];
     let options = CollageOptions { style, ..CollageOptions::default() };
@@ -43,7 +43,7 @@ fn draw(style: Style) -> RgbaImage {
 #[test]
 fn grids_and_mosaics_fill_their_spaces_in_order() {
     for style in [Style::Grid, Style::Mosaic] {
-        let collage = draw(style);
+        let collage = draw(style).picture;
         assert_eq!(collage.dimensions(), (3000, 2000));
         let cells = match style {
             Style::Grid => grid(2, (3000, 2000), LONG / 150),
@@ -59,7 +59,9 @@ fn grids_and_mosaics_fill_their_spaces_in_order() {
 
 #[test]
 fn a_pile_tilts_framed_photos_over_the_background() {
-    let collage = draw(Style::Pile);
+    let Collage { picture: collage, making } = draw(Style::Pile);
+    let shown: Vec<&str> = making.originals.iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(shown, ["red.jpg", "blue.jpg"], "without the one that could not be read");
     let colours: Vec<[u8; 3]> =
         collage.pixels().step_by(997).map(|p| [p.0[0], p.0[1], p.0[2]]).collect();
     assert!(colours.iter().any(|&c| near(Rgba([c[0], c[1], c[2], 255]), RED)));
@@ -115,7 +117,9 @@ fn nothing_readable_or_a_cancel_makes_no_collage() {
 #[test]
 fn collages_are_saved_beside_others_with_their_facts() {
     let root = library();
-    let collage = RgbaImage::from_pixel(30, 20, Rgba([255; 4]));
+    let options = CollageOptions { spaced: false, ..CollageOptions::default() };
+    let making = options.making(vec![item("red.jpg").original()]);
+    let collage = Collage { picture: RgbaImage::from_pixel(30, 20, Rgba([255; 4])), making };
     let first = save(root.path(), &collage).expect("saved");
     let second = save(root.path(), &collage).expect("saved");
     assert_eq!(first.path, PathBuf::from("Collages/Collage.jpg"));
@@ -125,6 +129,11 @@ fn collages_are_saved_beside_others_with_their_facts() {
     assert_eq!(first.shape, Dimensions::try_new(30, 20));
     assert_eq!(first.bytes, u64::try_from(bytes.len()).expect("size"));
     assert!(first.modified.is_some() && first.local.is_none());
+    let said = sin_catalog::xmp::making_in(&bytes).expect("how it was made");
+    assert_eq!(said, collage.making);
+    let set: Vec<String> =
+        said.settings.into_iter().map(|(name, value)| name + "=" + &value).collect();
+    assert_eq!(set, ["Style=Mosaic", "Shape=3:2", "White=true", "Spaced=false"]);
 }
 
 #[test]

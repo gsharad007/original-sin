@@ -36,7 +36,7 @@ fn gained(results: Vec<Result<Copied, CopyError>>) -> Vec<String> {
     finished.gains.keys().map(|photo| photo.display().to_string()).collect()
 }
 
-const COPIED: Copied = Copied { metadata_restored: false };
+const COPIED: Copied = Copied { details_kept: false };
 
 #[test]
 fn every_photo_in_the_library_gains_what_was_said_of_it() {

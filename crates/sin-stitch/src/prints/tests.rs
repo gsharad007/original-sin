@@ -1,6 +1,8 @@
 use std::f64::consts::PI;
 use std::path::PathBuf;
 
+use sin_catalog::Rotation;
+
 use image::Rgb;
 
 use super::*;
@@ -158,14 +160,21 @@ fn each_print_is_saved_beside_the_scan_keeping_what_it_says() {
         .save(root.path().join("scan.png"))
         .expect("saved");
     let origin = Origin { relative: "scan.png".into(), ..Origin::default() };
-    let source = Source { origin, ..Source::default() };
+    let content = sin_engine::hash_of(b"the scan");
+    let source = Source { content, rotation: Rotation::default(), origin };
     let saved = split(root.path(), &source).expect("split");
     let paths: Vec<PathBuf> = saved.iter().map(|facts| facts.path.clone()).collect();
     assert_eq!(paths, [PathBuf::from("scan (print 1).jpg"), PathBuf::from("scan (print 2).jpg")]);
     let shape = saved[1].shape.map(|shape| (shape.width(), shape.height()));
     let (width, height) = shape.expect("a size");
     assert!(width.abs_diff(380) <= 8 && height.abs_diff(420) <= 8, "{width}x{height}");
-    assert!(image::open(root.path().join("scan (print 1).jpg")).is_ok());
+    let first = std::fs::read(root.path().join("scan (print 1).jpg")).expect("read");
+    assert!(image::load_from_memory(&first).is_ok());
+    let making = sin_catalog::xmp::making_in(&first).expect("how it was made");
+    assert_eq!((making.what.as_str(), making.originals), ("print 1", vec![source.original()]));
+    let angle = making.settings.iter().find(|(name, _)| name == "Angle").map(|(_, angle)| angle);
+    let angle: f64 = angle.and_then(|angle| angle.parse().ok()).expect("an angle");
+    assert!((angle.abs().to_degrees() - 5.0).abs() < 0.5, "{angle}");
     let missing =
         Source { origin: Origin { relative: "gone.png".into(), ..Origin::default() }, ..source };
     assert_eq!(split(root.path(), &missing).err().as_deref(), Some("gone.png could not be read."));

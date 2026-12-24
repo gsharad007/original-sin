@@ -7,7 +7,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use sin_catalog::{Albums, Meta, Shares, xmp};
+use sin_catalog::{Albums, Making, Meta, Shares, xmp};
 use sin_core::{MediaKind, Said};
 use sin_engine::Unreadable;
 
@@ -92,6 +92,18 @@ pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
         return Ok(());
     }
     replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
+}
+
+/// Has the sidecar of a file just made say how it was made, keeping all
+/// else it says: for kinds of file with no place for that inside.
+///
+/// # Errors
+///
+/// Fails when the sidecar cannot be read or written.
+pub fn tell_making(root: &Path, relative: &Path, making: &Making) -> io::Result<()> {
+    let target = sidecar_of(root, relative);
+    let existing = existing(&target)?;
+    replace(&target, xmp::telling(existing.as_deref(), making).as_bytes())
 }
 
 /// The sidecar of a photo's virtual copy, which holds all the copy is:

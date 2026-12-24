@@ -11,6 +11,7 @@ use std::path::Path;
 use image::imageops;
 use image::{DynamicImage, Rgba, RgbaImage};
 
+use sin_catalog::{Making, Original};
 use sin_core::Facts;
 use sin_engine::Cancel;
 
@@ -20,6 +21,7 @@ use sin_cast::SaturatingFrom;
 use sin_imaging::develop::developed;
 use sin_imaging::kept::each_counted;
 use sin_imaging::picture::{decode_at, encode_jpeg, rotated};
+use sin_output::embed::embed;
 use sin_output::sheet::SheetItem;
 
 /// A collage's longest side, in pixels: enough to print at 10 inches.
@@ -92,6 +94,27 @@ impl Default for CollageOptions {
     }
 }
 
+impl CollageOptions {
+    /// How a collage of these photos is made.
+    fn making(self, originals: Vec<Original>) -> Making {
+        let style = Style::ALL.iter().find(|(_, style)| *style == self.style);
+        Making::new("collage", originals)
+            .with("Style", &style.map_or("", |(name, _)| name))
+            .with("Shape", &self.shape.name)
+            .with("White", &self.white)
+            .with("Spaced", &self.spaced)
+    }
+}
+
+/// A collage drawn, and how it was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Collage {
+    /// The picture.
+    pub picture: RgbaImage,
+    /// The photos on it and how they were laid out.
+    pub making: Making,
+}
+
 /// Draws the collage: each photo with its edits and turn, in order.
 /// Photos that cannot be read are left out.
 ///
@@ -104,16 +127,18 @@ pub fn render(
     options: CollageOptions,
     cancel: &Cancel,
     report: &(dyn Fn(usize) + Sync),
-) -> Result<RgbaImage, String> {
+) -> Result<Collage, String> {
     let side = load_side(items.len());
     let loaded = each_counted(items, (cancel, report), |_, item| load(root, item, side));
     let loaded: Vec<Option<RgbaImage>> =
         loaded.into_iter().collect::<Option<_>>().ok_or("Stopped making the collage.")?;
-    let photos: Vec<RgbaImage> = loaded.into_iter().flatten().collect();
+    let read = items.iter().zip(loaded);
+    let (originals, photos): (Vec<Original>, Vec<RgbaImage>) =
+        read.filter_map(|(item, photo)| Some((item.original(), photo?))).unzip();
     if photos.is_empty() {
         return Err("None of the photos could be read.".to_owned());
     }
-    Ok(compose(&photos, options))
+    Ok(Collage { picture: compose(&photos, options), making: options.making(originals) })
 }
 
 /// How large to draw each photo before it is placed: the fewer photos, the
@@ -171,16 +196,19 @@ pub fn filled(photo: &RgbaImage, width: u32, height: u32) -> RgbaImage {
 }
 
 /// Saves the collage in the library's Collages folder under a new name,
-/// and gives back what the library needs to know about the new photo.
+/// saying how it was made, and gives back what the library needs to know
+/// about the new photo.
 ///
 /// # Errors
 ///
 /// Fails when the folder or the file cannot be written.
-pub fn save(root: &Path, collage: &RgbaImage) -> std::io::Result<Facts> {
+pub fn save(root: &Path, collage: &Collage) -> std::io::Result<Facts> {
     let folder = root.join(FOLDER);
     fs::create_dir_all(&folder)?;
-    let bytes = encode_jpeg(&DynamicImage::ImageRgba8(collage.clone()), 92);
-    sin_output::made::written(root, (&folder, "Collage.jpg"), (&bytes, collage.dimensions()))
+    let Collage { picture, making } = collage;
+    let bytes = encode_jpeg(&DynamicImage::ImageRgba8(picture.clone()), 92);
+    let bytes = embed(&bytes, None, making).map_err(std::io::Error::other)?;
+    sin_output::made::written(root, (&folder, "Collage.jpg"), (&bytes, picture.dimensions()))
 }
 
 fn narrow(value: u64) -> u32 {

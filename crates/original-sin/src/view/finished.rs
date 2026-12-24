@@ -33,8 +33,8 @@ fn side_notes(ui: &mut egui::Ui, summary: Summary) {
     if let Some(brings) = text::brings(summary.brings) {
         ui.label(format!("{brings} added"));
     }
-    if summary.restored > 0 {
-        ui.label(muted(format!("{} {}", text::photos(summary.restored), text::RESTORED)));
+    if summary.details_kept > 0 {
+        ui.label(muted(format!("{} {}", text::photos(summary.details_kept), text::DETAILS_KEPT)));
     }
     if summary.left_out > 0 {
         ui.label(muted(format!(

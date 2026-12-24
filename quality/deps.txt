@@ -2757,6 +2757,7 @@ sin-output	bit-vec
 sin-output	bitflags
 sin-output	bitstream-io
 sin-output	blake3
+sin-output	block-buffer
 sin-output	block2
 sin-output	built
 sin-output	bumpalo
@@ -2779,9 +2780,11 @@ sin-output	crossbeam-deque
 sin-output	crossbeam-epoch
 sin-output	crossbeam-utils
 sin-output	crunchy
+sin-output	crypto-common
 sin-output	csv
 sin-output	csv-core
 sin-output	deranged
+sin-output	digest
 sin-output	dispatch2
 sin-output	dlib
 sin-output	document-features
@@ -2805,6 +2808,7 @@ sin-output	futures-macro
 sin-output	futures-sink
 sin-output	futures-task
 sin-output	futures-util
+sin-output	generic-array
 sin-output	getrandom
 sin-output	gif
 sin-output	gl_generator
@@ -2845,6 +2849,7 @@ sin-output	lock_api
 sin-output	log
 sin-output	loop9
 sin-output	maybe-rayon
+sin-output	md-5
 sin-output	memchr
 sin-output	miniz_oxide
 sin-output	moxcms
@@ -2951,6 +2956,7 @@ sin-output	time-macros
 sin-output	to_method
 sin-output	tokio
 sin-output	typed-path
+sin-output	typenum
 sin-output	unicode-ident
 sin-output	unicode-width
 sin-output	v_frame
@@ -3179,6 +3185,7 @@ sin-serve	dlib
 sin-serve	document-features
 sin-serve	either
 sin-serve	embedded-io
+sin-serve	epaint_default_fonts
 sin-serve	equator
 sin-serve	equator-macro
 sin-serve	equivalent
@@ -3188,6 +3195,7 @@ sin-serve	fdeflate
 sin-serve	find-msvc-tools
 sin-serve	flate2
 sin-serve	foldhash
+sin-serve	font-types
 sin-serve	futures-channel
 sin-serve	futures-core
 sin-serve	futures-io
@@ -3270,6 +3278,7 @@ sin-serve	parking_lot
 sin-serve	parking_lot_core
 sin-serve	paste
 sin-serve	pastey
+sin-serve	pdf-writer
 sin-serve	percent-encoding
 sin-serve	pin-project-lite
 sin-serve	pkg-config
@@ -3302,6 +3311,7 @@ sin-serve	raw-window-metal
 sin-serve	rayon
 sin-serve	rayon-core
 sin-serve	re_rav1d
+sin-serve	read-fonts
 sin-serve	redox_syscall
 sin-serve	renderdoc-sys
 sin-serve	rgb
@@ -3330,7 +3340,9 @@ sin-serve	sin-core
 sin-serve	sin-engine
 sin-serve	sin-gpu
 sin-serve	sin-imaging
+sin-serve	sin-output
 sin-serve	sin-raw
+sin-serve	skrifa
 sin-serve	slab
 sin-serve	slotmap
 sin-serve	smallvec
@@ -3341,6 +3353,7 @@ sin-serve	strum
 sin-serve	strum_macros
 sin-serve	subtle
 sin-serve	syn
+sin-serve	synstructure
 sin-serve	thiserror
 sin-serve	thiserror-impl
 sin-serve	tiff
@@ -3403,8 +3416,12 @@ sin-serve	windows_x86_64_msvc
 sin-serve	wit-bindgen
 sin-serve	xml-rs
 sin-serve	y4m
+sin-serve	yoke
+sin-serve	yoke-derive
 sin-serve	zerocopy
 sin-serve	zerocopy-derive
+sin-serve	zerofrom
+sin-serve	zerofrom-derive
 sin-serve	zeroize
 sin-serve	zeroize_derive
 sin-serve	zip
@@ -3760,6 +3777,7 @@ sin-stitch	bit-vec
 sin-stitch	bitflags
 sin-stitch	bitstream-io
 sin-stitch	blake3
+sin-stitch	block-buffer
 sin-stitch	block2
 sin-stitch	built
 sin-stitch	bumpalo
@@ -3782,9 +3800,11 @@ sin-stitch	crossbeam-deque
 sin-stitch	crossbeam-epoch
 sin-stitch	crossbeam-utils
 sin-stitch	crunchy
+sin-stitch	crypto-common
 sin-stitch	csv
 sin-stitch	csv-core
 sin-stitch	deranged
+sin-stitch	digest
 sin-stitch	dispatch2
 sin-stitch	dlib
 sin-stitch	document-features
@@ -3808,6 +3828,7 @@ sin-stitch	futures-macro
 sin-stitch	futures-sink
 sin-stitch	futures-task
 sin-stitch	futures-util
+sin-stitch	generic-array
 sin-stitch	getrandom
 sin-stitch	gif
 sin-stitch	gl_generator
@@ -3848,6 +3869,7 @@ sin-stitch	lock_api
 sin-stitch	log
 sin-stitch	loop9
 sin-stitch	maybe-rayon
+sin-stitch	md-5
 sin-stitch	memchr
 sin-stitch	miniz_oxide
 sin-stitch	moxcms
@@ -3955,6 +3977,7 @@ sin-stitch	time-macros
 sin-stitch	to_method
 sin-stitch	tokio
 sin-stitch	typed-path
+sin-stitch	typenum
 sin-stitch	unicode-ident
 sin-stitch	unicode-width
 sin-stitch	v_frame
@@ -4429,6 +4452,7 @@ sin-video	bit-vec
 sin-video	bitflags
 sin-video	bitstream-io
 sin-video	blake3
+sin-video	block-buffer
 sin-video	block2
 sin-video	borsh
 sin-video	borsh-derive
@@ -4454,10 +4478,12 @@ sin-video	crossbeam-deque
 sin-video	crossbeam-epoch
 sin-video	crossbeam-utils
 sin-video	crunchy
+sin-video	crypto-common
 sin-video	csv
 sin-video	csv-core
 sin-video	deranged
 sin-video	derive-new
+sin-video	digest
 sin-video	dispatch2
 sin-video	dlib
 sin-video	document-features
@@ -4488,6 +4514,7 @@ sin-video	futures-macro
 sin-video	futures-sink
 sin-video	futures-task
 sin-video	futures-util
+sin-video	generic-array
 sin-video	getrandom
 sin-video	gif
 sin-video	gl_generator
@@ -4533,6 +4560,7 @@ sin-video	loop9
 sin-video	maplit
 sin-video	matrixmultiply
 sin-video	maybe-rayon
+sin-video	md-5
 sin-video	memchr
 sin-video	memmap2
 sin-video	metrics
@@ -4675,6 +4703,7 @@ sin-video	tract-transformers
 sin-video	transpose
 sin-video	typed-path
 sin-video	typeid
+sin-video	typenum
 sin-video	unicode-ident
 sin-video	unicode-width
 sin-video	v_frame

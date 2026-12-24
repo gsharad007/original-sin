@@ -10,7 +10,7 @@ use super::{chosen, close_once_done, field, muted, retouch, steady_menu};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::rights::{self, CopyDetails};
-use crate::app::library::{Field, Library, Tool, edit, organise, tools, viewer, writeback};
+use crate::app::library::{Field, Library, Tool, edit, organise, tools, viewer};
 use crate::app::palette;
 use crate::view::{commands, keys};
 
@@ -216,33 +216,8 @@ fn keeping(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let own: [Menu; 3] = [
-        ("Details in files", in_files),
-        ("Thumbnail cache", cache),
-        ("Screen colours", screen_colours),
-    ];
+    let own: [Menu; 2] = [("Thumbnail cache", cache), ("Screen colours", screen_colours)];
     settled(&own, library, ui)
-}
-
-/// Writing what is said about photos into the photos themselves.
-fn in_files(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut on = library.write_back.in_photos();
-    let hover = "Also writes stars, labels, tags, captions, people, places, dates, creator \
-                    and copyright into JPEG, PNG, WebP, TIFF, HEIC and AVIF photos, where other \
-                    programs see them. The picture itself is never changed, and sidecars are \
-                    still written. Raw files and videos keep their details in sidecars only.";
-    let toggle = ui.checkbox(&mut on, "Write details into the photos too");
-    let mut picked: Vec<Msg> = toggle
-        .on_hover_text(hover)
-        .changed()
-        .then(|| writeback::Msg::Switch(on).into())
-        .into_iter()
-        .collect();
-    let now = ui.button("Write into the chosen photos now").on_hover_text(
-        "Writes what the chosen photos say into them once, whether or not the setting is on.",
-    );
-    picked.extend(now.clicked().then(|| writeback::Msg::Chosen.into()));
-    picked
 }
 
 /// Picasa's "Adjust date and time": shift or set the chosen photos' times.
@@ -287,8 +262,9 @@ fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 /// What copies say about the photo.
 fn copy_details(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let hint = "The creator, copyright, caption, tags, stars and date go in each JPEG, PNG, \
-                WebP, TIFF and AVIF copy, where other apps and websites read them. An \
-                original file is copied as it is.";
+                WebP, TIFF and AVIF copy, where other apps and websites read them. Every \
+                copy also says how it was made, whatever is chosen here: the photo's file \
+                name, its edits and the copy's settings. An original file is copied as it is.";
     ui.label("What copies say about the photo").on_hover_text(hint);
     CopyDetails::ALL
         .into_iter()

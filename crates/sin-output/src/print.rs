@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
 
+use sin_catalog::{Making, xmp};
 use sin_engine::Cancel;
 
 pub use self::layout::{Area, Fit, cells, dots, fit};
@@ -96,6 +97,17 @@ impl Default for PrintOptions {
 }
 
 impl PrintOptions {
+    /// How pages of these photos are made.
+    #[must_use]
+    pub fn making(&self, items: &[SheetItem]) -> Making {
+        let making = Making::new("printed pages", items.iter().map(SheetItem::original).collect());
+        let making = making.with("Paper", &self.paper.name).with("Fill", &self.fill);
+        match self.layout {
+            Layout::Grid { across, down } => making.with("Across", &across).with("Down", &down),
+            Layout::Size { width, height } => making.with("Width", &width).with("Height", &height),
+        }
+    }
+
     /// How many photos each page holds; at least one.
     #[must_use]
     pub fn per_page(&self) -> usize {
@@ -121,7 +133,7 @@ pub struct Printed {
 }
 
 /// Lays out and draws every photo at 300 dots an inch, with its edits and
-/// turn, and writes the pages.
+/// turn, and writes the pages, which say how they were made.
 ///
 /// # Errors
 ///
@@ -143,7 +155,8 @@ pub fn render(
     let missing = drawn.iter().filter(|placed| placed.is_none()).count();
     let pages: Vec<Vec<Placed>> =
         drawn.chunks(spaces.len()).map(|page| page.iter().flatten().cloned().collect()).collect();
-    Ok(Printed { pdf: pdf::document(options.paper, &pages), pages: pages.len(), missing })
+    let packet = xmp::telling(None, &options.making(items));
+    Ok(Printed { pdf: pdf::document(options.paper, &pages, &packet), pages: pages.len(), missing })
 }
 
 fn draw(root: &Path, item: &SheetItem, space: Area, fill: bool) -> Option<Placed> {

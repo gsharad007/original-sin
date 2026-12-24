@@ -1,4 +1,4 @@
-//! Files this app wrote details into since a backup last compared them.
+//! Files this app wrote details into, in an earlier version, since a backup last compared them.
 //!
 //! They keep their times and often their size, so only comparing them tells
 //! that they changed. The backup keeps how far through each computer's

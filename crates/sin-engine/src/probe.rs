@@ -15,13 +15,6 @@ const CHUNK_BYTES: usize = 262_144;
 /// the start.
 const START_BYTES: u64 = 524_288;
 
-pub(crate) fn hash_and_keep(
-    reader: &mut dyn Read,
-    keep: bool,
-) -> io::Result<(ContentHash, Option<Vec<u8>>)> {
-    hash_keep_and_sniff(reader, keep, false).map(|(content, kept, _)| (content, kept))
-}
-
 /// A file's hash, its bytes when kept, and a video's `moov` box when found.
 pub(crate) type Hashed = (ContentHash, Option<Vec<u8>>, Option<Vec<u8>>);
 
@@ -134,14 +127,6 @@ fn camera(exif: &exif::Exif) -> Option<Camera> {
     ascii(exif, Tag::Model).and_then(|model| Camera::parse(&model))
 }
 
-pub(crate) fn has_readable_exif(bytes: &[u8]) -> bool {
-    read_exif(bytes).is_some()
-}
-
-pub(crate) fn has_any_exif(bytes: &[u8]) -> bool {
-    exif_in(bytes).is_some_and(|exif| exif.fields().next().is_some())
-}
-
 /// How big the picture is. The one a raw file starts with is often only a
 /// small copy.
 fn dimensions(item: &Item, bytes: &[u8]) -> Option<Dimensions> {
@@ -155,28 +140,21 @@ fn dimensions(item: &Item, bytes: &[u8]) -> Option<Dimensions> {
 
 /// A photo's EXIF, with what can be read of it when some of it is broken:
 /// many programs leave a stray value behind, which harms nothing else.
+///
+/// A JPEG's is looked for in its header only: a JPEG without EXIF would
+/// otherwise be read to its end.
 #[must_use]
 pub fn exif_in(bytes: &[u8]) -> Option<exif::Exif> {
     let mut reader = exif::Reader::new();
-    let read = read_with(reader.continue_on_error(true), bytes)?;
-    read.or_else(|error| error.distill_partial_result(|_| {})).ok()
-}
-
-/// A photo's EXIF, if every part of it can be read.
-fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
-    read_with(&exif::Reader::new(), bytes)?.ok()
-}
-
-/// What `reader` makes of a photo's EXIF. A JPEG's is looked for in its
-/// header only: a JPEG without EXIF would otherwise be read to its end.
-fn read_with(reader: &exif::Reader, bytes: &[u8]) -> Option<Result<exif::Exif, exif::Error>> {
-    Some(match crate::jpeg::header(bytes) {
+    reader.continue_on_error(true);
+    let read = match crate::jpeg::header(bytes) {
         Some(header) => reader.read_raw(crate::jpeg::exif(header)?.to_vec()),
         None => sin_raw::details(bytes).map_or_else(
             || reader.read_from_container(&mut Cursor::new(bytes)),
             |tiff| reader.read_raw(tiff),
         ),
-    })
+    };
+    read.or_else(|error| error.distill_partial_result(|_| {})).ok()
 }
 
 fn place(exif: &exif::Exif) -> Option<Place> {
@@ -251,10 +229,10 @@ mod tests {
     #[test]
     fn hashing_keeps_the_bytes_only_when_asked() {
         let data = vec![7u8; CHUNK_BYTES * 2 + 5];
-        let (hash, kept) = hash_and_keep(&mut data.as_slice(), true).expect("read");
+        let (hash, kept, _) = hash_keep_and_sniff(&mut data.as_slice(), true, false).expect("read");
         assert_eq!(kept.as_deref(), Some(data.as_slice()));
         assert_eq!(hash, ContentHash::from_bytes(*blake3::hash(&data).as_bytes()));
-        assert_eq!(hash_and_keep(&mut data.as_slice(), false).expect("read").1, None);
+        assert_eq!(hash_keep_and_sniff(&mut data.as_slice(), false, false).expect("read").1, None);
     }
 
     #[test]
@@ -302,11 +280,11 @@ mod tests {
     fn a_stray_value_in_a_photos_details_loses_nothing_else() {
         let taken = "2024:03:15 10:20:30";
         let bytes = with_a_stray_value(taken);
-        assert!(read_exif(&bytes).is_none(), "not every part can be read");
+        let strict = exif::Reader::new().read_from_container(&mut Cursor::new(&bytes));
+        assert!(strict.is_err(), "not every part can be read");
         let content = ContentHash::from_bytes([3; 32]);
         let facts = describe(&item(MediaKind::Photo, 1), content, Some(&bytes), None);
         assert_eq!(facts.local, LocalSecond::parse_exif(taken));
-        assert!(has_any_exif(&bytes) && !has_readable_exif(&bytes));
     }
 
     #[test]
