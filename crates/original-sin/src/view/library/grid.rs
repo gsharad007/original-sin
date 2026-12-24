@@ -6,9 +6,10 @@ use std::sync::Arc;
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, ScrollArea, vec2};
 use sin_catalog::{Collection, Entry, SortKey};
 
+use super::copies;
 use super::fixed::pane;
 use super::keys;
-use super::layout::{GAP, HEADING, Layout, Month, Row, name_of, squares};
+use super::layout::{GAP, HEADING, Layout, Month, Row, squares};
 use super::tile::Scene;
 use crate::app::library::{Library, browse};
 use crate::app::{Msg, Tab};
@@ -42,7 +43,7 @@ pub(super) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> V
     });
     let view = output.inner.y_range();
     see(Seen { focus: library.focus, top: view.min, bottom: view.max }, ui);
-    note_month(&layout, view.min, ui);
+    note_month((library, &layout), view.min, ui);
     messages.extend(sizing(library, output.inner_rect, ui));
     messages.extend(keys::grid(keys::Laid { library, layout: &layout, view }, ui));
     messages
@@ -74,6 +75,8 @@ fn laid_out(library: &Library, (columns, side): (usize, f32), ui: &egui::Ui) -> 
 fn new_layout(library: &Library, squares: (usize, f32)) -> Layout {
     if by_date(library) {
         Layout::by_month(&months(library), squares)
+    } else if let Some(runs) = grouped(library).then(|| copies::runs(library)).flatten() {
+        Layout::by_run(runs, squares)
     } else {
         Layout::plain(library.shown.len(), squares)
     }
@@ -81,8 +84,12 @@ fn new_layout(library: &Library, squares: (usize, f32)) -> Layout {
 
 /// Whether the photos are shown in the order they were taken.
 fn by_date(library: &Library) -> bool {
-    let grouped = matches!(library.collection, Collection::Duplicates | Collection::Bursts);
-    library.sort.key == SortKey::Date && !grouped && !library.by_description
+    library.sort.key == SortKey::Date && !grouped(library) && !library.by_description
+}
+
+/// Whether the photos are shown in groups that belong together.
+const fn grouped(library: &Library) -> bool {
+    matches!(library.collection, Collection::Duplicates | Collection::Bursts)
 }
 
 fn months(library: &Library) -> Vec<Month> {
@@ -138,7 +145,7 @@ fn follow_focus(library: &Library, layout: &Layout, seen: Seen) -> ScrollArea {
 
 /// Where to scroll so that all of a row is seen; `None` when it already is.
 fn offset_for(row: &Row, side: f32, seen: Seen) -> Option<f32> {
-    let above = row.heading.map_or(GAP, |_| HEADING);
+    let above = row.heading.as_ref().map_or(GAP, |_| HEADING);
     if row.top < seen.top {
         return Some((row.top - above).max(0.0));
     }
@@ -148,8 +155,8 @@ fn offset_for(row: &Row, side: f32, seen: Seen) -> Option<f32> {
 
 fn show_row(scene: &Scene<'_>, layout: &Layout, row: &Row) -> Vec<Msg> {
     let origin = scene.ui.max_rect().min + vec2(0.0, row.top);
-    if let Some(named) = row.heading {
-        heading(&name_of(named), origin - vec2(-2.0, HEADING / 2.0), scene.ui);
+    if let Some(name) = &row.heading {
+        heading(name, origin - vec2(-2.0, HEADING / 2.0), scene.ui);
     }
     let shown = scene.library.shown.iter().skip(row.first).take(row.count).enumerate();
     let place = |column| origin + vec2(layout.left(column), 0.0);
@@ -172,9 +179,10 @@ fn month_id() -> egui::Id {
 }
 
 /// Notes the months at the top of the view for the row above to say.
-fn note_month(layout: &Layout, top: f32, ui: &egui::Ui) {
+fn note_month((library, layout): (&Library, &Layout), top: f32, ui: &egui::Ui) {
     let rows = layout.rows.iter().take_while(|row| row.top - HEADING <= top + 1.0);
-    let month = rows.filter_map(|row| row.heading).last().map(name_of);
+    let month = rows.filter_map(|row| row.heading.as_deref()).last();
+    let month = month.filter(|_| by_date(library)).map(ToOwned::to_owned);
     if month != month_in_view(ui) {
         ui.data_mut(|data| data.insert_temp(month_id(), month));
         ui.ctx().request_repaint();

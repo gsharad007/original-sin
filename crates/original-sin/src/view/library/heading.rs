@@ -5,7 +5,7 @@ use eframe::egui::{self, Align, Button, Layout, RichText, Slider};
 use sin_catalog::{Collection, SortKey};
 
 use super::fixed::line;
-use super::{chrome, collections, faces, growing, retouch, steady_menu};
+use super::{chrome, collections, copies, faces, growing, retouch, steady_menu};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{Library, THUMB_SIZES, browse, judging, looks, sorting, viewer};
@@ -110,8 +110,11 @@ fn side_panel(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// What this collection alone offers.
 fn offered(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let growing = growing::button(library, ui).into_iter().chain(keep_best(library, ui));
-    growing.collect::<Vec<_>>().into_iter().chain(faces::naming(library, ui)).collect()
+    let mut picked = copies::offered(library, ui);
+    picked.extend(growing::button(library, ui));
+    picked.extend(keep_best(library, ui));
+    picked.extend(faces::naming(library, ui));
+    picked
 }
 
 /// How the grid is ordered and how it looks.

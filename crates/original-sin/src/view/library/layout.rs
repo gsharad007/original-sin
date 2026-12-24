@@ -1,9 +1,13 @@
 //! Where each thumbnail goes: squares stretched to fill the width, in runs
-//! of months with a heading over each when the photos are in date order.
+//! of months with a heading over each when the photos are in date order, or
+//! in groups of copies or bursts.
+
+use std::sync::Arc;
 
 use eframe::egui::Rangef;
 use sin_cast::{NearestFrom, SaturatingFrom};
 
+use super::copies::Run;
 use super::sidebar::month_name;
 
 /// Between thumbnails.
@@ -21,8 +25,8 @@ pub(super) struct Row {
     pub count: usize,
     /// Its thumbnails' upper edge.
     pub top: f32,
-    /// The run it starts, by the months at its start and end.
-    pub heading: Option<(Month, Month)>,
+    /// What to say over it, when it starts a run.
+    pub heading: Option<Arc<str>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -55,13 +59,28 @@ fn starts(months: &[Month], columns: usize) -> Vec<usize> {
 impl Layout {
     /// Lays out photos taken in these months, with headings.
     pub(super) fn by_month(months: &[Month], (columns, side): (usize, f32)) -> Self {
-        let mut layout = Self { side, ..Self::default() };
         let starts = starts(months, columns);
         let ends = starts.iter().skip(1).copied().chain([months.len()]);
-        for (first, end) in starts.iter().copied().zip(ends) {
+        let runs = starts.iter().copied().zip(ends).filter_map(|(first, end)| {
+            let run = months.get(first..end)?;
+            let name = name_of((*run.first()?, *run.last()?));
+            Some((run.len(), name.into()))
+        });
+        Self::by_run(runs, (columns, side))
+    }
+
+    /// Lays out runs of this many photos, each under its own heading.
+    pub(super) fn by_run(
+        runs: impl IntoIterator<Item = Run>,
+        (columns, side): (usize, f32),
+    ) -> Self {
+        let mut layout = Self { side, ..Self::default() };
+        let mut first = 0;
+        for (count, name) in runs {
             layout.height += HEADING;
-            layout.add((first, end), columns);
-            layout.name(first, months.get(first).copied().zip(months.get(end - 1).copied()));
+            layout.add((first, first + count), columns);
+            layout.name(first, name);
+            first += count;
         }
         layout
     }
@@ -82,10 +101,10 @@ impl Layout {
     }
 
     /// Puts a heading over the row that starts with the photo `first`.
-    fn name(&mut self, first: usize, heading: Option<(Month, Month)>) {
+    fn name(&mut self, first: usize, heading: Arc<str>) {
         let row = self.row_of(first).and_then(|row| self.rows.get_mut(row));
         if let Some(row) = row {
-            row.heading = heading;
+            row.heading = Some(heading);
         }
     }
 

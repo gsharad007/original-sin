@@ -42,7 +42,7 @@ impl Quality {
     }
 
     /// Better photos sort later: open eyes first, then sharpness.
-    const fn rank(self) -> (bool, u16) {
+    pub(crate) const fn rank(self) -> (bool, u16) {
         (!self.has_closed_eyes(), self.sharpness)
     }
 }

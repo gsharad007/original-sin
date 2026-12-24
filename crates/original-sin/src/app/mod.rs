@@ -328,6 +328,7 @@ into_app!(
 into_library!(
     library::load::Msg,
     library::browse::Msg,
+    library::alikes::Msg,
     library::viewer::Msg,
     library::edit::Msg,
     library::tools::Msg,

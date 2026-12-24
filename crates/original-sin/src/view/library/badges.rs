@@ -4,6 +4,7 @@
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Vec2, vec2};
 use sin_catalog::{Entry, Flag, Label, Meta, Part, stacks};
 
+use super::copies;
 use crate::app::library::Library;
 use crate::theme;
 
@@ -51,16 +52,25 @@ fn said(meta: &Meta) -> [Option<Mark>; 3] {
 }
 
 /// The marks for what the photo is: on a disk not plugged in, a video, the
-/// best of a burst, and what its stack keeps under it.
-fn found(library: &Library, at: usize, entry: &Entry) -> [Option<Mark>; 4] {
-    let best = library.best_shots.contains(&at);
+/// best of a burst or a copy, and what its stack keeps under it.
+fn found(library: &Library, at: usize, entry: &Entry) -> [Option<Mark>; 3] {
     let away = library.is_away(entry.path());
     [
         away.then(|| (AWAY, "Away".to_owned(), Color32::WHITE)),
-        entry.is_video().then(|| (PLAYS, "\u{25b6}".to_owned(), Color32::WHITE)),
-        best.then(|| (PLAYS, "Best".to_owned(), theme::ACCENT)),
+        standing(library, at, entry),
         stack_mark(library, at).map(|kept| (STACK, kept.to_owned(), Color32::WHITE)),
     ]
+}
+
+/// Whether it is a video, and the best of its group or what it is to a
+/// better one.
+fn standing(library: &Library, at: usize, entry: &Entry) -> Option<Mark> {
+    let best = library.best_shots.contains(&at);
+    let kin = library.kin_shown(at).map(copies::mark).filter(|_| !best);
+    let plays = entry.is_video().then_some("\u{25b6}");
+    let signs = [plays, best.then_some("Best"), kin].into_iter().flatten().collect::<Vec<_>>();
+    let colour = if best { theme::ACCENT } else { Color32::WHITE };
+    (!signs.is_empty()).then(|| (PLAYS, signs.join(" "), colour))
 }
 
 /// Draws a mark on a dark ground, so that it shows on any photo.

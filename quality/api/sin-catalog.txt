@@ -1269,6 +1269,29 @@ impl core::hash::Hash for sin_catalog::Flag
 pub fn sin_catalog::Flag::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for sin_catalog::Flag
 impl core::marker::StructuralPartialEq for sin_catalog::Flag
+pub enum sin_catalog::Kin
+pub sin_catalog::Kin::Again
+pub sin_catalog::Kin::Alike
+pub sin_catalog::Kin::Details
+pub sin_catalog::Kin::Edited
+pub sin_catalog::Kin::Resaved
+pub sin_catalog::Kin::Same
+pub sin_catalog::Kin::Smaller
+impl sin_catalog::Kin
+pub const fn sin_catalog::Kin::is_spare(self) -> bool
+impl core::clone::Clone for sin_catalog::Kin
+pub fn sin_catalog::Kin::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Kin
+impl core::cmp::Ord for sin_catalog::Kin
+pub fn sin_catalog::Kin::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_catalog::Kin
+pub fn sin_catalog::Kin::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_catalog::Kin
+pub fn sin_catalog::Kin::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_catalog::Kin
+pub fn sin_catalog::Kin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::Kin
+impl core::marker::StructuralPartialEq for sin_catalog::Kin
 pub enum sin_catalog::Label
 pub sin_catalog::Label::Blue
 pub sin_catalog::Label::Green
@@ -1294,6 +1317,27 @@ impl core::hash::Hash for sin_catalog::Label
 pub fn sin_catalog::Label::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for sin_catalog::Label
 impl core::marker::StructuralPartialEq for sin_catalog::Label
+pub enum sin_catalog::Likeness
+pub sin_catalog::Likeness::Close
+pub sin_catalog::Likeness::Exact
+pub sin_catalog::Likeness::Loose
+pub sin_catalog::Likeness::Usual
+impl sin_catalog::Likeness
+pub const sin_catalog::Likeness::ALL: [Self; 4]
+pub fn sin_catalog::Likeness::from_key(&str) -> Self
+pub const fn sin_catalog::Likeness::key(self) -> &'static str
+pub const fn sin_catalog::Likeness::takes_scenes(self) -> bool
+impl core::clone::Clone for sin_catalog::Likeness
+pub fn sin_catalog::Likeness::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::Likeness
+impl core::cmp::PartialEq for sin_catalog::Likeness
+pub fn sin_catalog::Likeness::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::Likeness
+pub fn sin_catalog::Likeness::default() -> Self
+impl core::fmt::Debug for sin_catalog::Likeness
+pub fn sin_catalog::Likeness::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::Likeness
+impl core::marker::StructuralPartialEq for sin_catalog::Likeness
 pub enum sin_catalog::Part
 pub sin_catalog::Part::Cover
 pub sin_catalog::Part::Live
@@ -1432,16 +1476,23 @@ pub fn sin_catalog::Catalog::shift_dates(&mut self, &[usize], i64) -> alloc::vec
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::best_of_bursts(&self) -> alloc::collections::btree::set::BTreeSet<usize>
 pub fn sin_catalog::Catalog::bursts(&self) -> &[alloc::vec::Vec<usize>]
-pub fn sin_catalog::Catalog::duplicate_groups(&self) -> &[alloc::vec::Vec<usize>]
+pub fn sin_catalog::Catalog::copies(&self) -> &sin_catalog::Copies
 pub fn sin_catalog::Catalog::events(&self) -> &[sin_catalog::events::Event]
 pub fn sin_catalog::Catalog::stacks(&self) -> &sin_catalog::stacks::Stacks
 pub fn sin_catalog::Catalog::trips(&self) -> &[sin_catalog::trips::Trip]
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::duplicates(&self) -> alloc::collections::btree::set::BTreeSet<usize>
+pub fn sin_catalog::Catalog::learn_pictures(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_core::hash::ContentHash)>)
+pub fn sin_catalog::Catalog::set_likeness(&mut self, sin_catalog::Likeness)
+pub fn sin_catalog::Catalog::unsure_pictures(&self) -> alloc::vec::Vec<(std::path::PathBuf, sin_core::hash::ContentHash)>
+impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::forget_likeness(&mut self)
 pub fn sin_catalog::Catalog::highlights(&self, &[usize]) -> alloc::vec::Vec<usize>
 pub const fn sin_catalog::Catalog::is_likened(&self) -> bool
 pub fn sin_catalog::Catalog::liken<P>(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<P>, impl core::ops::function::Fn(&P, &P) -> bool)
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::groups(&self, &sin_catalog::Collection) -> core::option::Option<&[alloc::vec::Vec<usize>]>
+pub fn sin_catalog::Catalog::select(&self, &sin_catalog::Collection, &sin_catalog::Query, sin_catalog::Sort) -> alloc::vec::Vec<usize>
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::judge(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<sin_catalog::quality::Quality>)
 pub fn sin_catalog::Catalog::learn_looks(&mut self, &std::collections::hash::map::HashMap<sin_core::hash::ContentHash, sin_core::hash::VisualHash>) -> usize
@@ -1452,13 +1503,26 @@ pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_cor
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::overview(&self) -> sin_catalog::Overview
 impl sin_catalog::Catalog
-pub fn sin_catalog::Catalog::select(&self, &sin_catalog::Collection, &sin_catalog::Query, sin_catalog::Sort) -> alloc::vec::Vec<usize>
+pub fn sin_catalog::Catalog::reject_spares(&mut self) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
+pub fn sin_catalog::Catalog::spares(&self) -> alloc::vec::Vec<(usize, usize)>
 impl core::clone::Clone for sin_catalog::Catalog
 pub fn sin_catalog::Catalog::clone(&self) -> Self
 impl core::default::Default for sin_catalog::Catalog
 pub fn sin_catalog::Catalog::default() -> Self
 impl core::fmt::Debug for sin_catalog::Catalog
 pub fn sin_catalog::Catalog::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_catalog::Copies
+pub sin_catalog::Copies::groups: alloc::vec::Vec<alloc::vec::Vec<usize>>
+pub sin_catalog::Copies::kin: std::collections::hash::map::HashMap<usize, (sin_catalog::Kin, usize)>
+impl sin_catalog::Copies
+pub fn sin_catalog::Copies::best(&self) -> alloc::collections::btree::set::BTreeSet<usize>
+pub fn sin_catalog::Copies::least(&self, &[usize]) -> core::option::Option<sin_catalog::Kin>
+impl core::clone::Clone for sin_catalog::Copies
+pub fn sin_catalog::Copies::clone(&self) -> Self
+impl core::default::Default for sin_catalog::Copies
+pub fn sin_catalog::Copies::default() -> Self
+impl core::fmt::Debug for sin_catalog::Copies
+pub fn sin_catalog::Copies::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct sin_catalog::Country
 pub sin_catalog::Country::count: usize
 pub sin_catalog::Country::name: alloc::string::String
@@ -1614,6 +1678,7 @@ pub fn sin_catalog::Meta::has_person(&self, &str) -> bool
 pub fn sin_catalog::Meta::is_empty(&self) -> bool
 pub fn sin_catalog::Meta::merged(self, &Self) -> Self
 pub fn sin_catalog::Meta::names(&self) -> alloc::collections::btree::set::BTreeSet<&str>
+pub fn sin_catalog::Meta::richer_by(&self, &Self) -> Self
 pub fn sin_catalog::Meta::told(&sin_core::said::Said) -> Self
 impl core::clone::Clone for sin_catalog::Meta
 pub fn sin_catalog::Meta::clone(&self) -> Self

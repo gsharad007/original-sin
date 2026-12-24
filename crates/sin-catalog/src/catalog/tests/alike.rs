@@ -43,7 +43,7 @@ fn duplicates_group_identical_and_alike_photos() {
         ("d/333.jpg", Some(u64::MAX)),
     ];
     let catalog = Catalog::new(twins.map(twin).into(), Albums::default());
-    assert_eq!(catalog.duplicate_groups().len(), 2);
+    assert_eq!(catalog.copies().groups.len(), 1);
     let found = names(
         &catalog,
         &catalog.select(&Collection::Duplicates, &Query::default(), Sort::default()),
@@ -84,7 +84,7 @@ fn photos_a_model_finds_alike_join_the_look_alikes_when_taken_soon_after() {
     catalog.liken(|_| None::<()>, |(), ()| true);
     assert_eq!(duplicates(&catalog), Vec::<String>::new(), "nothing looked at");
     catalog.liken(|_| Some(()), |(), ()| true);
-    assert_eq!(duplicates(&catalog), ["bb.jpg", "a.jpg"], "newest first");
+    assert_eq!(duplicates(&catalog), ["bb.jpg", "a.jpg"], "the best first");
     catalog.forget_likeness();
     assert!(!catalog.is_likened() && duplicates(&catalog).is_empty());
 }

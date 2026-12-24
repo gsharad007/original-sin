@@ -5,10 +5,10 @@ const TOWNS: &str = "Paris\tFrance\t48.85\t2.35\nLisbon\tPortugal\t38.72\t-9.14\
 /// Where in memory each thing found among the photos is kept: finding it
 /// again moves it.
 fn kept(catalog: &Catalog) -> [usize; 4] {
-    let _ = (catalog.overview(), catalog.duplicate_groups(), catalog.stacks());
+    let _ = (catalog.overview(), catalog.copies(), catalog.stacks());
     let found = &catalog.found;
     [
-        found.duplicates.get().map_or(0, |found| found.as_ptr().addr()),
+        found.copies.get().map_or(0, |found| found.groups.as_ptr().addr()),
         catalog.bursts().as_ptr().addr(),
         catalog.events().as_ptr().addr(),
         std::ptr::from_ref(catalog.stacks()).addr(),

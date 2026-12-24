@@ -27,7 +27,7 @@ fn each_month_that_fills_a_row_gets_a_heading() {
     let layout = Layout::by_month(&months, (3, 100.0));
     let rows: Vec<_> = layout.rows.iter().map(|r| (r.first, r.count)).collect();
     assert_eq!(rows, [(0, 3), (3, 2), (5, 3)]);
-    let headings: Vec<_> = layout.rows.iter().filter_map(|r| r.heading).map(name_of).collect();
+    let headings: Vec<_> = layout.rows.iter().filter_map(|r| r.heading.as_deref()).collect();
     assert_eq!(headings, ["June 2023", "May 2023 and no date"]);
     assert!((layout.rows[0].top - HEADING).abs() < 0.01);
     assert!((layout.height - 3.0f32.mul_add(100.0 + GAP, 2.0 * HEADING)).abs() < 0.01);

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use sin_catalog::Entry;
 use sin_library::organise::Job;
 
-use super::{Ask, Cmd, Library};
+use super::{Ask, Asked, Cmd, Library};
 
 const FORGET: &str =
     "Only the copies' own edits and details go, to the system's trash. The photo stays.";
@@ -70,7 +70,8 @@ impl Library {
         };
         let question = format!("Remove {what}?");
         let job = Job::Forget(by_photo);
-        self.organising.ask = Some(Ask { job, question, detail: FORGET, action: "Remove" });
+        self.organising.ask =
+            Some(Ask { job: Asked::Files(job), question, detail: FORGET, action: "Remove" });
     }
 
     /// Takes removed virtual copies out, keeping the focus and viewer on
@@ -168,7 +169,7 @@ mod tests {
         drop(library.organise(Msg::Trash));
         let ask = library.organising.ask.clone().expect("asked");
         assert_eq!((ask.question.as_str(), ask.action), ("Remove a.jpg (copy 1)?", "Remove"));
-        assert_eq!(ask.job, Job::Forget(vec![("a.jpg".into(), vec![1])]));
+        assert_eq!(ask.job, Asked::Files(Job::Forget(vec![("a.jpg".into(), vec![1])])));
         let commands = library.organise(Msg::Confirm);
         assert!(matches!(&commands[..], [Cmd::Organise { job: Job::Forget(_), .. }, ..]));
         assert_eq!(library.catalog.len(), 2);
@@ -202,7 +203,7 @@ mod tests {
         let moved = vec![("a.jpg".into(), "trips/a.jpg".into())];
         assert_eq!(
             (ask.question.as_str(), ask.job),
-            ("Move a.jpg to trips?", Job::Relocate(moved))
+            ("Move a.jpg to trips?", Asked::Files(Job::Relocate(moved)))
         );
         drop(library.organise(Msg::Confirm));
         assert_eq!(

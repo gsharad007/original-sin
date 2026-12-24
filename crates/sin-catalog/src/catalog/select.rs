@@ -17,7 +17,6 @@ impl Catalog {
             _ => None,
         };
         let query = query.clone().widened(&self.albums);
-        let groups = self.groups(collection);
         let members = self.members(collection);
         let mut chosen: Vec<usize> = (self.entries.iter().enumerate())
             .filter(|&(at, entry)| Self::belongs((at, entry), collection, &members))
@@ -26,16 +25,17 @@ impl Catalog {
             .map(|(at, _)| at)
             .collect();
         self.order(&mut chosen, sort);
-        if let Some(groups) = groups {
-            keep_groups_together(&mut chosen, groups);
+        if let Some(groups) = self.groups(collection) {
+            let ranked = *collection == Collection::Duplicates;
+            keep_groups_together(&mut chosen, groups, ranked);
         }
         chosen
     }
 
     /// The groups a collection is made of, if it is made of groups.
-    pub(super) fn groups(&self, collection: &Collection) -> Option<&[Vec<usize>]> {
+    pub fn groups(&self, collection: &Collection) -> Option<&[Vec<usize>]> {
         match collection {
-            Collection::Duplicates => Some(self.duplicate_groups()),
+            Collection::Duplicates => Some(&self.copies().groups),
             Collection::Bursts => Some(self.bursts()),
             _ => None,
         }

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use sin_catalog::{Entry, naming};
 use sin_library::organise::Job;
 
-use super::{Ask, Renaming, SIDECARS, TRASH, hidden, place};
+use super::{Ask, Asked, Renaming, SIDECARS, TRASH, hidden, place};
 use crate::app::library::Library;
 
 impl Library {
@@ -27,7 +27,8 @@ impl Library {
         }
         let question = format!("Move {} to {}?", self.counted(&photos), place(&inside));
         let job = Job::Relocate(moves);
-        self.organising.ask = Some(Ask { job, question, detail: SIDECARS, action: "Move" });
+        self.organising.ask =
+            Some(Ask { job: Asked::Files(job), question, detail: SIDECARS, action: "Move" });
     }
 
     /// A folder as the library knows it: its path inside the library's own
@@ -59,7 +60,8 @@ impl Library {
         }
         let question = format!("Move {} to the trash?", self.counted(&photos));
         let job = Job::Trash(self.paths(&photos));
-        self.organising.ask = Some(Ask { job, question, detail: TRASH, action: "Move to trash" });
+        self.organising.ask =
+            Some(Ask { job: Asked::Files(job), question, detail: TRASH, action: "Move to trash" });
     }
 
     pub(super) fn open_rename(&mut self) {

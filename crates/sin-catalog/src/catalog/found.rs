@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use super::Catalog;
+use crate::copies::Copies;
 use crate::events::{self, Event};
 use crate::quality;
 use crate::stacks::Stacks;
@@ -13,7 +14,7 @@ use crate::trips::{self, Trip};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Found {
-    pub(super) duplicates: OnceLock<Vec<Vec<usize>>>,
+    pub(super) copies: OnceLock<Copies>,
     pub(super) stacks: OnceLock<Stacks>,
     bursts: OnceLock<Vec<Vec<usize>>>,
     events: OnceLock<Vec<Event>>,
@@ -21,10 +22,10 @@ pub(super) struct Found {
 }
 
 impl Catalog {
-    /// Groups of identical files, then groups of look-alikes; a virtual
-    /// copy is no duplicate of its photo.
-    pub fn duplicate_groups(&self) -> &[Vec<usize>] {
-        self.found.duplicates.get_or_init(|| self.find_duplicates())
+    /// The groups of copies and of look-alikes; a virtual copy is no copy
+    /// of its photo.
+    pub fn copies(&self) -> &Copies {
+        self.found.copies.get_or_init(|| self.find_copies())
     }
 
     /// RAW+JPEG pairs and Live Photos, by position.

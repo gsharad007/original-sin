@@ -304,6 +304,33 @@ impl Meta {
         self
     }
 
+    /// This with what is said of a copy of the photo: the most stars, the
+    /// tags and people of both, and what was not said here.
+    #[must_use]
+    pub fn richer_by(&self, copy: &Self) -> Self {
+        Self {
+            rating: self.rating.max(copy.rating),
+            favorite: self.favorite || copy.favorite,
+            label: self.label.or(copy.label),
+            place: self.place.or(copy.place),
+            taken: self.taken.or(copy.taken),
+            ..self.with_words_of(copy)
+        }
+    }
+
+    /// This with the tags, people and words of both, where both have words
+    /// this one's.
+    fn with_words_of(&self, copy: &Self) -> Self {
+        let words =
+            |mine: &Option<String>, other: &Option<String>| mine.clone().or_else(|| other.clone());
+        Self {
+            caption: words(&self.caption, &copy.caption),
+            creator: words(&self.creator, &copy.creator),
+            copyright: words(&self.copyright, &copy.copyright),
+            ..self.clone().merged(copy)
+        }
+    }
+
     /// Takes in what a Takeout says of the photo: a favourite becomes one,
     /// and people not yet named are. Nothing is taken off.
     pub fn gain(&mut self, extras: &Extras) {

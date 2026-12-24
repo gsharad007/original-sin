@@ -37,3 +37,22 @@ fn a_cancelled_analysis_stops_and_junk_lines_are_skipped() {
     fs::write(root.path().join(Looks::FILE), "junk\nzz\tyy\n").expect("write");
     assert!(Looks::load(root.path()).is_empty());
 }
+
+#[test]
+fn the_pictures_of_copies_are_read_and_remembered() {
+    let root = tempfile::tempdir().expect("temp");
+    let jpeg = encode_jpeg(&DynamicImage::ImageRgb8(RgbImage::new(9, 9)), 90);
+    fs::write(root.path().join("a.jpg"), &jpeg).expect("write");
+    fs::write(root.path().join("a.bmp"), b"no picture this tells apart").expect("write");
+    let [one, other, gone] = [1, 2, 3].map(|n| ContentHash::from_bytes([n; 32]));
+    let photos = [("a.jpg", one), ("a.bmp", other), ("gone.jpg", gone)];
+    let photos = photos.map(|(name, content)| (PathBuf::from(name), content));
+    let found = pictures(root.path(), &photos, &Cancel::default()).expect("read");
+    assert_eq!(found, [(one, sin_engine::picture_hash(&jpeg).expect("hash")), (other, other)]);
+    let mut looks = Looks::default();
+    looks.see_pictures(found);
+    looks.extend([(one, VisualHash::from_bits(5))]);
+    looks.save(root.path()).expect("saved");
+    assert_eq!(Looks::load(root.path()), looks);
+    assert_eq!((looks.pictures().len(), looks.len()), (2, 1));
+}

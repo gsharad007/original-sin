@@ -107,8 +107,11 @@ impl Library {
             self.anchor = self.focus;
             self.sync_drafts();
         }
-        let bursts = self.collection == Collection::Bursts;
-        self.best_shots = if bursts { self.catalog.best_of_bursts() } else { BTreeSet::new() };
+        self.best_shots = match self.collection {
+            Collection::Bursts => self.catalog.best_of_bursts(),
+            Collection::Duplicates => self.catalog.copies().best(),
+            _ => BTreeSet::new(),
+        };
     }
 
     /// The photos to show: those of the collection that match the search
@@ -128,16 +131,6 @@ impl Library {
             shown = self.catalog.highlights(&shown);
         }
         shown
-    }
-
-    /// Before copies and look-alikes are shown, finds the photos the
-    /// description model sees as near-duplicates, once for each catalog
-    /// and set of points.
-    fn liken(&mut self) {
-        if self.collection == Collection::Duplicates && !self.catalog.is_likened() {
-            let points = &self.points;
-            self.catalog.liken(|content| points.get(content), |a, b| a.near_duplicate(b));
-        }
     }
 
     pub(crate) fn recount(&mut self) {

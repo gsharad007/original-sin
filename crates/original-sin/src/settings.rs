@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use sin_catalog::Likeness;
 use sin_catalog::develop::Preset;
 use sin_core::Layout;
 use sin_engine::Thoroughness;
@@ -54,6 +55,7 @@ const PAIRS: &str = "stack-pairs";
 const INTO_FILES: &str = "write-into-files";
 const LOOKS: &str = "looks";
 const KEYS: &str = "keys";
+const LIKENESS: &str = "likeness";
 const LARGE_COPIES: &str = "large-copies";
 const PRESETS: &str = "edit-presets";
 
@@ -77,6 +79,7 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
     if let Some(limit) = get(THUMB_LIMIT).and_then(|limit| limit.parse().ok()) {
         library.thumb_limit = limit;
     }
+    library.alikes.likeness = get(LIKENESS).map(|key| Likeness::from_key(&key)).unwrap_or_default();
     library.large.on = get(LARGE_COPIES).as_deref() == Some("on");
     library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
     library.looks = get(LOOKS).map(|text| Looks::from_text(&text)).unwrap_or_default();
@@ -165,6 +168,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (THUMB_LIMIT, app.library.thumb_limit.to_string()),
         (BACKUPS, backups_text(&app.library.backups)),
         (SCREEN, colours_text(&app.library.screen)),
+        (LIKENESS, app.library.alikes.likeness.key().to_owned()),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
         (TEMPLATES, templates_text(&app.library.templates)),
         (KEYS, app.keymap.to_text()),
@@ -225,6 +229,7 @@ mod tests {
         app.library.thumb_size = 200.0;
         app.library.thumb_limit = 5 << 30;
         app.library.large.on = true;
+        app.library.alikes.likeness = Likeness::Loose;
         app.updates.check = false;
         app.library.by_description = true;
         let place = Place { folder: "/backup".into(), last: Some("2026-12-09".into()) };
@@ -237,6 +242,7 @@ mod tests {
         assert!((back.library.thumb_size - 200.0).abs() < f32::EPSILON);
         assert_eq!(back.library.thumb_limit, 5 << 30);
         assert!(back.library.large.on);
+        assert_eq!(back.library.alikes.likeness, Likeness::Loose);
         assert!(!back.updates.check && restore_app(|_| None).updates.check);
         assert!(back.library.by_description && !restore_app(|_| None).library.by_description);
         assert_eq!(back.library.backups, app.library.backups);

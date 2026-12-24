@@ -5,6 +5,7 @@ use sin_core::{ContentHash, Extras, Gains};
 
 use crate::albums::Albums;
 use crate::entry::Entry;
+use crate::likeness::Likeness;
 use crate::meta::Tag;
 
 mod counts;
@@ -20,8 +21,10 @@ mod overview;
 pub use overview::{Country, Overview, Year};
 
 mod alike;
-
+mod copies;
 mod select;
+
+mod spares;
 
 /// Map bounds in degrees: south, west, north, east.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -155,6 +158,11 @@ pub struct Catalog {
     /// Photos a model judged near-duplicates, by content, as
     /// [`Self::liken`] found them; nothing until it has been asked.
     likened: Option<Vec<(ContentHash, ContentHash)>>,
+    /// The hash of the picture of each photo compared with a copy, by
+    /// content.
+    pictures: HashMap<ContentHash, ContentHash>,
+    /// How alike photos must be to be among the copies.
+    likeness: Likeness,
     /// What was found among the photos since they last changed.
     found: Found,
     /// The albums and saved searches.
@@ -352,13 +360,15 @@ impl Catalog {
 
 /// Puts the members of each group next to each other, the groups in
 /// their own order, each keeping the order chosen within it.
-fn keep_groups_together(chosen: &mut [usize], groups: &[Vec<usize>]) {
-    let group_of: HashMap<usize, usize> = groups
-        .iter()
-        .enumerate()
-        .flat_map(|(group, members)| members.iter().map(move |&m| (m, group)))
-        .collect();
-    chosen.sort_by_key(|at| group_of.get(at).copied());
+/// Puts each group's photos next to each other, in the group's own order
+/// if it is `ranked`.
+fn keep_groups_together(chosen: &mut [usize], groups: &[Vec<usize>], ranked: bool) {
+    let places = groups.iter().enumerate().flat_map(|(group, members)| {
+        let place = move |place: usize| if ranked { place } else { 0 };
+        members.iter().enumerate().map(move |(at, &member)| (member, (group, place(at))))
+    });
+    let places: HashMap<usize, (usize, usize)> = places.collect();
+    chosen.sort_by_key(|at| places.get(at).copied());
 }
 
 #[cfg(test)]

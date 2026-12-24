@@ -110,7 +110,8 @@ impl Library {
         match msg {
             Msg::Picasa(import) if self.tasks.is_running(Kind::Picasa) => self.took_picasa(&import),
             Msg::Looks(found) if self.tasks.is_running(Kind::LookAlikes) => {
-                self.no_command(|library| library.took_looks(found))
+                self.took_looks(found);
+                self.read_pictures().into_iter().collect()
             }
             Msg::Places(found) => self.no_command(|library| library.took_places(found)),
             Msg::Finished(kind, notice) => {

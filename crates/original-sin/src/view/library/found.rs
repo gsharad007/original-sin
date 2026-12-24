@@ -3,6 +3,7 @@
 
 use sin_catalog::Collection;
 
+use super::copies;
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{Field, Library, edit, family, judging};
@@ -36,6 +37,7 @@ fn here(library: &Library) -> Vec<Found> {
     match &library.collection {
         Collection::Album(name) => album(library, name),
         Collection::Search(name) => vec![does("Forget this search", forget(name))],
+        Collection::Duplicates => copies::choices().map(|(name, msg)| does(name, msg)).collect(),
         Collection::Bursts => vec![does("Keep the best of each burst", judging::Msg::KeepBest)],
         _ => Vec::new(),
     }

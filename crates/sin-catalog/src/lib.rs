@@ -5,6 +5,7 @@
 
 mod albums;
 mod catalog;
+mod copies;
 pub mod develop;
 mod duplicates;
 mod entry;
@@ -14,6 +15,7 @@ pub mod growing;
 pub mod highlights;
 pub mod history;
 pub mod lenses;
+mod likeness;
 pub mod map;
 mod meta;
 pub mod naming;
@@ -32,9 +34,11 @@ pub mod xmp;
 
 pub use albums::Albums;
 pub use catalog::{Bounds, Catalog, Collection, Country, Overview, Sort, SortKey, Year};
+pub use copies::{Copies, Kin};
 pub use develop::{Adjust, Develop};
 pub use entry::{Entry, PlaceName};
 pub use events::Event;
+pub use likeness::Likeness;
 pub use meta::{Area, Edit, Face, Flag, Label, Meta, Rating, Rotation, Tag};
 pub use quality::Quality;
 pub use query::Query;

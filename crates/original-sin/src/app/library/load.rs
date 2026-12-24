@@ -7,6 +7,7 @@ use sin_catalog::places::Gazetteer;
 use sin_engine::Progress;
 use sin_library::Opened;
 
+use super::alikes::Alikes;
 use super::folders::Large;
 use super::things::Words;
 use super::{Cmd, Library, Making, Status};
@@ -144,6 +145,7 @@ impl Library {
             arranged: self.arranged,
             write_back: self.write_back,
             copy_details: self.copy_details,
+            alikes: Alikes { reading: false, ..self.alikes },
             ..Self::default()
         }
     }
@@ -184,6 +186,7 @@ impl Library {
         let mut commands = self.regroup();
         commands.extend(self.thumbnails_ahead());
         commands.extend(self.watch());
+        commands.extend(self.read_pictures());
         commands.extend(self.picked_up_late());
         commands
     }
@@ -232,6 +235,7 @@ impl Library {
             catalog.name_places(gazetteer);
         }
         self.tell_found(&mut catalog);
+        catalog.set_likeness(self.alikes.likeness);
         let chosen = self.chosen();
         self.catalog = catalog;
         self.gazetteer = gazetteer.or_else(|| self.gazetteer.take());

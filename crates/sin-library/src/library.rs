@@ -63,7 +63,8 @@ pub fn open(
     let away = Away::open(root, &folders, scans);
     let entries = entries(root, index.facts, (&looks, &away));
     noted(keeping, &entries);
-    let catalog = Catalog::new(entries, load_albums(root));
+    let mut catalog = Catalog::new(entries, load_albums(root));
+    catalog.learn_pictures(looks.pictures().iter().map(|(photo, picture)| (*photo, *picture)));
     Ok(Opened { catalog, unreadable: index.unreadable, folders })
 }
 

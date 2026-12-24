@@ -6,6 +6,7 @@ mod chosen;
 mod chrome;
 mod collage;
 pub(crate) mod collections;
+mod copies;
 mod crop;
 mod details;
 mod faces;

@@ -1,6 +1,7 @@
 //! The library browser: what is shown, what is chosen, and what the user says
 //! about each photo. Pure state; every effect leaves as a [`Cmd`].
 
+pub(crate) mod alikes;
 pub(crate) mod backup;
 pub(crate) mod browse;
 pub(crate) mod collage;
@@ -140,6 +141,7 @@ pub struct Library {
     /// How sharp photos are and whether eyes are shut, as judged so far.
     pub qualities: sin_sight::quality::Qualities,
     /// The best photo of each burst, while bursts are shown.
+    pub alikes: alikes::Alikes,
     pub best_shots: std::collections::BTreeSet<usize>,
     /// What the screen shows, for photos to be turned into.
     pub screen: colours::Colours,
@@ -233,6 +235,7 @@ impl Default for Library {
             things: sin_sight::things::Things::default(),
             writing: sin_sight::writing::Writing::default(),
             qualities: sin_sight::quality::Qualities::default(),
+            alikes: alikes::Alikes::default(),
             best_shots: std::collections::BTreeSet::new(),
             screen: colours::Colours::default(),
             points: sin_sight::points::Points::default(),
@@ -267,7 +270,7 @@ impl Library {
 
     fn browse_and_read(&mut self, msg: browse::Msg) -> Vec<Cmd> {
         self.browse(msg);
-        self.read_search()
+        self.read_search().into_iter().chain(self.read_pictures()).collect()
     }
 
     fn look_closer(&mut self, msg: viewer::Msg) -> Vec<Cmd> {
@@ -354,6 +357,7 @@ parts! {
     looks => Looks, look;
     studying => Studying, study;
     naming => Naming, naming;
+    alikes => Alikes, alikes;
 }
 
 /// A count and its noun, `one` for a single one and `many` otherwise.

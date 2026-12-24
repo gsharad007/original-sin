@@ -141,7 +141,9 @@ fn binning_and_renaming_take_the_whole_stack() {
     library.focus = Some(at(&library, "img_1.jpg"));
     send(&mut library, organise::Msg::Trash);
     let job = library.organising.ask.clone().map(|ask| ask.job);
-    let Some(Job::Trash(paths)) = job else { panic!("asked to bin: {job:?}") };
+    let Some(organise::Asked::Files(Job::Trash(paths))) = job else {
+        panic!("asked to bin: {job:?}")
+    };
     assert_eq!(paths.len(), 3);
     send(&mut library, organise::Msg::Cancel);
     send(&mut library, organise::Msg::Rename);

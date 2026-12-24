@@ -8,8 +8,8 @@ use sin_sight::faces::Candidate;
 
 use super::tools::Purpose;
 use super::{
-    collage, describe, faces, family, growing, judging, merge, print, prints, retouch, share,
-    slideshow, stitch, things, upload, video, writeback, writing,
+    alikes, collage, describe, faces, family, growing, judging, merge, print, prints, retouch,
+    share, slideshow, stitch, things, upload, video, writeback, writing,
 };
 use crate::app::tasks::Kind;
 
@@ -72,6 +72,8 @@ pub enum Cmd {
         root: PathBuf,
         photos: Vec<(PathBuf, ContentHash)>,
     },
+    /// Read whether photos that look the same hold one picture.
+    ReadPictures(alikes::Reading),
     Details {
         root: PathBuf,
         path: PathBuf,

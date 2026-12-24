@@ -1,5 +1,6 @@
 //! Culling help: judged from the Tools menu, reviewed in the sidebar.
 
+use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::{Flag, Quality};
@@ -74,4 +75,25 @@ fn the_bursts_row_keeps_the_best_from_its_menu() {
     press(&mut harness, "Keep the best of each burst");
     let rejected = harness.state().app.library.overview.rejected;
     assert_eq!(rejected, 2);
+}
+
+#[test]
+fn the_row_over_copies_picks_how_alike_and_asks_about_the_spare_ones() {
+    let twin = |name: &str| {
+        let mut entry = entry(name, "2024:03:01 10:00:00");
+        entry.facts.content = sin_core::ContentHash::from_bytes([1; 32]);
+        entry
+    };
+    let mut harness = harness(app_of(vec![twin("a.jpg"), twin("b.jpg")]));
+    press(&mut harness, "Copies and look-alikes");
+    press(&mut harness, "How alike");
+    press(&mut harness, "Somewhat alike");
+    let likeness = harness.state().app.library.alikes.likeness;
+    assert_eq!(likeness, sin_catalog::Likeness::Loose);
+    harness.key_press(Key::Escape);
+    harness.run();
+    press(&mut harness, "Reject the spare copies\u{2026}");
+    assert_eq!(harness.state().app.library.overview.rejected, 0);
+    press(&mut harness, "Reject them");
+    assert_eq!(harness.state().app.library.overview.rejected, 1);
 }

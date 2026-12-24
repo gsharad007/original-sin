@@ -27,7 +27,7 @@ use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, Details, backup, colours, judging, retouch, things, tools};
+use crate::app::library::{Cmd, Details, alikes, backup, colours, judging, retouch, things, tools};
 use crate::app::tasks::{self, Kind};
 
 mod writer;
@@ -48,6 +48,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         }
         Cmd::Sheet { root, items, folder } => detach(move || sheets(&root, &items, &folder, &post)),
         Cmd::ReadPicasa { root } => detach(move || picasa(&root, &post)),
+        Cmd::ReadPictures(reading) => detach(move || read_pictures(&reading, &cancel, &post)),
         Cmd::Analyse { root, photos } => detach(move || analyse(&root, &photos, &cancel, &post)),
         other => learn(other, post, cancel, web),
     }
@@ -300,6 +301,18 @@ fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post
         drop(known.save(cache));
     }
     post.send(tools::Msg::Looks(found.map_err(|_| "Stopped comparing.".to_owned())));
+}
+
+/// Reads whether photos hold one picture, and keeps what it found.
+fn read_pictures(reading: &alikes::Reading, cancel: &Cancel, post: &Post) {
+    let found = sin_sight::looks::pictures(&reading.root, &reading.photos, cancel);
+    let found = found.unwrap_or_default();
+    if let Some(cache) = cache_folder() {
+        let mut known = Looks::load(&cache);
+        known.see_pictures(found.iter().copied());
+        drop(known.save(&cache));
+    }
+    post.send(alikes::Msg::Pictures(found));
 }
 
 /// Camera settings from the file and a histogram of its edited thumbnail.
