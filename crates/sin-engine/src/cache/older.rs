@@ -84,20 +84,33 @@ fn entries_of<R: serde::de::DeserializeOwned>(bytes: &[u8]) -> Option<Vec<(Key, 
 /// computer's clock; it is put on a clock again.
 pub(super) fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
     let records = match version {
-        3 => renewed::<Basics>(bytes)?,
-        4 | 5 => renewed::<RecordFive>(bytes)?,
-        6 | 7 => {
-            let mut records = renewed::<RecordSeven>(bytes)?;
-            records.retain(|(_, record)| version == 7 || is_dated(record));
-            return Some(records);
-        }
-        8 => return renewed::<RecordEight>(bytes),
-        _ => return None,
-    };
-    let kept = records.into_iter().filter(|(key, _)| is_long_video(key));
+        3 => renewed::<Basics>(bytes),
+        4 | 5 => renewed::<RecordFive>(bytes),
+        6 | 7 => renewed::<RecordSeven>(bytes),
+        8 => renewed::<RecordEight>(bytes),
+        9 => renewed::<Record>(bytes),
+        _ => None,
+    }?;
     let zone = jiff::tz::TimeZone::system();
-    let upgrade = |record| if version < 5 { unguessed(record, &zone) } else { record };
-    Some(kept.map(|(key, record)| (key, upgrade(record))).collect())
+    let good = |(key, record): (Key, Record)| {
+        let still = still_good(version, (&key, record), &zone)?;
+        Some((key, still))
+    };
+    Some(records.into_iter().filter_map(good).collect())
+}
+
+/// What still counts of a record, if any of it.
+fn still_good(
+    version: u32,
+    (key, record): (&Key, Record),
+    zone: &jiff::tz::TimeZone,
+) -> Option<Record> {
+    match version {
+        ..=5 if !is_long_video(key) => None,
+        ..=4 => Some(unguessed(record, zone)),
+        6 if !is_dated(&record) => None,
+        _ => Some(record),
+    }
 }
 
 /// Whether a file's date was read: before version 7 a photo went without

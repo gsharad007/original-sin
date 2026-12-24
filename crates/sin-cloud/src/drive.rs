@@ -22,17 +22,13 @@ use time::format_description::well_known::Rfc3339;
 use crate::http::{Failure, Request, Transport, encode};
 use crate::oauth::Session;
 use sin_cast::SaturatingFrom;
+use sin_core::MediaKind;
 
 const FILES: &str = "https://www.googleapis.com/drive/v3/files";
 const ABOUT: &str =
     "https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)";
 const FOLDER: &str = "application/vnd.google-apps.folder";
 const FIELDS: &str = "nextPageToken,files(id,name,mimeType,size,md5Checksum,modifiedTime)";
-const MEDIA_EXTENSIONS: &[&str] = &[
-    "jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif", "hif", "avif",
-    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw",
-    "x3f", "mp4", "mov", "m4v", "avi", "mts", "m2ts", "3gp", "mkv", "webm", "wmv", "mpg", "mpeg",
-];
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,11 +118,11 @@ pub fn folder_id(text: &str) -> Option<String> {
 /// extension; Google's own documents never are.
 #[must_use]
 pub fn is_media(mime_type: &str, name: &str) -> bool {
-    let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let kind =
+        name.rsplit_once('.').and_then(|(_, extension)| MediaKind::from_extension(extension));
     mime_type.starts_with("image/")
         || mime_type.starts_with("video/")
-        || (!mime_type.starts_with("application/vnd.google-apps.")
-            && MEDIA_EXTENSIONS.contains(&extension.as_str()))
+        || (!mime_type.starts_with("application/vnd.google-apps.") && kind.is_some())
 }
 
 /// A Drive name made safe as one path component on every system.

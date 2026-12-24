@@ -5004,6 +5004,7 @@ dependencies = [
  "sin-catalog",
  "sin-core",
  "sin-engine",
+ "sin-raw",
  "tempfile",
  "thiserror 2.0.21",
  "walkdir",

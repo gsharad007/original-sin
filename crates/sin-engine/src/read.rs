@@ -9,7 +9,7 @@ use crate::cache::Cache;
 use crate::cancel::{Cancel, Cancelled};
 use crate::keepsakes::Note;
 use crate::listing::{Item, Listing};
-use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
+use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs, start_of};
 use crate::progress::{Phase, Progress, Report};
 use crate::sidecar;
 use crate::source::Opener;
@@ -84,7 +84,7 @@ impl Source<'_> {
 
     fn facts_of(&self, opener: &mut Opener, item: &Item) -> std::io::Result<Facts> {
         if let Some(cached) = self.cache.lookup(item) {
-            return Ok(self.with_shot(opener, item, cached));
+            return Ok(self.with_details(opener, item, cached));
         }
         let (content, kept, moov) = opener.read_with(self.root, &item.relative, |reader| {
             hash_keep_and_sniff(reader, keeps_in_memory(item), sniffs(item))
@@ -92,15 +92,17 @@ impl Source<'_> {
         Ok(describe(item, self.cache.first(content), kept.as_deref(), moov.as_deref()))
     }
 
-    /// What was kept of a photo with how its camera was set, read from the
-    /// photo when an older version kept the rest.
-    fn with_shot(&self, opener: &mut Opener, item: &Item, kept: Facts) -> Facts {
-        if !self.cache.lacks_shots() || !kept.is_photo() {
+    /// What was kept of a photo with what an older version did not read of
+    /// it, read from the photo now.
+    fn with_details(&self, opener: &mut Opener, item: &Item, kept: Facts) -> Facts {
+        if !self.cache.lacks_details(item) {
             return kept;
         }
-        let shot = opener.read_with(self.root, &item.relative, crate::shot::shot_in);
+        let start = opener.read_with(self.root, &item.relative, start_of);
         // WHY: a photo that cannot be read now is still shown with all that is known
-        Facts { shot: shot.ok().flatten(), ..kept }
+        let Ok(start) = start else { return kept };
+        let found = describe(item, kept.content, Some(&start), None);
+        completed(kept, found)
     }
 
     fn finish(&self, opener: &mut Opener, item: &Item, facts: Facts) -> Known {
@@ -114,6 +116,22 @@ impl Source<'_> {
         let note = file.zip(text.as_deref().map(beside::told));
         let note = note.map(|(file, told)| Note { photo, content, file, told });
         (dated(facts, item, text.as_deref()), note)
+    }
+}
+
+/// What was kept of a photo, with what is found in it now where nothing
+/// was known.
+fn completed(kept: Facts, found: Facts) -> Facts {
+    Facts {
+        local: kept.local.or(found.local),
+        fraction: kept.fraction.or(found.fraction),
+        utc: kept.utc.or(found.utc),
+        shape: found.shape.or(kept.shape),
+        camera: kept.camera.or(found.camera),
+        place: kept.place.or(found.place),
+        said: kept.said.or(found.said),
+        shot: found.shot,
+        ..kept
     }
 }
 

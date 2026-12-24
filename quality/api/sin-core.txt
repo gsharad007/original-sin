@@ -64,6 +64,7 @@ pub sin_core::MediaKind::Photo
 pub sin_core::MediaKind::Video
 impl sin_core::MediaKind
 pub fn sin_core::MediaKind::from_extension(&str) -> core::option::Option<Self>
+pub fn sin_core::MediaKind::is_raw(&std::path::Path) -> bool
 impl core::clone::Clone for sin_core::MediaKind
 pub fn sin_core::MediaKind::clone(&self) -> Self
 impl core::cmp::Eq for sin_core::MediaKind

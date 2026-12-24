@@ -1,18 +1,9 @@
 //! How a camera was set for a photo, read from its Exif.
 
-use std::io::{self, Read};
-
 use exif::{Exif, In, Tag};
 use sin_core::Shot;
 
-use crate::probe::{ascii, exif_in, rationals};
-
-/// How much of a photo is read for its Exif, which JPEG and TIFF keep at
-/// the start.
-const HEAD: u64 = 512 << 10;
-
-/// The most of any other photo that is read for its Exif.
-const MOST: u64 = 256 << 20;
+use crate::probe::{ascii, rationals};
 
 /// How the camera was set, if the Exif says anything of it.
 pub(crate) fn shot(exif: &Exif) -> Option<Box<Shot>> {
@@ -39,18 +30,6 @@ fn ratio(exif: &Exif, tag: Tag) -> Option<f64> {
 fn named(text: &str) -> Option<String> {
     let name = text.trim_matches(|c: char| c == '\0' || c.is_whitespace());
     name.contains(char::is_alphanumeric).then(|| name.to_owned())
-}
-
-/// How the camera was set for the photo `reader` gives, reading no more of
-/// it than it takes.
-pub(crate) fn shot_in(reader: &mut dyn Read) -> io::Result<Option<Box<Shot>>> {
-    let mut bytes = Vec::new();
-    reader.take(HEAD).read_to_end(&mut bytes)?;
-    let starts = [&[0xFF, 0xD8][..], b"II*\0", b"MM\0*"];
-    if !starts.iter().any(|start| bytes.starts_with(start)) {
-        reader.take(MOST).read_to_end(&mut bytes)?;
-    }
-    Ok(exif_in(&bytes).as_ref().and_then(shot))
 }
 
 #[cfg(test)]

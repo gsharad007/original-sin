@@ -22,8 +22,10 @@ use shot::ShotRecord;
 /// themselves; 5 left out clocks worked out rather than read; 6 the
 /// identifier a Live Photo's picture and video share; 7 the dates of
 /// photos whose details are broken in part; 8 how far into its second a
-/// photo was taken; 9 how the camera was set.
-const VERSION: u32 = 9;
+/// photo was taken; 9 how the camera was set; 10 what every raw file says,
+/// where before only those that are plain TIFF were read, and how big its
+/// picture is rather than the small copy in it.
+const VERSION: u32 = 10;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -64,9 +66,8 @@ struct Stored {
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
     entries: HashMap<Key, Record>,
-    /// Whether an older version kept it, which did not note how cameras
-    /// were set.
-    lacks_shots: bool,
+    /// The version that kept it, if an older one.
+    older: Option<u32>,
     /// Photos this app wrote into, by their hash now.
     rewritten: Rewritten,
 }
@@ -99,7 +100,7 @@ impl Cache {
     pub(crate) fn load(file: Option<&Path>) -> Self {
         let bytes = file.and_then(|path| fs::read(path).ok()).unwrap_or_default();
         let version = postcard::take_from_bytes::<u32>(&bytes);
-        let lacks_shots = version.as_ref().is_ok_and(|(version, _)| *version < VERSION);
+        let older = version.as_ref().ok().map(|(version, _)| *version).filter(|v| *v < VERSION);
         let entries = match version {
             Ok((VERSION, _)) => postcard::from_bytes::<Stored>(&bytes).ok().map(|s| s.entries),
             Ok((version, _)) => older::upgraded(version, &bytes),
@@ -107,12 +108,14 @@ impl Cache {
         };
         let rewritten = file.and_then(Path::parent).map(Rewritten::load).unwrap_or_default();
         let entries = entries.map(|e| e.into_iter().collect()).unwrap_or_default();
-        Self { entries, lacks_shots, rewritten }
+        Self { entries, older, rewritten }
     }
 
-    /// Whether how a photo's camera was set is still to be read.
-    pub(crate) const fn lacks_shots(&self) -> bool {
-        self.lacks_shots
+    /// Whether an older version kept a photo without all that is read of it
+    /// now.
+    pub(crate) fn lacks_details(&self, item: &Item) -> bool {
+        let lacks = |version| version < 9 || MediaKind::is_raw(&item.relative);
+        item.kind == MediaKind::Photo && self.older.is_some_and(lacks)
     }
 
     /// The hash a photo is known by: its first, if this app wrote into it.

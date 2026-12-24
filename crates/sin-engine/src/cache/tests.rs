@@ -63,7 +63,7 @@ fn a_saved_scan_comes_back_with_every_remembered_fact() {
     assert_eq!((found.utc, found.path), (wanted.utc, wanted.path));
     assert_eq!(found.said, wanted.said);
     assert_eq!(found.shot, wanted.shot);
-    assert!(!cache.lacks_shots());
+    assert!(!cache.lacks_details(&item("a.nef", 1)));
 }
 
 #[test]

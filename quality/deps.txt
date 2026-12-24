@@ -835,6 +835,7 @@ sin-backup	sin-cast
 sin-backup	sin-catalog
 sin-backup	sin-core
 sin-backup	sin-engine
+sin-backup	sin-raw
 sin-backup	slab
 sin-backup	stable_deref_trait
 sin-backup	syn
@@ -1343,6 +1344,7 @@ sin-devices	sin-cast
 sin-devices	sin-catalog
 sin-devices	sin-core
 sin-devices	sin-engine
+sin-devices	sin-raw
 sin-devices	slab
 sin-devices	stable_deref_trait
 sin-devices	syn
@@ -1507,6 +1509,7 @@ sin-engine	simd_helpers
 sin-engine	sin-cast
 sin-engine	sin-catalog
 sin-engine	sin-core
+sin-engine	sin-raw
 sin-engine	slab
 sin-engine	stable_deref_trait
 sin-engine	syn

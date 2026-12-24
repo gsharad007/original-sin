@@ -91,7 +91,6 @@ pub fn sin_imaging::picture::encode_jpeg(&image::images::dynimage::DynamicImage,
 pub fn sin_imaging::picture::encode_png(&image::images::dynimage::DynamicImage) -> alloc::vec::Vec<u8>
 pub fn sin_imaging::picture::fitted(image::images::dynimage::DynamicImage, u32) -> image::images::dynimage::DynamicImage
 pub fn sin_imaging::picture::histogram(&image::images::buffer::RgbaImage) -> sin_imaging::picture::Histogram
-pub fn sin_imaging::picture::is_raw(&std::path::Path) -> bool
 pub fn sin_imaging::picture::keep_thumbnail((&std::path::Path, &std::path::Path), sin_core::hash::ContentHash, &std::path::Path) -> bool
 pub fn sin_imaging::picture::looks_of(&image::images::buffer::RgbaImage) -> sin_core::hash::VisualHash
 pub fn sin_imaging::picture::luma(u8, u8, u8) -> u8

@@ -19,10 +19,11 @@ pub enum MediaKind {
 }
 
 impl MediaKind {
-    const PHOTOS: &'static [&'static str] = &[
-        "jpg", "jpeg", "png", "heic", "heif", "hif", "avif", "webp", "gif", "tif", "tiff", "bmp",
-        "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw",
-        "x3f",
+    const PHOTOS: &'static [&'static str] =
+        &["jpg", "jpeg", "png", "heic", "heif", "hif", "avif", "webp", "gif", "tif", "tiff", "bmp"];
+    const RAWS: &'static [&'static str] = &[
+        "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "rwl", "raf", "pef",
+        "srw", "x3f",
     ];
     const VIDEOS: &'static [&'static str] =
         &["mp4", "mov", "m4v", "avi", "mkv", "3gp", "mts", "m2ts", "mpg", "mpeg", "wmv", "webm"];
@@ -33,11 +34,18 @@ impl MediaKind {
     pub fn from_extension(extension: &str) -> Option<Self> {
         let extension = extension.to_ascii_lowercase();
         let is_in = |names: &[&str]| names.contains(&extension.as_str());
-        if is_in(Self::PHOTOS) {
+        if is_in(Self::PHOTOS) || is_in(Self::RAWS) {
             Some(Self::Photo)
         } else {
             is_in(Self::VIDEOS).then_some(Self::Video)
         }
+    }
+
+    /// Whether a file is a camera's raw file, by its extension.
+    #[must_use]
+    pub fn is_raw(path: &Path) -> bool {
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        extension.is_some_and(|name| Self::RAWS.iter().any(|raw| raw.eq_ignore_ascii_case(name)))
     }
 }
 

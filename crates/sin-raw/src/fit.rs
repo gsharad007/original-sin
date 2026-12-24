@@ -9,10 +9,9 @@
 //! sensor data was misread, is refused.
 
 use image::RgbImage;
-use rayon::prelude::*;
 
 use super::develop::{Colour, invert};
-use super::sensor::{Readings, filter};
+use super::sensor::Readings;
 use sin_cast::{NearestFrom, SaturatingFrom};
 
 mod squares;
@@ -21,8 +20,11 @@ use squares::matrix;
 mod curve;
 use curve::{along, curve};
 
-/// Patches across the grid, at most.
-const ACROSS: usize = 96;
+mod align;
+
+mod patches;
+use patches::{Patch, patches};
+
 /// Fewer usable patches than this and nothing is fitted.
 const FEWEST: usize = 48;
 /// Rounds of fitting the matrix, then the curve.
@@ -80,16 +82,6 @@ fn shaped((width, height): (usize, usize), (wide, long): (usize, usize)) -> (usi
     }
 }
 
-/// One patch: the sensor's average reading of each colour and its
-/// highest reading, and the JPEG's average colour and how much it varies.
-#[derive(Clone, Copy, Debug, Default)]
-struct Patch {
-    raw: [f64; 3],
-    peak: u16,
-    look: [f64; 3],
-    spread: f64,
-}
-
 /// What the fit found: the colours to develop with, and the black level
 /// of each colour, which it may have corrected.
 #[derive(Clone, Debug)]
@@ -135,117 +127,6 @@ fn settled(patches: &[Patch], mut black: [f64; 3], white: f64) -> Option<[f64; 3
         }
     }
     Some(black)
-}
-
-/// The grid's patches, each read from the sensor and from the JPEG.
-fn patches(readings: &Readings, region: Region, look: &RgbImage) -> Option<Vec<Patch>> {
-    let (wide, long) = look.dimensions();
-    let across = ACROSS.min(usize::try_from(wide / 4).ok()?).min(region.width / 4);
-    let down = (across * region.height + region.width / 2) / region.width.max(1);
-    if across < 8 || down < 4 {
-        return None;
-    }
-    let mut patches: Vec<Patch> = (0..down)
-        .into_par_iter()
-        .flat_map_iter(|row| sensor_row(readings, region, (across, down), row))
-        .collect();
-    for (patch, (column, row)) in patches.iter_mut().zip(grid((across, down), (wide, long))) {
-        (patch.look, patch.spread) = look_patch(look, column, row);
-    }
-    Some(patches)
-}
-
-/// The cells of a grid `across` by `down` over a picture `wide` by `long`
-/// pixels, row by row: each cell's first and end column, then its first
-/// and end row.
-fn grid((across, down): (usize, usize), (wide, long): (u32, u32)) -> Vec<((u32, u32), (u32, u32))> {
-    let spans = |count: usize, size: u32| -> Vec<(u32, u32)> {
-        let edge =
-            |i: usize| u32::try_from(i * usize::saturating_from(size) / count).unwrap_or(size);
-        (0..count).map(|i| (edge(i), edge(i + 1))).collect()
-    };
-    let (columns, rows) = (spans(across, wide), spans(down, long));
-    rows.iter().flat_map(|&row| columns.iter().map(move |&column| (column, row))).collect()
-}
-
-/// Each colour's sum and count of readings in one patch, and the highest
-/// reading of any.
-type Sums = ([u64; 3], [u64; 3], u16);
-
-/// One row of patches from the sensor: each colour's average reading
-/// and the highest reading of any.
-fn sensor_row(
-    readings: &Readings,
-    region: Region,
-    (across, down): (usize, usize),
-    row: usize,
-) -> Vec<Patch> {
-    let mut sums: Vec<Sums> = vec![([0; 3], [0; 3], 0); across];
-    let (top, bottom) = (row * region.height / down, (row + 1) * region.height / down);
-    for y in region.top + top..region.top + bottom {
-        add_line(&mut sums, readings, region, y);
-    }
-    sums.into_iter().map(averaged).collect()
-}
-
-/// Adds sensor line `y`, across the region, to the sums of the patches it
-/// crosses.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "hot sensor loop: the line lies inside, as asserted; colours are below three"
-)]
-fn add_line(sums: &mut [Sums], readings: &Readings, region: Region, y: usize) {
-    debug_assert!(
-        region.left + region.width <= readings.width
-            && (y + 1) * readings.width <= readings.samples.len(),
-        "the line lies inside the sensor"
-    );
-    let across = sums.len();
-    let line = &readings.samples[y * readings.width..(y + 1) * readings.width];
-    for x in 0..region.width {
-        let (sum, count, peak) = &mut sums[x * across / region.width];
-        let colour = usize::from(filter(readings.pattern, region.left + x, y));
-        let value = line[region.left + x];
-        sum[colour] += u64::from(value);
-        count[colour] += 1;
-        *peak = (*peak).max(value);
-    }
-}
-
-/// A patch of each colour's average reading, and the highest reading.
-fn averaged((sum, count, peak): Sums) -> Patch {
-    let mean = |c: usize| {
-        sum.get(c).zip(count.get(c)).map_or(0.0, |(&total, &seen)| {
-            f64::nearest_from(total) / f64::nearest_from(seen.max(1))
-        })
-    };
-    Patch { raw: std::array::from_fn(mean), peak, ..Patch::default() }
-}
-
-/// A patch of the JPEG: its average colour from nought to one, and the
-/// spread of its pixels about that.
-fn look_patch(
-    look: &RgbImage,
-    (left, right): (u32, u32),
-    (top, bottom): (u32, u32),
-) -> ([f64; 3], f64) {
-    let pixels: Vec<[f64; 3]> = (top..bottom)
-        .flat_map(|y| {
-            (left..right).map(move |x| look.get_pixel(x, y).0.map(|v| f64::from(v) / 255.0))
-        })
-        .collect();
-    let count = f64::nearest_from(pixels.len().max(1));
-    let total = pixels.iter().fold([0.0; 3], |mut total: [f64; 3], pixel| {
-        total.iter_mut().zip(pixel).for_each(|(sum, value)| *sum += value);
-        total
-    });
-    let mean = total.map(|sum| sum / count);
-    let spread = pixels
-        .iter()
-        .map(|pixel| pixel.iter().zip(&mean).map(|(v, m)| (v - m).powi(2)).sum::<f64>() / 3.0)
-        .sum::<f64>()
-        / count;
-    (mean, spread.sqrt())
 }
 
 /// The fitted matrix (with an offset when the black level is sought) and
@@ -316,7 +197,9 @@ impl Model {
         for (value, guess) in black.iter_mut().zip(guess) {
             *value = value.mul_add(white - guess, guess);
         }
-        black.iter().all(|&v| v.is_finite() && (0.0..white * 0.5).contains(&v)).then_some(black)
+        // WHY: where black is nought already, what is found lies a little to either side of it
+        let sound = black.iter().all(|&v| v.is_finite() && v < white * 0.5);
+        sound.then(|| black.map(|v| v.max(0.0)))
     }
 
     /// How far the patches miss the JPEG (root mean square, in levels of

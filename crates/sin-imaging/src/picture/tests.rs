@@ -17,7 +17,6 @@ fn a_fake_raw_shows_its_largest_preview() {
     let image = decode(&raw, Path::new("a.CR2")).expect("preview");
     assert_eq!((image.width(), image.height()), (64, 48));
     assert!(decode(&raw, Path::new("a.jpg")).is_some());
-    assert!(is_raw(Path::new("x.nef")) && !is_raw(Path::new("x.jpg")));
     assert!(embedded_preview(b"nothing here").is_none());
 }
 
@@ -121,6 +120,28 @@ fn sensor_data_kept_as_lossless_jpeg_is_no_preview() {
     ]);
     let preview = embedded_preview(&raw).expect("a preview");
     assert_eq!(imagesize::blob_size(preview).map(|size| size.width).ok(), Some(32));
+}
+
+/// A JPEG's start and a frame header: how it is coded, the bits of a
+/// colour, its height and width, and how many colours it names and has.
+fn framed(marker: u8, bits: u8, (count, listed): (u8, usize)) -> Vec<u8> {
+    let length = u8::try_from(8 + listed * 3).expect("short");
+    let head = [0xFF, 0xD8, 0xFF, marker, 0, length, bits, 0x20, 0, 0x30, 0, count];
+    [&head[..], &vec![1; listed * 3], &[0xFF, 0xDA, 0, 2]].concat()
+}
+
+#[test]
+fn sensor_data_that_only_starts_like_a_jpeg_is_no_preview() {
+    let real = jpeg(32, 24);
+    let length = |raw: &[u8]| embedded_preview(raw).map(<[u8]>::len);
+    let (whole, sensor) = (framed(0xC0, 8, (3, 3)), framed(0xC0, 8, (0x42, 3)));
+    assert_eq!(length(&[&whole[..], &real].concat()), Some(whole.len() + real.len()));
+    let others = [(0xC0, 8, (3, 5)), (0xC0, 0x9A, (3, 3)), (0xC5, 8, (3, 3))];
+    let others = others.map(|(marker, bits, count)| framed(marker, bits, count));
+    for bytes in others.iter().chain([&sensor]) {
+        assert_eq!(length(&[&bytes[..], &real].concat()), Some(real.len()), "{bytes:x?}");
+    }
+    assert_eq!(length(whole.get(..14).expect("longer")), None, "cut short");
 }
 
 #[test]

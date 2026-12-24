@@ -30,7 +30,8 @@ pub(crate) fn settings() -> [Field; 6] {
 }
 
 fn read(bytes: &[u8]) -> Option<Shot> {
-    shot_in(&mut &*bytes).expect("read").map(|shot| *shot)
+    let start = crate::probe::start_of(&mut &*bytes).expect("read");
+    shot(crate::probe::exif_in(&start).as_ref()?).map(|shot| *shot)
 }
 
 #[test]

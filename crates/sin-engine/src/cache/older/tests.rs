@@ -99,13 +99,15 @@ fn a_version_four_scan_forgets_the_clocks_it_guessed() {
     assert_eq!(own, Some(LocalSecond::from_unix(utc.unix() + here)));
 }
 
-/// Version 8 did not note how cameras were set: that alone is read from
-/// each photo, once.
-#[test]
-fn a_version_eight_scan_is_kept_and_how_cameras_were_set_read() {
+/// Reads a library twice, its scan put back in between to one that an
+/// older `version` kept as `kept` makes it.
+fn read_again<R: Serialize>(
+    (name, photo): (&str, &[u8]),
+    version: u32,
+    kept: impl Fn(Facts) -> R,
+) -> [Facts; 2] {
     let (library, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
-    let photo = crate::shot::tests::photo(&crate::shot::tests::settings());
-    fs::write(library.path().join("a.jpg"), photo).expect("photo");
+    fs::write(library.path().join(name), photo).expect("photo");
     let index = || {
         let cancel = crate::Cancel::default();
         let found = crate::index(library.path(), Some(cache.path()), &cancel, &|_| {});
@@ -114,15 +116,41 @@ fn a_version_eight_scan_is_kept_and_how_cameras_were_set_read() {
     let first = index();
     let file = super::super::file_for(cache.path(), library.path());
     let entries: Vec<(Key, Record)> = entries_of(&fs::read(&file).expect("scan")).expect("entries");
-    let camera = sin_core::Camera::parse("As version 8 kept it");
-    let eight = entries.into_iter().map(|(key, _)| {
-        let Record { basics, said, live, fraction, .. } =
-            record_of(&Facts { camera: camera.clone(), ..first.clone() });
-        (key, RecordEight { basics, said, live, fraction })
-    });
-    assert!(stored_by(8, eight.collect(), &file).lacks_shots());
+    let older = entries.into_iter().map(|(key, _)| (key, kept(first.clone()))).collect();
+    let photo = item(name, 1);
+    assert!(stored_by(version, older, &file).lacks_details(&photo));
     let second = index();
+    assert!(!Cache::load(Some(&file)).lacks_details(&photo));
+    [first, second]
+}
+
+/// Version 8 did not note how cameras were set: that alone is read from
+/// each photo, once.
+#[test]
+fn a_version_eight_scan_is_kept_and_how_cameras_were_set_read() {
+    let photo = crate::shot::tests::photo(&crate::shot::tests::settings());
+    let camera = sin_core::Camera::parse("As version 8 kept it");
+    let [first, second] = read_again(("a.jpg", &photo), 8, |facts| {
+        let Record { basics, said, live, fraction, .. } =
+            record_of(&Facts { camera: camera.clone(), ..facts });
+        RecordEight { basics, said, live, fraction }
+    });
     assert_eq!(second.camera, camera, "the photo is not read whole again");
     assert!(second.shot.is_some() && second.shot == first.shot);
-    assert!(!Cache::load(Some(&file)).lacks_shots());
+}
+
+/// Version 9 read no details of raw files that are not plain TIFF: they are
+/// read once, and the rest is kept.
+#[test]
+fn a_version_nine_scan_is_kept_and_what_raw_files_say_read() {
+    let taken = crate::fixture::text(exif::Tag::DateTimeOriginal, "2024:05:06 07:08:09");
+    let jpeg = crate::shot::tests::photo(&[taken]);
+    let tiff = crate::jpeg::exif(&jpeg).expect("details");
+    let olympus = [b"MMOR", tiff.get(4..).expect("the rest")].concat();
+    let content = sin_core::ContentHash::from_bytes([9; 32]);
+    let [first, second] = read_again(("a.orf", &olympus), 9, |facts| {
+        record_of(&Facts { content, local: None, ..facts })
+    });
+    assert!(first.local.is_some() && second.local == first.local);
+    assert_eq!(second.content, content, "the photo is not hashed again");
 }

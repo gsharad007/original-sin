@@ -1,6 +1,6 @@
 //! Media kinds, shapes and the richer rule.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use sin_core::{
     Camera, ContentHash, Dimensions, Facts, Fraction, Layout, LocalSecond, MediaKind, Place,
@@ -23,6 +23,12 @@ fn extensions_pick_the_media_kind_whatever_their_case() {
     for raw in ["pef", "SRW", "nrw", "srf", "sr2", "x3f"] {
         assert_eq!(MediaKind::from_extension(raw), Some(MediaKind::Photo), "{raw}");
     }
+    for raw in ["a.CR3", "b/c.rwl", "d.orf"] {
+        assert!(MediaKind::is_raw(Path::new(raw)), "{raw}");
+        let extension = Path::new(raw).extension().and_then(|e| e.to_str()).expect("one");
+        assert_eq!(MediaKind::from_extension(extension), Some(MediaKind::Photo), "{raw}");
+    }
+    assert!(!MediaKind::is_raw(Path::new("a.jpg")) && !MediaKind::is_raw(Path::new("nef")));
     for video in ["m2ts", "MPG", "mpeg"] {
         assert_eq!(MediaKind::from_extension(video), Some(MediaKind::Video), "{video}");
     }

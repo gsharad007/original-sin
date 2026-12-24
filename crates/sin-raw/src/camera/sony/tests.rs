@@ -2,10 +2,9 @@ use super::*;
 use crate::camera::tests::read_with;
 use crate::fixture::{CameraFile, Value, sensor_tags};
 use crate::ljpeg::tests::{Coding, encode};
-use crate::scene::{LONG, WIDE, jpeg_miss, readings};
+use crate::scene::{BAYER, LONG, WIDE, jpeg_miss, readings};
 use crate::tiff;
 
-const RGGB: [[u8; 2]; 2] = [[0, 1], [1, 2]];
 /// A camera's curve points, as Sony cameras give them.
 const POINTS: [u16; 4] = [8000, 10400, 12900, 14100];
 
@@ -106,25 +105,25 @@ fn the_curve_doubles_its_steepness_at_each_point() {
 
 #[test]
 fn a_compressed_arw_reads_close_to_what_was_packed_and_matches_its_jpeg() {
-    let samples = readings(RGGB, (128.0, 4095.0), 0);
+    let samples = readings(BAYER, (128.0, 4095.0), 0);
     let data = compressed_rows(&samples, &curve(Some(&POINTS.map(u64::from))));
-    let file = arw(COMPRESSED, 8, data);
+    let file = arw(COMPRESSED, 12, data);
     let camera = camera(&file).expect("read");
     let close = camera.readings.samples.iter().zip(&samples).all(|(&a, &b)| a.abs_diff(b) <= 24);
     assert!(close, "compression loses little");
-    assert_eq!(camera.black, ([128.0; 3], false), "no black in the file: the usual, guessed");
+    assert_eq!(camera.black, ([128.0; 3], true), "no black in the file: the usual");
     assert_eq!(camera.bits, 12);
     let miss = jpeg_miss(&file.bytes());
     assert!(miss <= 8, "missed the JPEG by {miss}");
 }
 
 #[test]
-fn a_black_level_the_file_does_not_give_is_found_by_the_fit() {
-    let samples = readings(RGGB, (900.0, 16_383.0), 0);
+fn the_usual_black_level_stands_in_for_one_the_file_does_not_give() {
+    let samples = readings(BAYER, (512.0, 16_383.0), 0);
     let data = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
     let file = arw(1, 14, data);
     let camera = camera(&file).expect("read");
-    assert_eq!(camera.black, ([512.0; 3], false));
+    assert_eq!(camera.black, ([512.0; 3], true));
     let miss = jpeg_miss(&file.bytes());
     assert!(miss <= 8, "missed the JPEG by {miss}");
     let mut given = file;
@@ -138,7 +137,6 @@ fn camera_black(file: &CameraFile) -> ([f32; 3], bool) {
 
 #[test]
 fn other_kinds_of_arw_are_refused() {
-    assert!(camera(&arw(COMPRESSED, 12, vec![0; WIDE * LONG * 2])).is_none(), "the first kind");
     assert!(camera(&arw(1, 10, vec![0; WIDE * LONG * 2])).is_none());
     assert!(camera(&arw(COMPRESSED, 8, vec![0; 100])).is_none(), "too little data");
     assert!(camera(&arw(LOSSLESS, 14, Vec::new())).is_none(), "no tiles");
@@ -193,11 +191,11 @@ fn tiled_arw(tiles: &[Vec<u8>]) -> CameraFile {
 
 #[test]
 fn a_lossless_arw_is_read_from_its_tiles_and_matches_its_jpeg() {
-    let samples = readings(RGGB, (512.0, 16_383.0), 0);
+    let samples = readings(BAYER, (512.0, 16_383.0), 0);
     let file = tiled_arw(&tiles(&samples));
     let read = camera(&file).expect("read");
     assert_eq!(read.readings.samples, samples);
-    assert_eq!((read.bits, read.black), (14, ([512.0; 3], false)));
+    assert_eq!((read.bits, read.black), (14, ([512.0; 3], true)));
     let miss = jpeg_miss(&file.bytes());
     assert!(miss <= 8, "missed the JPEG by {miss}");
     let coding = Coding { precision: 14, predictor: 1, restart: 0 };

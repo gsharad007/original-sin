@@ -3,6 +3,7 @@
 
 use rayon::prelude::*;
 
+use super::filter::Pattern;
 use super::ljpeg;
 use super::tiff::{Ifd, Order};
 use sin_cast::{NearestFrom, SaturatingFrom};
@@ -24,8 +25,6 @@ const TILE_LENGTH: u16 = 323;
 const TILE_OFFSETS: u16 = 324;
 const TILE_BYTES: u16 = 325;
 const NEW_SUBFILE: u16 = 254;
-const CFA_REPEAT: u16 = 33421;
-const CFA_PATTERN: u16 = 33422;
 const LINEARIZATION: u16 = 50712;
 const BLACK_REPEAT: u16 = 50713;
 const BLACK_LEVEL: u16 = 50714;
@@ -40,11 +39,21 @@ const LINEAR_RAW: u64 = 34892;
 /// How the sensor's colours lie, for one sample per pixel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Layout {
-    /// A 2 by 2 colour filter: the colour (0 red, 1 green, 2 blue) of
-    /// each place, row by row.
-    Bayer([[u8; 2]; 2]),
+    /// Through a colour filter.
+    Filtered(Pattern),
     /// Three colours at every pixel.
     Linear,
+}
+
+impl Layout {
+    /// How many pixels across the blocks are that small pictures are made
+    /// from, one pixel each.
+    pub(super) const fn block(&self) -> usize {
+        match self {
+            Self::Filtered(pattern) => pattern.block(),
+            Self::Linear => 1,
+        }
+    }
 }
 
 /// The sensor's active area, each sample as light from nought to one.
@@ -56,22 +65,14 @@ pub(super) struct Sensor {
     pub light: Vec<f32>,
 }
 
-/// A camera's own raw data: one reading a pixel through a 2 by 2 colour
-/// filter, row by row, as the sensor gave them.
+/// A camera's own raw data: one reading a pixel through a colour filter,
+/// row by row, as the sensor gave them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Readings {
     pub width: usize,
     pub height: usize,
-    pub pattern: [[u8; 2]; 2],
+    pub pattern: Pattern,
     pub samples: Vec<u16>,
-}
-
-/// The colour of the filter at `x`, `y`: the pattern repeats every two
-/// places across and down.
-pub(super) const fn filter(pattern: [[u8; 2]; 2], x: usize, y: usize) -> u8 {
-    let [even, odd] = pattern;
-    let [left, right] = if y.is_multiple_of(2) { even } else { odd };
-    if x.is_multiple_of(2) { left } else { right }
 }
 
 impl Readings {
@@ -79,17 +80,12 @@ impl Readings {
     /// sensor is no bigger than the largest read here.
     pub(super) fn new(
         (width, height): (usize, usize),
-        pattern: [[u8; 2]; 2],
+        pattern: Pattern,
         samples: Vec<u16>,
     ) -> Option<Self> {
         let fits = width >= 2 && height >= 2 && width.checked_mul(height)? <= MOST_PIXELS;
-        let colours = pattern.as_flattened().iter().all(|&colour| colour <= 2);
-        (fits && colours && samples.len() == width * height).then_some(Self {
-            width,
-            height,
-            pattern,
-            samples,
-        })
+        let whole = fits && samples.len() == width * height;
+        whole.then_some(Self { width, height, pattern, samples })
     }
 
     /// The part from `left`, `top`, of `width` by `height`, with the
@@ -107,9 +103,7 @@ impl Readings {
         if (left, top, width, height) == (0, 0, self.width, self.height) {
             return Some(self);
         }
-        let pattern = std::array::from_fn(|y| {
-            std::array::from_fn(|x| filter(self.pattern, x + left, y + top))
-        });
+        let pattern = self.pattern.from((left, top));
         let samples = (top..top + height)
             .flat_map(|y| self.samples.iter().skip(y * self.width + left).take(width).copied())
             .collect();
@@ -125,41 +119,29 @@ impl Readings {
             .enumerate()
             .flat_map_iter(|(y, row)| {
                 row.iter().enumerate().map(move |(x, &value)| {
-                    let colour = usize::from(filter(pattern, x, y));
-                    let black = black.get(colour).copied().unwrap_or_default();
+                    let black = black.get(pattern.colour(x, y)).copied().unwrap_or_default();
                     ((f32::from(value) - black) / (white - black).max(1.0)).clamp(0.0, 1.0)
                 })
             })
             .collect();
-        Sensor { width, height, layout: Layout::Bayer(pattern), light }
+        Sensor { width, height, layout: Layout::Filtered(pattern), light }
     }
 
     /// The reading at which the sensor is full. Where light filled it, the
-    /// readings pile up at the top, many at one value and few just below;
-    /// else it is the most `bits` can hold. A stuck pixel or a few is no
-    /// pile.
+    /// readings pile up near the top; else it is the most `bits` can hold.
     pub(super) fn white(&self, bits: u32) -> f32 {
         let full = (1_u32 << bits.min(16)) - 1;
-        let counts = self.counts();
-        let piles = counts.iter().filter_map(|counts| {
-            let pixels: u64 = counts.iter().map(|&count| u64::from(count)).sum();
-            let top = counts.iter().rposition(|&count| count >= 4)?;
-            let window = |end: usize| -> u64 {
-                let near = counts.get(end.saturating_sub(16)..=end).unwrap_or_default();
-                near.iter().map(|&count| u64::from(count)).sum()
-            };
-            let (pile, below) = (window(top), window(top.saturating_sub(17)));
-            (pile >= 16 && pile * 10_000 >= pixels && pile >= below * 4).then_some(top)
-        });
-        piles.min().map_or_else(|| f32::nearest_from(full), f32::nearest_from)
+        let piles = self.counts().iter().filter_map(|counts| pile(counts)).min();
+        piles.map_or_else(|| f32::nearest_from(full), f32::nearest_from)
     }
 
     /// `counts` with the readings of `rows` added, the first of them row `top`.
     fn tallied(&self, mut counts: [Vec<u32>; 3], top: usize, rows: &[u16]) -> [Vec<u32>; 3] {
         for (index, &value) in rows.iter().enumerate() {
             let (x, y) = (index % self.width, top + index / self.width);
-            let colour = usize::from(filter(self.pattern, x, y));
-            let slot = counts.get_mut(colour).and_then(|c| c.get_mut(usize::from(value)));
+            let slot = counts
+                .get_mut(self.pattern.colour(x, y))
+                .and_then(|c| c.get_mut(usize::from(value)));
             if let Some(count) = slot {
                 *count += 1;
             }
@@ -209,7 +191,8 @@ pub(super) fn shape_of(raw: &Ifd<'_>) -> Option<(usize, usize)> {
 /// The sensor data of the directory, read from the file.
 pub(super) fn read(file: &[u8], order: Order, ifd: &Ifd<'_>) -> Option<Sensor> {
     let shape = Shape::of(ifd)?;
-    let layout = layout(ifd, shape.samples)?;
+    let filtered = || Pattern::tagged(ifd).map(Layout::Filtered);
+    let layout = if shape.samples == 3 { Layout::Linear } else { filtered()? };
     let levels = Levels::of(ifd, shape.samples)?;
     let pieces = pieces(file, ifd, &shape)?;
     let samples = samples(ifd.number_at(COMPRESSION, 0)?, (order, &pieces), &shape)?;
@@ -372,19 +355,6 @@ fn lossless(pieces: &[Piece<'_>], shape: &Shape) -> Option<Vec<u16>> {
     Some(out)
 }
 
-/// The colour filter, which must repeat every 2 by 2 pixels.
-fn layout(ifd: &Ifd<'_>, samples: usize) -> Option<Layout> {
-    if samples == 3 {
-        return Some(Layout::Linear);
-    }
-    let repeat = ifd.numbers(CFA_REPEAT).unwrap_or_else(|| vec![2, 2]);
-    let &[a, b, c, d] = ifd.bytes(CFA_PATTERN)? else { return None };
-    if repeat != [2, 2] || [a, b, c, d].iter().any(|&colour| colour > 2) {
-        return None;
-    }
-    Some(Layout::Bayer([[a, b], [c, d]]))
-}
-
 /// What a sample of no light and of full light read, per place in the
 /// black level's repeating pattern, and the table that straightens them.
 #[derive(Clone, Debug)]
@@ -460,6 +430,26 @@ fn active(ifd: &Ifd<'_>, samples: Vec<u16>, shape: Shape) -> (Vec<u16>, Shape) {
         samples.iter().skip(start).take((right - left) * shape.samples).copied()
     });
     (rows.collect(), Shape { width: right - left, height: bottom - top, ..shape })
+}
+
+/// The reading at the head of the pile that a full sensor leaves in the
+/// counts of a colour's readings, if there is one: many close together,
+/// with few just below and hardly any above. A stuck pixel or a few is no
+/// pile.
+fn pile(counts: &[u32]) -> Option<usize> {
+    let sum = |counts: &[u32]| counts.iter().map(|&count| u64::from(count)).sum::<u64>();
+    let near = |top: usize| counts.get(top.saturating_sub(16)..=top).unwrap_or_default();
+    let least = (sum(counts) / 10_000).max(50);
+    let mut above = 0;
+    for (top, &count) in counts.iter().enumerate().rev().take_while(|&(top, _)| top > 32) {
+        let (pile, below) = (sum(near(top)), sum(near(top - 17)));
+        if pile >= least && pile >= below * 4 && pile >= above * 20 {
+            let most = near(top).iter().enumerate().max_by_key(|&(_, count)| count);
+            return most.map(|(at, _)| top - 16 + at);
+        }
+        above += u64::from(count);
+    }
+    None
 }
 
 #[cfg(test)]

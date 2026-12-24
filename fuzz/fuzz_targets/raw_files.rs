@@ -19,4 +19,6 @@ fuzz_target!(|data: &[u8]| {
         assert!(picture.width() > 0 && picture.height() > 0);
     }
     drop(sin_raw::develop(data, Some(16), look));
+    drop(sin_raw::details(data));
+    drop(sin_raw::size(data));
 });

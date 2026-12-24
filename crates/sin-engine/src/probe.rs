@@ -1,7 +1,9 @@
 use std::io::{self, Cursor, Read};
 
 use exif::{In, Tag, Value};
-use sin_core::{Camera, ContentHash, Dimensions, Facts, Fraction, LocalSecond, Place, UtcSecond};
+use sin_core::{
+    Camera, ContentHash, Dimensions, Facts, Fraction, LocalSecond, MediaKind, Place, UtcSecond,
+};
 
 use crate::listing::Item;
 use crate::video::{self, Sniffer};
@@ -9,6 +11,9 @@ use sin_cast::SaturatingFrom;
 
 const MAX_PHOTO_BYTES: u64 = 268_435_456;
 const CHUNK_BYTES: usize = 262_144;
+/// How much of a photo is read for its details, which JPEG and TIFF keep at
+/// the start.
+const START_BYTES: u64 = 524_288;
 
 pub(crate) fn hash_and_keep(
     reader: &mut dyn Read,
@@ -50,6 +55,18 @@ pub(crate) fn keeps_in_memory(item: &Item) -> bool {
     item.kind == sin_core::MediaKind::Photo && item.bytes <= MAX_PHOTO_BYTES
 }
 
+/// As much of a photo as its details take: all of it for the kinds that
+/// may keep them anywhere.
+pub(crate) fn start_of(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader.take(START_BYTES).read_to_end(&mut bytes)?;
+    let early = [&[0xFF, 0xD8][..], b"II*\0", b"MM\0*"];
+    if !early.iter().any(|start| bytes.starts_with(start)) {
+        reader.take(MAX_PHOTO_BYTES).read_to_end(&mut bytes)?;
+    }
+    Ok(bytes)
+}
+
 /// Whether to look in the file for what a video says of itself.
 pub(crate) fn sniffs(item: &Item) -> bool {
     item.kind == sin_core::MediaKind::Video
@@ -71,7 +88,7 @@ pub(crate) fn describe(
         local: local.or(video.local),
         fraction: exif.as_ref().and_then(fraction),
         utc: video.utc.or(universal),
-        shape: bytes.and_then(dimensions),
+        shape: bytes.and_then(|bytes| dimensions(item, bytes)),
         camera: exif.as_ref().and_then(camera).or(video.camera),
         place: exif.as_ref().and_then(place).or(video.place),
         live: exif.as_ref().and_then(crate::apple::live_id).or(video.live),
@@ -125,9 +142,15 @@ pub(crate) fn has_any_exif(bytes: &[u8]) -> bool {
     exif_in(bytes).is_some_and(|exif| exif.fields().next().is_some())
 }
 
-fn dimensions(bytes: &[u8]) -> Option<Dimensions> {
-    let size = imagesize::blob_size(bytes).ok()?;
-    Dimensions::try_new(u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?)
+/// How big the picture is. The one a raw file starts with is often only a
+/// small copy.
+fn dimensions(item: &Item, bytes: &[u8]) -> Option<Dimensions> {
+    let raw = MediaKind::is_raw(&item.relative).then(|| sin_raw::size(bytes)).flatten();
+    let (width, height) = raw.or_else(|| {
+        let size = imagesize::blob_size(bytes).ok()?;
+        Some((u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?))
+    })?;
+    Dimensions::try_new(width, height)
 }
 
 /// A photo's EXIF, with what can be read of it when some of it is broken:
@@ -149,7 +172,10 @@ fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
 fn read_with(reader: &exif::Reader, bytes: &[u8]) -> Option<Result<exif::Exif, exif::Error>> {
     Some(match crate::jpeg::header(bytes) {
         Some(header) => reader.read_raw(crate::jpeg::exif(header)?.to_vec()),
-        None => reader.read_from_container(&mut Cursor::new(bytes)),
+        None => sin_raw::details(bytes).map_or_else(
+            || reader.read_from_container(&mut Cursor::new(bytes)),
+            |tiff| reader.read_raw(tiff),
+        ),
     })
 }
 
@@ -300,6 +326,24 @@ mod tests {
         let content = ContentHash::from_bytes([4; 32]);
         let facts = describe(&item(MediaKind::Photo, 1), content, Some(&bytes), None);
         assert_eq!(facts.live, sin_core::LiveId::parse(ID));
+    }
+
+    #[test]
+    fn a_raw_file_gives_its_date_and_how_big_its_picture_is() {
+        let describe = |name: &str, bytes: &[u8]| {
+            let item = Item { relative: PathBuf::from(name), ..item(MediaKind::Photo, 1) };
+            describe(&item, ContentHash::from_bytes([5; 32]), Some(bytes), None)
+        };
+        let taken = "2024:05:06 07:08:09";
+        let jpeg = saying(&[(Tag::DateTimeOriginal, taken), (Tag::Model, "OM-1")]);
+        let tiff = crate::jpeg::exif(&jpeg).expect("details");
+        let olympus = describe("a.orf", &[b"MMOR", tiff.get(4..).expect("the rest")].concat());
+        assert_eq!(olympus.local, LocalSecond::parse_exif(taken));
+        assert_eq!(olympus.camera, Camera::parse("OM-1"));
+        let dng = sin_raw::fixture::Dng::bayer(8, 6, sin_raw::fixture::RGGB, &[0; 48]).bytes();
+        let size = |facts: Facts| facts.shape.map(|shape| (shape.width(), shape.height()));
+        assert_eq!(size(describe("a.dng", &dng)), Some((8, 6)));
+        assert_eq!(size(describe("a.tif", &dng)), None, "only a raw file's sensor counts");
     }
 
     #[test]
