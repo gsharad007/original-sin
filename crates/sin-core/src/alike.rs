@@ -96,26 +96,14 @@ fn before_each(shelves: impl Iterator<Item = usize>) -> Vec<usize> {
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::*;
-
     use super::*;
 
-    proptest! {
-        #[test]
-        fn finds_each_look_alike_once_and_nothing_else(
-            hash in any::<u64>(),
-            flips in prop::collection::vec(prop::collection::btree_set(0u32..64, 0..=14), 0..20),
-            distance in 0u32..12,
-        ) {
-            let hash = VisualHash::from_bits(hash);
-            let flipped = |flips: &std::collections::BTreeSet<u32>| {
-                VisualHash::from_bits(flips.iter().fold(hash.bits(), |bits, flip| bits ^ (1 << flip)))
-            };
-            let pictures: Vec<_> = flips.iter().map(flipped).zip(0usize..).collect();
-            let mut found: Vec<_> = Alike::within(distance, pictures.clone()).like(hash).collect();
-            found.sort_unstable();
-            let each = pictures.iter().filter(|(other, _)| hash.distance(*other) <= distance);
-            prop_assert_eq!(found, each.map(|&(_, at)| at).collect::<Vec<_>>());
-        }
+    #[test]
+    fn a_picture_near_in_every_piece_is_met_once() {
+        let pictures = [0, 0x0001_0001_0001_0001, u64::MAX].map(VisualHash::from_bits);
+        let alike = Alike::within(4, pictures.into_iter().zip(0..));
+        let mut found: Vec<u32> = alike.like(VisualHash::from_bits(0)).collect();
+        found.sort_unstable();
+        assert_eq!(found, [0, 1]);
     }
 }

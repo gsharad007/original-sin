@@ -9,6 +9,7 @@
 //! There is no encryption: a network at home has no names to make
 //! certificates for. Whoever can listen in on the network can see what is
 //! looked at.
+#![forbid(unsafe_code)]
 
 mod address;
 mod clock;

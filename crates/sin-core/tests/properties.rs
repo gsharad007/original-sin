@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use proptest::prelude::*;
 use sin_core::{
-    Action, Camera, ContentHash, Decisions, Dimensions, Facts, Layout, LocalSecond, MediaKind,
-    Place, Plan, Tier, UtcSecond, Verdict, VisualHash, is_sidecar_for, judge,
+    Action, Alike, Camera, ContentHash, Decisions, Dimensions, Facts, Layout, LocalSecond,
+    MediaKind, Place, Plan, Tier, UtcSecond, Verdict, VisualHash, is_sidecar_for, judge,
 };
 
 fn arb_facts(prefix: &'static str) -> impl Strategy<Value = Facts> {
@@ -167,5 +167,22 @@ proptest! {
         prop_assert!(is_sidecar_for(&media, &plain));
         prop_assert!(is_sidecar_for(&media, &long));
         prop_assert!(!is_sidecar_for(&media, &other));
+    }
+
+    #[test]
+    fn each_look_alike_is_found_once_and_nothing_else(
+        hash in any::<u64>(),
+        flips in prop::collection::vec(prop::collection::btree_set(0u32..64, 0..=14), 0..20),
+        distance in 0u32..12,
+    ) {
+        let hash = VisualHash::from_bits(hash);
+        let flipped = |flips: &BTreeSet<u32>| {
+            VisualHash::from_bits(flips.iter().fold(hash.bits(), |bits, flip| bits ^ (1 << flip)))
+        };
+        let pictures: Vec<_> = flips.iter().map(flipped).zip(0usize..).collect();
+        let mut found: Vec<_> = Alike::within(distance, pictures.clone()).like(hash).collect();
+        found.sort_unstable();
+        let each = pictures.iter().filter(|(other, _)| hash.distance(*other) <= distance);
+        prop_assert_eq!(found, each.map(|&(_, at)| at).collect::<Vec<_>>());
     }
 }

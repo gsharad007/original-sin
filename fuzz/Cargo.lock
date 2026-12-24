@@ -999,6 +999,7 @@ dependencies = [
  "sin-cast",
  "sin-catalog",
  "sin-core",
+ "sin-raw",
  "thiserror",
  "walkdir",
  "zip",
