@@ -58,7 +58,7 @@ fn own(token: &str, entry: &Entry) -> Option<String> {
         "{people}" => joined(entry),
         "{place}" => entry.place_name.as_ref().map(PlaceName::label),
         "{date}" => entry.days().map(days_text),
-        "{camera}" => entry.camera().map(str::to_owned),
+        "{camera}" => entry.camera_name().map(str::to_owned),
         "{name}" => entry.path().file_stem().map(|stem| stem.to_string_lossy().into_owned()),
         _ => entry.caption().map(str::to_owned),
     }

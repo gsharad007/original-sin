@@ -1770,6 +1770,7 @@ pub sin_catalog::Entry::things: alloc::vec::Vec<alloc::string::String>
 pub sin_catalog::Entry::writing: alloc::vec::Vec<alloc::string::String>
 impl sin_catalog::Entry
 pub fn sin_catalog::Entry::camera(&self) -> core::option::Option<&str>
+pub fn sin_catalog::Entry::camera_name(&self) -> core::option::Option<&str>
 pub fn sin_catalog::Entry::caption(&self) -> core::option::Option<&str>
 pub fn sin_catalog::Entry::copied(&self, u16, sin_catalog::Meta) -> Self
 pub fn sin_catalog::Entry::date(&self) -> core::option::Option<time::date::Date>
@@ -1777,6 +1778,7 @@ pub fn sin_catalog::Entry::days(&self) -> core::option::Option<sin_catalog::when
 pub fn sin_catalog::Entry::folder(&self) -> &std::path::Path
 pub fn sin_catalog::Entry::haystack(&self) -> alloc::string::String
 pub const fn sin_catalog::Entry::is_copy(&self) -> bool
+pub fn sin_catalog::Entry::is_taken_with(&self, &str) -> bool
 pub fn sin_catalog::Entry::is_video(&self) -> bool
 pub fn sin_catalog::Entry::iso_date(&self) -> core::option::Option<alloc::string::String>
 pub fn sin_catalog::Entry::lens(&self) -> core::option::Option<&str>

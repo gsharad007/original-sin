@@ -187,7 +187,7 @@ fn file_preview(ui: &mut egui::Ui, full: &Path, height: f32) {
 fn facts_line(facts: &Facts) -> String {
     let size = facts.shape.map(|s| format!("{} x {}", s.width(), s.height()));
     let taken = facts.local.map(|t| t.to_string());
-    let camera = facts.camera.as_ref().map(|c| c.as_str().to_owned());
+    let camera = facts.camera.as_ref().map(|c| c.name().to_owned());
     [size, Some(text::human_bytes(facts.bytes)), taken, camera]
         .into_iter()
         .flatten()

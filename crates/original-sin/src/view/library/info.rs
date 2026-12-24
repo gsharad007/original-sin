@@ -64,7 +64,7 @@ fn folder(entry: &Entry, ui: &mut egui::Ui) -> Option<Msg> {
 /// bytes it holds.
 fn size_line(entry: &Entry) -> String {
     let shape = entry.facts.shape.map(|d| format!("{} \u{d7} {}", d.width(), d.height()));
-    let camera = entry.camera().map(str::to_owned);
+    let camera = entry.camera_name().map(str::to_owned);
     let parts = [shape, Some(text::human_bytes(entry.facts.bytes)), camera];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ")
 }

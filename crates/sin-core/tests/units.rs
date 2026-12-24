@@ -71,9 +71,12 @@ fn videos_and_unknown_sizes_are_never_richer() {
 }
 
 #[test]
-fn camera_names_are_trimmed_and_lowercased() {
+fn cameras_match_in_any_case_and_keep_their_own_spelling() {
     let camera = Camera::parse("  Pixel 7 ").expect("camera");
-    assert_eq!(camera.as_str(), "pixel 7");
+    assert_eq!((camera.name(), camera.as_str()), ("Pixel 7", "pixel 7"));
+    assert_eq!(Some(&camera), Camera::parse("PIXEL 7").as_ref());
+    assert!(camera.is_named("pixel 7") && camera.is_named("Pixel 7"));
+    assert!(!camera.is_named("Pixel") && !camera.is_named("Pixel 7a"));
     assert!(Camera::parse("   ").is_none());
 }
 

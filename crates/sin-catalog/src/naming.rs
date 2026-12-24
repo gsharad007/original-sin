@@ -49,7 +49,7 @@ pub fn file_name(template: &str, entry: &Entry, sequence: usize, extension: &str
         .replace("{date}", &date(entry))
         .replace("{time}", &clock(entry))
         .replace("{seq}", &format!("{sequence:04}"))
-        .replace("{camera}", entry.camera().unwrap_or("camera"))
+        .replace("{camera}", entry.camera_name().unwrap_or("camera"))
         .replace("{rating}", &entry.meta.rating.stars().to_string());
     let filled = safe(&filled);
     let filled = if filled.is_empty() { safe(&stem) } else { filled };

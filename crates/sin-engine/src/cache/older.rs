@@ -88,7 +88,7 @@ pub(super) fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>>
         4 | 5 => renewed::<RecordFive>(bytes),
         6 | 7 => renewed::<RecordSeven>(bytes),
         8 => renewed::<RecordEight>(bytes),
-        9 => renewed::<Record>(bytes),
+        9 | 10 => renewed::<Record>(bytes),
         _ => None,
     }?;
     let zone = jiff::tz::TimeZone::system();

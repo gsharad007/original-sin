@@ -6,6 +6,8 @@ use std::ffi::OsStr;
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
 
+use sin_core::Camera;
+
 use super::overview::{Country, Overview, Year};
 use crate::albums::Albums;
 use crate::entry::Entry;
@@ -28,6 +30,14 @@ fn by_name(tally: Tally<'_>) -> Vec<(String, usize)> {
     counts.into_iter().map(|(name, count)| (name.to_owned(), count)).collect()
 }
 
+/// The counts, by the name of the camera; one spelled in two ways goes by
+/// the spelling found first.
+fn cameras(tally: Tally<'_, &Camera>) -> Vec<(String, usize)> {
+    let mut counts: Vec<_> = tally.into_iter().collect();
+    counts.sort_unstable_by_key(|(camera, _)| camera.as_str());
+    counts.into_iter().map(|(camera, count)| (camera.name().to_owned(), count)).collect()
+}
+
 #[derive(Default)]
 pub(super) struct Counts<'a> {
     overview: Overview,
@@ -37,7 +47,7 @@ pub(super) struct Counts<'a> {
     folders: Tally<'a, &'a OsStr>,
     tags: Tally<'a>,
     people: Tally<'a>,
-    cameras: Tally<'a>,
+    cameras: Tally<'a, &'a Camera>,
     things: Tally<'a>,
     towns: Tally<'a, (&'a str, &'a str)>,
 }
@@ -84,7 +94,7 @@ impl<'a> Counts<'a> {
 
     fn take_labels(&mut self, entry: &'a Entry) {
         entry.meta.names().into_iter().for_each(|name| count(&mut self.people, name));
-        entry.camera().into_iter().for_each(|camera| count(&mut self.cameras, camera));
+        entry.facts.camera.iter().for_each(|camera| count(&mut self.cameras, camera));
         entry.things.iter().for_each(|thing| count(&mut self.things, thing));
         if let Some(name) = &entry.place_name {
             count(&mut self.towns, (&name.country, &name.city));
@@ -101,7 +111,7 @@ impl<'a> Counts<'a> {
         overview.tags = tags.filter_map(|(tag, count)| Some((Tag::parse(&tag)?, count))).collect();
         overview.tags.sort_by(|(one, _), (other, _)| one.segments().cmp(other.segments()));
         overview.people = by_name(self.people);
-        overview.cameras = by_name(self.cameras);
+        overview.cameras = cameras(self.cameras);
         overview.things = by_name(self.things);
         overview.things.sort_by_cached_key(|(thing, _)| thing.to_lowercase());
         overview.countries = countries(self.towns);

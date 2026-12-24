@@ -115,7 +115,7 @@ impl Catalog {
             Collection::Untagged => entry.meta.tags.is_empty(),
             Collection::Person(name) => entry.meta.has_person(name),
             Collection::Thing(word) => entry.things.contains(word),
-            Collection::Camera(camera) => entry.camera() == Some(camera.as_str()),
+            Collection::Camera(name) => entry.is_taken_with(name),
             other => Self::belongs_by_place(entry, other),
         }
     }

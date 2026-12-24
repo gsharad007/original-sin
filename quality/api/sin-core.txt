@@ -139,25 +139,22 @@ impl<T: core::clone::Clone> core::clone::Clone for sin_core::Alike<T>
 pub fn sin_core::Alike<T>::clone(&self) -> Self
 impl<T: core::fmt::Debug> core::fmt::Debug for sin_core::Alike<T>
 pub fn sin_core::Alike<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct sin_core::Camera(_)
+pub struct sin_core::Camera
 impl sin_core::Camera
 pub fn sin_core::Camera::as_str(&self) -> &str
 pub fn sin_core::Camera::is_compatible(core::option::Option<&Self>, core::option::Option<&Self>) -> bool
+pub fn sin_core::Camera::is_named(&self, &str) -> bool
+pub fn sin_core::Camera::name(&self) -> &str
 pub fn sin_core::Camera::parse(&str) -> core::option::Option<Self>
 impl core::clone::Clone for sin_core::Camera
 pub fn sin_core::Camera::clone(&self) -> Self
 impl core::cmp::Eq for sin_core::Camera
-impl core::cmp::Ord for sin_core::Camera
-pub fn sin_core::Camera::cmp(&self, &Self) -> core::cmp::Ordering
 impl core::cmp::PartialEq for sin_core::Camera
 pub fn sin_core::Camera::eq(&self, &Self) -> bool
-impl core::cmp::PartialOrd for sin_core::Camera
-pub fn sin_core::Camera::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
 impl core::fmt::Debug for sin_core::Camera
 pub fn sin_core::Camera::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for sin_core::Camera
-pub fn sin_core::Camera::hash<__H: core::hash::Hasher>(&self, &mut __H)
-impl core::marker::StructuralPartialEq for sin_core::Camera
+pub fn sin_core::Camera::hash<H: core::hash::Hasher>(&self, &mut H)
 pub struct sin_core::ContentHash(_)
 impl sin_core::ContentHash
 pub const fn sin_core::ContentHash::as_bytes(&self) -> &[u8; 32]

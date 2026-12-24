@@ -24,8 +24,9 @@ use shot::ShotRecord;
 /// photos whose details are broken in part; 8 how far into its second a
 /// photo was taken; 9 how the camera was set; 10 what every raw file says,
 /// where before only those that are plain TIFF were read, and how big its
-/// picture is rather than the small copy in it.
-const VERSION: u32 = 10;
+/// picture is rather than the small copy in it; 11 how the camera spells
+/// its name.
+const VERSION: u32 = 11;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -66,8 +67,8 @@ struct Stored {
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
     entries: HashMap<Key, Record>,
-    /// The version that kept it, if an older one.
-    older: Option<u32>,
+    /// Whether an older version kept it.
+    older: bool,
     /// Photos this app wrote into, by their hash now.
     rewritten: Rewritten,
 }
@@ -100,7 +101,7 @@ impl Cache {
     pub(crate) fn load(file: Option<&Path>) -> Self {
         let bytes = file.and_then(|path| fs::read(path).ok()).unwrap_or_default();
         let version = postcard::take_from_bytes::<u32>(&bytes);
-        let older = version.as_ref().ok().map(|(version, _)| *version).filter(|v| *v < VERSION);
+        let older = version.as_ref().is_ok_and(|(version, _)| *version < VERSION);
         let entries = match version {
             Ok((VERSION, _)) => postcard::from_bytes::<Stored>(&bytes).ok().map(|s| s.entries),
             Ok((version, _)) => older::upgraded(version, &bytes),
@@ -114,8 +115,7 @@ impl Cache {
     /// Whether an older version kept a photo without all that is read of it
     /// now.
     pub(crate) fn lacks_details(&self, item: &Item) -> bool {
-        let lacks = |version| version < 9 || MediaKind::is_raw(&item.relative);
-        item.kind == MediaKind::Photo && self.older.is_some_and(lacks)
+        item.kind == MediaKind::Photo && self.older
     }
 
     /// The hash a photo is known by: its first, if this app wrote into it.
@@ -177,7 +177,7 @@ fn record_of(facts: &Facts) -> Record {
         content: *facts.content.as_bytes(),
         local: facts.local.filter(|_| !facts.clock_guessed).map(LocalSecond::unix),
         shape: facts.shape.map(|s| (s.width(), s.height())),
-        camera: facts.camera.as_ref().map(|c| c.as_str().to_owned()),
+        camera: facts.camera.as_ref().map(|c| c.name().to_owned()),
         visual: facts.visual.map(VisualHash::bits),
         place: facts.place.map(|p| (p.latitude(), p.longitude(), p.altitude())),
         utc: facts.utc.map(UtcSecond::unix),

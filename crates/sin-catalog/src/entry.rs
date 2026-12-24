@@ -175,9 +175,21 @@ impl Entry {
         self.meta.caption.as_deref().or(self.facts.caption.as_deref())
     }
 
-    /// The camera that took it.
+    /// The camera that took it, in lower case.
     pub fn camera(&self) -> Option<&str> {
         self.facts.camera.as_ref().map(sin_core::Camera::as_str)
+    }
+
+    /// The camera that took it, as the camera spells its name.
+    #[must_use]
+    pub fn camera_name(&self) -> Option<&str> {
+        self.facts.camera.as_ref().map(sin_core::Camera::name)
+    }
+
+    /// Whether the camera of this name took it, in any case.
+    #[must_use]
+    pub fn is_taken_with(&self, name: &str) -> bool {
+        self.facts.camera.as_ref().is_some_and(|camera| camera.is_named(name))
     }
 
     /// The lens that took it.

@@ -127,7 +127,7 @@ fn completed(kept: Facts, found: Facts) -> Facts {
         fraction: kept.fraction.or(found.fraction),
         utc: kept.utc.or(found.utc),
         shape: found.shape.or(kept.shape),
-        camera: kept.camera.or(found.camera),
+        camera: found.camera.or(kept.camera),
         place: kept.place.or(found.place),
         said: kept.said.or(found.said),
         shot: found.shot,

@@ -40,7 +40,7 @@ type Known = (&'static str, fn(&Entry) -> Option<String>);
 
 const KNOWN: [Known; 7] = [
     ("Pixels", |entry| entry.facts.shape.map(|s| format!("{} \u{d7} {}", s.width(), s.height()))),
-    ("Camera", |entry| entry.camera().map(str::to_owned)),
+    ("Camera", |entry| entry.camera_name().map(str::to_owned)),
     ("Lens", |entry| entry.lens().map(str::to_owned)),
     ("Exposure", |entry| entry.facts.shot.as_deref()?.exposure.map(seconds)),
     ("Aperture", |entry| entry.facts.shot.as_deref()?.aperture.map(|f| format!("f/{f}"))),

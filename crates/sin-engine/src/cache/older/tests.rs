@@ -99,6 +99,9 @@ fn a_version_four_scan_forgets_the_clocks_it_guessed() {
     assert_eq!(own, Some(LocalSecond::from_unix(utc.unix() + here)));
 }
 
+/// What a photo is not hashed to: only a scan can say it is.
+const KEPT: sin_core::ContentHash = sin_core::ContentHash::from_bytes([9; 32]);
+
 /// Reads a library twice, its scan put back in between to one that an
 /// older `version` kept as `kept` makes it.
 fn read_again<R: Serialize>(
@@ -124,18 +127,21 @@ fn read_again<R: Serialize>(
     [first, second]
 }
 
-/// Version 8 did not note how cameras were set: that alone is read from
-/// each photo, once.
+/// Version 8 did not note how cameras were set, nor how they spell their
+/// names: that alone is read from each photo, once.
 #[test]
-fn a_version_eight_scan_is_kept_and_how_cameras_were_set_read() {
-    let photo = crate::shot::tests::photo(&crate::shot::tests::settings());
-    let camera = sin_core::Camera::parse("As version 8 kept it");
+fn a_version_eight_scan_is_kept_and_what_it_says_of_cameras_read() {
+    let mut said = crate::shot::tests::settings().to_vec();
+    said.push(crate::fixture::text(exif::Tag::Model, "Canon EOS R3"));
+    let photo = crate::shot::tests::photo(&said);
+    let (content, camera) = (KEPT, sin_core::Camera::parse("canon eos r3"));
     let [first, second] = read_again(("a.jpg", &photo), 8, |facts| {
         let Record { basics, said, live, fraction, .. } =
-            record_of(&Facts { camera: camera.clone(), ..facts });
+            record_of(&Facts { content, camera: camera.clone(), ..facts });
         RecordEight { basics, said, live, fraction }
     });
-    assert_eq!(second.camera, camera, "the photo is not read whole again");
+    assert_eq!(second.content, content, "the photo is not hashed again");
+    assert_eq!(second.camera.as_ref().map(sin_core::Camera::name), Some("Canon EOS R3"));
     assert!(second.shot.is_some() && second.shot == first.shot);
 }
 
@@ -147,10 +153,9 @@ fn a_version_nine_scan_is_kept_and_what_raw_files_say_read() {
     let jpeg = crate::shot::tests::photo(&[taken]);
     let tiff = crate::jpeg::exif(&jpeg).expect("details");
     let olympus = [b"MMOR", tiff.get(4..).expect("the rest")].concat();
-    let content = sin_core::ContentHash::from_bytes([9; 32]);
     let [first, second] = read_again(("a.orf", &olympus), 9, |facts| {
-        record_of(&Facts { content, local: None, ..facts })
+        record_of(&Facts { content: KEPT, local: None, ..facts })
     });
     assert!(first.local.is_some() && second.local == first.local);
-    assert_eq!(second.content, content, "the photo is not hashed again");
+    assert_eq!(second.content, KEPT, "the photo is not hashed again");
 }
