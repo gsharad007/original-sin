@@ -1666,8 +1666,8 @@ pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_cor
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::overview(&self) -> sin_catalog::Overview
 impl sin_catalog::Catalog
-pub fn sin_catalog::Catalog::reject_spares(&mut self) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
-pub fn sin_catalog::Catalog::spares(&self) -> alloc::vec::Vec<(usize, usize)>
+pub fn sin_catalog::Catalog::reject_spares(&mut self, alloc::vec::Vec<(usize, usize)>) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
+pub fn sin_catalog::Catalog::spares(&self, impl core::ops::function::Fn(&std::path::Path) -> bool) -> alloc::vec::Vec<(usize, usize)>
 impl core::clone::Clone for sin_catalog::Catalog
 pub fn sin_catalog::Catalog::clone(&self) -> Self
 impl core::default::Default for sin_catalog::Catalog
@@ -2094,6 +2094,7 @@ pub fn sin_catalog::Tag::joined(&self, char) -> alloc::string::String
 pub fn sin_catalog::Tag::leaf(&self) -> &str
 pub fn sin_catalog::Tag::parent(&self) -> core::option::Option<Self>
 pub fn sin_catalog::Tag::parse(&str) -> core::option::Option<Self>
+pub fn sin_catalog::Tag::renamed(&self, &Self, &Self) -> core::option::Option<Self>
 pub fn sin_catalog::Tag::segments(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 impl core::clone::Clone for sin_catalog::Tag
 pub fn sin_catalog::Tag::clone(&self) -> Self

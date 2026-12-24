@@ -12,15 +12,22 @@ pub struct Place {
     pub last: Option<String>,
 }
 
+/// A backup still to be made, and whether to compare every copy already
+/// there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Due {
+    pub library: PathBuf,
+    pub folder: PathBuf,
+    pub deep: bool,
+}
+
 /// Each library's backups, by the library's folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Backups {
     places: BTreeMap<PathBuf, Vec<Place>>,
     /// Whether to back up after every import.
     pub after_import: bool,
-    /// The folders still to back up to, and whether to compare every copy
-    /// already there.
-    waiting: VecDeque<(PathBuf, bool)>,
+    waiting: VecDeque<Due>,
     /// How those before them went.
     said: Vec<String>,
 }
@@ -51,15 +58,26 @@ impl Backups {
 
     pub(super) fn forget(&mut self, library: &Path, folder: &Path) {
         self.places.entry(library.to_path_buf()).or_default().retain(|one| one.folder != folder);
-        self.waiting.retain(|(waiting, _)| waiting != folder);
+        self.waiting.retain(|due| due.library != library || due.folder != folder);
     }
 
-    pub(super) fn line_up(&mut self, folders: Vec<PathBuf>, deep: bool) {
+    /// The backups to make now, one after another, in place of any others.
+    pub(super) fn line_up(&mut self, library: &Path, (folders, deep): (Vec<PathBuf>, bool)) {
         self.said.clear();
-        self.waiting = folders.into_iter().map(|folder| (folder, deep)).collect();
+        let due = |folder| Due { library: library.to_path_buf(), folder, deep };
+        self.waiting = folders.into_iter().map(due).collect();
     }
 
-    pub(super) fn next(&mut self) -> Option<(PathBuf, bool)> {
+    /// Backs the library up to each of its folders once more after those
+    /// under way, which may be past what is new.
+    pub(super) fn again(&mut self, library: &Path) {
+        let folders = self.of(library).iter().map(|place| place.folder.clone());
+        let due = folders.map(|folder| Due { library: library.into(), folder, deep: false });
+        let due: Vec<Due> = due.filter(|due| !self.waiting.contains(due)).collect();
+        self.waiting.extend(due);
+    }
+
+    pub(super) fn next(&mut self) -> Option<Due> {
         self.waiting.pop_front()
     }
 

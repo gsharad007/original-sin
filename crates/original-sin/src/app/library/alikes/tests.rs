@@ -84,9 +84,21 @@ fn spare_copies_are_rejected_only_after_a_yes_and_can_be_undone() {
     drop(library.on(Msg::AskSpares.into()));
     let commands = library.on(Organise::Confirm.into());
     assert!(matches!(commands[..], [Cmd::Write { .. }, ..]), "{commands:?}");
-    assert_eq!((flags(&library), library.catalog.spares().len()), (1, 0));
+    assert_eq!((flags(&library), library.spares().len()), (1, 0));
     drop(library.on(Msg::AskSpares.into()));
     assert!(library.notice.clone().unwrap_or_default().starts_with("There are no spare"));
     drop(library.undo());
     assert_eq!(flags(&library), 0);
+}
+
+#[test]
+fn no_copy_is_spare_while_the_better_one_is_on_a_disk_not_plugged_in() {
+    let mut library = copies();
+    assert_eq!(library.spares().len(), 1);
+    library.folders = vec![("copy.jpg".into(), false)];
+    drop(library.on(Msg::AskSpares.into()));
+    assert!(!library.organising.asking());
+    library.folders = vec![("copy.jpg".into(), true)];
+    drop(library.on(Msg::AskSpares.into()));
+    assert!(library.organising.asking(), "once it is back");
 }

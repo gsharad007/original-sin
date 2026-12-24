@@ -12,23 +12,45 @@ use super::Sent;
 
 /// A file that has not all arrived, or has no name of its own yet, which
 /// is gone once it is dropped.
-pub(super) struct Part(pub(super) PathBuf);
+pub(super) struct Part {
+    path: PathBuf,
+    /// Whether it has a name of its own now, so that the one it had may be
+    /// that of another.
+    settled: bool,
+}
 
 impl Part {
+    /// An empty one in the folder, under a name no other has now.
+    pub(super) fn new(folder: &Path, name: &str) -> io::Result<Self> {
+        let path = create_free(folder, name, b"")?;
+        Ok(Self { path, settled: false })
+    }
+
+    /// Gives it a name in the folder that no other has.
+    pub(super) fn settle(mut self, folder: &Path, name: &str) -> io::Result<PathBuf> {
+        let place = settle(&self.path, folder, name)?;
+        self.settled = true;
+        Ok(place)
+    }
+
     /// Writes all of what was sent, and tells what it holds.
     pub(super) fn write(&self, sent: Sent<'_>) -> io::Result<ContentHash> {
         let Sent { length, changed, body, .. } = sent;
-        let mut writing = Writing { file: File::create(&self.0)?, hasher: blake3::Hasher::new() };
+        let mut writing =
+            Writing { file: File::create(&self.path)?, hasher: blake3::Hasher::new() };
         if io::copy(&mut body.take(length), &mut writing)? < length {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        writing.end(changed.map(|changed| UNIX_EPOCH + Duration::from_millis(changed)))
+        let changed = changed.map(Duration::from_millis);
+        writing.end(changed.and_then(|changed| UNIX_EPOCH.checked_add(changed)))
     }
 }
 
 impl Drop for Part {
     fn drop(&mut self) {
-        drop(fs::remove_file(&self.0));
+        if !self.settled {
+            drop(fs::remove_file(&self.path));
+        }
     }
 }
 
@@ -41,9 +63,8 @@ struct Writing {
 impl Writing {
     /// Makes sure the file is kept, dated as the device had it.
     fn end(self, changed: Option<SystemTime>) -> io::Result<ContentHash> {
-        if let Some(changed) = changed {
-            self.file.set_modified(changed)?;
-        }
+        // WHY: a date the disk does not take is no reason to refuse the photo
+        let _dated = changed.map(|changed| self.file.set_modified(changed));
         self.file.sync_all()?;
         Ok(ContentHash::from_bytes(*self.hasher.finalize().as_bytes()))
     }

@@ -185,7 +185,8 @@ impl Tag {
 
     /// This keyword with `from`, which it is or is nested in, called `to`;
     /// none if it is neither.
-    pub(crate) fn renamed(&self, from: &Self, to: &Self) -> Option<Self> {
+    #[must_use]
+    pub fn renamed(&self, from: &Self, to: &Self) -> Option<Self> {
         let rest = self.0.strip_prefix(from.as_str()).filter(|_| self.is_within(from))?;
         Some(Self(format!("{to}{rest}")))
     }

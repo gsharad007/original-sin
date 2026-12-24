@@ -85,7 +85,8 @@ pub(crate) fn settle(root: &Path, added: &[Added], scans: Option<&Path>) -> Vec<
 type Back<'a> = (&'a [PathBuf], Option<&'a Path>);
 
 /// Writes what waited beside its photos, and keeps what still waits: that
-/// for other folders, and what could not be written of photos still there.
+/// for other folders, and what could not be written, unless the photo is
+/// gone from a folder that is there.
 fn put_back(root: &Path, file: &Path, (back, scans): Back<'_>) -> Vec<Unreadable> {
     let _writing = notes::writing(file);
     let waited = notes::read(file).into_iter();
@@ -95,11 +96,17 @@ fn put_back(root: &Path, file: &Path, (back, scans): Back<'_>) -> Vec<Unreadable
     for (photo, meta) in now {
         if let Err(why) = write_back(root, (&photo, &meta), &known) {
             failed.push(Unreadable::new(photo.0.clone(), &why));
-            later.extend(photo.0.exists().then_some((photo, meta)));
+            later.extend((!is_gone(&photo.0, (back, scans))).then_some((photo, meta)));
         }
     }
     still_waiting(file, &later);
     failed
+}
+
+/// Whether the photo is gone, rather than its folder once more.
+fn is_gone(photo: &Path, (back, scans): Back<'_>) -> bool {
+    let folder = back.iter().find(|folder| photo.starts_with(folder));
+    !photo.exists() && folder.is_some_and(|folder| is_here(folder, scans))
 }
 
 fn write_back(

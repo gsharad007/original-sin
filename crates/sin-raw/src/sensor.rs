@@ -9,7 +9,7 @@ use super::tiff::{Ifd, Order};
 use sin_cast::{NearestFrom, SaturatingFrom};
 
 /// No sensor may have more pixels than this: a 200-megapixel back.
-const MOST_PIXELS: usize = 200_000_000;
+pub(crate) const MOST_PIXELS: usize = 200_000_000;
 
 const WIDTH: u16 = 256;
 const HEIGHT: u16 = 257;

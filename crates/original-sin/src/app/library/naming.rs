@@ -118,10 +118,17 @@ impl Library {
         let before = self.catalog.albums.clone();
         self.catalog.albums.rename_keyword(from, &to);
         let metas = self.catalog.rename_keyword(from, &to);
-        if self.collection == Collection::Tag(from.clone()) {
-            self.collection = Collection::Tag(to);
+        if let Some(shown) = self.shown_as(from, &to) {
+            self.collection = Collection::Tag(shown);
         }
         self.remember(Step { metas, ..Step::albums(before, Vec::new()) })
+    }
+
+    /// The keyword on show, if it is `from` or within it, once that is
+    /// called `to`.
+    fn shown_as(&self, from: &Tag, to: &Tag) -> Option<Tag> {
+        let Collection::Tag(shown) = &self.collection else { return None };
+        shown.renamed(from, to)
     }
 
     fn rename_person(&mut self, from: &str, to: &str) -> Vec<Cmd> {

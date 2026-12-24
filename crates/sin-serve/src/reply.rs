@@ -162,6 +162,7 @@ mod tests {
         let sent = Reply::enter("abc").sent();
         assert!(sent.starts_with("HTTP/1.1 303") && sent.contains("Location: /\r\n"));
         assert!(sent.contains("Set-Cookie: pass=abc; Path=/;") && sent.contains("HttpOnly"));
+        assert!(sent.contains("SameSite=Lax"), "a link in web mail lets in at once");
     }
 
     #[test]

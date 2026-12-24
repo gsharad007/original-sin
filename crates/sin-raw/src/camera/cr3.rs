@@ -45,7 +45,8 @@ fn coded<'a>(bytes: &'a [u8], track: &[u8]) -> Option<(Header, &'a [u8])> {
     let table = [*b"mdia", *b"minf", *b"stbl"].into_iter().try_fold(track, within)?;
     let picture = within(within(table, *b"stsd")?.get(8..)?, *b"CRAW")?;
     let header = Header::read(within(picture.get(82..)?, *b"CMP1")?)?;
-    Some((header, bytes.get(place(table)?)?))
+    let data = bytes.get(place(table)?)?;
+    header.fits(data).then_some((header, data))
 }
 
 /// Where in the file a track's data is, by the tables of its box.

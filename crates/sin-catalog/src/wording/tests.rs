@@ -2,7 +2,8 @@ use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
 
 use super::*;
 use crate::entry::PlaceName;
-use crate::meta::{Face, Meta};
+use crate::meta::{Edit, Face, Meta};
+use crate::{Albums, Catalog};
 
 fn photo(people: &[&str], place: bool, caption: Option<&str>) -> Entry {
     let local = LocalSecond::parse_exif("2019:06:14 10:00:00");
@@ -27,6 +28,17 @@ fn each_photo_fills_in_its_own_details() {
     ] {
         assert_eq!(filled(pattern, &photo), said);
     }
+}
+
+#[test]
+fn a_photo_of_which_nothing_is_known_keeps_its_caption() {
+    let photos = vec![photo(&["Ada"], false, Some("One")), photo(&[], false, Some("Two"))];
+    let mut catalog = Catalog::new(photos, Albums::default());
+    let edit = Edit::Caption(Some("{people} in {place}".to_owned()));
+    assert_eq!(catalog.apply(&[0, 1], &edit).len(), 1);
+    let mut captions: Vec<_> = catalog.entries().iter().filter_map(Entry::caption).collect();
+    captions.sort_unstable();
+    assert_eq!(captions, ["Ada", "Two"]);
 }
 
 #[test]

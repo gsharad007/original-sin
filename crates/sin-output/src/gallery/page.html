@@ -99,6 +99,7 @@
   function show(index) {
     at = (index + photos.length) % photos.length;
     const photo = photos[at];
+    remark.value = said(photo).remark || "";
     big.src = photo.href;
     big.alt = photo.dataset.caption;
     text.textContent = [photo.dataset.caption, photo.dataset.when].filter(Boolean).join(" \u00b7 ");

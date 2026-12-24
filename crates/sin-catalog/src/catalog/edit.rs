@@ -78,10 +78,12 @@ impl Catalog {
 }
 
 /// The edit with the photo's own details in it, for a caption that says
-/// where they go.
+/// where they go. A photo of which none is known keeps the caption it has.
 fn own(edit: &Edit, entry: &Entry) -> Option<Edit> {
     let Edit::Caption(Some(text)) = edit else { return None };
-    is_pattern(text).then(|| Edit::Caption(Some(filled(text, entry))))
+    let own = is_pattern(text).then(|| filled(text, entry))?;
+    let own = Some(own).filter(|own| !own.is_empty());
+    Some(Edit::Caption(own.or_else(|| entry.meta.caption.clone())))
 }
 
 /// The faces with everyone called `from` called `to`. Someone named on a

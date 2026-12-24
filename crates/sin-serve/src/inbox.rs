@@ -7,10 +7,12 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use sin_core::{ContentHash, MediaKind};
+
+use crate::clock;
 
 mod part;
 use part::{Part, settle};
@@ -19,6 +21,9 @@ use part::{Part, settle};
 const MOST: u64 = 64 * 1024 * 1024 * 1024;
 /// What a file is called until all of it is there.
 const PART: &str = "part";
+/// How long after it was last written to a file is taken not to arrive any
+/// more. Until then it may be on its way in through a door shut since.
+const GIVEN_UP: Duration = Duration::from_hours(24);
 /// The longest name that is kept.
 const NAME: usize = 120;
 
@@ -60,16 +65,16 @@ pub(crate) struct Inbox {
     folder: PathBuf,
     /// What waits, by its contents.
     waiting: Mutex<HashMap<ContentHash, PathBuf>>,
-    count: AtomicU64,
 }
 
 impl Inbox {
     /// The inbox in this folder, without what never arrived whole.
     pub(crate) fn new(folder: PathBuf) -> Self {
-        for part in files(&folder).filter(|path| path.extension().is_some_and(|e| e == PART)) {
+        let parts = files(&folder).filter(|path| path.extension().is_some_and(|e| e == PART));
+        for part in parts.filter(|part| is_given_up(part)) {
             drop(fs::remove_file(part));
         }
-        Self { folder, waiting: Mutex::default(), count: AtomicU64::new(0) }
+        Self { folder, waiting: Mutex::default() }
     }
 
     /// Takes in what is sent, unless `known` says it is in the library or
@@ -83,15 +88,15 @@ impl Inbox {
         let part = self.part()?;
         let content = part.write(sent)?;
         let is_known = known(content) || self.waits(content);
-        let taken = if is_known { Taken::Known } else { self.keep((&part, content), &name)? };
+        let taken = if is_known { Taken::Known } else { self.keep((part, content), &name)? };
         Ok(taken)
     }
 
-    /// Where the next file goes until all of it is there.
+    /// Where the next file goes until all of it is there: under a name no
+    /// other has, not even one that arrives in another inbox here.
     fn part(&self) -> io::Result<Part> {
         fs::create_dir_all(&self.folder)?;
-        let number = self.count.fetch_add(1, Ordering::Relaxed);
-        Ok(Part(self.folder.join(format!("{number}.{PART}"))))
+        Part::new(&self.folder, &format!("arriving.{PART}"))
     }
 
     fn waits(&self, content: ContentHash) -> bool {
@@ -100,8 +105,8 @@ impl Inbox {
     }
 
     /// Gives a file that has all arrived its own name.
-    fn keep(&self, (part, content): (&Part, ContentHash), name: &str) -> io::Result<Taken> {
-        let place = settle(&part.0, &self.folder, name)?;
+    fn keep(&self, (part, content): (Part, ContentHash), name: &str) -> io::Result<Taken> {
+        let place = part.settle(&self.folder, name)?;
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         let _before = waiting.insert(content, place);
         drop(waiting);
@@ -118,6 +123,12 @@ fn name(sent: &str) -> Option<String> {
     let stem: String = stem.trim_start_matches('.').chars().take(NAME).collect();
     let stem = if stem.is_empty() { "photo" } else { &stem };
     Some(format!("{stem}.{extension}"))
+}
+
+fn is_given_up(part: &Path) -> bool {
+    let written = fs::metadata(part).and_then(|data| data.modified());
+    let since = written.ok().and_then(|at| clock::now().duration_since(at).ok());
+    since.is_some_and(|since| since > GIVEN_UP)
 }
 
 fn files(folder: &Path) -> impl Iterator<Item = PathBuf> {

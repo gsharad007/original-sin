@@ -10,7 +10,7 @@ fn summary(added: usize, replaced: usize, unchanged: usize) -> Summary {
     Summary { added, replaced, unchanged, ..Summary::default() }
 }
 
-fn folders(library: &Library) -> Vec<&str> {
+fn named(library: &Library) -> Vec<&str> {
     let places = library.backup_places().iter();
     places.filter_map(|place| place.folder.to_str()).collect()
 }
@@ -65,7 +65,7 @@ fn stopping_one_stops_those_after_it_and_one_may_go_alone() {
     assert_eq!(sent(&library.backup(Msg::To("/two".into(), true))), Some(("/two", true)));
     assert_eq!(library.backup(ended("/two", Ok(summary(1, 0, 0)))), []);
     assert_eq!(library.backup(Msg::Forget("/one".into())), []);
-    assert_eq!(folders(&library), ["/two"]);
+    assert_eq!(named(&library), ["/two"]);
 }
 
 #[test]
@@ -73,7 +73,10 @@ fn another_library_opened_meanwhile_is_not_backed_up_in_its_place() {
     let mut library = twice();
     drop(library.backup(Msg::Run { deep: false }));
     library.root = Some("/other".into());
-    assert_eq!(library.backup(ended("/one", Ok(summary(1, 0, 0)))), []);
+    let next = library.backup(ended("/one", Ok(summary(1, 0, 0))));
+    let same = Cmd::Backup { root: "/lib".into(), to: "/two".into(), deep: false };
+    assert_eq!(next, [same]);
+    assert_eq!(library.backup(ended("/two", Ok(summary(1, 0, 0)))), []);
 }
 
 #[test]
@@ -83,8 +86,36 @@ fn an_import_is_backed_up_at_once_only_if_the_user_wants_that() {
     assert_eq!(library.back_up_after_import(lib), []);
     drop(library.backup(Msg::AfterImport(true)));
     assert_eq!(library.back_up_after_import(Path::new("/other")), []);
-    assert_eq!(sent(&library.back_up_after_import(lib)), Some(("/one", false)));
-    assert_eq!(library.back_up_after_import(lib), [], "one is under way");
+    library.root = None;
+    assert_eq!(sent(&library.back_up_after_import(lib)), Some(("/one", false)), "not even open");
+}
+
+#[test]
+fn an_import_that_ends_during_a_backup_is_backed_up_after_it() {
+    let mut library = twice();
+    drop(library.backup(Msg::AfterImport(true)));
+    drop(library.backup(Msg::Run { deep: false }));
+    assert_eq!(library.back_up_after_import(Path::new("/lib")), [], "one is under way");
+    let ends = ["/one", "/two", "/one"].map(|folder| ended(folder, Ok(summary(1, 0, 0))));
+    let next = ends.map(|end| sent(&library.backup(end)).map(|(to, _)| to.to_owned()));
+    let wanted = [Some("/two"), Some("/one"), None].map(|to| to.map(str::to_owned));
+    assert_eq!(next, wanted);
+}
+
+#[test]
+fn an_import_that_cannot_be_backed_up_now_says_so() {
+    let mut library = twice();
+    library.backups.after_import = true;
+    library.tasks.start(Kind::Restore, 0);
+    library.notice = Some("Imported 2 files.".to_owned());
+    assert_eq!(library.back_up_after_import(Path::new("/lib")), []);
+    assert_eq!(
+        library.notice.as_deref(),
+        Some(
+            "Imported 2 files. It is not backed up yet: Restoring from a backup has to finish \
+                first."
+        )
+    );
 }
 
 #[test]
@@ -96,7 +127,7 @@ fn the_first_backup_asks_for_a_folder_and_remembers_it() {
     let wanted = Cmd::Backup { root: "/lib".into(), to: "/backup".into(), deep: false };
     assert_eq!(started, [wanted]);
     assert!(library.tasks.is_running(Kind::Backup));
-    assert_eq!(folders(&library), ["/backup"]);
+    assert_eq!(named(&library), ["/backup"]);
 }
 
 #[test]

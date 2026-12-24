@@ -95,8 +95,14 @@ impl Library {
         }
     }
 
+    /// The spare copies, each with the better photo it is one of. Neither
+    /// is on a disk that is not plugged in.
+    fn spares(&self) -> Vec<(usize, usize)> {
+        self.catalog.spares(|path| !self.is_away(path))
+    }
+
     fn ask_spares(&mut self) {
-        let spares = self.catalog.spares().len();
+        let spares = self.spares().len();
         if spares == 0 {
             self.notice = Some("There are no spare copies to let go of.".to_owned());
             return;
@@ -109,9 +115,9 @@ impl Library {
     /// Rejects the spare copies, as asked.
     pub(super) fn reject_spares(&mut self) -> Vec<Cmd> {
         let albums = self.catalog.albums.clone();
-        let spares = self.catalog.spares().len();
-        let changed = self.catalog.reject_spares();
-        let rejected = plural(spares, "spare copy", "spare copies");
+        let spares = self.spares();
+        let rejected = plural(spares.len(), "spare copy", "spare copies");
+        let changed = self.catalog.reject_spares(spares);
         self.notice = Some(format!("Rejected {rejected}, keeping the best of each."));
         self.recount();
         self.remember(Step { metas: changed, ..Step::albums(albums, Vec::new()) })

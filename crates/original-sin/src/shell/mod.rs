@@ -69,6 +69,13 @@ fn thumbnails_told(post: Post) -> loader::Tell {
     })
 }
 
+/// Whether the work takes the library as it is on disk, and so waits until
+/// every save is there.
+const fn takes_it_as_saved(command: &crate::app::library::Cmd) -> bool {
+    use crate::app::library::Cmd as Library;
+    matches!(command, Library::Open { .. } | Library::Backup { .. })
+}
+
 pub(crate) fn detach(job: impl FnOnce() + Send + 'static) {
     drop(thread::spawn(job));
 }
@@ -223,12 +230,13 @@ impl Shell {
     }
 
     /// Starts library work on its own thread, which the stop button for its
-    /// kind can stop. A library is read once every save is on disk.
+    /// kind can stop. A library is read and backed up once every save is on
+    /// disk.
     fn detach_library(&mut self, command: crate::app::library::Cmd, post: Post) {
         let stop = Cancel::default();
         self.stops.extend(command.kind().map(|kind| (kind, stop.clone())));
         let web = Arc::clone(&self.web);
-        if matches!(command, crate::app::library::Cmd::Open { .. }) {
+        if takes_it_as_saved(&command) {
             self.writer.then(move || library::run(command, post, stop, web));
         } else {
             library::run(command, post, stop, web);

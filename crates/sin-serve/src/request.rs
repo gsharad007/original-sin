@@ -95,9 +95,10 @@ impl Request {
     }
 }
 
-/// What a browser is told to keep as its pass, for a year.
+/// What a browser is told to keep as its pass, for a year. It is sent when
+/// a link elsewhere leads here, but not with what other pages ask.
 pub(crate) fn keeping(pass: &str) -> String {
-    format!("{COOKIE}={pass}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")
+    format!("{COOKIE}={pass}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
 }
 
 /// Which bytes `bytes=2-4`, `bytes=2-` or `bytes=-3` asks for; none if it

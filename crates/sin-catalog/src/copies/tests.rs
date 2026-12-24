@@ -5,7 +5,7 @@ use sin_core::{
 };
 
 use super::*;
-use crate::meta::{Edit, Flag, Rating, Tag};
+use crate::meta::{Edit, Flag, Rating, Rotation, Tag};
 use crate::{Albums, Catalog, Collection, Entry, Likeness, Meta, Query, Sort};
 
 const BEACH: u64 = 0xF0F0_1234_ABCD_0042;
@@ -133,12 +133,28 @@ fn spare_copies_are_rejected_and_what_was_said_of_them_goes_to_the_best() {
     let mut catalog = Catalog::new(photos, albums);
     let find = |catalog: &Catalog, name: &str| catalog.find(Path::new(name)).expect("photo");
     let (best, copy) = (find(&catalog, "best.jpg"), find(&catalog, "copy.jpg"));
-    assert_eq!(catalog.spares(), [(copy, best)], "one picked, one only smaller");
-    let before = catalog.reject_spares();
+    assert_eq!(catalog.spares(|_| true), [(copy, best)], "one picked, one only smaller");
+    let before = catalog.reject_spares(catalog.spares(|_| true));
     assert_eq!(before.iter().map(|(at, _)| *at).collect::<Vec<_>>(), [copy, best]);
     let meta = catalog.get(best).expect("best").meta.clone();
     assert_eq!((meta.rating.stars(), meta.tags.len(), meta.flag), (4, 1, Flag::Picked));
     assert!(catalog.albums.contains("Summer", Path::new("best.jpg")));
     assert_eq!(catalog.get(copy).expect("copy").meta.flag, Flag::Rejected);
-    assert_eq!(catalog.spares(), []);
+    assert_eq!(catalog.spares(|_| true), []);
+}
+
+#[test]
+fn a_copy_is_spare_only_if_both_are_there_and_turned_alike() {
+    let photos = vec![beach("best.jpg", 1), beach("copy.jpg", 1)];
+    let mut catalog = Catalog::new(photos, Albums::default());
+    let spares = catalog.spares(|_| true);
+    assert_eq!(spares.len(), 1);
+    for away in ["best.jpg", "copy.jpg"] {
+        assert_eq!(catalog.spares(|path| path != Path::new(away)), [], "{away}");
+    }
+    let turn = Edit::Rotate(Rotation::quarter_turns(1));
+    assert_eq!(catalog.apply(&[spares[0].0], &turn).len(), 1);
+    assert_eq!(catalog.spares(|_| true), [], "one stands upright");
+    assert_eq!(catalog.apply(&[spares[0].1], &turn).len(), 1);
+    assert_eq!(catalog.spares(|_| true).len(), 1);
 }

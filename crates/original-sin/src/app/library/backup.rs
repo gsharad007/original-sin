@@ -17,6 +17,8 @@ use crate::text;
 mod places;
 pub(crate) use places::{Backups, Place};
 
+use places::Due;
+
 /// How a backup went.
 #[derive(Debug)]
 pub struct Report {
@@ -49,7 +51,7 @@ impl Library {
     pub(super) fn backup(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Run { deep } => self.back_up_everywhere(deep),
-            Msg::To(folder, deep) => self.start_backups(vec![folder], deep),
+            Msg::To(folder, deep) => self.back_up_here(vec![folder], deep),
             Msg::Choose => vec![Cmd::PickFolder(Purpose::Backup)],
             Msg::Done(report) => self.backed_up(&report),
             Msg::AfterImport(on) => self.no_command(|library| library.backups.after_import = on),
@@ -66,7 +68,7 @@ impl Library {
     pub(super) fn back_up_to(&mut self, folder: PathBuf) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
         self.backups.add(root, Place { folder: folder.clone(), last: None });
-        self.start_backups(vec![folder], false)
+        self.back_up_here(vec![folder], false)
     }
 
     fn forget_backup(&mut self, folder: &Path) {
@@ -76,47 +78,64 @@ impl Library {
     }
 
     fn back_up_everywhere(&mut self, deep: bool) -> Vec<Cmd> {
-        let folders: Vec<_> = self.backup_places().iter().map(|one| one.folder.clone()).collect();
+        let folders = folders(self.backup_places());
         if folders.is_empty() {
             return vec![Cmd::PickFolder(Purpose::Backup)];
         }
-        self.start_backups(folders, deep)
+        self.back_up_here(folders, deep)
     }
 
     /// Backs up what an import into `library` brought, if the user wants
-    /// that and it is the library shown.
+    /// that, whether or not it is the library shown: at once, or once the
+    /// backup under way has ended.
     pub(crate) fn back_up_after_import(&mut self, library: &Path) -> Vec<Cmd> {
-        let here = self.root.as_deref() == Some(library) && !self.backup_places().is_empty();
-        let wanted =
-            here && self.backups.after_import && self.tasks.why_not(Kind::Backup).is_none();
-        if wanted { self.back_up_everywhere(false) } else { Vec::new() }
+        let folders = folders(self.backups.of(library));
+        let wanted = self.backups.after_import && !folders.is_empty();
+        match (wanted, self.tasks.can_start(Kind::Backup)) {
+            (true, true) => self.start_backups(library, (folders, false)),
+            (true, false) => self.no_command(|shown| shown.back_up_later(library)),
+            (false, _) => Vec::new(),
+        }
     }
 
-    /// Backs up to each folder in turn.
-    fn start_backups(&mut self, folders: Vec<PathBuf>, deep: bool) -> Vec<Cmd> {
+    /// Backs the library up after the backup under way, or says what else
+    /// is in the way.
+    fn back_up_later(&mut self, library: &Path) {
+        let Some(why) = self.tasks.clash(Kind::Backup) else { return self.backups.again(library) };
+        let said = self.notice.take().map(|said| said + " ").unwrap_or_default();
+        self.notice = Some(format!("{said}It is not backed up yet: {why}"));
+    }
+
+    /// Backs the library shown up to each folder in turn.
+    fn back_up_here(&mut self, folders: Vec<PathBuf>, deep: bool) -> Vec<Cmd> {
+        let Some(root) = self.root.clone() else { return Vec::new() };
         if let Some(why) = self.tasks.why_not(Kind::Backup) {
             self.notice = Some(why);
             return Vec::new();
         }
-        self.backups.line_up(folders, deep);
+        self.start_backups(&root, (folders, deep))
+    }
+
+    fn start_backups(&mut self, library: &Path, due: (Vec<PathBuf>, bool)) -> Vec<Cmd> {
+        self.backups.line_up(library, due);
         self.next_backup().into_iter().collect()
     }
 
     fn next_backup(&mut self) -> Option<Cmd> {
-        let root = self.root.clone()?;
-        let (to, deep) = self.backups.next()?;
+        let Due { library, folder, deep } = self.backups.next()?;
         self.tasks.start(Kind::Backup, 0);
-        Some(Cmd::Backup { root, to, deep })
+        Some(Cmd::Backup { root: library, to: folder, deep })
     }
 
     fn backed_up(&mut self, report: &Report) -> Vec<Cmd> {
         self.tasks.finish(Kind::Backup);
         self.notice = Some(self.backups.note(report, told(report)));
-        if self.root.as_ref() != Some(&report.library) {
-            self.backups.line_up(Vec::new(), false);
-        }
         self.next_backup().into_iter().collect()
     }
+}
+
+fn folders(places: &[Place]) -> Vec<PathBuf> {
+    places.iter().map(|place| place.folder.clone()).collect()
 }
 
 /// What to tell the user about a backup.

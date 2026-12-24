@@ -99,6 +99,12 @@ fn a_keyword_is_renamed_on_every_photo_with_its_other_words_in_one_step() {
     );
     assert_eq!(library.collection, Collection::Tag(tag("Where")));
     assert_eq!(library.shown.len(), 2);
+    library.browse(browse::Msg::Show(Collection::Tag(tag("Where/Sea"))));
+    let within = library.shown.len();
+    drop(name(&mut library, What::Keyword(tag("Where")), "Spots"));
+    assert_eq!(library.collection, Collection::Tag(tag("Spots/Sea")), "one within it follows");
+    assert_eq!(library.shown.len(), within);
+    drop(library.undo());
     library.browse(browse::Msg::Show(Collection::All));
     library.browse(browse::Msg::Search("#haunts".into()));
     assert_eq!(library.shown.len(), 2, "by another word");

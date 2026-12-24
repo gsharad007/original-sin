@@ -397,4 +397,7 @@ fn what_an_import_brought_is_backed_up_at_once_if_the_user_wants_that() {
     app.library.backups.after_import = true;
     assert!(!backs_up(&mut app, vec![]), "nothing came in");
     assert!(backs_up(&mut app, vec![outcome()]));
+    app.library.tasks.finish(Kind::Backup);
+    app.library.root = None;
+    assert!(backs_up(&mut app, vec![outcome()]), "though the library is not open");
 }

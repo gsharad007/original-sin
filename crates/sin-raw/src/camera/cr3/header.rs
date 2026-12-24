@@ -3,6 +3,7 @@
 //! each of its planes and each of their bands is.
 
 use super::super::super::filter::Pattern;
+use super::super::super::sensor::MOST_PIXELS;
 use super::super::super::tiff::Order;
 use super::plane::{Band, Plane, Tile};
 use super::steps::Step;
@@ -11,6 +12,9 @@ use super::steps::Step;
 const SIDES: std::ops::RangeInclusive<usize> = 32..=0x7fff;
 /// The most a picture is halved over and over.
 const MOST_LEVELS: u32 = 3;
+/// The most readings a byte of data may stand for: far more than even a
+/// photo taken with the lens cap on needs.
+const MOST_IN_A_BYTE: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Header {
@@ -45,6 +49,13 @@ impl Header {
         sides.into_iter().all(|side| SIDES.contains(&side) && side.is_multiple_of(2))
             && (8..=16).contains(&self.bits)
             && self.levels <= if whole { MOST_LEVELS } else { 0 }
+    }
+
+    /// Whether the data can hold so big a picture, so that none is refused
+    /// only after room was made for it.
+    pub(super) fn fits(&self, data: &[u8]) -> bool {
+        let readings = self.size.0.saturating_mul(self.size.1);
+        readings <= MOST_PIXELS.min(data.len().saturating_mul(MOST_IN_A_BYTE))
     }
 
     /// A tile's corner on the sensor, and the size of its planes.

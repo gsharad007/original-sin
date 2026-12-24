@@ -34,6 +34,15 @@ fn headers_the_decoder_cannot_take_are_refused() {
 }
 
 #[test]
+fn a_picture_far_bigger_than_its_data_could_hold_is_refused() {
+    let header = Header::read(&whole().bytes()).expect("a header");
+    assert!(header.fits(&[0; 469]) && !header.fits(&[0; 468]), "400 by 300 readings");
+    let vast = CodedHeader { size: (32_000, 32_000), tile: (32_000, 32_000), ..whole() };
+    let vast = Header::read(&vast.bytes()).expect("a header");
+    assert!(!vast.fits(&vec![0; 8_000_000]), "more than any sensor has");
+}
+
+#[test]
 fn tiles_are_as_big_as_is_left() {
     let cut = CodedHeader { tile: (240, 200), marks: [14, 0x40, 0], ..whole() };
     let header = Header::read(&cut.bytes()).expect("a header");

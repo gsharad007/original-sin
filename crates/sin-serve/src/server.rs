@@ -147,13 +147,15 @@ fn talk(house: &House, stream: &TcpStream, closing: &AtomicBool) -> io::Result<(
     Ok(())
 }
 
-/// Answers the next request; false once there is to be no other.
+/// Answers the next request; false once there is to be no other, as when the
+/// door was shut since the last.
 fn next(
     house: &House,
     (reader, writer): (&mut impl BufRead, &mut impl Write),
     closing: &AtomicBool,
 ) -> io::Result<bool> {
-    let Some(request) = Request::read(reader)? else { return Ok(false) };
+    let read = Request::read(reader)?.filter(|_| !closing.load(Ordering::Acquire));
+    let Some(request) = read else { return Ok(false) };
     let (reply, whole) = hear(house, &request, reader);
     let stays = whole && request.stays() && !closing.load(Ordering::Acquire);
     reply.send(writer, stays).map(|()| stays)

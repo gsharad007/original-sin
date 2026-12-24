@@ -63,6 +63,23 @@ fn nothing_listens_once_it_is_closed() {
 }
 
 #[test]
+fn a_device_still_connected_is_told_nothing_once_the_door_is_shut() {
+    let (_folder, server) = server();
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port)).expect("connected");
+    let ask = b"GET / HTTP/1.1\r\nhost: localhost\r\n\r\n";
+    stream.write_all(ask).expect("sent");
+    let mut told = vec![0; 15];
+    stream.read_exact(&mut told).expect("told");
+    assert_eq!(told, b"HTTP/1.1 200 OK");
+    drop(server);
+    drop(stream.write_all(ask));
+    let mut rest = Vec::new();
+    drop(stream.read_to_end(&mut rest));
+    let more = String::from_utf8_lossy(&rest).matches("HTTP/1.1").count();
+    assert_eq!(more, 0, "no second answer");
+}
+
+#[test]
 fn only_so_many_connect_at_once() {
     let count = Arc::new(AtomicUsize::new(0));
     let guests: Vec<_> = (0..GUESTS).filter_map(|_| Guest::new(&count)).collect();
