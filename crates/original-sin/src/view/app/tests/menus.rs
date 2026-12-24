@@ -1,3 +1,4 @@
+use super::reach::strike;
 use super::*;
 
 #[test]
@@ -65,4 +66,18 @@ fn dates_are_fixed_from_the_tools_menu() {
     harness.run();
     let taken = a_meta(&harness).taken.map(|t| t.to_string());
     assert_eq!(taken.as_deref(), Some("2001-02-03 04:05:00"));
+}
+
+#[test]
+fn keys_leave_the_photos_alone_while_a_menu_is_open_and_escape_closes_it() {
+    let mut harness = focused_on_a();
+    let (chosen, meta) = (harness.state().app.library.selected.clone(), a_meta(&harness));
+    for menu in ["Tools", "Share"] {
+        press(&mut harness, menu);
+        assert!(harness.ctx.any_popup_open(), "{menu}");
+        strike(&mut harness, &[Key::P, Key::Num5, Key::ArrowRight, Key::Escape]);
+        assert!(!harness.ctx.any_popup_open(), "{menu}");
+        assert_eq!(harness.state().app.library.selected, chosen);
+        assert_eq!(a_meta(&harness), meta, "{menu}");
+    }
 }

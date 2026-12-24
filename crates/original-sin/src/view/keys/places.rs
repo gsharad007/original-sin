@@ -1,6 +1,6 @@
 //! Which commands apply to what is on screen, the nearest first.
 
-use eframe::egui::Context;
+use eframe::egui::{Context, Popup};
 
 use crate::app::library::{Library, Viewer};
 use crate::app::{App, Tab};
@@ -20,10 +20,11 @@ pub(super) fn places(app: &App, ctx: &Context) -> Vec<Place> {
     near.into_iter().chain([Place::Window, Place::Everywhere]).collect()
 }
 
-/// Whether a menu or a dialog lies over the page.
+/// Whether a menu or a dialog lies over the page. Menus are asked after as
+/// they were left in the last frame, as none is drawn yet in this one.
 fn is_covered(app: &App, ctx: &Context) -> bool {
     let over = ctx.memory(|memory| memory.top_modal_layer().is_some());
-    over || ctx.any_popup_open() || in_dialog(&app.library) || app.palette.is_some()
+    over || Popup::is_any_open(ctx) || in_dialog(&app.library) || app.palette.is_some()
 }
 
 /// Whether a dialog of the library is open, or asks what to do with what
