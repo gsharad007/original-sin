@@ -2,7 +2,7 @@ use eframe::egui::{self};
 
 use crate::app::Msg;
 use crate::app::library::colours::Colours;
-use crate::app::library::{Library, THUMB_LIMITS, backup, colours, folders, load};
+use crate::app::library::{Library, THUMB_LIMITS, colours, folders, load};
 use crate::text;
 
 /// The library's folders: its own and those added from elsewhere, each of
@@ -56,37 +56,6 @@ fn added_folder(folder: &std::path::Path, there: bool, ui: &mut egui::Ui) -> Opt
         picked = out.clicked().then(|| folders::Msg::Remove(folder.to_path_buf()).into());
     });
     picked
-}
-
-/// Backing up: where to, when last, and the ways to run it.
-pub(super) fn backup(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    const HOW: &str = "Copies what is new or changed, reads every copy back to check it, \
-                        and never deletes anything from the backup.";
-    let Some(place) = library.backup_place() else {
-        let first = ui.button("Back up to a folder\u{2026}").on_hover_text(HOW);
-        return first.clicked().then(|| backup::Msg::Choose.into()).into_iter().collect();
-    };
-    ui.label(crate::view::library::muted(format!("To {}", place.folder.display())));
-    ui.label(crate::view::library::muted(place.last.as_ref().map_or_else(
-        || "Not backed up in full yet".to_owned(),
-        |day| format!("Last backed up in full {day}"),
-    )));
-    backup_again(HOW, ui)
-}
-
-/// Backing up again, checking every copy, or to another folder.
-fn backup_again(how: &str, ui: &mut egui::Ui) -> Vec<Msg> {
-    let now = ui.button("Back up now").on_hover_text(how);
-    let deep = ui.button("Check every copy, then back up").on_hover_text(
-        "Also reads every copy already in the backup and compares it with the library, \
-            to find copies that went bad. Slower.",
-    );
-    let elsewhere = ui.button("Back up to another folder\u{2026}");
-    [(now, backup::Msg::Run { deep: false }), (deep, backup::Msg::Run { deep: true })]
-        .into_iter()
-        .chain([(elsewhere, backup::Msg::Choose)])
-        .filter_map(|(button, msg)| button.clicked().then(|| msg.into()))
-        .collect()
 }
 
 /// How much the thumbnail cache holds, and the most it may.

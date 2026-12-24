@@ -33,7 +33,7 @@ fn asking() -> App {
     app.library.status = Status::Open;
     app.library.tasks.finish(Kind::Open);
     let place = library::backup::Place { folder: "/backup".into(), last: None };
-    app.library.backups.insert("/lib".into(), place);
+    app.library.backups.add("/lib".into(), place);
     assert_eq!(step(&mut app, Msg::Open), [Cmd::Compare(look("/backup", "/lib", false))]);
     app
 }
@@ -112,7 +112,7 @@ fn a_first_library_needs_both_folders_and_opens_once_restored() {
         matches!(opened.as_slice(), [AppCmd::Library(library::Cmd::Open { root })] if root == "/new")
     );
     assert_eq!(app.library_root(), Some("/new".into()));
-    let place = app.library.backup_place().map(|place| place.folder.clone());
+    let place = app.library.backup_places().first().map(|place| place.folder.clone());
     assert_eq!(place, Some("/backup".into()), "backed up there from now on");
     let said = app.library.notice.expect("told");
     assert_eq!(said, "2 files brought back from /backup, each read back and checked.");

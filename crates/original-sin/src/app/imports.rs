@@ -136,8 +136,18 @@ impl App {
         if self.library.root.is_some() && self.library.root == self.library_root() {
             let reload = self.library.on(library::load::Msg::Reload.into());
             commands.extend(reload.into_iter().map(Cmd::Library));
+            commands.extend(self.back_up_new());
         }
         commands
+    }
+
+    /// Backs up at once what the import brought, if the user wants that.
+    fn back_up_new(&mut self) -> Vec<Cmd> {
+        let Screen::Finished(done) = &self.merge.screen else { return Vec::new() };
+        let library = done.request.library.clone();
+        let brought = done.outcomes.iter().any(|outcome| outcome.result.is_ok());
+        let backups = brought.then(|| self.library.back_up_after_import(&library));
+        backups.unwrap_or_default().into_iter().map(Cmd::Library).collect()
     }
 
     pub(super) fn drive_step(&mut self, msg: drive::Msg) -> Vec<Cmd> {

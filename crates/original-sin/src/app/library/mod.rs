@@ -116,7 +116,7 @@ pub struct Library {
     pub large: folders::Large,
     /// The graphics card that draws edits, when one does.
     pub card: Option<String>,
-    /// Each library's backup folder.
+    /// Each library's backup folders.
     pub backups: backup::Backups,
     pub drafts: Drafts,
     pub format: Format,
@@ -214,7 +214,7 @@ impl Default for Library {
             thumb_usage: None,
             large: folders::Large::default(),
             card: None,
-            backups: backup::Backups::new(),
+            backups: backup::Backups::default(),
             drafts: Drafts::from([
                 (Field::Template, "{name}".to_owned()),
                 (Field::Side, "2048".to_owned()),

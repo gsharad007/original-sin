@@ -14,8 +14,9 @@ use crate::app::library::{Field, Library, Tool, edit, organise, tools, viewer, w
 use crate::app::palette;
 use crate::view::{commands, keys};
 
+mod backup;
 mod settings;
-use settings::{backup, cache, library_folders, screen_colours};
+use settings::{cache, library_folders, screen_colours};
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
     ui.button(label).clicked().then(|| msg.into())
@@ -209,7 +210,7 @@ fn finding(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn keeping(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = menus(&[("Backup", backup), ("Folders", library_folders)], library, ui);
+    let mut picked = menus(&[("Backup", backup::show), ("Folders", library_folders)], library, ui);
     picked.extend(settled(&[("Fix dates", dates)], library, ui));
     picked.into_iter().chain(commands::buttons(&commands::KEEPING, library, ui)).collect()
 }

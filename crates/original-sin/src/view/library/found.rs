@@ -6,7 +6,7 @@ use sin_catalog::Collection;
 use super::copies;
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
-use crate::app::library::{Field, Library, edit, family, judging};
+use crate::app::library::{Field, Library, backup, edit, family, judging};
 
 /// A name, and what does it.
 type Found = (String, Vec<Msg>);
@@ -16,7 +16,11 @@ fn does(name: impl Into<String>, msg: impl Into<Msg>) -> Found {
 }
 
 pub(crate) fn all(library: &Library) -> Vec<Found> {
-    joining(library).into_iter().chain(here(library)).collect()
+    let kept = [
+        does("Back up now", backup::Msg::Run { deep: false }),
+        does("Back up to another folder\u{2026}", backup::Msg::Choose),
+    ];
+    joining(library).into_iter().chain(here(library)).chain(kept).collect()
 }
 
 /// Each album to put photos in, and each preset to give them.

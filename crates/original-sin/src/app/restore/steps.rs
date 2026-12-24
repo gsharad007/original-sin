@@ -73,7 +73,7 @@ impl App {
     }
 
     fn backup_of(&self, root: &Path) -> Option<PathBuf> {
-        self.library.backups.get(root).map(|place| place.folder.clone())
+        self.library.backups.newest(root).map(|place| place.folder.clone())
     }
 
     /// Why a restore cannot start now, if it cannot.
@@ -133,8 +133,10 @@ impl App {
     /// A library that is not backed up anywhere yet is from now on backed
     /// up where it came from.
     fn note_backup(&mut self, Route { backup, library }: &Route) {
-        let place = Place { folder: backup.clone(), last: None };
-        self.library.backups.entry(library.clone()).or_insert(place);
+        if self.library.backups.of(library).is_empty() {
+            let place = Place { folder: backup.clone(), last: None };
+            self.library.backups.add(library.clone(), place);
+        }
     }
 
     /// Reads the library again if it is the one open, or else opens it,

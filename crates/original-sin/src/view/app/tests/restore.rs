@@ -35,7 +35,7 @@ fn backed_up() -> Harness<'static, State> {
     let mut app = idle_app();
     app.merge = crate::model::Model::default();
     drop(app.merge.step(crate::model::Msg::Picked(crate::model::Side::Library, "/lib".into())));
-    app.library.backups.insert("/lib".into(), Place { folder: "/disk/kept".into(), last: None });
+    app.library.backups.add("/lib".into(), Place { folder: "/disk/kept".into(), last: None });
     harness(app)
 }
 

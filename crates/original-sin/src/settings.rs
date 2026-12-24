@@ -7,12 +7,13 @@ use sin_engine::Thoroughness;
 
 use crate::app::App;
 use crate::app::keymap::Keymap;
-use crate::app::library::backup::{Backups, Place};
 use crate::app::library::colours::Colours;
 use crate::app::library::rights::{CopyDetails, Template};
 use crate::app::library::writeback::Details;
 use crate::app::library::{Library, Looks};
 use crate::model::{Model, Screen, Setup};
+
+mod backups;
 
 pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
     let layout =
@@ -56,6 +57,7 @@ const INTO_FILES: &str = "write-into-files";
 const LOOKS: &str = "looks";
 const KEYS: &str = "keys";
 const LIKENESS: &str = "likeness";
+const BACK_UP_IMPORTS: &str = "back-up-imports";
 const LARGE_COPIES: &str = "large-copies";
 const PRESETS: &str = "edit-presets";
 
@@ -73,6 +75,7 @@ pub(crate) fn restore_app(get: impl Fn(&str) -> Option<String>) -> App {
 }
 
 fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) {
+    restore_places(library, &get);
     if let Some(size) = get(THUMB_SIZE).and_then(|size| size.parse().ok()) {
         library.thumb_size = size;
     }
@@ -80,12 +83,7 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
         library.thumb_limit = limit;
     }
     library.alikes.likeness = get(LIKENESS).map(|key| Likeness::from_key(&key)).unwrap_or_default();
-    library.large.on = get(LARGE_COPIES).as_deref() == Some("on");
-    library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
     library.looks = get(LOOKS).map(|text| Looks::from_text(&text)).unwrap_or_default();
-    library.by_description = get(DESCRIBE).as_deref() == Some("on");
-    library.separate_pairs = get(PAIRS).as_deref() == Some("off");
-    library.write_back = Details::also_in_photos(get(INTO_FILES).as_deref() == Some("on"));
     library.screen = get(SCREEN).map(|text| colours(&text)).unwrap_or_default();
     library.copy_details =
         get(COPY_DETAILS).map(|key| CopyDetails::from_key(&key)).unwrap_or_default();
@@ -93,6 +91,17 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
     library.retouch.presets = get(PRESETS)
         .map(|text| text.lines().filter_map(Preset::from_line).collect())
         .unwrap_or_default();
+}
+
+/// Where the library is backed up, and what is switched on or off.
+fn restore_places(library: &mut Library, get: impl Fn(&str) -> Option<String>) {
+    let on = |key: &str| get(key).as_deref() == Some("on");
+    library.backups = get(BACKUPS).map(|text| backups::read(&text)).unwrap_or_default();
+    library.backups.after_import = on(BACK_UP_IMPORTS);
+    library.large.on = on(LARGE_COPIES);
+    library.by_description = on(DESCRIBE);
+    library.separate_pairs = get(PAIRS).as_deref() == Some("off");
+    library.write_back = Details::also_in_photos(on(INTO_FILES));
 }
 
 /// The edit presets, one a line.
@@ -137,27 +146,6 @@ fn colours_text(colours: &Colours) -> String {
     }
 }
 
-/// Each library's backup, one per line: library, folder and the day it
-/// was last backed up, or `-`, apart by tabs.
-fn backups(text: &str) -> Backups {
-    text.lines()
-        .filter_map(|line| {
-            let mut fields = line.split('\t');
-            let (library, folder, last) = (fields.next()?, fields.next()?, fields.next()?);
-            let last = (last != "-").then(|| last.to_owned());
-            Some((PathBuf::from(library), Place { folder: PathBuf::from(folder), last }))
-        })
-        .collect()
-}
-
-fn backups_text(backups: &Backups) -> String {
-    let line = |(library, place): (&PathBuf, &Place)| {
-        let last = place.last.as_deref().unwrap_or("-");
-        format!("{}\t{}\t{last}\n", library.display(), place.folder.display())
-    };
-    backups.iter().map(line).collect()
-}
-
 pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
     let mut pairs = pairs(&app.merge.setup_snapshot());
     pairs.extend([
@@ -166,7 +154,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (TILE_SERVER, app.map.server.clone()),
         (THUMB_SIZE, app.library.thumb_size.to_string()),
         (THUMB_LIMIT, app.library.thumb_limit.to_string()),
-        (BACKUPS, backups_text(&app.library.backups)),
+        (BACKUPS, backups::text(&app.library.backups)),
         (SCREEN, colours_text(&app.library.screen)),
         (LIKENESS, app.library.alikes.likeness.key().to_owned()),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
@@ -179,8 +167,9 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
     pairs
 }
 
-const fn switches(app: &App) -> [(&'static str, bool); 5] {
+const fn switches(app: &App) -> [(&'static str, bool); 6] {
     [
+        (BACK_UP_IMPORTS, app.library.backups.after_import),
         (LARGE_COPIES, app.library.large.on),
         (CHECK_UPDATES, app.updates.check),
         (DESCRIBE, app.library.by_description),
@@ -202,6 +191,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::app::library::backup::Place;
 
     #[test]
     fn settings_survive_a_round_trip() {
@@ -233,8 +223,10 @@ mod tests {
         app.updates.check = false;
         app.library.by_description = true;
         let place = Place { folder: "/backup".into(), last: Some("2026-12-09".into()) };
-        app.library.backups.insert("/photos".into(), place.clone());
-        app.library.backups.insert("/other".into(), Place { last: None, ..place });
+        app.library.backups.add("/photos".into(), place.clone());
+        app.library.backups.add("/photos".into(), Place { folder: "/more".into(), last: None });
+        app.library.backups.add("/other".into(), Place { last: None, ..place });
+        app.library.backups.after_import = true;
         let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
         let back = restore_app(|key| stored.get(key).cloned());
         assert_eq!(back.drive.client.id, "id");
@@ -246,7 +238,7 @@ mod tests {
         assert!(!back.updates.check && restore_app(|_| None).updates.check);
         assert!(back.library.by_description && !restore_app(|_| None).library.by_description);
         assert_eq!(back.library.backups, app.library.backups);
-        assert!(backups("broken line\n").is_empty());
+        assert_eq!(backups::read("broken line\n").each().count(), 0);
     }
 
     #[test]

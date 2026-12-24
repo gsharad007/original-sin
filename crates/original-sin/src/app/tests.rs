@@ -343,3 +343,31 @@ fn updating_shared_albums_takes_the_drive_sign_in_or_says_to_set_it_up() {
     assert_eq!(updating.signing.client.id, "client");
     assert!(app.library.tasks.is_running(Kind::Family));
 }
+
+#[test]
+fn what_an_import_brought_is_backed_up_at_once_if_the_user_wants_that() {
+    use crate::app::library::backup::Place;
+    let outcome = || sin_engine::Outcome {
+        job: sin_core::CopyJob {
+            from: "a.jpg".into(),
+            to: "2024/a.jpg".into(),
+            content: sin_core::ContentHash::from_bytes([1; 32]),
+            bytes: 1,
+            stamp: None,
+            taken: None,
+            place: None,
+            caption: None,
+        },
+        result: Ok(sin_engine::Copied { metadata_restored: false }),
+    };
+    let backs_up = |app: &mut App, outcomes| {
+        let done = imported(app, "/takeout", outcomes);
+        done.iter().any(|c| matches!(c, Cmd::Library(library::Cmd::Backup { .. })))
+    };
+    let mut app = App { library: library::testing::library(&["b.jpg"]), ..App::default() };
+    app.library.backups.add("/lib".into(), Place { folder: "/disk".into(), last: None });
+    assert!(!backs_up(&mut app, vec![outcome()]), "not asked for");
+    app.library.backups.after_import = true;
+    assert!(!backs_up(&mut app, vec![]), "nothing came in");
+    assert!(backs_up(&mut app, vec![outcome()]));
+}
