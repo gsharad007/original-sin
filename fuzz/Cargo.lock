@@ -953,7 +953,12 @@ dependencies = [
  "image",
  "rayon",
  "re_rav1d",
+ "sin-cast",
 ]
+
+[[package]]
+name = "sin-cast"
+version = "0.1.0"
 
 [[package]]
 name = "sin-catalog"
@@ -963,6 +968,7 @@ dependencies = [
  "quick-xml",
  "serde",
  "serde_json",
+ "sin-cast",
  "sin-core",
  "time",
 ]
@@ -971,6 +977,7 @@ dependencies = [
 name = "sin-core"
 version = "0.1.0"
 dependencies = [
+ "sin-cast",
  "thiserror",
  "time",
 ]
@@ -989,6 +996,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "sin-cast",
  "sin-catalog",
  "sin-core",
  "thiserror",
@@ -1002,6 +1010,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "rayon",
+ "sin-cast",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 use sin_core::{Action, Decisions, Layout, Plan, Roots};
-use sin_engine::{Cancel, Scan, ScanOptions, Thoroughness, absolve, scan};
+use sin_engine::{Cancel, Rewritten, Scan, ScanOptions, Thoroughness, absolve, scan};
 
 pub fn settle(roots: &Roots) -> Option<Scan> {
     let options = ScanOptions::new(Thoroughness::Deep);
@@ -13,5 +13,5 @@ pub fn import_everything(roots: &Roots, found: Scan) {
         .into_iter()
         .filter_map(|action| if let Action::Copy(job) = action { Some(job) } else { None })
         .collect();
-    drop(absolve(roots, &jobs, &Cancel::default(), &|_| {}));
+    drop(absolve(roots, (&jobs, &Rewritten::default()), &Cancel::default(), &|_| {}));
 }
