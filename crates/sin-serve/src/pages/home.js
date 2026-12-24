@@ -19,7 +19,8 @@ const ask = async address => {
 let photos = [];
 let total = 0;
 let round = 0;
-let loading = false;
+let loading;
+let found = '';
 let month;
 
 const monthOf = photo => photo.day
@@ -61,23 +62,37 @@ const add = some => {
     $('photos').append(...parts);
 };
 
-const more = async () => {
-    if (loading || (round && photos.length >= total)) return;
-    loading = true;
+// The next photos, or why there are none now; once for all who ask meanwhile.
+const load = async () => {
     const now = round;
     const asked = wanted();
     asked.set('from', photos.length);
+    let told;
+    let failed = '';
     try {
-        const told = await ask('/api/photos?' + asked);
-        if (now !== round) return;
-        total = told.total;
-        if (!photos.length) $('said').textContent = told.answer || counted(total, 'photo', 'photos');
-        add(told.photos);
+        told = await ask('/api/photos?' + asked);
     } catch (error) {
-        if (now === round) $('said').textContent = error.message || 'The computer does not answer.';
-    } finally {
-        if (now === round) loading = false;
+        failed = (!(error instanceof TypeError) && error.message) || 'The computer does not answer.';
     }
+    if (now !== round) return '';
+    loading = undefined;
+    $('again').hidden = !failed;
+    $('again').textContent = failed + ' Try again';
+    if (!failed) take(told);
+    $('said').textContent = failed || found;
+    return failed;
+};
+
+const take = told => {
+    total = told.total;
+    if (!photos.length) found = told.answer || counted(total, 'photo', 'photos');
+    add(told.photos);
+};
+
+const more = () => {
+    if (round && photos.length >= total) return '';
+    loading ??= load();
+    return loading;
 };
 
 // Asks for more until the end of the photos is out of sight.
@@ -91,8 +106,9 @@ const start = () => {
     round += 1;
     photos = [];
     total = Infinity;
-    loading = false;
+    loading = undefined;
     month = undefined;
+    $('again').hidden = true;
     $('photos').replaceChildren();
     history.replaceState(null, '', '#' + wanted());
     scrollTo(0, 0);
@@ -137,7 +153,18 @@ const open = at => {
     history.pushState('viewer', '');
 };
 
-const step = by => look(current + by);
+// A photo that is not here yet is waited for, and asked for again if that
+// failed before.
+const step = async by => {
+    const [from, to] = [current, current + by];
+    if (to >= photos.length && to < total) {
+        $('about').textContent = 'One moment.';
+        const failed = await more();
+        if (current !== from || !$('viewer').open) return;
+        $('about').textContent = failed || photos[from].about;
+    }
+    look(to);
+};
 
 $('photos').addEventListener('click', event => {
     const button = event.target.closest('.photo');
@@ -227,6 +254,7 @@ $('files').addEventListener('change', () => {
 $('choose').addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') $('files').click();
 });
+$('again').addEventListener('click', fill);
 $('stop').addEventListener('click', () => sender ? sender.abort() : $('sending').close());
 $('sending').addEventListener('cancel', event => { if (sender) event.preventDefault(); });
 addEventListener('beforeunload', event => { if (sender) event.preventDefault(); });

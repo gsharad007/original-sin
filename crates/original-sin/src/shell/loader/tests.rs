@@ -132,6 +132,29 @@ fn thumbnails_are_made_ahead_into_the_cache_in_spare_time() {
     assert_eq!(without.ahead(), None, "nowhere to keep them, so none are made");
 }
 
+/// Workers take them side by side, so either may be done last.
+#[test]
+fn what_screen_size_copies_take_is_told_even_if_a_thumbnail_is_done_last() {
+    let (root, cache) = (one_png(), tempfile::tempdir().expect("temp"));
+    let (_, loader) = started(Some(cache.path()));
+    let (tell, heard) = listener();
+    let content = ContentHash::from_bytes([5; 32]);
+    let wanted = [false, true].map(|large| (PathBuf::from("a.png"), content, large));
+    let mut taken = {
+        let mut queue = loader.lock();
+        let round = queue.ahead.restart();
+        assert!(queue.ahead.fill(round, root.path().into(), wanted.into(), tell));
+        [queue.ahead.take(2).expect("thumbnail"), queue.ahead.take(2).expect("copy")]
+    };
+    taken.reverse();
+    for photo in &taken {
+        super::make_ahead(&loader.shared, photo);
+    }
+    let news: Vec<Told> = heard.try_iter().collect();
+    let told = news.iter().any(|told| matches!(told, Told::Large(held) if held.files == 1));
+    assert!(told, "{news:?}");
+}
+
 /// Photos in an added folder are known by their full path.
 #[test]
 fn a_photo_on_a_disk_gone_is_shown_from_its_screen_size_copy() {

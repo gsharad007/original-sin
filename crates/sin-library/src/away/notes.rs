@@ -2,7 +2,7 @@
 //! path, which virtual copy it is, and what its sidecar would hold. The
 //! last line of a photo counts.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 use sin_catalog::{Meta, xmp};
 use sin_engine::scan_file;
+use sin_imaging::files::replace;
 
 /// What was said of each photo, and each virtual copy, by its full path.
 pub(super) type Notes = HashMap<(PathBuf, u16), Meta>;
@@ -25,6 +26,11 @@ pub(super) fn writing(file: &Path) -> Option<File> {
 /// Beside the library's albums, what waits to be written.
 pub(super) fn waiting(root: &Path) -> PathBuf {
     root.join(".original-sin").join("waiting.jsonl")
+}
+
+/// Beside it, what waits for photos that are gone to turn up.
+pub(super) fn strays(root: &Path) -> PathBuf {
+    waiting(root).with_file_name("strays.jsonl")
 }
 
 /// Where the notes of an added folder are kept, beside its scan.
@@ -68,4 +74,24 @@ pub(super) fn append(file: &Path, lines: &str) -> io::Result<()> {
     file.parent().map_or(Ok(()), fs::create_dir_all)?;
     let _writing = writing(file);
     fs::OpenOptions::new().append(true).create(true).open(file)?.write_all(lines.as_bytes())
+}
+
+/// Keeps only these notes in a file.
+pub(super) fn keep(file: &Path, notes: &Notes) {
+    let line = |((path, copy), meta): (&(PathBuf, u16), &Meta)| line(path, *copy, meta);
+    let lines: BTreeSet<String> = notes.iter().map(line).collect();
+    // WHY: what is left there is only written once more, and the same
+    drop(replace(file, lines.into_iter().collect::<String>().as_bytes()));
+}
+
+/// Changes the notes in a file, if it is there, while no one else does.
+pub(super) fn revise<T: Default>(file: &Path, change: impl FnOnce(&mut Notes) -> T) -> T {
+    if !file.exists() {
+        return T::default();
+    }
+    let _writing = writing(file);
+    let mut notes = read(file);
+    let told = change(&mut notes);
+    keep(file, &notes);
+    told
 }

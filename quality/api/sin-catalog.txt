@@ -1637,7 +1637,7 @@ pub fn sin_catalog::Catalog::rename_person(&mut self, &str, &str) -> alloc::vec:
 pub fn sin_catalog::Catalog::replace_meta(&mut self, usize, sin_catalog::Meta) -> core::option::Option<sin_catalog::Meta>
 pub fn sin_catalog::Catalog::shift_dates(&mut self, &[usize], i64) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
 impl sin_catalog::Catalog
-pub fn sin_catalog::Catalog::best_of_bursts(&self) -> alloc::collections::btree::set::BTreeSet<usize>
+pub fn sin_catalog::Catalog::best_of_bursts(&self, bool) -> alloc::collections::btree::set::BTreeSet<usize>
 pub fn sin_catalog::Catalog::bursts(&self) -> &[alloc::vec::Vec<usize>]
 pub fn sin_catalog::Catalog::copies(&self) -> &sin_catalog::Copies
 pub fn sin_catalog::Catalog::events(&self) -> &[sin_catalog::events::Event]
@@ -1665,6 +1665,7 @@ pub fn sin_catalog::Catalog::read(&mut self, impl core::ops::function::Fn(sin_co
 pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::overview(&self) -> sin_catalog::Overview
+pub fn sin_catalog::Catalog::recount(&self, &mut sin_catalog::Overview, &[(usize, sin_catalog::Meta)])
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::reject_spares(&mut self, alloc::vec::Vec<(usize, usize)>) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
 pub fn sin_catalog::Catalog::spares(&self, impl core::ops::function::Fn(&std::path::Path) -> bool) -> alloc::vec::Vec<(usize, usize)>

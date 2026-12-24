@@ -158,3 +158,19 @@ fn a_copy_is_spare_only_if_both_are_there_and_turned_alike() {
     assert_eq!(catalog.apply(&[spares[0].1], &turn).len(), 1);
     assert_eq!(catalog.spares(|_| true).len(), 1);
 }
+
+#[test]
+fn one_copy_is_always_kept_even_if_the_best_was_rejected() {
+    let photos = ["a.jpg", "b.jpg", "c.jpg"].map(|name| beach(name, 1));
+    let mut catalog = Catalog::new(photos.to_vec(), Albums::default());
+    let ranked = catalog.copies().groups[0].clone();
+    let [best, second, third] = ranked[..] else { panic!("{ranked:?}") };
+    assert_eq!(catalog.spares(|_| true), [(third, best), (second, best)]);
+    let reject = Edit::Flag(Flag::Rejected);
+    assert_eq!(catalog.apply(&[best], &reject).len(), 1);
+    assert_eq!(catalog.spares(|_| true), [(third, second)], "the next best is kept");
+    let away = catalog.entries()[second].path().to_path_buf();
+    assert_eq!(catalog.spares(|path| path != away), [], "unless it is not there");
+    assert_eq!(catalog.apply(&[second], &reject).len(), 1);
+    assert_eq!(catalog.spares(|_| true), [], "the last one stays");
+}

@@ -55,4 +55,8 @@ fn the_pictures_of_copies_are_read_and_remembered() {
     looks.save(root.path()).expect("saved");
     assert_eq!(Looks::load(root.path()), looks);
     assert_eq!((looks.pictures().len(), looks.len()), (2, 1));
+    let older = looks.text().expect("text").replace(PICTURE, "=");
+    fs::write(root.path().join(Looks::FILE), older).expect("write");
+    let older = Looks::load(root.path());
+    assert_eq!((older.pictures().len(), older.len()), (0, 1), "read by other rules");
 }

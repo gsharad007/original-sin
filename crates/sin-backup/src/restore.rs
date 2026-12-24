@@ -13,6 +13,7 @@ mod homes;
 mod look;
 
 use homes::Homes;
+pub use homes::housed;
 use look::{Fate, Look};
 
 /// Where a library keeps the files that restored ones took the place of.

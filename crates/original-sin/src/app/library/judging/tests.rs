@@ -88,3 +88,24 @@ fn keeping_the_best_rejects_the_rest_of_each_burst_and_undoes() {
     drop(library.undo());
     assert!(library.catalog.entries().iter().all(|e| e.meta.flag != Flag::Rejected));
 }
+
+#[test]
+fn only_judged_bursts_and_photos_shown_are_let_go() {
+    let rejected = |library: &Library| {
+        let entries = library.catalog.entries().iter();
+        entries.filter(|e| e.meta.flag == Flag::Rejected).map(Entry::name).collect::<Vec<_>>()
+    };
+    let mut library = shots();
+    drop(library.judging(Msg::KeepBest));
+    assert_eq!(rejected(&library), Vec::<String>::new(), "which is best is not known yet");
+    let notice = library.notice.clone().unwrap_or_default();
+    assert!(notice.contains("1 burst was left alone until"), "{notice}");
+    library.tasks.start(Kind::Judging, 0);
+    let found = judged(&library);
+    drop(library.judging(Msg::Done(Ok(found))));
+    for (search, gone) in [("a.jpg", vec![]), ("-a.jpg", vec!["c.jpg"])] {
+        library.query = search.into();
+        drop(library.judging(Msg::KeepBest));
+        assert_eq!(rejected(&library), gone, "{search}");
+    }
+}

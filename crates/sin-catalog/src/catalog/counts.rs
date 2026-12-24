@@ -64,15 +64,17 @@ impl<'a> Counts<'a> {
         o.unplaced += tally(entry.place().is_none());
         o.blurry += tally(entry.quality.is_some_and(Quality::is_blurry));
         o.closed_eyes += tally(entry.quality.is_some_and(Quality::has_closed_eyes));
-        o.undated += tally(entry.days().is_none());
-        self.take_days(entry);
+        let days = entry.days();
+        o.undated += tally(days.is_none());
+        if let Some(days) = days {
+            self.take_days(days);
+        }
         self.take_groups(entry);
     }
 
     /// Counts the photo in its month, else in its year, else beside those
     /// dated as roughly.
-    fn take_days(&mut self, entry: &Entry) {
-        let Some((from, to)) = entry.days() else { return };
+    fn take_days(&mut self, (from, to): Days) {
         if from.year() == to.year() {
             let month = month_of((from, to)).map(|(_, month)| month);
             *self.months.entry((from.year(), month)).or_default() += 1;
@@ -115,8 +117,7 @@ impl<'a> Counts<'a> {
         overview.things = by_name(self.things);
         overview.things.sort_by_cached_key(|(thing, _)| thing.to_lowercase());
         overview.countries = countries(self.towns);
-        overview.albums = albums.counted();
-        overview.searches = albums.searches().map(|(n, q)| (n.to_owned(), q.to_owned())).collect();
+        overview.count_albums(albums);
         overview
     }
 }

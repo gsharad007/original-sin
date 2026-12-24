@@ -79,15 +79,13 @@ fn runs(mut shots: Vec<(i64, usize)>) -> Vec<Vec<usize>> {
     found
 }
 
-/// The best photo of a burst: eyes open, then sharpest; the first taken
-/// when none has been judged or they are alike.
+/// The best photo of a burst: eyes open, then sharpest, and the first taken
+/// of those alike. None until all of them have been judged.
 #[must_use]
 pub fn best_of(burst: &[usize], entries: &[Entry]) -> Option<usize> {
-    let ranked = burst
-        .iter()
-        .rev()
-        .max_by_key(|&&at| entries.get(at).and_then(|entry| entry.quality.map(Quality::rank)));
-    ranked.copied()
+    let judged = |&at: &usize| Some((entries.get(at)?.quality?.rank(), at));
+    let ranked: Option<Vec<_>> = burst.iter().rev().map(judged).collect();
+    ranked?.into_iter().max_by_key(|(rank, _)| *rank).map(|(_, at)| at)
 }
 
 #[cfg(test)]
@@ -146,11 +144,11 @@ mod tests {
             judged(shot("c.jpg", "pixel", 2), 70, 0),
             shot("d.jpg", "pixel", 3),
         ];
-        assert_eq!(best_of(&[0, 1, 2, 3], &entries), Some(2));
-        assert_eq!(best_of(&[3], &entries), Some(3));
-        let unjudged = [shot("a.jpg", "pixel", 0), shot("b.jpg", "pixel", 1)];
-        assert_eq!(best_of(&[0, 1], &unjudged), Some(0), "the first when none is judged");
-        assert_eq!(best_of(&[], &unjudged), None);
+        assert_eq!(best_of(&[0, 1, 2], &entries), Some(2));
+        assert_eq!(best_of(&[0, 1, 2, 3], &entries), None, "one is still to be judged");
+        let alike = [0, 1].map(|at| judged(shot("a.jpg", "pixel", at), 60, 0));
+        assert_eq!(best_of(&[0, 1], &alike), Some(0), "the first of two alike");
+        assert_eq!(best_of(&[], &entries), None);
     }
 
     #[test]

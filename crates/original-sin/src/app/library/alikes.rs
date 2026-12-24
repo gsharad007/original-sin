@@ -119,15 +119,15 @@ impl Library {
         let rejected = plural(spares.len(), "spare copy", "spare copies");
         let changed = self.catalog.reject_spares(spares);
         self.notice = Some(format!("Rejected {rejected}, keeping the best of each."));
-        self.recount();
         self.remember(Step { metas: changed, ..Step::albums(albums, Vec::new()) })
     }
 
     /// What the photo is to a better one, while copies are shown.
     #[must_use]
     pub fn kin_shown(&self, at: usize) -> Option<Kin> {
+        // WHY: finding copies takes long in a large library, so not before they are shown
         let shown = self.collection == Collection::Duplicates;
-        self.catalog.copies().kin.get(&at).filter(|_| shown).map(|(kin, _)| *kin)
+        shown.then(|| self.catalog.copies().kin.get(&at).map(|(kin, _)| *kin)).flatten()
     }
 }
 

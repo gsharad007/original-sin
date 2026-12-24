@@ -38,9 +38,13 @@ impl Catalog {
         self.found.bursts.get_or_init(|| quality::bursts(&self.entries))
     }
 
-    /// The best photo of each burst.
-    pub fn best_of_bursts(&self) -> BTreeSet<usize> {
-        self.bursts().iter().filter_map(|burst| quality::best_of(burst, &self.entries)).collect()
+    /// The best photo of each burst whose photos were all judged. Unless
+    /// pairs are taken `apart`, a file kept with a photo is left out.
+    pub fn best_of_bursts(&self, apart: bool) -> BTreeSet<usize> {
+        let counts = |at: &usize| apart || self.stacks().cover_of(*at).is_none();
+        let bursts = self.bursts().iter();
+        let bursts = bursts.map(|burst| burst.iter().copied().filter(counts).collect::<Vec<_>>());
+        bursts.filter_map(|burst| quality::best_of(&burst, &self.entries)).collect()
     }
 
     /// The events among the photos, oldest first.

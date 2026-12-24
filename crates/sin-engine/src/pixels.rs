@@ -8,12 +8,16 @@ use crate::jpeg::{header, segments};
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// The chunks of a PNG that change what is seen, beside those every reader
 /// must know, which start with a capital letter.
-const SEEN: [&[u8]; 6] = [b"cHRM", b"gAMA", b"iCCP", b"sBIT", b"sRGB", b"tRNS"];
-const JPEG_END: &[u8] = &[0xFF, 0xD9];
+const SEEN: [&[u8]; 9] =
+    [b"cHRM", b"gAMA", b"iCCP", b"sBIT", b"sRGB", b"tRNS", b"acTL", b"fcTL", b"fdAT"];
 
 /// The hash of a JPEG's or PNG's picture as it is kept: the same for two
 /// files whose pictures were never decoded apart, whatever their dates,
-/// tags or captions are. Nothing for other kinds of file.
+/// tags or captions are.
+///
+/// What a file keeps with its picture counts too: the video of a motion
+/// photo, what brightens it on a better screen, or the frames it moves
+/// through. Nothing for other kinds of file.
 #[must_use]
 pub fn picture_hash(bytes: &[u8]) -> Option<ContentHash> {
     let mut hasher = blake3::Hasher::new();
@@ -27,14 +31,13 @@ fn jpeg(bytes: &[u8], hasher: &mut blake3::Hasher) -> Option<()> {
     for (marker, held) in segments(header).filter(|(marker, held)| is_seen(*marker, held)) {
         hasher.update(&[marker]).update(held);
     }
-    hasher.update(scans(bytes.get(header.len()..)?)?);
+    hasher.update(unpadded(bytes.get(header.len()..)?)?);
     Some(())
 }
 
-/// What is left of a JPEG after its header, up to its end mark.
-fn scans(rest: &[u8]) -> Option<&[u8]> {
-    let end = rest.windows(2).position(|two| two == JPEG_END);
-    rest.get(..end.map_or(rest.len(), |end| end + 2)).filter(|scans| !scans.is_empty())
+/// What is left of a JPEG after its header, but for blanks at its end.
+fn unpadded(rest: &[u8]) -> Option<&[u8]> {
+    rest.get(..=rest.iter().rposition(|byte| *byte != 0)?)
 }
 
 /// Whether a segment changes what is seen: not comments, nor what programs
@@ -93,7 +96,9 @@ mod tests {
         let told = fixture::with_exif(&plain, &[fixture::text(Tag::Model, "TestCam")]);
         assert_ne!(told, plain);
         assert_eq!(picture_hash(&told), Some(hash));
-        assert_eq!(picture_hash(&[&told[..], b"a phone's own trailer"].concat()), Some(hash));
+        assert_eq!(picture_hash(&[&told[..], &[0; 9]].concat()), Some(hash), "only padded");
+        let moving = [&told[..], b"a motion photo's video"].concat();
+        assert_ne!(picture_hash(&moving), Some(hash), "it holds more than the picture");
         assert_ne!(picture_hash(&saved(21, ImageFormat::Jpeg)), Some(hash));
         let profile = [&[0xFF, 0xD8, 0xFF, 0xE2, 0x00, 0x0E][..], b"ICC_PROFILE\0"].concat();
         assert_ne!(
@@ -113,7 +118,9 @@ mod tests {
             [start, &[0, 0, 0, 2], name, b"hi", &[0; 4], rest].concat()
         };
         assert_eq!(picture_hash(&with(b"tEXt")), Some(hash));
-        assert_ne!(picture_hash(&with(b"gAMA")), Some(hash));
+        for seen in [b"gAMA", b"fdAT"] {
+            assert_ne!(picture_hash(&with(seen)), Some(hash));
+        }
         assert_eq!(picture_hash(&plain[..40]), None, "cut short");
         assert_eq!(picture_hash(b"GIF89a"), None);
     }

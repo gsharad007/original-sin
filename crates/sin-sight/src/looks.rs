@@ -20,8 +20,12 @@ pub struct Looks {
     pictures: HashMap<ContentHash, ContentHash>,
 }
 
+/// What a picture's hash comes after. An equals sign alone led those that
+/// left out what a file keeps with its picture, which are worked out anew.
+const PICTURE: &str = "=+";
+
 /// One line per photo: its content hash, then its visual hash in hex; and
-/// one with the hash of its picture, after an equals sign.
+/// one with the hash of its picture.
 impl Kept for Looks {
     const FILE: &'static str = "looks.tsv";
 
@@ -29,7 +33,7 @@ impl Kept for Looks {
         let lines = text.lines().filter_map(|line| line.split_once('\t'));
         let told = lines.filter_map(|(photo, told)| Some((ContentHash::parse_hex(photo)?, told)));
         let look = |bits| u64::from_str_radix(bits, 16).ok().map(VisualHash::from_bits);
-        let picture = |hash: &str| hash.strip_prefix('=').and_then(ContentHash::parse_hex);
+        let picture = |hash: &str| hash.strip_prefix(PICTURE).and_then(ContentHash::parse_hex);
         Self {
             known: told.clone().filter_map(|(photo, told)| Some((photo, look(told)?))).collect(),
             pictures: told.filter_map(|(photo, told)| Some((photo, picture(told)?))).collect(),
@@ -42,7 +46,7 @@ impl Kept for Looks {
             writeln!(out, "{content}\t{:016x}", looks.bits())?;
         }
         for (content, picture) in &self.pictures {
-            writeln!(out, "{content}\t={picture}")?;
+            writeln!(out, "{content}\t{PICTURE}{picture}")?;
         }
         Ok(out)
     }

@@ -76,3 +76,29 @@ fn only_the_photos_asked_about_are_named() {
     assert_eq!(named(&catalog)[1].as_deref(), Some("Lisbon"));
     assert_eq!(catalog.overview().countries.len(), 1);
 }
+
+#[test]
+fn counts_brought_up_to_date_are_those_made_anew() {
+    let mut catalog = catalog();
+    let mut overview = catalog.overview();
+    let tag = |name| Tag::parse(name).expect("tag");
+    let edits = [
+        Edit::Favorite(true),
+        Edit::Flag(Flag::Picked),
+        Edit::Flag(Flag::Rejected),
+        Edit::AddTag(tag("sea/shells")),
+        Edit::RemoveTag(tag("sea/shells")),
+        Edit::Place(Place::try_new(38.72, -9.14, None)),
+        Edit::Taken(LocalSecond::parse_exif("1999:01:01 10:00:00").map(When::At)),
+        Edit::AddPerson(Face { name: "Ann".into(), area: None }),
+        Edit::Rate(Rating::new(3).expect("stars")),
+    ];
+    for edit in edits {
+        let before = overview.clone();
+        let changed = catalog.apply(&[0, 2], &edit);
+        catalog.albums.add(&format!("{edit:?}"), [catalog.entries[0].path()]);
+        catalog.recount(&mut overview, &changed);
+        assert_eq!(overview, catalog.overview(), "{edit:?}");
+        assert_ne!(overview, before, "{edit:?}");
+    }
+}

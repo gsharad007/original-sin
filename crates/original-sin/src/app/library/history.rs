@@ -198,7 +198,7 @@ impl Library {
             self.catalog.get(*at).is_some_and(|entry| entry.meta.place != before.place)
         });
         self.name_places_of(moved.map(|&(at, _)| at).collect());
-        self.recount();
+        self.catalog.recount(&mut self.overview, &step.metas);
         self.reselect();
         self.sync_drafts();
         self.save(step)

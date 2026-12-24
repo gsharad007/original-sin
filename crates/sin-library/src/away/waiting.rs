@@ -1,15 +1,14 @@
 //! What is said of photos in a folder that is not there waits until it is
 //! back, then is written beside them.
 
-use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use sin_catalog::Meta;
 use sin_engine::Unreadable;
-use sin_imaging::files::replace;
 
 use super::notes::{self, Notes};
+use super::strays::{self, Gone};
 use super::{Added, Item, is_here};
 use crate::folders;
 use crate::sidecar::{read_meta_of, write_meta_of};
@@ -68,14 +67,22 @@ fn lines<'a>(items: impl Iterator<Item = &'a Item>) -> String {
     items.map(|(path, copy, meta)| notes::line(path, *copy, meta)).collect()
 }
 
-/// Writes what waited for folders that are back, and gives what could not
-/// be written.
-pub(crate) fn settle(root: &Path, added: &[Added], scans: Option<&Path>) -> Vec<Unreadable> {
+/// How writing what waited went.
+#[derive(Debug, Default)]
+pub(crate) struct Settled {
+    /// What could not be written, and so goes on waiting.
+    pub(crate) failed: Vec<Unreadable>,
+    /// The photos that are gone, after what their notes are kept under.
+    pub(crate) gone: Vec<(PathBuf, Unreadable)>,
+}
+
+/// Writes what waited for folders that are back.
+pub(crate) fn settle(root: &Path, added: &[Added], scans: Option<&Path>) -> Settled {
     let back: Vec<PathBuf> =
         added.iter().filter(|(_, here)| *here).map(|(folder, _)| folder.clone()).collect();
     let file = notes::waiting(root);
     if back.is_empty() || !file.exists() {
-        Vec::new()
+        Settled::default()
     } else {
         put_back(root, &file, (&back, scans))
     }
@@ -85,22 +92,26 @@ pub(crate) fn settle(root: &Path, added: &[Added], scans: Option<&Path>) -> Vec<
 type Back<'a> = (&'a [PathBuf], Option<&'a Path>);
 
 /// Writes what waited beside its photos, and keeps what still waits: that
-/// for other folders, and what could not be written, unless the photo is
-/// gone from a folder that is there.
-fn put_back(root: &Path, file: &Path, (back, scans): Back<'_>) -> Vec<Unreadable> {
+/// for other folders, and what could not be written. What waited for a
+/// photo gone from a folder that is there is set aside until it turns up.
+fn put_back(root: &Path, file: &Path, (back, scans): Back<'_>) -> Settled {
     let _writing = notes::writing(file);
     let waited = notes::read(file).into_iter();
     let (now, mut later): (Notes, Notes) = waited.partition(|((path, _), _)| is_within(path, back));
     let known = notes::of_folders(back, scans);
-    let mut failed = Vec::new();
-    for (photo, meta) in now {
-        if let Err(why) = write_back(root, (&photo, &meta), &known) {
-            failed.push(Unreadable::new(photo.0.clone(), &why));
-            later.extend((!is_gone(&photo.0, (back, scans))).then_some((photo, meta)));
-        }
-    }
-    still_waiting(file, &later);
-    failed
+    let failed = now.into_iter().filter_map(|(photo, meta)| {
+        let why = write_back(root, (&photo, &meta), &known).err()?;
+        Some((photo.clone(), meta, Unreadable::new(photo.0, &why)))
+    });
+    let (gone, mut failed): (Vec<Gone>, Vec<Gone>) =
+        failed.partition(|((photo, _), ..)| is_gone(photo, (back, scans)));
+    let gone = strays::set_aside(root, &gone, (back, scans)).unwrap_or_else(|_| {
+        failed.extend(gone);
+        Vec::new()
+    });
+    later.extend(failed.iter().map(|(photo, meta, _)| (photo.clone(), meta.clone())));
+    notes::keep(file, &later);
+    Settled { failed: failed.into_iter().map(|(.., why)| why).collect(), gone }
 }
 
 /// Whether the photo is gone, rather than its folder once more.
@@ -123,12 +134,4 @@ fn write_back(
 fn reconciled(waited: &Meta, there: &Meta, known: Option<&Meta>) -> Meta {
     let changed = known.is_some_and(|was| was != there);
     if changed { waited.clone().merged(there) } else { waited.clone() }
-}
-
-/// Keeps only what still waits.
-fn still_waiting(file: &Path, later: &Notes) {
-    let line = |((path, copy), meta): (&(PathBuf, u16), &Meta)| notes::line(path, *copy, meta);
-    let lines: BTreeSet<String> = later.iter().map(line).collect();
-    // WHY: what is left there is only written once more, and the same
-    drop(replace(file, lines.into_iter().collect::<String>().as_bytes()));
 }

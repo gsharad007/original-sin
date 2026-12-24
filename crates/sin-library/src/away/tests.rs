@@ -7,6 +7,7 @@ use super::*;
 use crate::folders;
 use crate::{Opened, read_meta, write_meta};
 
+mod housed;
 mod unwritten;
 
 /// A library with a photo of its own, and a disk added to it with two.
@@ -82,6 +83,15 @@ fn tagged(meta: &Meta, tag: &str) -> Meta {
 
 fn named(stars: &[(String, u8)]) -> Vec<(&str, u8)> {
     stars.iter().map(|(name, stars)| (name.as_str(), *stars)).collect()
+}
+
+/// The desk with its disk away, and four stars waiting for a photo there.
+fn waiting() -> Desk {
+    let desk = Desk::new();
+    drop(desk.open());
+    desk.unplug();
+    assert_eq!(desk.write("a.jpg", 0, &rated(4)), Vec::<String>::new());
+    desk
 }
 
 #[test]

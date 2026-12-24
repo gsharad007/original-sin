@@ -48,6 +48,8 @@ pub(super) struct Ahead {
     busy: usize,
     done: usize,
     total: usize,
+    /// Whether any on the list are screen-size copies.
+    large: bool,
 }
 
 impl Ahead {
@@ -72,6 +74,7 @@ impl Ahead {
         let wanted = round == self.round;
         if wanted {
             self.total = photos.len();
+            self.large = photos.iter().any(|(_, _, large)| *large);
             self.root = Some(root);
             self.photos = photos;
             self.tell = Some(tell);
@@ -102,6 +105,11 @@ impl Ahead {
         let moved = self.percent() != before || self.done == self.total;
         let tell = self.tell.clone().filter(|_| moved)?;
         Some((self.done, self.total, tell))
+    }
+
+    /// Whether screen-size copies are among those being made.
+    pub(super) const fn has_large(&self) -> bool {
+        self.large
     }
 
     /// How many are made, of how many, while some are left.

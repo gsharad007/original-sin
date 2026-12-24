@@ -14,12 +14,16 @@ use sin_catalog::{Entry, Meta};
 use sin_core::{Facts, Said};
 use sin_engine::remembered;
 
+mod housed;
 mod keeping;
 mod notes;
+mod strays;
 mod waiting;
 
+pub use housed::house;
 pub(crate) use keeping::Keeping;
 use notes::Notes;
+pub(crate) use strays::Strays;
 pub(crate) use waiting::settle;
 pub use waiting::write;
 

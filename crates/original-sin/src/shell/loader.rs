@@ -345,6 +345,7 @@ fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
         let _made = make((&photo.root, &photo.path), photo.content, cache);
     }
     let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let large = queue.ahead.has_large();
     let last = queue.ahead.finish(photo.round).and_then(|(done, total, tell)| {
         tell(Told::Progress(done, total));
         (done == total).then_some(tell)
@@ -352,7 +353,7 @@ fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
     drop(queue);
     shared.ready.notify_one();
     if let (Some(tell), Some(cache)) = (last, cache) {
-        if photo.large {
+        if large {
             tell(Told::Large(previews::usage(cache)));
         }
         tell(Told::Usage(thumbs::usage(cache)));

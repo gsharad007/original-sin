@@ -1,6 +1,6 @@
 //! Choosing what to look at: collections, search, order and selection.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 use sin_catalog::{Collection, SortKey};
 use sin_core::Place;
@@ -101,15 +101,19 @@ impl Library {
         self.shown = self.worked_out_shown();
         self.answer_question();
         self.arranged += 1;
-        let visible: HashSet<usize> = self.shown.iter().copied().collect();
-        self.selected.retain(|at| visible.contains(at));
-        if self.focus.is_none_or(|focus| !visible.contains(&focus)) {
+        let mut visible = vec![false; self.catalog.entries().len()];
+        for &at in &self.shown {
+            visible.get_mut(at).into_iter().for_each(|seen| *seen = true);
+        }
+        let is_visible = |at: &usize| visible.get(*at).is_some_and(|seen| *seen);
+        self.selected.retain(is_visible);
+        if !self.focus.as_ref().is_some_and(is_visible) {
             self.focus = self.shown.first().copied();
             self.anchor = self.focus;
             self.sync_drafts();
         }
         self.best_shots = match self.collection {
-            Collection::Bursts => self.catalog.best_of_bursts(),
+            Collection::Bursts => self.catalog.best_of_bursts(self.separate_pairs),
             Collection::Duplicates => self.catalog.copies().best(),
             _ => BTreeSet::new(),
         };

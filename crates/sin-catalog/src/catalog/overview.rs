@@ -2,8 +2,10 @@ use std::path::PathBuf;
 
 use super::Catalog;
 use super::counts::Counts;
+use crate::albums::Albums;
+use crate::entry::Entry;
 use crate::events::Event;
-use crate::meta::Tag;
+use crate::meta::{Flag, Meta, Tag};
 use crate::trips::Trip;
 use crate::when::When;
 
@@ -17,6 +19,37 @@ impl Catalog {
         overview.trips = self.trips().to_vec();
         overview.in_bursts = self.bursts().iter().map(Vec::len).sum();
         overview
+    }
+
+    /// Brings the counts up to date, now that what is said of these photos
+    /// is no longer this, or that an album has changed.
+    pub fn recount(&self, overview: &mut Overview, before: &[(usize, Meta)]) {
+        if before.iter().any(|(at, meta)| self.has_regrouped(*at, meta)) {
+            *overview = self.overview();
+            return;
+        }
+        [overview.favorites, overview.picked, overview.rejected] = self.marked();
+        overview.count_albums(&self.albums);
+    }
+
+    /// How many photos are favourites, picked and rejected.
+    fn marked(&self) -> [usize; 3] {
+        self.entries.iter().fold([0; 3], |[favorites, picked, rejected], Entry { meta, .. }| {
+            [
+                favorites + usize::from(meta.favorite),
+                picked + usize::from(meta.flag == Flag::Picked),
+                rejected + usize::from(meta.flag == Flag::Rejected),
+            ]
+        })
+    }
+
+    /// Whether the photo now counts under other keywords, people, days or
+    /// places than when this was said of it.
+    fn has_regrouped(&self, at: usize, before: &Meta) -> bool {
+        self.entries.get(at).is_none_or(|Entry { meta, .. }| {
+            (&meta.tags, &meta.people, meta.taken, meta.place)
+                != (&before.tags, &before.people, before.taken, before.place)
+        })
     }
 }
 
@@ -91,4 +124,12 @@ pub struct Overview {
     pub closed_eyes: usize,
     /// Photos in bursts.
     pub in_bursts: usize,
+}
+
+impl Overview {
+    /// Counts the photos of each album, and lists the saved searches.
+    pub(super) fn count_albums(&mut self, albums: &Albums) {
+        self.albums = albums.counted();
+        self.searches = albums.searches().map(|(n, q)| (n.to_owned(), q.to_owned())).collect();
+    }
 }

@@ -1,6 +1,7 @@
 //! Help choosing which photos to keep: photos judged in the background
 //! for blur and shut eyes, and bursts with the best of each.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use sin_catalog::{Collection, Edit, Entry, Flag};
@@ -23,8 +24,8 @@ pub struct Judging {
 pub enum Msg {
     Judge,
     Done(Result<Qualities, String>),
-    /// Reject every photo of each burst but the best, leaving those the
-    /// user has picked or rejected.
+    /// Reject every photo shown of each burst but the best, leaving those
+    /// the user has picked or rejected.
     KeepBest,
 }
 
@@ -70,36 +71,52 @@ impl Library {
         }
     }
 
-    /// The unjudged photos of each burst but its best, with the files
-    /// stacked with them: a raw file or Live Photo video follows the photo
-    /// it is kept with.
-    fn burst_rest(&self) -> Vec<usize> {
-        let best = self.catalog.best_of_bursts();
-        let entries = self.catalog.entries();
-        let partner =
-            |at: &usize| !self.separate_pairs && self.catalog.stacks().cover_of(*at).is_some();
-        let rest = self.catalog.bursts().iter().flatten().copied();
-        let rest = rest
-            .filter(|at| {
-                !best.contains(at)
-                    && entries.get(*at).is_some_and(|e| e.meta.flag == Flag::Unflagged)
-            })
-            .filter(|at| !partner(at));
-        self.with_partners(rest.collect(), false)
+    /// The photos shown of each burst but its best, if that is shown too,
+    /// with the files stacked with them; and how many of the bursts shown
+    /// have no best yet, as not all their photos were judged.
+    fn burst_rest(&self) -> (Vec<usize>, usize) {
+        let shown: HashSet<usize> = self.shown.iter().copied().collect();
+        let bursts = self.catalog.bursts().iter();
+        let bursts = bursts.filter(|burst| burst.iter().any(|at| shown.contains(at)));
+        let (judged, not_yet): (Vec<_>, Vec<_>) = bursts.partition(|b| self.best_in(b).is_some());
+        let best_shown = |burst: &[usize]| self.best_in(burst).is_some_and(|at| shown.contains(at));
+        let rest = judged.into_iter().filter(|burst| best_shown(burst)).flatten().copied();
+        let rest = rest.filter(|at| shown.contains(at) && self.is_left_over(*at));
+        (self.with_partners(rest.collect(), false), not_yet.len())
     }
 
+    /// The best photo of a burst, once all of it was judged.
+    fn best_in<'a>(&self, burst: &'a [usize]) -> Option<&'a usize> {
+        burst.iter().find(|at| self.best_shots.contains(at))
+    }
+
+    /// Whether a photo of a burst is not its best, nor flagged by the user.
+    fn is_left_over(&self, at: usize) -> bool {
+        let flag = self.catalog.get(at).map(|entry| entry.meta.flag);
+        flag == Some(Flag::Unflagged) && !self.best_shots.contains(&at)
+    }
+
+    /// Shows the bursts, and rejects the rest of each.
     fn keep_best(&mut self) -> Vec<Cmd> {
-        let rest = self.burst_rest();
-        let changed = self.catalog.apply(&rest, &Edit::Flag(Flag::Rejected));
-        self.notice = Some(format!(
-            "Rejected {}, keeping the best of each burst.",
-            plural(changed.len(), "photo", "photos")
-        ));
         self.collection = Collection::Bursts;
         self.reselect();
+        let (rest, not_yet) = self.burst_rest();
+        let changed = self.catalog.apply(&rest, &Edit::Flag(Flag::Rejected));
+        self.notice = Some(told(changed.len(), not_yet));
         self.remember(Step::metas(changed))
     }
 }
+
+/// How many photos were rejected, and how many bursts left alone.
+fn told(rejected: usize, not_yet: usize) -> String {
+    let rejected = plural(rejected, "photo", "photos");
+    let bursts = plural(not_yet, "burst was", "bursts were");
+    let left = if not_yet == 0 { String::new() } else { format!(" {bursts} {LEFT}") };
+    format!("Rejected {rejected}, keeping the best of each burst.{left}")
+}
+
+const LEFT: &str = "left alone until all their photos are judged: Tools \u{203a} \
+                    Find blurry photos, shut eyes and bursts.";
 
 #[cfg(test)]
 mod tests;

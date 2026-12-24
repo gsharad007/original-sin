@@ -191,8 +191,9 @@ fn keep_best(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     if library.collection != Collection::Bursts || library.shown.is_empty() {
         return None;
     }
-    let hover = "Rejects every photo of each burst but the one marked Best: eyes open, \
-                    then sharpest. Photos you picked or rejected are left as they are.";
+    let hover = "Rejects every photo shown of each burst but the one marked Best: eyes open, \
+                    then sharpest. Photos you picked or rejected are left as they are, and so \
+                    are bursts not judged yet.";
     let button = ui.small_button("Keep the best of each burst").on_hover_text(hover);
     button.clicked().then(|| judging::Msg::KeepBest.into())
 }

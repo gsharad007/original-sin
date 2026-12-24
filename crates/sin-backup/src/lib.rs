@@ -28,7 +28,7 @@ use walkdir::WalkDir;
 mod restore;
 mod rewrites;
 
-pub use restore::{Found, KEPT_FOLDER, Lot, Way, bring_back, compare};
+pub use restore::{Found, KEPT_FOLDER, Lot, Way, bring_back, compare, housed};
 use rewrites::Rewrites;
 
 /// The way to stop the work, and what is told how far it has got.

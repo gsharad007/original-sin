@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sin_backup::Way;
+use sin_backup::{Summary, Way};
 use sin_engine::Cancel;
 
 use super::library::{Writer, stamp};
@@ -54,9 +54,21 @@ fn compare(look: Look, (stop, post): (&Cancel, &Post)) {
 
 fn bring_back(route: Route, files: &[PathBuf], (stop, post): (&Cancel, &Post)) {
     let result = along(&route, |way| {
-        sin_backup::bring_back(way, (files, &stamp()), (stop, &post.progress(Kind::Restore)))
+        let watched: sin_backup::Watched<'_> = (stop, &post.progress(Kind::Restore));
+        let brought = sin_backup::bring_back(way, (files, &stamp()), watched);
+        brought.map(|summary| housed(way, summary))
     });
     post.send(Msg::Done(Box::new(Report { route, result })));
+}
+
+/// Keeps what is said of photos that went in the library itself, as their
+/// own folder is not there; says so if that fails.
+fn housed(way: Way<'_>, mut summary: Summary) -> Summary {
+    let brought = sin_backup::housed(way);
+    if let Err(why) = sin_library::away::house(way.library, way.scans, &brought) {
+        summary.failed.push((sin_library::albums_file(way.library), why.to_string()));
+    }
+    summary
 }
 
 /// Does it with the folders added to the library, as the backup and the

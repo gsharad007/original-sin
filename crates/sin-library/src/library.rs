@@ -11,7 +11,7 @@ use sin_catalog::{Catalog, Entry};
 use sin_core::Facts;
 use sin_engine::{Cancel, Cancelled, Index, Progress, Unreadable};
 
-use crate::away::{self, Away, Keeping};
+use crate::away::{self, Away, Keeping, Strays};
 use crate::sidecar::{copies_in, load_albums, read_meta_of, read_meta_or, unread_records};
 use sin_imaging::kept::Kept;
 use sin_sight::looks::Looks;
@@ -48,17 +48,10 @@ pub fn open(
 ) -> Result<Opened, Cancelled> {
     let scans = cache.map(scans);
     let scans = scans.as_deref();
-    let mut index = sin_engine::index(root, scans, cancel, report)?;
     let here = |folder: PathBuf| (folder.clone(), away::is_here(&folder, scans));
     let folders: Vec<(PathBuf, bool)> = crate::folders::load(root).into_iter().map(here).collect();
-    index.unreadable.extend(away::settle(root, &folders, scans));
     let keeping = keeping(&folders, scans);
-    for (folder, here) in &folders {
-        let read = || sin_engine::index(folder, scans, cancel, report);
-        let more = if *here { read()? } else { remembered(folder, scans) };
-        take_in(&mut index, more, folder);
-    }
-    index.unreadable.extend(unread_records(root));
+    let index = read(root, (&folders, scans), (cancel, report))?;
     let looks = cache.map(Looks::load).unwrap_or_default();
     let away = Away::open(root, &folders, scans);
     let entries = entries(root, index.facts, (&looks, &away));
@@ -66,6 +59,39 @@ pub fn open(
     let mut catalog = Catalog::new(entries, load_albums(root));
     catalog.learn_pictures(looks.pictures().iter().map(|(photo, picture)| (*photo, *picture)));
     Ok(Opened { catalog, unreadable: index.unreadable, folders })
+}
+
+/// The way to stop the reading, and what is told how far it has got.
+type Watched<'a> = (&'a Cancel, &'a (dyn Fn(Progress) + Sync));
+
+/// The photos of the library and of the folders added to it, with what
+/// waited for them written beside those that are back or turned up.
+fn read(
+    root: &Path,
+    (folders, scans): (&[(PathBuf, bool)], Option<&Path>),
+    (cancel, report): Watched<'_>,
+) -> Result<Index, Cancelled> {
+    let settled = away::settle(root, folders, scans);
+    let strays = Strays::new(root, folders, (scans, settled.gone));
+    let mut index = sin_engine::index(root, scans, cancel, report)?;
+    index.unreadable.extend(settled.failed);
+    read_added(&mut index, (folders, scans), (cancel, report))?;
+    index.unreadable.extend(strays.settle(root, &index.facts));
+    index.unreadable.extend(unread_records(root));
+    Ok(index)
+}
+
+fn read_added(
+    index: &mut Index,
+    (folders, scans): (&[(PathBuf, bool)], Option<&Path>),
+    (cancel, report): Watched<'_>,
+) -> Result<(), Cancelled> {
+    for (folder, here) in folders {
+        let read = || sin_engine::index(folder, scans, cancel, report);
+        let more = if *here { read()? } else { remembered(folder, scans) };
+        take_in(index, more, folder);
+    }
+    Ok(())
 }
 
 /// The photos of a folder that is not there, as it was last read.

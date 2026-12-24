@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use super::Way;
-use crate::{check_places, place_of};
+use crate::{check_places, library_files, place_of};
 
 /// The library's folder, and those added to it that are there.
 pub(super) struct Homes<'a> {
@@ -34,4 +34,18 @@ impl<'a> Homes<'a> {
         });
         added.unwrap_or_else(|| self.library.join(file))
     }
+}
+
+/// The files the library holds for folders that are not there, as brought
+/// back now or before: each with its full path in its own folder, and its
+/// place in the library.
+#[must_use]
+pub fn housed(way: Way<'_>) -> Vec<(PathBuf, PathBuf)> {
+    let away = way.others.iter().filter(|other| !other.is_dir());
+    let files = away.flat_map(|other| {
+        let place = place_of(Path::new(""), other);
+        let (files, _) = library_files(&way.library.join(&place));
+        files.into_iter().map(move |file| (other.join(&file), place.join(file)))
+    });
+    files.collect()
 }
