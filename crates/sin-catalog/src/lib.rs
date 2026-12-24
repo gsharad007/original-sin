@@ -20,6 +20,7 @@ pub mod map;
 mod meta;
 pub mod naming;
 pub mod picasa;
+pub mod picks;
 pub mod places;
 pub mod quality;
 mod query;

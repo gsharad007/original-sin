@@ -23,6 +23,7 @@ pub(crate) mod looks;
 pub(crate) mod merge;
 pub(crate) mod naming;
 pub(crate) mod organise;
+pub(crate) mod picks;
 pub(crate) mod print;
 pub(crate) mod prints;
 pub(crate) mod relatives;
@@ -196,6 +197,8 @@ pub struct Library {
     pub growing: growing::Growing,
     /// The album, keyword or person being given another name, if any.
     pub naming: Option<naming::Naming>,
+    /// The picks being taken in, if any are.
+    pub picking: Option<picks::Picking>,
     /// Whose birthday and relatives are being asked, if anyone's.
     pub relating: Option<relatives::Relating>,
 }
@@ -272,6 +275,7 @@ impl Default for Library {
             sorting: None,
             growing: growing::Growing::default(),
             naming: None,
+            picking: None,
             relating: None,
         }
     }
@@ -374,6 +378,7 @@ parts! {
     alikes => Alikes, alikes;
     relatives => Relatives, relate;
     codes => Codes, code;
+    picks => Picks, pick;
 }
 
 /// A count and its noun, `one` for a single one and `many` otherwise.

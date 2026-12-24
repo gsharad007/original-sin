@@ -430,7 +430,9 @@ fn signed_in() -> library::upload::Signing {
 
 /// A small gallery of one photo in the library at `root`.
 fn gallery_of(root: PathBuf, photo: &str) -> library::share::Making {
+    let entry = crate::app::library::testing::entry(photo, "2024:03:01 10:00:00");
     let item = sin_output::gallery::GalleryItem {
+        mark: sin_catalog::picks::Mark::of(&entry),
         relative: photo.into(),
         rotation: sin_catalog::Rotation::default(),
         develop: sin_catalog::Develop::default(),

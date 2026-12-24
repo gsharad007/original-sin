@@ -71,6 +71,7 @@ impl core::marker::StructuralPartialEq for sin_output::gallery::Gallery
 pub struct sin_output::gallery::GalleryItem
 pub sin_output::gallery::GalleryItem::caption: alloc::string::String
 pub sin_output::gallery::GalleryItem::develop: sin_catalog::develop::Develop
+pub sin_output::gallery::GalleryItem::mark: sin_catalog::picks::Mark
 pub sin_output::gallery::GalleryItem::relative: std::path::PathBuf
 pub sin_output::gallery::GalleryItem::rotation: sin_catalog::meta::Rotation
 pub sin_output::gallery::GalleryItem::when: alloc::string::String

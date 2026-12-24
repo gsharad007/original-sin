@@ -25,10 +25,11 @@ const EXIF: &str = "http://ns.adobe.com/exif/1.0/";
 const MWG_RS: &str = "http://www.metadataworkinggroup.com/schemas/regions/";
 const ST_AREA: &str = "http://ns.adobe.com/xmp/sType/Area#";
 const SIN: &str = "https://github.com/gsharad007/original-sin/ns/1.0/";
+const PHOTOSHOP: &str = "http://ns.adobe.com/photoshop/1.0/";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
 
-const MANAGED: [(&str, &str); 22] = [
+const MANAGED: [(&str, &str); 23] = [
     (XMP, "Rating"),
     (XMP, "Label"),
     (XMP_RIGHTS, "Marked"),
@@ -36,6 +37,7 @@ const MANAGED: [(&str, &str); 22] = [
     (DC, "description"),
     (DC, "creator"),
     (DC, "rights"),
+    (PHOTOSHOP, "Instructions"),
     (LR, "hierarchicalSubject"),
     (DIGIKAM, "TagsList"),
     (EXIF, "GPSLatitude"),
@@ -53,10 +55,11 @@ const MANAGED: [(&str, &str); 22] = [
     (SIN, "Taken"),
 ];
 
-const PREFIXES: [(&str, &str); 10] = [
+const PREFIXES: [(&str, &str); 11] = [
     ("xmp", XMP),
     ("xmpRights", XMP_RIGHTS),
     ("dc", DC),
+    ("photoshop", PHOTOSHOP),
     ("lr", LR),
     ("digiKam", DIGIKAM),
     ("exif", EXIF),

@@ -49,6 +49,10 @@ impl Codes {
     }
 }
 
+/// The fields whose words are put on photos.
+const ON_PHOTOS: [Field; 6] =
+    [Field::Tag, Field::Person, Field::Caption, Field::Creator, Field::Copyright, Field::Note];
+
 impl Library {
     pub(super) fn code(&mut self, msg: Msg) -> Vec<Cmd> {
         let codes = &mut self.codes;
@@ -65,8 +69,7 @@ impl Library {
     /// put on photos.
     pub(super) fn typed_into(&mut self, field: Field) -> String {
         let text = self.draft_mut(field).trim().to_owned();
-        let said = [Field::Tag, Field::Person, Field::Caption, Field::Creator, Field::Copyright];
-        if said.contains(&field) { self.codes.expanded(&text) } else { text }
+        if ON_PHOTOS.contains(&field) { self.codes.expanded(&text) } else { text }
     }
 }
 

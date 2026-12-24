@@ -97,6 +97,7 @@ fn item(entry: &Entry, xmp: Option<String>) -> GalleryItem {
     let when = roughly.or_else(|| entry.days().map(sin_catalog::when::days_text));
     GalleryItem {
         relative: entry.path().to_path_buf(),
+        mark: sin_catalog::picks::Mark::of(entry),
         rotation: entry.meta.rotation,
         develop: entry.meta.develop.clone(),
         caption: entry.caption().unwrap_or_default().to_owned(),

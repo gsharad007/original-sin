@@ -4,8 +4,8 @@ use sin_core::Place;
 
 use super::regions::{Foreign, regions};
 use super::{
-    DC, DIGIKAM, LR, MANAGED, PREFIXES, RDF, SIN, SKELETON, X, coordinate_text, descriptions,
-    fields,
+    DC, DIGIKAM, LR, MANAGED, PHOTOSHOP, PREFIXES, RDF, SIN, SKELETON, X, coordinate_text,
+    descriptions, fields,
 };
 use crate::Entry;
 use crate::develop::lightroom::CRS;
@@ -184,6 +184,7 @@ fn complex_properties(meta: &Meta, foreign: &Foreign) -> Vec<Element> {
     found.extend(meta.caption.as_deref().map(|text| alternative("dc:description", text)));
     found.extend(meta.creator.as_deref().map(creators));
     found.extend(meta.copyright.as_deref().map(|text| alternative("dc:rights", text)));
+    found.extend(meta.note.as_deref().map(note));
     found.extend(regions(meta, foreign));
     let unplaced = meta.people.iter().filter(|f| f.area.is_none()).map(|f| f.name.clone());
     let unplaced: Vec<String> = unplaced.collect();
@@ -209,6 +210,12 @@ fn alternative(raw: &str, text: &str) -> Element {
         .with(Node::Text(escaped(text)));
     let alt = Element::new("rdf:Alt", RDF, vec![]).with(Node::Element(item));
     Element::new(raw, DC, vec![]).with(Node::Element(alt))
+}
+
+/// A note, which may be of several lines and so is no attribute.
+fn note(text: &str) -> Element {
+    let note = Element::new("photoshop:Instructions", PHOTOSHOP, vec![]);
+    note.with(Node::Text(escaped(text)))
 }
 
 /// The makers in order, one to an item; several are typed apart with `;`.

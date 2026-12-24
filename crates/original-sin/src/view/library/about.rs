@@ -21,7 +21,8 @@ pub(super) fn show(library: &Library, (at, entry): (usize, &Entry), ui: &mut egu
 
 /// What models on this computer say of the photo, and what is kept with it.
 fn found(library: &Library, (at, entry): (usize, &Entry), ui: &mut egui::Ui) -> Vec<Msg> {
-    let picked = shows(entry, ui);
+    let mut picked = field(library, ui, Field::Note, "Note, which copies do not carry (Enter)");
+    picked.extend(shows(entry, ui));
     if !entry.writing.is_empty() {
         ui.label(muted(format!("Reads {}", entry.writing.join(" "))))
             .on_hover_text("Read by a model on this computer. Search with text:word.");

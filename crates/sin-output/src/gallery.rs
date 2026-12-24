@@ -1,9 +1,11 @@
 //! A web gallery: a new folder holding a page of the chosen photos.
 //!
 //! The page shows them as a grid of thumbnails, each opening large with its
-//! caption, the arrow keys or a swipe moving between them. It needs no
-//! server and no internet, so it can be opened from the folder, copied to a
-//! stick or put on any web host. Originals are only read.
+//! caption, the arrow keys or a swipe moving between them. Whoever looks can
+//! pick photos and remark on them; the page keeps that in their browser and
+//! makes a text of it to send back. It needs no server and no internet, so it
+//! can be opened from the folder, copied to a stick or put on any web host.
+//! Originals are only read.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -11,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
 
+use sin_catalog::picks::Mark;
 use sin_catalog::{Develop, Rotation};
 use sin_engine::Cancel;
 
@@ -33,6 +36,8 @@ const STOPPED: &str = "stopped";
 pub struct GalleryItem {
     /// The photo, relative to the library.
     pub relative: PathBuf,
+    /// What picks sent back from the page call it.
+    pub mark: Mark,
     /// How it is turned.
     pub rotation: Rotation,
     /// Its edits.
@@ -195,8 +200,9 @@ fn figure(item: &GalleryItem, made: &Made) -> String {
     let shape = f64::from(made.width) / f64::from(made.height.max(1));
     let (caption, when) = (escape(&item.caption), escape(&item.when));
     format!(
-        r#"<a class="photo" href="photos/{name}" data-caption="{caption}" data-when="{when}" style="flex: {grow:.0} 1 {basis:.0}px; aspect-ratio: {w} / {h}"><img src="thumbs/{name}" alt="{caption}" loading="lazy"></a>"#,
+        r#"<a class="photo" href="photos/{name}" data-id="{mark}" data-caption="{caption}" data-when="{when}" style="flex: {grow:.0} 1 {basis:.0}px; aspect-ratio: {w} / {h}"><img src="thumbs/{name}" alt="{caption}" loading="lazy"></a>"#,
         name = made.name,
+        mark = item.mark,
         grow = shape * 100.0,
         basis = shape * 220.0,
         w = made.width,

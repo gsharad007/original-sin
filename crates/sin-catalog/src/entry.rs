@@ -196,6 +196,7 @@ impl Entry {
     pub fn haystack(&self) -> String {
         let mut words = vec![self.facts.path.to_string_lossy().into_owned()];
         words.extend(self.caption().map(str::to_owned));
+        words.extend(self.meta.note.clone());
         words.extend(self.meta.tags.iter().map(ToString::to_string));
         words.extend(self.meta.people.iter().map(|f| f.name.clone()));
         words.extend(self.place_name.as_ref().map(PlaceName::label));

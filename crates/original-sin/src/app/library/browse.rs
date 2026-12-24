@@ -169,27 +169,29 @@ impl Library {
         self.shown.get(moved).copied()
     }
 
-    /// Fills the caption, creator, copyright and place fields from the
+    /// Fills the caption, note, creator, copyright and place fields from the
     /// photo now in focus.
     pub(crate) fn sync_drafts(&mut self) {
         self.drafts.extend(self.kept_drafts());
     }
 
-    /// What the caption, creator, copyright and place fields say of the
+    /// What the caption, note, creator, copyright and place fields say of the
     /// photo now in focus before anything is typed.
-    pub(crate) fn kept_drafts(&self) -> [(Field, String); 5] {
+    pub(crate) fn kept_drafts(&self) -> [(Field, String); 6] {
         let entry = self.current().and_then(|at| self.catalog.get(at));
         let caption = entry.and_then(|e| e.caption()).unwrap_or_default().to_owned();
         let place = entry.and_then(sin_catalog::Entry::place);
         let meta = entry.map(|e| &e.meta);
         let creator = meta.and_then(|m| m.creator.clone()).unwrap_or_default();
         let copyright = meta.and_then(|m| m.copyright.clone()).unwrap_or_default();
+        let note = meta.and_then(|m| m.note.clone()).unwrap_or_default();
         let degrees = |of: fn(Place) -> f64| place.map(|p| format!("{:.6}", of(p)));
         let (latitude, longitude) = (degrees(Place::latitude), degrees(Place::longitude));
         [
             (Field::Creator, creator),
             (Field::Copyright, copyright),
             (Field::Caption, caption),
+            (Field::Note, note),
             (Field::Latitude, latitude.unwrap_or_default()),
             (Field::Longitude, longitude.unwrap_or_default()),
         ]

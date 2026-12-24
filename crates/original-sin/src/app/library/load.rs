@@ -207,6 +207,7 @@ impl Library {
         self.retouch.leave_photo();
         self.faces.picked = None;
         self.choose_again(&chosen);
+        self.pick_again();
         self.recount();
         self.reselect();
     }

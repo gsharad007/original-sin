@@ -19,6 +19,8 @@ pub enum Field {
     Person,
     Album,
     Caption,
+    /// What is remarked of the photo, which copies do not carry.
+    Note,
     SearchName,
     Latitude,
     Longitude,
@@ -96,6 +98,7 @@ impl Library {
             Field::Latitude | Field::Longitude => self.place_from_drafts(),
             Field::Shift | Field::Taken => self.fix_dates(field, &text),
             Field::Creator | Field::Copyright => self.commit_rights(field, text),
+            Field::Note => self.change(vec![Edit::Note(Some(text))]),
             _ if text.is_empty() => Vec::new(),
             _ => self.commit_name(field, &text),
         }

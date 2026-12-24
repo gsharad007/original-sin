@@ -284,6 +284,9 @@ pub struct Meta {
     pub creator: Option<String>,
     /// The copyright notice, as `dc:rights`.
     pub copyright: Option<String>,
+    /// What is remarked of the photo between those who work on it, which
+    /// copies do not carry, as `photoshop:Instructions`.
+    pub note: Option<String>,
 }
 
 impl Meta {
@@ -322,12 +325,11 @@ impl Meta {
     /// This with the tags, people and words of both, where both have words
     /// this one's.
     fn with_words_of(&self, copy: &Self) -> Self {
-        let words =
-            |mine: &Option<String>, other: &Option<String>| mine.clone().or_else(|| other.clone());
         Self {
-            caption: words(&self.caption, &copy.caption),
-            creator: words(&self.creator, &copy.creator),
-            copyright: words(&self.copyright, &copy.copyright),
+            caption: either(self.caption.as_ref(), copy.caption.as_ref()),
+            creator: either(self.creator.as_ref(), copy.creator.as_ref()),
+            copyright: either(self.copyright.as_ref(), copy.copyright.as_ref()),
+            note: either(self.note.as_ref(), copy.note.as_ref()),
             ..self.clone().merged(copy)
         }
     }
@@ -409,6 +411,8 @@ pub enum Edit {
     Creator(Option<String>),
     /// Sets the copyright notice, trimmed, or takes it off.
     Copyright(Option<String>),
+    /// Sets the note, trimmed, or takes it off.
+    Note(Option<String>),
 }
 
 impl Edit {
@@ -435,7 +439,7 @@ impl Edit {
         }
     }
 
-    /// The tags, caption, people, creator and copyright.
+    /// The tags, caption, people, creator, copyright and note.
     fn apply_words(&self, meta: &mut Meta) {
         match self {
             Self::AddTag(tag) => drop(meta.tags.insert(tag.clone())),
@@ -445,6 +449,7 @@ impl Edit {
             Self::RemovePerson(name) => meta.people.retain(|f| !f.name.eq_ignore_ascii_case(name)),
             Self::Creator(creator) => meta.creator = tidy(creator.as_deref()),
             Self::Copyright(copyright) => meta.copyright = tidy(copyright.as_deref()),
+            Self::Note(note) => meta.note = tidy(note.as_deref()),
             _ => {}
         }
     }
@@ -456,6 +461,11 @@ impl Edit {
         self.apply(&mut changed);
         changed
     }
+}
+
+/// The first of two texts, or the second if there is none.
+fn either(mine: Option<&String>, other: Option<&String>) -> Option<String> {
+    mine.or(other).cloned()
 }
 
 fn add_person(meta: &mut Meta, face: &Face) {

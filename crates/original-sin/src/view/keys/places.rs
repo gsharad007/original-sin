@@ -37,7 +37,7 @@ fn in_dialog(library: &Library) -> bool {
 /// Whether a dialog asks about a photo, an album or a person.
 const fn asks_of_something(library: &Library) -> bool {
     let named = library.naming.is_some() || library.relating.is_some();
-    let typing = library.codes.typing.is_some();
+    let typing = library.codes.typing.is_some() || library.picking.is_some();
     let about = library.growing.person.is_some() || library.sharing.album.is_some();
     library.organising.asking() || named || typing || about
 }

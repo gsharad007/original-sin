@@ -28,7 +28,7 @@ pub(crate) const EXAMPLES: [(&str, &str); 20] = [
     ("iso>=1600", "also f<=2.8, mm:24..70 and shutter>=1/30"),
     ("mp>=20", "also width>=4000 and height>=3000"),
     ("size>=20mb", "how big the file is"),
-    ("caption:birthday", "words in the caption"),
+    ("caption:birthday", "words in the caption; also note: and is:noted"),
 ];
 
 /// The button that lists them, beside the search box.

@@ -893,6 +893,57 @@ impl core::fmt::Debug for sin_catalog::picasa::PicasaFolder
 pub fn sin_catalog::picasa::PicasaFolder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_catalog::picasa::PicasaFolder
 pub fn sin_catalog::picasa::contacts_xml(&str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub mod sin_catalog::picks
+pub struct sin_catalog::picks::Mark
+impl sin_catalog::picks::Mark
+pub fn sin_catalog::picks::Mark::of(&sin_catalog::Entry) -> Self
+impl core::clone::Clone for sin_catalog::picks::Mark
+pub fn sin_catalog::picks::Mark::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::picks::Mark
+impl core::cmp::Ord for sin_catalog::picks::Mark
+pub fn sin_catalog::picks::Mark::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_catalog::picks::Mark
+pub fn sin_catalog::picks::Mark::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_catalog::picks::Mark
+pub fn sin_catalog::picks::Mark::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_catalog::picks::Mark
+pub fn sin_catalog::picks::Mark::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_catalog::picks::Mark
+pub fn sin_catalog::picks::Mark::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_catalog::picks::Mark
+pub fn sin_catalog::picks::Mark::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_catalog::picks::Mark
+impl core::marker::StructuralPartialEq for sin_catalog::picks::Mark
+pub struct sin_catalog::picks::Picked
+pub sin_catalog::picks::Picked::lost: usize
+pub sin_catalog::picks::Picked::photos: alloc::vec::Vec<usize>
+pub sin_catalog::picks::Picked::remarks: alloc::vec::Vec<(usize, alloc::string::String)>
+impl core::clone::Clone for sin_catalog::picks::Picked
+pub fn sin_catalog::picks::Picked::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::picks::Picked
+impl core::cmp::PartialEq for sin_catalog::picks::Picked
+pub fn sin_catalog::picks::Picked::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::picks::Picked
+pub fn sin_catalog::picks::Picked::default() -> Self
+impl core::fmt::Debug for sin_catalog::picks::Picked
+pub fn sin_catalog::picks::Picked::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::picks::Picked
+pub struct sin_catalog::picks::Picks
+pub sin_catalog::picks::Picks::title: core::option::Option<alloc::string::String>
+impl sin_catalog::picks::Picks
+pub fn sin_catalog::picks::Picks::among(&self, &sin_catalog::Catalog) -> sin_catalog::picks::Picked
+pub const fn sin_catalog::picks::Picks::is_empty(&self) -> bool
+impl core::clone::Clone for sin_catalog::picks::Picks
+pub fn sin_catalog::picks::Picks::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::picks::Picks
+impl core::cmp::PartialEq for sin_catalog::picks::Picks
+pub fn sin_catalog::picks::Picks::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::picks::Picks
+pub fn sin_catalog::picks::Picks::default() -> Self
+impl core::fmt::Debug for sin_catalog::picks::Picks
+pub fn sin_catalog::picks::Picks::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::picks::Picks
+pub fn sin_catalog::picks::read(&str) -> sin_catalog::picks::Picks
 pub mod sin_catalog::places
 pub struct sin_catalog::places::Gazetteer
 impl sin_catalog::places::Gazetteer
@@ -1314,6 +1365,7 @@ pub sin_catalog::Edit::Develop(sin_catalog::Adjust)
 pub sin_catalog::Edit::Favorite(bool)
 pub sin_catalog::Edit::Flag(sin_catalog::Flag)
 pub sin_catalog::Edit::Label(core::option::Option<sin_catalog::Label>)
+pub sin_catalog::Edit::Note(core::option::Option<alloc::string::String>)
 pub sin_catalog::Edit::Place(core::option::Option<sin_core::place::Place>)
 pub sin_catalog::Edit::Rate(sin_catalog::Rating)
 pub sin_catalog::Edit::RemovePerson(alloc::string::String)
@@ -1781,6 +1833,7 @@ pub sin_catalog::Meta::develop: sin_catalog::develop::Develop
 pub sin_catalog::Meta::favorite: bool
 pub sin_catalog::Meta::flag: sin_catalog::Flag
 pub sin_catalog::Meta::label: core::option::Option<sin_catalog::Label>
+pub sin_catalog::Meta::note: core::option::Option<alloc::string::String>
 pub sin_catalog::Meta::people: alloc::vec::Vec<sin_catalog::Face>
 pub sin_catalog::Meta::place: core::option::Option<sin_core::place::Place>
 pub sin_catalog::Meta::rating: sin_catalog::Rating

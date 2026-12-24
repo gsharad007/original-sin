@@ -30,7 +30,7 @@ pub(super) struct State(usize);
 pub(super) struct Text(usize);
 
 /// The words after `is:`, and whether a photo is that.
-const STATES: [(Words, Is); 18] = [
+const STATES: [(Words, Is); 19] = [
     (&["fav", "favorite", "favourite", "starred"], |entry| entry.meta.favorite),
     (&["pick", "picked"], |entry| entry.meta.flag == Flag::Picked),
     (&["reject", "rejected"], |entry| entry.meta.flag == Flag::Rejected),
@@ -39,6 +39,7 @@ const STATES: [(Words, Is); 18] = [
     (&["photo", "picture"], |entry| !entry.is_video()),
     (&["tagged", "tags"], |entry| !entry.meta.tags.is_empty()),
     (&["captioned", "caption"], |entry| entry.caption().is_some()),
+    (&["noted", "note"], |entry| entry.meta.note.is_some()),
     (&["dated", "date"], |entry| entry.days().is_some()),
     (&["roughly", "rough", "approximate"], |entry| entry.roughly().is_some()),
     (&["people", "faces"], |entry| !entry.meta.people.is_empty()),
@@ -55,7 +56,7 @@ const STATES: [(Words, Is); 18] = [
 
 /// The words before a colon that search a kind of text, and whether a
 /// photo's has the word after it.
-const TEXTS: [(Words, Says); 11] = [
+const TEXTS: [(Words, Says); 12] = [
     (&["tag", "keyword"], |seen, word| {
         seen.entry.meta.tags.iter().any(|tag| within(tag.as_str(), word))
     }),
@@ -67,6 +68,9 @@ const TEXTS: [(Words, Says); 11] = [
     (&["type", "ext"], |seen, word| is_type(seen.entry, word)),
     (&["caption", "title"], |seen, word| {
         seen.entry.caption().is_some_and(|caption| within(caption, word))
+    }),
+    (&["note", "remark"], |seen, word| {
+        seen.entry.meta.note.as_ref().is_some_and(|note| within(note, word))
     }),
     (&["thing", "shows"], |seen, word| seen.entry.things.iter().any(|thing| names(thing, word))),
     (&["text", "says", "reads"], |seen, word| {

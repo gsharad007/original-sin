@@ -11,9 +11,16 @@ fn photo_root() -> tempfile::TempDir {
     root
 }
 
+fn mark() -> Mark {
+    let content = sin_core::ContentHash::from_bytes([7; 32]);
+    let facts = sin_core::Facts::bare("a.jpg".into(), sin_core::MediaKind::Photo, content);
+    Mark::of(&sin_catalog::Entry::new(facts, sin_catalog::Meta::default()))
+}
+
 fn item(relative: &str, caption: &str) -> GalleryItem {
     GalleryItem {
         relative: relative.into(),
+        mark: mark(),
         rotation: Rotation::default(),
         develop: Develop::default(),
         caption: caption.into(),
@@ -52,6 +59,7 @@ fn a_page_with_large_photos_and_thumbnails_is_made_in_a_new_folder() {
     assert!(page.contains("<p>2 photos</p>"));
     assert!(page.contains(r#"data-caption="Tom &amp; Jerry&#39;s &lt;day&gt;""#));
     assert!(page.contains(r#"href="photos/0003.jpg""#) && page.contains("aspect-ratio: 600 / 400"));
+    assert!(page.contains(r#"data-id="0707070707""#), "so that picks find the photo");
     assert!(!page.contains("{{"), "every part filled in");
 }
 

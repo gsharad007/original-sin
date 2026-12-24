@@ -3,13 +3,16 @@
 
 use eframe::egui::text::CCursorRange;
 use eframe::egui::text_edit::TextEditState;
-use eframe::egui::{self, Button, Id, RichText, TextEdit};
+use eframe::egui::{self, Button, Id, RichText, ScrollArea, TextEdit};
 
 use super::{consume_enter, dialog_over, is_fresh, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::naming::{Msg as Name, Naming, What};
 use crate::theme;
+
+/// Room for a field of many lines.
+const LINES: f32 = 240.0;
 
 const WITHIN: &str = "A slash puts one within another: Holidays/Rome.";
 
@@ -65,6 +68,19 @@ pub(super) fn save_or_cancel<M: Into<Msg>>(
         saved.then_some(save).or_else(|| left.then_some(cancel))
     });
     buttons.inner.map(Into::into)
+}
+
+/// A field of many lines that scrolls, takes the keyboard at first, and
+/// says what is typed. Enter starts a new line.
+pub(super) fn lines(ui: &mut egui::Ui, id: Id, (typed, hint): (&str, &str)) -> Option<String> {
+    let mut text = typed.to_owned();
+    let field = TextEdit::multiline(&mut text).hint_text(hint).desired_rows(12);
+    let list = ScrollArea::vertical().max_height(LINES).min_scrolled_height(LINES);
+    let field = list.show(ui, |ui| ui.add(field.desired_width(f32::INFINITY))).inner;
+    if is_fresh(ui, id) {
+        field.request_focus();
+    }
+    field.changed().then_some(text)
 }
 
 /// The field, with all of it selected at first; Enter confirms.

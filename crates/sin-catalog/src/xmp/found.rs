@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 
 use sin_core::Place;
 
-use super::{DC, DIGIKAM, EXIF, LR, MWG_RS, RDF, SIN, ST_AREA, TIFF, XML, XMP, coordinate};
+use super::{
+    DC, DIGIKAM, EXIF, LR, MWG_RS, PHOTOSHOP, RDF, SIN, ST_AREA, TIFF, XML, XMP, coordinate,
+};
 use crate::develop::lightroom::{self, CRS};
 use crate::meta::{Area, Face, Flag, Label, Meta, Rating, Rotation, Tag, tidy};
 use crate::when::When;
@@ -104,6 +106,7 @@ impl Found {
         match (ns, name.local.as_str()) {
             (XMP, local) => self.basic(local, value),
             (DC, local) => self.dublin_core(local, value),
+            (PHOTOSHOP, "Instructions") => self.meta.note = tidy(Some(&value.text())),
             (LR, "hierarchicalSubject") | (DIGIKAM, "TagsList") => self.nested(value),
             (MWG_RS, "Regions") => self.regions(value),
             (SIN, _) => self.ours(&name.local, value),

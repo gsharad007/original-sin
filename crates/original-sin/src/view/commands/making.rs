@@ -5,8 +5,8 @@ use sin_cloud::models;
 use super::Hint::{self, Fetches, Says};
 use super::{Command, say};
 use crate::app::library::{
-    Tool, collage, describe, faces, family, judging, load, merge, print, prints, slideshow, stitch,
-    studying, things, tools, writing,
+    Tool, collage, describe, faces, family, judging, load, merge, picks, print, prints, slideshow,
+    stitch, studying, things, tools, writing,
 };
 use crate::app::{Msg, restore};
 
@@ -30,10 +30,11 @@ const SPLIT: Hint = Says(
 );
 
 /// Giving the chosen photos to others.
-pub(crate) const SHARING: [Command; 5] = [
+pub(crate) const SHARING: [Command; 6] = [
     say(("share.export", "Export copies\u{2026}"), &["Ctrl+E"], |_| run(Tool::Export)),
     say(("share.print", "Print\u{2026}"), &["Ctrl+P"], |_| print::Msg::Open.into()),
     say(("share.gallery", "Make a web gallery\u{2026}"), &[], |_| run(Tool::Gallery)).hint(GALLERY),
+    say(("share.picks", "Take in picks\u{2026}"), &[], |_| picks::Msg::Ask.into()).hint(PICKS),
     say(("share.upload", "Upload to Google Drive\u{2026}"), &[], |_| run(Tool::Upload))
         .hint(UPLOAD),
     say(("share.update", "Update shared albums"), &[], |_| family::Msg::Update.into()).hint(SHARED),
@@ -41,7 +42,12 @@ pub(crate) const SHARING: [Command; 5] = [
 
 const GALLERY: Hint = Says(
     "A page of the photos with their captions, in a new folder, to open in any browser, copy to a \
-        stick or put on a website. It needs no internet.",
+        stick or put on a website. It needs no internet, and those who look can pick photos and \
+        send you their picks.",
+);
+const PICKS: Hint = Says(
+    "Whoever looks at a web gallery can pick photos, remark on them and send you that as text. \
+        This puts their picks in an album and their remarks in the photos' notes.",
 );
 const UPLOAD: Hint = Says(
     "Copies made as the export settings say, in a new folder in your Google Drive. Set up Google \

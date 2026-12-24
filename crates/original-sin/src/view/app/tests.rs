@@ -33,6 +33,7 @@ mod mapping;
 mod menus;
 mod ordered;
 mod organise;
+mod picks;
 mod print;
 mod prints;
 mod reach;

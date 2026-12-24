@@ -29,6 +29,7 @@ fn rich() -> Meta {
         develop: developed(),
         creator: Some("Ann Lee; Bo".into()),
         copyright: Some("\u{a9} 2023 Ann Lee".into()),
+        note: Some("Crop <left>\nand brighter".into()),
     }
 }
 
