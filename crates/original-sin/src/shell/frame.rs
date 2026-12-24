@@ -7,13 +7,17 @@ use crate::app::library::colours;
 use crate::view;
 
 impl Shell {
-    /// One turn of the app: what came in is taken, then everything is
-    /// drawn and what was asked of it done.
+    /// Takes what came in, also while the window is minimised: work goes
+    /// on, and a phone at home is still answered.
+    pub(super) fn take(&mut self, ctx: &egui::Context) {
+        while let Ok(msg) = self.inbox.try_recv() {
+            self.apply(msg, ctx);
+        }
+    }
+
+    /// Draws everything, and does what was asked of it.
     pub(super) fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        while let Ok(msg) = self.inbox.try_recv() {
-            self.apply(msg, &ctx);
-        }
         self.loader.deliver(&mut self.gallery, &ctx);
         self.player.keep(self.app.library.video_in_view().as_deref());
         self.player.tick(&ctx, &mut self.gallery);

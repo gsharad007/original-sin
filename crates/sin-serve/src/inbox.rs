@@ -1,0 +1,157 @@
+//! Photos sent from the devices at home, waiting to be imported.
+//!
+//! They go into a folder of their own under names of their own, and never
+//! in the place of another file.
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use sin_core::{ContentHash, MediaKind};
+
+mod part;
+use part::{Part, settle};
+
+/// The most a file may hold.
+const MOST: u64 = 64 * 1024 * 1024 * 1024;
+/// What a file is called until all of it is there.
+const PART: &str = "part";
+/// The longest name that is kept.
+const NAME: usize = 120;
+
+/// A file as the device sends it.
+pub(crate) struct Sent<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) length: u64,
+    /// When it was last changed, in milliseconds since 1970.
+    pub(crate) changed: Option<u64>,
+    /// What it holds, and whatever follows.
+    pub(crate) body: &'a mut dyn Read,
+}
+
+/// What became of a file that was sent.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Taken {
+    /// It waits to be imported.
+    Waiting,
+    /// It waits already, or is in the library.
+    Known,
+}
+
+/// Why a file was not taken.
+#[derive(Debug)]
+pub(crate) enum Refused {
+    /// It is neither a photo nor a video this app knows, or is too large.
+    Unfit,
+    /// It did not all arrive, or could not be written.
+    Failed(io::Error),
+}
+
+impl From<io::Error> for Refused {
+    fn from(error: io::Error) -> Self {
+        Self::Failed(error)
+    }
+}
+
+pub(crate) struct Inbox {
+    folder: PathBuf,
+    /// What waits, by its contents.
+    waiting: Mutex<HashMap<ContentHash, PathBuf>>,
+    count: AtomicU64,
+}
+
+impl Inbox {
+    /// The inbox in this folder, without what never arrived whole.
+    pub(crate) fn new(folder: PathBuf) -> Self {
+        for part in files(&folder).filter(|path| path.extension().is_some_and(|e| e == PART)) {
+            drop(fs::remove_file(part));
+        }
+        Self { folder, waiting: Mutex::default(), count: AtomicU64::new(0) }
+    }
+
+    /// Takes in what is sent, unless `known` says it is in the library or
+    /// it waits already.
+    pub(crate) fn take(
+        &self,
+        sent: Sent<'_>,
+        known: impl Fn(ContentHash) -> bool,
+    ) -> Result<Taken, Refused> {
+        let name = name(sent.name).filter(|_| sent.length <= MOST).ok_or(Refused::Unfit)?;
+        let part = self.part()?;
+        let content = part.write(sent)?;
+        let is_known = known(content) || self.waits(content);
+        let taken = if is_known { Taken::Known } else { self.keep((&part, content), &name)? };
+        Ok(taken)
+    }
+
+    /// Where the next file goes until all of it is there.
+    fn part(&self) -> io::Result<Part> {
+        fs::create_dir_all(&self.folder)?;
+        let number = self.count.fetch_add(1, Ordering::Relaxed);
+        Ok(Part(self.folder.join(format!("{number}.{PART}"))))
+    }
+
+    fn waits(&self, content: ContentHash) -> bool {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        waiting.get(&content).is_some_and(|path| path.exists())
+    }
+
+    /// Gives a file that has all arrived its own name.
+    fn keep(&self, (part, content): (&Part, ContentHash), name: &str) -> io::Result<Taken> {
+        let place = settle(&part.0, &self.folder, name)?;
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let _before = waiting.insert(content, place);
+        drop(waiting);
+        Ok(Taken::Waiting)
+    }
+}
+
+/// The name a file is kept under, if it is one of a photo or a video.
+fn name(sent: &str) -> Option<String> {
+    let last = sent.rsplit(['/', '\\']).next().unwrap_or_default();
+    let safe = sin_cloud::drive::safe_name(last);
+    let (stem, extension) = safe.rsplit_once('.')?;
+    let _known = MediaKind::from_extension(extension)?;
+    let stem: String = stem.trim_start_matches('.').chars().take(NAME).collect();
+    let stem = if stem.is_empty() { "photo" } else { &stem };
+    Some(format!("{stem}.{extension}"))
+}
+
+fn files(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.map(|entry| entry.path()).filter(|path| path.is_file())
+}
+
+/// The photos in the folder that have all arrived.
+fn whole(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    files(folder).filter(|path| {
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        extension.and_then(MediaKind::from_extension).is_some()
+    })
+}
+
+/// How many photos wait in the folder.
+#[must_use]
+pub fn waiting(folder: &Path) -> usize {
+    whole(folder).count()
+}
+
+/// Moves the photos that wait into another folder, to be imported from
+/// there while more arrive.
+///
+/// # Errors
+///
+/// Fails when one cannot be moved.
+pub fn take(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    whole(from).try_for_each(|path| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        settle(&path, to, &name).map(drop)
+    })
+}
+
+#[cfg(test)]
+mod tests;

@@ -2,6 +2,7 @@
 //! folders, Google Drive and Takeout), and a map, tied together.
 
 pub(crate) mod drive;
+pub(crate) mod home;
 pub(crate) mod keymap;
 pub(crate) mod library;
 pub(crate) mod map;
@@ -42,6 +43,7 @@ pub struct App {
     pub map: map::Map,
     pub devices: Vec<Device>,
     pub phone: phone::Phone,
+    pub home: home::Home,
     /// Restoring from a backup, while its dialog is open.
     pub restore: Option<restore::Restore>,
     pub updates: updates::Updates,
@@ -69,6 +71,7 @@ pub enum Msg {
     Drive(drive::Msg),
     Map(map::Msg),
     Phone(phone::Msg),
+    Home(home::Msg),
     Tasks(tasks::Msg),
     Restore(restore::Msg),
     Updates(updates::Msg),
@@ -92,6 +95,7 @@ pub enum Cmd {
     Library(library::Cmd),
     Drive(drive::Cmd),
     Phone(phone::Cmd),
+    Home(home::Cmd),
     Restore(restore::Cmd),
     Updates(updates::Cmd),
     DetectDevices,
@@ -112,6 +116,7 @@ impl App {
     pub fn start(&mut self) -> Vec<Cmd> {
         let mut commands = self.switch(self.tab);
         commands.extend(self.updates.start().map(Cmd::Updates));
+        commands.extend(self.home.start().map(Cmd::Home));
         commands
     }
 
@@ -122,7 +127,7 @@ impl App {
             Msg::Library(msg) => self.library_step(msg),
             Msg::Map(msg) => self.map_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
-            Msg::Drive(_) | Msg::Phone(_) | Msg::Restore(_) => self.bringing(msg),
+            Msg::Drive(_) | Msg::Phone(_) | Msg::Home(_) | Msg::Restore(_) => self.bringing(msg),
             Msg::Updates(msg) => self.updates.on(msg).map(Cmd::Updates).into_iter().collect(),
             Msg::Palette(_) | Msg::Keys(_) | Msg::Keymap(_) => self.over(msg),
             other => self.place_step(other),
@@ -318,6 +323,7 @@ into_app!(
     drive::Msg => Drive,
     map::Msg => Map,
     phone::Msg => Phone,
+    home::Msg => Home,
     tasks::Msg => Tasks,
     restore::Msg => Restore,
     updates::Msg => Updates,

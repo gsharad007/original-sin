@@ -27,6 +27,7 @@ pub fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     picked.extend(super::palette::show(app, ui));
     picked.extend(super::sheet::show(app, ui));
     picked.extend(super::restore::show(app, ui));
+    picked.extend(super::home::show(app, ui));
     picked.extend(bar(Panel::top("tabs"), ui, |ui| tabs(app, ui)));
     picked.extend(bar(Panel::bottom("status"), ui, |ui| status(app, ui)));
     if app.tab != Tab::Import {

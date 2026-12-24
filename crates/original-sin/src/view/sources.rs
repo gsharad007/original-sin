@@ -9,7 +9,7 @@ use super::library::muted;
 use super::widgets::card;
 use crate::app::drive::{Drive, Msg as DriveMsg, Stage};
 use crate::app::phone::{self, Phone};
-use crate::app::{App, Msg};
+use crate::app::{App, Msg, home};
 use crate::text;
 use crate::theme;
 use sin_devices::{Device, Place};
@@ -21,6 +21,8 @@ pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.label(RichText::new("Phones and cameras").strong());
         ui.horizontal_wrapped(|ui| {
             picked.extend(ui.button("Look again").clicked().then_some(Msg::DetectDevices));
+            let send = ui.button("Send from a phone\u{2026}").on_hover_text(SEND);
+            picked.extend(send.clicked().then(|| home::Msg::Ask.into()));
             picked.extend(app.devices.iter().filter_map(|device| chip(device, ui)));
             if app.devices.is_empty() {
                 ui.label(muted(
@@ -32,6 +34,8 @@ pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     });
     picked
 }
+
+const SEND: &str = "Over your home network, from the phone's own browser: nothing to install.";
 
 /// Google Drive, below the rest of the page, which opening it leaves in
 /// place.

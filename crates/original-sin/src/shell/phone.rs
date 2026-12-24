@@ -29,8 +29,12 @@ fn copy(device: &Portable, stop: &Cancel, post: &Post) -> Result<portable::Stage
 /// Where a device's photos wait to be imported, those on each of its cards
 /// apart: two cards may each hold a photo of the same name and size.
 fn staging(device: &Portable) -> PathBuf {
-    let safe = sin_cloud::drive::safe_name(&device.storage().join(" - "));
-    cache_folder().unwrap_or_else(std::env::temp_dir).join("phones").join(safe)
+    staged_in(&sin_cloud::drive::safe_name(&device.storage().join(" - ")))
+}
+
+/// The folder of this name that photos wait in to be imported.
+pub(super) fn staged_in(name: &str) -> PathBuf {
+    cache_folder().unwrap_or_else(std::env::temp_dir).join("phones").join(name)
 }
 
 #[cfg(test)]

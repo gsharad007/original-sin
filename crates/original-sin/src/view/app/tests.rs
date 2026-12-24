@@ -25,6 +25,7 @@ mod finder;
 mod fixed;
 mod folders;
 mod growing;
+mod home;
 mod import;
 mod info;
 mod judging;

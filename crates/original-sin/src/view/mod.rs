@@ -3,6 +3,7 @@ mod commands;
 mod describe;
 mod findings;
 mod finished;
+mod home;
 mod keys;
 mod library;
 mod map;

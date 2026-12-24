@@ -320,6 +320,7 @@ pub struct original_sin::shell::Shell
 impl original_sin::shell::Shell
 pub fn original_sin::shell::Shell::new(&eframe::epi::CreationContext<'_>, core::option::Option<std::path::PathBuf>) -> Self
 impl eframe::epi::App for original_sin::shell::Shell
+pub fn original_sin::shell::Shell::logic(&mut self, &egui::context::Context, &mut eframe::epi::Frame)
 pub fn original_sin::shell::Shell::save(&mut self, &mut dyn eframe::epi::Storage)
 pub fn original_sin::shell::Shell::ui(&mut self, &mut egui::ui::Ui, &mut eframe::epi::Frame)
 pub mod original_sin::view

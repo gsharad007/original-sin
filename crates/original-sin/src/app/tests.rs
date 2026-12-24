@@ -237,6 +237,33 @@ fn a_phone_is_copied_from_then_imported_and_its_copies_dropped() {
     );
 }
 
+#[test]
+fn what_phones_sent_is_imported_and_its_copies_dropped() {
+    let mut app = App::default();
+    drop(app.step(home::Msg::Gathered(Ok("/sent/1".into())).into()));
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/sent/1".into()));
+    let done = imported(&mut app, "/sent/1", vec![]);
+    let forgets = |c: &Cmd| matches!(c, Cmd::Phone(phone::Cmd::Forget(f)) if f.ends_with("1"));
+    assert!(done.iter().any(forgets));
+    drop(app.step(home::Msg::Gathered(Ok("/sent/2".into())).into()));
+    let next = matches!(app.merge.screen, Screen::Scanning(_));
+    assert!(next, "a finished import gives way to the next");
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/sent/2".into()));
+}
+
+#[test]
+fn an_import_under_way_is_not_swapped_for_what_phones_sent() {
+    let mut app = App::default();
+    drop(app.step(home::Msg::Waiting(2).into()));
+    absolving(&mut app, "/first");
+    app.home.asking = true;
+    let commands = app.step(home::Msg::Import.into());
+    assert!(!commands.iter().any(|command| matches!(command, Cmd::Home(_))));
+    assert_eq!(app.library.notice.as_deref(), Some("Finish or cancel this import first."));
+    assert!(!app.home.asking && app.tab == Tab::Import);
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/first".into()));
+}
+
 /// Whether the phone's copies are dropped once an import ends that left
 /// these actions, and this many files unread.
 fn dropped_after(actions: Vec<sin_core::Action>, unread: usize) -> bool {

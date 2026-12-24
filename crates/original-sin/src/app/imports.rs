@@ -10,6 +10,7 @@ impl App {
         match msg {
             Msg::Drive(msg) => self.drive_step(msg),
             Msg::Phone(msg) => self.phone_step(msg),
+            Msg::Home(msg) => self.home_step(msg),
             Msg::Restore(msg) => self.restore_step(msg),
             _ => Vec::new(),
         }

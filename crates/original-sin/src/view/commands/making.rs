@@ -8,7 +8,7 @@ use crate::app::library::{
     Tool, collage, describe, faces, family, judging, load, merge, picks, print, prints, slideshow,
     stitch, studying, things, tools, writing,
 };
-use crate::app::{Msg, restore};
+use crate::app::{Msg, home, restore};
 
 fn run(tool: Tool) -> Msg {
     tools::Msg::Run(tool).into()
@@ -117,13 +117,18 @@ pub(crate) const PLACING: [Command; 2] = [
 ];
 
 /// Keeping the library itself.
-pub(crate) const KEEPING: [Command; 3] = [
+pub(crate) const KEEPING: [Command; 4] = [
+    say(("library.home", "Phones at home\u{2026}"), &[], |_| home::Msg::Ask.into()).hint(HOME),
     say(("library.restore", "Restore from a backup\u{2026}"), &[], |_| restore::Msg::Open.into())
         .hint(RESTORE),
     say(("library.reload", "Reload library"), &[], |_| load::Msg::Reload.into()),
     say(("library.picasa", "Import Picasa stars, tags and albums"), &[], |_| run(Tool::Picasa)),
 ];
 
+const HOME: Hint = Says(
+    "Lets the phones and computers on your home network look through the library in their browsers, \
+        and send you photos. It is off until you turn it on, and needs a code.",
+);
 const RESTORE: Hint = Says(
     "Compares a backup with the library and brings back what is missing or damaged, or the whole \
         library into an empty folder. It asks before copying anything.",

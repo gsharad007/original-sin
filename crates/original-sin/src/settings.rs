@@ -14,6 +14,7 @@ use crate::app::library::{Library, Looks};
 use crate::model::{Model, Screen, Setup};
 
 mod backups;
+mod home;
 mod templates;
 
 pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
@@ -73,7 +74,7 @@ pub(crate) fn restore_app(get: impl Fn(&str) -> Option<String>) -> App {
     app.updates.check = get(CHECK_UPDATES).as_deref() != Some("off");
     app.keymap = get(KEYS).map(|text| Keymap::from_text(&text)).unwrap_or_default();
     restore_library(&mut app.library, &get);
-    app
+    App { home: home::read(&get), ..app }
 }
 
 fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) {
@@ -148,6 +149,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (LOOKS, app.library.looks.to_text()),
         (PRESETS, presets_text(&app.library.retouch.presets)),
     ]);
+    pairs.extend(home::pairs(&app.home));
     pairs.extend(switches(app).map(|(name, on)| (name, if on { "on" } else { "off" }.to_owned())));
     pairs
 }

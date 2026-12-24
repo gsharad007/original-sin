@@ -4,6 +4,7 @@
 mod clock;
 mod drive;
 mod frame;
+mod home;
 mod library;
 mod loader;
 mod merge;
@@ -100,6 +101,7 @@ pub struct Shell {
     /// The way to stop each kind of library work last started.
     stops: HashMap<Kind, Cancel>,
     phone_stop: Cancel,
+    home: home::Home,
     restore_stop: Cancel,
     drive_stop: Arc<AtomicBool>,
     web: Arc<dyn sin_cloud::http::Transport>,
@@ -158,6 +160,7 @@ impl Shell {
             merge_cancel: Cancel::default(),
             stops: HashMap::new(),
             phone_stop: Cancel::default(),
+            home: home::Home::default(),
             restore_stop: Cancel::default(),
             drive_stop: Arc::new(AtomicBool::new(false)),
             web,
@@ -191,6 +194,7 @@ impl Shell {
                 drive::run(command, post, &self.drive_stop, Arc::clone(&self.web));
             }
             Cmd::Phone(command) => phone::run(command, post, &mut self.phone_stop),
+            Cmd::Home(command) => self.home.run(command, (post, &self.app)),
             Cmd::Restore(command) => {
                 restore::run(command, post, (&mut self.restore_stop, &self.writer));
             }
@@ -288,6 +292,10 @@ impl Shell {
 }
 
 impl eframe::App for Shell {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.take(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.frame(ui);
     }

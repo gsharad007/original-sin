@@ -17,6 +17,7 @@ use crate::app::{Tab, library};
 use crate::model::{self as merge, Side};
 
 mod family;
+mod hidden;
 mod saving;
 
 /// A network that answers every request with the same bytes, or fails.

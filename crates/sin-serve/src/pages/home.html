@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>Photos</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/home.css">
+<script src="/home.js" defer></script>
+</head>
+<body>
+<header>
+    <form id="search" role="search">
+        <input id="words" type="search" placeholder="Search, such as: beach last summer" aria-label="Search" autocomplete="off" enterkeyhint="search">
+    </form>
+    <select id="among" aria-label="Show"><option value="">All photos</option></select>
+    <label class="button" tabindex="0" id="choose">Send photos<input id="files" type="file" multiple accept="image/*,image/heic,image/heif,video/*,.dng" hidden></label>
+</header>
+<p id="said" role="status">&nbsp;</p>
+<main id="photos"></main>
+<div id="end"></div>
+
+<dialog id="viewer" aria-label="Photo">
+    <div id="stage"></div>
+    <button id="before" aria-label="Previous photo">&lsaquo;</button>
+    <button id="after" aria-label="Next photo">&rsaquo;</button>
+    <footer>
+        <p id="about"></p>
+        <a class="button" id="save" download>Save</a>
+        <button class="button" id="close">Close</button>
+    </footer>
+</dialog>
+
+<dialog id="sending" aria-label="Sending photos">
+    <p id="sent" role="status">&nbsp;</p>
+    <progress id="bar" max="1" value="0"></progress>
+    <ul id="failed"></ul>
+    <button class="button" id="stop">Stop</button>
+</dialog>
+</body>
+</html>
