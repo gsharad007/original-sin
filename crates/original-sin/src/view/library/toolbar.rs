@@ -3,13 +3,14 @@
 use eframe::egui::{self, Button, Id, TextEdit};
 
 use super::fixed::cross;
+use super::searching;
 use super::{close_once_done, field, menu, steady_menu};
 use crate::app::Msg;
 use crate::app::library::{Field, Library, browse, describe, edit};
 use crate::view::keys;
 
 pub(crate) const SEARCH_HINT: &str =
-    "Search words, #tag, @person, year:2023, place:Paris, is:fav, rating>=4";
+    "Search words, #tag, @person, year:2023, is:fav, beach OR lake";
 pub(crate) const DESCRIBE_HINT: &str = "Describe a photo: kids on a beach at sunset";
 
 /// Search, then what is done with it, undoing and the tools, all always
@@ -19,6 +20,7 @@ pub(crate) fn bar(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.menu_button("Tools", |ui| picked.extend(menu::tools(library, ui)));
     picked.extend(history(library, ui));
     picked.extend(searched(library, ui));
+    picked.extend(searching::help(library, ui));
     picked.extend(describe(library, ui));
     picked.extend(search(library, ui));
     picked

@@ -28,6 +28,7 @@ mod rewritten;
 mod roots;
 mod said;
 mod scan;
+mod shot;
 mod sidecar;
 mod source;
 mod unreadable;

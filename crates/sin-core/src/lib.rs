@@ -17,6 +17,7 @@ mod plan;
 mod roots;
 mod said;
 mod shape;
+mod shot;
 mod sidecar;
 mod verdict;
 
@@ -34,5 +35,6 @@ pub use plan::{Action, Choice, CopyJob, Decisions, Plan, SkipReason};
 pub use roots::{Library, Root, Roots, RootsError, Takeout};
 pub use said::{Person, Said};
 pub use shape::Dimensions;
+pub use shot::Shot;
 pub use sidecar::is_sidecar_for;
 pub use verdict::{Doubt, Judgement, Tier, Verdict};

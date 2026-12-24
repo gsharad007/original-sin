@@ -4,14 +4,20 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sin_core::Gains;
 
+mod nested;
+mod synonyms;
+
 /// Albums and saved searches. Stored in the library as JSON, so they travel
 /// with the photos. Paths are relative to the library and use `/`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Albums {
-    #[serde(default)]
-    albums: BTreeMap<String, BTreeSet<String>>,
+    #[serde(default, rename = "albums")]
+    photos: BTreeMap<String, BTreeSet<String>>,
     #[serde(default)]
     searches: BTreeMap<String, String>,
+    /// Other words for keywords, by keyword.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    synonyms: BTreeMap<String, BTreeSet<String>>,
 }
 
 pub(crate) fn key_of(path: &Path) -> String {
@@ -48,18 +54,20 @@ impl Albums {
 
     /// Each album's name, in order.
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.albums.keys().map(String::as_str)
+        self.photos.keys().map(String::as_str)
     }
 
     /// Takes in another copy of the albums, such as one a sync service kept
     /// when two computers changed them at once: every album has the photos
     /// of both, and a saved search both have keeps this copy's words.
     pub fn merge(&mut self, other: Self) {
-        for (name, members) in other.albums {
-            self.albums.entry(name).or_default().extend(members);
+        for (name, members) in other.photos {
+            self.photos.entry(name).or_default().extend(members);
         }
-        for (name, words) in other.searches {
-            self.searches.entry(name).or_insert(words);
+        let kept = std::mem::replace(&mut self.searches, other.searches);
+        self.searches.extend(kept);
+        for (keyword, words) in other.synonyms {
+            self.synonyms.entry(keyword).or_default().extend(words);
         }
     }
 
@@ -78,62 +86,46 @@ impl Albums {
 
     /// How many photos the album holds.
     pub fn count(&self, name: &str) -> usize {
-        self.albums.get(name).map_or(0, BTreeSet::len)
+        self.photos.get(name).map_or(0, BTreeSet::len)
     }
 
     /// Whether the album holds the photo at `path`.
     #[must_use]
     pub fn contains(&self, name: &str, path: &Path) -> bool {
-        self.albums.get(name).is_some_and(|members| members.contains(&key_of(path)))
+        self.photos.get(name).is_some_and(|members| members.contains(&key_of(path)))
     }
 
     /// The names of the albums that hold the photo at `path`.
     #[must_use]
     pub fn albums_of(&self, path: &Path) -> Vec<&str> {
         let key = key_of(path);
-        self.albums.iter().filter(|(_, m)| m.contains(&key)).map(|(n, _)| n.as_str()).collect()
+        self.photos.iter().filter(|(_, m)| m.contains(&key)).map(|(n, _)| n.as_str()).collect()
     }
 
     /// The photos the album holds, relative to the library.
     pub fn members(&self, name: &str) -> Vec<PathBuf> {
-        self.albums.get(name).map_or_else(Vec::new, |m| m.iter().map(PathBuf::from).collect())
+        self.photos.get(name).map_or_else(Vec::new, |m| m.iter().map(PathBuf::from).collect())
     }
 
     /// Creates the album if needed, then adds the paths. Returns false for a blank name.
     pub fn add<'a>(&mut self, name: &str, paths: impl IntoIterator<Item = &'a Path>) -> bool {
-        let name = name.trim();
+        let name = nested::tidy(name);
         if name.is_empty() {
             return false;
         }
-        let members = self.albums.entry(name.to_owned()).or_default();
+        let members = self.photos.entry(name).or_default();
         members.extend(paths.into_iter().map(key_of));
         true
     }
 
-    /// Takes the photos out of the album.
+    /// Takes the photos out of the album, and out of those within it.
     pub fn remove<'a>(&mut self, name: &str, paths: impl IntoIterator<Item = &'a Path>) {
-        if let Some(members) = self.albums.get_mut(name) {
-            for path in paths {
-                members.remove(&key_of(path));
-            }
+        let keys: BTreeSet<String> = paths.into_iter().map(key_of).collect();
+        for (_, members) in
+            self.photos.iter_mut().filter(|(album, _)| nested::is_within(album, name))
+        {
+            members.retain(|member| !keys.contains(member));
         }
-    }
-
-    /// Deletes the album; its photos stay in the library.
-    pub fn delete(&mut self, name: &str) {
-        self.albums.remove(name);
-    }
-
-    /// Renames an album; false if the new name is blank or taken, or there is
-    /// no album of the old one.
-    pub fn rename(&mut self, from: &str, to: &str) -> bool {
-        let to = to.trim();
-        if to.is_empty() || self.albums.contains_key(to) {
-            return false;
-        }
-        self.albums
-            .remove(from)
-            .is_some_and(|members| self.albums.insert(to.to_owned(), members).is_none())
     }
 
     /// Follows a photo to its new path in every album it is in. Returns
@@ -141,11 +133,10 @@ impl Albums {
     pub fn relocate(&mut self, from: &Path, to: &Path) -> bool {
         let (from, to) = (key_of(from), key_of(to));
         let mut held = false;
-        for members in self.albums.values_mut() {
-            if members.remove(&from) {
-                members.insert(to.clone());
-                held = true;
-            }
+        for members in self.photos.values_mut().filter(|members| members.contains(&from)) {
+            members.remove(&from);
+            members.insert(to.clone());
+            held = true;
         }
         held
     }
@@ -154,7 +145,7 @@ impl Albums {
     pub fn forget(&mut self, path: &Path) -> Vec<String> {
         let key = key_of(path);
         let held = self
-            .albums
+            .photos
             .iter_mut()
             .filter_map(|(name, members)| members.remove(&key).then(|| name.clone()));
         held.collect()
@@ -244,10 +235,10 @@ mod tests {
         albums.add("B", [Path::new("z.jpg")]);
         albums.remove("A", [Path::new("x.jpg")]);
         assert_eq!(albums.members("A"), [PathBuf::from("y.jpg")]);
-        assert!(!albums.rename("A", "B"));
-        assert!(!albums.rename("A", " "));
-        assert!(!albums.rename("missing", "C"));
-        assert!(albums.rename("A", "C"));
+        assert_eq!(albums.rename("A", "B"), None);
+        assert_eq!(albums.rename("A", " "), None);
+        assert_eq!(albums.rename("missing", "C"), None);
+        assert!(albums.rename("A", "C").is_some());
         albums.delete("B");
         albums.forget_search("nothing");
         assert_eq!(albums.names().collect::<Vec<_>>(), ["C"]);

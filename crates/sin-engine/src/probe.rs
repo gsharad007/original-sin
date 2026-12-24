@@ -76,6 +76,7 @@ pub(crate) fn describe(
         place: exif.as_ref().and_then(place).or(video.place),
         live: exif.as_ref().and_then(crate::apple::live_id).or(video.live),
         said: bytes.and_then(|bytes| crate::said::said(bytes, exif.as_ref())),
+        shot: exif.as_ref().and_then(crate::shot::shot),
         ..Facts::bare(item.relative.clone(), item.kind, content)
     }
 }
@@ -165,7 +166,7 @@ fn place(exif: &exif::Exif) -> Option<Place> {
     Place::try_new(latitude, longitude, altitude)
 }
 
-fn rationals(exif: &exif::Exif, tag: Tag) -> Option<&[exif::Rational]> {
+pub(crate) fn rationals(exif: &exif::Exif, tag: Tag) -> Option<&[exif::Rational]> {
     match &exif.get_field(tag, In::PRIMARY)?.value {
         Value::Rational(parts) => Some(parts),
         _ => None,
@@ -181,7 +182,7 @@ fn degrees(exif: &exif::Exif, tag: Tag, reference: Tag, negative: u8) -> Option<
     (!parts.is_empty()).then_some(if flipped { -value } else { value })
 }
 
-fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
+pub(crate) fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
     match &exif.get_field(tag, In::PRIMARY)?.value {
         Value::Ascii(parts) => {
             parts.first().map(|bytes| String::from_utf8_lossy(bytes).into_owned())

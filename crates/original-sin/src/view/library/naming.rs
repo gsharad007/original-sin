@@ -1,0 +1,88 @@
+//! The dialog that gives an album, a keyword or a person another name, or a
+//! keyword other words to be found by.
+
+use eframe::egui::text::CCursorRange;
+use eframe::egui::text_edit::TextEditState;
+use eframe::egui::{self, Button, Id, RichText, TextEdit};
+
+use super::{consume_enter, dialog_over, is_fresh, muted};
+use crate::app::Msg;
+use crate::app::library::Library;
+use crate::app::library::naming::{Msg as Name, Naming, What};
+use crate::theme;
+
+const WITHIN: &str = "A slash puts one within another: Holidays/Rome.";
+
+pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
+    let Some(naming) = &library.naming else {
+        ui.data_mut(|data| data.remove::<()>(fresh()));
+        return Vec::new();
+    };
+    let problem = naming.problem(library);
+    dialog_over((ui, "naming"), (None, Name::Cancel.into()), |ui| {
+        dialog(naming, problem.as_deref(), ui)
+    })
+}
+
+/// What renaming a person does.
+const PERSON: &str = "On every photo they are on. The name of someone else makes them one person.";
+
+/// What a keyword's other words are for.
+const WORDS: &str =
+    "With commas between: sea, ocean, coast. Searching for one of them finds this keyword.";
+
+/// The question, and what more there is to say.
+fn asked(what: &What) -> (String, &'static str) {
+    match what {
+        What::Album(name) => (format!("Rename the album \u{201c}{name}\u{201d}"), WITHIN),
+        What::Keyword(tag) => (format!("Rename the keyword \u{201c}{tag}\u{201d}"), WITHIN),
+        What::Person(name) => (format!("Rename \u{201c}{name}\u{201d}"), PERSON),
+        What::Words(tag) => (format!("Other words for \u{201c}{tag}\u{201d}"), WORDS),
+    }
+}
+
+fn dialog(naming: &Naming, problem: Option<&str>, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.set_width(420.0);
+    let (title, more) = asked(&naming.what);
+    let title = ui.label(RichText::new(title).strong().size(16.0));
+    let typed = typing(&naming.typed, title.id, ui);
+    ui.label(muted(more));
+    ui.label(RichText::new(problem.unwrap_or(" ")).color(theme::DANGER));
+    typed.into_iter().chain(buttons(problem.is_none(), ui)).collect()
+}
+
+fn buttons(usable: bool, ui: &mut egui::Ui) -> Vec<Msg> {
+    let buttons = ui.horizontal(|ui| {
+        let save = ui.add_enabled(usable, Button::new("Save")).clicked();
+        let cancel = ui.button("Cancel").clicked();
+        [save.then_some(Name::Confirm), cancel.then_some(Name::Cancel)]
+    });
+    buttons.inner.into_iter().flatten().map(Msg::from).collect()
+}
+
+/// The field, with all of it selected at first; Enter confirms.
+fn typing(typed: &str, label: Id, ui: &mut egui::Ui) -> Vec<Msg> {
+    let mut text = typed.to_owned();
+    let field = TextEdit::singleline(&mut text).desired_width(f32::INFINITY);
+    let field = ui.add(field).labelled_by(label);
+    if is_fresh(ui, fresh()) {
+        select_all(ui, field.id, typed);
+        field.request_focus();
+    }
+    let changed = field.changed().then_some(Name::Type(text));
+    let entered = (field.lost_focus() && consume_enter(ui)).then_some(Name::Confirm);
+    [changed, entered].into_iter().flatten().map(Msg::from).collect()
+}
+
+/// Where the dialog notes that it has taken the keyboard, so it does so
+/// once each time it opens.
+fn fresh() -> Id {
+    Id::unique("naming-fresh")
+}
+
+/// Selects the whole of a field, so typing replaces it.
+pub(super) fn select_all(ui: &egui::Ui, field: Id, text: &str) {
+    let mut state = TextEditState::load(ui.ctx(), field).unwrap_or_default();
+    state.cursor.set_char_range(Some(CCursorRange::select_all_str(text)));
+    state.store(ui.ctx(), field);
+}

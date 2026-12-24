@@ -246,6 +246,7 @@ pub sin_core::Facts::path: std::path::PathBuf
 pub sin_core::Facts::place: core::option::Option<sin_core::Place>
 pub sin_core::Facts::said: core::option::Option<alloc::boxed::Box<sin_core::Said>>
 pub sin_core::Facts::shape: core::option::Option<sin_core::Dimensions>
+pub sin_core::Facts::shot: core::option::Option<alloc::boxed::Box<sin_core::Shot>>
 pub sin_core::Facts::utc: core::option::Option<sin_core::UtcSecond>
 pub sin_core::Facts::visual: core::option::Option<sin_core::VisualHash>
 impl sin_core::Facts
@@ -432,6 +433,22 @@ pub fn sin_core::Said::default() -> Self
 impl core::fmt::Debug for sin_core::Said
 pub fn sin_core::Said::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_core::Said
+pub struct sin_core::Shot
+pub sin_core::Shot::aperture: core::option::Option<f64>
+pub sin_core::Shot::exposure: core::option::Option<f64>
+pub sin_core::Shot::focal: core::option::Option<f64>
+pub sin_core::Shot::iso: core::option::Option<u32>
+pub sin_core::Shot::lens: core::option::Option<alloc::string::String>
+pub sin_core::Shot::turned: bool
+impl core::clone::Clone for sin_core::Shot
+pub fn sin_core::Shot::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_core::Shot
+pub fn sin_core::Shot::eq(&self, &Self) -> bool
+impl core::default::Default for sin_core::Shot
+pub fn sin_core::Shot::default() -> Self
+impl core::fmt::Debug for sin_core::Shot
+pub fn sin_core::Shot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Shot
 pub struct sin_core::Takeout(_)
 impl core::fmt::Debug for sin_core::Takeout
 pub fn sin_core::Takeout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

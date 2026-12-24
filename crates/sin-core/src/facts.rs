@@ -7,6 +7,7 @@ use crate::moment::{Fraction, LocalSecond, UtcSecond};
 use crate::place::Place;
 use crate::said::Said;
 use crate::shape::Dimensions;
+use crate::shot::Shot;
 
 /// Whether a file is a photo or a video.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +81,8 @@ pub struct Facts {
     pub clock_guessed: bool,
     /// The identifier Apple writes into both halves of a Live Photo.
     pub live: Option<LiveId>,
+    /// How the camera was set, if the file says.
+    pub shot: Option<Box<Shot>>,
 }
 
 impl Facts {
@@ -108,6 +111,7 @@ impl Facts {
             said: None,
             clock_guessed: false,
             live: None,
+            shot: None,
         }
     }
 

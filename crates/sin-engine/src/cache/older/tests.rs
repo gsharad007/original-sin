@@ -98,3 +98,31 @@ fn a_version_four_scan_forgets_the_clocks_it_guessed() {
     let own = five.lookup(&item("guessed.mp4", LONG)).expect("kept").local;
     assert_eq!(own, Some(LocalSecond::from_unix(utc.unix() + here)));
 }
+
+/// Version 8 did not note how cameras were set: that alone is read from
+/// each photo, once.
+#[test]
+fn a_version_eight_scan_is_kept_and_how_cameras_were_set_read() {
+    let (library, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    let photo = crate::shot::tests::photo(&crate::shot::tests::settings());
+    fs::write(library.path().join("a.jpg"), photo).expect("photo");
+    let index = || {
+        let cancel = crate::Cancel::default();
+        let found = crate::index(library.path(), Some(cache.path()), &cancel, &|_| {});
+        found.expect("index").facts.remove(0)
+    };
+    let first = index();
+    let file = super::super::file_for(cache.path(), library.path());
+    let entries: Vec<(Key, Record)> = entries_of(&fs::read(&file).expect("scan")).expect("entries");
+    let camera = sin_core::Camera::parse("As version 8 kept it");
+    let eight = entries.into_iter().map(|(key, _)| {
+        let Record { basics, said, live, fraction, .. } =
+            record_of(&Facts { camera: camera.clone(), ..first.clone() });
+        (key, RecordEight { basics, said, live, fraction })
+    });
+    assert!(stored_by(8, eight.collect(), &file).lacks_shots());
+    let second = index();
+    assert_eq!(second.camera, camera, "the photo is not read whole again");
+    assert!(second.shot.is_some() && second.shot == first.shot);
+    assert!(!Cache::load(Some(&file)).lacks_shots());
+}

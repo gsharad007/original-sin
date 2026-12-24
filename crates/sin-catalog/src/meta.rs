@@ -182,6 +182,13 @@ impl Tag {
             || self.0.strip_prefix(other.as_str()).is_some_and(|rest| rest.starts_with('/'))
     }
 
+    /// This keyword with `from`, which it is or is nested in, called `to`;
+    /// none if it is neither.
+    pub(crate) fn renamed(&self, from: &Self, to: &Self) -> Option<Self> {
+        let rest = self.0.strip_prefix(from.as_str()).filter(|_| self.is_within(from))?;
+        Some(Self(format!("{to}{rest}")))
+    }
+
     /// The keyword's name, and each it is nested in: `Places/France` and
     /// `Places`.
     pub(crate) fn and_outer(&self) -> impl Iterator<Item = &str> {

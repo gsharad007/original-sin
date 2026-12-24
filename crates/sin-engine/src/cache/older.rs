@@ -11,7 +11,7 @@ use super::{Basics, Key, Record, SaidRecord};
 
 impl From<Basics> for Record {
     fn from(basics: Basics) -> Self {
-        Self { basics, said: None, live: None, fraction: None }
+        Self { basics, said: None, live: None, fraction: None, shot: None }
     }
 }
 
@@ -25,7 +25,7 @@ struct RecordFive {
 
 impl From<RecordFive> for Record {
     fn from(RecordFive { basics, said }: RecordFive) -> Self {
-        Self { basics, said, live: None, fraction: None }
+        Self { basics, said, live: None, fraction: None, shot: None }
     }
 }
 
@@ -42,8 +42,32 @@ impl From<RecordSeven> for Record {
     /// The look goes, so that the file is read again, for its fraction,
     /// when next it is looked at.
     fn from(RecordSeven { basics, said, live }: RecordSeven) -> Self {
-        Self { basics: Basics { visual: None, ..basics }, said, live, fraction: None }
+        let basics = Basics { visual: None, ..basics };
+        Self { basics, said, live, fraction: None, shot: None }
     }
+}
+
+/// A record as version 8 kept it, before how cameras were set.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct RecordEight {
+    basics: Basics,
+    said: Option<SaidRecord>,
+    live: Option<[u8; 16]>,
+    fraction: Option<u16>,
+}
+
+impl From<RecordEight> for Record {
+    fn from(RecordEight { basics, said, live, fraction }: RecordEight) -> Self {
+        Self { basics, said, live, fraction, shot: None }
+    }
+}
+
+/// The entries of a scan stored as `R`, as this version keeps them.
+fn renewed<R: serde::de::DeserializeOwned + Into<Record>>(
+    bytes: &[u8],
+) -> Option<Vec<(Key, Record)>> {
+    Some(entries_of::<R>(bytes)?.into_iter().map(|(key, record)| (key, record.into())).collect())
 }
 
 /// The entries of a scan stored as `R`, after its version.
@@ -59,13 +83,15 @@ fn entries_of<R: serde::de::DeserializeOwned>(bytes: &[u8]) -> Option<Vec<(Key, 
 /// version 5 a video giving only universal time was kept on this
 /// computer's clock; it is put on a clock again.
 pub(super) fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>> {
-    if matches!(version, 6 | 7) {
-        let records = entries_of::<RecordSeven>(bytes)?.into_iter().map(|(k, r)| (k, r.into()));
-        return Some(records.filter(|(_, record)| version == 7 || is_dated(record)).collect());
-    }
-    let records: Vec<(Key, Record)> = match version {
-        3 => entries_of::<Basics>(bytes)?.into_iter().map(|(k, r)| (k, r.into())).collect(),
-        4 | 5 => entries_of::<RecordFive>(bytes)?.into_iter().map(|(k, r)| (k, r.into())).collect(),
+    let records = match version {
+        3 => renewed::<Basics>(bytes)?,
+        4 | 5 => renewed::<RecordFive>(bytes)?,
+        6 | 7 => {
+            let mut records = renewed::<RecordSeven>(bytes)?;
+            records.retain(|(_, record)| version == 7 || is_dated(record));
+            return Some(records);
+        }
+        8 => return renewed::<RecordEight>(bytes),
         _ => return None,
     };
     let kept = records.into_iter().filter(|(key, _)| is_long_video(key));

@@ -11,6 +11,7 @@ use sin_catalog::{Collection, Country, Event, Tag, Trip, Year};
 use super::fixed::row;
 use super::sidebar::month_name;
 use crate::app::Msg;
+use crate::app::library::naming::{self, What};
 use crate::app::library::{Library, Section, browse, edit, faces, family};
 use crate::text;
 
@@ -94,21 +95,23 @@ fn named(library: &Library, section: Section) -> (&Names, fn(String) -> Collecti
 /// The rows in this part of a tab's list.
 pub(super) fn rows(library: &Library, section: Section, range: Range<usize>) -> Vec<Row> {
     let o = &library.overview;
-    let (from, most) = (range.start, range.len());
     match section {
-        Section::Timeline => {
-            let rows = o.years.iter().rev().flat_map(|year| self::year(library, year));
-            rows.skip(from).take(most).collect()
-        }
-        Section::Places => {
-            let rows = o.countries.iter().flat_map(|country| self::country(library, country));
-            rows.skip(from).take(most).collect()
-        }
+        Section::Timeline => nested(o.years.iter().rev(), range, |year| self::year(library, year)),
+        Section::Places => nested(o.countries.iter(), range, |found| country(library, found)),
         Section::Trips => part(o.trips.iter().rev(), range, |trip| self::trip(library, trip)),
         Section::Events => part(o.events.iter().rev(), range, |event| self::event(library, event)),
         Section::Faces => faces(library, range),
         other => plain(library, other, range),
     }
+}
+
+/// The rows `range` covers when each thing has some of its own under it.
+fn nested<T, R: IntoIterator<Item = Row>>(
+    things: impl Iterator<Item = T>,
+    range: Range<usize>,
+    rows: impl Fn(T) -> R,
+) -> Vec<Row> {
+    things.flat_map(rows).skip(range.start).take(range.len()).collect()
 }
 
 /// The tabs that list one thing after another.
@@ -119,14 +122,17 @@ fn plain(library: &Library, section: Section, range: Range<usize>) -> Vec<Row> {
         Section::Searches => part(o.searches.iter(), range, |found| search(library, found)),
         Section::Folders => part(o.folders.iter(), range, |found| folder(library, found)),
         Section::Tags => part(o.tags.iter(), range, |found| tag(library, found)),
-        other => {
-            let (names, shows) = named(library, other);
-            let row = |(name, count): &(String, usize)| {
-                Row::new(library, name.clone(), *count, shows(name.clone()))
-            };
-            part(names.iter(), range, row)
-        }
+        Section::People => part(o.people.iter(), range, |found| person(library, found)),
+        other => by_name(library, other, range),
     }
+}
+
+/// The tabs that list names and nothing more.
+fn by_name(library: &Library, section: Section, range: Range<usize>) -> Vec<Row> {
+    let (names, shows) = named(library, section);
+    part(names.iter(), range, |(name, count)| {
+        Row::new(library, name.clone(), *count, shows(name.clone()))
+    })
 }
 
 fn folder(library: &Library, (folder, count): &(PathBuf, usize)) -> Row {
@@ -138,8 +144,25 @@ fn folder(library: &Library, (folder, count): &(PathBuf, usize)) -> Row {
 /// A keyword, further in the more others it is nested in.
 fn tag(library: &Library, (tag, count): &(Tag, usize)) -> Row {
     let row = Row::new(library, tag.leaf().to_owned(), *count, Collection::Tag(tag.clone()));
-    let depth = u16::saturating_from(tag.depth().saturating_sub(1));
-    Row { indent: INDENT * f32::from(depth), ..row }
+    let actions = vec![
+        ("Rename\u{2026}", naming::Msg::Ask(What::Keyword(tag.clone())).into()),
+        ("Other words for it\u{2026}", naming::Msg::Ask(What::Words(tag.clone())).into()),
+    ];
+    let words: Vec<&str> = library.catalog.albums.synonyms_of(tag).collect();
+    let hover = (!words.is_empty()).then(|| format!("Also {}", words.join(", ")));
+    Row { indent: indented(tag.depth()), actions, hover, ..row }
+}
+
+/// How far in the row of a name of this many parts starts.
+fn indented(parts: usize) -> f32 {
+    INDENT * f32::from(u16::saturating_from(parts.saturating_sub(1)))
+}
+
+/// Someone named on photos.
+fn person(library: &Library, (name, count): &(String, usize)) -> Row {
+    let row = Row::new(library, name.clone(), *count, Collection::Person(name.clone()));
+    let rename = ("Rename\u{2026}", naming::Msg::Ask(What::Person(name.clone())).into());
+    Row { actions: vec![rename], ..row }
 }
 
 fn part<T>(
@@ -195,21 +218,25 @@ fn search(library: &Library, (name, words): &(String, String)) -> Row {
 
 fn album(library: &Library, name: &str, count: usize) -> Row {
     let share = library.shares.get(name);
-    let label = if share.is_some() { format!("{name} (shared)") } else { name.to_owned() };
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    let label = if share.is_some() { format!("{leaf} (shared)") } else { leaf.to_owned() };
     let row = Row::new(library, label, count, Collection::Album(name.to_owned()));
     let hover = share.map(|share| shared_with(&share.people));
-    Row { hover, actions: album_actions(name, share.is_some()), ..row }
+    let own = library.catalog.albums.count(name) > 0;
+    let mut actions = if own { sharing(name, share.is_some()) } else { Vec::new() };
+    actions.push(("Rename\u{2026}", naming::Msg::Ask(What::Album(name.to_owned())).into()));
+    actions.push(("Delete album", edit::Msg::DeleteAlbum(name.to_owned()).into()));
+    Row { indent: indented(name.split('/').count()), hover, actions, ..row }
 }
 
-/// Sharing the album with family, or no longer, and deleting it.
-fn album_actions(name: &str, shared: bool) -> Vec<(&'static str, Msg)> {
+/// Sharing the album with family, or no longer.
+fn sharing(name: &str, shared: bool) -> Vec<(&'static str, Msg)> {
     let share =
         if shared { "Change who it is shared with\u{2026}" } else { "Share with family\u{2026}" };
     let mut actions = vec![(share, family::Msg::Open(name.to_owned()).into())];
     if shared {
         actions.push(("Stop keeping it shared", family::Msg::Stop(name.to_owned()).into()));
     }
-    actions.push(("Delete album", edit::Msg::DeleteAlbum(name.to_owned()).into()));
     actions
 }
 

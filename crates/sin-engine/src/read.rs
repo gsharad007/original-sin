@@ -84,12 +84,23 @@ impl Source<'_> {
 
     fn facts_of(&self, opener: &mut Opener, item: &Item) -> std::io::Result<Facts> {
         if let Some(cached) = self.cache.lookup(item) {
-            return Ok(cached);
+            return Ok(self.with_shot(opener, item, cached));
         }
         let (content, kept, moov) = opener.read_with(self.root, &item.relative, |reader| {
             hash_keep_and_sniff(reader, keeps_in_memory(item), sniffs(item))
         })?;
         Ok(describe(item, self.cache.first(content), kept.as_deref(), moov.as_deref()))
+    }
+
+    /// What was kept of a photo with how its camera was set, read from the
+    /// photo when an older version kept the rest.
+    fn with_shot(&self, opener: &mut Opener, item: &Item, kept: Facts) -> Facts {
+        if !self.cache.lacks_shots() || !kept.is_photo() {
+            return kept;
+        }
+        let shot = opener.read_with(self.root, &item.relative, crate::shot::shot_in);
+        // WHY: a photo that cannot be read now is still shown with all that is known
+        Facts { shot: shot.ok().flatten(), ..kept }
     }
 
     fn finish(&self, opener: &mut Opener, item: &Item, facts: Facts) -> Known {

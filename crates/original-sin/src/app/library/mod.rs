@@ -17,6 +17,7 @@ pub(crate) mod judging;
 pub(crate) mod load;
 pub(crate) mod looks;
 pub(crate) mod merge;
+pub(crate) mod naming;
 pub(crate) mod organise;
 pub(crate) mod print;
 pub(crate) mod prints;
@@ -181,6 +182,8 @@ pub struct Library {
     pub sorting: Option<sorting::Sorting>,
     /// The dialog for a video of one person growing up.
     pub growing: growing::Growing,
+    /// The album, keyword or person being given another name, if any.
+    pub naming: Option<naming::Naming>,
 }
 
 impl Default for Library {
@@ -250,43 +253,9 @@ impl Default for Library {
             video: video::Video::default(),
             sorting: None,
             growing: growing::Growing::default(),
+            naming: None,
         }
     }
-}
-
-#[derive(Debug)]
-pub enum Msg {
-    Load(load::Msg),
-    Browse(browse::Msg),
-    View(viewer::Msg),
-    Edit(edit::Msg),
-    Tool(tools::Msg),
-    Retouch(retouch::Msg),
-    Faces(faces::Msg),
-    Organise(organise::Msg),
-    Things(things::Msg),
-    Writing(writing::Msg),
-    Judging(judging::Msg),
-    Colours(colours::Msg),
-    Print(print::Msg),
-    Collage(collage::Msg),
-    Merge(merge::Msg),
-    Stitch(stitch::Msg),
-    Prints(prints::Msg),
-    Slideshow(slideshow::Msg),
-    Growing(growing::Msg),
-    Backup(backup::Msg),
-    Share(share::Msg),
-    Upload(upload::Msg),
-    Family(family::Msg),
-    Describe(describe::Msg),
-    Folders(folders::Msg),
-    Rights(rights::Msg),
-    Video(video::Msg),
-    Writeback(writeback::Msg),
-    Sorting(sorting::Msg),
-    Looks(looks::Msg),
-    Studying(studying::Msg),
 }
 
 impl Library {
@@ -294,65 +263,13 @@ impl Library {
         self.answer(msg).into_iter().chain(self.next_study()).collect()
     }
 
-    fn answer(&mut self, msg: Msg) -> Vec<Cmd> {
-        match msg {
-            Msg::Load(msg) => self.load(msg),
-            Msg::Browse(msg) => {
-                self.browse(msg);
-                self.read_search()
-            }
-            Msg::View(msg) => self.no_command(|library| library.view(msg)),
-            Msg::Edit(msg) => self.edit(msg),
-            Msg::Tool(msg) => self.tool(msg),
-            Msg::Retouch(msg) => self.retouch(msg),
-            Msg::Faces(msg) => self.faces(msg),
-            Msg::Organise(msg) => self.organise(msg),
-            Msg::Studying(msg) => self.study(msg),
-            other => self.on_tool(other),
-        }
+    fn browse_and_read(&mut self, msg: browse::Msg) -> Vec<Cmd> {
+        self.browse(msg);
+        self.read_search()
     }
 
-    /// What the Tools menu and the work it starts say.
-    fn on_tool(&mut self, msg: Msg) -> Vec<Cmd> {
-        match msg {
-            Msg::Things(msg) => self.things(msg),
-            Msg::Writing(msg) => self.writing(msg),
-            Msg::Judging(msg) => self.judging(msg),
-            Msg::Colours(msg) => self.colours(msg),
-            Msg::Describe(msg) => self.describe(msg),
-            Msg::Folders(msg) => self.folders(msg),
-            Msg::Rights(msg) => self.rights(msg),
-            Msg::Video(msg) => self.video(msg),
-            Msg::Writeback(msg) => self.writeback(msg),
-            other => self.on_making(other),
-        }
-    }
-
-    /// What making pages, collages, merged photos, videos and backups say.
-    fn on_making(&mut self, msg: Msg) -> Vec<Cmd> {
-        match msg {
-            Msg::Print(msg) => self.print(msg),
-            Msg::Collage(msg) => self.collage(msg),
-            Msg::Merge(msg) => self.merge(msg),
-            Msg::Stitch(msg) => self.stitch(msg),
-            Msg::Prints(msg) => self.split_prints(msg),
-            Msg::Slideshow(msg) => self.slideshow(msg),
-            Msg::Growing(msg) => self.grow(msg),
-            Msg::Backup(msg) => self.backup(msg),
-            other => self.on_sharing(other),
-        }
-    }
-
-    /// What galleries, uploads, shared albums and the panels say.
-    fn on_sharing(&mut self, msg: Msg) -> Vec<Cmd> {
-        match msg {
-            Msg::Share(msg) => self.share(msg),
-            Msg::Upload(msg) => self.upload(msg),
-            Msg::Family(msg) => self.family(msg),
-            Msg::Sorting(msg) => self.sort_through(msg),
-            Msg::Looks(msg) => self.look(msg),
-            _ => Vec::new(),
-        }
+    fn look_closer(&mut self, msg: viewer::Msg) -> Vec<Cmd> {
+        self.no_command(|library| library.view(msg))
     }
 
     pub fn is_open(&self) -> bool {
@@ -378,8 +295,22 @@ impl Library {
     }
 }
 
-macro_rules! into_library {
-    ($($module:ident => $variant:ident),*) => {
+/// What each part of the library can be told, and the method that answers.
+macro_rules! parts {
+    ($($module:ident => $variant:ident, $answer:ident;)*) => {
+        #[derive(Debug)]
+        pub enum Msg {
+            $($variant($module::Msg),)*
+        }
+
+        impl Library {
+            fn answer(&mut self, msg: Msg) -> Vec<Cmd> {
+                match msg {
+                    $(Msg::$variant(msg) => self.$answer(msg),)*
+                }
+            }
+        }
+
         $(impl From<$module::Msg> for Msg {
             fn from(msg: $module::Msg) -> Self {
                 Self::$variant(msg)
@@ -388,39 +319,40 @@ macro_rules! into_library {
     };
 }
 
-into_library!(
-    load => Load,
-    browse => Browse,
-    viewer => View,
-    edit => Edit,
-    tools => Tool,
-    retouch => Retouch,
-    faces => Faces,
-    organise => Organise,
-    things => Things,
-    writing => Writing,
-    judging => Judging,
-    colours => Colours,
-    print => Print,
-    collage => Collage,
-    merge => Merge,
-    stitch => Stitch,
-    prints => Prints,
-    slideshow => Slideshow,
-    growing => Growing,
-    backup => Backup,
-    share => Share,
-    upload => Upload,
-    family => Family,
-    describe => Describe,
-    folders => Folders,
-    rights => Rights,
-    video => Video,
-    writeback => Writeback,
-    sorting => Sorting,
-    looks => Looks,
-    studying => Studying
-);
+parts! {
+    load => Load, load;
+    browse => Browse, browse_and_read;
+    viewer => View, look_closer;
+    edit => Edit, edit;
+    tools => Tool, tool;
+    retouch => Retouch, retouch;
+    faces => Faces, faces;
+    organise => Organise, organise;
+    things => Things, things;
+    writing => Writing, writing;
+    judging => Judging, judging;
+    colours => Colours, colours;
+    print => Print, print;
+    collage => Collage, collage;
+    merge => Merge, merge;
+    stitch => Stitch, stitch;
+    prints => Prints, split_prints;
+    slideshow => Slideshow, slideshow;
+    growing => Growing, grow;
+    backup => Backup, backup;
+    share => Share, share;
+    upload => Upload, upload;
+    family => Family, family;
+    describe => Describe, describe;
+    folders => Folders, folders;
+    rights => Rights, rights;
+    video => Video, video;
+    writeback => Writeback, writeback;
+    sorting => Sorting, sort_through;
+    looks => Looks, look;
+    studying => Studying, study;
+    naming => Naming, naming;
+}
 
 /// A count and its noun, `one` for a single one and `many` otherwise.
 fn plural(count: usize, one: &str, many: &str) -> String {
@@ -428,73 +360,6 @@ fn plural(count: usize, one: &str, many: &str) -> String {
 }
 
 #[cfg(test)]
-pub(crate) mod testing {
-    use sin_catalog::{Albums, Catalog, Entry, Meta};
-    use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
-
-    use super::*;
-    use sin_cast::SaturatingFrom;
-
-    pub(crate) fn entry(name: &str, when: &str) -> Entry {
-        let content = ContentHash::from_bytes(blake_like(name));
-        let facts = Facts {
-            local: LocalSecond::parse_exif(when),
-            bytes: u64::saturating_from(name.len()),
-            ..Facts::bare(PathBuf::from(name), kind_of(name), content)
-        };
-        Entry::new(facts, Meta::default())
-    }
-
-    /// A video by its extension, like the real scan; a photo otherwise.
-    fn kind_of(name: &str) -> MediaKind {
-        let extension = std::path::Path::new(name).extension().and_then(|e| e.to_str());
-        extension.and_then(MediaKind::from_extension).unwrap_or(MediaKind::Photo)
-    }
-
-    fn blake_like(name: &str) -> [u8; 32] {
-        let mut bytes = [0u8; 32];
-        for (slot, byte) in bytes.iter_mut().zip(name.bytes().cycle()) {
-            *slot = byte;
-        }
-        bytes[31] = u8::try_from(name.len()).unwrap_or(0);
-        bytes
-    }
-
-    /// An open library of `names`, dated one day apart in 2024.
-    pub(crate) fn library(names: &[&str]) -> Library {
-        let entries = names
-            .iter()
-            .enumerate()
-            .map(|(at, name)| entry(name, &format!("2024:03:{:02} 10:00:00", at + 1)))
-            .collect();
-        opened(entries)
-    }
-
-    /// What opening a library finds: these entries, in these folders, and
-    /// nothing kept from earlier runs.
-    pub(crate) fn found(entries: Vec<Entry>, folders: Vec<(PathBuf, bool)>) -> load::Found {
-        let catalog = Catalog::new(entries, Albums::default());
-        load::Found {
-            opened: sin_library::Opened { catalog, unreadable: vec![], folders },
-            ..load::Found::default()
-        }
-    }
-
-    /// An open library of these entries, in no album.
-    pub(crate) fn opened(entries: Vec<Entry>) -> Library {
-        let mut library = Library { root: Some("/lib".into()), ..Library::default() };
-        library.adopt(Catalog::new(entries, Albums::default()), None);
-        library
-    }
-
-    /// An open library of `names` with the `chosen` ones selected.
-    pub(crate) fn choosing(names: &[&str], chosen: &[&str]) -> Library {
-        let mut library = library(names);
-        let at = |name: &&str| library.catalog.find(std::path::Path::new(name)).expect("found");
-        library.selected = chosen.iter().map(at).collect();
-        library
-    }
-}
-
+pub(crate) mod testing;
 #[cfg(test)]
 mod tests;

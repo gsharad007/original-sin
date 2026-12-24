@@ -142,7 +142,7 @@ impl Library {
         let albums = step.albums.map(|albums| std::mem::replace(&mut self.catalog.albums, albums));
         let guesses =
             step.guesses.into_iter().filter_map(|guess| self.restore_guess(guess)).collect();
-        let shares = step.shares.into_iter().map(|shared| self.share_as(shared)).collect();
+        let shares = step.shares.into_iter().rev().map(|shared| self.share_as(shared)).collect();
         let inverse = Step { metas, albums, guesses, shares };
         let mut commands = self.refresh(&inverse);
         if inverse.guesses.iter().any(|guess| matches!(guess, Guess::Apart(..))) {

@@ -86,12 +86,13 @@ impl<'a> Counts<'a> {
         overview.folders = folders(&self.folders);
         let tags = by_name(self.tags).into_iter();
         overview.tags = tags.filter_map(|(tag, count)| Some((Tag::parse(&tag)?, count))).collect();
+        overview.tags.sort_by(|(one, _), (other, _)| one.segments().cmp(other.segments()));
         overview.people = by_name(self.people);
         overview.cameras = by_name(self.cameras);
         overview.things = by_name(self.things);
         overview.things.sort_by_cached_key(|(thing, _)| thing.to_lowercase());
         overview.countries = countries(self.towns);
-        overview.albums = albums.names().map(|n| (n.to_owned(), albums.count(n))).collect();
+        overview.albums = albums.counted();
         overview.searches = albums.searches().map(|(n, q)| (n.to_owned(), q.to_owned())).collect();
         overview
     }

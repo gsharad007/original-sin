@@ -76,7 +76,8 @@ pub struct Overview {
     pub trips: Vec<Trip>,
     /// Each country that has photos, with its towns.
     pub countries: Vec<Country>,
-    /// Each album, with how many photos it holds.
+    /// Each album, and each it is in, with how many photos are in it and in
+    /// those within it.
     pub albums: Vec<(String, usize)>,
     /// Each saved search: its name and its words.
     pub searches: Vec<(String, String)>,

@@ -201,20 +201,19 @@ impl Library {
         self.draft_mut(Field::Album).clear();
         self.history.last = Some(Last::Album(name.to_owned()));
         let paths = self.target_paths();
-        self.change_albums(|albums| {
-            albums.add(name, paths.iter().map(PathBuf::as_path));
-        })
+        self.change_albums(|albums| albums.add(name, paths.iter().map(PathBuf::as_path)))
     }
 
     fn save_search(&mut self, name: &str) -> Vec<Cmd> {
         self.draft_mut(Field::SearchName).clear();
         let query = self.query.clone();
-        self.change_albums(|albums| {
-            albums.save_search(name, &query);
-        })
+        self.change_albums(|albums| albums.save_search(name, &query))
     }
 
-    fn change_albums(&mut self, change: impl FnOnce(&mut sin_catalog::Albums)) -> Vec<Cmd> {
+    pub(super) fn change_albums<T>(
+        &mut self,
+        change: impl FnOnce(&mut sin_catalog::Albums) -> T,
+    ) -> Vec<Cmd> {
         let before = self.catalog.albums.clone();
         change(&mut self.catalog.albums);
         let shares = self.unshare_since(&before);

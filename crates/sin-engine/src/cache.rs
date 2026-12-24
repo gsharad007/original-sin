@@ -13,15 +13,17 @@ use crate::rewritten::Rewritten;
 
 mod older;
 mod said;
+mod shot;
 
 use said::SaidRecord;
+use shot::ShotRecord;
 
 /// 3 added the universal time videos give; 4 what photos say of
 /// themselves; 5 left out clocks worked out rather than read; 6 the
 /// identifier a Live Photo's picture and video share; 7 the dates of
 /// photos whose details are broken in part; 8 how far into its second a
-/// photo was taken.
-const VERSION: u32 = 8;
+/// photo was taken; 9 how the camera was set.
+const VERSION: u32 = 9;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -50,6 +52,7 @@ struct Record {
     said: Option<SaidRecord>,
     live: Option<[u8; 16]>,
     fraction: Option<u16>,
+    shot: Option<ShotRecord>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -61,6 +64,9 @@ struct Stored {
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
     entries: HashMap<Key, Record>,
+    /// Whether an older version kept it, which did not note how cameras
+    /// were set.
+    lacks_shots: bool,
     /// Photos this app wrote into, by their hash now.
     rewritten: Rewritten,
 }
@@ -83,13 +89,21 @@ pub(crate) fn file_for(folder: &Path, root: &Path) -> PathBuf {
 impl Cache {
     pub(crate) fn load(file: Option<&Path>) -> Self {
         let bytes = file.and_then(|path| fs::read(path).ok()).unwrap_or_default();
-        let entries = match postcard::take_from_bytes::<u32>(&bytes) {
+        let version = postcard::take_from_bytes::<u32>(&bytes);
+        let lacks_shots = version.as_ref().is_ok_and(|(version, _)| *version < VERSION);
+        let entries = match version {
             Ok((VERSION, _)) => postcard::from_bytes::<Stored>(&bytes).ok().map(|s| s.entries),
             Ok((version, _)) => older::upgraded(version, &bytes),
             Err(_) => None,
         };
         let rewritten = file.and_then(Path::parent).map(Rewritten::load).unwrap_or_default();
-        Self { entries: entries.map(|e| e.into_iter().collect()).unwrap_or_default(), rewritten }
+        let entries = entries.map(|e| e.into_iter().collect()).unwrap_or_default();
+        Self { entries, lacks_shots, rewritten }
+    }
+
+    /// Whether how a photo's camera was set is still to be read.
+    pub(crate) const fn lacks_shots(&self) -> bool {
+        self.lacks_shots
     }
 
     /// The hash a photo is known by: its first, if this app wrote into it.
@@ -98,7 +112,7 @@ impl Cache {
     }
 
     pub(crate) fn lookup(&self, item: &Item) -> Option<Facts> {
-        let Record { basics, said, live, fraction } = self.entries.get(&key_of(item))?;
+        let Record { basics, said, live, fraction, shot } = self.entries.get(&key_of(item))?;
         Some(Facts {
             bytes: item.bytes,
             local: basics.local.map(LocalSecond::from_unix),
@@ -110,23 +124,21 @@ impl Cache {
             utc: basics.utc.map(UtcSecond::from_unix),
             said: said.as_ref().map(|said| Box::new(said.said())),
             live: live.map(LiveId::from_bytes),
+            shot: shot.as_ref().map(|shot| Box::new(shot.shot())),
             ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(basics.content))
         })
     }
 
     pub(crate) fn remembering(items: &[Item], facts: &[Facts]) -> Self {
-        let by_path: HashMap<&Path, &Item> =
-            items.iter().map(|item| (item.relative.as_path(), item)).collect();
-        let entries = facts
-            .iter()
-            .filter_map(|f| Some((key_of(by_path.get(f.path())?), record_of(f))))
-            .collect();
-        Self { entries, rewritten: Rewritten::default() }
+        let by_path = items.iter().map(|item| (item.relative.as_path(), item));
+        let by_path: HashMap<&Path, &Item> = by_path.collect();
+        let entry = |f: &Facts| Some((key_of(by_path.get(f.path())?), record_of(f)));
+        Self { entries: facts.iter().filter_map(entry).collect(), ..Self::default() }
     }
 
     pub(crate) fn save(&self, file: &Path) -> std::io::Result<()> {
-        let stored =
-            Stored { version: VERSION, entries: self.entries.clone().into_iter().collect() };
+        let entries = self.entries.clone().into_iter().collect();
+        let stored = Stored { version: VERSION, entries };
         let bytes = postcard::to_stdvec(&stored).map_err(std::io::Error::other)?;
         if let Some(folder) = file.parent() {
             fs::create_dir_all(folder)?;
@@ -152,6 +164,7 @@ fn record_of(facts: &Facts) -> Record {
         said: facts.said.as_deref().map(SaidRecord::of),
         live: facts.live.map(LiveId::to_bytes),
         fraction: facts.fraction.map(Fraction::thousandths),
+        shot: facts.shot.as_deref().map(ShotRecord::of),
     }
 }
 

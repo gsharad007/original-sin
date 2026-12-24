@@ -1,4 +1,4 @@
-use sin_core::{MediaKind, Person, Said};
+use sin_core::{MediaKind, Person, Said, Shot};
 
 use super::*;
 
@@ -29,6 +29,14 @@ pub(super) fn known(name: &str) -> Facts {
             people: vec![Person { name: "Ann".to_owned(), area: Some([1, 2, 3, 4]) }],
             ..Said::default()
         })),
+        shot: Some(Box::new(Shot {
+            lens: Some("35mm".to_owned()),
+            iso: Some(100),
+            aperture: Some(2.8),
+            exposure: Some(0.004),
+            focal: Some(35.0),
+            turned: true,
+        })),
         ..Facts::bare(PathBuf::from(name), MediaKind::Photo, ContentHash::from_bytes([5; 32]))
     }
 }
@@ -54,6 +62,8 @@ fn a_saved_scan_comes_back_with_every_remembered_fact() {
     assert_eq!(found.place, wanted.place);
     assert_eq!((found.utc, found.path), (wanted.utc, wanted.path));
     assert_eq!(found.said, wanted.said);
+    assert_eq!(found.shot, wanted.shot);
+    assert!(!cache.lacks_shots());
 }
 
 #[test]
@@ -113,7 +123,7 @@ fn a_record_is_stored_as_its_fields_one_after_another() {
         place,
         utc,
         &record.said,
-        (record.live, record.fraction),
+        (record.live, record.fraction, &record.shot),
     );
     assert_eq!(postcard::to_stdvec(&record).ok(), postcard::to_stdvec(&flat).ok());
 }

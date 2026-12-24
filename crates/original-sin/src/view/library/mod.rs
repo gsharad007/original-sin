@@ -21,10 +21,12 @@ mod layout;
 mod listing;
 mod menu;
 mod movie;
+mod naming;
 mod organise;
 mod picture;
 mod print;
 mod retouch;
+mod searching;
 mod sidebar;
 mod sorting;
 mod strip;
@@ -178,6 +180,7 @@ fn dialogs(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked.extend(movie::show(library, ui));
     picked.extend(growing::show(library, ui));
     picked.extend(family::show(library, ui));
+    picked.extend(naming::show(library, ui));
     picked
 }
 

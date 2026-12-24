@@ -150,6 +150,12 @@ impl Entry {
         self.facts.camera.as_ref().map(sin_core::Camera::as_str)
     }
 
+    /// The lens that took it.
+    #[must_use]
+    pub fn lens(&self) -> Option<&str> {
+        self.facts.shot.as_deref()?.lens.as_deref()
+    }
+
     /// Whether it is a video.
     #[must_use]
     pub fn is_video(&self) -> bool {
@@ -164,6 +170,7 @@ impl Entry {
         words.extend(self.meta.people.iter().map(|f| f.name.clone()));
         words.extend(self.place_name.as_ref().map(PlaceName::label));
         words.extend(self.camera().map(str::to_owned));
+        words.extend(self.lens().map(str::to_owned));
         words.extend(self.things.iter().cloned());
         words.extend(self.writing.iter().cloned());
         words.join("\n").to_lowercase()

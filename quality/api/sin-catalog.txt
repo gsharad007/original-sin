@@ -1332,7 +1332,6 @@ pub fn sin_catalog::Albums::add<'a>(&mut self, &str, impl core::iter::traits::co
 pub fn sin_catalog::Albums::albums_of(&self, &std::path::Path) -> alloc::vec::Vec<&str>
 pub fn sin_catalog::Albums::contains(&self, &str, &std::path::Path) -> bool
 pub fn sin_catalog::Albums::count(&self, &str) -> usize
-pub fn sin_catalog::Albums::delete(&mut self, &str)
 pub fn sin_catalog::Albums::forget(&mut self, &std::path::Path) -> alloc::vec::Vec<alloc::string::String>
 pub fn sin_catalog::Albums::forget_search(&mut self, &str)
 pub fn sin_catalog::Albums::from_json(&str) -> Self
@@ -1344,11 +1343,18 @@ pub fn sin_catalog::Albums::names(&self) -> impl core::iter::traits::iterator::I
 pub fn sin_catalog::Albums::read(&str) -> core::option::Option<Self>
 pub fn sin_catalog::Albums::relocate(&mut self, &std::path::Path, &std::path::Path) -> bool
 pub fn sin_catalog::Albums::remove<'a>(&mut self, &str, impl core::iter::traits::collect::IntoIterator<Item = &'a std::path::Path>)
-pub fn sin_catalog::Albums::rename(&mut self, &str, &str) -> bool
 pub fn sin_catalog::Albums::save_search(&mut self, &str, &str) -> bool
 pub fn sin_catalog::Albums::search(&self, &str) -> core::option::Option<&str>
 pub fn sin_catalog::Albums::searches(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&str, &str)>
 pub fn sin_catalog::Albums::to_json(&self) -> alloc::string::String
+impl sin_catalog::Albums
+pub fn sin_catalog::Albums::delete(&mut self, &str)
+pub fn sin_catalog::Albums::members_within(&self, &str) -> alloc::collections::btree::set::BTreeSet<std::path::PathBuf>
+pub fn sin_catalog::Albums::rename(&mut self, &str, &str) -> core::option::Option<alloc::vec::Vec<(alloc::string::String, alloc::string::String)>>
+impl sin_catalog::Albums
+pub fn sin_catalog::Albums::rename_keyword(&mut self, &sin_catalog::Tag, &sin_catalog::Tag)
+pub fn sin_catalog::Albums::set_synonyms(&mut self, &sin_catalog::Tag, &str) -> bool
+pub fn sin_catalog::Albums::synonyms_of(&self, &sin_catalog::Tag) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 impl core::clone::Clone for sin_catalog::Albums
 pub fn sin_catalog::Albums::clone(&self) -> Self
 impl core::cmp::Eq for sin_catalog::Albums
@@ -1419,6 +1425,8 @@ pub fn sin_catalog::Catalog::remove_copies(&mut self, &[(std::path::PathBuf, u16
 pub fn sin_catalog::Catalog::restore(&mut self, alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>)
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::apply(&mut self, &[usize], &sin_catalog::Edit) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
+pub fn sin_catalog::Catalog::rename_keyword(&mut self, &sin_catalog::Tag, &sin_catalog::Tag) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
+pub fn sin_catalog::Catalog::rename_person(&mut self, &str, &str) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
 pub fn sin_catalog::Catalog::replace_meta(&mut self, usize, sin_catalog::Meta) -> core::option::Option<sin_catalog::Meta>
 pub fn sin_catalog::Catalog::shift_dates(&mut self, &[usize], i64) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
 impl sin_catalog::Catalog
@@ -1543,6 +1551,7 @@ pub fn sin_catalog::Entry::haystack(&self) -> alloc::string::String
 pub const fn sin_catalog::Entry::is_copy(&self) -> bool
 pub fn sin_catalog::Entry::is_video(&self) -> bool
 pub fn sin_catalog::Entry::iso_date(&self) -> core::option::Option<alloc::string::String>
+pub fn sin_catalog::Entry::lens(&self) -> core::option::Option<&str>
 pub fn sin_catalog::Entry::local(&self) -> core::option::Option<sin_core::moment::LocalSecond>
 pub fn sin_catalog::Entry::moment(&self) -> core::option::Option<i64>
 pub fn sin_catalog::Entry::name(&self) -> alloc::string::String
@@ -1692,6 +1701,7 @@ impl sin_catalog::Query
 pub const fn sin_catalog::Query::is_empty(&self) -> bool
 pub fn sin_catalog::Query::matches(&self, &sin_catalog::Entry, &sin_catalog::Albums) -> bool
 pub fn sin_catalog::Query::parse(&str) -> Self
+pub fn sin_catalog::Query::widened(self, &sin_catalog::Albums) -> Self
 pub fn sin_catalog::Query::without_words(&self) -> Self
 pub fn sin_catalog::Query::words(&self) -> alloc::string::String
 impl core::clone::Clone for sin_catalog::Query

@@ -119,12 +119,7 @@ impl App {
         match msg {
             Msg::Tab(tab) => self.switch(tab),
             Msg::Merge(msg) => self.merge_step(msg),
-            Msg::Library(msg) => {
-                let commands = self.library.on(msg);
-                let commands = commands.into_iter().filter_map(|c| self.signed(c)).collect();
-                self.show_opening();
-                commands
-            }
+            Msg::Library(msg) => self.library_step(msg),
             Msg::Map(msg) => self.map_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
             Msg::Drive(_) | Msg::Phone(_) | Msg::Restore(_) => self.bringing(msg),
@@ -132,6 +127,13 @@ impl App {
             Msg::Palette(_) | Msg::Keys(_) | Msg::Keymap(_) => self.over(msg),
             other => self.place_step(other),
         }
+    }
+
+    fn library_step(&mut self, msg: library::Msg) -> Vec<Cmd> {
+        let commands = self.library.on(msg);
+        let commands = commands.into_iter().filter_map(|c| self.signed(c)).collect();
+        self.show_opening();
+        commands
     }
 
     /// Where photos come from and which folder is open.
@@ -220,12 +222,11 @@ impl App {
         let Some(root) = self.visiting.clone().or_else(|| self.library_root()) else {
             return Vec::new();
         };
-        let current = self.library.root.as_ref() == Some(&root);
-        if current && self.library.status != library::Status::Closed {
+        let open = self.library.status != library::Status::Closed;
+        if open && self.library.root.as_ref() == Some(&root) {
             return Vec::new();
         }
-        let commands = self.library.on(library::load::Msg::Open(root).into());
-        commands.into_iter().map(Cmd::Library).collect()
+        self.tell_library(library::load::Msg::Open(root))
     }
 
     /// Progress, stopping and the last word from background work, whichever
@@ -234,15 +235,17 @@ impl App {
         match msg {
             tasks::Msg::Progress(kind, done, total) => {
                 self.library.tasks.progress(kind, done, total);
-                Vec::new()
             }
-            tasks::Msg::Stop(kind) if kind.stoppable() => self.stop(kind),
-            tasks::Msg::Stop(_) => Vec::new(),
-            tasks::Msg::Dismiss => {
-                self.library.notice = None;
-                Vec::new()
-            }
+            tasks::Msg::Stop(kind) if kind.stoppable() => return self.stop(kind),
+            tasks::Msg::Stop(_) => {}
+            tasks::Msg::Dismiss => self.library.notice = None,
         }
+        Vec::new()
+    }
+
+    /// Tells the library something that needs no sign-in.
+    fn tell_library(&mut self, msg: impl Into<library::Msg>) -> Vec<Cmd> {
+        self.library.on(msg.into()).into_iter().map(Cmd::Library).collect()
     }
 
     /// Asks whichever part of the app runs the work to stop it.
@@ -270,8 +273,7 @@ impl App {
             }
             map::Effect::Show(members) => self.show_on_map_click(&members),
             map::Effect::Place(place) => {
-                let edit = library::edit::Msg::Apply(Edit::Place(Some(place)));
-                self.library.on(edit.into()).into_iter().map(Cmd::Library).collect()
+                self.tell_library(library::edit::Msg::Apply(Edit::Place(Some(place))))
             }
         }
     }
@@ -354,7 +356,8 @@ into_library!(
     library::writeback::Msg,
     library::sorting::Msg,
     library::looks::Msg,
-    library::studying::Msg
+    library::studying::Msg,
+    library::naming::Msg
 );
 
 /// The command, signed in to Google Drive if it uses it.

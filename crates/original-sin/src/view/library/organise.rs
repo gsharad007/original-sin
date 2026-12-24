@@ -2,11 +2,10 @@
 
 use std::fmt::Write as _;
 
-use eframe::egui::text::CCursorRange;
-use eframe::egui::text_edit::TextEditState;
 use eframe::egui::{self, Button, Id, Modal, RichText, TextEdit};
 use sin_catalog::naming::TOKENS;
 
+use super::naming::select_all;
 use super::{consume_enter, is_fresh, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
@@ -118,13 +117,6 @@ fn pattern(template: &str, ui: &mut egui::Ui) -> Vec<Msg> {
 /// does so once each time it opens.
 fn fresh() -> Id {
     Id::unique("organise-rename-fresh")
-}
-
-/// Selects the whole name, so typing replaces it.
-fn select_all(ui: &egui::Ui, field: Id, text: &str) {
-    let mut state = TextEditState::load(ui.ctx(), field).unwrap_or_default();
-    state.cursor.set_char_range(Some(CCursorRange::select_all_str(text)));
-    state.store(ui.ctx(), field);
 }
 
 /// The first few new names, as "old becomes new" lines.
