@@ -124,6 +124,19 @@ fn looks_are_worked_out_for_photos() {
 }
 
 #[test]
+fn a_library_whose_folder_is_gone_is_not_shown_as_an_empty_one() {
+    let folder = tempfile::tempdir().expect("temp");
+    let gone = folder.path().join("unplugged");
+    let (post, inbox) = post();
+    open(&gone, &Cancel::default(), &post);
+    let why = hear(&inbox, |msg| match msg {
+        Library::Load(load::Msg::Done(_, found)) => found.err(),
+        _ => None,
+    });
+    assert!(why.contains("unplugged is not there"), "{why}");
+}
+
+#[test]
 fn picasa_files_are_read_in_the_background() {
     let root = tempfile::tempdir().expect("temp");
     std::fs::write(root.path().join(".picasa.ini"), "[a.jpg]\nstar=yes\n").expect("ini");

@@ -86,7 +86,7 @@ fn tab(ui: &mut egui::Ui, current: bool, (name, filled): (&str, bool)) -> bool {
 }
 
 /// A space of one height whatever is in it, which scrolls when more is.
-pub(super) fn slot<R>(
+pub(crate) fn slot<R>(
     ui: &mut egui::Ui,
     (name, height): (&str, f32),
     body: impl FnOnce(&mut egui::Ui) -> R,

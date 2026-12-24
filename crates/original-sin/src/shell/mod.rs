@@ -8,6 +8,7 @@ mod loader;
 mod merge;
 mod phone;
 mod player;
+mod restore;
 mod speaker;
 mod system;
 mod updates;
@@ -92,6 +93,7 @@ pub struct Shell {
     /// The way to stop each kind of library work last started.
     stops: HashMap<Kind, Cancel>,
     phone_stop: Cancel,
+    restore_stop: Cancel,
     drive_stop: Arc<AtomicBool>,
     web: Arc<dyn sin_cloud::http::Transport>,
     writer: library::Writer,
@@ -146,6 +148,7 @@ impl Shell {
             merge_cancel: Cancel::default(),
             stops: HashMap::new(),
             phone_stop: Cancel::default(),
+            restore_stop: Cancel::default(),
             drive_stop: Arc::new(AtomicBool::new(false)),
             web,
             writer: library::Writer::start(post.clone()),
@@ -177,6 +180,9 @@ impl Shell {
                 drive::run(command, post, &self.drive_stop, Arc::clone(&self.web));
             }
             Cmd::Phone(command) => phone::run(command, post, &mut self.phone_stop),
+            Cmd::Restore(command) => {
+                restore::run(command, post, (&mut self.restore_stop, &self.writer));
+            }
             Cmd::Updates(command) => updates::run(command, post, Arc::clone(&self.web)),
             Cmd::DetectDevices => {
                 detach(move || post.send(Msg::Devices(sin_devices::detect())));

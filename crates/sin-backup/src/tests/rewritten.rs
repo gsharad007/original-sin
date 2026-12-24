@@ -3,7 +3,7 @@
 use super::*;
 
 /// Changes a file as writing details into it does: same size, same time.
-fn rewrite(path: &Path, bytes: &[u8], scans: &Path) {
+pub(crate) fn rewrite(path: &Path, bytes: &[u8], scans: &Path) {
     let time = fs::metadata(path).and_then(|m| m.modified()).expect("time");
     sin_engine::Written::note(scans, path).expect("noted");
     write(path, bytes);

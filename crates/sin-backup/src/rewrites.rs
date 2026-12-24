@@ -32,9 +32,14 @@ impl Rewrites {
         Self { files, reached: Some((kept, written.files().len())) }
     }
 
+    /// Whether the library's file here is one of these.
+    pub(crate) fn holds(&self, file: &Path) -> bool {
+        self.files.contains(&Written::named(file))
+    }
+
     /// How to back up one file: compared by hash if it is one of these.
     pub(crate) fn plan<'a>(&self, plan: Plan<'a>, relative: &Path) -> Plan<'a> {
-        let is_one = self.files.contains(&Written::named(&plan.library.join(relative)));
+        let is_one = self.holds(&plan.library.join(relative));
         Plan { deep: plan.deep || is_one, ..plan }
     }
 

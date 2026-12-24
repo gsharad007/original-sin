@@ -43,6 +43,7 @@ use eframe::egui::{
 
 use crate::app::Msg;
 use crate::app::library::{Field, Library, Status, edit, load};
+use crate::app::restore;
 use crate::app::tasks::Kind;
 use crate::gallery::Gallery;
 use crate::model::{self as merge, Side};
@@ -197,11 +198,18 @@ pub(crate) fn closed(pictures: Option<&Path>, ui: &mut egui::Ui) -> Vec<Msg> {
             primary(ui, choose, true).clicked()
         };
         ui.label(muted("or drop a folder here").small());
-        own.or_else(|| clicked.then(|| merge::Msg::Browse(Side::Library).into()))
+        let restore = restoring(ui);
+        own.or(restore).or_else(|| clicked.then(|| merge::Msg::Browse(Side::Library).into()))
     })
     .inner
     .into_iter()
     .collect()
+}
+
+/// The way to a library that is lost, or not yet on this computer.
+fn restoring(ui: &mut egui::Ui) -> Option<Msg> {
+    ui.add_space(16.0);
+    ui.button("Restore from a backup\u{2026}").clicked().then(|| restore::Msg::Open.into())
 }
 
 const CHOOSE: &str = "Choose library folder\u{2026}";
@@ -238,7 +246,7 @@ fn failed(why: &str, ui: &mut egui::Ui) -> Vec<Msg> {
             .button("Choose another folder\u{2026}")
             .clicked()
             .then(|| merge::Msg::Browse(Side::Library).into());
-        again.into_iter().chain(other).collect()
+        again.into_iter().chain(other).chain(restoring(ui)).collect()
     })
     .inner
 }

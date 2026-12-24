@@ -4,11 +4,11 @@ use sin_cloud::models;
 
 use super::Hint::{self, Fetches, Says};
 use super::{Command, say};
-use crate::app::Msg;
 use crate::app::library::{
     Tool, collage, describe, faces, family, judging, load, merge, print, prints, slideshow, stitch,
     studying, things, tools, writing,
 };
+use crate::app::{Msg, restore};
 
 fn run(tool: Tool) -> Msg {
     tools::Msg::Run(tool).into()
@@ -111,7 +111,14 @@ pub(crate) const PLACING: [Command; 2] = [
 ];
 
 /// Keeping the library itself.
-pub(crate) const KEEPING: [Command; 2] = [
+pub(crate) const KEEPING: [Command; 3] = [
+    say(("library.restore", "Restore from a backup\u{2026}"), &[], |_| restore::Msg::Open.into())
+        .hint(RESTORE),
     say(("library.reload", "Reload library"), &[], |_| load::Msg::Reload.into()),
     say(("library.picasa", "Import Picasa stars, tags and albums"), &[], |_| run(Tool::Picasa)),
 ];
+
+const RESTORE: Hint = Says(
+    "Compares a backup with the library and brings back what is missing or damaged, or the whole \
+        library into an empty folder. It asks before copying anything.",
+);

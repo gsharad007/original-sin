@@ -37,6 +37,7 @@ mod print;
 mod prints;
 mod reach;
 mod rekeyed;
+mod restore;
 mod retouch;
 mod rights;
 mod slideshow;

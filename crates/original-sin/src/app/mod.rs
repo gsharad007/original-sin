@@ -7,6 +7,7 @@ pub(crate) mod library;
 pub(crate) mod map;
 pub(crate) mod palette;
 pub(crate) mod phone;
+pub(crate) mod restore;
 pub(crate) mod tasks;
 pub(crate) mod updates;
 
@@ -41,6 +42,8 @@ pub struct App {
     pub map: map::Map,
     pub devices: Vec<Device>,
     pub phone: phone::Phone,
+    /// Restoring from a backup, while its dialog is open.
+    pub restore: Option<restore::Restore>,
     pub updates: updates::Updates,
     /// A folder looked at for now in place of the library, as when a photo
     /// outside the library was opened. It is never saved as the library.
@@ -67,6 +70,7 @@ pub enum Msg {
     Map(map::Msg),
     Phone(phone::Msg),
     Tasks(tasks::Msg),
+    Restore(restore::Msg),
     Updates(updates::Msg),
     DetectDevices,
     Devices(Vec<Device>),
@@ -88,6 +92,7 @@ pub enum Cmd {
     Library(library::Cmd),
     Drive(drive::Cmd),
     Phone(phone::Cmd),
+    Restore(restore::Cmd),
     Updates(updates::Cmd),
     DetectDevices,
 }
@@ -120,10 +125,9 @@ impl App {
                 self.show_opening();
                 commands
             }
-            Msg::Drive(msg) => self.drive_step(msg),
             Msg::Map(msg) => self.map_step(msg),
-            Msg::Phone(msg) => self.phone_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
+            Msg::Drive(_) | Msg::Phone(_) | Msg::Restore(_) => self.bringing(msg),
             Msg::Updates(msg) => self.updates.on(msg).map(Cmd::Updates).into_iter().collect(),
             Msg::Palette(_) | Msg::Keys(_) | Msg::Keymap(_) => self.over(msg),
             other => self.place_step(other),
@@ -251,6 +255,7 @@ impl App {
             }
             tasks::Kind::Drive => self.drive_step(drive::Msg::Cancel),
             tasks::Kind::Phone => self.phone_step(phone::Msg::Cancel),
+            tasks::Kind::Restore => vec![Cmd::Restore(restore::Cmd::Stop)],
             _ => vec![Cmd::Library(library::Cmd::Stop(kind))],
         }
     }
@@ -312,6 +317,7 @@ into_app!(
     map::Msg => Map,
     phone::Msg => Phone,
     tasks::Msg => Tasks,
+    restore::Msg => Restore,
     updates::Msg => Updates,
     palette::Msg => Palette,
     keymap::Msg => Keymap

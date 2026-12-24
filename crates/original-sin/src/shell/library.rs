@@ -123,17 +123,22 @@ fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
     }
 }
 
-/// Backs the library up, stamped with the time it started.
-fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: &Post) {
+/// The time now, as earlier copies are filed under.
+pub(super) fn stamp() -> String {
     let now = time::OffsetDateTime::now_utc();
-    let when = format!(
+    format!(
         "{:04}-{:02}-{:02} {:02}-{:02} UTC",
         now.year(),
         u8::from(now.month()),
         now.day(),
         now.hour(),
         now.minute()
-    );
+    )
+}
+
+/// Backs the library up, stamped with the time it started.
+fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: &Post) {
+    let when = stamp();
     let report = post.progress(Kind::Backup);
     let scans = super::cache_folder().map(|cache| sin_library::scans(&cache));
     let (from, scans) = (library.as_path(), scans.as_deref());
@@ -170,9 +175,19 @@ fn pick_screen_profile(post: &Post) {
     }
 }
 
+/// Opens the library, unless its folder is gone, which would otherwise
+/// look like a library with nothing in it.
+fn open(root: &Path, cancel: &Cancel, post: &Post) {
+    if root.is_dir() {
+        return read(root, cancel, post);
+    }
+    let gone = format!("{} is not there. If it is on another disk, plug that in.", root.display());
+    post.send(load::Msg::Done(root.to_path_buf(), Box::new(Err(gone))));
+}
+
 /// Merges what a sync service kept of files two computers changed at once,
 /// then reads the library.
-fn open(root: &Path, cancel: &Cancel, post: &Post) {
+fn read(root: &Path, cancel: &Cancel, post: &Post) {
     let cache = cache_folder();
     let merged = sin_library::conflicts::merge_conflicts(root, &organise::system_trash);
     let report = |progress| post.send(load::Msg::Progress(progress));

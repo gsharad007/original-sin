@@ -1,4 +1,35 @@
 pub mod sin_backup
+pub struct sin_backup::Found
+pub sin_backup::Found::away: alloc::vec::Vec<std::path::PathBuf>
+pub sin_backup::Found::changed: sin_backup::Lot
+pub sin_backup::Found::damaged: sin_backup::Lot
+pub sin_backup::Found::known: bool
+pub sin_backup::Found::missing: sin_backup::Lot
+pub sin_backup::Found::same: usize
+pub sin_backup::Found::unread: alloc::vec::Vec<(std::path::PathBuf, alloc::string::String)>
+impl core::clone::Clone for sin_backup::Found
+pub fn sin_backup::Found::clone(&self) -> Self
+impl core::cmp::Eq for sin_backup::Found
+impl core::cmp::PartialEq for sin_backup::Found
+pub fn sin_backup::Found::eq(&self, &Self) -> bool
+impl core::default::Default for sin_backup::Found
+pub fn sin_backup::Found::default() -> Self
+impl core::fmt::Debug for sin_backup::Found
+pub fn sin_backup::Found::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_backup::Found
+pub struct sin_backup::Lot
+pub sin_backup::Lot::bytes: u64
+pub sin_backup::Lot::files: alloc::vec::Vec<std::path::PathBuf>
+impl core::clone::Clone for sin_backup::Lot
+pub fn sin_backup::Lot::clone(&self) -> Self
+impl core::cmp::Eq for sin_backup::Lot
+impl core::cmp::PartialEq for sin_backup::Lot
+pub fn sin_backup::Lot::eq(&self, &Self) -> bool
+impl core::default::Default for sin_backup::Lot
+pub fn sin_backup::Lot::default() -> Self
+impl core::fmt::Debug for sin_backup::Lot
+pub fn sin_backup::Lot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_backup::Lot
 pub struct sin_backup::Plan<'a>
 pub sin_backup::Plan::backup: &'a std::path::Path
 pub sin_backup::Plan::deep: bool
@@ -26,8 +57,22 @@ pub fn sin_backup::Summary::default() -> Self
 impl core::fmt::Debug for sin_backup::Summary
 pub fn sin_backup::Summary::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_backup::Summary
+pub struct sin_backup::Way<'a>
+pub sin_backup::Way::backup: &'a std::path::Path
+pub sin_backup::Way::library: &'a std::path::Path
+pub sin_backup::Way::others: &'a [std::path::PathBuf]
+pub sin_backup::Way::scans: core::option::Option<&'a std::path::Path>
+impl<'a> core::clone::Clone for sin_backup::Way<'a>
+pub fn sin_backup::Way<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for sin_backup::Way<'a>
+pub fn sin_backup::Way<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for sin_backup::Way<'a>
+pub const sin_backup::KEPT_FOLDER: &str
 pub const sin_backup::OTHER_FOLDERS: &str
 pub const sin_backup::OWN_FOLDER: &str
 pub fn sin_backup::back_up(sin_backup::Plan<'_>, &[std::path::PathBuf], &sin_engine::cancel::Cancel, &dyn core::ops::function::Fn(usize, usize)) -> core::result::Result<sin_backup::Summary, alloc::string::String>
+pub fn sin_backup::bring_back(sin_backup::Way<'_>, (&[std::path::PathBuf], &str), sin_backup::Watched<'_>) -> core::result::Result<sin_backup::Summary, alloc::string::String>
 pub fn sin_backup::check_places(&std::path::Path, &std::path::Path) -> core::result::Result<(), alloc::string::String>
+pub fn sin_backup::compare(sin_backup::Way<'_>, bool, sin_backup::Watched<'_>) -> core::result::Result<core::option::Option<sin_backup::Found>, alloc::string::String>
 pub fn sin_backup::place_of(&std::path::Path, &std::path::Path) -> std::path::PathBuf
+pub type sin_backup::Watched<'a> = (&'a sin_engine::cancel::Cancel, &'a dyn core::ops::function::Fn(usize, usize))

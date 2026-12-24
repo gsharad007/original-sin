@@ -2,7 +2,7 @@ use std::time::UNIX_EPOCH;
 
 use super::*;
 
-fn write(path: &Path, bytes: &[u8]) {
+pub(crate) fn write(path: &Path, bytes: &[u8]) {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).expect("folder");
     }
@@ -11,7 +11,7 @@ fn write(path: &Path, bytes: &[u8]) {
 
 /// A library with a photo, its sidecar and a folder of its own, and an
 /// empty backup folder beside it.
-fn places() -> (tempfile::TempDir, PathBuf, PathBuf) {
+pub(crate) fn places() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let top = tempfile::tempdir().expect("temp");
     let (library, backup) = (top.path().join("library"), top.path().join("backup"));
     write(&library.join("2024/a.jpg"), b"photo a");
@@ -28,7 +28,7 @@ fn failing(library: &Path, backup: &Path) -> (Summary, Vec<PathBuf>) {
     (summary, failed)
 }
 
-fn run(library: &Path, backup: &Path, deep: bool) -> Summary {
+pub(crate) fn run(library: &Path, backup: &Path, deep: bool) -> Summary {
     let plan = Plan { library, backup, stamp: "2026-12-09 10-00", deep, scans: None };
     back_up(plan, &[], &Cancel::default(), &|_, _| {}).expect("backed up")
 }
@@ -174,4 +174,4 @@ fn a_windows_drive_is_named_by_its_letter() {
 
 mod earlier;
 
-mod rewritten;
+pub(crate) mod rewritten;

@@ -1,0 +1,77 @@
+//! Effects of restoring from a backup: picking the two folders, comparing
+//! them, and copying back what was asked for.
+
+use std::path::{Path, PathBuf};
+
+use sin_backup::Way;
+use sin_engine::Cancel;
+
+use super::library::{Writer, stamp};
+use super::system::pick_folder;
+use super::{Post, cache_folder, detach};
+use crate::app::restore::{Cmd, End, Look, Msg, Report, Route};
+use crate::app::tasks::Kind;
+
+/// Runs one command. The library is only read, and written to, once every
+/// save before it is on disk.
+pub(super) fn run(command: Cmd, post: Post, (stop, writer): (&mut Cancel, &Writer)) {
+    match command {
+        Cmd::PickFolder(end) => detach(move || pick(end, &post)),
+        Cmd::Stop => stop.request(),
+        other => {
+            let stop = renewed(stop);
+            writer.then(move || detach(move || work(other, (&stop, &post))));
+        }
+    }
+}
+
+/// Reads or writes the library, on a thread of its own.
+fn work(command: Cmd, watched: (&Cancel, &Post)) {
+    match command {
+        Cmd::Compare(look) => compare(look, watched),
+        Cmd::BringBack { route, files } => bring_back(route, &files, watched),
+        Cmd::PickFolder(_) | Cmd::Stop => {}
+    }
+}
+
+fn renewed(stop: &mut Cancel) -> Cancel {
+    *stop = Cancel::default();
+    stop.clone()
+}
+
+fn pick(end: End, post: &Post) {
+    if let Some(folder) = pick_folder() {
+        post.send(Msg::Picked(end, folder));
+    }
+}
+
+fn compare(look: Look, (stop, post): (&Cancel, &Post)) {
+    let result = along(&look.route, |way| {
+        sin_backup::compare(way, look.deep, (stop, &post.progress(Kind::Restore)))
+    });
+    post.send(Msg::Compared(look, result));
+}
+
+fn bring_back(route: Route, files: &[PathBuf], (stop, post): (&Cancel, &Post)) {
+    let result = along(&route, |way| {
+        sin_backup::bring_back(way, (files, &stamp()), (stop, &post.progress(Kind::Restore)))
+    });
+    post.send(Msg::Done(Box::new(Report { route, result })));
+}
+
+/// Does it with the folders added to the library, as the backup and the
+/// library each remember them.
+fn along<T>(route: &Route, work: impl FnOnce(Way<'_>) -> T) -> T {
+    let Route { backup, library } = route;
+    let mut others = added(backup);
+    others.extend(added(library).into_iter().filter(|folder| !added(backup).contains(folder)));
+    let scans = cache_folder().map(|cache| sin_library::scans(&cache));
+    work(Way { backup, library, others: &others, scans: scans.as_deref() })
+}
+
+fn added(root: &Path) -> Vec<PathBuf> {
+    sin_library::folders::load(root)
+}
+
+#[cfg(test)]
+mod tests;

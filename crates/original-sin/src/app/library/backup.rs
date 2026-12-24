@@ -106,7 +106,7 @@ pub(crate) fn told(report: &Report) -> String {
                 there. Every copy was read back and checked."
         )
     };
-    said + &kept(summary.replaced) + &failures(&summary.failed)
+    said + &kept(summary.replaced) + &failures(&summary.failed, "backed up")
 }
 
 /// Where the earlier copies of changed files went, if any changed.
@@ -117,12 +117,12 @@ fn kept(replaced: usize) -> String {
     format!(" The earlier copies of changed files are in {OWN_FOLDER}.")
 }
 
-fn files(count: usize) -> String {
+pub(crate) fn files(count: usize) -> String {
     if count == 1 { "1 file".to_owned() } else { format!("{} files", text::count(count)) }
 }
 
-/// The files that could not be backed up, the first five named.
-fn failures(failed: &[(PathBuf, String)]) -> String {
+/// The files that could not be, say, backed up, the first five named.
+pub(crate) fn failures(failed: &[(PathBuf, String)], what: &str) -> String {
     if failed.is_empty() {
         return String::new();
     }
@@ -130,7 +130,7 @@ fn failures(failed: &[(PathBuf, String)]) -> String {
         failed.iter().take(5).map(|(path, why)| format!("{} ({why})", name(path))).collect();
     let more = failed.len().saturating_sub(5);
     let more = if more > 0 { format!(" and {} more", text::count(more)) } else { String::new() };
-    format!(" {} could not be backed up: {}{more}.", files(failed.len()), named.join(", "))
+    format!(" {} could not be {what}: {}{more}.", files(failed.len()), named.join(", "))
 }
 
 fn name(path: &Path) -> String {

@@ -9,6 +9,7 @@ mod map;
 mod palette;
 mod progress;
 mod reach;
+mod restore;
 mod review;
 mod setup;
 mod sheet;

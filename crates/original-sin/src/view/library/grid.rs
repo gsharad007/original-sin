@@ -97,9 +97,15 @@ fn empty(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() / 3.0);
         ui.label(super::muted(why).size(16.0));
-        ui.button(way).clicked().then_some(msg).into_iter().collect()
+        let on = ui.button(way).clicked().then_some(msg);
+        on.into_iter().chain(restore(library, ui)).collect()
     })
     .inner
+}
+
+/// A library with nothing in it may be one that lost its photos.
+fn restore(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    if library.overview.total == 0 { super::restoring(ui) } else { None }
 }
 
 fn way_on(library: &Library) -> (String, &'static str, Msg) {

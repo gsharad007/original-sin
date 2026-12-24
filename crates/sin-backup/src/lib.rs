@@ -25,9 +25,14 @@ use std::time::{Duration, SystemTime};
 use sin_engine::Cancel;
 use walkdir::WalkDir;
 
+mod restore;
 mod rewrites;
 
+pub use restore::{Found, KEPT_FOLDER, Lot, Way, bring_back, compare};
 use rewrites::Rewrites;
+
+/// The way to stop the work, and what is told how far it has got.
+pub type Watched<'a> = (&'a Cancel, &'a dyn Fn(usize, usize));
 
 /// The backup's own folder, which is never copied into itself.
 pub const OWN_FOLDER: &str = ".original-sin-backup";
@@ -91,20 +96,26 @@ pub fn back_up(
     summary.failed.extend(missing.into_iter().map(|folder| (folder, NOT_THERE.to_owned())));
     let files = all_files(&places, &mut summary);
     let rewrites = Rewrites::load(plan);
-    for (done, (at, relative)) in files.iter().enumerate() {
-        if cancel.is_requested() {
-            summary.stopped = true;
-            break;
-        }
-        let Some((from, to)) = places.get(*at) else { continue };
+    let all = each(files, (cancel, report), |(at, relative)| {
+        let Some((from, to)) = places.get(at) else { return };
         let place = Plan { library: from, backup: to, ..plan };
-        let outcome = back_up_one(rewrites.plan(place, relative), relative);
-        let shown = if *at == 0 { relative.clone() } else { from.join(relative) };
-        summary.count(shown, outcome);
-        report(done + 1, files.len());
-    }
+        let outcome = back_up_one(rewrites.plan(place, &relative), &relative);
+        summary.count(shown((at, from), relative), outcome);
+    });
+    summary.stopped = !all;
     rewrites.compared(&summary);
     Ok(summary)
+}
+
+/// Does it to each file in turn, until stopped; whether it was not.
+fn each<T>(files: Vec<T>, (cancel, report): Watched<'_>, mut work: impl FnMut(T)) -> bool {
+    let (total, mut finished) = (files.len(), 0);
+    for (file, done) in files.into_iter().zip(1..).take_while(|_| !cancel.is_requested()) {
+        work(file);
+        report(done, total);
+        finished = done;
+    }
+    finished == total
 }
 
 /// Every file of each folder, with which folder it is in; what could not
@@ -114,10 +125,16 @@ fn all_files(places: &[(PathBuf, PathBuf)], summary: &mut Summary) -> Vec<(usize
     for (at, (from, _)) in places.iter().enumerate() {
         let (found, unlisted) = library_files(from);
         files.extend(found.into_iter().map(|file| (at, file)));
-        let shown = |path: PathBuf| if at == 0 { path } else { from.join(path) };
-        summary.failed.extend(unlisted.into_iter().map(|(path, why)| (shown(path), why)));
+        let failed = unlisted.into_iter().map(|(path, why)| (shown((at, from), path), why));
+        summary.failed.extend(failed);
     }
     files
+}
+
+/// How a file is told of: by its path in the library's own folder, or its
+/// full one in another.
+fn shown((at, from): (usize, &Path), path: PathBuf) -> PathBuf {
+    if at == 0 { path } else { from.join(path) }
 }
 
 impl Summary {
@@ -218,20 +235,30 @@ enum Done {
 }
 
 fn back_up_one(plan: Plan<'_>, relative: &Path) -> Result<Done, String> {
-    let source = plan.library.join(relative);
-    let target = plan.backup.join(relative);
+    let (source, target) = (plan.library.join(relative), plan.backup.join(relative));
+    let replaced = plan.backup.join(OWN_FOLDER).join("replaced");
+    renew((&source, &target), plan.deep, || free_place(&replaced, plan.stamp, relative))
+}
+
+/// Makes `target` a checked copy of `source`, unless it is one already;
+/// deep, by comparing them. What was there is kept at `aside`.
+fn renew(
+    (source, target): (&Path, &Path),
+    deep: bool,
+    aside: impl FnOnce() -> PathBuf,
+) -> Result<Done, String> {
     let read = |e: io::Error| e.to_string();
-    let facts = fs::metadata(&source).map_err(read)?;
-    let Ok(there) = fs::metadata(&target) else {
-        copy_checked(&source, &target, &facts)?;
+    let facts = fs::metadata(source).map_err(read)?;
+    let Ok(there) = fs::metadata(target) else {
+        copy_checked(source, target, &facts)?;
         return Ok(Done::Added);
     };
-    if same_file(&facts, &there) && (!plan.deep || same_content(&source, &target)?) {
+    if same_file(&facts, &there) && (!deep || same_content(source, target)?) {
         return Ok(Done::Unchanged);
     }
-    let aside = free_aside(plan, relative);
-    set_aside(&target, &aside)?;
-    copy_checked(&source, &target, &facts).inspect_err(|_| drop(fs::rename(&aside, &target)))?;
+    let aside = aside();
+    set_aside((target, &there), &aside)?;
+    copy_checked(source, target, &facts).inspect_err(|_| drop(fs::rename(&aside, target)))?;
     Ok(Done::Replaced)
 }
 
@@ -253,25 +280,27 @@ fn same_content(source: &Path, copy: &Path) -> Result<bool, String> {
     Ok(hash_file(copy).is_ok_and(|theirs| theirs == ours))
 }
 
-/// Where to keep the backup's earlier copy of a file: in the folder for
-/// this time, or one numbered after it while an earlier copy is there.
-fn free_aside(plan: Plan<'_>, relative: &Path) -> PathBuf {
-    let replaced = plan.backup.join(OWN_FOLDER).join("replaced");
-    let numbered = (2..=u32::MAX).map(|n| format!("{} ({n})", plan.stamp));
-    let mut places = std::iter::once(plan.stamp.to_owned())
+/// Where to keep the earlier copy of a file: in the folder for this time
+/// in `replaced`, or one numbered after it while an earlier copy is there.
+fn free_place(replaced: &Path, stamp: &str, relative: &Path) -> PathBuf {
+    let numbered = (2..=u32::MAX).map(|n| format!("{stamp} ({n})"));
+    let mut places = std::iter::once(stamp.to_owned())
         .chain(numbered)
         .map(|folder| replaced.join(folder).join(relative));
     places
         .find(|place| fs::symlink_metadata(place).is_err())
-        .unwrap_or_else(|| replaced.join(plan.stamp).join(relative))
+        .unwrap_or_else(|| replaced.join(stamp).join(relative))
 }
 
-/// Moves the backup's earlier copy out of the way, keeping it.
-fn set_aside(target: &Path, aside: &Path) -> Result<(), String> {
+/// Moves what is at `target` out of the way, keeping it; copied when it
+/// cannot be moved, as from one disk to another.
+fn set_aside((target, facts): (&Path, &fs::Metadata), aside: &Path) -> Result<(), String> {
     if let Some(folder) = aside.parent() {
         fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }
-    fs::rename(target, aside).map_err(|e| format!("its earlier copy could not be kept: {e}"))
+    fs::rename(target, aside)
+        .or_else(|_| copy_checked(target, aside, facts))
+        .map_err(|e| format!("its earlier copy could not be kept: {e}"))
 }
 
 /// Copies under a temporary name, reads the copy back to compare it by

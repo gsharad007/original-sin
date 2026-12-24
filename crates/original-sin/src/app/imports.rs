@@ -5,6 +5,16 @@ use crate::model::{self as merge, Screen, Side};
 use crate::text;
 
 impl App {
+    /// Bringing photos from Google Drive, a phone or a backup.
+    pub(super) fn bringing(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Drive(msg) => self.drive_step(msg),
+            Msg::Phone(msg) => self.phone_step(msg),
+            Msg::Restore(msg) => self.restore_step(msg),
+            _ => Vec::new(),
+        }
+    }
+
     /// Keeps the import and Drive downloads in the task list, and says how
     /// they went when they end.
     pub(super) fn track_imports(&mut self) {
