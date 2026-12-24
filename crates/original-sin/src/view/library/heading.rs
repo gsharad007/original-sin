@@ -51,11 +51,20 @@ fn title(library: &Library, ui: &egui::Ui) -> RichText {
         return RichText::new(faces::how_many(group.faces.len())).strong();
     }
     if let Some(answer) = library.asked.as_ref().and_then(|asked| asked.answer.as_ref()) {
-        return RichText::new(answer).strong();
+        return RichText::new(answered(library, answer)).strong();
     }
     let month = super::grid::month_in_view(ui).map(|month| format!(" \u{b7} {month}"));
     let what = format!("{} \u{b7} {}", collections::title(library), summary(library));
     RichText::new(format!("{what}{}", month.unwrap_or_default())).strong()
+}
+
+/// The answer to a question, after where it was looked for if that is not
+/// the whole library.
+fn answered(library: &Library, answer: &str) -> String {
+    if library.collection == Collection::All {
+        return answer.to_owned();
+    }
+    format!("{} \u{b7} {answer}", collections::title(library))
 }
 
 /// From the right end: the panels, how things are shown, and last what

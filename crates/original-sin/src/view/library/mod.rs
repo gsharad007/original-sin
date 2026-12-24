@@ -25,6 +25,7 @@ mod listing;
 mod menu;
 mod movie;
 mod naming;
+mod nothing;
 mod organise;
 mod picks;
 mod picture;

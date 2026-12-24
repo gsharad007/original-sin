@@ -12,8 +12,8 @@ use super::fixed::pane;
 use super::keys;
 use super::layout::{GAP, HEADING, Layout, Period, Row, squares};
 use super::tile::Scene;
+use crate::app::Msg;
 use crate::app::library::{Library, browse};
-use crate::app::{Msg, Tab};
 use crate::gallery::Gallery;
 
 /// How the grid was last laid out, and for what.
@@ -30,7 +30,7 @@ struct Seen {
 
 pub(super) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     if library.shown.is_empty() {
-        return empty(library, ui);
+        return super::nothing::show(library, ui);
     }
     let width = ui.available_width() - ui.spacing().scroll.allocated_width();
     let layout = laid_out(library, squares(width, library.thumb_size), ui);
@@ -97,36 +97,6 @@ const fn grouped(library: &Library) -> bool {
 fn periods(library: &Library) -> Vec<Period> {
     let entries = library.shown.iter().map(|&at| library.catalog.get(at));
     entries.map(|entry| entry.and_then(Entry::days).map(whole_month)).collect()
-}
-
-/// Why there is nothing here, and the way on.
-fn empty(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let (why, way, msg) = way_on(library);
-    ui.vertical_centered(|ui| {
-        ui.add_space(ui.available_height() / 3.0);
-        ui.label(super::muted(why).size(16.0));
-        let on = ui.button(way).clicked().then_some(msg);
-        on.into_iter().chain(restore(library, ui)).collect()
-    })
-    .inner
-}
-
-/// A library with nothing in it may be one that lost its photos.
-fn restore(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
-    if library.overview.total == 0 { super::restoring(ui) } else { None }
-}
-
-fn way_on(library: &Library) -> (String, &'static str, Msg) {
-    let query = library.query.trim();
-    if library.overview.total == 0 {
-        return ("No photos here yet.".to_owned(), "Import photos", Msg::Tab(Tab::Import));
-    }
-    if query.is_empty() {
-        let all = browse::Msg::Show(Collection::All).into();
-        return ("Nothing here.".to_owned(), "Show all photos", all);
-    }
-    let why = format!("Nothing here matches \u{201c}{query}\u{201d}.");
-    (why, "Clear the search", browse::Msg::Search(String::new()).into())
 }
 
 /// A scroll area that brings the focused photo into view when the focus

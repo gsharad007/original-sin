@@ -43,6 +43,7 @@ mod relatives;
 mod restore;
 mod retouch;
 mod rights;
+mod searching;
 mod slideshow;
 mod sorting;
 mod stacks;
