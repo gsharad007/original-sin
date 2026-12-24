@@ -5,7 +5,7 @@ use eframe::egui::{self, Align, Button, Layout, RichText, Slider};
 use sin_catalog::{Collection, SortKey};
 
 use super::fixed::line;
-use super::{chrome, collections, copies, faces, growing, retouch, steady_menu};
+use super::{asking, chrome, collections, copies, faces, growing, retouch, steady_menu};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{Library, THUMB_SIZES, browse, judging, looks, sorting, viewer};
@@ -49,6 +49,9 @@ fn title(library: &Library, ui: &egui::Ui) -> RichText {
     }
     if let Some(group) = library.faces.chosen_group() {
         return RichText::new(faces::how_many(group.faces.len())).strong();
+    }
+    if let Some(answer) = library.asked.as_ref().and_then(|asked| asked.answer.as_ref()) {
+        return RichText::new(answer).strong();
     }
     let month = super::grid::month_in_view(ui).map(|month| format!(" \u{b7} {month}"));
     let what = format!("{} \u{b7} {}", collections::title(library), summary(library));
@@ -110,7 +113,8 @@ fn side_panel(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// What this collection alone offers.
 fn offered(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = copies::offered(library, ui);
+    let mut picked = asking::read_as(library, ui);
+    picked.extend(copies::offered(library, ui));
     picked.extend(growing::button(library, ui));
     picked.extend(keep_best(library, ui));
     picked.extend(faces::naming(library, ui));

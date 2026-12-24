@@ -1,9 +1,11 @@
 //! The Library tab: collections, grid and info panel, or the viewer.
 
 mod about;
+mod asking;
 mod badges;
 mod chosen;
 mod chrome;
+mod codes;
 mod collage;
 pub(crate) mod collections;
 mod copies;
@@ -184,6 +186,7 @@ fn dialogs(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked.extend(family::show(library, ui));
     picked.extend(naming::show(library, ui));
     picked.extend(relatives::show(library, ui));
+    picked.extend(codes::show(library, ui));
     picked
 }
 

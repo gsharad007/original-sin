@@ -23,12 +23,14 @@ pub mod picasa;
 pub mod places;
 pub mod quality;
 mod query;
+pub mod question;
 pub mod shares;
 pub mod stacks;
 #[cfg(test)]
 mod testing;
 pub mod trips;
 pub mod when;
+pub mod wording;
 mod xml;
 pub mod xmp;
 
@@ -42,6 +44,7 @@ pub use likeness::Likeness;
 pub use meta::{Area, Edit, Face, Flag, Label, Meta, Rating, Rotation, Tag};
 pub use quality::Quality;
 pub use query::Query;
+pub use question::Question;
 pub use shares::Shares;
 pub use stacks::{Part, Stacks};
 pub use trips::Trip;

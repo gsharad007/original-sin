@@ -90,7 +90,7 @@ impl Albums {
     }
 
     /// Everyone the library knows anything of, some more than once.
-    fn known(&self) -> impl Iterator<Item = &String> {
+    pub(crate) fn known(&self) -> impl Iterator<Item = &String> {
         self.people.iter().flat_map(|(name, someone)| {
             std::iter::once(name).chain(&someone.parents).chain(&someone.partners)
         })

@@ -16,7 +16,8 @@ fn rights_of(library: &Library, at: usize) -> (Option<String>, Option<String>) {
 }
 
 fn template(name: &str, creator: &str, copyright: &str) -> Template {
-    Template { name: name.into(), creator: creator.into(), copyright: copyright.into() }
+    let (name, creator, copyright) = (name.into(), creator.into(), copyright.into());
+    Template { name, creator, copyright, ..Template::default() }
 }
 
 #[test]
@@ -108,4 +109,29 @@ fn copies_carry_the_details_the_setting_allows() {
         CopyDetails::ALL.into_iter().map(CopyDetails::label).collect();
     assert_eq!(labels.len(), 3);
     assert!(CopyDetails::ALL.into_iter().all(|d| CopyDetails::from_key(d.key()) == d));
+}
+
+#[test]
+fn a_template_gives_each_photo_its_own_caption_and_leaves_the_rest_alone() {
+    let mut library = library(&["a.jpg", "b.jpg"]);
+    library.codes.kept = "w Work/Weddings".into();
+    drop(typed(&mut library, Field::Creator, "Ann"));
+    let wedding = Template {
+        name: "Wedding".into(),
+        caption: "Wedding, {date}".into(),
+        keywords: "=w=, family".into(),
+        ..Template::default()
+    };
+    library.templates.push(wedding);
+    library.selected = [0, 1].into();
+    drop(library.rights(Msg::Use("Wedding".into())));
+    let captions =
+        library.catalog.entries().iter().map(|entry| entry.caption().expect("a caption"));
+    assert_eq!(captions.collect::<Vec<_>>(), ["Wedding, 1 March 2024", "Wedding, 2 March 2024"]);
+    let tags = library.catalog.entries()[1].meta.tags.iter().map(ToString::to_string);
+    assert_eq!(tags.collect::<Vec<_>>(), ["Work/Weddings", "family"]);
+    let given = library.catalog.entries().iter().filter(|entry| entry.meta.creator.is_some());
+    assert_eq!(given.count(), 1, "a creator left empty takes nobody off");
+    drop(library.edit(edit::Msg::Undo));
+    assert!(library.catalog.entries().iter().all(|entry| entry.caption().is_none()));
 }

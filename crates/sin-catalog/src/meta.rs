@@ -390,7 +390,8 @@ pub enum Edit {
     AddTag(Tag),
     /// Takes off this keyword and those nested in it.
     RemoveTag(Tag),
-    /// Sets the caption, trimmed, or takes it off.
+    /// Sets the caption, trimmed, or takes it off. A catalog fills in the
+    /// photo's own details where it says `{place}` and the like.
     Caption(Option<String>),
     /// Sets where the photo was taken, or takes it off.
     Place(Option<Place>),

@@ -359,7 +359,8 @@ into_library!(
     library::looks::Msg,
     library::studying::Msg,
     library::naming::Msg,
-    library::relatives::Msg
+    library::relatives::Msg,
+    library::codes::Msg
 );
 
 /// The command, signed in to Google Drive if it uses it.

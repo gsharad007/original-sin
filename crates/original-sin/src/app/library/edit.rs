@@ -31,7 +31,11 @@ pub enum Field {
     ShareTitle,
     Creator,
     Copyright,
-    /// The name to save the creator and copyright under.
+    /// The caption a template gives, which each photo fills in.
+    Wording,
+    /// The keywords a template gives.
+    Keywords,
+    /// The name to save the creator, copyright, caption and keywords under.
     RightsName,
 }
 
@@ -86,7 +90,7 @@ impl Library {
     }
 
     fn commit(&mut self, field: Field) -> Vec<Cmd> {
-        let text = self.draft_mut(field).trim().to_owned();
+        let text = self.typed_into(field);
         match field {
             Field::Tag | Field::Person | Field::Caption => self.commit_to_photos(field, text),
             Field::Latitude | Field::Longitude => self.place_from_drafts(),
@@ -155,7 +159,7 @@ impl Library {
     }
 
     /// A change the user made, kept to be made again.
-    fn change(&mut self, edits: Vec<Edit>) -> Vec<Cmd> {
+    pub(super) fn change(&mut self, edits: Vec<Edit>) -> Vec<Cmd> {
         let commands = self.apply_all(&edits);
         self.history.last = Some(Last::Edits(edits));
         commands
@@ -207,7 +211,7 @@ impl Library {
 
     fn save_search(&mut self, name: &str) -> Vec<Cmd> {
         self.draft_mut(Field::SearchName).clear();
-        let query = self.query.clone();
+        let query = self.search_text().to_owned();
         self.change_albums(|albums| albums.save_search(name, &query))
     }
 
@@ -247,7 +251,7 @@ impl Library {
 }
 
 /// Tags typed as `beach, Places/France`.
-fn tag_edits(text: &str) -> Vec<Edit> {
+pub(super) fn tag_edits(text: &str) -> Vec<Edit> {
     text.split([',', ';']).filter_map(Tag::parse).map(Edit::AddTag).collect()
 }
 

@@ -28,12 +28,18 @@ fn is_covered(app: &App, ctx: &Context) -> bool {
 
 /// Whether a dialog of the library is open, or asks what to do with what
 /// was sorted.
-const fn in_dialog(library: &Library) -> bool {
-    let making = library.printing.open || library.collaging.open || library.slideshowing.open;
-    let about = library.growing.person.is_some() || library.sharing.album.is_some();
-    let naming = library.naming.is_some() || library.relating.is_some();
+fn in_dialog(library: &Library) -> bool {
     let sorted = library.sorting.is_some() && library.viewer.is_none();
-    library.organising.asking() || making || about || naming || sorted
+    let making = [library.printing.open, library.collaging.open, library.slideshowing.open];
+    sorted || making.contains(&true) || asks_of_something(library)
+}
+
+/// Whether a dialog asks about a photo, an album or a person.
+const fn asks_of_something(library: &Library) -> bool {
+    let named = library.naming.is_some() || library.relating.is_some();
+    let typing = library.codes.typing.is_some();
+    let about = library.growing.person.is_some() || library.sharing.album.is_some();
+    library.organising.asking() || named || typing || about
 }
 
 /// The places of the page on show, whatever lies over it.

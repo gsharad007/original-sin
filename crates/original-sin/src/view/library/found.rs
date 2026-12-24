@@ -7,7 +7,9 @@ use super::copies;
 use crate::app::Msg;
 use crate::app::library::naming::What;
 use crate::app::library::retouch::Msg as Retouch;
-use crate::app::library::{Field, Library, backup, edit, family, judging, naming, relatives};
+use crate::app::library::{
+    Field, Library, backup, codes, edit, family, judging, naming, relatives,
+};
 
 /// A name, and what does it.
 type Found = (String, Vec<Msg>);
@@ -18,6 +20,7 @@ fn does(name: impl Into<String>, msg: impl Into<Msg>) -> Found {
 
 pub(crate) fn all(library: &Library) -> Vec<Found> {
     let kept = [
+        does("Short codes\u{2026}", codes::Msg::Ask),
         does("Back up now", backup::Msg::Run { deep: false }),
         does("Back up to another folder\u{2026}", backup::Msg::Choose),
     ];

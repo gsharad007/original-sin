@@ -23,16 +23,18 @@ fn age_text((least, most): (i32, i32)) -> Option<String> {
 }
 
 impl Albums {
-    /// The days the person of this name may have been born on.
-    fn birth(&self, name: &str) -> Option<Days> {
-        said(self.people.get(name)?.born.as_deref()?)?.days()
+    /// The days the person of this name, in any case, may have been born on.
+    pub(crate) fn born(&self, name: &str) -> Option<Days> {
+        let mut people = self.people.iter();
+        let (_, someone) = people.find(|(known, _)| known.eq_ignore_ascii_case(name))?;
+        said(someone.born.as_deref()?)?.days()
     }
 
     /// How old the person of this name was on one of these days: `8 months`,
     /// `7`, or `about 7` where the birthday or the day is not known.
     #[must_use]
     pub fn age(&self, name: &str, (from, to): Days) -> Option<String> {
-        let (first, last) = self.birth(name)?;
+        let (first, last) = self.born(name)?;
         age_text((months_between(last, from), months_between(first, to)))
     }
 }

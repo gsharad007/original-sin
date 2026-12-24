@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use sin_catalog::{Collection, Query, SortKey};
+use sin_catalog::{Collection, SortKey};
 use sin_core::Place;
 
 use super::{Library, THUMB_SIZES};
@@ -99,6 +99,7 @@ impl Library {
     /// Works out the shown photos again, keeping the selection that is still shown.
     pub(crate) fn reselect(&mut self) {
         self.shown = self.worked_out_shown();
+        self.answer_question();
         self.arranged += 1;
         let visible: HashSet<usize> = self.shown.iter().copied().collect();
         self.selected.retain(|at| visible.contains(at));
@@ -118,11 +119,7 @@ impl Library {
     /// or description, stacks as one, and only the highlights if asked.
     fn worked_out_shown(&mut self) -> Vec<usize> {
         self.liken();
-        let query = Query::parse(&self.query);
-        let mut shown = match self.describing() {
-            Some(words) => self.described(&query, &words),
-            None => self.catalog.select(&self.collection, &query, self.sort),
-        };
+        let mut shown = self.searched();
         if !self.separate_pairs {
             self.catalog.stacks().hide(&mut shown);
         }

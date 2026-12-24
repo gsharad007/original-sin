@@ -2,8 +2,10 @@
 //! about each photo. Pure state; every effect leaves as a [`Cmd`].
 
 pub(crate) mod alikes;
+mod asking;
 pub(crate) mod backup;
 pub(crate) mod browse;
+pub(crate) mod codes;
 pub(crate) mod collage;
 pub(crate) mod colours;
 pub(crate) mod describe;
@@ -15,6 +17,7 @@ pub(crate) mod folders;
 pub(crate) mod growing;
 pub(crate) mod history;
 pub(crate) mod judging;
+mod leaving;
 pub(crate) mod load;
 pub(crate) mod looks;
 pub(crate) mod merge;
@@ -94,6 +97,8 @@ pub struct Library {
     pub overview: Overview,
     pub collection: Collection,
     pub query: String,
+    /// What the search asks for in plain words, if it does.
+    pub asked: Option<asking::Asked>,
     pub sort: Sort,
     pub shown: Vec<usize>,
     /// How often what is shown was worked out, so the grid knows when to
@@ -128,7 +133,8 @@ pub struct Library {
     pub notice: Option<String>,
     pub track: Option<Track>,
     pub gazetteer: Option<Gazetteer>,
-    pub today: (u8, u8),
+    /// The day it is, for "On this day" and `last summer`.
+    pub today: time::Date,
     pub history: history::History,
     pub details: Option<Details>,
     pub asked_details: Option<(PathBuf, Develop)>,
@@ -180,6 +186,8 @@ pub struct Library {
     pub copy_details: rights::CopyDetails,
     /// Creators and copyrights saved by name, in name order.
     pub templates: Vec<rights::Template>,
+    /// Short codes for what is typed often.
+    pub codes: codes::Codes,
     /// Playing and trimming videos.
     pub video: video::Video,
     /// Sorting through photos one at a time, and what was sorted.
@@ -202,6 +210,7 @@ impl Default for Library {
             overview: Overview::default(),
             collection: Collection::All,
             query: String::new(),
+            asked: None,
             sort: Sort::default(),
             shown: Vec::new(),
             arranged: 0,
@@ -228,7 +237,7 @@ impl Default for Library {
             notice: None,
             track: None,
             gazetteer: None,
-            today: (1, 1),
+            today: time::Date::MIN,
             history: history::History::default(),
             details: None,
             asked_details: None,
@@ -258,6 +267,7 @@ impl Default for Library {
             sharing: family::Asking::default(),
             copy_details: rights::CopyDetails::default(),
             templates: Vec::new(),
+            codes: codes::Codes::default(),
             video: video::Video::default(),
             sorting: None,
             growing: growing::Growing::default(),
@@ -363,6 +373,7 @@ parts! {
     naming => Naming, naming;
     alikes => Alikes, alikes;
     relatives => Relatives, relate;
+    codes => Codes, code;
 }
 
 /// A count and its noun, `one` for a single one and `many` otherwise.

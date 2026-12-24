@@ -128,10 +128,14 @@ fn written(library: &Library, ui: &mut egui::Ui, (field, hint): (Field, &str)) -
     picked
 }
 
+const FILLS: &str = "{people}, {place}, {date}, {camera} and {name} fill in each photo's own, \
+    and {caption} the caption it has.";
+
 fn caption(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut text = library.draft(Field::Caption).to_owned();
     let field = TextEdit::multiline(&mut text).desired_rows(2).desired_width(f32::INFINITY);
     let typed = ui.add(field.id(place(Field::Caption)).hint_text("Add a caption"));
+    let typed = typed.on_hover_text(FILLS);
     let written = asked(library, Field::Caption, &typed);
     let draft = typed.changed().then(|| edit::Msg::Draft(Field::Caption, text).into());
     let commit = typed.lost_focus().then(|| edit::Msg::Commit(Field::Caption).into());

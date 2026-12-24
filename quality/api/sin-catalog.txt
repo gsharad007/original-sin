@@ -949,6 +949,52 @@ pub const sin_catalog::quality::BLURRY: u16
 pub const sin_catalog::quality::BURST_GAP: i64
 pub fn sin_catalog::quality::best_of(&[usize], &[sin_catalog::Entry]) -> core::option::Option<usize>
 pub fn sin_catalog::quality::bursts(&[sin_catalog::Entry]) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
+pub mod sin_catalog::question
+pub enum sin_catalog::question::Wants
+pub sin_catalog::question::Wants::Count
+pub sin_catalog::question::Wants::Photos
+pub sin_catalog::question::Wants::When
+pub sin_catalog::question::Wants::Where
+pub sin_catalog::question::Wants::Who
+impl core::clone::Clone for sin_catalog::question::Wants
+pub fn sin_catalog::question::Wants::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::question::Wants
+impl core::cmp::PartialEq for sin_catalog::question::Wants
+pub fn sin_catalog::question::Wants::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::question::Wants
+pub fn sin_catalog::question::Wants::default() -> Self
+impl core::fmt::Debug for sin_catalog::question::Wants
+pub fn sin_catalog::question::Wants::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::question::Wants
+impl core::marker::StructuralPartialEq for sin_catalog::question::Wants
+pub struct sin_catalog::question::Known<'a>
+pub sin_catalog::question::Known::albums: &'a sin_catalog::Albums
+pub sin_catalog::question::Known::describing: bool
+pub sin_catalog::question::Known::overview: &'a sin_catalog::Overview
+pub sin_catalog::question::Known::today: time::date::Date
+impl<'a> core::clone::Clone for sin_catalog::question::Known<'a>
+pub fn sin_catalog::question::Known<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for sin_catalog::question::Known<'a>
+pub fn sin_catalog::question::Known<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for sin_catalog::question::Known<'a>
+pub struct sin_catalog::question::Question
+pub sin_catalog::question::Question::search: alloc::string::String
+pub sin_catalog::question::Question::sure: bool
+pub sin_catalog::question::Question::unborn: core::option::Option<alloc::string::String>
+pub sin_catalog::question::Question::wants: sin_catalog::question::Wants
+impl sin_catalog::question::Question
+pub fn sin_catalog::question::Question::answer(&self, &sin_catalog::Catalog, &[usize]) -> core::option::Option<alloc::string::String>
+impl core::clone::Clone for sin_catalog::question::Question
+pub fn sin_catalog::question::Question::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::question::Question
+impl core::cmp::PartialEq for sin_catalog::question::Question
+pub fn sin_catalog::question::Question::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::question::Question
+pub fn sin_catalog::question::Question::default() -> Self
+impl core::fmt::Debug for sin_catalog::question::Question
+pub fn sin_catalog::question::Question::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::question::Question
+pub fn sin_catalog::question::read(&str, &sin_catalog::question::Known<'_>) -> core::option::Option<sin_catalog::question::Question>
 pub mod sin_catalog::shares
 pub struct sin_catalog::shares::Grant
 pub sin_catalog::shares::Grant::can_add: bool
@@ -1167,6 +1213,10 @@ pub fn sin_catalog::when::parse_shift(&str) -> core::option::Option<i64>
 pub fn sin_catalog::when::said(&str) -> core::option::Option<sin_catalog::When>
 pub fn sin_catalog::when::whole_month(sin_catalog::when::Days) -> sin_catalog::when::Days
 pub type sin_catalog::when::Days = (time::date::Date, time::date::Date)
+pub mod sin_catalog::wording
+pub const sin_catalog::wording::TOKENS: [&str; 6]
+pub fn sin_catalog::wording::filled(&str, &sin_catalog::Entry) -> alloc::string::String
+pub fn sin_catalog::wording::is_pattern(&str) -> bool
 pub mod sin_catalog::xmp
 pub fn sin_catalog::xmp::embedded(&[u8]) -> core::option::Option<&str>
 pub fn sin_catalog::xmp::for_copy(&sin_catalog::Entry, bool) -> core::option::Option<alloc::string::String>
@@ -1845,6 +1895,23 @@ pub fn sin_catalog::Query::default() -> Self
 impl core::fmt::Debug for sin_catalog::Query
 pub fn sin_catalog::Query::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_catalog::Query
+pub struct sin_catalog::Question
+pub sin_catalog::Question::search: alloc::string::String
+pub sin_catalog::Question::sure: bool
+pub sin_catalog::Question::unborn: core::option::Option<alloc::string::String>
+pub sin_catalog::Question::wants: sin_catalog::question::Wants
+impl sin_catalog::question::Question
+pub fn sin_catalog::question::Question::answer(&self, &sin_catalog::Catalog, &[usize]) -> core::option::Option<alloc::string::String>
+impl core::clone::Clone for sin_catalog::question::Question
+pub fn sin_catalog::question::Question::clone(&self) -> Self
+impl core::cmp::Eq for sin_catalog::question::Question
+impl core::cmp::PartialEq for sin_catalog::question::Question
+pub fn sin_catalog::question::Question::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::question::Question
+pub fn sin_catalog::question::Question::default() -> Self
+impl core::fmt::Debug for sin_catalog::question::Question
+pub fn sin_catalog::question::Question::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_catalog::question::Question
 pub struct sin_catalog::Rating(_)
 impl sin_catalog::Rating
 pub const sin_catalog::Rating::MAX: u8

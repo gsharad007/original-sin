@@ -63,10 +63,10 @@ const fn judged(o: &Overview) -> [Smart; 7] {
 }
 
 /// By what the library found in them.
-const fn found(library: &Library) -> [Smart; 5] {
-    let (o, (month, day)) = (&library.overview, library.today);
+fn found(library: &Library) -> [Smart; 5] {
+    let (o, today) = (&library.overview, library.today);
     [
-        ("On this day", None, Collection::OnThisDay(month, day)),
+        ("On this day", None, Collection::OnThisDay(today.month().into(), today.day())),
         ("Copies and look-alikes", None, Collection::Duplicates),
         ("Blurry", Some(o.blurry), Collection::Blurry),
         ("Eyes shut", Some(o.closed_eyes), Collection::ClosedEyes),

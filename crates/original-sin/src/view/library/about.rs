@@ -8,7 +8,7 @@ use super::fixed::cross;
 use super::info::{apply, chips};
 use super::{details, field, muted};
 use crate::app::Msg;
-use crate::app::library::{About, Field, Library, edit, rights, things, tools};
+use crate::app::library::{About, Field, Library, codes, edit, rights, things, tools};
 
 pub(super) fn show(library: &Library, (at, entry): (usize, &Entry), ui: &mut egui::Ui) -> Vec<Msg> {
     match library.looks.about {
@@ -108,14 +108,30 @@ fn track(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-/// Who made the photo and who owns it, typed or from a saved template.
+/// Who made the photo and who owns it, typed or from a saved template,
+/// which may give a caption and keywords too.
 fn owner(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = field(library, ui, Field::Creator, "Who took it (Enter to set)");
     picked.extend(field(library, ui, Field::Copyright, "\u{a9} Your Name (Enter to set)"));
-    picked.extend(field(library, ui, Field::RightsName, "Save these two as\u{2026} (Enter)"));
-    picked.extend(ui.horizontal_wrapped(|ui| templates(library, ui)).inner);
+    picked.extend(from_templates(library, ui));
     picked
 }
+
+/// Details saved by name, and saving some.
+fn from_templates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    ui.label(muted("Templates")).on_hover_text(TEMPLATES);
+    let mut picked = ui.horizontal_wrapped(|ui| templates(library, ui)).inner;
+    picked.extend(field(library, ui, Field::Wording, "Caption: {people} in {place}, {date}"));
+    picked.extend(field(library, ui, Field::Keywords, "Tags: wedding, Places/France"));
+    picked.extend(field(library, ui, Field::RightsName, "Save these four as\u{2026} (Enter)"));
+    let codes = ui.button("Short codes\u{2026}").on_hover_text(CODES).clicked();
+    picked.extend(codes.then(|| codes::Msg::Ask.into()));
+    picked
+}
+
+const TEMPLATES: &str = "Each sets the creator, copyright, caption and tags saved under its name \
+    on the chosen photos; what was left empty stays as it is.";
+const CODES: &str = "For what you type often: =ak= can stand for Ada King.";
 
 /// A button for each saved template, with a cross that forgets it.
 fn templates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -124,8 +140,7 @@ fn templates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn template(template: &rights::Template, ui: &mut egui::Ui) -> impl Iterator<Item = Msg> + use<> {
-    let says = format!("Set {} \u{b7} {}", template.creator, template.copyright);
-    let given = ui.button(&template.name).on_hover_text(says).clicked();
+    let given = ui.button(&template.name).on_hover_text(template.summary()).clicked();
     let forget = cross(ui, true, &format!("Forget {}", template.name));
     let given = given.then(|| rights::Msg::Use(template.name.clone()).into());
     let forgotten = forget.then(|| rights::Msg::Forget(template.name.clone()).into());

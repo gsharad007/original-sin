@@ -7,6 +7,7 @@ use sin_cast::{NearestFrom, SaturatingFrom};
 use super::Rule;
 use super::asked::{Test, sides};
 use crate::entry::Entry;
+use crate::when::month_of;
 
 /// How a photo's number is to stand to the one asked for: any of these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub(super) struct Measure(usize);
 /// What a search calls a number, and the photo's own if it is known.
 type Measured = (&'static [&'static str], fn(&Entry) -> Option<f64>);
 
-const MEASURES: [Measured; 9] = [
+const MEASURES: [Measured; 13] = [
     (&["rating", "stars"], |entry| Some(entry.meta.rating.stars().into())),
     (&["iso"], |entry| Some(entry.facts.shot.as_deref()?.iso?.into())),
     (&["aperture", "f", "fnumber"], |entry| entry.facts.shot.as_deref()?.aperture),
@@ -33,6 +34,10 @@ const MEASURES: [Measured; 9] = [
     (&["height"], |entry| Some(sides(entry)?.1.into())),
     (&["mp", "megapixels"], |entry| Some(f64::nearest_from(entry.facts.shape?.pixels()) / 1e6)),
     (&["size", "bytes"], |entry| Some(f64::nearest_from(entry.facts.bytes) / 1_048_576.0)),
+    (&["month"], |entry| Some(month_of(entry.days()?)?.1.into())),
+    (&["day"], |entry| Some(entry.date()?.day().into())),
+    (&["weekday"], |entry| Some(entry.date()?.weekday().number_from_monday().into())),
+    (&["hour"], |entry| Some(f64::nearest_from(entry.local()?.unix().rem_euclid(86_400) / 3_600))),
 ];
 
 const LEAST: Compare = Compare(&[Ordering::Equal, Ordering::Greater]);

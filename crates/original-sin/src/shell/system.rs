@@ -57,10 +57,9 @@ pub(super) fn try_open(path: &Path) -> std::io::Result<()> {
     Command::new(opener()).arg(path).spawn().map(drop)
 }
 
-/// Today's month and day, for "On this day".
-pub(super) fn today() -> (u8, u8) {
-    let now = time::OffsetDateTime::now_utc();
-    (u8::from(now.month()), now.day())
+/// The day it is.
+pub(super) fn today() -> time::Date {
+    time::OffsetDateTime::now_utc().date()
 }
 
 /// The user's own pictures folder, if there is one and it is not empty.
@@ -87,7 +86,6 @@ mod tests {
             "xdg-open"
         };
         assert_eq!(opener(), expected);
-        let (month, day) = today();
-        assert!((1..=12).contains(&month) && (1..=31).contains(&day));
+        assert!((2025..3000).contains(&today().year()));
     }
 }

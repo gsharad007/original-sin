@@ -8,12 +8,13 @@ use sin_engine::Thoroughness;
 use crate::app::App;
 use crate::app::keymap::Keymap;
 use crate::app::library::colours::Colours;
-use crate::app::library::rights::{CopyDetails, Template};
+use crate::app::library::rights::CopyDetails;
 use crate::app::library::writeback::Details;
 use crate::app::library::{Library, Looks};
 use crate::model::{Model, Screen, Setup};
 
 mod backups;
+mod templates;
 
 pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
     let layout =
@@ -52,6 +53,7 @@ const DESCRIBE: &str = "describe";
 const SCREEN: &str = "screen";
 const COPY_DETAILS: &str = "copy-details";
 const TEMPLATES: &str = "rights-templates";
+const CODES: &str = "short-codes";
 const PAIRS: &str = "stack-pairs";
 const INTO_FILES: &str = "write-into-files";
 const LOOKS: &str = "looks";
@@ -87,7 +89,8 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
     library.screen = get(SCREEN).map(|text| colours(&text)).unwrap_or_default();
     library.copy_details =
         get(COPY_DETAILS).map(|key| CopyDetails::from_key(&key)).unwrap_or_default();
-    library.templates = get(TEMPLATES).map(|text| templates(&text)).unwrap_or_default();
+    library.templates = get(TEMPLATES).map(|text| templates::read(&text)).unwrap_or_default();
+    library.codes.kept = get(CODES).unwrap_or_default();
     library.retouch.presets = get(PRESETS)
         .map(|text| text.lines().filter_map(Preset::from_line).collect())
         .unwrap_or_default();
@@ -107,25 +110,6 @@ fn restore_places(library: &mut Library, get: impl Fn(&str) -> Option<String>) {
 /// The edit presets, one a line.
 fn presets_text(presets: &[Preset]) -> String {
     presets.iter().map(|preset| preset.to_line() + "\n").collect()
-}
-
-/// The saved creators and copyrights, one per line: name, creator and
-/// copyright, apart by tabs.
-fn templates(text: &str) -> Vec<Template> {
-    text.lines()
-        .filter_map(|line| {
-            let mut fields = line.split('\t').map(str::to_owned);
-            let (name, creator, copyright) = (fields.next()?, fields.next()?, fields.next()?);
-            Some(Template { name, creator, copyright })
-        })
-        .collect()
-}
-
-fn templates_text(templates: &[Template]) -> String {
-    let flat = |text: &str| text.replace(['\t', '\n', '\r'], " ");
-    let line =
-        |t: &Template| format!("{}\t{}\t{}\n", flat(&t.name), flat(&t.creator), flat(&t.copyright));
-    templates.iter().map(line).collect()
 }
 
 /// The screen's colours from their setting: `standard`, `wide`, or the
@@ -158,7 +142,8 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (SCREEN, colours_text(&app.library.screen)),
         (LIKENESS, app.library.alikes.likeness.key().to_owned()),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
-        (TEMPLATES, templates_text(&app.library.templates)),
+        (TEMPLATES, templates::text(&app.library.templates)),
+        (CODES, app.library.codes.kept.clone()),
         (KEYS, app.keymap.to_text()),
         (LOOKS, app.library.looks.to_text()),
         (PRESETS, presets_text(&app.library.retouch.presets)),
@@ -264,25 +249,15 @@ mod tests {
     }
 
     #[test]
-    fn copy_details_and_templates_survive_a_round_trip() {
+    fn copy_details_and_short_codes_survive_a_round_trip() {
         let mut app = restore_app(|_| None);
         assert_eq!(app.library.copy_details, CopyDetails::WithoutPlace);
         app.library.copy_details = CopyDetails::WithPlace;
-        let template = |name: &str, copyright: &str| Template {
-            name: name.into(),
-            creator: "Ann\tLee".into(),
-            copyright: copyright.into(),
-        };
-        app.library.templates = vec![template("Work", "\u{a9} Acme"), template("Mine", "")];
-        let flattened = vec![
-            Template { creator: "Ann Lee".into(), ..template("Work", "\u{a9} Acme") },
-            Template { creator: "Ann Lee".into(), ..template("Mine", "") },
-        ];
+        app.library.codes.kept = "ak Ada King\nbo Bo".into();
         let stored: BTreeMap<_, _> = app_pairs(&app).into_iter().collect();
         let back = restore_app(|key| stored.get(key).cloned()).library;
         assert_eq!(back.copy_details, CopyDetails::WithPlace);
-        assert_eq!(back.templates, flattened);
-        assert_eq!(templates("no tabs\n"), Vec::<Template>::new());
+        assert_eq!(back.codes, app.library.codes);
         assert_eq!(CopyDetails::from_key("odd"), CopyDetails::WithoutPlace);
     }
 

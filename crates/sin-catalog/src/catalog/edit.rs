@@ -2,14 +2,16 @@ use super::Catalog;
 use crate::entry::Entry;
 use crate::meta::{Edit, Face, Meta, Tag};
 use crate::when::When;
+use crate::wording::{filled, is_pattern};
 
 impl Catalog {
     /// Applies an edit and returns the entries whose metadata really changed,
-    /// each with what it held before, so the change can be undone.
+    /// each with what it held before, so the change can be undone. A
+    /// caption fills in what each photo says itself.
     pub fn apply(&mut self, chosen: &[usize], edit: &Edit) -> Vec<(usize, Meta)> {
         let changed = chosen.iter().filter_map(|&at| {
             let entry = self.entries.get_mut(at)?;
-            let changed = edit.applied(&entry.meta);
+            let changed = own(edit, entry).as_ref().unwrap_or(edit).applied(&entry.meta);
             (changed != entry.meta).then(|| (at, std::mem::replace(&mut entry.meta, changed)))
         });
         let changed: Vec<(usize, Meta)> = changed.collect();
@@ -73,6 +75,13 @@ impl Catalog {
         }
         Some(was)
     }
+}
+
+/// The edit with the photo's own details in it, for a caption that says
+/// where they go.
+fn own(edit: &Edit, entry: &Entry) -> Option<Edit> {
+    let Edit::Caption(Some(text)) = edit else { return None };
+    is_pattern(text).then(|| Edit::Caption(Some(filled(text, entry))))
 }
 
 /// The faces with everyone called `from` called `to`. Someone named on a

@@ -8,7 +8,8 @@ use crate::app::Msg;
 use crate::app::library::{Library, browse};
 
 /// What to type, and what it finds.
-pub(crate) const EXAMPLES: [(&str, &str); 19] = [
+pub(crate) const EXAMPLES: [(&str, &str); 20] = [
+    ("photos of Ada last summer", "a question; also how many, who, when and where"),
     ("beach sunset", "photos with both words, wherever they are written"),
     ("\"new year\"", "words exactly as they stand"),
     ("beach OR lake", "photos with either"),
