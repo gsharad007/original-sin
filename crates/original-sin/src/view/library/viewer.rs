@@ -158,7 +158,7 @@ fn draw(
     };
     let size = texture.resolution_vec2();
     let ratio = full_size_ratio(entry, &recipe, size);
-    let fitted = picture::fit_scale(picture::turned(texture, rotation), area.size(), 1.0);
+    let fitted = whole(picture::turned(texture, rotation), area.size(), ratio);
     let scale = match view.zoom {
         Zoom::Fit => fitted,
         Zoom::Scale(scale) => scale * ratio,
@@ -168,6 +168,13 @@ fn draw(
     picture::paint(&painter_ui, texture, centre, scale, rotation);
     let rect = Rect::from_center_size(centre, picture::turned(texture, rotation) * scale);
     Drawn { fitted: fitted / ratio, rect: Some(rect), size, turns: rotation.turns() }
+}
+
+/// The scale at which the whole photo shows, up to its own size: a small
+/// stand-in fills the place the photo takes once it has loaded, so that
+/// nothing jumps.
+fn whole(texture: Vec2, area: Vec2, ratio: f32) -> f32 {
+    picture::fit_scale(texture, area, ratio.max(1.0))
 }
 
 /// How many photo pixels one texture pixel stands for, so 100% means the
@@ -418,5 +425,14 @@ mod tests {
             [viewer::Msg::ZoomBy { factor: 2.0, fitted: 0.5 }, viewer::Msg::Pan(-100.0, -50.0)];
         assert_eq!(zoomed, expected);
         assert_eq!(zoomed_at(Vec2::ZERO, 0.4, (&view, 0.5)), [viewer::Msg::Zoom(Zoom::Fit)]);
+    }
+
+    #[test]
+    fn a_stand_in_takes_the_place_the_photo_will() {
+        let (area, thumb) = (Vec2::new(800.0, 600.0), Vec2::new(240.0, 160.0));
+        for photo in [Vec2::new(6000.0, 4000.0), Vec2::new(480.0, 320.0)] {
+            let stand_in = thumb * whole(thumb, area, photo.x / thumb.x);
+            assert!((stand_in - photo * whole(photo, area, 1.0)).length() < 0.01, "{photo:?}");
+        }
     }
 }
