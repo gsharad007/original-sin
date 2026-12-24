@@ -51,6 +51,29 @@ fn a_new_record_takes_the_place_of_the_old_and_later_changes_keep_it() {
 }
 
 #[test]
+fn what_a_packet_said_before_comes_back_without_the_record() {
+    let before = for_copy(&photo("a.jpg", rich()), true).expect("a packet");
+    let told = telling(Some(&before), &collage());
+    let found = told_in(told.as_bytes()).expect("a packet");
+    let back = untold(&found).expect("more than the record");
+    assert_eq!(telling(Some(&back), &collage()), told, "to the byte");
+    assert_eq!((making(&back), read(&back)), (None, read(&before)));
+    assert_eq!(untold(&telling(None, &collage())), None);
+    assert_eq!(told_in(before.as_bytes()), None);
+}
+
+#[test]
+fn settings_read_back_as_what_they_were_written_from() {
+    let back = making(&telling(None, &collage())).expect("read");
+    assert_eq!((back.text("Style"), back.value("Angle")), (Some("Pile"), Some(0.1_f64)));
+    assert_eq!((back.value::<u32>("Style"), back.value::<u32>("Shape")), (None, None));
+    let faces: Vec<_> = back.originals.iter().map(|one| one.text("Face")).collect();
+    assert_eq!(faces, [None, Some("0.5 0.25 0.1 1")]);
+    let older = Making { app: "Original Sin 0.0.0".into(), ..back.clone() };
+    assert_eq!((back.is_this_version(), older.is_this_version()), (true, false));
+}
+
+#[test]
 fn names_past_the_first_few_are_counted() {
     let named = |names: &[&str]| {
         let whole =

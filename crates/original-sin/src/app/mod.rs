@@ -366,7 +366,8 @@ into_library!(
     library::naming::Msg,
     library::relatives::Msg,
     library::codes::Msg,
-    library::picks::Msg
+    library::picks::Msg,
+    library::remake::Msg
 );
 
 /// The command, signed in to Google Drive if it uses it.

@@ -27,6 +27,7 @@ pub(crate) mod picks;
 pub(crate) mod print;
 pub(crate) mod prints;
 pub(crate) mod relatives;
+pub(crate) mod remake;
 mod reread;
 pub(crate) mod retouch;
 pub(crate) mod rights;
@@ -197,6 +198,8 @@ pub struct Library {
     pub picking: Option<picks::Picking>,
     /// Whose birthday and relatives are being asked, if anyone's.
     pub relating: Option<relatives::Relating>,
+    /// The file being made again, if any is.
+    pub remaking: Option<remake::Remaking>,
 }
 
 impl Default for Library {
@@ -272,6 +275,7 @@ impl Default for Library {
             naming: None,
             picking: None,
             relating: None,
+            remaking: None,
         }
     }
 }
@@ -373,6 +377,7 @@ parts! {
     relatives => Relatives, relate;
     codes => Codes, code;
     picks => Picks, pick;
+    remake => Remake, remake;
 }
 
 /// A count and its noun, `one` for a single one and `many` otherwise.

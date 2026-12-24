@@ -203,11 +203,23 @@ fn a_growing_up_video_holds_the_first_and_last_faces_and_is_named_for_them() {
     let said = crate::slideshow::tests::said_by(&made);
     assert_eq!(said, options.making(&photos.iter().collect::<Vec<_>>()));
     assert_eq!(said.originals[0].settings[1], ("When".to_owned(), "May 2024".to_owned()));
+    let back: Vec<_> = said.originals.iter().zip(&photos).collect();
+    for (said, grown) in back {
+        assert_eq!(Grown::from_original(grown.item.clone(), said).as_ref(), Some(grown));
+    }
+    let gone = Grown {
+        item: item("gone.png", Rotation::default(), Develop::default()),
+        ..photos[0].clone()
+    };
+    let with_gone = [vec![gone], photos.clone()].concat();
+    let other = make((root, "Bo"), &with_gone, (&options, None), &Cancel::default(), &nothing);
+    let read = |video: &Path| fs::read(video).expect("read");
+    assert!(read(&other.expect("made")) == read(&made), "as without the one that is gone");
     let stopped = Cancel::default();
     stopped.request();
     let none = make((root, "Ana"), &photos, (&options, None), &stopped, &nothing);
     assert_eq!(none, Err("Stopped making the video.".to_owned()));
-    assert_eq!(fs::read_dir(root.join("Slideshows")).expect("list").count(), 1);
+    assert_eq!(fs::read_dir(root.join("Slideshows")).expect("list").count(), 2);
 }
 
 #[test]
@@ -224,5 +236,22 @@ fn a_faces_box_puts_its_eyes_near_where_the_detector_finds_them() {
             let off = (boxed.between.0 - eyes.between.0).hypot(boxed.between.1 - eyes.between.1);
             assert!(off < 0.1 * w && (boxed.apart / eyes.apart - 1.0).abs() < 0.1, "{name}");
         }
+    }
+}
+
+#[test]
+fn every_choice_reads_back_and_so_does_whose_video_it_is() {
+    for (pace, size) in Pace::ALL.into_iter().zip(Size::ALL) {
+        let options = GrowOptions { size, pace, blend: pace == STEADY, dates: pace != STEADY };
+        assert_eq!(GrowOptions::from_making(&options.making(&[])), Some(options));
+    }
+    assert_eq!(GrowOptions::from_making(&Making::new(WHAT, Vec::new())), None);
+    let whose = |name: &str| whose(&Path::new("Slideshows").join(name));
+    assert_eq!(whose("Ana Lim growing up (2).mp4"), "Ana Lim");
+    assert_eq!(whose("birthday.mp4"), "birthday");
+    let item = item("a.png", Rotation::default(), Develop::default());
+    let said = |face: &str| item.original().with("Face", &face);
+    for face in ["0.5 0.5 0.1", "0.5 0.5 0.1 x", "0.5 0.5 0.1 7"] {
+        assert_eq!(Grown::from_original(item.clone(), &said(face)), None, "{face}");
     }
 }

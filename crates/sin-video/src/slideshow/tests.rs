@@ -203,10 +203,38 @@ fn music_plays_again_under_the_photos_and_fades_out_at_the_end() {
     let (looped, ending) = (loudness(&made, 4.0), loudness(&made, 5.5));
     assert!(looped > 1000.0 && ending < looped / 2.0, "{looped} then {ending}");
     assert_eq!(*heard.lock().expect("lock"), [1, 2, 3]);
-    let last = said_by(&made).originals.pop().expect("the music, last");
-    assert_eq!((last.name.as_str(), last.content), ("tune.wav", tune));
+    let said = said_by(&made);
+    let (photos, last) = parts(&said);
+    let last = last.map(|last| (last.name.as_str(), last.content));
+    assert_eq!((photos.len(), last), (2, Some(("tune.wav", tune))));
     let left: Vec<_> = fs::read_dir(made.parent().expect("folder")).expect("list").collect();
     assert_eq!(left.len(), 1, "no file without sound is left");
+}
+
+#[test]
+fn a_zooming_slideshow_that_passes_a_photo_over_is_made_as_the_rest_alone() {
+    let colours = [None, Some([200, 0, 0]), Some([0, 200, 0])];
+    let Some((folder, items)) = with_ffmpeg(&colours) else { return };
+    let options = SlideshowOptions { zoom: true, ..tiny(1) };
+    let of = |items| {
+        let made = make(folder.path(), items, &options, &Cancel::default(), &nothing);
+        fs::read(made.expect("made")).expect("read")
+    };
+    assert!(of(&items) == of(&items[1..]), "to the byte");
+    let left = fs::read_dir(folder.path().join(FOLDER)).expect("list").count();
+    assert_eq!(left, 2, "the one that passed it over is gone");
+}
+
+#[test]
+fn every_choice_reads_back_but_for_the_music() {
+    for (size, seconds) in Size::ALL.into_iter().zip(SECONDS) {
+        let options =
+            SlideshowOptions { size, seconds, fade: seconds > 3, zoom: seconds < 6, music: None };
+        assert_eq!(SlideshowOptions::from_making(&options.making(&[])), Some(options));
+    }
+    assert_eq!(SlideshowOptions::from_making(&tiny(3).making(&[])), None, "no size offered");
+    let endless = SlideshowOptions { seconds: 4_000_000_000, ..SlideshowOptions::default() };
+    assert_eq!(SlideshowOptions::from_making(&endless.making(&[])), None);
 }
 
 #[test]

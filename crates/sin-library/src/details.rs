@@ -1,15 +1,11 @@
 //! Camera settings for the info panel, and what a file this app made was
 //! made from, read on demand from one file.
 
-use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use exif::{In, Tag};
-use sin_catalog::xmp;
-use sin_core::MediaKind;
 
-use crate::sidecar::sidecar_of;
+use crate::making;
 
 const SHOWN: [(&str, Tag); 10] = [
     ("Camera maker", Tag::Make),
@@ -24,37 +20,16 @@ const SHOWN: [(&str, Tag); 10] = [
     ("Software", Tag::Software),
 ];
 
-/// How much of a video's end is looked through for how it was made.
-const TAIL: i64 = 4 << 20;
-
 /// Label and value pairs; empty when the file has no readable EXIF and
 /// does not say what it was made from. Of a video only its end is read.
 #[must_use]
 pub fn details(root: &Path, relative: &Path) -> Vec<(String, String)> {
     let path = root.join(relative);
-    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-    let (bytes, mut found) = if MediaKind::from_extension(extension) == Some(MediaKind::Video) {
-        (end_of(&path).unwrap_or_default(), Vec::new())
-    } else {
-        let bytes = fs::read(&path).unwrap_or_default();
-        let found = photo_details(&bytes);
-        (bytes, found)
-    };
-    let beside = || xmp::making(&fs::read_to_string(sidecar_of(root, relative)).ok()?);
-    let making = xmp::making_in(&bytes).or_else(beside);
-    found.extend(making.map(|making| ("Made from".to_owned(), making.summary())));
+    let bytes = making::telling_part(&path).unwrap_or_default();
+    let mut found = if making::is_video(&path) { Vec::new() } else { photo_details(&bytes) };
+    let told = making::told_by(&bytes, (root, relative));
+    found.extend(told.map(|told| ("Made from".to_owned(), told.making.summary())));
     found
-}
-
-/// The last of a file, or all of a short one.
-fn end_of(path: &Path) -> std::io::Result<Vec<u8>> {
-    let mut file = File::open(path)?;
-    if file.metadata()?.len() > TAIL.unsigned_abs() {
-        file.seek(SeekFrom::End(-TAIL))?;
-    }
-    let mut end = Vec::new();
-    file.read_to_end(&mut end)?;
-    Ok(end)
 }
 
 /// The photo's size and what its camera says.
@@ -82,10 +57,13 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use sin_catalog::{Making, Original};
+    use std::fs;
+
+    use sin_catalog::{Making, Original, xmp};
     use sin_engine::fixture;
 
     use super::*;
+    use crate::making::TAIL;
     use crate::tell_making;
 
     fn with_model(jpeg: &[u8]) -> Vec<u8> {

@@ -5,6 +5,8 @@ pub sin_video::grow::GrowOptions::blend: bool
 pub sin_video::grow::GrowOptions::dates: bool
 pub sin_video::grow::GrowOptions::pace: sin_video::slideshow::grow::Pace
 pub sin_video::grow::GrowOptions::size: sin_video::slideshow::Size
+impl sin_video::slideshow::grow::GrowOptions
+pub fn sin_video::slideshow::grow::GrowOptions::from_making(&sin_catalog::making::Making) -> core::option::Option<Self>
 impl core::clone::Clone for sin_video::slideshow::grow::GrowOptions
 pub fn sin_video::slideshow::grow::GrowOptions::clone(&self) -> Self
 impl core::cmp::Eq for sin_video::slideshow::grow::GrowOptions
@@ -20,6 +22,8 @@ pub struct sin_video::grow::Grown
 pub sin_video::grow::Grown::face: sin_catalog::meta::Area
 pub sin_video::grow::Grown::item: sin_output::sheet::SheetItem
 pub sin_video::grow::Grown::when: alloc::string::String
+impl sin_video::slideshow::grow::Grown
+pub fn sin_video::slideshow::grow::Grown::from_original(sin_output::sheet::SheetItem, &sin_catalog::making::Original) -> core::option::Option<Self>
 impl core::clone::Clone for sin_video::slideshow::grow::Grown
 pub fn sin_video::slideshow::grow::Grown::clone(&self) -> Self
 impl core::cmp::Eq for sin_video::slideshow::grow::Grown
@@ -43,8 +47,10 @@ impl core::fmt::Debug for sin_video::slideshow::grow::Pace
 pub fn sin_video::slideshow::grow::Pace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_video::slideshow::grow::Pace
 impl core::marker::StructuralPartialEq for sin_video::slideshow::grow::Pace
+pub const sin_video::grow::WHAT: &str
 pub fn sin_video::grow::make((&std::path::Path, &str), &[sin_video::slideshow::grow::Grown], (&sin_video::slideshow::grow::GrowOptions, core::option::Option<&std::path::Path>), &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<std::path::PathBuf, alloc::string::String>
 pub fn sin_video::grow::steps(usize, sin_video::slideshow::grow::Pace) -> usize
+pub fn sin_video::grow::whose(&std::path::Path) -> alloc::string::String
 pub mod sin_video::play
 pub struct sin_video::play::Clip
 pub sin_video::play::Clip::duration: f64
@@ -90,6 +96,8 @@ pub sin_video::slideshow::grow::GrowOptions::blend: bool
 pub sin_video::slideshow::grow::GrowOptions::dates: bool
 pub sin_video::slideshow::grow::GrowOptions::pace: sin_video::slideshow::grow::Pace
 pub sin_video::slideshow::grow::GrowOptions::size: sin_video::slideshow::Size
+impl sin_video::slideshow::grow::GrowOptions
+pub fn sin_video::slideshow::grow::GrowOptions::from_making(&sin_catalog::making::Making) -> core::option::Option<Self>
 impl core::clone::Clone for sin_video::slideshow::grow::GrowOptions
 pub fn sin_video::slideshow::grow::GrowOptions::clone(&self) -> Self
 impl core::cmp::Eq for sin_video::slideshow::grow::GrowOptions
@@ -105,6 +113,8 @@ pub struct sin_video::slideshow::grow::Grown
 pub sin_video::slideshow::grow::Grown::face: sin_catalog::meta::Area
 pub sin_video::slideshow::grow::Grown::item: sin_output::sheet::SheetItem
 pub sin_video::slideshow::grow::Grown::when: alloc::string::String
+impl sin_video::slideshow::grow::Grown
+pub fn sin_video::slideshow::grow::Grown::from_original(sin_output::sheet::SheetItem, &sin_catalog::making::Original) -> core::option::Option<Self>
 impl core::clone::Clone for sin_video::slideshow::grow::Grown
 pub fn sin_video::slideshow::grow::Grown::clone(&self) -> Self
 impl core::cmp::Eq for sin_video::slideshow::grow::Grown
@@ -128,8 +138,10 @@ impl core::fmt::Debug for sin_video::slideshow::grow::Pace
 pub fn sin_video::slideshow::grow::Pace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_video::slideshow::grow::Pace
 impl core::marker::StructuralPartialEq for sin_video::slideshow::grow::Pace
+pub const sin_video::slideshow::grow::WHAT: &str
 pub fn sin_video::slideshow::grow::make((&std::path::Path, &str), &[sin_video::slideshow::grow::Grown], (&sin_video::slideshow::grow::GrowOptions, core::option::Option<&std::path::Path>), &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<std::path::PathBuf, alloc::string::String>
 pub fn sin_video::slideshow::grow::steps(usize, sin_video::slideshow::grow::Pace) -> usize
+pub fn sin_video::slideshow::grow::whose(&std::path::Path) -> alloc::string::String
 pub struct sin_video::slideshow::Size
 pub sin_video::slideshow::Size::height: u32
 pub sin_video::slideshow::Size::name: &'static str
@@ -151,6 +163,8 @@ pub sin_video::slideshow::SlideshowOptions::music: core::option::Option<std::pat
 pub sin_video::slideshow::SlideshowOptions::seconds: u32
 pub sin_video::slideshow::SlideshowOptions::size: sin_video::slideshow::Size
 pub sin_video::slideshow::SlideshowOptions::zoom: bool
+impl sin_video::slideshow::SlideshowOptions
+pub fn sin_video::slideshow::SlideshowOptions::from_making(&sin_catalog::making::Making) -> core::option::Option<Self>
 impl core::clone::Clone for sin_video::slideshow::SlideshowOptions
 pub fn sin_video::slideshow::SlideshowOptions::clone(&self) -> Self
 impl core::cmp::Eq for sin_video::slideshow::SlideshowOptions
@@ -164,7 +178,9 @@ impl core::marker::StructuralPartialEq for sin_video::slideshow::SlideshowOption
 pub const sin_video::slideshow::FOLDER: &str
 pub const sin_video::slideshow::RATE: u32
 pub const sin_video::slideshow::SECONDS: [u32; 4]
+pub const sin_video::slideshow::WHAT: &str
 pub fn sin_video::slideshow::make(&std::path::Path, &[sin_output::sheet::SheetItem], &sin_video::slideshow::SlideshowOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<std::path::PathBuf, alloc::string::String>
+pub fn sin_video::slideshow::parts(&sin_catalog::making::Making) -> (&[sin_catalog::making::Original], core::option::Option<&sin_catalog::making::Original>)
 pub mod sin_video::trim
 pub enum sin_video::trim::Cut
 pub sin_video::trim::Cut::Exact
@@ -181,6 +197,8 @@ pub fn sin_video::trim::Cut::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::
 impl core::marker::Copy for sin_video::trim::Cut
 impl core::marker::StructuralPartialEq for sin_video::trim::Cut
 pub const sin_video::trim::STOPPED: &str
+pub const sin_video::trim::WHAT: &str
+pub fn sin_video::trim::from_making(&sin_catalog::making::Making) -> core::option::Option<((f64, f64), sin_video::trim::Cut)>
 pub fn sin_video::trim::making(&std::path::Path, sin_core::hash::ContentHash, ((f64, f64), sin_video::trim::Cut)) -> sin_catalog::making::Making
 pub fn sin_video::trim::trim(&std::path::Path, &std::path::Path, (f64, f64), sin_video::trim::Cut, (&sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(f64) + core::marker::Sync))) -> core::result::Result<(), alloc::string::String>
 pub fn sin_video::trim::trimmed_name(&std::path::Path) -> std::path::PathBuf

@@ -10,6 +10,10 @@ use sin_output::embed::video;
 
 use super::frames::Card;
 
+/// What the music's part of a record says it was used as.
+const USE: &str = "Use";
+const MUSIC: &str = "music";
+
 /// Which of the photos were shown: those that could be read.
 #[derive(Default)]
 pub(super) struct Shown(Mutex<BTreeSet<usize>>);
@@ -25,10 +29,32 @@ impl Shown {
         card
     }
 
+    /// Whether the photo at `at` was shown.
+    pub(super) fn has(&self, at: usize) -> bool {
+        self.0.lock().is_ok_and(|shown| shown.contains(&at))
+    }
+
     /// Those shown, in the order given.
     pub(super) fn of<'a, T>(&self, photos: &'a [T]) -> Vec<&'a T> {
         let shown = self.0.lock().map(|shown| shown.clone()).unwrap_or_default();
         shown.into_iter().filter_map(|at| photos.get(at)).collect()
+    }
+}
+
+/// Lets go of a video just made that passed photos over, and gives those
+/// it did show, to make it of them alone: so that it is just what its
+/// record, which names only them, makes again.
+pub(super) fn without<T: Clone>(video: &Path, shown: &[&T]) -> Vec<T> {
+    drop(fs::remove_file(video));
+    shown.iter().map(|&photo| photo.clone()).collect()
+}
+
+/// The photos a video says it was made from, and the music, if it had any.
+#[must_use]
+pub fn parts(making: &Making) -> (&[Original], Option<&Original>) {
+    match making.originals.split_last() {
+        Some((last, photos)) if last.text(USE) == Some(MUSIC) => (photos, Some(last)),
+        _ => (&making.originals, None),
     }
 }
 
@@ -52,7 +78,7 @@ fn tell(video: &Path, mut making: Making, music: Option<&Path>) -> Result<(), St
     if let Some(music) = music {
         let bytes = fs::read(music).map_err(|e| format!("{}: {e}", music.display()))?;
         let heard = Original::whole(music, sin_engine::hash_of(&bytes));
-        making.originals.push(heard.with("Use", &"music"));
+        making.originals.push(heard.with(USE, &MUSIC));
     }
     match video::tell(video, &making) {
         Ok(true) => Ok(()),

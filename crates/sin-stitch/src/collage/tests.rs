@@ -143,3 +143,21 @@ fn shapes_have_their_long_side_and_photos_load_smaller_in_crowds() {
     assert_eq!((load_side(1), load_side(9), load_side(10_000)), (3000, 2000, 400));
     assert_eq!(Style::ALL.map(|(name, _)| name), ["Grid", "Mosaic", "Pile"]);
 }
+
+#[test]
+fn every_choice_reads_back_and_a_crowd_with_one_gone_is_made_as_the_rest_alone() {
+    for (at, shape) in Shape::ALL.into_iter().enumerate() {
+        let (_, style) = Style::ALL[at % 3];
+        let options = CollageOptions { style, shape, white: at % 2 == 0, spaced: at < 2 };
+        assert_eq!(CollageOptions::from_making(&options.making(Vec::new())), Some(options));
+    }
+    assert_eq!(CollageOptions::from_making(&Making::new(WHAT, Vec::new())), None);
+    let root = library();
+    let there = ["red.jpg", "blue.jpg"].repeat(3).into_iter().map(item).collect::<Vec<_>>();
+    let all = [there.clone(), vec![item("gone.jpg")]].concat();
+    assert_ne!(load_side(7), load_side(6), "read at another size");
+    let of = |items: &[SheetItem]| {
+        render(root.path(), items, CollageOptions::default(), &Cancel::default(), &|_| {})
+    };
+    assert!(of(&all) == of(&there), "to the pixel");
+}

@@ -5,8 +5,8 @@ use sin_cloud::models;
 use super::Hint::{self, Fetches, Says};
 use super::{Command, say};
 use crate::app::library::{
-    Tool, collage, describe, faces, family, judging, load, merge, picks, print, prints, slideshow,
-    stitch, studying, things, tools, writing,
+    Tool, collage, describe, faces, family, judging, load, merge, picks, print, prints, remake,
+    slideshow, stitch, studying, things, tools, writing,
 };
 use crate::app::{Msg, home, restore};
 
@@ -15,18 +15,24 @@ fn run(tool: Tool) -> Msg {
 }
 
 /// Making something new of the chosen photos.
-pub(crate) const MAKING: [Command; 6] = [
+pub(crate) const MAKING: [Command; 7] = [
     say(("make.collage", "Make a collage\u{2026}"), &[], |_| collage::Msg::Open.into()),
     say(("make.video", "Make a slideshow video\u{2026}"), &[], |_| slideshow::Msg::Open.into()),
     say(("make.sheet", "Contact sheet\u{2026}"), &[], |_| run(Tool::ContactSheet)),
     say(("make.panorama", "Stitch a panorama"), &[], |_| stitch::Msg::Start.into()),
     say(("make.hdr", "Merge exposures (HDR)"), &[], |_| merge::Msg::Start.into()),
     say(("make.split", "Split scanned prints"), &[], |_| prints::Msg::Start.into()).hint(SPLIT),
+    say(("make.again", "Make again\u{2026}"), &[], |_| remake::Msg::Open.into()).hint(AGAIN),
 ];
 
 const SPLIT: Hint = Says(
     "Finds each print laid on the scanner in the chosen scans, straightens it and saves it beside \
         the scan as a photo of its own. Leave a gap around each print.",
+);
+
+const AGAIN: Hint = Says(
+    "Makes a copy, collage, panorama or video made here once more, from its unchanged originals and \
+        the settings it carries, as a new file. It tells what it will make and asks first.",
 );
 
 /// Giving the chosen photos to others.

@@ -217,6 +217,7 @@ pub sin_output::print::PrintOptions::fill: bool
 pub sin_output::print::PrintOptions::layout: sin_output::print::Layout
 pub sin_output::print::PrintOptions::paper: sin_output::print::Paper
 impl sin_output::print::PrintOptions
+pub fn sin_output::print::PrintOptions::from_making(&sin_catalog::making::Making) -> core::option::Option<Self>
 pub fn sin_output::print::PrintOptions::making(&self, &[sin_output::sheet::SheetItem]) -> sin_catalog::making::Making
 pub fn sin_output::print::PrintOptions::pages(&self, usize) -> usize
 pub fn sin_output::print::PrintOptions::per_page(&self) -> usize
@@ -243,13 +244,16 @@ pub fn sin_output::print::Printed::eq(&self, &Self) -> bool
 impl core::fmt::Debug for sin_output::print::Printed
 pub fn sin_output::print::Printed::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_output::print::Printed
+pub const sin_output::print::WHAT: &str
 pub fn sin_output::print::cells(sin_output::print::Paper, sin_output::print::Layout) -> alloc::vec::Vec<sin_output::print::Area>
 pub fn sin_output::print::dots(u32) -> u32
 pub fn sin_output::print::fit((u32, u32), sin_output::print::Area, bool) -> sin_output::print::Fit
 pub fn sin_output::print::render(&std::path::Path, &[sin_output::sheet::SheetItem], sin_output::print::PrintOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<sin_output::print::Printed, alloc::string::String>
 pub fn sin_output::print::save(&[u8], &std::path::Path, &str) -> core::io::error::Result<std::path::PathBuf>
 pub mod sin_output::record
+pub const sin_output::record::WHAT: &str
 pub fn sin_output::record::copy(sin_catalog::making::Original, sin_output::record::How<'_>) -> sin_catalog::making::Making
+pub fn sin_output::record::how(&sin_catalog::making::Making) -> core::option::Option<(sin_output::export::Format, core::option::Option<u32>, core::option::Option<sin_output::watermark::Watermark>)>
 pub fn sin_output::record::original(&std::path::Path, &[u8], (sin_catalog::meta::Rotation, &sin_catalog::develop::Develop)) -> sin_catalog::making::Original
 pub type sin_output::record::How<'a> = (sin_output::export::Format, core::option::Option<u32>, core::option::Option<&'a sin_output::watermark::Watermark>)
 pub mod sin_output::sheet
@@ -258,6 +262,7 @@ pub sin_output::sheet::Layout::cell: u32
 pub sin_output::sheet::Layout::columns: u32
 pub sin_output::sheet::Layout::gap: u32
 impl sin_output::sheet::Layout
+pub fn sin_output::sheet::Layout::from_making(&sin_catalog::making::Making) -> core::option::Option<Self>
 pub fn sin_output::sheet::Layout::making(self, &[sin_output::sheet::SheetItem]) -> sin_catalog::making::Making
 impl core::clone::Clone for sin_output::sheet::Layout
 pub fn sin_output::sheet::Layout::clone(&self) -> Self
@@ -285,6 +290,7 @@ pub fn sin_output::sheet::SheetItem::eq(&self, &Self) -> bool
 impl core::fmt::Debug for sin_output::sheet::SheetItem
 pub fn sin_output::sheet::SheetItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_output::sheet::SheetItem
+pub const sin_output::sheet::WHAT: &str
 pub fn sin_output::sheet::compose(&std::path::Path, &[sin_output::sheet::SheetItem], sin_output::sheet::Layout, core::option::Option<&std::path::Path>) -> image::images::buffer::RgbaImage
 pub fn sin_output::sheet::save(&image::images::buffer::RgbaImage, (&std::path::Path, &str), &sin_catalog::making::Making) -> core::io::error::Result<std::path::PathBuf>
 pub mod sin_output::watermark

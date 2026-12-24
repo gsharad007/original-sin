@@ -40,6 +40,7 @@ mod prints;
 mod reach;
 mod rekeyed;
 mod relatives;
+mod remake;
 mod restore;
 mod retouch;
 mod rights;

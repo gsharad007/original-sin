@@ -21,7 +21,7 @@ use sin_engine::Cancel;
 use sin_faces::{Detector, Found};
 
 use super::frames::{Card, Timing};
-use super::record::{Shown, told};
+use super::record::{Shown, told, without};
 use super::{Plan, RATE, Size, made};
 use crate::trim::STOPPED;
 use sin_cast::{NearestFrom, SaturatingFrom};
@@ -30,6 +30,10 @@ use sin_output::sheet::SheetItem;
 use sin_output::watermark::{self, Corner, Watermark};
 use sin_stitch::collage::load;
 
+/// What a growing-up video says it is.
+pub const WHAT: &str = "growing-up video";
+/// What comes after the person's name in the video's.
+const NAMED: &str = " growing up";
 /// Where the point between the eyes goes, as shares of the frame across
 /// and down.
 const EYES_AT: (f64, f64) = (0.5, 0.42);
@@ -87,11 +91,21 @@ impl GrowOptions {
     /// How a video of these photos is made, but for its music.
     fn making(&self, photos: &[&Grown]) -> Making {
         let originals = photos.iter().map(|grown| grown.original()).collect();
-        Making::new("growing-up video", originals)
+        Making::new(WHAT, originals)
             .with("Size", &self.size.written())
             .with("Frames", &self.pace.frames)
             .with("Blend", &self.blend)
             .with("Dates", &self.dates)
+    }
+
+    /// How a video was made, but for its music, read back from what it
+    /// says; none if that is not how this version makes one.
+    #[must_use]
+    pub fn from_making(making: &Making) -> Option<Self> {
+        let frames: u32 = making.value("Frames")?;
+        let pace = Pace::ALL.into_iter().find(|pace| pace.frames == frames)?;
+        let (blend, dates) = (making.value("Blend")?, making.value("Dates")?);
+        Some(Self { size: Size::of(making)?, pace, blend, dates })
     }
 }
 
@@ -121,6 +135,26 @@ impl Grown {
         let [x, y, w, h] = self.face.fractions();
         self.item.original().with("Face", &format!("{x} {y} {w} {h}")).with("When", &self.when)
     }
+}
+
+impl Grown {
+    /// The photo as a video's record tells of it, now found as `item`; none
+    /// if it does not say where the face is.
+    #[must_use]
+    pub fn from_original(item: SheetItem, said: &Original) -> Option<Self> {
+        let face = said.text("Face")?.split(' ').map(|part| part.parse().ok());
+        let face: Vec<f64> = face.collect::<Option<_>>()?;
+        let &[x, y, w, h] = face.as_slice() else { return None };
+        let when = said.text("When").unwrap_or_default().to_owned();
+        Some(Self { item, face: Area::from_fractions(x, y, w, h)?, when })
+    }
+}
+
+/// Whose video this is, by its name.
+#[must_use]
+pub fn whose(video: &Path) -> String {
+    let stem = video.file_stem().unwrap_or_default().to_string_lossy();
+    stem.rsplit_once(NAMED).map_or(&*stem, |(person, _)| person).to_owned()
 }
 
 /// How many steps making the video of this many photos takes, before the
@@ -170,22 +204,20 @@ pub fn make(
         return Err("A growing-up video needs photos from at least two days.".to_owned());
     }
     let program = &ffmpeg().ok_or("Making a video needs ffmpeg.")?;
-    let drawer = Drawer {
-        root,
-        photos,
-        options,
-        detector: Detector::new().ok(),
-        slides: slides(photos.len(), options.pace),
-        last: Mutex::new(None),
-        shown: Shown::default(),
-    };
+    let drawer = Drawer::new(root, photos, options);
     let draw = |at: usize| drawer.draw(at);
-    let name = format!("{} growing up.mp4", file_safe(person));
+    let name = format!("{}{NAMED}.mp4", file_safe(person));
     let (size, timing, count) = (options.size, timing(options), drawer.slides.len());
     let plan = Plan { size, timing, music, name: &name, count, draw: &draw };
-    let made = made(program, root, &plan, (cancel, report));
-    let made = made.and_then(|video| told(video, options.making(&drawer.shown.of(photos)), music));
-    made.map_err(|why| if why == STOPPED { "Stopped making the video.".to_owned() } else { why })
+    let stopped = |why| if why == STOPPED { "Stopped making the video.".to_owned() } else { why };
+    let video = made(program, root, &plan, (cancel, report)).map_err(stopped)?;
+    let shown = drawer.shown.of(photos);
+    if !(drawer.shown.has(0) && drawer.shown.has(photos.len() - 1)) {
+        // WHY: the first and last hold, so passing over one gives way to a photo that did not
+        let shown = without(&video, &shown);
+        return make((root, person), &shown, (options, music), cancel, report);
+    }
+    told(video, options.making(&shown), music)
 }
 
 /// How long each photo shows, and how long it melts into the next.
@@ -206,7 +238,13 @@ struct Drawer<'a> {
     shown: Shown,
 }
 
-impl Drawer<'_> {
+impl<'a> Drawer<'a> {
+    fn new(root: &'a Path, photos: &'a [Grown], options: &'a GrowOptions) -> Self {
+        let (detector, slides) = (Detector::new().ok(), slides(photos.len(), options.pace));
+        let (last, shown) = (Mutex::default(), Shown::default());
+        Self { root, photos, options, detector, slides, last, shown }
+    }
+
     fn draw(&self, at: usize) -> Option<Card> {
         let photo = *self.slides.get(at)?;
         let mut last = self.last.lock().ok()?;

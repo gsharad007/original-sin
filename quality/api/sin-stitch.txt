@@ -45,6 +45,8 @@ pub sin_stitch::collage::CollageOptions::shape: sin_stitch::collage::Shape
 pub sin_stitch::collage::CollageOptions::spaced: bool
 pub sin_stitch::collage::CollageOptions::style: sin_stitch::collage::Style
 pub sin_stitch::collage::CollageOptions::white: bool
+impl sin_stitch::collage::CollageOptions
+pub fn sin_stitch::collage::CollageOptions::from_making(&sin_catalog::making::Making) -> core::option::Option<Self>
 impl core::clone::Clone for sin_stitch::collage::CollageOptions
 pub fn sin_stitch::collage::CollageOptions::clone(&self) -> Self
 impl core::cmp::Eq for sin_stitch::collage::CollageOptions
@@ -86,6 +88,7 @@ impl core::marker::Copy for sin_stitch::collage::Spot
 impl core::marker::StructuralPartialEq for sin_stitch::collage::Spot
 pub const sin_stitch::collage::FOLDER: &str
 pub const sin_stitch::collage::LONG: u32
+pub const sin_stitch::collage::WHAT: &str
 pub fn sin_stitch::collage::compose(&[image::images::buffer::RgbaImage], sin_stitch::collage::CollageOptions) -> image::images::buffer::RgbaImage
 pub fn sin_stitch::collage::filled(&image::images::buffer::RgbaImage, u32, u32) -> image::images::buffer::RgbaImage
 pub fn sin_stitch::collage::grid(usize, (u32, u32), u32) -> alloc::vec::Vec<sin_stitch::collage::Cell>
@@ -123,6 +126,8 @@ pub struct sin_stitch::prints::Print
 pub sin_stitch::prints::Print::angle: f64
 pub sin_stitch::prints::Print::centre: (f64, f64)
 pub sin_stitch::prints::Print::size: (f64, f64)
+impl sin_stitch::prints::Print
+pub fn sin_stitch::prints::Print::from_making(&sin_catalog::making::Making) -> core::option::Option<(usize, Self)>
 impl core::clone::Clone for sin_stitch::prints::Print
 pub fn sin_stitch::prints::Print::clone(&self) -> Self
 impl core::cmp::PartialEq for sin_stitch::prints::Print
@@ -132,6 +137,7 @@ pub fn sin_stitch::prints::Print::fmt(&self, &mut core::fmt::Formatter<'_>) -> c
 impl core::marker::Copy for sin_stitch::prints::Print
 impl core::marker::StructuralPartialEq for sin_stitch::prints::Print
 pub const sin_stitch::prints::WHAT: &str
+pub fn sin_stitch::prints::again(&std::path::Path, &sin_output::made::Source, (usize, &sin_stitch::prints::Print)) -> core::result::Result<sin_core::facts::Facts, alloc::string::String>
 pub fn sin_stitch::prints::cut(&sin_output::made::Deep, &sin_stitch::prints::Print) -> sin_output::made::Deep
 pub fn sin_stitch::prints::find(&sin_output::made::Deep) -> alloc::vec::Vec<sin_stitch::prints::Print>
 pub fn sin_stitch::prints::split(&std::path::Path, &sin_output::made::Source) -> core::result::Result<alloc::vec::Vec<sin_core::facts::Facts>, alloc::string::String>

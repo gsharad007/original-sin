@@ -26,6 +26,8 @@ use sin_output::sheet::SheetItem;
 
 /// A collage's longest side, in pixels: enough to print at 10 inches.
 pub const LONG: u32 = 3000;
+/// What a collage says it is.
+pub const WHAT: &str = "collage";
 /// The folder in the library collages are saved in.
 pub const FOLDER: &str = "Collages";
 
@@ -98,11 +100,22 @@ impl CollageOptions {
     /// How a collage of these photos is made.
     fn making(self, originals: Vec<Original>) -> Making {
         let style = Style::ALL.iter().find(|(_, style)| *style == self.style);
-        Making::new("collage", originals)
+        Making::new(WHAT, originals)
             .with("Style", &style.map_or("", |(name, _)| name))
             .with("Shape", &self.shape.name)
             .with("White", &self.white)
             .with("Spaced", &self.spaced)
+    }
+
+    /// How a collage was made, read back from what it says; none if that is
+    /// not how this version makes one.
+    #[must_use]
+    pub fn from_making(making: &Making) -> Option<Self> {
+        let (style, shape) = (making.text("Style")?, making.text("Shape")?);
+        let (_, style) = Style::ALL.into_iter().find(|(name, _)| *name == style)?;
+        let shape = Shape::ALL.into_iter().find(|known| known.name == shape)?;
+        let (white, spaced) = (making.value("White")?, making.value("Spaced")?);
+        Some(Self { style, shape, white, spaced })
     }
 }
 
@@ -133,11 +146,17 @@ pub fn render(
     let loaded: Vec<Option<RgbaImage>> =
         loaded.into_iter().collect::<Option<_>>().ok_or("Stopped making the collage.")?;
     let read = items.iter().zip(loaded);
-    let (originals, photos): (Vec<Original>, Vec<RgbaImage>) =
-        read.filter_map(|(item, photo)| Some((item.original(), photo?))).unzip();
+    let (shown, photos): (Vec<&SheetItem>, Vec<RgbaImage>) =
+        read.filter_map(|(item, photo)| Some((item, photo?))).unzip();
     if photos.is_empty() {
         return Err("None of the photos could be read.".to_owned());
     }
+    if load_side(shown.len()) != side {
+        // WHY: the record names only those shown, so they are read as they would be on their own
+        let shown: Vec<SheetItem> = shown.into_iter().cloned().collect();
+        return render(root, &shown, options, cancel, report);
+    }
+    let originals = shown.into_iter().map(SheetItem::original).collect();
     Ok(Collage { picture: compose(&photos, options), making: options.making(originals) })
 }
 

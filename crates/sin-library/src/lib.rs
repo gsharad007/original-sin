@@ -9,6 +9,7 @@ mod details;
 pub mod folders;
 pub mod lenses;
 mod library;
+mod making;
 pub mod organise;
 mod picasa;
 mod sidecar;
@@ -17,6 +18,7 @@ pub mod watch;
 
 pub use details::details;
 pub use library::{Opened, open, scans};
+pub use making::{Told, told};
 pub use picasa::{PicasaImport, default_contacts, read_picasa};
 pub use sidecar::{
     albums_file, copy_sidecar, load_albums, load_shares, read_meta, read_meta_of, read_meta_or,

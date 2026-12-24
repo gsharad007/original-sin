@@ -23,6 +23,15 @@ pub(super) fn pick_music() -> Option<PathBuf> {
     rfd::FileDialog::new().add_filter("Music", &kinds).pick_file()
 }
 
+/// A file made by this app: a picture, pages or a video.
+pub(super) fn pick_made() -> Option<PathBuf> {
+    let kinds = [
+        "jpg", "jpeg", "png", "webp", "avif", "tif", "tiff", "pdf", "mp4", "mov", "m4v", "mkv",
+        "avi", "webm",
+    ];
+    rfd::FileDialog::new().add_filter("Pictures, PDFs and videos", &kinds).pick_file()
+}
+
 pub(super) fn pick_profile() -> Option<PathBuf> {
     rfd::FileDialog::new().add_filter("Colour profile", &["icc", "icm"]).pick_file()
 }

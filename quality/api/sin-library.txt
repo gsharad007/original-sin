@@ -83,6 +83,17 @@ pub fn sin_library::PicasaImport::default() -> Self
 impl core::fmt::Debug for sin_library::PicasaImport
 pub fn sin_library::PicasaImport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::PicasaImport
+pub struct sin_library::Told
+pub sin_library::Told::making: sin_catalog::making::Making
+pub sin_library::Told::said: core::option::Option<alloc::string::String>
+impl core::clone::Clone for sin_library::Told
+pub fn sin_library::Told::clone(&self) -> Self
+impl core::cmp::Eq for sin_library::Told
+impl core::cmp::PartialEq for sin_library::Told
+pub fn sin_library::Told::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_library::Told
+pub fn sin_library::Told::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_library::Told
 pub fn sin_library::albums_file(&std::path::Path) -> std::path::PathBuf
 pub fn sin_library::copy_sidecar(&std::path::Path, &std::path::Path, u16) -> std::path::PathBuf
 pub fn sin_library::default_contacts() -> core::option::Option<std::path::PathBuf>
@@ -100,5 +111,6 @@ pub fn sin_library::scans(&std::path::Path) -> std::path::PathBuf
 pub fn sin_library::shares_file(&std::path::Path) -> std::path::PathBuf
 pub fn sin_library::sidecar_of(&std::path::Path, &std::path::Path) -> std::path::PathBuf
 pub fn sin_library::tell_making(&std::path::Path, &std::path::Path, &sin_catalog::making::Making) -> core::io::error::Result<()>
+pub fn sin_library::told(&std::path::Path) -> core::io::error::Result<core::option::Option<sin_library::Told>>
 pub fn sin_library::write_meta(&std::path::Path, &std::path::Path, &sin_catalog::meta::Meta) -> core::io::error::Result<()>
 pub fn sin_library::write_meta_of(&std::path::Path, &std::path::Path, u16, &sin_catalog::meta::Meta) -> core::io::error::Result<()>

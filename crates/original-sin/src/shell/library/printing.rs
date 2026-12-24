@@ -18,6 +18,7 @@ use crate::app::library::collage::{Making, Msg as collage_msg};
 use crate::app::library::merge::{Merging, Msg as merge_msg};
 use crate::app::library::print::{Destination, Msg, Pages};
 use crate::app::library::prints::{Msg as prints_msg, Scanned, Split, Splitting};
+use crate::app::library::remake::name_of;
 use crate::app::library::stitch::{Msg as stitch_msg, Stitching};
 use crate::app::tasks::{self, Kind};
 
@@ -29,6 +30,7 @@ const KEPT: Duration = Duration::from_hours(24);
 pub(super) fn print(pages: &Pages, cancel: &Cancel, post: &Post) {
     let folder = match &pages.to {
         Destination::Folder(folder) => Some(folder.clone()),
+        Destination::Beside(file) => file.parent().map(Path::to_path_buf),
         Destination::Printer => cache_folder().map(|cache| cache.join("print")),
     };
     let folder = folder.ok_or_else(|| "There is no folder to put the pages in.".to_owned());
@@ -83,7 +85,12 @@ pub(super) fn split(splitting: &Splitting, cancel: &Cancel, post: &Post) {
         if cancel.is_requested() {
             break;
         }
-        let prints = prints::split(&splitting.root, item);
+        let prints = match &splitting.print {
+            Some((number, print)) => {
+                prints::again(&splitting.root, item, (*number, print)).map(|made| vec![made])
+            }
+            None => prints::split(&splitting.root, item),
+        };
         scanned.push(Scanned { scan: item.origin.relative.clone(), prints });
         post.send(tasks::Msg::Progress(Kind::Split, scanned.len(), total));
     }
@@ -121,7 +128,11 @@ pub(super) fn make(
     if pages.to == Destination::Printer {
         tidy(folder, KEPT);
     }
-    let path = print::save(&printed.pdf, folder, "Photos.pdf")
+    let name = match &pages.to {
+        Destination::Beside(file) => name_of(file),
+        _ => "Photos.pdf".to_owned(),
+    };
+    let path = print::save(&printed.pdf, folder, &name)
         .map_err(|error| format!("{}: {error}", folder.display()))?;
     Ok((path, printed))
 }
@@ -131,12 +142,12 @@ pub(super) fn told(printed: &Printed, path: &Path, to: &Destination) -> String {
     let pages = plural(printed.pages, "page");
     let done = match to {
         Destination::Printer => format!("Opened {pages} in your PDF viewer to print."),
-        Destination::Folder(_) => format!("Saved {pages} as {}.", path.display()),
+        _ => format!("Saved {pages} as {}.", path.display()),
     };
-    let missing = printed.missing;
-    let missing =
-        (missing > 0).then(|| format!(" {} could not be read.", plural(missing, "photo")));
-    format!("{done}{}", missing.unwrap_or_default())
+    match printed.missing {
+        0 => done,
+        missing => format!("{done} {} could not be read.", plural(missing, "photo")),
+    }
 }
 
 fn plural(count: usize, word: &str) -> String {

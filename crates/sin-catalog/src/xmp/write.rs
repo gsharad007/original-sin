@@ -43,12 +43,23 @@ pub(super) fn beside(
 ) -> String {
     let mut document = opened(existing);
     if let Some(rdf) = document.root_mut().and_then(|root| root.find_mut(RDF, "RDF")) {
-        descriptions_in(rdf).for_each(|old| strip(old, &replaces));
-        tidied(rdf);
+        strip_all(rdf, &replaces);
         rdf.children.push(Node::Element(description));
         rdf.children.push(Node::Text("\n ".to_owned()));
     }
     document.render()
+}
+
+/// The packet without the properties `gone` names and with all else as it
+/// was, or none if that leaves nothing.
+pub(super) fn without(packet: &str, gone: impl Fn(&Name) -> bool) -> Option<String> {
+    let (mut fresh, mut document) = (opened(None), xml::parse(packet)?);
+    let root = document.root_mut()?;
+    strip_all(root.find_mut(RDF, "RDF")?, &gone);
+    let left = root.find_mut(RDF, "Description").is_some();
+    // WHY: a packet found in a file comes without the wrapper it was written in
+    std::mem::swap(fresh.root_mut()?, root);
+    left.then(|| fresh.render())
 }
 
 /// Whether a packet holds Lightroom's edit settings.
@@ -109,6 +120,13 @@ fn descriptions_in(rdf: &mut Element) -> impl Iterator<Item = &mut Element> {
         Node::Element(element) if element.name.is(RDF, "Description") => Some(element),
         _ => None,
     })
+}
+
+/// Takes the properties `gone` names off every description, and drops
+/// those that then say nothing.
+fn strip_all(rdf: &mut Element, gone: &impl Fn(&Name) -> bool) {
+    descriptions_in(rdf).for_each(|description| strip(description, gone));
+    tidied(rdf);
 }
 
 /// Takes the properties `gone` names off a description.

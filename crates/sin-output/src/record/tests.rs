@@ -9,46 +9,28 @@ use super::*;
 use crate::export::{ExportItem, ExportOptions, copy_of};
 use crate::watermark::Corner;
 
-/// The setting of this name, if it was set.
-fn set<'a>(making: &'a Making, name: &str) -> Option<&'a str> {
-    making.settings.iter().find(|(set, _)| set == name).map(|(_, value)| value.as_str())
-}
-
-fn format(making: &Making) -> Format {
-    let quality = || set(making, "Quality").and_then(|q| q.parse().ok()).expect("a quality");
-    match set(making, "Format").expect("a format") {
-        "JPEG" => Format::Jpeg { quality: quality() },
-        "AVIF" => Format::Avif { quality: quality() },
-        "PNG" => Format::Png,
-        "WebP" => Format::WebP,
-        other => panic!("{other} is not one made here"),
-    }
-}
-
 /// Makes a copy again from the file in `folder` that holds its original's
 /// bytes and from what the copy says alone.
 fn made_again(folder: &Path, copy: &[u8]) -> Vec<u8> {
-    let making = xmp::making_in(copy).expect("how it was made");
+    let told = xmp::told_in(copy).expect("a packet");
+    let making = xmp::making(&told).expect("how it was made");
     let original = making.originals.first().expect("its original").clone();
     let mut files = fs::read_dir(folder).expect("folder").flatten().map(|entry| entry.path());
     let is_it = |file: &PathBuf| {
         fs::read(file).is_ok_and(|bytes| sin_engine::hash_of(&bytes) == original.content)
     };
     let found = files.find(is_it).expect("the original");
-    let corner = |name| Corner::ALL.into_iter().find(|corner| corner.name() == name);
-    let watermark = set(&making, "Watermark").map(|text| {
-        let corner = set(&making, "Corner").and_then(corner).expect("a corner");
-        Watermark { text: text.to_owned(), corner }
-    });
-    let options = ExportOptions {
-        folder: PathBuf::new(),
-        longest_side: set(&making, "LongestSide").and_then(|side| side.parse().ok()),
-        format: format(&making),
-        watermark,
-    };
+    let (format, longest_side, watermark) = how(&making).expect("how");
+    let options = ExportOptions { folder: PathBuf::new(), longest_side, format, watermark };
     let (rotation, develop) = (original.rotation, original.develop);
     let relative = found.strip_prefix(folder).expect("in it").to_path_buf();
-    let item = ExportItem { relative, rotation, develop, file_name: String::new(), xmp: None };
+    let item = ExportItem {
+        relative,
+        rotation,
+        develop,
+        file_name: String::new(),
+        xmp: xmp::untold(&told),
+    };
     copy_of(folder, &item, &options).expect("made again")
 }
 
@@ -66,14 +48,17 @@ fn a_copy_is_made_again_byte_for_byte_from_its_original_and_what_it_says() {
         finish: Finish::Sepia,
         ..Develop::default()
     };
+    let meta = sin_catalog::Meta { caption: Some("Rome & \u{e9}".into()), ..Default::default() };
+    let said = Some(xmp::write(None, &meta));
     let (rotation, relative) = (Rotation::quarter_turns(3), PathBuf::from("a.jpg"));
-    let item = ExportItem { relative, rotation, develop, file_name: String::new(), xmp: None };
+    let item = ExportItem { relative, rotation, develop, file_name: String::new(), xmp: said };
     let mark = Watermark { text: "\u{a9} \"Ada\" <1>".into(), corner: Corner::TopRight };
     let kinds = [
         (Format::Jpeg { quality: 77 }, Some(120), Some(mark)),
         (Format::Avif { quality: 60 }, Some(64), None),
         (Format::Png, None, None),
         (Format::WebP, Some(99), None),
+        (Format::Tiff, Some(300), None),
     ];
     let copies = kinds.map(|(format, longest_side, watermark)| {
         let options = ExportOptions { folder: PathBuf::new(), longest_side, format, watermark };
@@ -85,4 +70,25 @@ fn a_copy_is_made_again_byte_for_byte_from_its_original_and_what_it_says() {
     for copy in copies {
         assert_eq!(made_again(moved.path(), &copy), copy);
     }
+}
+
+#[test]
+fn a_record_of_a_copy_this_version_would_not_make_is_refused() {
+    let content = sin_core::ContentHash::from_bytes([1; 32]);
+    let made = |how| copy(Original::whole(Path::new("a.jpg"), content), how);
+    let small = made((Format::Jpeg { quality: 90 }, Some(2048), None));
+    let small = small.with("Thumbnail", &480);
+    assert_eq!(how(&small), Some((Format::Jpeg { quality: 90 }, Some(480), None)));
+    let mark = Watermark { text: "Ada".into(), corner: Corner::Centre };
+    let marked = Some(mark.clone());
+    let png = made((Format::Png, None, Some(&mark)));
+    assert_eq!(how(&png), Some((Format::Png, None, marked)));
+    let without = |gone: &str| {
+        let settings = png.settings.iter().filter(|(name, _)| name != gone).cloned().collect();
+        Making { settings, ..png.clone() }
+    };
+    assert_eq!((how(&without("Corner")), how(&without("Format"))), (None, None));
+    assert_eq!(how(&made((Format::Jpeg { quality: 0 }, None, None))), None);
+    assert_eq!(how(&made((Format::Png, Some(0), None))), None);
+    assert_eq!(how(&made((Format::Original, None, None))), None);
 }

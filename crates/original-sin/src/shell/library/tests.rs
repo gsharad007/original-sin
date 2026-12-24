@@ -12,6 +12,7 @@ use crate::app::Msg;
 use crate::app::library::{Msg as Library, edit, organise as organising, retouch};
 use crate::shell::tests::{Canned, Inbox, hear, post};
 
+mod remade;
 mod untouched;
 
 fn photo(folder: &Path, name: &str) {
@@ -106,7 +107,10 @@ fn contact_sheets_are_saved_page_by_page() {
         rotation: Rotation::default(),
         develop: Develop::default(),
     }];
-    run_here(Cmd::Sheet { root: root.path().into(), items, folder: out.path().into() }, post);
+    run_here(
+        Cmd::Sheet { root: root.path().into(), items, folder: out.path().into(), again: None },
+        post,
+    );
     assert!(finished(&inbox).starts_with("Saved 1 contact sheets"));
     assert!(out.path().join("contact-sheet-01.jpg").exists());
 }

@@ -31,6 +31,7 @@ mod picks;
 mod picture;
 mod print;
 mod relatives;
+mod remake;
 mod retouch;
 mod searching;
 mod sidebar;
@@ -190,6 +191,7 @@ fn dialogs(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked.extend(relatives::show(library, ui));
     picked.extend(codes::show(library, ui));
     picked.extend(picks::show(library, ui));
+    picked.extend(remake::show(library, ui));
     picked
 }
 

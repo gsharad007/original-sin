@@ -8,6 +8,7 @@
 
 use std::fmt::Display;
 use std::path::Path;
+use std::str::FromStr;
 
 use sin_core::ContentHash;
 
@@ -54,6 +55,11 @@ fn set(mut settings: Settings, name: &str, value: &dyn Display) -> Settings {
     settings
 }
 
+/// The setting of this name as it was written, if it was set.
+fn text<'a>(settings: &'a Settings, name: &str) -> Option<&'a str> {
+    settings.iter().find(|(set, _)| set == name).map(|(_, value)| value.as_str())
+}
+
 impl Making {
     /// Something this app makes now from these files.
     #[must_use]
@@ -67,6 +73,26 @@ impl Making {
     pub fn with(mut self, name: &str, value: &dyn Display) -> Self {
         self.settings = set(self.settings, name, value);
         self
+    }
+
+    /// The setting of this name as it was written, if it was set.
+    #[must_use]
+    pub fn text(&self, name: &str) -> Option<&str> {
+        text(&self.settings, name)
+    }
+
+    /// What the setting of this name was written from, if it was set and
+    /// reads back as such.
+    #[must_use]
+    pub fn value<T: FromStr>(&self, name: &str) -> Option<T> {
+        self.text(name)?.parse().ok()
+    }
+
+    /// Whether this version of the app made it, which makes it again just
+    /// as it was.
+    #[must_use]
+    pub fn is_this_version(&self) -> bool {
+        self.app == APP
     }
 
     /// What it was made from, in a line: the first few names, and how many
@@ -106,5 +132,12 @@ impl Original {
     pub fn with(mut self, name: &str, value: &dyn Display) -> Self {
         self.settings = set(self.settings, name, value);
         self
+    }
+
+    /// The setting of this name as it was written, if it was set for this
+    /// one.
+    #[must_use]
+    pub fn text(&self, name: &str) -> Option<&str> {
+        text(&self.settings, name)
     }
 }

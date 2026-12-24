@@ -789,8 +789,11 @@ pub sin_catalog::making::Making::originals: alloc::vec::Vec<sin_catalog::making:
 pub sin_catalog::making::Making::settings: sin_catalog::making::Settings
 pub sin_catalog::making::Making::what: alloc::string::String
 impl sin_catalog::making::Making
+pub fn sin_catalog::making::Making::is_this_version(&self) -> bool
 pub fn sin_catalog::making::Making::new(&str, alloc::vec::Vec<sin_catalog::making::Original>) -> Self
 pub fn sin_catalog::making::Making::summary(&self) -> alloc::string::String
+pub fn sin_catalog::making::Making::text(&self, &str) -> core::option::Option<&str>
+pub fn sin_catalog::making::Making::value<T: core::str::traits::FromStr>(&self, &str) -> core::option::Option<T>
 pub fn sin_catalog::making::Making::with(self, &str, &dyn core::fmt::Display) -> Self
 impl core::clone::Clone for sin_catalog::making::Making
 pub fn sin_catalog::making::Making::clone(&self) -> Self
@@ -810,6 +813,7 @@ pub sin_catalog::making::Original::rotation: sin_catalog::Rotation
 pub sin_catalog::making::Original::settings: sin_catalog::making::Settings
 impl sin_catalog::making::Original
 pub fn sin_catalog::making::Original::new(&std::path::Path, sin_core::hash::ContentHash, (sin_catalog::Rotation, sin_catalog::develop::Develop)) -> Self
+pub fn sin_catalog::making::Original::text(&self, &str) -> core::option::Option<&str>
 pub fn sin_catalog::making::Original::whole(&std::path::Path, sin_core::hash::ContentHash) -> Self
 pub fn sin_catalog::making::Original::with(self, &str, &dyn core::fmt::Display) -> Self
 impl core::clone::Clone for sin_catalog::making::Original
@@ -1318,6 +1322,8 @@ pub fn sin_catalog::xmp::packets(&[u8]) -> impl core::iter::traits::iterator::It
 pub fn sin_catalog::xmp::read(&str) -> sin_catalog::Meta
 pub fn sin_catalog::xmp::said(&str) -> sin_core::said::Said
 pub fn sin_catalog::xmp::telling(core::option::Option<&str>, &sin_catalog::making::Making) -> alloc::string::String
+pub fn sin_catalog::xmp::told_in(&[u8]) -> core::option::Option<alloc::borrow::Cow<'_, str>>
+pub fn sin_catalog::xmp::untold(&str) -> core::option::Option<alloc::string::String>
 pub fn sin_catalog::xmp::write(core::option::Option<&str>, &sin_catalog::Meta) -> alloc::string::String
 pub enum sin_catalog::Adjust
 pub sin_catalog::Adjust::AddLocal(sin_catalog::develop::Local)
@@ -1878,8 +1884,11 @@ pub sin_catalog::Making::originals: alloc::vec::Vec<sin_catalog::making::Origina
 pub sin_catalog::Making::settings: sin_catalog::making::Settings
 pub sin_catalog::Making::what: alloc::string::String
 impl sin_catalog::making::Making
+pub fn sin_catalog::making::Making::is_this_version(&self) -> bool
 pub fn sin_catalog::making::Making::new(&str, alloc::vec::Vec<sin_catalog::making::Original>) -> Self
 pub fn sin_catalog::making::Making::summary(&self) -> alloc::string::String
+pub fn sin_catalog::making::Making::text(&self, &str) -> core::option::Option<&str>
+pub fn sin_catalog::making::Making::value<T: core::str::traits::FromStr>(&self, &str) -> core::option::Option<T>
 pub fn sin_catalog::making::Making::with(self, &str, &dyn core::fmt::Display) -> Self
 impl core::clone::Clone for sin_catalog::making::Making
 pub fn sin_catalog::making::Making::clone(&self) -> Self
@@ -1932,6 +1941,7 @@ pub sin_catalog::Original::rotation: sin_catalog::Rotation
 pub sin_catalog::Original::settings: sin_catalog::making::Settings
 impl sin_catalog::making::Original
 pub fn sin_catalog::making::Original::new(&std::path::Path, sin_core::hash::ContentHash, (sin_catalog::Rotation, sin_catalog::develop::Develop)) -> Self
+pub fn sin_catalog::making::Original::text(&self, &str) -> core::option::Option<&str>
 pub fn sin_catalog::making::Original::whole(&std::path::Path, sin_core::hash::ContentHash) -> Self
 pub fn sin_catalog::making::Original::with(self, &str, &dyn core::fmt::Display) -> Self
 impl core::clone::Clone for sin_catalog::making::Original

@@ -46,7 +46,9 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
         Cmd::Export { root, items, options } => {
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
-        Cmd::Sheet { root, items, folder } => detach(move || sheets(&root, &items, &folder, &post)),
+        Cmd::Sheet { root, items, folder, again } => {
+            detach(move || sheets(&root, &items, (&folder, again), &post));
+        }
         Cmd::ReadPicasa { root } => detach(move || picasa(&root, &post)),
         Cmd::ReadPictures(reading) => detach(move || read_pictures(&reading, &cancel, &post)),
         Cmd::Analyse { root, photos } => detach(move || analyse(&root, &photos, &cancel, &post)),
@@ -94,6 +96,7 @@ fn photo_details(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Details { root, path, content, develop } => {
             detach(move || details(&root, (path, develop), content, &post));
         }
+        Cmd::ReadMaking(asking) => detach(move || remaking::read(asking, &post)),
         Cmd::Sample { root, path, point } => detach(move || sample(&root, path, point, &post)),
         Cmd::GroupFaces(asked, faces) => detach(move || group_faces(asked, &faces, &post)),
         Cmd::FindRedEyes { root, path, turns } => {
@@ -154,7 +157,13 @@ fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: 
 const fn asks_the_system(command: &Cmd) -> bool {
     matches!(
         command,
-        Cmd::PickFolder(_) | Cmd::PickGpx | Cmd::PickMusic | Cmd::PickProfile | Cmd::OpenPath(_)
+        Cmd::PickFolder(_)
+            | Cmd::PickGpx
+            | Cmd::PickMusic
+            | Cmd::PickProfile
+            | Cmd::OpenPath(_)
+            | Cmd::PickMade(_)
+            | Cmd::FindMusic
     )
 }
 
@@ -164,6 +173,8 @@ fn system(command: Cmd, post: Post) {
         Cmd::PickFolder(purpose) => detach(move || pick(purpose, &post)),
         Cmd::PickGpx => detach(move || pick_track(&post)),
         Cmd::PickMusic => detach(move || pick_song(&post)),
+        Cmd::PickMade(asking) => detach(move || remaking::pick(asking, &post)),
+        Cmd::FindMusic => detach(move || remaking::find_music(&post)),
         Cmd::PickProfile => detach(move || pick_screen_profile(&post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
         _ => {}
@@ -274,14 +285,24 @@ fn export(
     ));
 }
 
-fn sheets(root: &Path, items: &[SheetItem], folder: &Path, post: &Post) {
-    let layout = Layout::default();
-    let per_page = usize::try_from(layout.columns).unwrap_or(5) * SHEET_ROWS;
+/// Makes the sheets in the folder: pages of these photos, or again the one
+/// of this name and layout that holds them all.
+fn sheets(
+    root: &Path,
+    items: &[SheetItem],
+    (folder, again): (&Path, Option<(String, Layout)>),
+    post: &Post,
+) {
+    let (name, layout) = again.unzip();
+    let layout = layout.unwrap_or_default();
+    let rows = if name.is_some() { items.len() } else { SHEET_ROWS };
+    let per_page = usize::try_from(layout.columns).unwrap_or(5) * rows;
     let cache = cache_folder();
     let mut made = Vec::new();
     for (page, chunk) in items.chunks(per_page.max(1)).enumerate() {
         let image = sheet::compose(root, chunk, layout, cache.as_deref());
-        let name = format!("contact-sheet-{:02}.jpg", page + 1);
+        let numbered = || format!("contact-sheet-{:02}.jpg", page + 1);
+        let name = name.clone().unwrap_or_else(numbered);
         made.push(sheet::save(&image, (folder, &name), &layout.making(chunk)));
         post.send(tasks::Msg::Progress(Kind::Sheet, (page + 1) * per_page, items.len()));
     }
@@ -464,6 +485,7 @@ pub(super) mod describing;
 mod family;
 mod printing;
 mod reading;
+mod remaking;
 mod sharing;
 mod trimming;
 pub(super) mod watching;

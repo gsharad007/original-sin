@@ -7,7 +7,7 @@ mod extended;
 pub use extended::PART;
 
 mod making;
-pub use making::{continued, making, making_in, telling};
+pub use making::{continued, making, making_in, telling, told_in, untold};
 
 mod said;
 

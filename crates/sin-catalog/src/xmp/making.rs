@@ -4,6 +4,8 @@
 //! The edits go under the names a sidecar gives them, but inside this
 //! property, so that they are never taken for edits still to be made.
 
+use std::borrow::Cow;
+
 use sin_core::ContentHash;
 
 use super::found::{Value, container_of};
@@ -59,12 +61,9 @@ fn original(one: &Original) -> Vec<(String, String)> {
     let turned = (one.rotation != Rotation::default())
         .then(|| named("Rotation", &one.rotation.degrees().to_string()));
     let edits = develop::properties(&one.develop).into_iter();
-    [named("File", &one.name), named("Content", &one.content.to_string())]
-        .into_iter()
-        .chain(turned)
-        .chain(edits.map(|(name, value)| (name.to_owned(), value)))
-        .chain(properties(&one.settings))
-        .collect()
+    let edits = edits.map(|(name, value)| (name.to_owned(), value));
+    let is = [named("File", &one.name), named("Content", &one.content.to_string())];
+    is.into_iter().chain(turned).chain(edits).chain(properties(&one.settings)).collect()
 }
 
 fn properties(settings: &Settings) -> Vec<(String, String)> {
@@ -84,12 +83,27 @@ pub fn making(text: &str) -> Option<Making> {
     own.filter(|(name, _)| name.is(SIN, MADE_FROM)).find_map(|(_, value)| read(&value))
 }
 
-/// How a photo says it was made, if it does: in a packet of its own, or in
-/// the rest of one too long for a single part of a JPEG.
+/// How a photo says it was made, if it does.
 #[must_use]
 pub fn making_in(bytes: &[u8]) -> Option<Making> {
-    let whole = || super::extended::rest(bytes).and_then(|text| making(&text));
-    packets(bytes).find_map(making).or_else(whole)
+    making(&told_in(bytes)?)
+}
+
+/// The packet in which a photo says how it was made, if it does: one of
+/// its own, or the rest of one too long for a single part of a JPEG.
+#[must_use]
+pub fn told_in(bytes: &[u8]) -> Option<Cow<'_, str>> {
+    let tells = |text: &str| making(text).is_some();
+    let whole = || super::extended::rest(bytes).filter(|text| tells(text));
+    let own = packets(bytes).find(|text| tells(text));
+    own.map(Cow::Borrowed).or_else(|| whole().map(Cow::Owned))
+}
+
+/// What a packet says besides how the file was made, as it was before
+/// [`telling`], or none if it says nothing else.
+#[must_use]
+pub fn untold(packet: &str) -> Option<String> {
+    write::without(packet, |name| name.is(SIN, MADE_FROM))
 }
 
 fn read(value: &Value<'_>) -> Option<Making> {

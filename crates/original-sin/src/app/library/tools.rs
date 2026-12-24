@@ -189,8 +189,8 @@ impl Library {
                 self.start(Kind::Export, items.len(), Cmd::Export { root, items, options })
             }
             Purpose::ContactSheet => {
-                let items = self.sheet_items(&batch);
-                self.start(Kind::Sheet, items.len(), Cmd::Sheet { root, items, folder })
+                let (items, again) = (self.sheet_items(&batch), None);
+                self.start(Kind::Sheet, items.len(), Cmd::Sheet { root, items, folder, again })
             }
             Purpose::Pdf => self.make_pages(super::print::Destination::Folder(folder)),
             Purpose::Backup => self.back_up_to(folder),

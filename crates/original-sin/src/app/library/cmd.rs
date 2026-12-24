@@ -3,13 +3,13 @@ use std::path::PathBuf;
 use sin_catalog::{Albums, Develop, Meta, Shares};
 use sin_core::ContentHash;
 use sin_output::export::{ExportItem, ExportOptions};
-use sin_output::sheet::SheetItem;
+use sin_output::sheet::{Layout, SheetItem};
 use sin_sight::faces::Candidate;
 
 use super::tools::Purpose;
 use super::{
-    alikes, collage, describe, faces, family, growing, judging, merge, print, prints, retouch,
-    share, slideshow, stitch, things, upload, video, writing,
+    alikes, collage, describe, faces, family, growing, judging, merge, print, prints, remake,
+    retouch, share, slideshow, stitch, things, upload, video, writing,
 };
 use crate::app::tasks::Kind;
 
@@ -48,6 +48,12 @@ pub enum Cmd {
     PickGpx,
     /// Ask for music for a slideshow.
     PickMusic,
+    /// Read how a file was made.
+    ReadMaking(remake::Asking),
+    /// Ask for a file made here, and read how it was made.
+    PickMade(remake::Asking),
+    /// Ask for the music a video was made with.
+    FindMusic,
     /// Ask for the screen's colour profile file.
     PickProfile,
     Export {
@@ -59,6 +65,8 @@ pub enum Cmd {
         root: PathBuf,
         items: Vec<SheetItem>,
         folder: PathBuf,
+        /// The name and layout of the one sheet these are, to make it again.
+        again: Option<(String, Layout)>,
     },
     ReadPicasa {
         root: PathBuf,

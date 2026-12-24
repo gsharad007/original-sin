@@ -79,6 +79,9 @@ impl Layout {
     }
 }
 
+/// What printed pages say they are.
+pub const WHAT: &str = "printed pages";
+
 /// How photos are printed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PrintOptions {
@@ -100,12 +103,25 @@ impl PrintOptions {
     /// How pages of these photos are made.
     #[must_use]
     pub fn making(&self, items: &[SheetItem]) -> Making {
-        let making = Making::new("printed pages", items.iter().map(SheetItem::original).collect());
+        let making = Making::new(WHAT, items.iter().map(SheetItem::original).collect());
         let making = making.with("Paper", &self.paper.name).with("Fill", &self.fill);
         match self.layout {
             Layout::Grid { across, down } => making.with("Across", &across).with("Down", &down),
             Layout::Size { width, height } => making.with("Width", &width).with("Height", &height),
         }
+    }
+
+    /// How pages were made, read back from what they say; none if that is
+    /// not a paper and a layout this version offers.
+    #[must_use]
+    pub fn from_making(making: &Making) -> Option<Self> {
+        let paper = Paper::ALL.into_iter().find(|p| Some(p.name) == making.text("Paper"))?;
+        let grid = making.value("Across").zip(making.value("Down"));
+        let grid = grid.map(|(across, down)| Layout::Grid { across, down });
+        let size = making.value("Width").zip(making.value("Height"));
+        let said = grid.or_else(|| size.map(|(width, height)| Layout::Size { width, height }));
+        let (_, layout) = Layout::ALL.into_iter().find(|(_, layout)| Some(*layout) == said)?;
+        Some(Self { paper, layout, fill: making.value("Fill")? })
     }
 
     /// How many photos each page holds; at least one.
@@ -261,5 +277,17 @@ mod tests {
         assert_eq!(fs::read(first).expect("read"), b"%PDF-1.7");
         assert_eq!(Layout::ALL[5].1.name(), "4\u{d7}6 in (10\u{d7}15 cm)");
         assert_eq!(Layout::Grid { across: 7, down: 7 }.name(), "Custom");
+    }
+
+    #[test]
+    fn every_choice_of_paper_and_layout_reads_back() {
+        for (_, layout) in Layout::ALL {
+            let options = PrintOptions { paper: Paper::LETTER, layout, fill: true };
+            let made = options.making(&[item("a.jpg", 1)]);
+            assert_eq!(PrintOptions::from_making(&made), Some(options));
+        }
+        let none =
+            PrintOptions { layout: Layout::Grid { across: 0, down: 1 }, ..PrintOptions::default() };
+        assert_eq!(PrintOptions::from_making(&none.making(&[])), None);
     }
 }

@@ -11,7 +11,7 @@ use sin_stitch::collage::CollageOptions;
 
 use super::*;
 use crate::app::library::print::{Destination, Pages};
-use crate::app::library::{collage, merge, print};
+use crate::app::library::{collage, growing, merge, print, prints, slideshow, stitch, video};
 
 /// The library's two photos, and all that is known of each on the disk.
 struct Originals {
@@ -39,7 +39,7 @@ fn originals() -> Originals {
     Originals { root, before }
 }
 
-fn edits() -> (Rotation, Develop) {
+pub(super) fn edits() -> (Rotation, Develop) {
     let crop = Crop::new(0.0, 0.0, 0.5, 1.0);
     (Rotation::quarter_turns(1), Develop { crop, exposure: 20, ..Develop::default() })
 }
@@ -79,21 +79,28 @@ fn exporting(root: &Path, folder: &Path) -> Cmd {
 }
 
 /// Runs the command to its end.
-fn done(cmd: Cmd) {
+pub(super) fn done(cmd: Cmd) {
     let (post, inbox) = post();
     run_here(cmd, post);
     let ended = |msg| match msg {
         Library::Tool(tools::Msg::Finished(_, _)) => Some(Ok(())),
         Library::Print(print::Msg::Printed(made)) => Some(made.map(drop)),
         Library::Collage(collage::Msg::Made(_, made))
-        | Library::Merge(merge::Msg::Merged(_, made)) => Some(made.map(drop)),
+        | Library::Merge(merge::Msg::Merged(_, made))
+        | Library::Stitch(stitch::Msg::Stitched(_, made)) => Some(made.map(drop)),
+        Library::Slideshow(slideshow::Msg::Made(made))
+        | Library::Growing(growing::Msg::Made(made))
+        | Library::Video(video::Msg::Trimmed(made)) => Some(made.map(drop)),
+        Library::Prints(prints::Msg::Split(split)) => {
+            Some(split.scans.into_iter().try_for_each(|scanned| scanned.prints.map(drop)))
+        }
         _ => None,
     };
     assert_eq!(hear(&inbox, ended), Ok(()));
 }
 
 /// Every file below the folder but the originals and the sidecars.
-fn made_below(folder: &Path) -> Vec<PathBuf> {
+pub(super) fn made_below(folder: &Path) -> Vec<PathBuf> {
     let listing = std::fs::read_dir(folder).expect("folder").flatten().map(|entry| entry.path());
     let (folders, files): (Vec<_>, Vec<_>) = listing.partition(|path| path.is_dir());
     let is_made = |path: &PathBuf| {
@@ -114,7 +121,12 @@ fn originals_stay_as_they_were_and_what_is_made_of_them_says_how() {
     assert!(save(Save::Meta(root.into(), edited.into(), None)).is_ok());
     let items = originals.items();
     done(exporting(root, folder));
-    done(Cmd::Sheet { root: root.into(), items: items.clone(), folder: folder.into() });
+    done(Cmd::Sheet {
+        root: root.into(),
+        items: items.clone(),
+        folder: folder.into(),
+        again: None,
+    });
     let to = Destination::Folder(folder.into());
     let pages = Pages { root: root.into(), items, options: PrintOptions::default(), to };
     done(Cmd::Print(pages));

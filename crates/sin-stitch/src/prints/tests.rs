@@ -1,9 +1,10 @@
+mod again;
+
 use std::f64::consts::PI;
 use std::path::PathBuf;
 
-use sin_catalog::Rotation;
-
 use image::Rgb;
+use sin_catalog::Rotation;
 
 use super::*;
 use sin_output::made::Origin;
@@ -156,15 +157,13 @@ fn each_print_is_saved_beside_the_scan_keeping_what_it_says() {
     let root = tempfile::tempdir().expect("root");
     let two =
         [laid((300.0, 260.0), (400.0, 300.0), 5.0), laid((850.0, 600.0), (380.0, 420.0), 0.0)];
-    image::DynamicImage::ImageRgb16(scan((1_200, 900), &two))
-        .save(root.path().join("scan.png"))
-        .expect("saved");
-    let origin = Origin { relative: "scan.png".into(), ..Origin::default() };
-    let content = sin_engine::hash_of(b"the scan");
-    let source = Source { content, rotation: Rotation::default(), origin };
+    let source = again::saved_scan(root.path(), scan((1_200, 900), &two));
     let saved = split(root.path(), &source).expect("split");
     let paths: Vec<PathBuf> = saved.iter().map(|facts| facts.path.clone()).collect();
     assert_eq!(paths, [PathBuf::from("scan (print 1).jpg"), PathBuf::from("scan (print 2).jpg")]);
+    for facts in &saved {
+        again::makes_the_same(root.path(), &source, facts);
+    }
     let shape = saved[1].shape.map(|shape| (shape.width(), shape.height()));
     let (width, height) = shape.expect("a size");
     assert!(width.abs_diff(380) <= 8 && height.abs_diff(420) <= 8, "{width}x{height}");
