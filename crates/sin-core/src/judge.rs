@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::alike::Alike;
 use crate::facts::Facts;
 use crate::hash::ContentHash;
 use crate::moment::LocalSecond;
@@ -17,9 +18,10 @@ pub fn judge(library: &[Facts], takeout: &[Facts]) -> Vec<Judgement> {
     let claimants = by_moment(reps.iter().copied());
     let rest = split_exact(library, reps, &mut verdicts);
     let library_moments = by_moment(library.iter());
+    let looks = Alike::new(library.iter().filter_map(|facts| Some((facts.visual?, facts))));
     for facts in rest {
         let verdict = moment_verdict(facts, &library_moments, &claimants)
-            .or_else(|| lookalike_verdict(facts, library))
+            .or_else(|| lookalike_verdict(facts, &looks))
             .unwrap_or(Verdict::Import);
         verdicts.insert(facts.path(), verdict);
     }
@@ -137,8 +139,9 @@ fn moment_verdict(
     })
 }
 
-fn lookalike_verdict(facts: &Facts, library: &[Facts]) -> Option<Verdict> {
-    let mut twins: Vec<_> = library.iter().filter(|other| facts.looks_like(other)).collect();
+fn lookalike_verdict(facts: &Facts, looks: &Alike<&Facts>) -> Option<Verdict> {
+    let mut twins: Vec<_> =
+        looks.like(facts.visual?).filter(|other| facts.looks_like(other)).collect();
     twins.sort_by_key(|other| {
         (facts.visual.zip(other.visual).map(|(a, b)| a.distance(b)), other.path())
     });

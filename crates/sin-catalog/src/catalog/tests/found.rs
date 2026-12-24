@@ -1,0 +1,78 @@
+use super::*;
+
+const TOWNS: &str = "Paris\tFrance\t48.85\t2.35\nLisbon\tPortugal\t38.72\t-9.14\n";
+
+/// Where in memory each thing found among the photos is kept: finding it
+/// again moves it.
+fn kept(catalog: &Catalog) -> [usize; 4] {
+    let _ = (catalog.overview(), catalog.duplicate_groups(), catalog.stacks());
+    let found = &catalog.found;
+    [
+        found.duplicates.get().map_or(0, |found| found.as_ptr().addr()),
+        catalog.bursts().as_ptr().addr(),
+        catalog.events().as_ptr().addr(),
+        std::ptr::from_ref(catalog.stacks()).addr(),
+    ]
+}
+
+/// Two shots of a burst, twice the same file, and enough for an event.
+fn day_out() -> Catalog {
+    let mut photos: Vec<Entry> = (0..6)
+        .map(|n| {
+            entry(&format!("day/{n}.jpg"), Some(&format!("2024:05:01 10:00:0{n}")), paris().meta)
+        })
+        .collect();
+    for photo in &mut photos {
+        photo.facts.camera = Camera::parse("Pixel");
+    }
+    Catalog::new(photos, Albums::default())
+}
+
+#[test]
+fn a_star_or_a_tag_makes_nothing_be_found_again() {
+    let mut catalog = day_out();
+    let before = kept(&catalog);
+    assert!(!catalog.bursts().is_empty() && !catalog.events().is_empty());
+    for edit in [Edit::Rate(Rating::default()), Edit::Favorite(false)] {
+        assert_eq!(catalog.apply(&[0], &edit).len(), 1);
+        assert_eq!(kept(&catalog), before);
+    }
+    assert_eq!(catalog.overview().favorites, 5, "the counts are new all the same");
+}
+
+#[test]
+fn what_is_found_follows_photos_that_come_go_or_change_their_time() {
+    let mut catalog = day_out();
+    assert_eq!(catalog.overview().in_bursts, 6);
+    drop(catalog.apply(&[5], &Edit::Taken(LocalSecond::parse_exif("2024:05:01 12:00:00"))));
+    assert_eq!(catalog.overview().in_bursts, 5);
+    catalog.add_copy(0).expect("a copy");
+    assert_eq!(catalog.overview().events[0].count, 7);
+    drop(catalog.remove(&["day/0.jpg".into()]));
+    assert_eq!((catalog.overview().in_bursts, catalog.overview().events[0].count), (4, 5));
+}
+
+#[test]
+fn a_raw_file_moved_away_from_its_photo_is_no_longer_kept_with_it() {
+    let when = Some("2024:05:01 10:00:00");
+    let pair = ["a.jpg", "a.dng"].map(|name| entry(name, when, Meta::default()));
+    let mut catalog = Catalog::new(pair.into(), Albums::default());
+    assert_eq!(catalog.stacks().len(), 1);
+    assert!(catalog.relocate(Path::new("a.dng"), "raw/a.dng".into()).is_some());
+    assert!(catalog.stacks().is_empty());
+}
+
+#[test]
+fn only_the_photos_asked_about_are_named() {
+    let mut catalog = day_out();
+    let named = |catalog: &Catalog| {
+        let names = catalog.entries().iter().map(|e| e.place_name.as_ref().map(|n| n.city.clone()));
+        names.collect::<Vec<_>>()
+    };
+    catalog.name_places_of([1, 99], &Gazetteer::from_text(TOWNS));
+    assert_eq!(named(&catalog)[..2], [None, Some("Paris".to_owned())]);
+    drop(catalog.apply(&[1], &Edit::Place(Place::try_new(38.72, -9.14, None))));
+    catalog.name_places_of([1], &Gazetteer::from_text(TOWNS));
+    assert_eq!(named(&catalog)[1].as_deref(), Some("Lisbon"));
+    assert_eq!(catalog.overview().countries.len(), 1);
+}

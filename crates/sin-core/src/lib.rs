@@ -3,6 +3,7 @@
 //! copies that follows.
 #![forbid(unsafe_code)]
 
+mod alike;
 mod camera;
 mod facts;
 mod hash;
@@ -19,6 +20,7 @@ mod shape;
 mod sidecar;
 mod verdict;
 
+pub use alike::Alike;
 pub use camera::Camera;
 pub use facts::{Facts, MediaKind};
 pub use hash::{ContentHash, VisualHash};

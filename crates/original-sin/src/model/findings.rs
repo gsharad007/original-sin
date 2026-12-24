@@ -13,8 +13,11 @@ use super::message::Msg;
 use super::preview::{Preview, is_previewable};
 use super::setup::Setup;
 use super::tally::Tally;
+use query::is_richer;
+use shelf::Shelves;
 
 mod query;
+mod shelf;
 
 /// Whether the user is being asked to confirm the copying.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +55,7 @@ pub struct Findings {
     /// The picked file's preview.
     pub preview: Preview,
     plan: Plan,
+    shelves: Shelves,
 }
 
 impl Findings {
@@ -60,6 +64,7 @@ impl Findings {
     pub fn new(scan: Scan, request: ScanRequest) -> Self {
         let plan = Plan::new(&scan.library, &scan.takeout, scan.judgements.clone(), request.layout);
         Self {
+            shelves: Shelves::of(&scan),
             scan: Arc::new(scan),
             request,
             decisions: Decisions::new(),
@@ -150,27 +155,25 @@ impl Findings {
 
     fn decide_selected(self, choice: Choice) -> Self {
         let Some(path) = self.selected.clone() else { return self };
-        let decisions = with_choice(&self.decisions, &path, choice);
-        let next = Self { decisions, ..self }.refreshed();
+        let next = self.with_choices(vec![path.clone()], choice);
         let selected = next.next_pending(Some(&path));
         Self { selected, ..next }
     }
 
     fn decide_all(self, choice: Choice) -> Self {
-        let decisions = self
-            .pending_paths()
-            .fold(self.decisions.clone(), |all, path| with_choice(&all, &path, choice));
-        Self { decisions, selected: None, ..self }.refreshed()
+        let pending = self.pending().map(|judgement| judgement.takeout.clone()).collect();
+        Self { selected: None, ..self }.with_choices(pending, choice)
+    }
+
+    fn with_choices(mut self, files: Vec<PathBuf>, choice: Choice) -> Self {
+        self.decisions.extend(files.into_iter().map(|file| (file, choice)));
+        self.refreshed()
     }
 
     fn import_all_richer(self) -> Self {
-        let decisions = self
-            .pending_paths()
-            .filter(|path| self.is_richer(path))
-            .fold(self.decisions.clone(), |all, path| {
-                with_choice(&all, &path, Choice::ImportTakeout)
-            });
-        let next = Self { decisions, ..self }.refreshed();
+        let richer = self.pending().filter(|judgement| is_richer(judgement));
+        let richer = richer.map(|judgement| judgement.takeout.clone()).collect();
+        let next = self.with_choices(richer, Choice::ImportTakeout);
         let selected = next.next_pending(None);
         Self { selected, ..next }
     }
@@ -205,12 +208,6 @@ impl Findings {
         let command = Cmd::SaveReport { actions: self.actions.clone(), outcomes: Arc::new(vec![]) };
         (Screen::Findings(Box::new(self)), vec![command])
     }
-}
-
-fn with_choice(decisions: &Decisions, path: &Path, choice: Choice) -> Decisions {
-    let mut next = decisions.clone();
-    next.insert(path.to_path_buf(), choice);
-    next
 }
 
 fn keep(findings: Findings) -> (Screen, Vec<Cmd>) {

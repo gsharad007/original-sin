@@ -194,9 +194,10 @@ impl Library {
 
     /// Recounts, reshows and asks for the changed sidecars to be written.
     fn persist(&mut self, step: &Step) -> Vec<Cmd> {
-        if let Some(gazetteer) = &self.gazetteer {
-            self.catalog.name_places(gazetteer);
-        }
+        let moved = step.metas.iter().filter(|(at, before)| {
+            self.catalog.get(*at).is_some_and(|entry| entry.meta.place != before.place)
+        });
+        self.name_places_of(moved.map(|&(at, _)| at).collect());
         self.recount();
         self.reselect();
         self.sync_drafts();

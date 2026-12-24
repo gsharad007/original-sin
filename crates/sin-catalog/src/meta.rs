@@ -182,6 +182,12 @@ impl Tag {
             || self.0.strip_prefix(other.as_str()).is_some_and(|rest| rest.starts_with('/'))
     }
 
+    /// The keyword's name, and each it is nested in: `Places/France` and
+    /// `Places`.
+    pub(crate) fn and_outer(&self) -> impl Iterator<Item = &str> {
+        std::iter::successors(Some(self.as_str()), |name| Some(name.rsplit_once('/')?.0))
+    }
+
     /// The keyword this one is nested in, if any.
     #[must_use]
     pub fn parent(&self) -> Option<Self> {

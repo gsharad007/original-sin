@@ -1,12 +1,10 @@
-use std::collections::{BTreeSet, HashMap};
-use std::sync::OnceLock;
+use std::collections::HashMap;
 
 use sin_core::ContentHash;
 
 use super::Catalog;
 use crate::places::Gazetteer;
-use crate::quality::{self, Quality};
-use crate::trips::{self, Trip};
+use crate::quality::Quality;
 
 impl Catalog {
     /// Remembers look-alike hashes worked out after opening; returns how many
@@ -21,6 +19,7 @@ impl Catalog {
                 learned += usize::from(entry.facts.visual.replace(*visual).is_none());
             }
         }
+        self.forget_found();
         learned
     }
 
@@ -38,16 +37,6 @@ impl Catalog {
         }
     }
 
-    /// Runs of photos taken one after another by one camera.
-    pub fn bursts(&self) -> Vec<Vec<usize>> {
-        quality::bursts(&self.entries)
-    }
-
-    /// The best photo of each burst.
-    pub fn best_of_bursts(&self) -> BTreeSet<usize> {
-        self.bursts().iter().filter_map(|burst| quality::best_of(burst, &self.entries)).collect()
-    }
-
     /// Gives each entry the words written in it, by its content.
     pub fn read(&mut self, writing: impl Fn(ContentHash) -> Vec<String>) {
         for entry in &mut self.entries {
@@ -58,25 +47,25 @@ impl Catalog {
     /// Names the town and country of each photo with a place, from
     /// `gazetteer`.
     pub fn name_places(&mut self, gazetteer: &Gazetteer) {
+        self.name_places_of(0..self.len(), gazetteer);
+    }
+
+    /// Names the town and country of these photos alone, as when their
+    /// places changed.
+    pub fn name_places_of(
+        &mut self,
+        photos: impl IntoIterator<Item = usize>,
+        gazetteer: &Gazetteer,
+    ) {
         let mut renamed = false;
-        for entry in &mut self.entries {
-            let name = entry.place().and_then(|p| gazetteer.name_of(p));
-            if entry.place_name != name {
-                entry.place_name = name;
-                renamed = true;
-            }
+        for at in photos {
+            let Some(entry) = self.entries.get_mut(at) else { continue };
+            let name = entry.place().and_then(|place| gazetteer.name_of(place));
+            renamed |= entry.place_name != name;
+            entry.place_name = name;
         }
         if renamed {
-            self.forget_trips();
+            self.forget_found();
         }
-    }
-
-    /// The trips among the photos, oldest first.
-    pub fn trips(&self) -> &[Trip] {
-        self.trips.get_or_init(|| trips::find(&self.entries))
-    }
-
-    pub(super) fn forget_trips(&mut self) {
-        self.trips = OnceLock::new();
     }
 }

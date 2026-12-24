@@ -129,6 +129,14 @@ pub fn sin_core::Verdict::eq(&self, &Self) -> bool
 impl core::fmt::Debug for sin_core::Verdict
 pub fn sin_core::Verdict::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_core::Verdict
+pub struct sin_core::Alike<T>
+impl<T: core::marker::Copy> sin_core::Alike<T>
+pub fn sin_core::Alike<T>::like(&self, sin_core::VisualHash) -> impl core::iter::traits::iterator::Iterator<Item = T>
+pub fn sin_core::Alike<T>::new(impl core::iter::traits::collect::IntoIterator<Item = (sin_core::VisualHash, T)>) -> Self
+impl<T: core::clone::Clone> core::clone::Clone for sin_core::Alike<T>
+pub fn sin_core::Alike<T>::clone(&self) -> Self
+impl<T: core::fmt::Debug> core::fmt::Debug for sin_core::Alike<T>
+pub fn sin_core::Alike<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct sin_core::Camera(_)
 impl sin_core::Camera
 pub fn sin_core::Camera::as_str(&self) -> &str

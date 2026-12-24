@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use sin_catalog::Entry;
 use sin_library::organise::Outcome;
@@ -95,18 +95,17 @@ impl Library {
     /// Undoes in the catalog what did not happen on disk, adding the moves
     /// the catalog refused, and gives the words around the count.
     fn undo_failed(&mut self, failed: &mut Vec<(PathBuf, String)>) -> Said {
-        let failed_on =
-            |path: &Path, failed: &[(PathBuf, String)]| failed.iter().any(|(f, _)| f == path);
+        let stayed: HashSet<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
         match self.organising.running.take() {
             Some(Running::Relocate { moves, verb, refused }) => {
-                for (from, to) in moves.iter().filter(|(from, _)| failed_on(from, failed)) {
+                for (from, to) in moves.iter().filter(|(from, _)| stayed.contains(from)) {
                     self.catalog.relocate(to, from.clone());
                 }
                 failed.extend(refused);
                 (verb, "")
             }
             Some(Running::Trash(removed, said)) => {
-                let back = removed.into_iter().filter(|(entry, _)| failed_on(entry.path(), failed));
+                let back = removed.into_iter().filter(|(entry, _)| stayed.contains(entry.path()));
                 self.put_back(back.collect());
                 said
             }

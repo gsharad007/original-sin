@@ -116,7 +116,7 @@ impl Plan {
     /// names no other file in their folder has.
     #[must_use]
     pub fn actions(&self, decisions: &Decisions) -> Vec<Action> {
-        let mut taken = self.taken_names.clone();
+        let mut taken = BTreeSet::new();
         self.items
             .iter()
             .map(|(facts, verdict)| self.action_for(facts, verdict, decisions, &mut taken))
@@ -147,7 +147,9 @@ impl Plan {
 
     fn copy(&self, facts: &Facts, taken: &mut BTreeSet<String>) -> Action {
         let wanted = self.layout.folder(facts.calendar_date()).join(file_name(facts.path()));
-        let to = unique_destination(taken, wanted);
+        let to = unique_destination(wanted, |name| {
+            self.taken_names.contains(name) || taken.contains(name)
+        });
         taken.insert(name_key(&to));
         Action::Copy(CopyJob {
             from: facts.path.clone(),
@@ -174,13 +176,13 @@ fn name_key(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/").to_lowercase()
 }
 
-fn unique_destination(taken: &BTreeSet<String>, wanted: PathBuf) -> PathBuf {
+fn unique_destination(wanted: PathBuf, taken: impl Fn(&str) -> bool) -> PathBuf {
     let stem = wanted.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let extension =
         wanted.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let numbered = (1..).map(|n| wanted.with_file_name(format!("{stem}_{n}{extension}")));
     std::iter::once(wanted.clone())
         .chain(numbered)
-        .find(|candidate| !taken.contains(&name_key(candidate)))
+        .find(|candidate| !taken(&name_key(candidate)))
         .unwrap_or(wanted)
 }

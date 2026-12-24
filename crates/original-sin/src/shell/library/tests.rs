@@ -291,8 +291,8 @@ fn faces_are_grouped_in_the_background() {
             apart: false,
         })
         .collect();
-    run_here(Cmd::GroupFaces(candidates), post);
-    let faces::Msg::Grouped(groups) = faces_message(&inbox) else { panic!("not grouped") };
+    run_here(Cmd::GroupFaces(3, candidates), post);
+    let faces::Msg::Grouped(3, groups) = faces_message(&inbox) else { panic!("not grouped") };
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].faces.len(), 2);
 }

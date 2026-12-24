@@ -26,6 +26,7 @@ impl Library {
     /// the reading that follows an import does too.
     fn take_in_gains(&mut self, gains: &Gains) {
         self.catalog.gain(gains);
+        self.name_places_of(gains.keys().filter_map(|photo| self.catalog.find(photo)).collect());
         let photos = gains.keys().map(|photo| Change::Photo((photo.clone(), 0)));
         self.changing(photos.chain([Change::Albums]));
         self.history.clear();

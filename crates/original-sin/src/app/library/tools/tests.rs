@@ -7,7 +7,7 @@ use sin_core::{Place, UtcSecond};
 
 use super::*;
 use crate::app::library::Field;
-use crate::app::library::testing::library;
+use crate::app::library::testing::{entry, library};
 
 fn run(library: &mut Library, msg: Msg) -> Vec<Cmd> {
     library.tool(msg)
@@ -102,17 +102,35 @@ fn look_alikes_are_worked_out_then_shown() {
     assert_eq!(library.notice.as_deref(), Some("stopped"));
 }
 
+/// Says the first photo was taken in Paris, and names the places.
+fn taken_in_paris(library: &mut Library) {
+    let place = Place::try_new(48.85, 2.35, None);
+    library.catalog.replace_meta(0, sin_catalog::Meta { place, ..Default::default() });
+    let town =
+        Town { name: "Paris".into(), country: "France".into(), latitude: 48.85, longitude: 2.35 };
+    drop(run(library, Msg::Places(Ok(Gazetteer::new(vec![town])))));
+}
+
+#[test]
+fn a_photo_moved_or_added_has_its_place_named_at_once() {
+    let mut library = library(&["a.jpg"]);
+    taken_in_paris(&mut library);
+    let sea = Edit::Place(Place::try_new(0.0, 0.0, None));
+    drop(library.edit(crate::app::library::edit::Msg::Apply(sea)));
+    assert_eq!(library.overview.countries, [], "no town is near");
+    drop(library.undo());
+    let place = Place::try_new(48.8, 2.3, None);
+    let added = sin_core::Facts { place, ..entry("b.jpg", "2024:01:01 10:00:00").facts };
+    assert!(library.add_file(added).is_some());
+    library.recount();
+    assert_eq!(library.overview.countries[0].count, 2);
+}
+
 #[test]
 fn place_names_come_from_the_gazetteer() {
     let mut library = library(&["a.jpg"]);
     assert_eq!(run(&mut library, Msg::Run(Tool::NamePlaces)), [Cmd::Places]);
-    library.catalog.replace_meta(
-        0,
-        sin_catalog::Meta { place: Place::try_new(48.85, 2.35, None), ..Default::default() },
-    );
-    let town =
-        Town { name: "Paris".into(), country: "France".into(), latitude: 48.85, longitude: 2.35 };
-    drop(run(&mut library, Msg::Places(Ok(Gazetteer::new(vec![town])))));
+    taken_in_paris(&mut library);
     assert_eq!(library.overview.countries.len(), 1);
     drop(run(&mut library, Msg::Places(Err("offline".into()))));
     assert!(library.notice.as_deref().is_some_and(|n| n.contains("offline")));

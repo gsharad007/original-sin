@@ -5008,6 +5008,7 @@ name = "sin-faces"
 version = "0.1.0"
 dependencies = [
  "image",
+ "rayon",
  "sin-cast",
  "sin-fixtures",
  "sin-model",

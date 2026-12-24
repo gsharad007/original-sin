@@ -100,7 +100,8 @@ pub enum Cmd {
     },
     OpenPath(PathBuf),
     FindFaces(faces::Hunt),
-    GroupFaces(Vec<Candidate>),
+    /// Which asking this is, given back with the groups, and the faces.
+    GroupFaces(u64, Vec<Candidate>),
     FindThings(things::Hunt),
     /// Keep the words photos show in the cache, after one was taken off.
     SaveThings(sin_sight::things::Things),

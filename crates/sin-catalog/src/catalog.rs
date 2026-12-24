@@ -1,16 +1,18 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use sin_core::{ContentHash, Extras, Gains};
 
 use crate::albums::Albums;
 use crate::entry::Entry;
 use crate::meta::Tag;
-use crate::stacks::Stacks;
-use crate::trips::Trip;
+
+mod counts;
 
 mod edit;
+
+mod found;
+use found::Found;
 
 mod learn;
 
@@ -148,13 +150,13 @@ impl Default for Sort {
 pub struct Catalog {
     entries: Vec<Entry>,
     by_path: HashMap<PathBuf, usize>,
-    stacks: Stacks,
+    /// Where the virtual copies of each photo that has any are.
+    copies: HashMap<PathBuf, Vec<usize>>,
     /// Photos a model judged near-duplicates, by content, as
     /// [`Self::liken`] found them; nothing until it has been asked.
     likened: Option<Vec<(ContentHash, ContentHash)>>,
-    /// The trips found, kept until a photo's time or place changes: they
-    /// take longer to find than the rest of the overview together.
-    trips: OnceLock<Vec<Trip>>,
+    /// What was found among the photos since they last changed.
+    found: Found,
     /// The albums and saved searches.
     pub albums: Albums,
 }
@@ -204,7 +206,8 @@ impl Catalog {
         if copy == 0 {
             return self.find(path);
         }
-        self.entries.iter().position(|e| e.copy == copy && e.path() == path)
+        let is_it = |at: &usize| self.entries.get(*at).is_some_and(|entry| entry.copy == copy);
+        self.copies.get(path)?.iter().copied().find(is_it)
     }
 
     /// Takes in what a Takeout says of photos, the albums included.
@@ -213,6 +216,7 @@ impl Catalog {
         for (photo, extras) in gains {
             self.tell(photo, extras);
         }
+        self.forget_found();
     }
 
     fn tell(&mut self, photo: &Path, extras: &Extras) {
@@ -226,11 +230,6 @@ impl Catalog {
         self.entries.get(at).and_then(|entry| self.find(entry.path()))
     }
 
-    /// RAW+JPEG pairs and Live Photos, by position.
-    pub const fn stacks(&self) -> &Stacks {
-        &self.stacks
-    }
-
     /// Gives a photo its new path after a move or rename, in its albums and
     /// its virtual copies too. It keeps its place, so positions held elsewhere stay right.
     /// Returns its position, or nothing when the old path is unknown or the
@@ -241,11 +240,13 @@ impl Catalog {
         }
         let at = self.by_path.remove(from)?;
         self.albums.relocate(from, &to);
-        for entry in self.entries.iter_mut().filter(|entry| entry.path() == from) {
-            entry.facts.path.clone_from(&to);
+        let copies = self.copies.remove(from).unwrap_or_default();
+        for &at in copies.iter().chain([&at]) {
+            self.entries.get_mut(at)?.facts.path.clone_from(&to);
         }
+        self.copies.insert(to.clone(), copies);
         self.by_path.insert(to, at);
-        self.stacks = Stacks::find(&self.entries);
+        self.found.stacks.take();
         Some(at)
     }
 
@@ -259,8 +260,7 @@ impl Catalog {
         let at = self.entries.len();
         self.by_path.insert(entry.facts.path.clone(), at);
         self.entries.push(entry);
-        self.stacks = Stacks::find(&self.entries);
-        self.forget_trips();
+        self.forget_found();
         Some(at)
     }
 
@@ -269,11 +269,15 @@ impl Catalog {
     /// end. Returns its position.
     pub fn add_copy(&mut self, at: usize) -> Option<usize> {
         let entry = self.entries.get(at)?;
-        let same_file = self.entries.iter().filter(|other| other.path() == entry.path());
-        let copy = same_file.map(|other| other.copy).max()?.checked_add(1)?;
+        let others = self.copies.entry(entry.facts.path.clone()).or_default();
+        let numbers = others.iter().filter_map(|&at| Some(self.entries.get(at)?.copy));
+        let copy = numbers.max().unwrap_or(0).checked_add(1)?;
         let copied = entry.copied(copy, entry.meta.clone());
+        let place = self.entries.len();
+        others.push(place);
         self.entries.push(copied);
-        Some(self.entries.len() - 1)
+        self.forget_found();
+        Some(place)
     }
 
     /// Takes out the entries `gone` picks, keeping the rest in order.
@@ -304,7 +308,6 @@ impl Catalog {
     pub fn remove(&mut self, paths: &[PathBuf]) -> Vec<(Entry, Vec<String>)> {
         let gone: HashSet<&PathBuf> = paths.iter().collect();
         let removed = self.take_out(|e| gone.contains(&e.facts.path));
-        self.forget_trips();
         removed
             .into_iter()
             .map(|entry| {
@@ -323,7 +326,6 @@ impl Catalog {
             self.entries.push(entry);
         }
         self.sort();
-        self.forget_trips();
     }
 
     /// Oldest first, then by path, each photo before its virtual copies,
@@ -340,7 +342,11 @@ impl Catalog {
     fn reindex(&mut self) {
         let photos = self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy());
         self.by_path = photos.map(|(at, e)| (e.facts.path.clone(), at)).collect();
-        self.stacks = Stacks::find(&self.entries);
+        self.copies.clear();
+        for (at, copy) in self.entries.iter().enumerate().filter(|(_, e)| e.is_copy()) {
+            self.copies.entry(copy.facts.path.clone()).or_default().push(at);
+        }
+        self.forget_found();
     }
 }
 

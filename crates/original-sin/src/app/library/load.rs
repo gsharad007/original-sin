@@ -127,6 +127,7 @@ impl Library {
             templates: std::mem::take(&mut self.templates),
             video: self.video.kept(),
             retouch: self.retouch.kept(),
+            faces: self.faces.kept(),
             ..Self::default()
         }
     }

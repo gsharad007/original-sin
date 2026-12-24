@@ -3,13 +3,15 @@
 
 use std::path::{Path, PathBuf};
 
-use sin_catalog::{Entry, Meta};
+use sin_catalog::Entry;
 use sin_core::Facts;
 use sin_output::made::{Origin, Source};
 use sin_stitch::merge::{FEWEST, MOST};
 
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
+
+mod added;
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -98,17 +100,6 @@ impl Library {
         });
         if let Some(facts) = made.ok().filter(|_| here) {
             self.add_made(facts);
-        }
-    }
-
-    /// Adds a photo now in the library's folder, with the focus on it.
-    fn add_made(&mut self, facts: Facts) {
-        let meta = facts.said.as_deref().map(Meta::told).unwrap_or_default();
-        if let Some(at) = self.catalog.add(Entry::new(facts, meta)) {
-            self.recount();
-            self.reselect();
-            self.selected.clear();
-            self.focus = self.shown.contains(&at).then_some(at);
         }
     }
 }

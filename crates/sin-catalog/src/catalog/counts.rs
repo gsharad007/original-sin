@@ -1,0 +1,133 @@
+//! Counting the photos of each year, folder, keyword and so on, for the
+//! sidebar.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::OsStr;
+use std::hash::Hash;
+use std::path::{Path, PathBuf};
+
+use super::overview::{Country, Overview, Year};
+use crate::albums::Albums;
+use crate::entry::Entry;
+use crate::meta::{Flag, Tag};
+use crate::quality::Quality;
+
+/// How many photos each thing has, by names the photos lend: a name kept
+/// for each photo would take longer than the counting.
+type Tally<'a, K = &'a str> = HashMap<K, usize>;
+
+fn count<K: Eq + Hash>(tally: &mut Tally<'_, K>, of: K) {
+    *tally.entry(of).or_default() += 1;
+}
+
+/// The counts, by name.
+fn by_name(tally: Tally<'_>) -> Vec<(String, usize)> {
+    let mut counts: Vec<_> = tally.into_iter().collect();
+    counts.sort_unstable();
+    counts.into_iter().map(|(name, count)| (name.to_owned(), count)).collect()
+}
+
+#[derive(Default)]
+pub(super) struct Counts<'a> {
+    overview: Overview,
+    months: BTreeMap<(i32, u8), usize>,
+    folders: Tally<'a, &'a OsStr>,
+    tags: Tally<'a>,
+    people: Tally<'a>,
+    cameras: Tally<'a>,
+    things: Tally<'a>,
+    towns: Tally<'a, (&'a str, &'a str)>,
+}
+
+impl<'a> Counts<'a> {
+    pub(super) fn take(&mut self, entry: &'a Entry) {
+        let tally = |found: bool| usize::from(found);
+        let o = &mut self.overview;
+        o.total += 1;
+        o.favorites += tally(entry.meta.favorite);
+        o.picked += tally(entry.meta.flag == Flag::Picked);
+        o.rejected += tally(entry.meta.flag == Flag::Rejected);
+        o.untagged += tally(entry.meta.tags.is_empty());
+        o.unplaced += tally(entry.place().is_none());
+        o.blurry += tally(entry.quality.is_some_and(Quality::is_blurry));
+        o.closed_eyes += tally(entry.quality.is_some_and(Quality::has_closed_eyes));
+        match entry.date() {
+            Some(date) => {
+                *self.months.entry((date.year(), u8::from(date.month()))).or_default() += 1;
+            }
+            None => o.undated += 1,
+        }
+        self.take_groups(entry);
+    }
+
+    fn take_groups(&mut self, entry: &'a Entry) {
+        count(&mut self.folders, entry.folder().as_os_str());
+        if !entry.meta.tags.is_empty() {
+            let tags: BTreeSet<&str> = entry.meta.tags.iter().flat_map(Tag::and_outer).collect();
+            for tag in tags {
+                count(&mut self.tags, tag);
+            }
+        }
+        self.take_labels(entry);
+    }
+
+    fn take_labels(&mut self, entry: &'a Entry) {
+        entry.meta.names().into_iter().for_each(|name| count(&mut self.people, name));
+        entry.camera().into_iter().for_each(|camera| count(&mut self.cameras, camera));
+        entry.things.iter().for_each(|thing| count(&mut self.things, thing));
+        if let Some(name) = &entry.place_name {
+            count(&mut self.towns, (&name.country, &name.city));
+        }
+    }
+
+    pub(super) fn finish(self, albums: &Albums) -> Overview {
+        let mut overview = self.overview;
+        overview.years = years(&self.months);
+        overview.folders = folders(&self.folders);
+        let tags = by_name(self.tags).into_iter();
+        overview.tags = tags.filter_map(|(tag, count)| Some((Tag::parse(&tag)?, count))).collect();
+        overview.people = by_name(self.people);
+        overview.cameras = by_name(self.cameras);
+        overview.things = by_name(self.things);
+        overview.things.sort_by_cached_key(|(thing, _)| thing.to_lowercase());
+        overview.countries = countries(self.towns);
+        overview.albums = albums.names().map(|n| (n.to_owned(), albums.count(n))).collect();
+        overview.searches = albums.searches().map(|(n, q)| (n.to_owned(), q.to_owned())).collect();
+        overview
+    }
+}
+
+fn years(months: &BTreeMap<(i32, u8), usize>) -> Vec<Year> {
+    let mut years: BTreeMap<i32, Year> = BTreeMap::new();
+    for (&(year, month), &count) in months {
+        let found = years.entry(year).or_insert_with(|| Year { year, ..Year::default() });
+        found.count += count;
+        found.months.push((month, count));
+    }
+    years.into_values().rev().collect()
+}
+
+/// Each folder with how many photos are in it and in those within it.
+fn folders(holding: &Tally<'_, &OsStr>) -> Vec<(PathBuf, usize)> {
+    let mut folders: BTreeMap<&Path, usize> = BTreeMap::new();
+    for (folder, count) in holding {
+        for outer in Path::new(folder).ancestors().filter(|f| !f.as_os_str().is_empty()) {
+            *folders.entry(outer).or_default() += count;
+        }
+    }
+    folders.into_iter().map(|(folder, count)| (folder.to_path_buf(), count)).collect()
+}
+
+fn countries(towns: Tally<'_, (&str, &str)>) -> Vec<Country> {
+    let mut countries: BTreeMap<&str, Country> = BTreeMap::new();
+    let mut towns: Vec<_> = towns.into_iter().collect();
+    towns.sort_unstable();
+    for ((country, town), count) in towns {
+        let found = countries
+            .entry(country)
+            .or_insert_with(|| Country { name: country.to_owned(), ..Country::default() });
+        found.count += count;
+        found.towns.push((town.to_owned(), count));
+    }
+    countries.into_values().collect()
+}

@@ -15,6 +15,7 @@ mod eyes;
 mod group;
 mod recognise;
 mod red;
+mod signature;
 #[cfg(test)]
 mod testing;
 
@@ -24,8 +25,9 @@ pub use align::aligned;
 pub use detect::{Detector, Found, MIN_SCORE};
 pub use eyes::eyes_open;
 pub use group::{groups, nearest};
-pub use recognise::{Recognizer, SAME_PERSON, Signature};
+pub use recognise::{Recognizer, SAME_PERSON};
 pub use red::{Pupil, red_pupils};
+pub use signature::Signature;
 
 pub use sin_model::Error;
 

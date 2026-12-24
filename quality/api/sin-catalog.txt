@@ -1417,27 +1417,30 @@ pub fn sin_catalog::Catalog::relocate(&mut self, &std::path::Path, std::path::Pa
 pub fn sin_catalog::Catalog::remove(&mut self, &[std::path::PathBuf]) -> alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>
 pub fn sin_catalog::Catalog::remove_copies(&mut self, &[(std::path::PathBuf, u16)]) -> alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>
 pub fn sin_catalog::Catalog::restore(&mut self, alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>)
-pub const fn sin_catalog::Catalog::stacks(&self) -> &sin_catalog::stacks::Stacks
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::apply(&mut self, &[usize], &sin_catalog::Edit) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
 pub fn sin_catalog::Catalog::replace_meta(&mut self, usize, sin_catalog::Meta) -> core::option::Option<sin_catalog::Meta>
 pub fn sin_catalog::Catalog::shift_dates(&mut self, &[usize], i64) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::best_of_bursts(&self) -> alloc::collections::btree::set::BTreeSet<usize>
-pub fn sin_catalog::Catalog::bursts(&self) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
-pub fn sin_catalog::Catalog::judge(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<sin_catalog::quality::Quality>)
-pub fn sin_catalog::Catalog::learn_looks(&mut self, &std::collections::hash::map::HashMap<sin_core::hash::ContentHash, sin_core::hash::VisualHash>) -> usize
-pub fn sin_catalog::Catalog::name_places(&mut self, &sin_catalog::places::Gazetteer)
-pub fn sin_catalog::Catalog::read(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
-pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
+pub fn sin_catalog::Catalog::bursts(&self) -> &[alloc::vec::Vec<usize>]
+pub fn sin_catalog::Catalog::duplicate_groups(&self) -> &[alloc::vec::Vec<usize>]
+pub fn sin_catalog::Catalog::events(&self) -> &[sin_catalog::events::Event]
+pub fn sin_catalog::Catalog::stacks(&self) -> &sin_catalog::stacks::Stacks
 pub fn sin_catalog::Catalog::trips(&self) -> &[sin_catalog::trips::Trip]
 impl sin_catalog::Catalog
-pub fn sin_catalog::Catalog::duplicate_groups(&self) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
 pub fn sin_catalog::Catalog::duplicates(&self) -> alloc::collections::btree::set::BTreeSet<usize>
 pub fn sin_catalog::Catalog::forget_likeness(&mut self)
 pub fn sin_catalog::Catalog::highlights(&self, &[usize]) -> alloc::vec::Vec<usize>
 pub const fn sin_catalog::Catalog::is_likened(&self) -> bool
 pub fn sin_catalog::Catalog::liken<P>(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<P>, impl core::ops::function::Fn(&P, &P) -> bool)
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::judge(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<sin_catalog::quality::Quality>)
+pub fn sin_catalog::Catalog::learn_looks(&mut self, &std::collections::hash::map::HashMap<sin_core::hash::ContentHash, sin_core::hash::VisualHash>) -> usize
+pub fn sin_catalog::Catalog::name_places(&mut self, &sin_catalog::places::Gazetteer)
+pub fn sin_catalog::Catalog::name_places_of(&mut self, impl core::iter::traits::collect::IntoIterator<Item = usize>, &sin_catalog::places::Gazetteer)
+pub fn sin_catalog::Catalog::read(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
+pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::overview(&self) -> sin_catalog::Overview
 impl sin_catalog::Catalog

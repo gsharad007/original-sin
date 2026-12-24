@@ -94,7 +94,7 @@ fn photo_details(command: Cmd, cancel: Cancel, post: Post) {
             detach(move || details(&root, (path, develop), content, &post));
         }
         Cmd::Sample { root, path, point } => detach(move || sample(&root, path, point, &post)),
-        Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
+        Cmd::GroupFaces(asked, faces) => detach(move || group_faces(asked, &faces, &post)),
         Cmd::FindRedEyes { root, path, turns } => {
             detach(move || red_eyes(&root, path, turns, &post));
         }
@@ -392,8 +392,8 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
     post.send(faces::Msg::Found(found));
 }
 
-fn group_faces(candidates: &[Candidate], post: &Post) {
-    post.send(faces::Msg::Grouped(sin_sight::faces::group(candidates)));
+fn group_faces(asked: u64, faces: &[Candidate], post: &Post) {
+    post.send(faces::Msg::Grouped(asked, sin_sight::faces::group(faces)));
 }
 
 /// The face recogniser, its model downloaded once into the cache.

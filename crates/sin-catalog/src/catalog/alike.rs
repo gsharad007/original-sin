@@ -9,9 +9,7 @@ use crate::highlights;
 use crate::quality;
 
 impl Catalog {
-    /// Groups of identical files, then groups of look-alikes; a virtual
-    /// copy is no duplicate of its photo.
-    pub fn duplicate_groups(&self) -> Vec<Vec<usize>> {
+    pub(super) fn find_duplicates(&self) -> Vec<Vec<usize>> {
         let photos = || self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy());
         let hashes: Vec<_> = photos().map(|(at, e)| (at, e.facts.content)).collect();
         let looks: Vec<_> = photos().filter_map(|(at, e)| Some((at, e.facts.visual?))).collect();
@@ -31,25 +29,32 @@ impl Catalog {
         point: impl Fn(ContentHash) -> Option<P>,
         alike: impl Fn(&P, &P) -> bool,
     ) {
-        let photos = self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy() && !e.is_video());
-        let mut seen: Vec<(usize, P)> = Vec::new();
-        let mut times: Vec<(i64, usize)> = Vec::new();
-        for (at, entry) in photos {
-            let Some((taken, made)) = entry.taken().zip(point(entry.facts.content)) else {
-                continue;
-            };
-            times.push((taken, seen.len()));
-            seen.push((at, made));
-        }
-        let cover = |at: usize| self.stacks.cover_of(at).unwrap_or(at);
-        let likened = duplicates::nearby(times).into_iter().filter_map(|(one, other)| {
-            let ((a, one), (b, other)) = (seen.get(one)?, seen.get(other)?);
+        let looked: Vec<(i64, usize, P)> = self.looked(point).collect();
+        let times = looked.iter().enumerate().map(|(local, (taken, ..))| (*taken, local));
+        let stacks = self.stacks();
+        let cover = |at: usize| stacks.cover_of(at).unwrap_or(at);
+        let likened = duplicates::nearby(times.collect()).into_iter().filter_map(|(one, other)| {
+            let ((_, a, one), (_, b, other)) = (looked.get(one)?, looked.get(other)?);
             let content = |at: usize| self.entries.get(at).map(|entry| entry.facts.content);
             let (first, second) = (content(*a)?, content(*b)?);
             let worth = cover(*a) != cover(*b) && first != second;
             (worth && alike(one, other)).then_some((first, second))
         });
         self.likened = Some(likened.collect());
+        self.found.duplicates.take();
+    }
+
+    /// When each dated photo was taken, where it is, and what `point` gives
+    /// for it, leaving out those it gives nothing for.
+    fn looked<P>(
+        &self,
+        point: impl Fn(ContentHash) -> Option<P>,
+    ) -> impl Iterator<Item = (i64, usize, P)> {
+        let entries = self.entries.iter().enumerate();
+        entries.filter(|(_, e)| !e.is_copy() && !e.is_video()).filter_map(move |(at, entry)| {
+            let taken = entry.taken()?;
+            Some((taken, at, point(entry.facts.content)?))
+        })
     }
 
     /// Whether [`Self::liken`] has been asked since the catalog was made
@@ -62,6 +67,7 @@ impl Catalog {
     /// more photos.
     pub fn forget_likeness(&mut self) {
         self.likened = None;
+        self.found.duplicates.take();
     }
 
     /// The groups [`Self::liken`] found, by position.
@@ -135,6 +141,6 @@ impl Catalog {
 
     /// Every photo that has a near-duplicate.
     pub fn duplicates(&self) -> BTreeSet<usize> {
-        self.duplicate_groups().into_iter().flatten().collect()
+        self.duplicate_groups().iter().flatten().copied().collect()
     }
 }

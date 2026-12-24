@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 
-use sin_catalog::{Entry, Meta};
 use sin_core::Facts;
 use sin_output::made::Source;
 
@@ -85,7 +84,7 @@ impl Library {
                 Ok(prints) if prints.is_empty() => bare.push(scan.display().to_string()),
                 Ok(prints) => {
                     split += 1;
-                    added.extend(prints.into_iter().filter_map(|facts| self.add_print(facts)));
+                    added.extend(prints.into_iter().filter_map(|facts| self.add_file(facts)));
                 }
                 Err(why) => failed.push(why),
             }
@@ -95,11 +94,6 @@ impl Library {
         self.selected = added.iter().copied().filter(|at| self.shown.contains(at)).collect();
         self.focus = self.selected.first().copied().or(self.focus);
         self.notice = Some(told(added.len(), split, &bare, &failed));
-    }
-
-    fn add_print(&mut self, facts: Facts) -> Option<usize> {
-        let meta = facts.said.as_deref().map(Meta::told).unwrap_or_default();
-        self.catalog.add(Entry::new(facts, meta))
     }
 }
 

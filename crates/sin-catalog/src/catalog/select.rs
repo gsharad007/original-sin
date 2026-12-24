@@ -1,4 +1,5 @@
-use std::collections::BTreeSet;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use super::{Catalog, Collection, Sort, SortKey, keep_groups_together};
 use crate::entry::Entry;
@@ -14,23 +15,22 @@ impl Catalog {
             _ => None,
         };
         let groups = self.groups(collection);
-        let members: Option<BTreeSet<usize>> =
-            groups.as_ref().map(|groups| groups.iter().flatten().copied().collect());
+        let members = self.members(collection);
         let mut chosen: Vec<usize> = (self.entries.iter().enumerate())
-            .filter(|&(at, entry)| self.belongs((at, entry), collection, members.as_ref()))
+            .filter(|&(at, entry)| self.belongs((at, entry), collection, &members))
             .filter(|(_, entry)| saved.as_ref().is_none_or(|q| q.matches(entry, &self.albums)))
             .filter(|(_, entry)| query.matches(entry, &self.albums))
             .map(|(at, _)| at)
             .collect();
         self.order(&mut chosen, sort);
         if let Some(groups) = groups {
-            keep_groups_together(&mut chosen, &groups);
+            keep_groups_together(&mut chosen, groups);
         }
         chosen
     }
 
     /// The groups a collection is made of, if it is made of groups.
-    pub(super) fn groups(&self, collection: &Collection) -> Option<Vec<Vec<usize>>> {
+    pub(super) fn groups(&self, collection: &Collection) -> Option<&[Vec<usize>]> {
         match collection {
             Collection::Duplicates => Some(self.duplicate_groups()),
             Collection::Bursts => Some(self.bursts()),
@@ -38,19 +38,28 @@ impl Catalog {
         }
     }
 
+    /// The photos of a collection that names them one by one.
+    fn members(&self, collection: &Collection) -> HashSet<usize> {
+        if let Collection::Paths(paths) = collection {
+            let paths: HashSet<&Path> = paths.iter().map(PathBuf::as_path).collect();
+            let named = |entry: &Entry| paths.contains(entry.path());
+            return (0..self.len()).filter(|&at| self.get(at).is_some_and(named)).collect();
+        }
+        self.groups(collection).unwrap_or_default().iter().flatten().copied().collect()
+    }
+
     fn belongs(
         &self,
         (at, entry): (usize, &Entry),
         collection: &Collection,
-        members: Option<&BTreeSet<usize>>,
+        members: &HashSet<usize>,
     ) -> bool {
         match collection {
             Collection::All | Collection::Search(_) => true,
             Collection::Folder(folder) => entry.folder().starts_with(folder),
             Collection::Album(name) => self.albums.contains(name, entry.path()),
-            Collection::Paths(paths) => paths.iter().any(|p| p == entry.path()),
-            Collection::Duplicates | Collection::Bursts => {
-                members.is_some_and(|members| members.contains(&at))
+            Collection::Paths(_) | Collection::Duplicates | Collection::Bursts => {
+                members.contains(&at)
             }
             Collection::Blurry => entry.quality.is_some_and(Quality::is_blurry),
             Collection::ClosedEyes => entry.quality.is_some_and(Quality::has_closed_eyes),

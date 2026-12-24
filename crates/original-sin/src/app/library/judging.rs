@@ -78,7 +78,7 @@ impl Library {
         let entries = self.catalog.entries();
         let partner =
             |at: &usize| !self.separate_pairs && self.catalog.stacks().cover_of(*at).is_some();
-        let rest = self.catalog.bursts().into_iter().flatten();
+        let rest = self.catalog.bursts().iter().flatten().copied();
         let rest = rest
             .filter(|at| {
                 !best.contains(at)

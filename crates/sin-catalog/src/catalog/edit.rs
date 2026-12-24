@@ -15,7 +15,7 @@ impl Catalog {
             })
             .collect();
         if !changed.is_empty() && matches!(edit, Edit::Place(_) | Edit::Taken(_)) {
-            self.forget_trips();
+            self.forget_found();
         }
         changed
     }
@@ -41,7 +41,7 @@ impl Catalog {
         let moved = (entry.meta.place, entry.meta.taken) != (meta.place, meta.taken);
         let was = std::mem::replace(&mut entry.meta, meta);
         if moved {
-            self.forget_trips();
+            self.forget_found();
         }
         Some(was)
     }

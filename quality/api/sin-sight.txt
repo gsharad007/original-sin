@@ -5,7 +5,7 @@ pub sin_sight::faces::Candidate::apart: bool
 pub sin_sight::faces::Candidate::area: sin_catalog::meta::Area
 pub sin_sight::faces::Candidate::name: core::option::Option<alloc::string::String>
 pub sin_sight::faces::Candidate::photo: std::path::PathBuf
-pub sin_sight::faces::Candidate::signature: sin_faces::recognise::Signature
+pub sin_sight::faces::Candidate::signature: sin_faces::signature::Signature
 impl core::clone::Clone for sin_sight::faces::Candidate
 pub fn sin_sight::faces::Candidate::clone(&self) -> Self
 impl core::cmp::Eq for sin_sight::faces::Candidate
@@ -64,7 +64,7 @@ impl core::marker::StructuralPartialEq for sin_sight::faces::Searched
 pub struct sin_sight::faces::Spotted
 pub sin_sight::faces::Spotted::apart: bool
 pub sin_sight::faces::Spotted::area: sin_catalog::meta::Area
-pub sin_sight::faces::Spotted::signature: core::option::Option<sin_faces::recognise::Signature>
+pub sin_sight::faces::Spotted::signature: core::option::Option<sin_faces::signature::Signature>
 impl core::clone::Clone for sin_sight::faces::Spotted
 pub fn sin_sight::faces::Spotted::clone(&self) -> Self
 impl core::cmp::Eq for sin_sight::faces::Spotted

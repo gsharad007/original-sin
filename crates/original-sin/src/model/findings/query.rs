@@ -14,13 +14,13 @@ impl Findings {
     /// What the scan read of the Takeout file at `path`.
     #[must_use]
     pub fn takeout_facts(&self, path: &Path) -> Option<&Facts> {
-        self.scan.takeout.iter().find(|facts| facts.path() == path)
+        self.shelves.takeout.find(&self.scan.takeout, path)
     }
 
     /// What the scan read of the library file at `path`.
     #[must_use]
     pub fn library_facts(&self, path: &Path) -> Option<&Facts> {
-        self.scan.library.iter().find(|facts| facts.path() == path)
+        self.shelves.library.find(&self.scan.library, path)
     }
 
     /// The copies to make.
@@ -54,19 +54,17 @@ impl Findings {
     /// How many files in doubt are better copies of a library photo.
     #[must_use]
     pub fn richer_pending(&self) -> usize {
-        self.pending_paths().filter(|path| self.is_richer(path)).count()
+        self.pending().filter(|judgement| is_richer(judgement)).count()
     }
 
-    pub(super) fn is_richer(&self, path: &Path) -> bool {
-        self.scan.judgements.iter().any(|j| {
-            j.takeout == path && matches!(j.verdict, Verdict::Review { doubt: Doubt::Richer, .. })
-        })
+    /// The judgements still for the user to decide.
+    pub(super) fn pending(&self) -> impl Iterator<Item = &Judgement> {
+        let both = self.scan.judgements.iter().zip(&self.actions);
+        both.filter(|(_, action)| matches!(action, Action::Decide { .. })).map(|(j, _)| j)
     }
+}
 
-    pub(super) fn pending_paths(&self) -> impl Iterator<Item = PathBuf> + '_ {
-        self.actions.iter().filter_map(|action| match action {
-            Action::Decide { path, .. } => Some(path.clone()),
-            _ => None,
-        })
-    }
+/// Whether the file in doubt is a better copy of a library photo.
+pub(super) const fn is_richer(judgement: &Judgement) -> bool {
+    matches!(judgement.verdict, Verdict::Review { doubt: Doubt::Richer, .. })
 }
