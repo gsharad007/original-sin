@@ -13,6 +13,7 @@
 //! beach in Rome or in Paris. Brackets group: `(#beach rome) OR (#snow alps)`.
 
 mod asked;
+mod day;
 mod number;
 mod parse;
 mod tokens;
@@ -21,7 +22,7 @@ use std::cell::OnceCell;
 
 use crate::albums::Albums;
 use crate::entry::Entry;
-use asked::{Test, Text};
+use asked::Test;
 
 /// What a photo must be to match.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +66,12 @@ impl Rule {
         }
     }
 
+    /// One of these.
+    fn any_of(tests: impl Iterator<Item = Test>) -> Self {
+        let mut rules: Vec<Self> = tests.map(Self::One).collect();
+        if rules.len() > 1 { Self::Any(rules) } else { rules.pop().unwrap_or(Self::Any(rules)) }
+    }
+
     /// This, or anything but this.
     fn negated(self, negated: bool) -> Self {
         if negated { Self::Not(Box::new(self)) } else { self }
@@ -91,15 +98,14 @@ impl Rule {
     }
 }
 
-/// The test, or any of the keywords its word is another word for.
+/// The test, or any of the keywords its word is another word for, or the
+/// people it asks for by whose relatives they are.
 fn meant(test: Test, albums: &Albums) -> Rule {
-    let (Test::Text(word) | Test::Says(Text::TAGS, word)) = &test else { return Rule::One(test) };
-    let keywords = albums.meant_by(word).map(|tag| Rule::One(Test::Within(tag)));
-    let keywords: Vec<Rule> = keywords.collect();
-    if keywords.is_empty() {
-        return Rule::One(test);
-    }
-    Rule::Any(std::iter::once(Rule::One(test)).chain(keywords).collect())
+    let people = |(relation, word)| albums.relatives_of(relation, word).into_iter();
+    let related = test.relative().into_iter().flat_map(people).map(Test::Person);
+    let keywords = test.tag_word().into_iter().flat_map(|word| albums.meant_by(word));
+    let meant: Vec<Test> = related.chain(keywords.map(Test::Within)).collect();
+    Rule::any_of(std::iter::once(test).chain(meant))
 }
 
 impl Query {

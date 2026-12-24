@@ -5,6 +5,8 @@ use super::*;
 use crate::Entry;
 use crate::meta::{Area, Face, Flag, Label, Rating, Rotation, Tag};
 
+mod dates;
+
 #[expect(clippy::too_many_lines, reason = "one line per field")]
 fn rich() -> Meta {
     Meta {
@@ -23,7 +25,7 @@ fn rich() -> Meta {
             Face { name: "Ada".into(), area: Area::from_fractions(0.5, 0.4, 0.1, 0.2) },
             Face { name: "Bob".into(), area: None },
         ],
-        taken: crate::when::parse("2023-07-14 21:30:05"),
+        taken: crate::when::said("2023-07-14 21:30:05"),
         develop: developed(),
         creator: Some("Ann Lee; Bo".into()),
         copyright: Some("\u{a9} 2023 Ann Lee".into()),

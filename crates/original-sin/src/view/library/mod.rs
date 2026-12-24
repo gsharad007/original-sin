@@ -26,6 +26,7 @@ mod naming;
 mod organise;
 mod picture;
 mod print;
+mod relatives;
 mod retouch;
 mod searching;
 mod sidebar;
@@ -182,6 +183,7 @@ fn dialogs(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     picked.extend(growing::show(library, ui));
     picked.extend(family::show(library, ui));
     picked.extend(naming::show(library, ui));
+    picked.extend(relatives::show(library, ui));
     picked
 }
 

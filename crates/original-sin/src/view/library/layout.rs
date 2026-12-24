@@ -6,17 +6,19 @@ use std::sync::Arc;
 
 use eframe::egui::Rangef;
 use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_catalog::When;
+use sin_catalog::when::{Days, days_text, month_of};
 
 use super::copies::Run;
-use super::sidebar::month_name;
 
 /// Between thumbnails.
 pub(super) const GAP: f32 = 4.0;
 /// A heading's height, over the first row of its run.
 pub(super) const HEADING: f32 = 34.0;
 
-/// A year and month; `None` for photos without a date.
-pub(super) type Month = Option<(i32, u8)>;
+/// The month a photo was taken in, or the days it may have been on, as the
+/// first and the last; `None` for photos without a date.
+pub(super) type Period = Option<Days>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Row {
@@ -46,9 +48,9 @@ pub(super) fn squares(width: f32, wanted: f32) -> (usize, f32) {
 
 /// Where each run of photos starts: at a new month, unless the run before
 /// would not fill a row.
-fn starts(months: &[Month], columns: usize) -> Vec<usize> {
+fn starts(periods: &[Period], columns: usize) -> Vec<usize> {
     let mut starts = vec![0];
-    for (at, pair) in months.windows(2).enumerate() {
+    for (at, pair) in periods.windows(2).enumerate() {
         let turned = pair.first() != pair.last();
         let filled = starts.last().is_some_and(|start| at + 1 - start >= columns);
         starts.extend((turned && filled).then_some(at + 1));
@@ -57,12 +59,12 @@ fn starts(months: &[Month], columns: usize) -> Vec<usize> {
 }
 
 impl Layout {
-    /// Lays out photos taken in these months, with headings.
-    pub(super) fn by_month(months: &[Month], (columns, side): (usize, f32)) -> Self {
-        let starts = starts(months, columns);
-        let ends = starts.iter().skip(1).copied().chain([months.len()]);
+    /// Lays out photos taken then, with headings.
+    pub(super) fn by_period(periods: &[Period], (columns, side): (usize, f32)) -> Self {
+        let starts = starts(periods, columns);
+        let ends = starts.iter().skip(1).copied().chain([periods.len()]);
         let runs = starts.iter().copied().zip(ends).filter_map(|(first, end)| {
-            let run = months.get(first..end)?;
+            let run = periods.get(first..end)?;
             let name = name_of((*run.first()?, *run.last()?));
             Some((run.len(), name.into()))
         });
@@ -147,20 +149,24 @@ fn signed(count: usize) -> isize {
 }
 
 /// The heading for a run from `first` to `last`, whichever way round.
-pub(super) fn name_of((first, last): (Month, Month)) -> String {
-    match (first.min(last), first.max(last)) {
+pub(super) fn name_of((first, last): (Period, Period)) -> String {
+    match (first, last) {
         (None, None) => "No date".to_owned(),
-        (None, Some(month)) => format!("{} and no date", full(month)),
-        (Some(from), Some(to)) if from == to => full(from),
-        (Some(from), Some(to)) if from.0 == to.0 => {
-            format!("{} \u{2013} {}", month_name(from.1), full(to))
-        }
-        (Some(from), to) => format!("{} \u{2013} {}", full(from), to.map(full).unwrap_or_default()),
+        (Some(days), None) | (None, Some(days)) => format!("{} and no date", days_text(days)),
+        (Some(one), Some(other)) if one == other => said(one),
+        (Some(one), Some(other)) => between(one.min(other), one.max(other)),
     }
 }
 
-fn full((year, month): (i32, u8)) -> String {
-    format!("{} {year}", month_name(month))
+fn between(first: Days, last: Days) -> String {
+    let known = [first, last].into_iter().all(|days| month_of(days).is_some());
+    let rough = || format!("{} \u{2013} {}", said(first), said(last));
+    if known { days_text((first.0, last.1)) } else { rough() }
+}
+
+/// The days as someone would say them: `1980s`.
+fn said((from, to): Days) -> String {
+    When::Between(from, to).to_string()
 }
 
 #[cfg(test)]

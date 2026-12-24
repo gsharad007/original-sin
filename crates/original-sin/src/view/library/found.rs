@@ -5,8 +5,9 @@ use sin_catalog::Collection;
 
 use super::copies;
 use crate::app::Msg;
+use crate::app::library::naming::What;
 use crate::app::library::retouch::Msg as Retouch;
-use crate::app::library::{Field, Library, backup, edit, family, judging};
+use crate::app::library::{Field, Library, backup, edit, family, judging, naming, relatives};
 
 /// A name, and what does it.
 type Found = (String, Vec<Msg>);
@@ -37,14 +38,24 @@ fn joining(library: &Library) -> Vec<Found> {
 
 /// What a right click on the collection on show offers.
 fn here(library: &Library) -> Vec<Found> {
-    let forget = |name: &String| edit::Msg::ForgetSearch(name.clone());
     match &library.collection {
         Collection::Album(name) => album(library, name),
-        Collection::Search(name) => vec![does("Forget this search", forget(name))],
+        Collection::Person(name) => person(name),
+        Collection::Search(name) => search(name),
         Collection::Duplicates => copies::choices().map(|(name, msg)| does(name, msg)).collect(),
         Collection::Bursts => vec![does("Keep the best of each burst", judging::Msg::KeepBest)],
         _ => Vec::new(),
     }
+}
+
+fn search(name: &str) -> Vec<Found> {
+    vec![does("Forget this search", edit::Msg::ForgetSearch(name.to_owned()))]
+}
+
+fn person(name: &str) -> Vec<Found> {
+    let rename = naming::Msg::Ask(What::Person(name.to_owned()));
+    let relatives = relatives::Msg::Ask(name.to_owned());
+    vec![does("Rename\u{2026}", rename), does("Birthday and family\u{2026}", relatives)]
 }
 
 fn album(library: &Library, name: &str) -> Vec<Found> {

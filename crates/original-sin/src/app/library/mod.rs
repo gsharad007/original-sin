@@ -22,6 +22,7 @@ pub(crate) mod naming;
 pub(crate) mod organise;
 pub(crate) mod print;
 pub(crate) mod prints;
+pub(crate) mod relatives;
 mod reread;
 pub(crate) mod retouch;
 pub(crate) mod rights;
@@ -187,6 +188,8 @@ pub struct Library {
     pub growing: growing::Growing,
     /// The album, keyword or person being given another name, if any.
     pub naming: Option<naming::Naming>,
+    /// Whose birthday and relatives are being asked, if anyone's.
+    pub relating: Option<relatives::Relating>,
 }
 
 impl Default for Library {
@@ -259,6 +262,7 @@ impl Default for Library {
             sorting: None,
             growing: growing::Growing::default(),
             naming: None,
+            relating: None,
         }
     }
 }
@@ -358,6 +362,7 @@ parts! {
     studying => Studying, study;
     naming => Naming, naming;
     alikes => Alikes, alikes;
+    relatives => Relatives, relate;
 }
 
 /// A count and its noun, `one` for a single one and `many` otherwise.

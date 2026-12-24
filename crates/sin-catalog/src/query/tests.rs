@@ -151,6 +151,16 @@ fn another_word_for_a_keyword_finds_it_and_all_nested_in_it() {
 }
 
 #[test]
+fn a_relative_is_found_by_whose_they_are() {
+    let mut albums = Albums::default();
+    let ben = crate::Relatives { children: "Ada King".into(), ..Default::default() };
+    albums.relate("Ben", &ben);
+    let finds = |query: &str| Query::parse(query).widened(&albums).matches(&entry(), &albums);
+    assert!(finds("children:ben") && finds("family:ben") && finds("rome -parents:ada"));
+    assert!(!finds("parents:ada") && !finds("children:zoe") && !hits("children:ben"));
+}
+
+#[test]
 fn an_entry_without_a_date_fails_date_filters() {
     let mut entry = entry();
     entry.facts.local = None;

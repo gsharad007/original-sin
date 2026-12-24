@@ -252,7 +252,7 @@ fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = field(library, ui, Field::Shift, "+1h");
     picked.extend(item(ui, "Shift chosen photos", edit::Msg::Commit(Field::Shift)));
     ui.separator();
-    ui.label("Or set them to");
+    ui.label("Or set them to a time, or as much as you know:\nJune 1987, summer 1987, about 1987, 1980s, 1983-1987");
     picked.extend(field(library, ui, Field::Taken, "2024-03-01 10:00"));
     picked.extend(item(ui, "Set chosen photos", edit::Msg::Commit(Field::Taken)));
     close_once_done(&picked, ui);

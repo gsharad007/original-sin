@@ -77,7 +77,10 @@ fn whereabouts(entry: &Entry) -> String {
 }
 
 fn when(entry: &Entry) -> String {
-    let Some(date) = entry.iso_date() else { return "No date".to_owned() };
+    let Some(date) = entry.when_text() else { return "No date".to_owned() };
+    if entry.roughly().is_some() {
+        return date;
+    }
     let Some(local) = entry.local() else { return format!("{date}, going by the file") };
     let day = local.unix().rem_euclid(86_400);
     format!("{date}  {:02}:{:02}", day / 3600, day % 3600 / 60)
@@ -86,16 +89,22 @@ fn when(entry: &Entry) -> String {
 fn words(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = slot(ui, ("caption", CAPTION), |ui| caption(library, ui));
     picked.extend(written(library, ui, (Field::Tag, "Add tags: beach, Places/France")));
-    let tags = entry.meta.tags.iter().map(Tag::as_str);
-    let untag = |tag: &str| Tag::parse(tag).map(|t| apply(Edit::RemoveTag(t)));
-    picked.extend(slot(ui, ("tags", TAGS), |ui| chips(ui, (tags, "Remove"), untag)));
+    let tag = |tag: &Tag| (tag.to_string(), apply(Edit::RemoveTag(tag.clone())));
+    let tags = entry.meta.tags.iter().map(tag);
+    picked.extend(slot(ui, ("tags", TAGS), |ui| chips(ui, "Remove", tags)));
     let hint = if library.faces.picked.is_some() { "Name the face picked" } else { "Add a person" };
     picked.extend(written(library, ui, (Field::Person, hint)));
-    let names = entry.meta.people.iter().map(|face| face.name.as_str());
-    let unname = |name: &str| Some(apply(Edit::RemovePerson(name.to_owned())));
-    picked.extend(slot(ui, ("people", CHIPS), |ui| chips(ui, (names, "Remove"), unname)));
+    let person = |name: &str| (aged(library, entry, name), apply(Edit::RemovePerson(name.into())));
+    let people = entry.meta.people.iter().map(|face| person(&face.name));
+    picked.extend(slot(ui, ("people", CHIPS), |ui| chips(ui, "Remove", people)));
     picked.extend(albums(library, entry, ui));
     picked
+}
+
+/// Someone's name, and how old they are on the photo if that is known.
+fn aged(library: &Library, entry: &Entry, name: &str) -> String {
+    let age = entry.days().and_then(|days| library.catalog.albums.age(name, days));
+    age.map_or_else(|| name.to_owned(), |age| format!("{name} ({age})"))
 }
 
 /// Where a field of the panel is known by.
@@ -132,21 +141,22 @@ fn caption(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn albums(library: &Library, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = written(library, ui, (Field::Album, "Put in an album"));
     let albums = library.catalog.albums.albums_of(entry.path()).into_iter();
-    let leave = |name: &str| Some(edit::Msg::LeaveAlbum(name.to_owned()).into());
-    picked.extend(slot(ui, ("albums", CHIPS), |ui| chips(ui, (albums, "Remove"), leave)));
+    let leave = |name: &str| (name.to_owned(), edit::Msg::LeaveAlbum(name.to_owned()).into());
+    picked.extend(slot(ui, ("albums", CHIPS), |ui| chips(ui, "Remove", albums.map(leave))));
     picked
 }
 
 /// Chips, each with a cross that does what `hover` says.
-pub(super) fn chips<'a>(
+pub(super) fn chips(
     ui: &mut egui::Ui,
-    (names, hover): (impl Iterator<Item = &'a str>, &str),
-    remove: impl Fn(&str) -> Option<Msg>,
+    hover: &str,
+    chips: impl Iterator<Item = (String, Msg)>,
 ) -> Vec<Msg> {
     ui.horizontal_wrapped(|ui| {
-        let clicked =
-            |name: &&str| ui.button(format!("{name}  \u{2716}")).on_hover_text(hover).clicked();
-        names.filter(clicked).filter_map(&remove).collect()
+        let clicked = |(name, _): &(String, Msg)| {
+            ui.button(format!("{name}  \u{2716}")).on_hover_text(hover).clicked()
+        };
+        chips.filter(clicked).map(|(_, remove)| remove).collect()
     })
     .inner
 }

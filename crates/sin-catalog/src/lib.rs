@@ -32,7 +32,7 @@ pub mod when;
 mod xml;
 pub mod xmp;
 
-pub use albums::Albums;
+pub use albums::{Albums, Relatives};
 pub use catalog::{Bounds, Catalog, Collection, Country, Overview, Sort, SortKey, Year};
 pub use copies::{Copies, Kin};
 pub use develop::{Adjust, Develop};
@@ -45,3 +45,4 @@ pub use query::Query;
 pub use shares::Shares;
 pub use stacks::{Part, Stacks};
 pub use trips::Trip;
+pub use when::When;

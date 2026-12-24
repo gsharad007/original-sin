@@ -44,7 +44,7 @@ fn a_star_or_a_tag_makes_nothing_be_found_again() {
 fn what_is_found_follows_photos_that_come_go_or_change_their_time() {
     let mut catalog = day_out();
     assert_eq!(catalog.overview().in_bursts, 6);
-    drop(catalog.apply(&[5], &Edit::Taken(LocalSecond::parse_exif("2024:05:01 12:00:00"))));
+    drop(catalog.apply(&[5], &Edit::Taken(crate::when::said("2024-05-01 12:00"))));
     assert_eq!(catalog.overview().in_bursts, 5);
     catalog.add_copy(0).expect("a copy");
     assert_eq!(catalog.overview().events[0].count, 7);

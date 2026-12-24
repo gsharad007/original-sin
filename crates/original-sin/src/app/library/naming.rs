@@ -125,11 +125,13 @@ impl Library {
     }
 
     fn rename_person(&mut self, from: &str, to: &str) -> Vec<Cmd> {
+        let before = self.catalog.albums.clone();
+        self.catalog.albums.rename_person(from, to);
         let metas = self.catalog.rename_person(from, to);
         if self.collection == Collection::Person(from.to_owned()) {
             self.collection = Collection::Person(to.to_owned());
         }
-        self.remember(Step::metas(metas))
+        self.remember(Step { metas, ..Step::albums(before, Vec::new()) })
     }
 }
 

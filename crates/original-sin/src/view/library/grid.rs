@@ -4,12 +4,13 @@
 use std::sync::Arc;
 
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, ScrollArea, vec2};
+use sin_catalog::when::whole_month;
 use sin_catalog::{Collection, Entry, SortKey};
 
 use super::copies;
 use super::fixed::pane;
 use super::keys;
-use super::layout::{GAP, HEADING, Layout, Month, Row, squares};
+use super::layout::{GAP, HEADING, Layout, Period, Row, squares};
 use super::tile::Scene;
 use crate::app::library::{Library, browse};
 use crate::app::{Msg, Tab};
@@ -74,7 +75,7 @@ fn laid_out(library: &Library, (columns, side): (usize, f32), ui: &egui::Ui) -> 
 
 fn new_layout(library: &Library, squares: (usize, f32)) -> Layout {
     if by_date(library) {
-        Layout::by_month(&months(library), squares)
+        Layout::by_period(&periods(library), squares)
     } else if let Some(runs) = grouped(library).then(|| copies::runs(library)).flatten() {
         Layout::by_run(runs, squares)
     } else {
@@ -92,10 +93,10 @@ const fn grouped(library: &Library) -> bool {
     matches!(library.collection, Collection::Duplicates | Collection::Bursts)
 }
 
-fn months(library: &Library) -> Vec<Month> {
+/// The month each photo was taken in, or what is known of when it was.
+fn periods(library: &Library) -> Vec<Period> {
     let entries = library.shown.iter().map(|&at| library.catalog.get(at));
-    let date = |entry: Option<&Entry>| entry.and_then(Entry::date);
-    entries.map(|entry| date(entry).map(|date| (date.year(), u8::from(date.month())))).collect()
+    entries.map(|entry| entry.and_then(Entry::days).map(whole_month)).collect()
 }
 
 /// Why there is nothing here, and the way on.

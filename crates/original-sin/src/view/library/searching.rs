@@ -8,7 +8,7 @@ use crate::app::Msg;
 use crate::app::library::{Library, browse};
 
 /// What to type, and what it finds.
-pub(crate) const EXAMPLES: [(&str, &str); 18] = [
+pub(crate) const EXAMPLES: [(&str, &str); 19] = [
     ("beach sunset", "photos with both words, wherever they are written"),
     ("\"new year\"", "words exactly as they stand"),
     ("beach OR lake", "photos with either"),
@@ -16,11 +16,12 @@ pub(crate) const EXAMPLES: [(&str, &str); 18] = [
     ("(beach OR lake) -#kids", "brackets keep words together"),
     ("#family", "a keyword, or one of its other words"),
     ("@Ada", "someone on the photo"),
+    ("children:Ada", "also parents:, siblings:, grandparents:, cousins: and family:"),
     ("place:Paris", "a town or a country; also album: and folder:"),
-    ("date:2019..2021", "a stretch of time; also year:2023 and before:2020-06"),
+    ("date:2019..2021", "a stretch of time; also year:2023, before:2020-06 and date:1980s"),
     ("rating>=4", "stars; also label:red"),
     ("is:fav", "also picked, rejected, raw, edited, copy, video, blurry, blinking"),
-    ("is:placed", "also dated, tagged, captioned, people, landscape, portrait"),
+    ("is:placed", "also dated, roughly, tagged, captioned, people, landscape, portrait"),
     ("shows:dog", "what Find saw in the photo; text: is what it read there"),
     ("camera:canon", "also lens: and type:raw or type:jpg"),
     ("iso>=1600", "also f<=2.8, mm:24..70 and shutter>=1/30"),

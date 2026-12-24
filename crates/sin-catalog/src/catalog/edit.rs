@@ -1,6 +1,7 @@
 use super::Catalog;
 use crate::entry::Entry;
 use crate::meta::{Edit, Face, Meta, Tag};
+use crate::when::When;
 
 impl Catalog {
     /// Applies an edit and returns the entries whose metadata really changed,
@@ -19,12 +20,12 @@ impl Catalog {
     }
 
     /// Moves the chosen photos' times by `seconds`, as when a camera clock was
-    /// wrong. Photos with no time are left alone. Returns what changed, with
+    /// wrong. Photos whose time is not known, or only roughly, are left alone. Returns what changed, with
     /// the metadata it replaced.
     pub fn shift_dates(&mut self, chosen: &[usize], seconds: i64) -> Vec<(usize, Meta)> {
         let shifted = |entry: &Entry| {
             let moved = entry.local()?.unix().checked_add(seconds)?;
-            Some(sin_core::LocalSecond::from_unix(moved))
+            Some(When::At(sin_core::LocalSecond::from_unix(moved)))
         };
         let edits = chosen
             .iter()

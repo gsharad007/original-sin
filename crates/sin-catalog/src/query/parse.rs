@@ -1,9 +1,11 @@
 //! Reads what is typed in the search box.
 
 use super::Rule;
-use super::asked::{Day, State, Test, Text};
+use super::asked::{State, Test, Text};
+use super::day;
 use super::number::compared;
 use super::tokens::{Token, tokens};
+use crate::albums::Relation;
 use crate::meta::Label;
 
 /// The rules the text asks for, all of which must hold.
@@ -113,8 +115,16 @@ fn keyed(body: &str) -> Option<Rule> {
     if value.is_empty() {
         return None;
     }
+    said(key, value)
+        .or_else(|| marked(key, value))
+        .map(Rule::One)
+        .or_else(|| day::asked(key, value))
+}
+
+/// Words said of the photo, or whose relatives are on it.
+fn said(key: &str, value: &str) -> Option<Test> {
     let says = Text::named(key).map(|kind| Test::Says(kind, value.to_owned()));
-    says.or_else(|| marked(key, value)).map(Rule::One).or_else(|| dated(key, value))
+    says.or_else(|| Some(Test::Relative(Relation::named(key)?, value.to_owned())))
 }
 
 /// A filter on how the photo is marked.
@@ -124,19 +134,4 @@ fn marked(key: &str, value: &str) -> Option<Test> {
         "is" | "has" => State::named(value).map(Test::Is),
         _ => None,
     }
-}
-
-/// Photos of a day, month or year, since or before one, or from one to
-/// another: `date:2019..2021`.
-fn dated(key: &str, value: &str) -> Option<Rule> {
-    let day = |make: fn(String) -> Day, day: &str| Rule::One(Test::Taken(make(day.to_owned())));
-    Some(match (key, value.split_once("..")) {
-        ("year" | "date" | "on", Some((from, to))) => {
-            Rule::All(vec![day(Day::From, from), day(Day::To, to)])
-        }
-        ("year" | "date" | "on", None) => day(Day::On, value),
-        ("after" | "from", _) => day(Day::From, value),
-        ("before" | "until", _) => day(Day::Before, value),
-        _ => return None,
-    })
 }

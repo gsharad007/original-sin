@@ -5,6 +5,7 @@ use sin_core::Place;
 use super::{DC, DIGIKAM, EXIF, LR, MWG_RS, RDF, SIN, ST_AREA, TIFF, XML, XMP, coordinate};
 use crate::develop::lightroom::{self, CRS};
 use crate::meta::{Area, Face, Flag, Label, Meta, Rating, Rotation, Tag, tidy};
+use crate::when::When;
 use crate::xml::{Document, Element};
 
 /// A value of one property in one `rdf:Description`.
@@ -88,6 +89,8 @@ pub(super) struct Found {
     longitude: Option<f64>,
     altitude: Option<f64>,
     below_sea: bool,
+    /// The days it was taken on, where Exif's time cannot say them.
+    roughly: Option<When>,
     /// Lightroom's edit settings, by name.
     pub(super) lightroom: Vec<(String, String)>,
     /// Whether the packet holds this app's own recipe, which Lightroom's
@@ -163,6 +166,7 @@ impl Found {
                 self.meta.rotation = degrees.unwrap_or_default();
             }
             "People" => value.items().iter().for_each(|name| self.person(name, None)),
+            "Taken" => self.roughly = crate::when::said(&text),
             "Recipe" => self.own_recipe = true,
             _ => self.own_recipe |= crate::develop::take(&mut self.meta.develop, local, &text),
         }
@@ -188,7 +192,7 @@ impl Found {
             "GPSLongitude" => self.longitude = coordinate(text),
             "GPSAltitude" => self.altitude = rational(text),
             "GPSAltitudeRef" => self.below_sea = text.trim() == "1",
-            "DateTimeOriginal" => self.meta.taken = crate::when::parse(text),
+            "DateTimeOriginal" => self.meta.taken = crate::when::said(text),
             _ => {}
         }
     }
@@ -209,6 +213,8 @@ impl Found {
             .latitude
             .zip(self.longitude)
             .and_then(|(lat, lon)| Place::try_new(lat, lon, altitude));
+        let moment = self.meta.taken.filter(|when| when.moment().is_some());
+        self.meta.taken = moment.or(self.roughly).or(self.meta.taken);
         let theirs = (!self.own_recipe).then(|| lightroom::recipe(&self.lightroom)).flatten();
         self.meta.develop = theirs.unwrap_or(self.meta.develop);
         self.meta

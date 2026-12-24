@@ -1,5 +1,7 @@
 //! Other words for keywords, so that a search for one finds the other.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::Albums;
 use crate::meta::Tag;
 
@@ -14,13 +16,19 @@ impl Albums {
     /// changed anything.
     pub fn set_synonyms(&mut self, tag: &Tag, typed: &str) -> bool {
         let words = typed.split(',').map(str::trim).filter(|word| !word.is_empty());
-        let words: std::collections::BTreeSet<String> = words.map(str::to_owned).collect();
+        let words: BTreeSet<String> = words.map(str::to_owned).collect();
         let before = if words.is_empty() {
             self.synonyms.remove(tag.as_str())
         } else {
             self.synonyms.insert(tag.as_str().to_owned(), words.clone())
         };
         before.unwrap_or_default() != words
+    }
+
+    pub(super) fn merge_synonyms(&mut self, others: BTreeMap<String, BTreeSet<String>>) {
+        for (keyword, words) in others {
+            self.synonyms.entry(keyword).or_default().extend(words);
+        }
     }
 
     /// The other words for a keyword, and for those within it, follow it to
@@ -35,7 +43,7 @@ impl Albums {
 
     /// The keywords that a word, or part of one, is another word for.
     pub(crate) fn meant_by(&self, word: &str) -> impl Iterator<Item = Tag> {
-        let means = move |words: &std::collections::BTreeSet<String>| {
+        let means = move |words: &BTreeSet<String>| {
             words.iter().any(|other| other.to_lowercase().contains(word))
         };
         let keywords = self.synonyms.iter().filter(move |(_, words)| means(words));

@@ -11,6 +11,7 @@ use crate::albums::Albums;
 use crate::entry::Entry;
 use crate::meta::{Flag, Tag};
 use crate::quality::Quality;
+use crate::when::{Days, When, month_of};
 
 /// How many photos each thing has, by names the photos lend: a name kept
 /// for each photo would take longer than the counting.
@@ -30,7 +31,9 @@ fn by_name(tally: Tally<'_>) -> Vec<(String, usize)> {
 #[derive(Default)]
 pub(super) struct Counts<'a> {
     overview: Overview,
-    months: BTreeMap<(i32, u8), usize>,
+    /// Photos of each year and month, and those of just a year.
+    months: BTreeMap<(i32, Option<u8>), usize>,
+    roughly: BTreeMap<Days, usize>,
     folders: Tally<'a, &'a OsStr>,
     tags: Tally<'a>,
     people: Tally<'a>,
@@ -51,13 +54,21 @@ impl<'a> Counts<'a> {
         o.unplaced += tally(entry.place().is_none());
         o.blurry += tally(entry.quality.is_some_and(Quality::is_blurry));
         o.closed_eyes += tally(entry.quality.is_some_and(Quality::has_closed_eyes));
-        match entry.date() {
-            Some(date) => {
-                *self.months.entry((date.year(), u8::from(date.month()))).or_default() += 1;
-            }
-            None => o.undated += 1,
-        }
+        o.undated += tally(entry.days().is_none());
+        self.take_days(entry);
         self.take_groups(entry);
+    }
+
+    /// Counts the photo in its month, else in its year, else beside those
+    /// dated as roughly.
+    fn take_days(&mut self, entry: &Entry) {
+        let Some((from, to)) = entry.days() else { return };
+        if from.year() == to.year() {
+            let month = month_of((from, to)).map(|(_, month)| month);
+            *self.months.entry((from.year(), month)).or_default() += 1;
+        } else {
+            *self.roughly.entry((from, to)).or_default() += 1;
+        }
     }
 
     fn take_groups(&mut self, entry: &'a Entry) {
@@ -83,6 +94,8 @@ impl<'a> Counts<'a> {
     pub(super) fn finish(self, albums: &Albums) -> Overview {
         let mut overview = self.overview;
         overview.years = years(&self.months);
+        let roughly = self.roughly.into_iter();
+        overview.roughly = roughly.map(|((a, b), n)| (When::Between(a, b), n)).collect();
         overview.folders = folders(&self.folders);
         let tags = by_name(self.tags).into_iter();
         overview.tags = tags.filter_map(|(tag, count)| Some((Tag::parse(&tag)?, count))).collect();
@@ -98,12 +111,12 @@ impl<'a> Counts<'a> {
     }
 }
 
-fn years(months: &BTreeMap<(i32, u8), usize>) -> Vec<Year> {
+fn years(months: &BTreeMap<(i32, Option<u8>), usize>) -> Vec<Year> {
     let mut years: BTreeMap<i32, Year> = BTreeMap::new();
     for (&(year, month), &count) in months {
         let found = years.entry(year).or_insert_with(|| Year { year, ..Year::default() });
         found.count += count;
-        found.months.push((month, count));
+        found.months.extend(month.map(|month| (month, count)));
     }
     years.into_values().rev().collect()
 }

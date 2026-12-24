@@ -4,7 +4,9 @@
 use sin_core::Shot;
 
 use super::Seen;
+use super::day::Day;
 use super::number::{Compare, Measure, Number};
+use crate::albums::Relation;
 use crate::entry::Entry;
 use crate::meta::{Flag, Label, Tag};
 use crate::quality::Quality;
@@ -28,7 +30,7 @@ pub(super) struct State(usize);
 pub(super) struct Text(usize);
 
 /// The words after `is:`, and whether a photo is that.
-const STATES: [(Words, Is); 17] = [
+const STATES: [(Words, Is); 18] = [
     (&["fav", "favorite", "favourite", "starred"], |entry| entry.meta.favorite),
     (&["pick", "picked"], |entry| entry.meta.flag == Flag::Picked),
     (&["reject", "rejected"], |entry| entry.meta.flag == Flag::Rejected),
@@ -37,7 +39,8 @@ const STATES: [(Words, Is); 17] = [
     (&["photo", "picture"], |entry| !entry.is_video()),
     (&["tagged", "tags"], |entry| !entry.meta.tags.is_empty()),
     (&["captioned", "caption"], |entry| entry.caption().is_some()),
-    (&["dated", "date"], |entry| entry.date().is_some()),
+    (&["dated", "date"], |entry| entry.days().is_some()),
+    (&["roughly", "rough", "approximate"], |entry| entry.roughly().is_some()),
     (&["people", "faces"], |entry| !entry.meta.people.is_empty()),
     (&["blurry", "blurred", "soft"], |entry| entry.quality.is_some_and(Quality::is_blurry)),
     (&["blinking", "blink", "eyes-closed", "closed-eyes"], |entry| {
@@ -86,21 +89,15 @@ pub(super) enum Test {
     Says(Text, String),
     /// Has this keyword, or one within it.
     Within(Tag),
+    /// Has a relative of those of this name on it; found by who they are
+    /// once the library is known.
+    Relative(Relation, String),
+    /// Has the person of just this name on it.
+    Person(String),
     Number(Measure, Compare, Number),
     Label(Label),
     Is(State),
     Taken(Day),
-}
-
-/// Which days are asked for, as `YYYY-MM-DD`, or the start of it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Day {
-    /// On it, or in that month or year.
-    On(String),
-    From(String),
-    Before(String),
-    /// No later than it, or than that month or year.
-    To(String),
 }
 
 impl State {
@@ -120,18 +117,19 @@ impl Text {
     }
 }
 
-impl Day {
-    fn is(&self, day: &str) -> bool {
-        match self {
-            Self::On(asked) => day.starts_with(asked),
-            Self::From(first) => day >= first.as_str(),
-            Self::Before(end) => day < end.as_str(),
-            Self::To(last) => day < last.as_str() || day.starts_with(last),
-        }
-    }
-}
-
 impl Test {
+    /// Whose relatives, and which, this asks for.
+    pub(super) fn relative(&self) -> Option<(Relation, &str)> {
+        let Self::Relative(relation, word) = self else { return None };
+        Some((*relation, word))
+    }
+
+    /// The word this looks for among the keywords, if it does.
+    pub(super) fn tag_word(&self) -> Option<&str> {
+        let (Self::Text(word) | Self::Says(Text::TAGS, word)) = self else { return None };
+        Some(word)
+    }
+
     pub(super) fn holds(&self, seen: &Seen<'_>) -> bool {
         let entry = seen.entry;
         match self {
@@ -139,13 +137,15 @@ impl Test {
             Self::Says(Text(kind), word) => {
                 TEXTS.get(*kind).is_some_and(|(_, has)| has(seen, word))
             }
+            Self::Relative(..) => false,
+            Self::Person(name) => entry.meta.has_person(name),
             Self::Within(tag) => entry.meta.tags.iter().any(|own| own.is_within(tag)),
             Self::Number(measure, compare, bound) => {
                 measure.of(entry).is_some_and(|value| compare.holds(value, *bound))
             }
             Self::Label(label) => entry.meta.label == Some(*label),
             Self::Is(State(state)) => STATES.get(*state).is_some_and(|(_, is)| is(entry)),
-            Self::Taken(days) => entry.iso_date().is_some_and(|day| days.is(&day)),
+            Self::Taken(asked) => entry.days().is_some_and(|days| asked.holds(days)),
         }
     }
 }

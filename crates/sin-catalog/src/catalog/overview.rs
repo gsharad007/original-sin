@@ -5,6 +5,7 @@ use super::counts::Counts;
 use crate::events::Event;
 use crate::meta::Tag;
 use crate::trips::Trip;
+use crate::when::When;
 
 impl Catalog {
     /// The counts the sidebar shows.
@@ -60,6 +61,9 @@ pub struct Overview {
     pub unplaced: usize,
     /// Each year that has photos, with its months.
     pub years: Vec<Year>,
+    /// What was said of photos of which not even the year is known, such as
+    /// that they are from the 1980s, with how many.
+    pub roughly: Vec<(When, usize)>,
     /// Each folder that has photos in it or below it, with how many.
     pub folders: Vec<(PathBuf, usize)>,
     /// Each keyword, and each it is nested in, with how many photos have it.

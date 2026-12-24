@@ -37,13 +37,15 @@ fn set_up(library: &mut Library) -> GrowOptions {
 fn the_dialog_keeps_its_settings_and_makes_the_video_of_her_photos_oldest_first() {
     let mut library = with_ana(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"], &["c.jpg", "a.jpg"]);
     library.slideshowing.options.music = Some("/music/tune.mp3".into());
+    let ana = sin_catalog::Relatives { born: "2020-03-01".into(), ..Default::default() };
+    library.catalog.albums.relate("Ana", &ana);
     let options = set_up(&mut library);
     let commands = library.grow(Msg::Make);
     let [Cmd::Grow(making)] = &commands[..] else { panic!("{commands:?}") };
     let paths: Vec<_> = making.photos.iter().map(|grown| grown.item.relative.clone()).collect();
     assert_eq!(paths, [PathBuf::from("a.jpg"), PathBuf::from("c.jpg")]);
     let whens: Vec<_> = making.photos.iter().map(|grown| grown.when.as_str()).collect();
-    assert_eq!(whens, ["March 2024", "March 2024"]);
+    assert_eq!(whens, ["March 2024 \u{b7} 4", "March 2024 \u{b7} 4"]);
     assert_eq!(making.photos[0].face, FACE);
     assert_eq!((making.person.as_str(), making.options), ("Ana", options));
     assert_eq!(making.music.as_deref(), Some(Path::new("/music/tune.mp3")));

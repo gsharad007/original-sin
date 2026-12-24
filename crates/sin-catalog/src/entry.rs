@@ -5,6 +5,7 @@ use time::Date;
 
 use crate::meta::Meta;
 use crate::quality::Quality;
+use crate::when::{Days, When, iso_text};
 
 /// The town and country a photo was taken in.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -99,37 +100,66 @@ impl Entry {
         self.facts.path.parent().unwrap_or_else(|| Path::new(""))
     }
 
-    /// When the photo was taken by its own clock: the user's correction if
-    /// there is one, else the camera's.
+    /// When the photo was taken by its own clock: what the user said of it,
+    /// if anything, else the camera's time.
+    #[must_use]
+    pub fn when(&self) -> Option<When> {
+        self.meta.taken.or_else(|| self.facts.local.map(When::At))
+    }
+
+    /// The moment the photo was taken by its own clock, if it is known.
     #[must_use]
     pub fn local(&self) -> Option<sin_core::LocalSecond> {
-        self.meta.taken.or(self.facts.local)
+        self.when().and_then(When::moment)
+    }
+
+    /// When it was taken, where the user knows only roughly.
+    #[must_use]
+    pub fn roughly(&self) -> Option<When> {
+        self.meta.taken.filter(|when| when.moment().is_none())
     }
 
     /// Seconds when the photo was taken: by its own clock where known, else
     /// by the universal time its metadata gave; never the file's date.
     pub fn taken(&self) -> Option<i64> {
-        self.local()
-            .map(sin_core::LocalSecond::unix)
-            .or_else(|| self.facts.utc.map(sin_core::UtcSecond::unix))
+        let utc = || self.facts.utc.filter(|_| self.meta.taken.is_none());
+        let local = self.local().map(sin_core::LocalSecond::unix);
+        local.or_else(|| utc().map(sin_core::UtcSecond::unix))
     }
 
-    /// The day it was taken: the user's correction if any, else as the file
-    /// says.
+    /// The day it was taken, if that is known: the user's correction if
+    /// any, else as the file says.
+    #[must_use]
     pub fn date(&self) -> Option<Date> {
-        self.meta.taken.and_then(sin_core::LocalSecond::date).or_else(|| self.facts.calendar_date())
+        self.days().filter(|(from, to)| from == to).map(|(day, _)| day)
+    }
+
+    /// The first and the last of the days it may have been taken on, the
+    /// same one where the day is known.
+    pub fn days(&self) -> Option<Days> {
+        let said = self.meta.taken.and_then(When::days);
+        said.or_else(|| self.facts.calendar_date().map(|day| (day, day)))
     }
 
     /// The day it was taken, as `YYYY-MM-DD`.
     #[must_use]
     pub fn iso_date(&self) -> Option<String> {
-        self.date().map(|d| format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day()))
+        self.date().map(iso_text)
     }
 
-    /// Seconds used to order the timeline; the camera's wall clock when known.
+    /// The day it was taken as `YYYY-MM-DD`, or what is known of it, such as
+    /// `June 1987`.
+    #[must_use]
+    pub fn when_text(&self) -> Option<String> {
+        self.roughly().map(|when| when.to_string()).or_else(|| self.iso_date())
+    }
+
+    /// Seconds used to order the timeline; the camera's wall clock when known,
+    /// and the first it may have been where the day is not.
+    #[must_use]
     pub fn moment(&self) -> Option<i64> {
-        self.local()
-            .map(sin_core::LocalSecond::unix)
+        self.when()
+            .map(|when| when.start().unix())
             .or_else(|| self.facts.stamp().map(sin_core::UtcSecond::unix))
     }
 

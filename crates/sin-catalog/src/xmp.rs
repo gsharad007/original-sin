@@ -28,7 +28,7 @@ const SIN: &str = "https://github.com/gsharad007/original-sin/ns/1.0/";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
 
-const MANAGED: [(&str, &str); 21] = [
+const MANAGED: [(&str, &str); 22] = [
     (XMP, "Rating"),
     (XMP, "Label"),
     (XMP_RIGHTS, "Marked"),
@@ -50,6 +50,7 @@ const MANAGED: [(&str, &str); 21] = [
     (SIN, "Rotation"),
     (SIN, "People"),
     (SIN, "Recipe"),
+    (SIN, "Taken"),
 ];
 
 const PREFIXES: [(&str, &str); 10] = [

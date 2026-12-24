@@ -18,7 +18,7 @@ pub(super) fn whereabouts(library: &Library, at: usize) -> String {
     let standing = library.shown_for(at);
     let position = library.shown.iter().position(|&shown| shown == standing).map_or(0, |p| p + 1);
     let entry = library.catalog.get(at);
-    let (name, date) = (entry.map(Entry::name), entry.and_then(Entry::iso_date));
+    let (name, date) = (entry.map(Entry::name), entry.and_then(Entry::when_text));
     let (name, date) = (name.unwrap_or_default(), date.unwrap_or_default());
     let away = entry.filter(|entry| library.is_away(entry.path())).map_or("", |_| AWAY);
     let total = text::count(library.shown.len());

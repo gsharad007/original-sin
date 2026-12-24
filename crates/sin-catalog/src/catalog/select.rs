@@ -6,6 +6,7 @@ use crate::entry::Entry;
 use crate::meta::Flag;
 use crate::quality::Quality;
 use crate::query::Query;
+use crate::when::month_of;
 
 impl Catalog {
     /// The entries in a collection that match the search, in the chosen order.
@@ -78,13 +79,15 @@ impl Catalog {
     }
 
     fn belongs_by_date(entry: &Entry, collection: &Collection) -> Option<bool> {
-        let date = entry.date();
+        let days = entry.days();
+        let date = days.filter(|(from, to)| from == to).map(|(day, _)| day);
         Some(match collection {
-            Collection::Year(year) => date.is_some_and(|d| d.year() == *year),
-            Collection::Month(year, month) => {
-                date.is_some_and(|d| d.year() == *year && u8::from(d.month()) == *month)
+            Collection::Year(year) => {
+                days.is_some_and(|(from, to)| from.year() == *year && to.year() == *year)
             }
-            Collection::Undated => date.is_none(),
+            Collection::Month(year, month) => days.and_then(month_of) == Some((*year, *month)),
+            Collection::Roughly(when) => entry.meta.taken == Some(*when),
+            Collection::Undated => days.is_none(),
             Collection::OnThisDay(month, day) => {
                 date.is_some_and(|d| u8::from(d.month()) == *month && d.day() == *day)
             }

@@ -5,7 +5,11 @@ use serde::{Deserialize, Serialize};
 use sin_core::Gains;
 
 mod nested;
+mod relatives;
 mod synonyms;
+
+pub(crate) use relatives::Relation;
+pub use relatives::Relatives;
 
 /// Albums and saved searches. Stored in the library as JSON, so they travel
 /// with the photos. Paths are relative to the library and use `/`.
@@ -18,6 +22,9 @@ pub struct Albums {
     /// Other words for keywords, by keyword.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     synonyms: BTreeMap<String, BTreeSet<String>>,
+    /// When people were born, and whose children they are.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    people: BTreeMap<String, relatives::Someone>,
 }
 
 pub(crate) fn key_of(path: &Path) -> String {
@@ -66,9 +73,8 @@ impl Albums {
         }
         let kept = std::mem::replace(&mut self.searches, other.searches);
         self.searches.extend(kept);
-        for (keyword, words) in other.synonyms {
-            self.synonyms.entry(keyword).or_default().extend(words);
-        }
+        self.merge_synonyms(other.synonyms);
+        self.merge_people(other.people);
     }
 
     /// Adds each photo to the albums a Takeout says it is in.

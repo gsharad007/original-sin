@@ -103,7 +103,7 @@ fn on_tick(response: &egui::Response) -> bool {
 /// What a photo is called, when it was taken and where.
 fn about(entry: &Entry) -> String {
     let place = entry.place_name.as_ref().map(sin_catalog::PlaceName::label);
-    let parts = [Some(entry.name()), entry.iso_date(), place, entry.caption().map(str::to_owned)];
+    let parts = [Some(entry.name()), entry.when_text(), place, entry.caption().map(str::to_owned)];
     parts.into_iter().flatten().collect::<Vec<_>>().join("\n")
 }
 

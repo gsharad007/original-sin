@@ -7,6 +7,7 @@ use crate::albums::Albums;
 use crate::entry::Entry;
 use crate::likeness::Likeness;
 use crate::meta::Tag;
+use crate::when::When;
 
 mod counts;
 
@@ -68,6 +69,8 @@ pub enum Collection {
     Year(i32),
     /// Photos taken in this year and month, from 1 to 12.
     Month(i32, u8),
+    /// Photos the user said this of, and no more, of when they were taken.
+    Roughly(When),
     /// Photos whose date is not known.
     Undated,
     /// Photos in this folder or below it, relative to the library.

@@ -48,16 +48,23 @@ fn dialog(naming: &Naming, problem: Option<&str>, ui: &mut egui::Ui) -> Vec<Msg>
     let typed = typing(&naming.typed, title.id, ui);
     ui.label(muted(more));
     ui.label(RichText::new(problem.unwrap_or(" ")).color(theme::DANGER));
-    typed.into_iter().chain(buttons(problem.is_none(), ui)).collect()
+    let buttons = save_or_cancel(problem.is_none(), [Name::Confirm, Name::Cancel], ui);
+    typed.into_iter().chain(buttons).collect()
 }
 
-fn buttons(usable: bool, ui: &mut egui::Ui) -> Vec<Msg> {
+/// The two ways out of a dialog, and what each sends; what is typed may
+/// not do yet.
+pub(super) fn save_or_cancel<M: Into<Msg>>(
+    usable: bool,
+    [save, cancel]: [M; 2],
+    ui: &mut egui::Ui,
+) -> Option<Msg> {
     let buttons = ui.horizontal(|ui| {
-        let save = ui.add_enabled(usable, Button::new("Save")).clicked();
-        let cancel = ui.button("Cancel").clicked();
-        [save.then_some(Name::Confirm), cancel.then_some(Name::Cancel)]
+        let saved = ui.add_enabled(usable, Button::new("Save")).clicked();
+        let left = ui.button("Cancel").clicked();
+        saved.then_some(save).or_else(|| left.then_some(cancel))
     });
-    buttons.inner.into_iter().flatten().map(Msg::from).collect()
+    buttons.inner.map(Into::into)
 }
 
 /// The field, with all of it selected at first; Enter confirms.

@@ -34,6 +34,7 @@ fn named_after(collection: &Collection) -> Option<String> {
         Collection::Folder(folder) => folder.file_name()?.to_string_lossy().into_owned(),
         Collection::Year(year) => year.to_string(),
         Collection::Month(year, month) => format!("{} {year}", month_name(*month)),
+        Collection::Roughly(when) => when.to_string(),
         _ => return None,
     })
 }
@@ -111,11 +112,14 @@ fn one_of_each(o: &Overview) -> impl Iterator<Item = Named> {
     rows.map(|((name, shown), count)| (name.to_owned(), "Collection", count, shown))
 }
 
-/// Years, months and trips, newest first.
+/// Years and months, dates known only roughly, and trips.
 fn times(o: &Overview) -> impl Iterator<Item = Named> {
     let trips = o.trips.iter().rev();
     let trips = trips.map(|t| (t.title(), "Trip", t.count, Collection::Event(t.first, t.last)));
-    o.years.iter().rev().flat_map(months).chain(trips)
+    let roughly = o.roughly.iter();
+    let roughly =
+        roughly.map(|&(when, n)| (when.to_string(), "Dates", n, Collection::Roughly(when)));
+    o.years.iter().rev().flat_map(months).chain(roughly).chain(trips)
 }
 
 fn months(year: &Year) -> Vec<Named> {

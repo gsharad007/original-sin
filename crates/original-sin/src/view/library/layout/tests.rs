@@ -2,8 +2,10 @@
 
 use super::*;
 
-const JUNE: Month = Some((2023, 6));
-const MAY: Month = Some((2023, 5));
+/// The days typed so, such as `June 2023`.
+fn on(text: &str) -> Period {
+    sin_catalog::when::said(text).and_then(When::days)
+}
 
 #[test]
 fn a_page_is_the_rows_wholly_in_view() {
@@ -23,8 +25,8 @@ fn squares_fill_the_width() {
 
 #[test]
 fn each_month_that_fills_a_row_gets_a_heading() {
-    let months = [vec![JUNE; 5], vec![MAY; 2], vec![None; 1]].concat();
-    let layout = Layout::by_month(&months, (3, 100.0));
+    let periods = [vec![on("June 2023"); 5], vec![on("May 2023"); 2], vec![None; 1]].concat();
+    let layout = Layout::by_period(&periods, (3, 100.0));
     let rows: Vec<_> = layout.rows.iter().map(|r| (r.first, r.count)).collect();
     assert_eq!(rows, [(0, 3), (3, 2), (5, 3)]);
     let headings: Vec<_> = layout.rows.iter().filter_map(|r| r.heading.as_deref()).collect();
@@ -34,10 +36,13 @@ fn each_month_that_fills_a_row_gets_a_heading() {
 }
 
 #[test]
-fn runs_are_named_by_the_months_they_span() {
-    assert_eq!(name_of((JUNE, MAY)), "May \u{2013} June 2023");
-    assert_eq!(name_of((JUNE, Some((2022, 12)))), "December 2022 \u{2013} June 2023");
-    assert_eq!(name_of((None, None)), "No date");
+fn runs_are_named_by_the_days_they_span() {
+    let named = |first, last| name_of((on(first), on(last)));
+    assert_eq!(named("June 2023", "May 2023"), "May \u{2013} June 2023");
+    assert_eq!(named("June 2023", "December 2022"), "December 2022 \u{2013} June 2023");
+    assert_eq!(named("1980s", "1980s"), "1980s");
+    assert_eq!(named("June 1987", "1980s"), "1980s \u{2013} June 1987");
+    assert_eq!(named("", ""), "No date");
 }
 
 #[test]

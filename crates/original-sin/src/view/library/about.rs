@@ -42,8 +42,9 @@ fn shows(entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
     }
     ui.label(muted("Shows"))
         .on_hover_text("Named by a model on this computer. Search for any of these words.");
-    let words = (entry.things.iter().map(String::as_str), "Not in this photo: take this word off");
-    chips(ui, words, |word| Some(things::Msg::Forget(word.to_owned()).into()))
+    let words = entry.things.iter();
+    let words = words.map(|word| (word.clone(), things::Msg::Forget(word.clone()).into()));
+    chips(ui, "Not in this photo: take this word off", words)
 }
 
 /// What judging found wrong with the photo, if anything.

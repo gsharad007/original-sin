@@ -10,6 +10,7 @@ use super::{
 use crate::Entry;
 use crate::develop::lightroom::CRS;
 use crate::meta::{Flag, Meta, Tag};
+use crate::when::When;
 use crate::xml::{self, Document, Element, Node, escaped};
 
 /// Writes `meta` into `existing` (or a fresh packet), keeping every property it
@@ -48,7 +49,7 @@ pub fn for_copy(entry: &Entry, place: bool) -> Option<String> {
         tags: entry.meta.tags.clone(),
         caption: entry.caption().map(str::to_owned),
         place: entry.place().filter(|_| place),
-        taken: entry.local(),
+        taken: entry.when(),
         creator: entry.meta.creator.clone(),
         copyright: entry.meta.copyright.clone(),
         ..Meta::default()
@@ -126,25 +127,29 @@ fn description_of(meta: &Meta, own_recipe: bool, foreign: &Foreign) -> Element {
 
 fn simple_properties(meta: &Meta) -> Vec<(String, String)> {
     let rating = (meta.rating.stars() > 0).then(|| meta.rating.stars().to_string());
-    let flag = match meta.flag {
-        Flag::Unflagged => None,
-        Flag::Picked => Some("pick".to_owned()),
-        Flag::Rejected => Some("reject".to_owned()),
-    };
     let rotation = (meta.rotation.turns() > 0).then(|| meta.rotation.degrees().to_string());
     let mut found = vec![
         ("xmp:Rating", rating),
         ("xmp:Label", meta.label.map(|l| l.name().to_owned())),
         ("sin:Favorite", meta.favorite.then(|| "True".to_owned())),
-        ("sin:Flag", flag),
+        ("sin:Flag", flag_word(meta.flag).map(str::to_owned)),
         ("sin:Rotation", rotation),
-        ("exif:DateTimeOriginal", meta.taken.map(crate::when::xmp_text)),
+        ("exif:DateTimeOriginal", meta.taken.and_then(When::xmp_text)),
+        ("sin:Taken", meta.taken.and_then(When::xmp_days)),
         ("xmpRights:Marked", meta.copyright.as_ref().map(|_| "True".to_owned())),
     ];
     found.extend(meta.place.map(gps_properties).unwrap_or_default());
     let develop = crate::develop::properties(&meta.develop);
     found.extend(develop.into_iter().map(|(name, value)| (name, Some(value))));
     found.into_iter().filter_map(|(name, value)| Some((name.to_owned(), value?))).collect()
+}
+
+const fn flag_word(flag: Flag) -> Option<&'static str> {
+    match flag {
+        Flag::Unflagged => None,
+        Flag::Picked => Some("pick"),
+        Flag::Rejected => Some("reject"),
+    }
 }
 
 fn gps_properties(place: Place) -> Vec<(&'static str, Option<String>)> {

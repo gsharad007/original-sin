@@ -12,7 +12,7 @@ use super::fixed::row;
 use super::sidebar::month_name;
 use crate::app::Msg;
 use crate::app::library::naming::{self, What};
-use crate::app::library::{Library, Section, browse, edit, faces, family};
+use crate::app::library::{Library, Section, browse, edit, faces, family, relatives};
 use crate::text;
 
 /// How far in a row under another starts.
@@ -66,7 +66,9 @@ impl Row {
 pub(super) fn length(library: &Library, section: Section) -> usize {
     let o = &library.overview;
     match section {
-        Section::Timeline => o.years.iter().map(|year| 1 + year.months.len()).sum(),
+        Section::Timeline => {
+            o.roughly.len() + o.years.iter().map(|year| 1 + year.months.len()).sum::<usize>()
+        }
         Section::Places => o.countries.iter().map(|country| 1 + country.towns.len()).sum(),
         Section::Albums => o.albums.len(),
         Section::Folders => o.folders.len(),
@@ -96,7 +98,10 @@ fn named(library: &Library, section: Section) -> (&Names, fn(String) -> Collecti
 pub(super) fn rows(library: &Library, section: Section, range: Range<usize>) -> Vec<Row> {
     let o = &library.overview;
     match section {
-        Section::Timeline => nested(o.years.iter().rev(), range, |year| self::year(library, year)),
+        Section::Timeline => {
+            let years = o.years.iter().rev().flat_map(|year| self::year(library, year));
+            part(roughly(library).chain(years), range, |row| row)
+        }
         Section::Places => nested(o.countries.iter(), range, |found| country(library, found)),
         Section::Trips => part(o.trips.iter().rev(), range, |trip| self::trip(library, trip)),
         Section::Events => part(o.events.iter().rev(), range, |event| self::event(library, event)),
@@ -161,8 +166,11 @@ fn indented(parts: usize) -> f32 {
 /// Someone named on photos.
 fn person(library: &Library, (name, count): &(String, usize)) -> Row {
     let row = Row::new(library, name.clone(), *count, Collection::Person(name.clone()));
-    let rename = ("Rename\u{2026}", naming::Msg::Ask(What::Person(name.clone())).into());
-    Row { actions: vec![rename], ..row }
+    let actions = vec![
+        ("Rename\u{2026}", naming::Msg::Ask(What::Person(name.clone())).into()),
+        ("Birthday and family\u{2026}", relatives::Msg::Ask(name.clone()).into()),
+    ];
+    Row { actions, ..row }
 }
 
 fn part<T>(
@@ -171,6 +179,15 @@ fn part<T>(
     make: impl Fn(T) -> Row,
 ) -> Vec<Row> {
     items.skip(range.start).take(range.len()).map(make).collect()
+}
+
+/// What was said of photos of which not even the year is known.
+fn roughly(library: &Library) -> impl Iterator<Item = Row> {
+    library
+        .overview
+        .roughly
+        .iter()
+        .map(|&(when, count)| Row::new(library, when.to_string(), count, Collection::Roughly(when)))
 }
 
 /// A year, which shows all of it, then its months.

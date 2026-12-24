@@ -31,7 +31,7 @@ fn is_covered(app: &App, ctx: &Context) -> bool {
 const fn in_dialog(library: &Library) -> bool {
     let making = library.printing.open || library.collaging.open || library.slideshowing.open;
     let about = library.growing.person.is_some() || library.sharing.album.is_some();
-    let naming = library.naming.is_some();
+    let naming = library.naming.is_some() || library.relating.is_some();
     let sorted = library.sorting.is_some() && library.viewer.is_none();
     library.organising.asking() || making || about || naming || sorted
 }

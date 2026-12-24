@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use sin_core::{Extras, LocalSecond, Place, Said};
+use sin_core::{Extras, Place, Said};
 
 use crate::develop::{Adjust, Develop};
+use crate::when::When;
 use sin_cast::SaturatingFrom;
 
 /// Stars, from none to five.
@@ -276,7 +277,7 @@ pub struct Meta {
     /// The people named on it.
     pub people: Vec<Face>,
     /// When the photo was taken, set by the user to fix a wrong camera clock.
-    pub taken: Option<LocalSecond>,
+    pub taken: Option<When>,
     /// Edits shown and exported but never written into the file.
     pub develop: Develop,
     /// Who made the photo, as `dc:creator`.
@@ -400,7 +401,7 @@ pub enum Edit {
     /// Takes off every face named this, in any case.
     RemovePerson(String),
     /// Sets when the photo was taken, or goes back to the camera's time.
-    Taken(Option<LocalSecond>),
+    Taken(Option<When>),
     /// Changes the edits.
     Develop(Adjust),
     /// Sets who made the photo, trimmed, or takes it off.

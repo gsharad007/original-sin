@@ -5,7 +5,9 @@
 //! year of one a month; the one where their face is largest, with eyes
 //! open and sharpest. Faces too small to fill a frame are left out.
 
-use crate::events::day;
+use sin_core::LocalSecond;
+
+use crate::when::{Days, When, days_text, whole_month};
 use crate::{Area, Entry, Flag};
 
 /// A video holds no more photos than this; past it, the days are taken
@@ -14,24 +16,32 @@ pub const MOST: usize = 600;
 /// Faces narrower than this share of their photo are left out.
 pub const SMALLEST: f64 = 0.04;
 
+/// Photos known to be of no closer than this many days are left out.
+const VAGUEST: i64 = 366;
+
 /// A photo of the person: where it is in the catalog, their face on it,
-/// and when it was taken, in seconds by its own clock.
+/// and when it was taken by its own clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grown {
     /// Where the photo is in the catalog.
     pub at: usize,
     /// Their face on it.
     pub face: Area,
-    /// When it was taken, in seconds by its own clock.
-    pub taken: i64,
+    /// When it was taken by its own clock.
+    pub taken: When,
 }
 
 impl Grown {
     /// The month and year it was taken: "May 2024".
     #[must_use]
     pub fn when(&self) -> String {
-        let date = day(self.taken);
-        format!("{} {}", date.month(), date.year())
+        self.days().map(whole_month).map(days_text).unwrap_or_default()
+    }
+
+    /// The days it may have been taken on.
+    #[must_use]
+    pub fn days(&self) -> Option<Days> {
+        self.taken.days()
     }
 }
 
@@ -47,11 +57,24 @@ pub fn photos(entries: &[Entry], name: &str) -> Vec<Grown> {
         .filter(|(_, entry)| entry.meta.flag != Flag::Rejected)
         .filter_map(|(at, entry)| {
             let face = face_of(entry, name)?;
-            Some((Grown { at, face, taken: entry.taken()? }, rank(entry, face)))
+            Some((Grown { at, face, taken: taken(entry)? }, rank(entry, face)))
         })
         .collect();
-    found.sort_by_key(|(grown, _)| (grown.taken, grown.at));
+    found.sort_by_key(|(grown, _)| (grown.taken.start(), grown.at));
     evenly(best_each_day(found), MOST)
+}
+
+/// When the photo was taken, if that is known within a year.
+fn taken(entry: &Entry) -> Option<When> {
+    let moment = || entry.taken().map(|at| When::At(LocalSecond::from_unix(at)));
+    let within = |when: &When| when.days().is_some_and(|(a, b)| (b - a).whole_days() <= VAGUEST);
+    entry.when().or_else(moment).filter(within)
+}
+
+/// Whether both were taken on the same day, as far as is known.
+fn is_same_day(one: &Grown, other: &Grown) -> bool {
+    let day = |grown: &Grown| grown.taken.moment().and_then(LocalSecond::date);
+    day(one).is_some_and(|known| day(other) == Some(known))
 }
 
 /// The person's largest marked face on the photo, if wide enough.
@@ -80,7 +103,7 @@ fn best_each_day(found: Vec<(Grown, Rank)>) -> Vec<Grown> {
     let mut best: Vec<(Grown, Rank)> = Vec::new();
     for (grown, rank) in found {
         match best.last_mut() {
-            Some((last, kept)) if day(last.taken) == day(grown.taken) => {
+            Some((last, kept)) if is_same_day(last, &grown) => {
                 if rank > *kept {
                     (*last, *kept) = (grown, rank);
                 }

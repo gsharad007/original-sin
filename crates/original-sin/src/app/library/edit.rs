@@ -50,6 +50,9 @@ pub enum Msg {
     Repeat,
 }
 
+/// What a date is typed as.
+const WHENS: &str = "a time, a date such as June 1987 or 1980s, or a shift such as +2h or -1d 30m.";
+
 impl Library {
     pub(super) fn edit(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
@@ -131,17 +134,15 @@ impl Library {
     }
 
     /// Moves the chosen photos' times by a typed shift, or sets them to a
-    /// typed time.
+    /// typed time, or to a date known only roughly.
     fn fix_dates(&mut self, field: Field, text: &str) -> Vec<Cmd> {
         let targets = self.with_partners(self.targets(), false);
         let before = match field {
             Field::Shift => when::parse_shift(text).map(|s| self.catalog.shift_dates(&targets, s)),
-            _ => when::parse(text).map(|t| self.catalog.apply(&targets, &Edit::Taken(Some(t)))),
+            _ => when::said(text).map(|t| self.catalog.apply(&targets, &Edit::Taken(Some(t)))),
         };
         let Some(before) = before else {
-            self.notice = Some(format!(
-                "\u{201c}{text}\u{201d} is not a time or a shift like +2h or -1d 30m."
-            ));
+            self.notice = Some(format!("\u{201c}{text}\u{201d} is not {WHENS}"));
             return Vec::new();
         };
         self.draft_mut(field).clear();

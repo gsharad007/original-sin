@@ -93,7 +93,8 @@ impl Library {
 /// A photo as the gallery shows it, with its caption and the day it was
 /// taken, and the details its large copy carries.
 fn item(entry: &Entry, xmp: Option<String>) -> GalleryItem {
-    let when = entry.date().map(|date| format!("{} {} {}", date.day(), date.month(), date.year()));
+    let roughly = entry.roughly().map(|when| when.to_string());
+    let when = roughly.or_else(|| entry.days().map(sin_catalog::when::days_text));
     GalleryItem {
         relative: entry.path().to_path_buf(),
         rotation: entry.meta.rotation,
