@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use sin_core::ContentHash;
+use sin_core::{ContentHash, Extras, Gains};
 
 use crate::albums::Albums;
 use crate::entry::Entry;
@@ -205,6 +205,20 @@ impl Catalog {
             return self.find(path);
         }
         self.entries.iter().position(|e| e.copy == copy && e.path() == path)
+    }
+
+    /// Takes in what a Takeout says of photos, the albums included.
+    pub fn gain(&mut self, gains: &Gains) {
+        self.albums.gain(gains);
+        for (photo, extras) in gains {
+            self.tell(photo, extras);
+        }
+    }
+
+    fn tell(&mut self, photo: &Path, extras: &Extras) {
+        if let Some(entry) = self.find(photo).and_then(|at| self.entries.get_mut(at)) {
+            entry.meta.gain(extras);
+        }
     }
 
     /// The photo a virtual copy was made from, or the photo itself.

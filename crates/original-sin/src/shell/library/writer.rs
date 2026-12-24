@@ -5,6 +5,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread::{self, JoinHandle};
 
 use sin_catalog::{Albums, Meta, Shares};
+use sin_core::Gains;
 use sin_imaging::kept::Kept as _;
 use sin_library::organise::{self, Job};
 
@@ -25,6 +26,8 @@ pub(super) enum Save {
     Shares(PathBuf, Shares),
     /// What updating shared albums did in a library not open now.
     Updates(PathBuf, Vec<Update>),
+    /// What an import brought besides photos.
+    Gains(PathBuf, Gains),
     Cache(Option<PathBuf>, Kept),
     /// Details to write into photos, and the scan cache to keep their new
     /// hashes in.
@@ -93,6 +96,11 @@ impl Writer {
         self.give(Write::Save(Save::Updates(root, updates)));
     }
 
+    /// Keeps the albums, people and favourites an import brought.
+    pub(in crate::shell) fn gains(&self, root: PathBuf, gains: Gains) {
+        self.give(Write::Save(Save::Gains(root, gains)));
+    }
+
     pub(in crate::shell) fn organise(&self, root: PathBuf, job: Job) {
         self.give(Write::Files(root, job));
     }
@@ -151,6 +159,7 @@ pub(super) fn save(job: Save) -> Result<usize, String> {
     match job {
         Save::Meta(root, items) => details::write_beside(&root, &items),
         records @ (Save::Albums(..) | Save::Shares(..) | Save::Updates(..)) => save_record(records),
+        Save::Gains(root, gains) => sin_library::takeout::keep(&root, &gains).map(|()| 0),
         Save::Into(root, items, scans) => details::write_into(&root, &items, scans.as_deref()),
         Save::Cache(None, _) => Ok(0),
         Save::Cache(Some(cache), Kept::Things(things)) => {

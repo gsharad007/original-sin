@@ -27,6 +27,24 @@ fn what_was_updated_is_kept_in_a_library_since_left() {
 }
 
 #[test]
+fn what_an_import_brought_is_kept_in_the_library() {
+    let root = tempfile::tempdir().expect("temp");
+    std::fs::write(root.path().join("a.jpg"), b"photo").expect("a photo");
+    let extras = sin_core::Extras::new(true, [], ["Paris"]);
+    let mut shell = shell();
+    let mut keep = |photo: &str| {
+        let gains = [(PathBuf::from(photo), extras.clone())].into();
+        let keep = library::Cmd::KeepGains { root: root.path().into(), gains };
+        shell.run(Cmd::Library(keep), &egui::Context::default());
+        super::saved_result(&shell)
+    };
+    assert_eq!(keep("a.jpg"), Ok(0));
+    assert!(sin_library::read_meta(root.path(), std::path::Path::new("a.jpg")).favorite);
+    assert_eq!(sin_library::load_albums(root.path()).count("Paris"), 1);
+    assert_eq!(keep("gone.jpg"), Err("gone.jpg: the photo is gone".to_owned()));
+}
+
+#[test]
 fn the_shared_albums_record_is_saved_in_the_library() {
     let root = tempfile::tempdir().expect("temp");
     let mut shares = sin_catalog::Shares::default();

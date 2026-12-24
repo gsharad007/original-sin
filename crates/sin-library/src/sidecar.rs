@@ -62,14 +62,13 @@ pub fn read_meta_or(root: &Path, relative: &Path, said: Option<&Said>) -> Meta {
 /// The largest photo read to see whether it says anything.
 const LARGEST: u64 = 256 << 20;
 
-/// Whether the photo itself says anything, so that taking the last of it
-/// off needs a sidecar to say so.
-fn says_anything(photo: &Path) -> bool {
+/// What the photo itself says, if anything.
+pub(crate) fn said_by(photo: &Path) -> Option<Said> {
     let extension = photo.extension().and_then(|e| e.to_str()).unwrap_or_default();
     let small = fs::metadata(photo).is_ok_and(|m| m.len() <= LARGEST);
-    MediaKind::from_extension(extension) == Some(MediaKind::Photo)
-        && small
-        && fs::read(photo).is_ok_and(|bytes| sin_engine::said_in(&bytes).is_some())
+    let read = small && MediaKind::from_extension(extension) == Some(MediaKind::Photo);
+    let bytes = read.then(|| fs::read(photo).ok()).flatten()?;
+    sin_engine::said_in(&bytes)
 }
 
 /// Writes the metadata into the photo's sidecar, keeping whatever other tools
@@ -88,7 +87,8 @@ pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
     }
     let target = sidecar_of(root, relative);
     let existing = existing(&target)?;
-    if existing.is_none() && meta.is_empty() && !says_anything(&photo) {
+    // WHY: taking off the last of what the photo itself says needs a sidecar to say so
+    if existing.is_none() && meta.is_empty() && said_by(&photo).is_none() {
         return Ok(());
     }
     replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
@@ -222,7 +222,7 @@ pub fn save_shares(root: &Path, shares: &Shares) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use sin_catalog::{Rating, Tag};
 
     use super::*;
@@ -258,7 +258,7 @@ mod tests {
     }
 
     /// A JPEG header whose packet gives three stars and a tag.
-    fn saying() -> Vec<u8> {
+    pub(crate) fn saying() -> Vec<u8> {
         let packet = xmp::write(None, &rated());
         let payload = [&b"http://ns.adobe.com/xap/1.0/\0"[..], packet.as_bytes()].concat();
         let length = u16::try_from(payload.len() + 2).expect("short").to_be_bytes();

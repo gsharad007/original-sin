@@ -4,8 +4,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use rayon::prelude::*;
 use sin_core::Facts;
 
+use crate::beside;
 use crate::cache::Cache;
 use crate::cancel::{Cancel, Cancelled};
+use crate::keepsakes::Note;
 use crate::listing::{Item, Listing};
 use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
 use crate::progress::{Phase, Progress, Report};
@@ -15,7 +17,21 @@ use crate::unreadable::Unreadable;
 
 pub(crate) struct Read {
     pub facts: Vec<Facts>,
+    /// What the files beside a Takeout's photos say of them.
+    pub notes: Vec<Note>,
     pub unreadable: Vec<Unreadable>,
+}
+
+impl Read {
+    fn take(&mut self, result: Result<Known, Unreadable>) {
+        match result {
+            Ok((facts, note)) => {
+                self.facts.push(facts);
+                self.notes.extend(note);
+            }
+            Err(error) => self.unreadable.push(error),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,7 +72,7 @@ impl Source<'_> {
         opener: &mut Opener,
         item: &Item,
         cancel: &Cancel,
-    ) -> Result<Result<Facts, Unreadable>, Cancelled> {
+    ) -> Result<Result<Known, Unreadable>, Cancelled> {
         if cancel.is_requested() {
             return Err(Cancelled);
         }
@@ -76,32 +92,42 @@ impl Source<'_> {
         Ok(describe(item, self.cache.first(content), kept.as_deref(), moov.as_deref()))
     }
 
-    fn finish(&self, opener: &mut Opener, item: &Item, mut facts: Facts) -> Facts {
+    fn finish(&self, opener: &mut Opener, item: &Item, facts: Facts) -> Known {
         if self.side == Side::Library {
-            return facts;
+            return (facts, None);
         }
-        let found = self
-            .listing
-            .sidecar_of(item)
-            .and_then(|json| opener.read_all(self.root, &json).ok())
-            .map(|bytes| sidecar::parse(&String::from_utf8_lossy(&bytes)))
-            .unwrap_or_default();
-        facts.utc = found.taken.or(facts.utc);
-        facts.place = found.place;
-        facts.caption = found.caption;
-        facts.modified = item.modified;
-        facts
+        let file = self.listing.sidecar_of(item);
+        let text = file.as_ref().and_then(|file| opener.read_all(self.root, file).ok());
+        let text = text.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let (photo, content) = (item.relative.clone(), facts.content);
+        let note = file.zip(text.as_deref().map(beside::told));
+        let note = note.map(|(file, told)| Note { photo, content, file, told });
+        (dated(facts, item, text.as_deref()), note)
     }
 }
 
+/// The facts of a Takeout file with what the file beside it says.
+fn dated(facts: Facts, item: &Item, beside: Option<&str>) -> Facts {
+    let found = beside.map(sidecar::parse).unwrap_or_default();
+    Facts {
+        utc: found.taken.or(facts.utc),
+        place: found.place,
+        caption: found.caption,
+        modified: item.modified,
+        ..facts
+    }
+}
+
+/// What was read of a file, and what the file beside it says.
+type Known = (Facts, Option<Note>);
+
 /// The files read and those that could not be, with each video that gave
 /// only universal time put on a clock.
-fn sorted(results: Vec<Result<Facts, Unreadable>>) -> Read {
-    let (mut facts, unreadable) =
-        results.into_iter().fold((vec![], vec![]), |(mut ok, mut bad), r| {
-            r.map_or_else(|e| bad.push(e), |f| ok.push(f));
-            (ok, bad)
-        });
-    crate::clocks::settle(&mut facts, &jiff::tz::TimeZone::system());
-    Read { facts, unreadable }
+fn sorted(results: Vec<Result<Known, Unreadable>>) -> Read {
+    let mut read = Read { facts: vec![], notes: vec![], unreadable: vec![] };
+    for result in results {
+        read.take(result);
+    }
+    crate::clocks::settle(&mut read.facts, &jiff::tz::TimeZone::system());
+    read
 }

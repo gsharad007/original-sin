@@ -55,7 +55,9 @@ impl App {
             (tasks::Kind::Import, Screen::Finished(finished), _) => {
                 let summary = finished.summary();
                 let failed = unless_none(summary.failed, "could not be copied; see Import.");
-                Some(format!("Imported {} files.{failed}", text::count(summary.copied)))
+                let brings = text::brings(summary.brings);
+                let brings = brings.map(|brings| format!(" Added {brings}.")).unwrap_or_default();
+                Some(format!("Imported {} files.{brings}{failed}", text::count(summary.copied)))
             }
             (tasks::Kind::Drive, _, drive::Stage::Done { saved, failed, .. }) => {
                 let failed = unless_none(failed.len(), "failed.");
@@ -118,6 +120,9 @@ impl App {
             .map(Cmd::Phone)
             .into_iter()
             .collect();
+        let (root, gains) = (done.request.library.clone(), done.gains.clone());
+        let keep = (!gains.is_empty()).then(|| self.library.gained(root, gains));
+        commands.extend(keep.map(Cmd::Library));
         if self.library.root.is_some() && self.library.root == self.library_root() {
             let reload = self.library.on(library::load::Msg::Reload.into());
             commands.extend(reload.into_iter().map(Cmd::Library));

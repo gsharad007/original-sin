@@ -146,6 +146,7 @@ impl core::marker::Copy for original_sin::model::Stance
 impl core::marker::StructuralPartialEq for original_sin::model::Stance
 pub struct original_sin::model::Absolving
 pub original_sin::model::Absolving::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Absolving::gains: sin_core::keepsakes::Gains
 pub original_sin::model::Absolving::request: original_sin::model::ScanRequest
 pub original_sin::model::Absolving::under_way: original_sin::model::UnderWay
 pub original_sin::model::Absolving::unread: usize
@@ -153,11 +154,30 @@ impl original_sin::model::Absolving
 pub const fn original_sin::model::Absolving::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>) -> Self
 impl core::fmt::Debug for original_sin::model::Absolving
 pub fn original_sin::model::Absolving::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct original_sin::model::Brings
+pub original_sin::model::Brings::albums: usize
+pub original_sin::model::Brings::favorites: usize
+pub original_sin::model::Brings::people: usize
+impl original_sin::model::Brings
+pub const fn original_sin::model::Brings::any(self) -> bool
+pub fn original_sin::model::Brings::of(&sin_core::keepsakes::Gains) -> Self
+impl core::clone::Clone for original_sin::model::Brings
+pub fn original_sin::model::Brings::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Brings
+impl core::cmp::PartialEq for original_sin::model::Brings
+pub fn original_sin::model::Brings::eq(&self, &Self) -> bool
+impl core::default::Default for original_sin::model::Brings
+pub fn original_sin::model::Brings::default() -> Self
+impl core::fmt::Debug for original_sin::model::Brings
+pub fn original_sin::model::Brings::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Brings
+impl core::marker::StructuralPartialEq for original_sin::model::Brings
 pub struct original_sin::model::Findings
 pub original_sin::model::Findings::actions: alloc::vec::Vec<sin_core::plan::Action>
 pub original_sin::model::Findings::commit: original_sin::model::Commit
 pub original_sin::model::Findings::decisions: sin_core::plan::Decisions
 pub original_sin::model::Findings::filter: original_sin::model::Filter
+pub original_sin::model::Findings::gains: sin_core::keepsakes::Gains
 pub original_sin::model::Findings::preview: original_sin::model::Preview
 pub original_sin::model::Findings::request: original_sin::model::ScanRequest
 pub original_sin::model::Findings::scan: alloc::rcs::arc::Arc<sin_engine::scan::Scan>
@@ -177,6 +197,7 @@ impl core::fmt::Debug for original_sin::model::Findings
 pub fn original_sin::model::Findings::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct original_sin::model::Finished
 pub original_sin::model::Finished::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Finished::gains: sin_core::keepsakes::Gains
 pub original_sin::model::Finished::outcomes: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>
 pub original_sin::model::Finished::request: original_sin::model::ScanRequest
 pub original_sin::model::Finished::unread: usize
@@ -238,6 +259,7 @@ impl core::fmt::Debug for original_sin::model::Setup
 pub fn original_sin::model::Setup::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for original_sin::model::Setup
 pub struct original_sin::model::Summary
+pub original_sin::model::Summary::brings: original_sin::model::Brings
 pub original_sin::model::Summary::bytes: u64
 pub original_sin::model::Summary::copied: usize
 pub original_sin::model::Summary::failed: usize
@@ -254,6 +276,7 @@ impl core::marker::Copy for original_sin::model::Summary
 impl core::marker::StructuralPartialEq for original_sin::model::Summary
 pub struct original_sin::model::Tally
 pub original_sin::model::Tally::already_have: usize
+pub original_sin::model::Tally::brings: original_sin::model::Brings
 pub original_sin::model::Tally::copies: usize
 pub original_sin::model::Tally::copy_bytes: u64
 pub original_sin::model::Tally::duplicates: usize
@@ -261,6 +284,7 @@ pub original_sin::model::Tally::needs_review: usize
 pub original_sin::model::Tally::to_import: usize
 pub original_sin::model::Tally::undecided: usize
 impl original_sin::model::Tally
+pub const fn original_sin::model::Tally::anything(&self) -> bool
 pub fn original_sin::model::Tally::of(&[sin_core::verdict::Judgement], &[sin_core::plan::Action]) -> Self
 impl core::clone::Clone for original_sin::model::Tally
 pub fn original_sin::model::Tally::clone(&self) -> Self

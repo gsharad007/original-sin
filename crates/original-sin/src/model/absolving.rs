@@ -1,4 +1,4 @@
-use sin_core::Action;
+use sin_core::{Action, Gains};
 
 use super::Screen;
 use super::command::{Cmd, ScanRequest};
@@ -15,6 +15,8 @@ pub struct Absolving {
     pub actions: Vec<Action>,
     /// How many Takeout files the scan could not read.
     pub unread: usize,
+    /// The albums, people and favourites to add once all is copied.
+    pub gains: Gains,
     /// How far the copying has got, and whether the user has asked it to
     /// stop.
     pub under_way: UnderWay,
@@ -24,14 +26,15 @@ impl Absolving {
     /// The copying of this plan, just started.
     #[must_use]
     pub const fn new(request: ScanRequest, actions: Vec<Action>) -> Self {
-        Self { request, actions, unread: 0, under_way: UnderWay::STARTED }
+        Self { request, actions, unread: 0, gains: Gains::new(), under_way: UnderWay::STARTED }
     }
 
     pub(super) fn on(mut self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match self.under_way.take(msg) {
             Err(Msg::Absolved(outcomes)) => {
                 let finished = Finished::new(self.request, self.actions, outcomes);
-                (Screen::Finished(Finished { unread: self.unread, ..finished }), vec![])
+                let finished = Finished { unread: self.unread, ..finished }.gaining(self.gains);
+                (Screen::Finished(finished), vec![])
             }
             taken => (Screen::Absolving(self), taken.unwrap_or_default()),
         }

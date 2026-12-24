@@ -129,26 +129,47 @@ fn asides(ui: &mut egui::Ui) -> impl Iterator<Item = Msg> + use<> {
 }
 
 fn copy_button(findings: &Findings, main: bool, ui: &mut egui::Ui) -> Option<Msg> {
-    let copies = findings.tally.copies;
+    let tally = findings.tally;
+    let label = match tally.copies {
+        0 if tally.brings.any() => "Add details".to_owned(),
+        copies => format!("Copy {}", text::photos(copies)),
+    };
     let show = if main { primary } else { plain };
-    let clicked = show(ui, &format!("Copy {}", text::photos(copies)), copies > 0).clicked();
+    let clicked = show(ui, &label, tally.anything()).clicked();
     clicked.then_some(Msg::AskCommit)
 }
 
 /// What copying would do, or that there is nothing to copy.
 fn outlook(findings: &Findings) -> String {
     let tally = findings.tally;
+    let brings = text::brings(tally.brings);
     if tally.copies == 0 && tally.undecided == 0 {
-        return "You already have all of these.".to_owned();
+        return nothing_new(brings);
     }
+    let with = brings.map(|brings| format!(" with {brings},")).unwrap_or_default();
     let into = findings.request.library.display();
-    format!("{} into {into}", text::human_bytes(tally.copy_bytes))
+    format!("{}{with} into {into}", text::human_bytes(tally.copy_bytes))
+}
+
+/// What to say when every photo is in the library already.
+fn nothing_new(brings: Option<String>) -> String {
+    brings.map_or_else(
+        || "You already have all of these.".to_owned(),
+        |brings| format!("Adds {brings} to photos you already have."),
+    )
 }
 
 fn question(copies: usize, undecided: usize) -> String {
     let left_out = format!(" {} undecided will be left out.", text::count(undecided));
     let left_out = if undecided > 0 { left_out.as_str() } else { "" };
-    format!("Copy {}?{left_out}", text::photos(copies))
+    match copies {
+        0 => format!("Add these details?{left_out}"),
+        copies => format!("Copy {}?{left_out}", text::photos(copies)),
+    }
+}
+
+const fn agreed(copies: usize) -> &'static str {
+    if copies == 0 { "Yes, add" } else { "Yes, copy" }
 }
 
 /// Asked over the page before every copy, saying what it would leave out.
@@ -161,7 +182,7 @@ fn asked(findings: &Findings, ui: &egui::Ui) -> Vec<Msg> {
         ui.label(RichText::new(question(tally.copies, tally.undecided)).strong());
         ui.label(muted(outlook(findings)));
         ui.horizontal(|ui| {
-            let yes = primary(ui, "Yes, copy", true).clicked().then_some(Msg::Commit);
+            let yes = primary(ui, agreed(tally.copies), true).clicked().then_some(Msg::Commit);
             let no = plain(ui, text::CANCEL, true).clicked().then_some(Msg::DropCommit);
             yes.or(no)
         })

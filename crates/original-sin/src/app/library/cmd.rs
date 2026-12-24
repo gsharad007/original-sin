@@ -44,6 +44,11 @@ pub enum Cmd {
         root: PathBuf,
         updates: Vec<family::Update>,
     },
+    /// Keep the albums, people and favourites an import brought.
+    KeepGains {
+        root: PathBuf,
+        gains: sin_core::Gains,
+    },
     PickFolder(Purpose),
     PickGpx,
     /// Ask for music for a slideshow.

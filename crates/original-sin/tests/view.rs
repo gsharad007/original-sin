@@ -100,6 +100,25 @@ fn copying_asks_first_even_with_nothing_left_to_decide() {
 }
 
 #[test]
+fn albums_and_favourites_are_added_to_photos_already_there_once_asked() {
+    let mut model = chosen();
+    drop(model.step(Msg::StartScan));
+    drop(model.step(Msg::ScanEnded(ScanEnd::Done(Box::new(common::telling_scan(2))))));
+    let mut harness = harness(model);
+    let said = "Adds 1 album and 2 favourites to photos you already have.";
+    harness.get_by_label(said);
+    harness.get_by_label("Add details").click();
+    harness.run_steps(3);
+    harness.get_by_label("Add these details?");
+    assert_eq!(harness.get_all_by_label(said).count(), 2, "asked with what it adds");
+    harness.get_by_label("Yes, add").click();
+    harness.run_steps(3);
+    drop(harness.state_mut().step(Msg::Absolved(vec![])));
+    harness.run_steps(3);
+    harness.get_by_label("1 album and 2 favourites added");
+}
+
+#[test]
 fn copying_says_how_many_undecided_photos_it_leaves_out() {
     let harness = harness(judged(3, 0, 2));
     harness.get_by_label("Review 2 photos");

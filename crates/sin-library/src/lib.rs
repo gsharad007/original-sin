@@ -1,6 +1,6 @@
 //! A library on disk: opening it, its sidecars and albums, its folders and
 //! the photos moved between them, watching them for changes, lens profiles,
-//! and importing from Picasa.
+//! and importing from Picasa and Google Takeout.
 #![forbid(unsafe_code)]
 
 pub mod conflicts;
@@ -11,6 +11,7 @@ mod library;
 pub mod organise;
 mod picasa;
 mod sidecar;
+pub mod takeout;
 pub mod watch;
 
 pub use details::details;

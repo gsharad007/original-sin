@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use sin_core::{Facts, Judgement, Roots};
+use sin_core::{Facts, Judgement, Keepsakes, Roots};
 
 use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
 use crate::deepen::Look;
+use crate::keepsakes::gather;
 use crate::ledger::Ledger;
 use crate::listing::{Listing, list};
 use crate::progress::{Phase, Progress, Report};
@@ -55,6 +56,9 @@ pub struct Scan {
     pub judgements: Vec<Judgement>,
     /// The files that could not be read, and why.
     pub unreadable: Vec<Unreadable>,
+    /// The albums, people and favourites the Takeout tells of. What the
+    /// library already knows of them is for the caller to fill in.
+    pub keepsakes: Keepsakes,
 }
 
 pub(crate) struct Listed {
@@ -101,11 +105,12 @@ pub fn scan(
     let judgements = compare(facts, (roots, options), cancel, report)?;
     library.remember(&library_read.facts);
     takeout.remember(&takeout_read.facts);
-    let unreadable = unreadable_of(
-        (library.listing, takeout.listing),
-        (library_read.unreadable, takeout_read.unreadable),
-    );
-    Ok(Scan { library: library_read.facts, takeout: takeout_read.facts, judgements, unreadable })
+    let brought = gather(roots.takeout().path(), &takeout.listing, &takeout_read.notes);
+    let keepsakes = Keepsakes { brought, ..Keepsakes::default() };
+    let listings = (library.listing, takeout.listing);
+    let unreadable = unreadable_of(listings, (library_read.unreadable, takeout_read.unreadable));
+    let (library, takeout) = (library_read.facts, takeout_read.facts);
+    Ok(Scan { library, takeout, judgements, unreadable, keepsakes })
 }
 
 fn read_both(

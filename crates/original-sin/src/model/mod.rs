@@ -1,4 +1,5 @@
 mod absolving;
+mod brings;
 mod bucket;
 mod command;
 mod findings;
@@ -11,6 +12,7 @@ mod tally;
 mod under_way;
 
 pub use absolving::Absolving;
+pub use brings::Brings;
 pub use bucket::{Bucket, Filter, Stance};
 pub use command::{Cmd, ScanRequest, Side};
 pub use findings::{Commit, Findings};

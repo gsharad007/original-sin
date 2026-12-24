@@ -5,6 +5,7 @@
 
 mod absolve;
 mod apple;
+mod beside;
 mod cache;
 mod cancel;
 mod clock;
@@ -14,6 +15,7 @@ mod deepen;
 pub mod fixture;
 mod index;
 mod jpeg;
+mod keepsakes;
 mod ledger;
 mod listing;
 mod preview;

@@ -1336,6 +1336,7 @@ pub fn sin_catalog::Albums::delete(&mut self, &str)
 pub fn sin_catalog::Albums::forget(&mut self, &std::path::Path) -> alloc::vec::Vec<alloc::string::String>
 pub fn sin_catalog::Albums::forget_search(&mut self, &str)
 pub fn sin_catalog::Albums::from_json(&str) -> Self
+pub fn sin_catalog::Albums::gain(&mut self, &sin_core::keepsakes::Gains)
 pub fn sin_catalog::Albums::key(&std::path::Path) -> alloc::string::String
 pub fn sin_catalog::Albums::members(&self, &str) -> alloc::vec::Vec<std::path::PathBuf>
 pub fn sin_catalog::Albums::merge(&mut self, Self)
@@ -1406,6 +1407,7 @@ pub const fn sin_catalog::Catalog::entries(&self) -> &[sin_catalog::Entry]
 pub fn sin_catalog::Catalog::files(&self) -> impl core::iter::traits::iterator::Iterator<Item = &sin_catalog::Entry>
 pub fn sin_catalog::Catalog::find(&self, &std::path::Path) -> core::option::Option<usize>
 pub fn sin_catalog::Catalog::find_copy(&self, &std::path::Path, u16) -> core::option::Option<usize>
+pub fn sin_catalog::Catalog::gain(&mut self, &sin_core::keepsakes::Gains)
 pub fn sin_catalog::Catalog::get(&self, usize) -> core::option::Option<&sin_catalog::Entry>
 pub const fn sin_catalog::Catalog::is_empty(&self) -> bool
 pub const fn sin_catalog::Catalog::len(&self) -> usize
@@ -1595,6 +1597,7 @@ pub sin_catalog::Meta::rotation: sin_catalog::Rotation
 pub sin_catalog::Meta::tags: alloc::collections::btree::set::BTreeSet<sin_catalog::Tag>
 pub sin_catalog::Meta::taken: core::option::Option<sin_core::moment::LocalSecond>
 impl sin_catalog::Meta
+pub fn sin_catalog::Meta::gain(&mut self, &sin_core::keepsakes::Extras)
 pub fn sin_catalog::Meta::has_person(&self, &str) -> bool
 pub fn sin_catalog::Meta::is_empty(&self) -> bool
 pub fn sin_catalog::Meta::merged(self, &Self) -> Self

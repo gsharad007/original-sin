@@ -203,6 +203,25 @@ impl core::fmt::Debug for sin_core::Dimensions
 pub fn sin_core::Dimensions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_core::Dimensions
 impl core::marker::StructuralPartialEq for sin_core::Dimensions
+pub struct sin_core::Extras
+pub sin_core::Extras::albums: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+pub sin_core::Extras::favorite: bool
+pub sin_core::Extras::people: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+impl sin_core::Extras
+pub fn sin_core::Extras::beyond(self, &Self) -> Self
+pub fn sin_core::Extras::is_empty(&self) -> bool
+pub fn sin_core::Extras::join(&mut self, &Self)
+pub fn sin_core::Extras::new<'a>(bool, impl core::iter::traits::collect::IntoIterator<Item = &'a str>, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> Self
+impl core::clone::Clone for sin_core::Extras
+pub fn sin_core::Extras::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Extras
+impl core::cmp::PartialEq for sin_core::Extras
+pub fn sin_core::Extras::eq(&self, &Self) -> bool
+impl core::default::Default for sin_core::Extras
+pub fn sin_core::Extras::default() -> Self
+impl core::fmt::Debug for sin_core::Extras
+pub fn sin_core::Extras::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Extras
 pub struct sin_core::Facts
 pub sin_core::Facts::aliases: alloc::vec::Vec<sin_core::ContentHash>
 pub sin_core::Facts::bytes: u64
@@ -268,6 +287,21 @@ pub fn sin_core::Judgement::eq(&self, &Self) -> bool
 impl core::fmt::Debug for sin_core::Judgement
 pub fn sin_core::Judgement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_core::Judgement
+pub struct sin_core::Keepsakes
+pub sin_core::Keepsakes::brought: sin_core::Gains
+pub sin_core::Keepsakes::known: sin_core::Gains
+impl sin_core::Keepsakes
+pub fn sin_core::Keepsakes::gains(&self, &[sin_core::Judgement], &[sin_core::Action]) -> sin_core::Gains
+impl core::clone::Clone for sin_core::Keepsakes
+pub fn sin_core::Keepsakes::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Keepsakes
+impl core::cmp::PartialEq for sin_core::Keepsakes
+pub fn sin_core::Keepsakes::eq(&self, &Self) -> bool
+impl core::default::Default for sin_core::Keepsakes
+pub fn sin_core::Keepsakes::default() -> Self
+impl core::fmt::Debug for sin_core::Keepsakes
+pub fn sin_core::Keepsakes::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Keepsakes
 pub struct sin_core::Library(_)
 impl core::fmt::Debug for sin_core::Library
 pub fn sin_core::Library::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -439,3 +473,4 @@ impl core::marker::StructuralPartialEq for sin_core::VisualHash
 pub fn sin_core::is_sidecar_for(&str, &str) -> bool
 pub fn sin_core::judge(&[sin_core::Facts], &[sin_core::Facts]) -> alloc::vec::Vec<sin_core::Judgement>
 pub type sin_core::Decisions = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Choice>
+pub type sin_core::Gains = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Extras>

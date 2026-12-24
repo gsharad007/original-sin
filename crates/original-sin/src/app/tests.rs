@@ -87,6 +87,28 @@ fn a_finished_import_reloads_the_open_library() {
 }
 
 #[test]
+fn what_an_import_brought_is_kept_before_the_library_is_read_again() {
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg"]);
+    absolving(&mut app, "/t");
+    app.track_imports();
+    if let Screen::Absolving(absolving) = &mut app.merge.screen {
+        absolving.request.library = "/lib".into();
+        let extras = sin_core::Extras { favorite: true, ..Default::default() };
+        absolving.gains = [("a.jpg".into(), extras)].into();
+    }
+    let commands = app.step(Msg::Merge(merge::Msg::Absolved(vec![])));
+    let place = |wanted: fn(&library::Cmd) -> bool| {
+        commands.iter().position(|c| matches!(c, Cmd::Library(command) if wanted(command)))
+    };
+    let kept = place(|c| matches!(c, library::Cmd::KeepGains { .. })).expect("kept");
+    assert!(place(|c| matches!(c, library::Cmd::Open { .. })).is_some_and(|read| kept < read));
+    assert!(app.library.catalog.entries()[0].meta.favorite);
+    let told = "Imported 0 files. Added 1 favourite.";
+    assert_eq!(app.library.notice.as_deref(), Some(told));
+}
+
+#[test]
 fn the_map_fits_shows_and_places_photos() {
     let mut app = App { library: library(&["a.jpg", "b.jpg"]), ..App::default() };
     let place = Place::try_new(48.85, 2.35, None).expect("place");

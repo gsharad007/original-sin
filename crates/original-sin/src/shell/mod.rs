@@ -236,6 +236,7 @@ impl Shell {
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
             Library::SaveShares { root, shares } => self.writer.shares(root, shares),
             Library::KeepUpdates { root, updates } => self.writer.updates(root, updates),
+            Library::KeepGains { root, gains } => self.writer.gains(root, gains),
             Library::WriteInto { root, items } => {
                 self.writer.write_into(root, items, cache_folder().map(|c| sin_library::scans(&c)));
             }

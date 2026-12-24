@@ -1,6 +1,8 @@
 use sin_core::Layout;
 use sin_engine::{Phase, Thoroughness};
 
+use crate::model::Brings;
+
 pub(crate) const TITLE: &str = "Original Sin";
 pub(crate) const LIBRARY_TITLE: &str = "Your library";
 pub(crate) const LIBRARY_HINT: &str =
@@ -41,6 +43,24 @@ pub(crate) const DRIVE_FIRST: &str = "To upload or share albums, first add your 
 
 pub(crate) fn photos(count: usize) -> String {
     if count == 1 { "1 photo".to_owned() } else { format!("{} photos", self::count(count)) }
+}
+
+/// What an import adds besides photos, as `12 albums, 1 person and 55
+/// favourites`; nothing if it adds none.
+pub(crate) fn brings(brings: Brings) -> Option<String> {
+    let counts = [
+        some(brings.albums, "album", "albums"),
+        some(brings.people, "person", "people"),
+        some(brings.favorites, "favourite", "favourites"),
+    ];
+    let said: Vec<String> = counts.into_iter().flatten().collect();
+    let (last, rest) = said.split_last()?;
+    Some(if rest.is_empty() { last.clone() } else { format!("{} and {last}", rest.join(", ")) })
+}
+
+/// So many of something, or nothing if none.
+fn some(many: usize, one: &str, more: &str) -> Option<String> {
+    (many > 0).then(|| format!("{} {}", count(many), if many == 1 { one } else { more }))
 }
 
 /// A count with its thousands set apart: 20,000.
@@ -121,6 +141,16 @@ mod tests {
             let unique: std::collections::BTreeSet<_> = names.iter().collect();
             assert_eq!(unique.len(), names.len());
         }
+    }
+
+    #[test]
+    fn what_comes_with_photos_reads_as_a_sentence() {
+        let said = |albums, people, favorites| brings(Brings { albums, people, favorites });
+        assert_eq!(said(0, 0, 0), None);
+        assert_eq!(said(1, 0, 0).as_deref(), Some("1 album"));
+        assert_eq!(said(0, 1, 2).as_deref(), Some("1 person and 2 favourites"));
+        let all = said(1200, 2, 1);
+        assert_eq!(all.as_deref(), Some("1,200 albums, 2 people and 1 favourite"));
     }
 
     #[test]

@@ -131,6 +131,7 @@ pub fn sin_engine::Rewritten::fmt(&self, &mut core::fmt::Formatter<'_>) -> core:
 impl core::marker::StructuralPartialEq for sin_engine::Rewritten
 pub struct sin_engine::Scan
 pub sin_engine::Scan::judgements: alloc::vec::Vec<sin_core::verdict::Judgement>
+pub sin_engine::Scan::keepsakes: sin_core::keepsakes::Keepsakes
 pub sin_engine::Scan::library: alloc::vec::Vec<sin_core::facts::Facts>
 pub sin_engine::Scan::takeout: alloc::vec::Vec<sin_core::facts::Facts>
 pub sin_engine::Scan::unreadable: alloc::vec::Vec<sin_engine::Unreadable>

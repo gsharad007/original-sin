@@ -95,7 +95,13 @@ fn compared(alike: bool) -> Harness<'static, State> {
     let library: Vec<Facts> = alike.then(|| facts("lib/a.jpg", 1)).into_iter().collect();
     let takeout = vec![facts("t/a.jpg", 2), facts("t/b.jpg", 3)];
     let judgements = sin_core::judge(&library, &takeout);
-    let scan = sin_engine::Scan { library, takeout, judgements, unreadable: vec![] };
+    let scan = sin_engine::Scan {
+        library,
+        takeout,
+        judgements,
+        unreadable: vec![],
+        keepsakes: sin_core::Keepsakes::default(),
+    };
     let mut app = App { tab: Tab::Import, ..App::default() };
     let picked = [(Side::Library, "/photos"), (Side::Takeout, "/takeout")];
     let picked = picked.map(|(side, path)| Merge::Picked(side, path.into()));

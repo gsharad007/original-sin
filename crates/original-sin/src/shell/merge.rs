@@ -73,7 +73,10 @@ fn scan_in_background(request: &ScanRequest, cancel: &Cancel, post: &Post) {
                 decode: |bytes, path| picture::decode_at(bytes, path, picture::THUMB_SIDE),
             };
             match sin_engine::scan(&roots, &options, cancel, &progress_to(post)) {
-                Ok(scan) => ScanEnd::Done(Box::new(scan)),
+                Ok(mut scan) => {
+                    scan.keepsakes.known = sin_library::takeout::known(&request.library, &scan);
+                    ScanEnd::Done(Box::new(scan))
+                }
                 Err(Cancelled) => ScanEnd::Cancelled,
             }
         }
@@ -255,6 +258,23 @@ mod tests {
         let outcomes = rig.next_absolved();
         assert!(outcomes.iter().all(|o| o.result.is_ok()) && outcomes.len() == jobs.len());
         assert!(rig.library.path().join(&jobs[0].to).exists());
+    }
+
+    #[test]
+    fn a_scan_says_what_the_library_knows_of_the_photos_told_of() {
+        let rig = rig();
+        rig.photo("a.png", 10);
+        std::fs::copy(rig.takeout.path().join("a.png"), rig.library.path().join("a.png"))
+            .expect("the same photo");
+        std::fs::write(rig.takeout.path().join("a.png.json"), br#"{"favorited":true}"#)
+            .expect("write");
+        for known in [false, true] {
+            run(Cmd::Scan(rig.request()), rig.post.clone(), &mut Cancel::default());
+            let ScanEnd::Done(scan) = rig.next_end() else { panic!("scan should finish") };
+            let findings = crate::model::Findings::new(*scan, rig.request());
+            assert_eq!(findings.gains.is_empty(), known);
+            sin_library::takeout::keep(rig.library.path(), &findings.gains).expect("kept");
+        }
     }
 
     #[test]

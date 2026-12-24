@@ -30,6 +30,9 @@ fn headline(ui: &mut egui::Ui, summary: Summary) {
 }
 
 fn side_notes(ui: &mut egui::Ui, summary: Summary) {
+    if let Some(brings) = text::brings(summary.brings) {
+        ui.label(format!("{brings} added"));
+    }
     if summary.restored > 0 {
         ui.label(muted(format!("{} {}", text::photos(summary.restored), text::RESTORED)));
     }

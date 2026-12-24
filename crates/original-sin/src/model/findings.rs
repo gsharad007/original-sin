@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::{Action, Choice, Decisions, Plan};
+use sin_core::{Action, Choice, Decisions, Gains, Plan};
 use sin_engine::Scan;
 
 use super::Screen;
 use super::absolving::Absolving;
+use super::brings::Brings;
 use super::bucket::{Bucket, Filter};
 use super::command::{Cmd, ScanRequest};
 use super::message::Msg;
@@ -37,6 +38,9 @@ pub struct Findings {
     pub actions: Vec<Action>,
     /// The counts the screen shows.
     pub tally: Tally,
+    /// The albums, people and favourites that would come with the photos,
+    /// or go to those already in the library.
+    pub gains: Gains,
     /// Which files the list shows.
     pub filter: Filter,
     /// The files the list shows, by their place in the scan's order.
@@ -61,6 +65,7 @@ impl Findings {
             decisions: Decisions::new(),
             actions: Vec::new(),
             tally: Tally::default(),
+            gains: Gains::new(),
             filter: Filter::Everything,
             visible: Vec::new(),
             selected: None,
@@ -75,7 +80,8 @@ impl Findings {
     fn refreshed(self) -> Self {
         let actions = self.plan.actions(&self.decisions);
         let tally = Tally::of(&self.scan.judgements, &actions);
-        Self { actions, tally, ..self }
+        let gains = self.scan.keepsakes.gains(&self.scan.judgements, &actions);
+        Self { actions, tally: Tally { brings: Brings::of(&gains), ..tally }, gains, ..self }
     }
 
     fn filtered(self, filter: Filter) -> Self {
@@ -127,7 +133,7 @@ impl Findings {
             Msg::DecideAll(choice) => self.decide_all(choice),
             Msg::ImportAllRicher => self.import_all_richer(),
             Msg::PreviewReady(path, bytes) => self.preview_ready(&path, bytes),
-            Msg::AskCommit if self.tally.copies > 0 => Self { commit: Commit::Confirming, ..self },
+            Msg::AskCommit if self.tally.anything() => Self { commit: Commit::Confirming, ..self },
             Msg::DropCommit => Self { commit: Commit::Idle, ..self },
             _ => self,
         }
@@ -190,7 +196,8 @@ impl Findings {
         let jobs = self.jobs();
         let command = Cmd::Absolve { request: self.request.clone(), jobs };
         let unread = self.unread();
-        let absolving = Absolving { unread, ..Absolving::new(self.request, self.actions) };
+        let gains = self.gains;
+        let absolving = Absolving { unread, gains, ..Absolving::new(self.request, self.actions) };
         (Screen::Absolving(absolving), vec![command])
     }
 

@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use sin_core::Gains;
 
 /// Albums and saved searches. Stored in the library as JSON, so they travel
 /// with the photos. Paths are relative to the library and use `/`.
@@ -59,6 +60,19 @@ impl Albums {
         }
         for (name, words) in other.searches {
             self.searches.entry(name).or_insert(words);
+        }
+    }
+
+    /// Adds each photo to the albums a Takeout says it is in.
+    pub fn gain(&mut self, gains: &Gains) {
+        for (photo, extras) in gains {
+            self.put_in(photo, &extras.albums);
+        }
+    }
+
+    fn put_in(&mut self, photo: &Path, albums: &BTreeSet<String>) {
+        for album in albums {
+            self.add(album, [photo]);
         }
     }
 

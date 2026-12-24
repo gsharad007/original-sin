@@ -3,6 +3,8 @@
 //! have missed, and the photos chosen, which are at other places in the
 //! new catalog.
 
+mod gained;
+
 use std::path::PathBuf;
 
 use sin_catalog::{Catalog, Meta};

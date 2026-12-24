@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use sin_core::{LocalSecond, Place, Said};
+use sin_core::{Extras, LocalSecond, Place, Said};
 
 use crate::develop::{Adjust, Develop};
 use sin_cast::SaturatingFrom;
@@ -289,6 +289,15 @@ impl Meta {
             older.people.iter().filter(|face| !self.has_person(&face.name)).cloned().collect();
         self.people.extend(more);
         self
+    }
+
+    /// Takes in what a Takeout says of the photo: a favourite becomes one,
+    /// and people not yet named are. Nothing is taken off.
+    pub fn gain(&mut self, extras: &Extras) {
+        self.favorite |= extras.favorite;
+        let new = extras.people.iter().filter(|name| !self.has_person(name));
+        let new: Vec<Face> = new.map(|name| Face { name: name.clone(), area: None }).collect();
+        self.people.extend(new);
     }
 
     /// The names of the people on it.

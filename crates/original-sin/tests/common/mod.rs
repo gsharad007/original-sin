@@ -25,7 +25,13 @@ pub(crate) fn richer_scan(count: u8) -> Scan {
         .map(|n| photo(&format!("t/r{n}.jpg"), 100 + n, Some(&format!("2024:03:15 10:20:{n:02}"))))
         .collect();
     let judgements = sin_core::judge(&library, &takeout);
-    Scan { library, takeout, judgements, unreadable: vec![] }
+    Scan {
+        library,
+        takeout,
+        judgements,
+        unreadable: vec![],
+        keepsakes: sin_core::Keepsakes::default(),
+    }
 }
 
 pub(crate) fn scan_with(import: u8, covered: u8, doubtful: u8) -> Scan {
@@ -42,7 +48,23 @@ pub(crate) fn scan_with(import: u8, covered: u8, doubtful: u8) -> Scan {
         );
     }
     let judgements = sin_core::judge(&library, &takeout);
-    Scan { library, takeout, judgements, unreadable: vec![] }
+    Scan {
+        library,
+        takeout,
+        judgements,
+        unreadable: vec![],
+        keepsakes: sin_core::Keepsakes::default(),
+    }
+}
+
+/// A scan of photos the library already has, the Takeout saying that each
+/// is a favourite in the album Paris.
+pub(crate) fn telling_scan(covered: u8) -> Scan {
+    let mut scan = scan_with(0, covered, 0);
+    let extras = sin_core::Extras::new(true, [], ["Paris"]);
+    scan.keepsakes.brought =
+        scan.takeout.iter().map(|facts| (facts.path.clone(), extras.clone())).collect();
+    scan
 }
 
 /// The merge with both folders chosen.

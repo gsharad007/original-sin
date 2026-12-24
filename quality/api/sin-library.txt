@@ -43,6 +43,9 @@ pub fn sin_library::organise::carry_out(&std::path::Path, &sin_library::organise
 pub fn sin_library::organise::system_trash(&[std::path::PathBuf]) -> core::result::Result<(), alloc::string::String>
 pub type sin_library::organise::Bin<'a> = &'a dyn core::ops::function::Fn(&[std::path::PathBuf]) -> core::result::Result<(), alloc::string::String>
 pub type sin_library::organise::Outcome = (std::path::PathBuf, core::result::Result<(), alloc::string::String>)
+pub mod sin_library::takeout
+pub fn sin_library::takeout::keep(&std::path::Path, &sin_core::keepsakes::Gains) -> core::result::Result<(), alloc::string::String>
+pub fn sin_library::takeout::known(&std::path::Path, &sin_engine::scan::Scan) -> sin_core::keepsakes::Gains
 pub mod sin_library::watch
 pub struct sin_library::watch::Watch
 impl sin_library::watch::Watch

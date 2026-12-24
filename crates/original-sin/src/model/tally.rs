@@ -1,5 +1,6 @@
 use sin_core::{Action, Judgement};
 
+use super::brings::Brings;
 use super::bucket::{Bucket, Stance};
 
 /// The counts the findings screen shows.
@@ -19,6 +20,8 @@ pub struct Tally {
     pub copies: usize,
     /// The bytes that will be copied.
     pub copy_bytes: u64,
+    /// The albums, people and favourites that would be added.
+    pub brings: Brings,
 }
 
 impl Tally {
@@ -28,6 +31,12 @@ impl Tally {
         judgements.iter().zip(actions).fold(Self::default(), |tally, (judgement, action)| {
             tally.count(Bucket::of(judgement), action)
         })
+    }
+
+    /// Whether there is anything to copy or to add.
+    #[must_use]
+    pub const fn anything(&self) -> bool {
+        self.copies > 0 || self.brings.any()
     }
 
     fn count(self, bucket: Bucket, action: &Action) -> Self {
