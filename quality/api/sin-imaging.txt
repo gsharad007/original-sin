@@ -81,6 +81,7 @@ pub fn sin_imaging::picture::Histogram::fmt(&self, &mut core::fmt::Formatter<'_>
 impl core::marker::StructuralPartialEq for sin_imaging::picture::Histogram
 pub const sin_imaging::picture::THUMB_SIDE: u32
 pub fn sin_imaging::picture::base(&std::path::Path, &std::path::Path, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::picture::base_or_kept((&std::path::Path, &std::path::Path), (sin_core::hash::ContentHash, core::option::Option<&std::path::Path>), u32) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub fn sin_imaging::picture::colour_at(&image::images::dynimage::DynamicImage, (f64, f64), u32) -> core::option::Option<[f64; 3]>
 pub fn sin_imaging::picture::decode(&[u8], &std::path::Path) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub fn sin_imaging::picture::decode_at(&[u8], &std::path::Path, u32) -> core::option::Option<image::images::dynimage::DynamicImage>
@@ -91,12 +92,18 @@ pub fn sin_imaging::picture::encode_png(&image::images::dynimage::DynamicImage) 
 pub fn sin_imaging::picture::fitted(image::images::dynimage::DynamicImage, u32) -> image::images::dynimage::DynamicImage
 pub fn sin_imaging::picture::histogram(&image::images::buffer::RgbaImage) -> sin_imaging::picture::Histogram
 pub fn sin_imaging::picture::is_raw(&std::path::Path) -> bool
-pub fn sin_imaging::picture::keep_thumbnail(&std::path::Path, &std::path::Path, sin_core::hash::ContentHash, &std::path::Path) -> bool
+pub fn sin_imaging::picture::keep_thumbnail((&std::path::Path, &std::path::Path), sin_core::hash::ContentHash, &std::path::Path) -> bool
 pub fn sin_imaging::picture::looks_of(&image::images::buffer::RgbaImage) -> sin_core::hash::VisualHash
 pub fn sin_imaging::picture::luma(u8, u8, u8) -> u8
 pub fn sin_imaging::picture::rotated(image::images::dynimage::DynamicImage, sin_catalog::meta::Rotation) -> image::images::dynimage::DynamicImage
 pub fn sin_imaging::picture::thumbnail(&std::path::Path, &std::path::Path, sin_core::hash::ContentHash, core::option::Option<&std::path::Path>) -> core::option::Option<image::images::buffer::RgbaImage>
 pub fn sin_imaging::picture::thumbnail_file(&std::path::Path, sin_core::hash::ContentHash) -> std::path::PathBuf
+pub mod sin_imaging::previews
+pub fn sin_imaging::previews::clear(&std::path::Path) -> core::io::error::Result<()>
+pub fn sin_imaging::previews::file(&std::path::Path, sin_core::hash::ContentHash) -> std::path::PathBuf
+pub fn sin_imaging::previews::keep((&std::path::Path, &std::path::Path), sin_core::hash::ContentHash, &std::path::Path) -> bool
+pub fn sin_imaging::previews::kept(&std::path::Path, sin_core::hash::ContentHash) -> core::option::Option<image::images::dynimage::DynamicImage>
+pub fn sin_imaging::previews::usage(&std::path::Path) -> sin_imaging::thumbs::Usage
 pub mod sin_imaging::scale
 pub fn sin_imaging::scale::fit(u32, u32, u32) -> (u32, u32)
 pub fn sin_imaging::scale::fitted(&image::images::dynimage::DynamicImage, u32) -> core::option::Option<image::images::dynimage::DynamicImage>

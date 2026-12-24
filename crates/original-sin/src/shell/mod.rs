@@ -3,6 +3,7 @@
 
 mod clock;
 mod drive;
+mod frame;
 mod library;
 mod loader;
 mod merge;
@@ -23,11 +24,11 @@ use std::thread;
 use eframe::egui;
 use sin_engine::Cancel;
 
-use crate::app::library::colours;
+use crate::app::library::load;
 use crate::app::tasks::{self, Kind};
 use crate::app::{App, Cmd, Msg};
 use crate::gallery::Gallery;
-use crate::{settings, theme, view};
+use crate::{settings, theme};
 use library::Kept;
 
 /// Sends a message back to the app and wakes the window.
@@ -59,7 +60,8 @@ impl Post {
 /// holds, and progress for the status line.
 fn thumbnails_told(post: Post) -> loader::Tell {
     Arc::new(move |told| match told {
-        loader::Told::Usage(usage) => post.send(crate::app::library::load::Msg::Cache(usage)),
+        loader::Told::Usage(usage) => post.send(load::Msg::Cache(usage)),
+        loader::Told::Large(usage) => post.send(load::Msg::Large(usage)),
         loader::Told::Progress(done, total) => {
             post.send(tasks::Msg::Progress(Kind::Thumbnails, done, total));
         }
@@ -73,6 +75,11 @@ pub(crate) fn detach(job: impl FnOnce() + Send + 'static) {
 /// Where thumbnails, scans, tiles and place names are kept between runs.
 pub(crate) fn cache_folder() -> Option<PathBuf> {
     eframe::storage_dir(crate::text::TITLE)
+}
+
+/// Where the scans of the photos are kept between runs.
+pub(crate) fn scans() -> Option<PathBuf> {
+    cache_folder().map(|cache| sin_library::scans(&cache))
 }
 
 /// The network: the real one, except in tests, which never reach it.
@@ -98,6 +105,9 @@ pub struct Shell {
     web: Arc<dyn sin_cloud::http::Transport>,
     writer: library::Writer,
     gallery: Gallery,
+    /// The library's added folders, and whether each was there, when the
+    /// pictures in the gallery were asked for.
+    folders: Vec<(PathBuf, bool)>,
     loader: loader::Loader,
     /// Reads descriptions to search by, on a worker of its own.
     describer: Sender<Option<String>>,
@@ -129,7 +139,7 @@ impl Shell {
     fn find_card(&mut self, ctx: &egui::Context) {
         let post = self.post(ctx);
         let setting = std::env::var("SIN_GPU").ok();
-        let found = move |name| post.send(crate::app::library::load::Msg::Card(name));
+        let found = move |name| post.send(load::Msg::Card(name));
         self.loader.find_card(setting, found);
     }
 
@@ -155,6 +165,7 @@ impl Shell {
             describer: library::describing::reader(post, library::describing::in_cache),
             watcher: None,
             gallery: Gallery::default(),
+            folders: Vec::new(),
             loader,
             player: player::Player::new(speaker::Speaker::open),
         }
@@ -194,8 +205,8 @@ impl Shell {
         use crate::app::library::Cmd as Library;
         let Some(command) = self.save(command) else { return };
         match command {
-            Library::MakeThumbnails { root, photos, limit } => {
-                self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
+            Library::MakeThumbnails(making) => {
+                self.loader.make_ahead(making, thumbnails_told(post));
             }
             Library::Stop(kind) => self.stop(kind, &post),
             command @ (Library::Play { .. }
@@ -232,20 +243,16 @@ impl Shell {
         }
     }
 
-    /// Hands work to the threads that keep running beside the app: reading
-    /// descriptions and watching the library's folders.
     /// Hands writes to files to the writer thread, which does them in turn.
     fn save(&self, command: crate::app::library::Cmd) -> Option<crate::app::library::Cmd> {
         use crate::app::library::Cmd as Library;
         match command {
-            Library::Write { root, items } => self.writer.write(root, items),
+            Library::Write { root, items } => self.writer.write((root, scans()), items),
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
             Library::SaveShares { root, shares } => self.writer.shares(root, shares),
             Library::KeepUpdates { root, updates } => self.writer.updates(root, updates),
             Library::KeepGains { root, gains } => self.writer.gains(root, gains),
-            Library::WriteInto { root, items } => {
-                self.writer.write_into(root, items, cache_folder().map(|c| sin_library::scans(&c)));
-            }
+            Library::WriteInto { root, items } => self.writer.write_into((root, scans()), items),
             Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
             Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
             Library::Organise { root, job } => self.writer.organise(root, job),
@@ -254,6 +261,8 @@ impl Shell {
         None
     }
 
+    /// Hands work to the threads that keep running beside the app: reading
+    /// descriptions and watching the library's folders.
     fn keep_up(&mut self, command: crate::app::library::Cmd, post: Post) {
         use crate::app::library::Cmd as Library;
         match command {
@@ -274,35 +283,6 @@ impl Shell {
             post.send(tasks::Msg::Progress(Kind::Thumbnails, 0, 0));
         } else if let Some(stop) = self.stops.get(&kind) {
             stop.request();
-        }
-    }
-
-    fn frame(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        while let Ok(msg) = self.inbox.try_recv() {
-            self.apply(msg, &ctx);
-        }
-        self.loader.deliver(&mut self.gallery, &ctx);
-        self.player.keep(self.app.library.video_in_view().as_deref());
-        self.player.tick(&ctx, &mut self.gallery);
-        for msg in view::app::show(&self.app, &self.gallery, ui) {
-            self.apply(msg, &ctx);
-        }
-        let root = self.app.library.root.clone();
-        self.loader.request(self.gallery.take_wanted(), root.as_deref());
-        self.keep_pictures(&ctx);
-    }
-
-    /// Forgets the pictures that no longer look as asked: map tiles from
-    /// another server, photos in other colours.
-    fn keep_pictures(&mut self, ctx: &egui::Context) {
-        if self.loader.set_server(&self.app.map.server) {
-            self.gallery.forget_tiles();
-        }
-        match self.loader.set_colours(&self.app.library.screen) {
-            Some(Ok(())) => self.gallery.forget_photos(),
-            Some(Err(why)) => self.apply(colours::Msg::Unusable(why).into(), ctx),
-            None => {}
         }
     }
 }

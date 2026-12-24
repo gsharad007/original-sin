@@ -186,8 +186,10 @@ pub fn sin_engine::hash_of(&[u8]) -> sin_core::hash::ContentHash
 pub fn sin_engine::index(&std::path::Path, core::option::Option<&std::path::Path>, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Index, sin_engine::Cancelled>
 pub fn sin_engine::place_fields(sin_core::place::Place) -> alloc::vec::Vec<exif::tiff::Field>
 pub fn sin_engine::read_takeout_file(&sin_core::roots::Roots, &std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn sin_engine::remembered(&std::path::Path, &std::path::Path) -> alloc::vec::Vec<sin_core::facts::Facts>
 pub fn sin_engine::said_in(&[u8]) -> core::option::Option<sin_core::said::Said>
 pub fn sin_engine::scan(&sin_core::roots::Roots, &sin_engine::ScanOptions, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Scan, sin_engine::Cancelled>
+pub fn sin_engine::scan_file(&std::path::Path, &std::path::Path) -> std::path::PathBuf
 pub fn sin_engine::visual_hash_of(&image::images::dynimage::DynamicImage) -> sin_core::hash::VisualHash
 pub fn sin_engine::write_report(impl core::io::write::Write, &[sin_core::plan::Action], &[sin_engine::Outcome]) -> csv::error::Result<()>
 pub type sin_engine::Decode = fn(&[u8], &std::path::Path) -> core::option::Option<image::images::dynimage::DynamicImage>

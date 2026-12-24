@@ -215,12 +215,12 @@ fn thumbnails_are_cached_by_content() {
 fn thumbnails_are_kept_ahead_only_when_missing() {
     let (root, cache) = photo_and_cache();
     let content = ContentHash::from_bytes([8; 32]);
-    assert!(keep_thumbnail(root.path(), Path::new("a.jpg"), content, cache.path()));
+    assert!(keep_thumbnail((root.path(), Path::new("a.jpg")), content, cache.path()));
     assert!(thumbnail_file(cache.path(), content).exists());
     fs::remove_file(root.path().join("a.jpg")).expect("remove");
-    assert!(keep_thumbnail(root.path(), Path::new("a.jpg"), content, cache.path()));
+    assert!(keep_thumbnail((root.path(), Path::new("a.jpg")), content, cache.path()));
     let other = ContentHash::from_bytes([9; 32]);
-    assert!(!keep_thumbnail(root.path(), Path::new("a.jpg"), other, cache.path()));
+    assert!(!keep_thumbnail((root.path(), Path::new("a.jpg")), other, cache.path()));
 }
 
 #[test]

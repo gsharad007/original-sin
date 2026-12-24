@@ -203,7 +203,11 @@ pub fn thumbnail(
 /// Makes the photo's thumbnail and keeps it in the cache, unless it is kept
 /// there already. False when the photo cannot be read or the cache written.
 #[must_use]
-pub fn keep_thumbnail(root: &Path, relative: &Path, content: ContentHash, cache: &Path) -> bool {
+pub fn keep_thumbnail(
+    (root, relative): (&Path, &Path),
+    content: ContentHash,
+    cache: &Path,
+) -> bool {
     let file = thumbnail_file(cache, content);
     if file.exists() {
         return true;
@@ -221,6 +225,20 @@ fn small(path: &Path) -> Option<DynamicImage> {
 #[must_use]
 pub fn base(root: &Path, relative: &Path, side: u32) -> Option<DynamicImage> {
     Some(fitted(picture(&root.join(relative), side)?, side))
+}
+
+/// As [`base`], or for a photo in an added folder that is not there now,
+/// the largest picture of it kept in `cache`.
+#[must_use]
+pub fn base_or_kept(
+    (root, relative): (&Path, &Path),
+    (content, cache): (ContentHash, Option<&Path>),
+    side: u32,
+) -> Option<DynamicImage> {
+    if relative.is_absolute() && !relative.exists() {
+        return Some(fitted(crate::previews::kept(cache?, content)?, side));
+    }
+    base(root, relative, side)
 }
 
 /// A photo decoded whole, or a frame of a video at about `side`. Videos are
@@ -273,7 +291,7 @@ pub fn developed_thumbnail(
         return thumbnail(root, relative, content, cache);
     }
     if recipe.crop.is_some() {
-        let whole = base(root, relative, THUMB_SIDE * 8)?;
+        let whole = base_or_kept((root, relative), (content, cache), THUMB_SIDE * 8)?;
         return Some(crate::develop::developed(&whole, recipe, Some(THUMB_SIDE)));
     }
     let small = DynamicImage::ImageRgba8(thumbnail(root, relative, content, cache)?);

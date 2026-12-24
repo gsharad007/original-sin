@@ -10,15 +10,19 @@ use crate::app::library::{self as library, Library, Viewer, Zoom, viewer};
 use crate::text;
 use crate::view::keys;
 
+/// Said after a photo's name while its file cannot be read.
+const AWAY: &str = "   (its disk is not plugged in)";
+
 /// "3 of 365   beach.jpg   2023-06-04".
 pub(super) fn whereabouts(library: &Library, at: usize) -> String {
     let standing = library.shown_for(at);
     let position = library.shown.iter().position(|&shown| shown == standing).map_or(0, |p| p + 1);
     let entry = library.catalog.get(at);
-    let name = entry.map(Entry::name).unwrap_or_default();
-    let date = entry.and_then(Entry::iso_date).unwrap_or_default();
+    let (name, date) = (entry.map(Entry::name), entry.and_then(Entry::iso_date));
+    let (name, date) = (name.unwrap_or_default(), date.unwrap_or_default());
+    let away = entry.filter(|entry| library.is_away(entry.path())).map_or("", |_| AWAY);
     let total = text::count(library.shown.len());
-    format!("{} of {total}   {name}   {date}", text::count(position))
+    format!("{} of {total}   {name}   {date}{away}", text::count(position))
 }
 
 /// Ways of looking at the photo, each lit while it is on.

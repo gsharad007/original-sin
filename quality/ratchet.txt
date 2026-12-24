@@ -1,7 +1,7 @@
-blocks-nested-over-2 242
+blocks-nested-over-2 240
 files-over-200-lines 155
-functions-over-3-parameters 259
+functions-over-3-parameters 256
 functions-over-8-lines 1238
 functions-over-cognitive-15 0
-functions-over-cognitive-7 27
+functions-over-cognitive-7 26
 lint-expectations 45

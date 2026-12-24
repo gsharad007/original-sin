@@ -38,7 +38,7 @@ mod written;
 
 pub use absolve::{Copied, CopyError, Outcome, absolve};
 pub use cancel::{Cancel, Cancelled};
-pub use index::{Index, index};
+pub use index::{Index, index, remembered, scan_file};
 pub use preview::read_takeout_file;
 pub use probe::exif_in;
 pub use progress::{Phase, Progress};

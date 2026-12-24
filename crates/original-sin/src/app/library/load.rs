@@ -7,8 +7,9 @@ use sin_catalog::places::Gazetteer;
 use sin_engine::Progress;
 use sin_library::Opened;
 
+use super::folders::Large;
 use super::things::Words;
-use super::{Cmd, Library, Status};
+use super::{Cmd, Library, Making, Status};
 use crate::app::tasks::Kind;
 
 #[derive(Debug, Default)]
@@ -41,8 +42,12 @@ pub enum Msg {
     Done(PathBuf, Box<Result<Found, String>>),
     /// What the thumbnail cache holds, once trimmed.
     Cache(sin_imaging::thumbs::Usage),
+    /// What the screen-size copies of photos in added folders take.
+    Large(sin_imaging::thumbs::Usage),
     /// A new limit for the thumbnail cache, in bytes.
     CacheLimit(u64),
+    /// Keep screen-size copies of photos in added folders, or no longer.
+    KeepLarge(bool),
     /// The graphics card found to draw edits.
     Card(String),
 }
@@ -58,24 +63,27 @@ impl Library {
             }
             Msg::Done(root, found) if self.root.as_ref() == Some(&root) => self.finish(*found),
             Msg::Done(..) => Vec::new(),
-            msg @ (Msg::Cache(_) | Msg::Card(_)) => {
-                self.note(msg);
-                Vec::new()
-            }
             Msg::CacheLimit(limit) => {
                 self.thumb_limit = limit;
                 self.thumbnails_ahead().into_iter().collect()
             }
+            Msg::KeepLarge(on) => {
+                self.large = Large { on, ..Large::default() };
+                self.thumbnails_ahead().into_iter().collect()
+            }
+            found => self.note(found),
         }
     }
 
     /// Takes in what was found out about this computer.
-    fn note(&mut self, msg: Msg) {
+    fn note(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Cache(usage) => self.thumb_usage = Some(usage),
+            Msg::Large(usage) => self.large.usage = usage,
             Msg::Card(name) => self.card = Some(name),
             _ => {}
         }
+        Vec::new()
     }
 
     /// Opens a library, or reads the open one again while it stays on
@@ -111,23 +119,31 @@ impl Library {
     /// An empty library with this one's settings and its work under way.
     fn kept(&mut self) -> Self {
         Self {
+            card: self.card.take(),
+            backups: std::mem::take(&mut self.backups),
+            screen: std::mem::take(&mut self.screen),
+            tasks: std::mem::take(&mut self.tasks),
+            templates: std::mem::take(&mut self.templates),
+            video: self.video.kept(),
+            retouch: self.retouch.kept(),
+            faces: self.faces.kept(),
+            ..self.as_set()
+        }
+    }
+
+    /// An empty library shown and kept the way this one is.
+    fn as_set(&self) -> Self {
+        Self {
             today: self.today,
             thumb_size: self.thumb_size,
             thumb_limit: self.thumb_limit,
-            card: self.card.take(),
-            backups: std::mem::take(&mut self.backups),
+            large: self.large,
             by_description: self.by_description,
             separate_pairs: self.separate_pairs,
             looks: self.looks,
             arranged: self.arranged,
             write_back: self.write_back,
-            screen: std::mem::take(&mut self.screen),
-            tasks: std::mem::take(&mut self.tasks),
             copy_details: self.copy_details,
-            templates: std::mem::take(&mut self.templates),
-            video: self.video.kept(),
-            retouch: self.retouch.kept(),
-            faces: self.faces.kept(),
             ..Self::default()
         }
     }
@@ -152,19 +168,19 @@ impl Library {
     /// before stays unless something could not be read.
     fn take_in(&mut self, mut found: Found) -> Vec<Cmd> {
         self.keep_changes(&mut found);
-        let Found { opened, gazetteer, faces, things, writing, qualities, points, merged, shares } =
-            found;
-        let unreadable = opened.unreadable.len();
-        self.shares = shares;
-        self.things = things;
-        self.writing = writing;
-        self.qualities = qualities;
-        self.points = points;
+        self.shares = found.shares;
+        self.things = found.things;
+        self.writing = found.writing;
+        self.qualities = found.qualities;
+        self.points = found.points;
         self.by_description &= !self.points.is_empty();
+        self.faces.index = found.faces;
+        let opened = found.opened;
+        let disks = self.disks_told(&opened.folders);
         self.folders = opened.folders;
-        self.faces.index = faces;
-        self.adopt(opened.catalog, gazetteer);
-        self.tell_opened(unreadable, &merged);
+        self.adopt(opened.catalog, found.gazetteer);
+        self.tell_opened(opened.unreadable.len(), &found.merged);
+        self.notice = disks.or_else(|| self.notice.take());
         let mut commands = self.regroup();
         commands.extend(self.thumbnails_ahead());
         commands.extend(self.watch());
@@ -198,7 +214,8 @@ impl Library {
             .filter(|entry| !entry.is_copy())
             .map(|entry| (entry.path().to_path_buf(), entry.facts.content))
             .collect();
-        Some(Cmd::MakeThumbnails { root, photos, limit: self.thumb_limit })
+        let (limit, large) = (self.thumb_limit, self.large.on);
+        Some(Cmd::MakeThumbnails(Making { root, photos, limit, large }))
     }
 
     /// Tells the catalog what was found in its photos and judged of them.
@@ -295,7 +312,7 @@ mod tests {
             vec![entry("old.jpg", "2020:01:01 00:00:00"), entry("new.jpg", "2024:01:01 00:00:00")];
         let commands = library.load(Msg::Done("/lib".into(), found_in(entries)));
         let asked = commands.iter().find_map(|command| match command {
-            Cmd::MakeThumbnails { root, photos, .. } => Some((root.clone(), photos.clone())),
+            Cmd::MakeThumbnails(making) => Some((making.root.clone(), making.photos.clone())),
             _ => None,
         });
         let (root, photos) = asked.expect("thumbnails asked for");
@@ -313,7 +330,7 @@ mod tests {
         let commands = library.load(Msg::CacheLimit(1 << 30));
         assert_eq!(library.thumb_limit, 1 << 30);
         assert!(
-            matches!(commands.as_slice(), [Cmd::MakeThumbnails { limit, .. }] if *limit == 1 << 30)
+            matches!(commands.as_slice(), [Cmd::MakeThumbnails(making)] if making.limit == 1 << 30)
         );
     }
 

@@ -169,7 +169,12 @@ fn cancelling_reaches_the_running_work() {
     assert!(shell.merge_cancel.is_requested());
     shell.run(Cmd::Drive(crate::app::drive::Cmd::Cancel), &ctx);
     assert!(shell.drive_stop.load(Ordering::Relaxed));
-    let none = library::Cmd::MakeThumbnails { root: "/lib".into(), photos: Vec::new(), limit: 0 };
+    let none = library::Cmd::MakeThumbnails(library::Making {
+        root: "/lib".into(),
+        photos: Vec::new(),
+        limit: 0,
+        large: false,
+    });
     shell.run(Cmd::Library(none), &ctx);
     assert_eq!(shell.loader.ahead(), None);
 }

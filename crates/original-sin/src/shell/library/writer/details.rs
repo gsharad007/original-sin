@@ -1,9 +1,8 @@
 //! Writing what is said about photos, into them or beside them.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use sin_catalog::Meta;
-use sin_library::write_meta_of;
+use sin_library::away::Item;
 
 use crate::app::library::writeback::Items;
 
@@ -27,17 +26,14 @@ pub(super) fn write_into(
     }
 }
 
-/// Writes each photo's sidecar, going on past any that fail, and says
-/// which failed.
-pub(super) fn write_beside(root: &Path, items: &[(PathBuf, u16, Meta)]) -> Result<usize, String> {
-    let failed: Vec<String> = items
-        .iter()
-        .filter_map(|(relative, copy, meta)| {
-            let written = write_meta_of(root, relative, *copy, meta);
-            written.err().map(|why| format!("{}: {why}", relative.display()))
-        })
-        .collect();
-    told(items.len(), &failed)
+/// Writes each photo's sidecar, or notes it for when its disk is back,
+/// going on past any that fail, and says which failed.
+pub(super) fn write_beside(
+    root: &Path,
+    scans: Option<&Path>,
+    items: &[Item],
+) -> Result<usize, String> {
+    told(items.len(), &sin_library::away::write(root, scans, items))
 }
 
 /// How many photos were written, or which failed.

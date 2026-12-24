@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use sin_catalog::{Catalog, Entry};
+use sin_core::Facts;
 use sin_engine::{Cancel, Cancelled, Index, Progress, Unreadable};
 
+use crate::away::{self, Away, Keeping};
 use crate::sidecar::{copies_in, load_albums, read_meta_of, read_meta_or, unread_records};
 use sin_imaging::kept::Kept;
 use sin_sight::looks::Looks;
@@ -45,32 +47,63 @@ pub fn open(
     report: &(dyn Fn(Progress) + Sync),
 ) -> Result<Opened, Cancelled> {
     let scans = cache.map(scans);
-    let mut index = sin_engine::index(root, scans.as_deref(), cancel, report)?;
-    let folders: Vec<(PathBuf, bool)> =
-        crate::folders::load(root).into_iter().map(|f| (f.clone(), f.is_dir())).collect();
-    for (folder, _) in folders.iter().filter(|(_, there)| *there) {
-        let more = sin_engine::index(folder, scans.as_deref(), cancel, report)?;
+    let scans = scans.as_deref();
+    let mut index = sin_engine::index(root, scans, cancel, report)?;
+    let here = |folder: PathBuf| (folder.clone(), away::is_here(&folder, scans));
+    let folders: Vec<(PathBuf, bool)> = crate::folders::load(root).into_iter().map(here).collect();
+    index.unreadable.extend(away::settle(root, &folders, scans));
+    let keeping = keeping(&folders, scans);
+    for (folder, here) in &folders {
+        let read = || sin_engine::index(folder, scans, cancel, report);
+        let more = if *here { read()? } else { remembered(folder, scans) };
         take_in(&mut index, more, folder);
     }
     index.unreadable.extend(unread_records(root));
     let looks = cache.map(Looks::load).unwrap_or_default();
-    let catalog = Catalog::new(entries(root, index.facts, &looks), load_albums(root));
+    let away = Away::open(root, &folders, scans);
+    let entries = entries(root, index.facts, (&looks, &away));
+    noted(keeping, &entries);
+    let catalog = Catalog::new(entries, load_albums(root));
     Ok(Opened { catalog, unreadable: index.unreadable, folders })
+}
+
+/// The photos of a folder that is not there, as it was last read.
+fn remembered(folder: &Path, scans: Option<&Path>) -> Index {
+    Index { facts: away::photos(folder, scans), unreadable: Vec::new() }
+}
+
+fn noted(keeping: Vec<Keeping>, entries: &[Entry]) {
+    for keeping in keeping {
+        // WHY: without notes, what was said is only not shown while the disk is away
+        drop(keeping.finish(entries));
+    }
+}
+
+/// The notes to make of each folder that is there.
+fn keeping(folders: &[(PathBuf, bool)], scans: Option<&Path>) -> Vec<Keeping> {
+    let here = folders.iter().filter(|(_, here)| *here);
+    let kept = here.zip(scans.into_iter().cycle());
+    kept.map(|((folder, _), scans)| Keeping::start(folder, scans)).collect()
 }
 
 /// Each photo with what its sidecar says, or with none what the photo
 /// says of itself, then its virtual copies.
-fn entries(root: &Path, facts: Vec<sin_core::Facts>, looks: &Looks) -> Vec<Entry> {
+fn entries(root: &Path, facts: Vec<Facts>, (looks, away): (&Looks, &Away)) -> Vec<Entry> {
     let mut entries: Vec<Entry> = facts
         .into_par_iter()
         .map(|mut facts| {
             facts.visual = facts.visual.or_else(|| looks.get(facts.content));
-            let meta = read_meta_or(root, &facts.path, facts.said.as_deref());
+            let said = facts.said.as_deref();
+            let meta = if away.holds(&facts.path) {
+                away.meta(&facts.path, said)
+            } else {
+                read_meta_or(root, &facts.path, said)
+            };
             Entry::new(facts, meta)
         })
         .collect();
-    let copies = copies_of(root, &entries);
-    entries.extend(copies);
+    let copies = [copies_of(root, &entries), away.copies(&entries)];
+    entries.extend(copies.into_iter().flatten());
     entries
 }
 

@@ -17,6 +17,7 @@ const LOVED: Corner = (Align2::RIGHT_TOP, vec2(-8.0, 5.0));
 const FLAGGED: Corner = (Align2::LEFT_TOP, vec2(32.0, 5.0));
 const RATED: Corner = (Align2::LEFT_BOTTOM, vec2(8.0, -7.0));
 const PLAYS: Corner = (Align2::RIGHT_BOTTOM, vec2(-8.0, -7.0));
+const AWAY: Corner = (Align2::CENTER_BOTTOM, vec2(0.0, -7.0));
 const STACK: Corner = (Align2::CENTER_TOP, vec2(0.0, 5.0));
 
 const LOVE: Color32 = Color32::from_rgb(244, 63, 94);
@@ -49,11 +50,13 @@ fn said(meta: &Meta) -> [Option<Mark>; 3] {
     ]
 }
 
-/// The marks for what the photo is: a video, the best of a burst, and what
-/// its stack keeps under it.
-fn found(library: &Library, at: usize, entry: &Entry) -> [Option<Mark>; 3] {
+/// The marks for what the photo is: on a disk not plugged in, a video, the
+/// best of a burst, and what its stack keeps under it.
+fn found(library: &Library, at: usize, entry: &Entry) -> [Option<Mark>; 4] {
     let best = library.best_shots.contains(&at);
+    let away = library.is_away(entry.path());
     [
+        away.then(|| (AWAY, "Away".to_owned(), Color32::WHITE)),
         entry.is_video().then(|| (PLAYS, "\u{25b6}".to_owned(), Color32::WHITE)),
         best.then(|| (PLAYS, "Best".to_owned(), theme::ACCENT)),
         stack_mark(library, at).map(|kept| (STACK, kept.to_owned(), Color32::WHITE)),

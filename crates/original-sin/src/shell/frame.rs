@@ -1,0 +1,49 @@
+//! What happens each time the window is drawn.
+
+use eframe::egui;
+
+use super::Shell;
+use crate::app::library::colours;
+use crate::view;
+
+impl Shell {
+    /// One turn of the app: what came in is taken, then everything is
+    /// drawn and what was asked of it done.
+    pub(super) fn frame(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        while let Ok(msg) = self.inbox.try_recv() {
+            self.apply(msg, &ctx);
+        }
+        self.loader.deliver(&mut self.gallery, &ctx);
+        self.player.keep(self.app.library.video_in_view().as_deref());
+        self.player.tick(&ctx, &mut self.gallery);
+        for msg in view::app::show(&self.app, &self.gallery, ui) {
+            self.apply(msg, &ctx);
+        }
+        let root = self.app.library.root.clone();
+        self.loader.request(self.gallery.take_wanted(), root.as_deref());
+        self.follow_disks();
+        self.keep_pictures(&ctx);
+    }
+
+    /// Forgets the pictures that no longer look as asked: map tiles from
+    /// another server, photos in other colours.
+    fn keep_pictures(&mut self, ctx: &egui::Context) {
+        if self.loader.set_server(&self.app.map.server) {
+            self.gallery.forget_tiles();
+        }
+        match self.loader.set_colours(&self.app.library.screen) {
+            Some(Ok(())) => self.gallery.forget_photos(),
+            Some(Err(why)) => self.apply(colours::Msg::Unusable(why).into(), ctx),
+            None => {}
+        }
+    }
+
+    /// Forgets the pictures of photos whose disk has come or gone.
+    fn follow_disks(&mut self) {
+        if self.folders != self.app.library.folders {
+            self.folders.clone_from(&self.app.library.folders);
+            self.gallery.forget_photos();
+        }
+    }
+}

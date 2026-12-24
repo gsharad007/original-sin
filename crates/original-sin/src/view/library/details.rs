@@ -24,8 +24,33 @@ pub(super) fn show(library: &Library, at: usize, entry: &Entry, ui: &mut egui::U
     if let Some(histogram) = &details.histogram {
         paint(histogram, ui);
     }
-    fields(&details.fields, ui);
+    let known = library.is_away(entry.path()).then(|| known(entry));
+    fields(known.as_ref().unwrap_or(&details.fields), ui);
     Vec::new()
+}
+
+/// What the library knows of how the photo was taken without reading it.
+fn known(entry: &Entry) -> Vec<(String, String)> {
+    let known = KNOWN.iter().filter_map(|(label, of)| Some(((*label).to_owned(), of(entry)?)));
+    known.collect()
+}
+
+/// What a photo's own detail is, if the library knows it.
+type Known = (&'static str, fn(&Entry) -> Option<String>);
+
+const KNOWN: [Known; 7] = [
+    ("Pixels", |entry| entry.facts.shape.map(|s| format!("{} \u{d7} {}", s.width(), s.height()))),
+    ("Camera", |entry| entry.camera().map(str::to_owned)),
+    ("Lens", |entry| entry.lens().map(str::to_owned)),
+    ("Exposure", |entry| entry.facts.shot.as_deref()?.exposure.map(seconds)),
+    ("Aperture", |entry| entry.facts.shot.as_deref()?.aperture.map(|f| format!("f/{f}"))),
+    ("ISO", |entry| entry.facts.shot.as_deref()?.iso.map(|iso| iso.to_string())),
+    ("Focal length", |entry| entry.facts.shot.as_deref()?.focal.map(|mm| format!("{mm} mm"))),
+];
+
+/// An exposure as cameras show it: 1/250 s, or 2.5 s.
+fn seconds(time: f64) -> String {
+    if time < 0.4 { format!("1/{:.0} s", 1.0 / time) } else { format!("{time:.1} s") }
 }
 
 fn fields(fields: &[(String, String)], ui: &mut egui::Ui) {

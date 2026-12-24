@@ -191,7 +191,8 @@ fn location_histories_are_read_from_json_and_joined_with_tracks() {
 fn a_failed_sidecar_write_names_the_photo() {
     let folder = tempfile::tempdir().expect("temp");
     std::fs::create_dir(folder.path().join("a.jpg.xmp")).expect("blocker");
-    let result = save(Save::Meta(folder.path().into(), vec![("a.jpg".into(), 0, Meta::default())]));
+    let result =
+        save(Save::Meta(folder.path().into(), vec![("a.jpg".into(), 0, Meta::default())], None));
     assert!(result.is_err_and(|why| why.contains("a.jpg")));
     std::fs::write(folder.path().join("file"), b"x").expect("file");
     let albums = save(Save::Albums(folder.path().join("file"), Albums::default()));
@@ -311,7 +312,7 @@ fn the_writer_moves_photos_with_their_sidecars_in_turn() {
     let (post, inbox) = post();
     let writer = Writer::start(post);
     let meta = Meta { favorite: true, ..Meta::default() };
-    writer.write(root.path().into(), vec![("a.png".into(), 0, meta)]);
+    writer.write((root.path().into(), None), vec![("a.png".into(), 0, meta)]);
     writer.organise(root.path().into(), Job::Relocate(vec![("a.png".into(), "trip/a.png".into())]));
     assert_eq!(organised(&inbox), [("a.png".into(), Ok(()))]);
     assert!(root.path().join("trip/a.png").is_file());
@@ -374,13 +375,13 @@ fn the_writer_writes_details_into_photos_and_names_those_it_could_not() {
     let meta = sin_catalog::Meta { rating: Rating::new(4).expect("stars"), ..Default::default() };
     let item = |name: &str| (PathBuf::from(name), ContentHash::from_bytes([1; 32]), meta.clone());
     let root = folder.path().to_path_buf();
-    writer.write_into(root.clone(), vec![item("a.png"), item("b.png")], Some(scans.clone()));
+    writer.write_into((root.clone(), Some(scans.clone())), vec![item("a.png"), item("b.png")]);
     assert_eq!(saved(&inbox), Ok(2));
     let written = std::fs::read(folder.path().join("a.png")).expect("photo");
     assert!(written.windows(10).any(|bytes| bytes == b"xmp:Rating"));
-    writer.write_into(root.clone(), vec![item("a.png"), item("gone.png")], Some(scans));
+    writer.write_into((root.clone(), Some(scans)), vec![item("a.png"), item("gone.png")]);
     assert!(saved(&inbox).is_err_and(|why| why.starts_with("into the photo ")));
-    writer.write_into(root, vec![item("gone.png"), item("lost.png")], None);
+    writer.write_into((root, None), vec![item("gone.png"), item("lost.png")]);
     assert!(saved(&inbox).is_err_and(|why| why.starts_with("into 2 photos, such as ")));
 }
 

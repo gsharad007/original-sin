@@ -132,12 +132,7 @@ pub enum Cmd {
     },
     /// Make, in spare time and in this order, the thumbnails of these
     /// photos that the cache lacks.
-    MakeThumbnails {
-        root: PathBuf,
-        photos: Vec<(PathBuf, ContentHash)>,
-        /// The most the cache may hold, in bytes; it is trimmed to fit.
-        limit: u64,
-    },
+    MakeThumbnails(Making),
     /// Copy what is new or changed into the backup folder, checking each
     /// copy; deep also compares the copies already there.
     Backup {
@@ -186,6 +181,17 @@ pub enum Cmd {
     Stop(Kind),
 }
 
+/// The pictures to make ahead of being asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Making {
+    pub root: PathBuf,
+    pub photos: Vec<(PathBuf, ContentHash)>,
+    /// The most thumbnails may take, in bytes; they are trimmed to fit.
+    pub limit: u64,
+    /// Whether to keep screen-size copies of photos in added folders too.
+    pub large: bool,
+}
+
 impl Cmd {
     /// The kind of background work the command starts, if any.
     #[must_use]
@@ -212,7 +218,7 @@ impl Cmd {
                 | Self::Analyse { .. }
                 | Self::Places
                 | Self::Organise { .. }
-                | Self::MakeThumbnails { .. }
+                | Self::MakeThumbnails(_)
                 | Self::Backup { .. }
         )
     }
@@ -258,7 +264,7 @@ impl Cmd {
             Self::Analyse { .. } => Kind::LookAlikes,
             Self::Places => Kind::Places,
             Self::Organise { .. } => Kind::Organise,
-            Self::MakeThumbnails { .. } => Kind::Thumbnails,
+            Self::MakeThumbnails(_) => Kind::Thumbnails,
             _ => Kind::Backup,
         }
     }

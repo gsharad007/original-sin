@@ -8,7 +8,7 @@ use sin_engine::Cancel;
 
 use super::library::{Writer, stamp};
 use super::system::pick_folder;
-use super::{Post, cache_folder, detach};
+use super::{Post, detach};
 use crate::app::restore::{Cmd, End, Look, Msg, Report, Route};
 use crate::app::tasks::Kind;
 
@@ -65,7 +65,7 @@ fn along<T>(route: &Route, work: impl FnOnce(Way<'_>) -> T) -> T {
     let Route { backup, library } = route;
     let mut others = added(backup);
     others.extend(added(library).into_iter().filter(|folder| !added(backup).contains(folder)));
-    let scans = cache_folder().map(|cache| sin_library::scans(&cache));
+    let scans = super::scans();
     work(Way { backup, library, others: &others, scans: scans.as_deref() })
 }
 

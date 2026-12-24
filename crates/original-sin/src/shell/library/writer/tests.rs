@@ -1,6 +1,8 @@
 use std::path::Path;
 use std::sync::mpsc::channel;
 
+use sin_catalog::Meta;
+
 use super::*;
 use crate::shell::tests::post;
 
@@ -8,7 +10,7 @@ fn starred() -> Meta {
     Meta { favorite: true, ..Meta::default() }
 }
 
-fn photos(root: &Path, count: usize) -> Vec<(PathBuf, u16, Meta)> {
+fn photos(root: &Path, count: usize) -> Vec<Item> {
     let names = (0..count).map(|n| PathBuf::from(format!("{n}.jpg")));
     names
         .map(|name| {
@@ -30,12 +32,12 @@ fn a_photo_that_cannot_be_saved_does_not_hold_up_the_rest() {
         std::fs::create_dir_all(root.path().join(name).join("in the way")).expect("a folder");
     };
     block("1.jpg.xmp");
-    let one = save(Save::Meta(root.path().into(), items.clone()));
+    let one = save(Save::Meta(root.path().into(), items.clone(), None));
     assert!(one.is_err_and(|why| why.starts_with("1.jpg: ")));
     assert!(["0.jpg", "2.jpg", "3.jpg"].iter().all(|name| is_starred(root.path(), name)));
     std::fs::remove_file(root.path().join("2.jpg.xmp")).expect("a sidecar");
     block("2.jpg.xmp");
-    let two = save(Save::Meta(root.path().into(), items));
+    let two = save(Save::Meta(root.path().into(), items, None));
     assert!(two.is_err_and(|why| why.starts_with("2 photos, such as 1.jpg: ")));
 }
 
@@ -46,7 +48,7 @@ fn closing_waits_until_everything_is_saved() {
     let (post, inbox) = post();
     let writer = Writer::start(post);
     for item in items {
-        writer.write(root.path().into(), vec![item]);
+        writer.write((root.path().into(), None), vec![item]);
     }
     drop((inbox, writer));
     assert!((0..300).all(|n| is_starred(root.path(), &format!("{n}.jpg"))));
@@ -58,7 +60,7 @@ fn a_library_is_read_after_the_saves_asked_for_before() {
     let items = photos(root.path(), 300);
     let (post, _inbox) = post();
     let writer = Writer::start(post);
-    writer.write(root.path().into(), items);
+    writer.write((root.path().into(), None), items);
     let (tell, told) = channel();
     let last = root.path().to_path_buf();
     writer.then(move || tell.send(is_starred(&last, "299.jpg")).expect("heard"));

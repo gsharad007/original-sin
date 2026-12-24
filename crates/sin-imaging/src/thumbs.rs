@@ -70,7 +70,12 @@ pub fn used(file: &Path) {
 /// How much the cache in `cache` holds.
 #[must_use]
 pub fn usage(cache: &Path) -> Usage {
-    total(&kept(cache, &HashSet::new()))
+    usage_of(&cache.join(FOLDER))
+}
+
+/// How much the shelves of pictures in `folder` hold.
+pub(crate) fn usage_of(folder: &Path) -> Usage {
+    total(&kept(folder, &HashSet::new()))
 }
 
 /// Makes room for `more` thumbnails under `limit` bytes.
@@ -87,7 +92,7 @@ pub fn trim<S: BuildHasher>(
     keep: &HashSet<ContentHash, S>,
 ) -> Usage {
     drop(fs::remove_dir_all(cache.join(BEFORE)));
-    let mut files = kept(cache, keep);
+    let mut files = kept(&cache.join(FOLDER), keep);
     files.sort_by_key(|file| (file.wanted, file.made));
     let mut usage = total(&files);
     let over = usage.bytes > limit;
@@ -113,10 +118,10 @@ fn remove(files: Vec<Kept>, usage: &mut Usage, target: u64) {
     }
 }
 
-/// Every file in the cache's thumbnail folders, noting those of photos in
+/// Every file on the shelves in `folder`, noting those of photos in
 /// `keep`.
-fn kept<S: BuildHasher>(cache: &Path, keep: &HashSet<ContentHash, S>) -> Vec<Kept> {
-    let Ok(folders) = fs::read_dir(cache.join(FOLDER)) else { return Vec::new() };
+fn kept<S: BuildHasher>(folder: &Path, keep: &HashSet<ContentHash, S>) -> Vec<Kept> {
+    let Ok(folders) = fs::read_dir(folder) else { return Vec::new() };
     let files = folders.flatten().filter_map(|folder| fs::read_dir(folder.path()).ok());
     files
         .flatten()

@@ -140,7 +140,7 @@ pub(super) fn stamp() -> String {
 fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: &Post) {
     let when = stamp();
     let report = post.progress(Kind::Backup);
-    let scans = super::cache_folder().map(|cache| sin_library::scans(&cache));
+    let scans = super::scans();
     let (from, scans) = (library.as_path(), scans.as_deref());
     let plan = sin_backup::Plan { library: from, backup: &folder, stamp: &when, deep, scans };
     let others = sin_library::folders::load(&library);

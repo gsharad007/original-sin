@@ -54,6 +54,9 @@ impl Library {
     /// Asks to remove the chosen virtual copies, which only bins their
     /// sidecars.
     pub(super) fn ask_forget(&mut self, copies: &[usize]) {
+        if copies.is_empty() {
+            return;
+        }
         let mut by_photo: Vec<(PathBuf, Vec<u16>)> = Vec::new();
         for entry in copies.iter().filter_map(|&at| self.catalog.get(at)) {
             match by_photo.iter_mut().find(|(path, _)| path == entry.path()) {

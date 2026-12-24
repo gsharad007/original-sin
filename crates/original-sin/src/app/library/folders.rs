@@ -7,12 +7,30 @@
 //! cached) and says how many.
 
 use std::cmp::Ordering;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::tools::Purpose;
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
-use crate::text::photos;
+use crate::text::photos as photos_of;
+
+/// What is said of a folder that has gone, after its name.
+const AWAY: &str = "is not there, so its photos are shown as they were last read. What you say \
+    of them is written once it is back.";
+
+fn left_alone(away: usize) -> String {
+    let are = if away == 1 { "is" } else { "are" };
+    format!("{} {are} on a disk not plugged in, so left alone.", photos_of(away))
+}
+
+/// Screen-size copies of the photos in added folders, to look at while
+/// their disk is away.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Large {
+    pub on: bool,
+    /// What they take.
+    pub usage: sin_imaging::thumbs::Usage,
+}
 
 #[derive(Debug)]
 pub enum Msg {
@@ -63,17 +81,43 @@ impl Library {
         }
     }
 
+    /// What to say of an added folder that has gone, as when its disk is
+    /// unplugged, or is back.
+    pub(super) fn disks_told(&self, now: &[(PathBuf, bool)]) -> Option<String> {
+        let away: Vec<&PathBuf> =
+            self.folders.iter().filter(|(_, here)| !here).map(|(folder, _)| folder).collect();
+        let (folder, here) = now.iter().find(|(folder, here)| away.contains(&folder) == *here)?;
+        let says = if *here { "is back." } else { AWAY };
+        Some(format!("{} {says}", folder.display()))
+    }
+
+    /// Whether the photo is in an added folder that is not there now, such
+    /// as one on a disk not plugged in.
+    #[must_use]
+    pub fn is_away(&self, path: &Path) -> bool {
+        self.folders.iter().any(|(folder, here)| !here && path.starts_with(folder))
+    }
+
+    /// Those of these photos whose files are there to be moved or binned,
+    /// saying so if some or all are not.
+    pub(super) fn at_hand(&mut self, photos: Vec<usize>) -> Vec<usize> {
+        let away = |at: &usize| self.catalog.get(*at).is_some_and(|e| self.is_away(e.path()));
+        let (away, here): (Vec<usize>, Vec<usize>) = photos.into_iter().partition(away);
+        if !away.is_empty() {
+            self.notice = Some(left_alone(away.len()));
+        }
+        here
+    }
+
     /// Says how many photos came or went since `before`, if any did.
     pub(super) fn arrived(&mut self, before: usize) {
-        let now = self.catalog.len();
-        let said = match now.cmp(&before) {
-            Ordering::Greater => {
-                format!("{} arrived in the library's folders.", photos(now - before))
-            }
-            Ordering::Less => format!("{} left the library's folders.", photos(before - now)),
+        let did = match self.catalog.len().cmp(&before) {
+            Ordering::Greater => "arrived in",
+            Ordering::Less => "left",
             Ordering::Equal => return,
         };
-        self.notice = Some(said);
+        let photos = photos_of(self.catalog.len().abs_diff(before));
+        self.notice = Some(format!("{photos} {did} the library's folders."));
     }
 
     /// Asks the shell to watch every folder of the library, when they

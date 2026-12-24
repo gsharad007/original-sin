@@ -4,12 +4,14 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::thread::{self, JoinHandle};
 
-use sin_catalog::{Albums, Meta, Shares};
+use sin_catalog::{Albums, Shares};
 use sin_core::Gains;
 use sin_imaging::kept::Kept as _;
+use sin_library::away::Item;
 use sin_library::organise::{self, Job};
 
 use crate::app::library::family::Update;
+use crate::app::library::writeback::Items;
 use crate::app::library::{edit, organise as organising};
 use crate::shell::Post;
 
@@ -21,7 +23,8 @@ enum Write {
 }
 
 pub(super) enum Save {
-    Meta(PathBuf, Vec<(PathBuf, u16, Meta)>),
+    /// Sidecars, and the scan cache that knows the added folders.
+    Meta(PathBuf, Vec<Item>, Option<PathBuf>),
     Albums(PathBuf, Albums),
     Shares(PathBuf, Shares),
     /// What updating shared albums did in a library not open now.
@@ -31,7 +34,7 @@ pub(super) enum Save {
     Cache(Option<PathBuf>, Kept),
     /// Details to write into photos, and the scan cache to keep their new
     /// hashes in.
-    Into(PathBuf, crate::app::library::writeback::Items, Option<PathBuf>),
+    Into(PathBuf, Items, Option<PathBuf>),
 }
 
 /// What is kept in the cache rather than beside the photos: the models'
@@ -40,6 +43,9 @@ pub(in crate::shell) enum Kept {
     Things(sin_sight::things::Things),
     Faces(sin_sight::faces::Faces),
 }
+
+/// A library's folder, and the scan cache if there is one.
+type Place = (PathBuf, Option<PathBuf>);
 
 /// Where binned files go: the system trash, or a stand-in under test.
 type Binner = fn(&[PathBuf]) -> Result<(), String>;
@@ -105,8 +111,9 @@ impl Writer {
         self.give(Write::Files(root, job));
     }
 
-    pub(in crate::shell) fn write(&self, root: PathBuf, items: Vec<(PathBuf, u16, Meta)>) {
-        self.give(Write::Save(Save::Meta(root, items)));
+    /// Writes what is said of photos beside them.
+    pub(in crate::shell) fn write(&self, (root, scans): Place, items: Vec<Item>) {
+        self.give(Write::Save(Save::Meta(root, items, scans)));
     }
 
     pub(in crate::shell) fn albums(&self, root: PathBuf, albums: Albums) {
@@ -118,12 +125,7 @@ impl Writer {
     }
 
     /// Writes details into the photos themselves.
-    pub(in crate::shell) fn write_into(
-        &self,
-        root: PathBuf,
-        items: crate::app::library::writeback::Items,
-        scans: Option<PathBuf>,
-    ) {
+    pub(in crate::shell) fn write_into(&self, (root, scans): Place, items: Items) {
         self.give(Write::Save(Save::Into(root, items, scans)));
     }
 
@@ -157,7 +159,7 @@ fn write(job: Write, post: &Post, bin: Binner) {
 
 pub(super) fn save(job: Save) -> Result<usize, String> {
     match job {
-        Save::Meta(root, items) => details::write_beside(&root, &items),
+        Save::Meta(root, items, scans) => details::write_beside(&root, scans.as_deref(), &items),
         records @ (Save::Albums(..) | Save::Shares(..) | Save::Updates(..)) => save_record(records),
         Save::Gains(root, gains) => sin_library::takeout::keep(&root, &gains).map(|()| 0),
         Save::Into(root, items, scans) => details::write_into(&root, &items, scans.as_deref()),

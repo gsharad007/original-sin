@@ -5067,6 +5067,7 @@ dependencies = [
  "kamadak-exif",
  "proptest",
  "rayon",
+ "serde_json",
  "sin-catalog",
  "sin-core",
  "sin-engine",

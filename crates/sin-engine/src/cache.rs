@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sin_core::{
-    Camera, ContentHash, Dimensions, Facts, Fraction, LiveId, LocalSecond, Place, UtcSecond,
-    VisualHash,
+    Camera, ContentHash, Dimensions, Facts, Fraction, LiveId, LocalSecond, MediaKind, Place,
+    UtcSecond, VisualHash,
 };
 
 use crate::listing::Item;
@@ -80,6 +80,15 @@ fn key_of(item: &Item) -> Key {
     }
 }
 
+/// The file a record was kept for; none if it is no photo or video.
+fn item_of(key: &Key) -> Option<Item> {
+    let relative: PathBuf = key.path.split('/').collect();
+    let kind = MediaKind::from_extension(relative.extension()?.to_str()?)?;
+    let folder = relative.parent().map(Path::to_path_buf).unwrap_or_default();
+    let modified = key.modified.map(UtcSecond::from_unix);
+    Some(Item { relative, kind, folder, bytes: key.bytes, modified, crc: key.crc })
+}
+
 pub(crate) fn file_for(folder: &Path, root: &Path) -> PathBuf {
     let digest = blake3::hash(root.to_string_lossy().as_bytes());
     let hex = digest.to_hex();
@@ -127,6 +136,17 @@ impl Cache {
             shot: shot.as_ref().map(|shot| Box::new(shot.shot())),
             ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(basics.content))
         })
+    }
+
+    /// Every file kept, as it was when it was read.
+    pub(crate) fn items(&self) -> Vec<(Item, Facts)> {
+        let items = self.entries.keys().filter_map(item_of);
+        items
+            .filter_map(|item| {
+                let facts = self.lookup(&item)?;
+                Some((item.clone(), Facts { modified: item.modified, ..facts }))
+            })
+            .collect()
     }
 
     pub(crate) fn remembering(items: &[Item], facts: &[Facts]) -> Self {

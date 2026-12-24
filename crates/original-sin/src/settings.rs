@@ -54,6 +54,7 @@ const PAIRS: &str = "stack-pairs";
 const INTO_FILES: &str = "write-into-files";
 const LOOKS: &str = "looks";
 const KEYS: &str = "keys";
+const LARGE_COPIES: &str = "large-copies";
 const PRESETS: &str = "edit-presets";
 
 /// The whole app as it was left: the import setup, the Drive client, the
@@ -76,6 +77,7 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
     if let Some(limit) = get(THUMB_LIMIT).and_then(|limit| limit.parse().ok()) {
         library.thumb_limit = limit;
     }
+    library.large.on = get(LARGE_COPIES).as_deref() == Some("on");
     library.backups = get(BACKUPS).map(|text| backups(&text)).unwrap_or_default();
     library.looks = get(LOOKS).map(|text| Looks::from_text(&text)).unwrap_or_default();
     library.by_description = get(DESCRIBE).as_deref() == Some("on");
@@ -161,11 +163,7 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (TILE_SERVER, app.map.server.clone()),
         (THUMB_SIZE, app.library.thumb_size.to_string()),
         (THUMB_LIMIT, app.library.thumb_limit.to_string()),
-        (CHECK_UPDATES, if app.updates.check { "on" } else { "off" }.to_owned()),
         (BACKUPS, backups_text(&app.library.backups)),
-        (DESCRIBE, if app.library.by_description { "on" } else { "off" }.to_owned()),
-        (PAIRS, if app.library.separate_pairs { "off" } else { "on" }.to_owned()),
-        (INTO_FILES, if app.library.write_back.in_photos() { "on" } else { "off" }.to_owned()),
         (SCREEN, colours_text(&app.library.screen)),
         (COPY_DETAILS, app.library.copy_details.key().to_owned()),
         (TEMPLATES, templates_text(&app.library.templates)),
@@ -173,7 +171,18 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (LOOKS, app.library.looks.to_text()),
         (PRESETS, presets_text(&app.library.retouch.presets)),
     ]);
+    pairs.extend(switches(app).map(|(name, on)| (name, if on { "on" } else { "off" }.to_owned())));
     pairs
+}
+
+const fn switches(app: &App) -> [(&'static str, bool); 5] {
+    [
+        (LARGE_COPIES, app.library.large.on),
+        (CHECK_UPDATES, app.updates.check),
+        (DESCRIBE, app.library.by_description),
+        (PAIRS, !app.library.separate_pairs),
+        (INTO_FILES, app.library.write_back.in_photos()),
+    ]
 }
 
 const fn layout_key(layout: Layout) -> &'static str {
@@ -215,6 +224,7 @@ mod tests {
         app.map.server = "https://t/{z}/{x}/{y}.png".into();
         app.library.thumb_size = 200.0;
         app.library.thumb_limit = 5 << 30;
+        app.library.large.on = true;
         app.updates.check = false;
         app.library.by_description = true;
         let place = Place { folder: "/backup".into(), last: Some("2026-12-09".into()) };
@@ -226,6 +236,7 @@ mod tests {
         assert_eq!(back.map.server, app.map.server);
         assert!((back.library.thumb_size - 200.0).abs() < f32::EPSILON);
         assert_eq!(back.library.thumb_limit, 5 << 30);
+        assert!(back.library.large.on);
         assert!(!back.updates.check && restore_app(|_| None).updates.check);
         assert!(back.library.by_description && !restore_app(|_| None).library.by_description);
         assert_eq!(back.library.backups, app.library.backups);

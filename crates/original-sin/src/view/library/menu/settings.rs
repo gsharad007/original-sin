@@ -23,13 +23,31 @@ pub(super) fn library_folders(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> 
     ui.label(crate::view::library::muted(
         "New photos in any of these are picked up as they arrive.",
     ));
+    ui.separator();
+    picked.extend(large_copies(library, ui));
     picked
+}
+
+const LARGE: &str = "While a disk is not plugged in, its photos can still be found, looked at \
+    and marked, and what you change is written once it is back. With this they show at screen \
+    size rather than as enlarged thumbnails.";
+
+/// Whether screen-size copies of the photos in added folders are kept, and
+/// what they take.
+fn large_copies(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let usage = library.large.usage;
+    let (count, held) = (text::count(usage.files), text::human_bytes(usage.bytes));
+    let mut on = library.large.on;
+    let switched = ui.checkbox(&mut on, "Keep screen-size copies of photos in added folders");
+    let switched = switched.on_hover_text(LARGE);
+    ui.label(crate::view::library::muted(format!("{count} copies, {held} on this computer")));
+    switched.changed().then(|| load::Msg::KeepLarge(on).into())
 }
 
 /// A folder added to the library, and the way to take it out again.
 fn added_folder(folder: &std::path::Path, there: bool, ui: &mut egui::Ui) -> Option<Msg> {
     let name = folder.display();
-    let label = if there { name.to_string() } else { format!("{name} (not there)") };
+    let label = if there { name.to_string() } else { format!("{name} (away)") };
     let mut picked = None;
     ui.menu_button(label, |ui| {
         let out = ui

@@ -63,7 +63,7 @@ pub(crate) use tools::{Purpose, Tool};
 pub(crate) use viewer::{Viewer, Zoom};
 
 mod cmd;
-pub(crate) use cmd::Cmd;
+pub(crate) use cmd::{Cmd, Making};
 
 pub(crate) const THUMB_SIZES: (f32, f32) = (64.0, 320.0);
 /// The thumbnail cache's limit unless the user picks another: room for
@@ -112,6 +112,7 @@ pub struct Library {
     pub thumb_limit: u64,
     /// What the thumbnail cache held when last measured.
     pub thumb_usage: Option<sin_imaging::thumbs::Usage>,
+    pub large: folders::Large,
     /// The graphics card that draws edits, when one does.
     pub card: Option<String>,
     /// Each library's backup folder.
@@ -209,6 +210,7 @@ impl Default for Library {
             thumb_size: 144.0,
             thumb_limit: THUMB_LIMIT,
             thumb_usage: None,
+            large: folders::Large::default(),
             card: None,
             backups: backup::Backups::new(),
             drafts: Drafts::from([

@@ -3,6 +3,7 @@
 //! and importing from Picasa and Google Takeout.
 #![forbid(unsafe_code)]
 
+pub mod away;
 pub mod conflicts;
 mod details;
 pub mod folders;
