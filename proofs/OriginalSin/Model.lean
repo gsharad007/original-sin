@@ -9,6 +9,7 @@ structure Item where
   camera : Option Nat
   visual : Option Nat
   scale : Nat
+  fraction : Option Nat
   deriving DecidableEq, Repr
 
 inductive Verdict where
@@ -23,7 +24,8 @@ inductive Verdict where
 
 def Item.slot (i : Item) : Option Nat := if i.photo then i.moment else none
 
-def cameraCompatible : Option Nat -> Option Nat -> Bool
+/-- Two values agree unless both are known and they differ. -/
+def agrees : Option Nat -> Option Nat -> Bool
   | some a, some b => a == b
   | _, _ => true
 
@@ -31,7 +33,7 @@ def shapeCompatible (a b : Nat) : Bool := a <= b + 10 && b <= a + 10
 
 def shotAlike (a b : Item) : Bool :=
   a.slot.isSome && a.slot == b.slot && shapeCompatible a.shape b.shape &&
-    cameraCompatible a.camera b.camera
+    agrees a.camera b.camera && agrees a.fraction b.fraction
 
 def richer (t o : Item) : Bool := o.scale < t.scale
 
@@ -78,7 +80,7 @@ def judgeOne (library takeout : List Item) (t : Item) : Verdict :=
         | [] => .import_
         | cs => .lookalike (cs.map (fun x => x.id))
       | [o] =>
-        if (claimants takeout).countP (shotAlike o) == 1 then
+        if (claimants takeout).countP (shotAlike o) == 1 && looksLike t o then
           (if richer t o then .richer o.id else .coveredMoment o.id)
         else .burst [o.id]
       | os => .burst (os.map (fun x => x.id))

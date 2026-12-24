@@ -1,7 +1,7 @@
 use std::io::{self, Cursor, Read};
 
 use exif::{In, Tag, Value};
-use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place, UtcSecond};
+use sin_core::{Camera, ContentHash, Dimensions, Facts, Fraction, LocalSecond, Place, UtcSecond};
 
 use crate::listing::Item;
 use crate::video::{self, Sniffer};
@@ -69,6 +69,7 @@ pub(crate) fn describe(
     Facts {
         bytes: length,
         local: local.or(video.local),
+        fraction: exif.as_ref().and_then(fraction),
         utc: video.utc.or(universal),
         shape: bytes.and_then(dimensions),
         camera: exif.as_ref().and_then(camera).or(video.camera),
@@ -81,6 +82,15 @@ pub(crate) fn describe(
 
 fn taken(exif: &exif::Exif) -> Option<LocalSecond> {
     ascii(exif, Tag::DateTimeOriginal).and_then(|text| LocalSecond::parse_exif(&text))
+}
+
+fn fraction(exif: &exif::Exif) -> Option<Fraction> {
+    ascii(exif, Tag::SubSecTimeOriginal).and_then(|text| Fraction::parse_exif(&text))
+}
+
+/// How far into its second the photo in `bytes` says it was taken.
+pub(crate) fn fraction_in(bytes: &[u8]) -> Option<Fraction> {
+    exif_in(bytes).as_ref().and_then(fraction)
 }
 
 /// The universal time of a photo whose Exif says its clock's offset, as

@@ -4,9 +4,9 @@ namespace OriginalSin
 
 variable {library takeout : List Item} {t : Item}
 
-theorem cameraCompatible_symm (a b : Option Nat) :
-    cameraCompatible a b = cameraCompatible b a := by
-  cases a <;> cases b <;> simp only [cameraCompatible] <;>
+theorem agrees_symm (a b : Option Nat) :
+    agrees a b = agrees b a := by
+  cases a <;> cases b <;> simp only [agrees] <;>
     first | rfl | (rw [Bool.eq_iff_iff]; simp only [beq_iff_eq]; exact Iff.intro Eq.symm Eq.symm)
 
 theorem shapeCompatible_symm (a b : Nat) : shapeCompatible a b = shapeCompatible b a := by
@@ -14,14 +14,16 @@ theorem shapeCompatible_symm (a b : Nat) : shapeCompatible a b = shapeCompatible
 
 theorem shotAlike_symm {a b : Item} (h : shotAlike a b = true) : shotAlike b a = true := by
   simp only [shotAlike, Bool.and_eq_true, beq_iff_eq] at h |-
-  have hsome := h.1.1.1
-  have hslot := h.1.1.2
-  have hshape := h.1.2
-  have hcam := h.2
-  refine And.intro (And.intro (And.intro ?_ hslot.symm) ?_) ?_
+  have hsome := h.1.1.1.1
+  have hslot := h.1.1.1.2
+  have hshape := h.1.1.2
+  have hcam := h.1.2
+  have hfraction := h.2
+  refine And.intro (And.intro (And.intro (And.intro ?_ hslot.symm) ?_) ?_) ?_
   . rw [<- hslot]; exact hsome
   . rw [<- shapeCompatible_symm]; exact hshape
-  . rw [<- cameraCompatible_symm]; exact hcam
+  . rw [<- agrees_symm]; exact hcam
+  . rw [<- agrees_symm]; exact hfraction
 
 theorem exact_present_is_skipped (h : (exactOwner library t).isSome = true) :
     (exists i, judgeOne library takeout t = .redundant i) \/
@@ -63,7 +65,8 @@ theorem import_iff :
       | cons o ps => cases ps with
         | nil =>
           by_cases hc : (claimants takeout).countP (shotAlike o) == 1 <;>
-            by_cases hw : richer t o = true <;> simp [hr, hc, hw]
+            by_cases hl : looksLike t o = true <;>
+              by_cases hw : richer t o = true <;> simp [hr, hc, hl, hw]
         | cons p ps => simp [hr]
   . have hr' : isRep takeout t = false := by simpa using hr
     simp [hr']
@@ -120,7 +123,8 @@ theorem absolution_idempotent (library takeout : List Item) :
 theorem coveredMoment_shape {o : Nat} (h : judgeOne library takeout t = .coveredMoment o) :
     exists a, Membership.mem library a /\ a.id = o /\ owners library t = [a] /\
       isRep takeout t = true /\ exactOwner library t = none /\
-      (claimants takeout).countP (shotAlike a) = 1 /\ richer t a = false := by
+      (claimants takeout).countP (shotAlike a) = 1 /\ richer t a = false /\
+      looksLike t a = true := by
   unfold judgeOne at h
   by_cases hr : isRep takeout t = true
   . cases hx : exactOwner library t with
@@ -134,13 +138,15 @@ theorem coveredMoment_shape {o : Nat} (h : judgeOne library takeout t = .covered
         | nil =>
           by_cases hc : (claimants takeout).countP (shotAlike a) = 1
           . have hmem : Membership.mem (owners library t) a := by simp [ho]
-            by_cases hw : richer t a = true
-            . simp [hr, hx, ho, hc, hw] at h
-            . have hw' : richer t a = false := by simpa using hw
-              refine Exists.intro a (And.intro (List.mem_filter.mp hmem).1
-                (And.intro ?_ (And.intro rfl (And.intro hr (And.intro rfl
-                  (And.intro hc hw'))))))
-              simpa [hr, hx, ho, hc, hw'] using h
+            by_cases hl : looksLike t a = true
+            . by_cases hw : richer t a = true
+              . simp [hr, hx, ho, hc, hl, hw] at h
+              . have hw' : richer t a = false := by simpa using hw
+                refine Exists.intro a (And.intro (List.mem_filter.mp hmem).1
+                  (And.intro ?_ (And.intro rfl (And.intro hr (And.intro rfl
+                    (And.intro hc (And.intro hw' hl)))))))
+                simpa [hr, hx, ho, hc, hl, hw'] using h
+            . simp [hr, hx, ho, hc, hl] at h
           . simp [hr, hx, ho, hc] at h
         | cons p ps => simp [hr, hx, ho] at h
   . have hr' : isRep takeout t = false := by simpa using hr
@@ -213,8 +219,16 @@ theorem richer_waits_for_a_decision (decision : Nat -> Option Bool) {i : Nat}
     actionOf library takeout decision t = .decide t.id := by
   simp [actionOf, h, hd]
 
+/-- A photo is skipped for being taken at the same moment only when its
+picture looks like the one the library holds. -/
+theorem coveredMoment_looks_alike {o : Nat} (h : judgeOne library takeout t = .coveredMoment o) :
+    exists a, Membership.mem library a /\ a.id = o /\ looksLike t a = true := by
+  cases coveredMoment_shape h with
+  | intro a s => exact Exists.intro a (And.intro s.1 (And.intro s.2.1 s.2.2.2.2.2.2.2))
+
 theorem richer_is_strictly_larger {i : Nat} (h : judgeOne library takeout t = .richer i) :
-    exists a, Membership.mem library a /\ a.id = i /\ a.scale < t.scale := by
+    exists a, Membership.mem library a /\ a.id = i /\ a.scale < t.scale /\
+      looksLike t a = true := by
   unfold judgeOne at h
   by_cases hr : isRep takeout t = true
   . cases hx : exactOwner library t with
@@ -228,11 +242,13 @@ theorem richer_is_strictly_larger {i : Nat} (h : judgeOne library takeout t = .r
         | nil =>
           by_cases hc : (claimants takeout).countP (shotAlike a) = 1
           . have hmem : Membership.mem (owners library t) a := by simp [ho]
-            by_cases hw : richer t a = true
-            . simp [hr, hx, ho, hc, hw] at h
-              refine Exists.intro a (And.intro (List.mem_filter.mp hmem).1 (And.intro h ?_))
-              simpa [richer] using hw
-            . simp [hr, hx, ho, hc, hw] at h
+            by_cases hl : looksLike t a = true
+            . by_cases hw : richer t a = true
+              . simp [hr, hx, ho, hc, hl, hw] at h
+                refine Exists.intro a (And.intro (List.mem_filter.mp hmem).1 (And.intro h ?_))
+                exact And.intro (by simpa [richer] using hw) hl
+              . simp [hr, hx, ho, hc, hl, hw] at h
+            . simp [hr, hx, ho, hc, hl] at h
           . simp [hr, hx, ho, hc] at h
         | cons p ps => simp [hr, hx, ho] at h
   . have hr' : isRep takeout t = false := by simpa using hr

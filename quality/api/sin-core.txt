@@ -210,6 +210,7 @@ pub sin_core::Facts::camera: core::option::Option<sin_core::Camera>
 pub sin_core::Facts::caption: core::option::Option<alloc::string::String>
 pub sin_core::Facts::clock_guessed: bool
 pub sin_core::Facts::content: sin_core::ContentHash
+pub sin_core::Facts::fraction: core::option::Option<sin_core::Fraction>
 pub sin_core::Facts::kind: sin_core::MediaKind
 pub sin_core::Facts::live: core::option::Option<sin_core::LiveId>
 pub sin_core::Facts::local: core::option::Option<sin_core::LocalSecond>
@@ -235,6 +236,27 @@ impl core::clone::Clone for sin_core::Facts
 pub fn sin_core::Facts::clone(&self) -> Self
 impl core::fmt::Debug for sin_core::Facts
 pub fn sin_core::Facts::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_core::Fraction(_)
+impl sin_core::Fraction
+pub const fn sin_core::Fraction::from_thousandths(u16) -> Self
+pub fn sin_core::Fraction::is_compatible(core::option::Option<Self>, core::option::Option<Self>) -> bool
+pub fn sin_core::Fraction::parse_exif(&str) -> core::option::Option<Self>
+pub const fn sin_core::Fraction::thousandths(self) -> u16
+impl core::clone::Clone for sin_core::Fraction
+pub fn sin_core::Fraction::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Fraction
+impl core::cmp::Ord for sin_core::Fraction
+pub fn sin_core::Fraction::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::Fraction
+pub fn sin_core::Fraction::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::Fraction
+pub fn sin_core::Fraction::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::Fraction
+pub fn sin_core::Fraction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_core::Fraction
+pub fn sin_core::Fraction::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_core::Fraction
+impl core::marker::StructuralPartialEq for sin_core::Fraction
 pub struct sin_core::Judgement
 pub sin_core::Judgement::takeout: std::path::PathBuf
 pub sin_core::Judgement::verdict: sin_core::Verdict

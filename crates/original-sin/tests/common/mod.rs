@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use original_sin::model::{Model, Msg, Side};
-use sin_core::{ContentHash, Dimensions, Facts, LocalSecond, MediaKind};
+use sin_core::{ContentHash, Dimensions, Facts, LocalSecond, MediaKind, VisualHash};
 use sin_engine::Scan;
 
 fn photo(path: &str, label: u8, taken: Option<&str>) -> Facts {
@@ -9,6 +9,7 @@ fn photo(path: &str, label: u8, taken: Option<&str>) -> Facts {
         bytes: 1000,
         local: taken.and_then(LocalSecond::parse_exif),
         shape: Dimensions::try_new(4000, 3000),
+        visual: taken.map(|_| VisualHash::from_bits(0)),
         ..Facts::bare(PathBuf::from(path), MediaKind::Photo, ContentHash::from_bytes([label; 32]))
     }
 }

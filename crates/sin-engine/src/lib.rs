@@ -46,5 +46,5 @@ pub use roots::{RootsFailure, choose_roots};
 pub use said::said_in;
 pub use scan::{Scan, ScanOptions, Thoroughness, scan};
 pub use unreadable::Unreadable;
-pub use visual::{MOST_DECODED_BYTES, decoded, visual_hash_of};
+pub use visual::{Decode, MOST_DECODED_BYTES, decoded, visual_hash_of};
 pub use written::Written;

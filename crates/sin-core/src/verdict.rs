@@ -5,16 +5,17 @@ use std::path::PathBuf;
 pub enum Tier {
     /// The bytes are the same.
     Exact,
-    /// It was taken at the same second, in a compatible shape, by a
-    /// compatible camera.
+    /// It was taken at the same moment, in a compatible shape, by a
+    /// compatible camera, and looks the same.
     Moment,
 }
 
 /// Why a Takeout file needs the user's choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Doubt {
-    /// Several library photos were taken at its second, or several Takeout
-    /// files were taken at the second of its one library photo.
+    /// Library photos were taken at its moment, but none is surely it:
+    /// there are several, or several Takeout files for the one, or the two
+    /// do not look alike or could not be looked at.
     Burst,
     /// Its picture looks like one or more library photos.
     Lookalike,

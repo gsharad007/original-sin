@@ -83,7 +83,7 @@ fn skip_reason(why: &SkipReason) -> (&'static str, String) {
 
 const fn doubt_name(doubt: Doubt) -> &'static str {
     match doubt {
-        Doubt::Burst => "several shots at the same moment",
+        Doubt::Burst => "taken at the same moment as an existing photo",
         Doubt::Lookalike => "looks like an existing photo",
         Doubt::Richer => "Takeout copy is higher quality than your original",
     }
@@ -201,7 +201,7 @@ mod tests {
         let row = |why: &str, related: &str| (why.to_owned(), related.to_owned());
         assert_eq!(
             asked(Doubt::Burst, &["lib\\A.jpg", "lib/B.jpg"]),
-            row("several shots at the same moment", "lib/A.jpg; lib/B.jpg")
+            row("taken at the same moment as an existing photo", "lib/A.jpg; lib/B.jpg")
         );
         assert_eq!(asked(Doubt::Lookalike, &[]), row("looks like an existing photo", ""));
         assert_eq!(

@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use sin_core::Action;
 use sin_engine::{Cancel, Cancelled, Outcome, Progress, ScanOptions, choose_roots};
+use sin_imaging::picture;
 
 use super::system::{open_path, pick_folder, pick_zip, save_file};
 use super::{Post, cache_folder, detach};
@@ -66,7 +67,11 @@ fn scan_in_background(request: &ScanRequest, cancel: &Cancel, post: &Post) {
     let end = match choose_roots(&request.library, &request.takeout) {
         Err(failure) => ScanEnd::Failed(failure.to_string()),
         Ok(roots) => {
-            let options = ScanOptions { depth: request.depth, cache_folder: scans_folder() };
+            let options = ScanOptions {
+                depth: request.depth,
+                cache_folder: scans_folder(),
+                decode: |bytes, path| picture::decode_at(bytes, path, picture::THUMB_SIDE),
+            };
             match sin_engine::scan(&roots, &options, cancel, &progress_to(post)) {
                 Ok(scan) => ScanEnd::Done(Box::new(scan)),
                 Err(Cancelled) => ScanEnd::Cancelled,
@@ -116,7 +121,7 @@ mod tests {
     use std::time::Duration;
 
     use image::{ImageFormat, Rgb, RgbImage};
-    use sin_core::{CopyJob, Layout, Plan};
+    use sin_core::{CopyJob, Doubt, Layout, Plan, Tier, Verdict};
     use sin_engine::{Phase, Scan, Thoroughness};
     use tempfile::TempDir;
 
@@ -183,6 +188,54 @@ mod tests {
             .into_iter()
             .filter_map(|a| if let Action::Copy(job) = a { Some(job) } else { None })
             .collect()
+    }
+
+    /// The details of a photo that says only when it was taken: a header, a
+    /// link to the details, and the date.
+    fn dated() -> Vec<u8> {
+        let parts: [&[u8]; 5] = [
+            b"II*\0\x08\0\0\0",
+            b"\x01\0\x69\x87\x04\0\x01\0\0\0\x1A\0\0\0\0\0\0\0",
+            b"\x01\0\x03\x90\x02\0\x14\0\0\0\x2C\0\0\0\0\0\0\0",
+            b"2024:03:15 10:20:30\0",
+            b"\0\0",
+        ];
+        parts.concat()
+    }
+
+    /// A picture darkening to one side.
+    fn picture_of(width: u32, darkens_right: bool) -> Vec<u8> {
+        let shade = |x: u32| u8::try_from(x * 255 / width).unwrap_or(255);
+        let image = RgbImage::from_fn(width, width / 2, |x, _| {
+            Rgb([if darkens_right { 255 - shade(x) } else { shade(x) }; 3])
+        });
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut bytes, ImageFormat::Jpeg).expect("encode");
+        bytes.into_inner()
+    }
+
+    /// The JPEG with [`dated`] details.
+    fn dated_jpeg(jpeg: &[u8]) -> Vec<u8> {
+        let details = [b"Exif\0\0".as_slice(), &dated()].concat();
+        let length = u16::try_from(details.len() + 2).expect("short").to_be_bytes();
+        [&[0xFF, 0xD8, 0xFF, 0xE1], length.as_slice(), &details, &jpeg[2..]].concat()
+    }
+
+    #[test]
+    fn a_raw_file_covers_its_own_jpeg_but_no_other_picture_of_its_second() {
+        for (is_same, darkens_right) in [(true, true), (false, false)] {
+            let rig = rig();
+            let raw = [dated(), picture_of(320, true)].concat();
+            std::fs::write(rig.library.path().join("a.nef"), raw).expect("write");
+            let jpeg = dated_jpeg(&picture_of(160, darkens_right));
+            std::fs::write(rig.takeout.path().join("a.jpg"), jpeg).expect("write");
+            run(Cmd::Scan(rig.request()), rig.post.clone(), &mut Cancel::default());
+            let ScanEnd::Done(scan) = rig.next_end() else { panic!("scan should finish") };
+            let verdict = &scan.judgements[0].verdict;
+            let is_covered = matches!(verdict, Verdict::Covered { tier: Tier::Moment, .. });
+            let is_asked = matches!(verdict, Verdict::Review { doubt: Doubt::Burst, .. });
+            assert_eq!((is_covered, is_asked), (is_same, !is_same), "{verdict:?}");
+        }
     }
 
     #[test]

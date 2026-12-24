@@ -119,8 +119,10 @@ fn a_second_scan_through_the_cache_matches_the_first() {
     let cache = TempDir::new().unwrap();
     put(world.library.path(), "A.jpg", &with_exif(&jpeg(400, 300, 10), TAKEN));
     put(world.takeout.path(), "B.jpg", &encode(&gradient(200, 100)));
-    let options =
-        ScanOptions { depth: Thoroughness::Deep, cache_folder: Some(cache.path().to_path_buf()) };
+    let options = ScanOptions {
+        cache_folder: Some(cache.path().into()),
+        ..ScanOptions::new(Thoroughness::Deep)
+    };
     let roots = choose_roots(world.library.path(), world.takeout.path()).unwrap();
     let first = scan(&roots, &options, &Cancel::default(), &quiet).unwrap();
     let second = scan(&roots, &options, &Cancel::default(), &quiet).unwrap();
@@ -129,7 +131,15 @@ fn a_second_scan_through_the_cache_matches_the_first() {
             .iter()
             .chain(&s.takeout)
             .map(|f| {
-                (f.path.clone(), f.content, f.bytes, f.local, f.shape, f.camera.clone(), f.visual)
+                (
+                    f.path.clone(),
+                    f.content,
+                    f.bytes,
+                    (f.local, f.fraction),
+                    f.shape,
+                    f.camera.clone(),
+                    f.visual,
+                )
             })
             .collect::<Vec<_>>()
     };

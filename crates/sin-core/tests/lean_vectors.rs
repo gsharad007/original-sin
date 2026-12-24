@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use sin_core::{
-    Camera, ContentHash, Dimensions, Doubt, Facts, LocalSecond, MediaKind, Tier, Verdict,
+    Camera, ContentHash, Dimensions, Doubt, Facts, Fraction, LocalSecond, MediaKind, Tier, Verdict,
     VisualHash, judge,
 };
 
@@ -31,6 +31,7 @@ fn facts(prefix: &str, encoded: &str) -> Facts {
         shape: Dimensions::try_new(width, height),
         camera: field::<u32>(parts[5]).and_then(|k| Camera::parse(&format!("cam{k}"))),
         visual: field::<u32>(parts[6]).map(|v| VisualHash::from_bits((1u64 << v) - 1)),
+        fraction: field::<u16>(parts[8]).map(Fraction::from_thousandths),
         ..Facts::bare(
             PathBuf::from(format!("{prefix}/{id:03}.{extension}")),
             if photo { MediaKind::Photo } else { MediaKind::Video },

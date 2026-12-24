@@ -112,9 +112,10 @@ fn shot_alike<'a>(facts: &Facts, moments: &Moments<'a>) -> Vec<&'a Facts> {
 }
 
 /// The verdict on a Takeout file shot like one in the library. It is
-/// covered only as the sole claimant of its owner: an exact copy already
+/// covered, or offered as a better copy, only when their pictures look
+/// alike and it is the sole claimant of its owner: an exact copy already
 /// matched is a claimant too, so an edited copy or a burst frame beside it
-/// goes to review.
+/// goes to review, as does a picture nobody could look at.
 fn moment_verdict(
     facts: &Facts,
     library: &Moments<'_>,
@@ -122,10 +123,11 @@ fn moment_verdict(
 ) -> Option<Verdict> {
     let owners = shot_alike(facts, library);
     let first = owners.first()?;
-    let is_one_to_one = owners.len() == 1 && shot_alike(first, claimants).len() == 1;
-    Some(if is_one_to_one && facts.richer_than(first) {
+    let is_same =
+        owners.len() == 1 && shot_alike(first, claimants).len() == 1 && facts.looks_like(first);
+    Some(if is_same && facts.richer_than(first) {
         Verdict::Review { doubt: Doubt::Richer, candidates: vec![first.path.clone()] }
-    } else if is_one_to_one {
+    } else if is_same {
         Verdict::Covered { by: first.path.clone(), tier: Tier::Moment }
     } else {
         Verdict::Review {

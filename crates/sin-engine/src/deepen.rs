@@ -1,57 +1,151 @@
+//! Looks at pictures to settle what times and cameras leave in doubt.
+
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rayon::prelude::*;
-use sin_core::{Facts, Judgement, Roots, Verdict};
+use sin_core::{Doubt, Facts, Judgement, Roots, Verdict};
 
 use crate::cancel::{Cancel, Cancelled};
+use crate::probe::fraction_in;
 use crate::progress::{Phase, Progress, Report};
+use crate::scan::Thoroughness;
 use crate::source::Opener;
-use crate::visual::visual_hash;
+use crate::visual::{Decode, visual_hash_of};
 
-pub(crate) struct Looker<'a> {
+/// The library's files, then the Takeout's.
+type Both<'a> = (&'a mut [Facts], &'a mut [Facts]);
+
+/// Files on each side, by their paths within it.
+#[derive(Default)]
+struct Chosen {
+    library: BTreeSet<PathBuf>,
+    takeout: BTreeSet<PathBuf>,
+}
+
+/// How pictures are looked at in one scan.
+pub(crate) struct Look<'a> {
+    pub roots: &'a Roots,
+    pub decode: Decode,
     pub cancel: &'a Cancel,
     pub report: Report<'a>,
-    pub total: usize,
-    pub done: AtomicUsize,
 }
 
-impl Looker<'_> {
-    fn look(&self, root: &Path, files: &mut [Facts], wanted: &(dyn Fn(&Facts) -> bool + Sync)) {
-        files
-            .par_iter_mut()
-            .filter(|f| f.is_photo() && f.visual.is_none() && wanted(f))
-            .for_each_init(Opener::default, |opener, facts| {
-                let skip = self.cancel.is_requested();
-                facts.visual = (!skip)
-                    .then(|| opener.read_all(root, &facts.path).ok())
-                    .flatten()
-                    .and_then(|bytes| visual_hash(&bytes));
-                let done = self.done.fetch_add(1, Ordering::Relaxed) + 1;
-                (self.report)(Progress { phase: Phase::Looking, done, total: self.total });
-            });
+impl Look<'_> {
+    /// The verdicts on the Takeout's files, looking at as many pictures as
+    /// `depth` asks.
+    pub(crate) fn compare(
+        &self,
+        (library, takeout): Both<'_>,
+        depth: Thoroughness,
+    ) -> Result<Vec<Judgement>, Cancelled> {
+        let judgements = self.confirmed((library, takeout))?;
+        match depth {
+            Thoroughness::Quick => Ok(judgements),
+            Thoroughness::Deep => self.deepened((library, takeout), judgements),
+        }
+    }
+
+    /// The verdicts, having looked at the pairs of photos that would be one
+    /// shot by their times and cameras: only their pictures can tell.
+    fn confirmed(&self, (library, takeout): Both<'_>) -> Result<Vec<Judgement>, Cancelled> {
+        let unseen = judged_seeing((library, takeout), &Chosen::default());
+        let pairs = same_moment(&unseen);
+        if pairs.takeout.is_empty() {
+            return Ok(unseen);
+        }
+        self.see((library, takeout), (&pairs.library, &pairs.takeout))?;
+        Ok(judged_seeing((library, takeout), &pairs))
+    }
+
+    /// The verdicts, having also looked at the whole library and at the
+    /// Takeout's photos it seems not to hold.
+    fn deepened(
+        &self,
+        (library, takeout): Both<'_>,
+        judgements: Vec<Judgement>,
+    ) -> Result<Vec<Judgement>, Cancelled> {
+        let is_new = |j: &&Judgement| j.verdict == Verdict::Import;
+        let new: BTreeSet<_> =
+            judgements.iter().filter(is_new).map(|j| j.takeout.clone()).collect();
+        if new.is_empty() {
+            return Ok(judgements);
+        }
+        let all = library.iter().map(|facts| facts.path.clone()).collect();
+        self.see((library, takeout), (&all, &new))?;
+        Ok(sin_core::judge(library, takeout))
+    }
+
+    /// Looks at the chosen photos of each side not looked at before.
+    fn see(
+        &self,
+        (library, takeout): Both<'_>,
+        (ours, theirs): (&BTreeSet<PathBuf>, &BTreeSet<PathBuf>),
+    ) -> Result<(), Cancelled> {
+        let (library, takeout) = (unseen_of(library, ours), unseen_of(takeout, theirs));
+        let (done, total) = (AtomicUsize::new(0), library.len() + takeout.len());
+        let sides =
+            [(takeout, self.roots.takeout().path()), (library, self.roots.library().path())];
+        let look = |opener: &mut Opener, (facts, root): (&mut Facts, &Path)| {
+            self.look_at(facts, root, opener);
+            let done = done.fetch_add(1, Ordering::Relaxed) + 1;
+            (self.report)(Progress { phase: Phase::Looking, done, total });
+        };
+        for (files, root) in sides {
+            let files = files.into_par_iter().map(|facts| (facts, root));
+            files.for_each_init(Opener::default, look);
+        }
+        if self.cancel.is_requested() { Err(Cancelled) } else { Ok(()) }
+    }
+
+    /// Notes what a photo looks like and how far into its second it was
+    /// taken, which scans before version 8 did not keep.
+    fn look_at(&self, facts: &mut Facts, root: &Path, opener: &mut Opener) {
+        if self.cancel.is_requested() {
+            return;
+        }
+        let Ok(bytes) = opener.read_all(root, &facts.path) else { return };
+        facts.visual = (self.decode)(&bytes, &facts.path).as_ref().map(visual_hash_of);
+        facts.fraction = facts.fraction.or_else(|| fraction_in(&bytes));
     }
 }
 
-pub(crate) fn deepen(
-    roots: &Roots,
-    (library, takeout): (&mut [Facts], &mut [Facts]),
-    judgements: Vec<Judgement>,
-    looker: &Looker<'_>,
-) -> Result<Vec<Judgement>, Cancelled> {
-    let leftovers: BTreeSet<&Path> = judgements
-        .iter()
-        .filter(|j| j.verdict == Verdict::Import)
-        .map(|j| j.takeout.as_path())
-        .collect();
-    if leftovers.is_empty() {
-        return Ok(judgements);
+fn unseen_of<'a>(files: &'a mut [Facts], chosen: &BTreeSet<PathBuf>) -> Vec<&'a mut Facts> {
+    files
+        .iter_mut()
+        .filter(|facts| facts.is_photo() && facts.visual.is_none() && chosen.contains(&facts.path))
+        .collect()
+}
+
+/// The Takeout's files taken at the moment of one library photo, and those
+/// photos.
+fn same_moment(judgements: &[Judgement]) -> Chosen {
+    judgements.iter().fold(Chosen::default(), |mut chosen, judgement| {
+        if let Verdict::Review { doubt: Doubt::Burst, candidates } = &judgement.verdict
+            && let [only] = candidates.as_slice()
+        {
+            chosen.library.insert(only.clone());
+            chosen.takeout.insert(judgement.takeout.clone());
+        }
+        chosen
+    })
+}
+
+/// The verdicts knowing what only the photos in `seen` look like. What an
+/// earlier scan saw of the others is put aside, so that the same files
+/// always get the same verdicts, and then put back to be remembered.
+fn judged_seeing((library, takeout): Both<'_>, seen: &Chosen) -> Vec<Judgement> {
+    let looks = (put_aside(library, &seen.library), put_aside(takeout, &seen.takeout));
+    let judgements = sin_core::judge(library, takeout);
+    for (facts, look) in library.iter_mut().zip(looks.0).chain(takeout.iter_mut().zip(looks.1)) {
+        facts.visual = facts.visual.or(look);
     }
-    looker.look(roots.takeout().path(), takeout, &|f| leftovers.contains(f.path()));
-    looker.look(roots.library().path(), library, &|_| true);
-    if looker.cancel.is_requested() {
-        return Err(Cancelled);
-    }
-    Ok(sin_core::judge(library, takeout))
+    judgements
+}
+
+/// Takes the looks of the files not in `seen`.
+fn put_aside(files: &mut [Facts], seen: &BTreeSet<PathBuf>) -> Vec<Option<sin_core::VisualHash>> {
+    let hide = |facts: &mut Facts| facts.visual.take_if(|_| !seen.contains(&facts.path));
+    files.iter_mut().map(hide).collect()
 }

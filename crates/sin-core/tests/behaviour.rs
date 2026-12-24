@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use cucumber::gherkin::Step;
 use cucumber::{World, given, then, when};
 use sin_core::{
-    Action, Camera, ContentHash, Decisions, Dimensions, Doubt, Facts, Judgement, Layout,
+    Action, Camera, ContentHash, Decisions, Dimensions, Doubt, Facts, Fraction, Judgement, Layout,
     LocalSecond, MediaKind, Plan, Roots, RootsError, Tier, UtcSecond, Verdict, VisualHash,
     is_sidecar_for,
 };
@@ -62,6 +62,7 @@ fn facts(row: &Row) -> Facts {
         aliases: cell(row, "also").map(hash_of).into_iter().collect(),
         local: cell(row, "taken")
             .and_then(|text| LocalSecond::parse_exif(&text.replacen('-', ":", 2))),
+        fraction: cell(row, "fraction").and_then(Fraction::parse_exif),
         utc: cell(row, "utc_taken").map(|text| UtcSecond::from_unix(parse_unix(text))),
         shape: size.and_then(|(w, h)| Dimensions::try_new(w.parse().ok()?, h.parse().ok()?)),
         camera: cell(row, "camera").and_then(Camera::parse),

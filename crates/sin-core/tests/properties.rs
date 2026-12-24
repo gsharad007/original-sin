@@ -6,12 +6,19 @@ use std::path::PathBuf;
 use proptest::prelude::*;
 use sin_core::{
     Action, Camera, ContentHash, Decisions, Dimensions, Facts, Layout, LocalSecond, MediaKind,
-    Place, Plan, Tier, UtcSecond, Verdict, is_sidecar_for, judge,
+    Place, Plan, Tier, UtcSecond, Verdict, VisualHash, is_sidecar_for, judge,
 };
 
 fn arb_facts(prefix: &'static str) -> impl Strategy<Value = Facts> {
-    (0u8..4, prop::option::of(0i64..3), prop::option::of(0u8..2), any::<bool>(), 0u8..6, 1u32..3)
-        .prop_map(move |(label, second, camera, wide, name, scale)| Facts {
+    (
+        0u8..4,
+        prop::option::of(0i64..3),
+        prop::option::of(0u8..2),
+        any::<bool>(),
+        0u8..6,
+        (1u32..3, prop::option::of(0u32..3)),
+    )
+        .prop_map(move |(label, second, camera, wide, name, (scale, look))| Facts {
             bytes: 10,
             local: second
                 .and_then(|s| LocalSecond::parse_exif(&format!("2024:03:15 10:20:{:02}", s * 7))),
@@ -21,6 +28,7 @@ fn arb_facts(prefix: &'static str) -> impl Strategy<Value = Facts> {
             } else {
                 Dimensions::try_new(1500 * scale, 1500 * scale)
             },
+            visual: look.map(|look| VisualHash::from_bits((1 << (look * 5)) - 1)),
             camera: camera.and_then(|c| Camera::parse(&format!("cam{c}"))),
             ..Facts::bare(
                 PathBuf::from(format!("{prefix}/{}/IMG_{name}.jpg", label % 2)),
@@ -66,11 +74,11 @@ proptest! {
     }
 
     #[test]
-    fn richer_copies_are_never_silently_skipped((library, takeout) in scene()) {
+    fn a_moment_covers_only_a_picture_that_looks_the_same_and_is_no_richer((library, takeout) in scene()) {
         for (facts, judgement) in takeout.iter().zip(judge(&library, &takeout)) {
             if let Verdict::Covered { by, tier: Tier::Moment } = &judgement.verdict {
-                let owner = library.iter().find(|f| &f.path == by);
-                prop_assert!(owner.is_some_and(|owner| !facts.richer_than(owner)));
+                let owner = library.iter().find(|f| &f.path == by).expect("in the library");
+                prop_assert!(facts.looks_like(owner) && !facts.richer_than(owner));
             }
         }
     }

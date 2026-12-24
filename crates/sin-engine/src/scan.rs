@@ -1,21 +1,22 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicUsize;
 
 use sin_core::{Facts, Judgement, Roots};
 
 use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
-use crate::deepen::{Looker, deepen};
+use crate::deepen::Look;
 use crate::ledger::Ledger;
 use crate::listing::{Listing, list};
 use crate::progress::{Phase, Progress, Report};
 use crate::read::{Read, Side, Source};
 use crate::unreadable::Unreadable;
+use crate::visual::{Decode, plain};
 
 /// How hard a scan looks for copies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Thoroughness {
-    /// Compares files by their bytes, times and cameras only.
+    /// Compares files by their bytes, times and cameras, and looks only at
+    /// pairs of photos taken at the same moment.
     Quick,
     /// Also compares the pictures of files still undecided, to find resized,
     /// recompressed and rotated copies.
@@ -30,13 +31,16 @@ pub struct ScanOptions {
     /// Where to keep what was read, to skip unchanged files next time; none
     /// keeps nothing.
     pub cache_folder: Option<PathBuf>,
+    /// Opens the pictures to compare.
+    pub decode: Decode,
 }
 
 impl ScanOptions {
-    /// Options of the given thoroughness that keep nothing between scans.
+    /// Options of the given thoroughness that keep nothing between scans and
+    /// open pictures of everyday kinds.
     #[must_use]
     pub const fn new(depth: Thoroughness) -> Self {
-        Self { depth, cache_folder: None }
+        Self { depth, cache_folder: None, decode: plain }
     }
 }
 
@@ -94,7 +98,7 @@ pub fn scan(
     let ledger = Ledger::load(roots.library().path());
     library_read.facts.iter_mut().for_each(|f| f.aliases = ledger.sources_of(&f.content));
     let facts = (library_read.facts.as_mut_slice(), takeout_read.facts.as_mut_slice());
-    let judgements = compare(facts, (roots, options.depth), cancel, report)?;
+    let judgements = compare(facts, (roots, options), cancel, report)?;
     library.remember(&library_read.facts);
     takeout.remember(&takeout_read.facts);
     let unreadable = unreadable_of(
@@ -128,33 +132,14 @@ fn read_both(
 }
 
 fn compare(
-    (library, takeout): (&mut [Facts], &mut [Facts]),
-    (roots, depth): (&Roots, Thoroughness),
+    both: (&mut [Facts], &mut [Facts]),
+    (roots, options): (&Roots, &ScanOptions),
     cancel: &Cancel,
     report: Report<'_>,
 ) -> Result<Vec<Judgement>, Cancelled> {
-    report(Progress { phase: Phase::Comparing, done: 0, total: takeout.len() });
-    let judgements = judged_unseen(library, takeout);
-    match depth {
-        Thoroughness::Quick => Ok(judgements),
-        Thoroughness::Deep => {
-            let total = library.iter().chain(&*takeout).filter(|f| f.is_photo()).count();
-            let looker = Looker { cancel, report, total, done: AtomicUsize::new(0) };
-            deepen(roots, (library, takeout), judgements, &looker)
-        }
-    }
-}
-
-/// The verdicts without looking at the pictures. What an earlier scan saw
-/// of them is put aside, so that the same files always get the same
-/// verdicts, and then put back to be remembered.
-fn judged_unseen(library: &mut [Facts], takeout: &mut [Facts]) -> Vec<Judgement> {
-    let both = library.iter_mut().chain(takeout.iter_mut());
-    let looks: Vec<_> = both.map(|facts| facts.visual.take()).collect();
-    let judgements = sin_core::judge(library, takeout);
-    let both = library.iter_mut().chain(takeout);
-    both.zip(looks).for_each(|(facts, look)| facts.visual = look);
-    judgements
+    report(Progress { phase: Phase::Comparing, done: 0, total: both.1.len() });
+    let look = Look { roots, decode: options.decode, cancel, report };
+    look.compare(both, options.depth)
 }
 
 fn unreadable_of(

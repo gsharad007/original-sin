@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::camera::Camera;
 use crate::hash::{ContentHash, VisualHash};
 use crate::live::LiveId;
-use crate::moment::{LocalSecond, UtcSecond};
+use crate::moment::{Fraction, LocalSecond, UtcSecond};
 use crate::place::Place;
 use crate::said::Said;
 use crate::shape::Dimensions;
@@ -53,6 +53,8 @@ pub struct Facts {
     pub content: ContentHash,
     /// When it was taken, by the clock of the place it was taken.
     pub local: Option<LocalSecond>,
+    /// How far into that second, which tells the frames of a burst apart.
+    pub fraction: Option<Fraction>,
     /// When it was taken, in universal time.
     pub utc: Option<UtcSecond>,
     /// When the file was last changed.
@@ -94,6 +96,7 @@ impl Facts {
             kind,
             content,
             local: None,
+            fraction: None,
             utc: None,
             modified: None,
             shape: None,
@@ -147,11 +150,13 @@ impl Facts {
             .is_none_or(|(lhs, rhs)| lhs.aspect().is_compatible(rhs.aspect()))
     }
 
-    /// Whether the two photos were taken at the same second, in compatible
-    /// shapes, by compatible cameras.
+    /// Whether the two photos were taken at the same second, and at the same
+    /// fraction of it if both say, in compatible shapes, by compatible
+    /// cameras.
     #[must_use]
     pub fn shot_alike(&self, other: &Self) -> bool {
         self.moment().is_some_and(|moment| Some(moment) == other.moment())
+            && Fraction::is_compatible(self.fraction, other.fraction)
             && self.has_compatible_shape(other)
             && Camera::is_compatible(self.camera.as_ref(), other.camera.as_ref())
     }

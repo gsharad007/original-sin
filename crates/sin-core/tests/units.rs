@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use sin_core::{
-    Camera, ContentHash, Dimensions, Facts, Layout, LocalSecond, MediaKind, Place, UtcSecond,
-    VisualHash,
+    Camera, ContentHash, Dimensions, Facts, Fraction, Layout, LocalSecond, MediaKind, Place,
+    UtcSecond, VisualHash,
 };
 
 fn photo(width: u32, height: u32, bytes: u64) -> Facts {
@@ -100,6 +100,16 @@ fn civil_times_convert_to_unix_seconds_and_back_to_exif_text() {
     assert!(UtcSecond::from_civil(2024, 13, 1, (0, 0, 0)).is_none());
     assert!(UtcSecond::from_civil(2024, 2, 30, (0, 0, 0)).is_none());
     assert!(UtcSecond::from_civil(2024, 2, 2, (24, 0, 0)).is_none());
+}
+
+#[test]
+fn fractions_of_a_second_are_read_as_digits_after_the_point() {
+    let read = |text| Fraction::parse_exif(text).map(Fraction::thousandths);
+    assert_eq!(["5", "05", "123", "123456", "00 \0"].map(read), [500, 50, 123, 123, 0].map(Some));
+    assert_eq!(["", " ", "-5", "1.2", "half"].map(read), [None; 5]);
+    let [some, other] = [1, 2].map(|part| Some(Fraction::from_thousandths(part)));
+    assert!(Fraction::is_compatible(some, some) && Fraction::is_compatible(some, None));
+    assert!(!Fraction::is_compatible(some, other));
 }
 
 #[test]

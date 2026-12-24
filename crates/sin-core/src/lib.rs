@@ -24,7 +24,7 @@ pub use hash::{ContentHash, VisualHash};
 pub use judge::judge;
 pub use layout::Layout;
 pub use live::LiveId;
-pub use moment::{LocalSecond, UtcSecond};
+pub use moment::{Fraction, LocalSecond, UtcSecond};
 pub use place::Place;
 pub use plan::{Action, Choice, CopyJob, Decisions, Plan, SkipReason};
 pub use roots::{Library, Root, Roots, RootsError, Takeout};
