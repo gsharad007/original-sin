@@ -2,7 +2,8 @@ pub mod sin_library
 pub mod sin_library::away
 pub fn sin_library::away::house(&std::path::Path, core::option::Option<&std::path::Path>, &[(std::path::PathBuf, std::path::PathBuf)]) -> core::io::error::Result<()>
 pub fn sin_library::away::is_here(&std::path::Path, core::option::Option<&std::path::Path>) -> bool
-pub fn sin_library::away::write(&std::path::Path, core::option::Option<&std::path::Path>, &[sin_library::away::Item]) -> alloc::vec::Vec<alloc::string::String>
+pub fn sin_library::away::write(&std::path::Path, core::option::Option<&std::path::Path>, &[sin_library::away::Item]) -> alloc::vec::Vec<sin_library::away::Failed>
+pub type sin_library::away::Failed = (sin_library::away::Item, alloc::string::String)
 pub type sin_library::away::Item = (std::path::PathBuf, u16, sin_catalog::meta::Meta)
 pub mod sin_library::conflicts
 pub struct sin_library::conflicts::Merged

@@ -16,14 +16,26 @@ type Sets = Vec<Vec<usize>>;
 
 impl Catalog {
     pub(super) fn find_copies(&self) -> Copies {
-        let judge = Judge {
+        let groups = duplicates::paired(self.entries.len(), duplicates::linked(&self.alike_sets()));
+        self.judging().sorted(groups)
+    }
+
+    fn judging(&self) -> Judge<'_> {
+        Judge {
             entries: &self.entries,
             stacks: self.stacks(),
             pictures: &self.pictures,
             likened: self.likened_pairs(),
             likeness: self.likeness,
-        };
-        judge.sorted(duplicates::paired(self.entries.len(), duplicates::linked(&self.alike_sets())))
+        }
+    }
+
+    /// Finds the best of each group of copies again, by what was said of
+    /// the photos since; which photos are copies stays as it is.
+    pub fn rank_copies(&mut self) {
+        if let Some(copies) = self.found.copies.take() {
+            self.found.copies = self.judging().sorted(copies.groups).into();
+        }
     }
 
     fn alike_sets(&self) -> Sets {

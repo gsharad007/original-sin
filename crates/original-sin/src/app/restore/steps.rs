@@ -171,7 +171,7 @@ pub(crate) fn told(report: &Report) -> String {
     match &report.result {
         Ok(summary) => {
             let said = went(summary, &report.route.backup);
-            said + aside(summary.replaced) + &failures(&summary.failed, "brought back")
+            failures(&summary.failed, "brought back") + &said + aside(summary.replaced)
         }
         Err(why) => format!("Nothing was brought back: {why}"),
     }

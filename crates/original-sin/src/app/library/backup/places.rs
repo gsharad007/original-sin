@@ -82,14 +82,16 @@ impl Backups {
     }
 
     /// Notes how a backup went, and tells how all since the first of them
-    /// did. One the user stopped stops those after it.
+    /// did, any that lacks something first. One the user stopped stops
+    /// those after it.
     pub(super) fn note(&mut self, report: &Report, told: String) -> String {
         match &report.result {
             Ok(summary) if summary.stopped => self.waiting.clear(),
             Ok(summary) if summary.failed.is_empty() => self.done(report),
             _ => {}
         }
-        self.said.push(told);
+        let is_whole = report.result.as_ref().is_ok_and(|summary| summary.failed.is_empty());
+        self.said.insert(if is_whole { self.said.len() } else { 0 }, told);
         self.said.join(" ")
     }
 

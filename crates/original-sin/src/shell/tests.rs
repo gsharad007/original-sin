@@ -110,6 +110,13 @@ fn the_window_draws_every_tab_and_takes_background_messages() {
     // WHY: running to rest would wait on background work that depends on the machine
     harness.step();
     assert_eq!(harness.state().app.library_root(), Some("/photos".into()));
+    // WHY: on Windows a helper program looks, and would outlive the test
+    let looks = std::iter::repeat_with(|| {
+        thread::sleep(Duration::from_millis(10));
+        harness.step();
+        harness.state().app.looking
+    });
+    assert!(looks.take(9000).any(|looking| !looking), "devices are looked for to the end");
 }
 
 #[test]

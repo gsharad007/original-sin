@@ -102,3 +102,22 @@ fn no_copy_is_spare_while_the_better_one_is_on_a_disk_not_plugged_in() {
     drop(library.on(Msg::AskSpares.into()));
     assert!(library.organising.asking(), "once it is back");
 }
+
+#[test]
+fn the_best_copy_is_chosen_anew_by_what_was_said_when_copies_are_opened() {
+    let mut library = copies();
+    drop(show(&mut library));
+    let best = |library: &Library| library.best_shots.iter().copied().collect::<Vec<_>>();
+    let before = best(&library);
+    let group = library.catalog.copies().groups[0].clone();
+    let other = *group.last().expect("two");
+    library.focus = Some(other);
+    library.selected = [other].into();
+    let order = library.shown.clone();
+    let picked = crate::app::library::edit::Msg::Apply(Edit::Flag(Flag::Picked));
+    drop(library.edit(picked));
+    assert_eq!((best(&library), &library.shown), (before, &order), "nothing moves while shown");
+    drop(show(&mut library));
+    assert!(library.best_shots.contains(&other));
+    assert_eq!(library.catalog.copies().kin.get(&other), None);
+}

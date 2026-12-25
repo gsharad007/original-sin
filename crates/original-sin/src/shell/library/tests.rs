@@ -6,7 +6,7 @@ use sin_library::organise::Job;
 use sin_output::export::Format;
 use sin_output::watermark::{Corner, Watermark};
 
-use super::writer::{Save, save};
+use super::writer::{Save, Unsaved};
 use super::*;
 use crate::app::Msg;
 use crate::app::library::{Msg as Library, edit, organise as organising, retouch};
@@ -14,6 +14,10 @@ use crate::shell::tests::{Canned, Inbox, hear, post};
 
 mod remade;
 mod untouched;
+
+fn save(job: Save) -> Result<usize, String> {
+    Unsaved::default().save(job)
+}
 
 fn photo(folder: &Path, name: &str) {
     let mut bytes = std::io::Cursor::new(Vec::new());

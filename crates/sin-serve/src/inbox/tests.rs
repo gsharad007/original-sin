@@ -88,9 +88,22 @@ fn a_photo_on_its_way_arrives_whole_though_the_door_is_opened_anew() {
 }
 
 #[test]
+fn an_old_photo_that_has_just_arrived_is_not_taken_for_one_given_up() {
+    let (_folder, inbox) = inbox();
+    let old = Some(1_560_600_000_000);
+    let sent = Sent { name: "a.jpg", length: 3, changed: old, body: &mut &b"one"[..] };
+    let reopen = |_| {
+        drop(Inbox::new(inbox.folder.clone()));
+        false
+    };
+    assert_eq!(inbox.take(sent, reopen).expect("taken"), Taken::Waiting);
+    assert_eq!(names(&inbox.folder), ["a.jpg"]);
+}
+
+#[test]
 fn a_part_that_got_its_own_name_leaves_the_next_one_alone() {
     let (_folder, inbox) = inbox();
-    let first = inbox.part().expect("a part");
+    let mut first = inbox.part().expect("a part");
     first.write(Sent { name: "", length: 3, changed: None, body: &mut &b"one"[..] }).expect("sent");
     let place = first.settle(&inbox.folder, "a.jpg").expect("named");
     let next = inbox.part().expect("a part");

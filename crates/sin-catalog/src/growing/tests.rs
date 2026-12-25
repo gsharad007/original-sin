@@ -1,7 +1,7 @@
 use sin_core::MediaKind;
 
 use super::*;
-use crate::meta::Face;
+use crate::meta::{Face, Flag};
 use crate::quality::Quality;
 use crate::testing::taken_at;
 

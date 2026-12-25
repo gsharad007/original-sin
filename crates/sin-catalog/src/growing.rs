@@ -8,7 +8,7 @@
 use sin_core::LocalSecond;
 
 use crate::when::{Days, When, days_text, whole_month};
-use crate::{Area, Entry, Flag};
+use crate::{Area, Entry};
 
 /// A video holds no more photos than this; past it, the days are taken
 /// evenly from first to last.
@@ -54,7 +54,7 @@ pub fn photos(entries: &[Entry], name: &str) -> Vec<Grown> {
         .iter()
         .enumerate()
         .filter(|(_, entry)| !entry.is_copy() && !entry.is_video())
-        .filter(|(_, entry)| entry.meta.flag != Flag::Rejected)
+        .filter(|(_, entry)| !entry.is_rejected())
         .filter_map(|(at, entry)| {
             let face = face_of(entry, name)?;
             Some((Grown { at, face, taken: taken(entry)? }, rank(entry, face)))

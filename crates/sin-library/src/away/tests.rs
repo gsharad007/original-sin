@@ -20,9 +20,9 @@ impl Desk {
         let desk = Self { folder: tempfile::tempdir().expect("temp") };
         for photo in [desk.root().join("own.jpg"), desk.photo("a.jpg"), desk.photo("2020/b.jpg")] {
             fs::create_dir_all(photo.parent().expect("folder")).expect("folder");
-            // WHY: each photo is of another size, so its bytes are its own
+            // WHY: each photo is of another size, so its bytes, and how many, are its own
             let side = u32::try_from(photo.as_os_str().len()).expect("small");
-            let picture = DynamicImage::ImageRgb8(RgbImage::new(side, 10));
+            let picture = DynamicImage::ImageRgb8(RgbImage::new(8 * side, 10));
             fs::write(photo, encode_jpeg(&picture, 80)).expect("photo");
         }
         folders::add(&desk.root(), &desk.disk()).expect("added");
@@ -51,7 +51,8 @@ impl Desk {
 
     fn write(&self, name: &str, copy: u16, meta: &Meta) -> Vec<String> {
         let item = (self.photo(name), copy, meta.clone());
-        write(&self.root(), Some(&crate::scans(&self.cache())), &[item])
+        let failed = write(&self.root(), Some(&crate::scans(&self.cache())), &[item]);
+        failed.into_iter().map(|(_, why)| why).collect()
     }
 
     fn unplug(&self) {

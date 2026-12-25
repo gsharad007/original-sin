@@ -92,3 +92,16 @@ fn a_stopped_or_failed_gallery_is_not_opened() {
     assert_eq!(library.share(Msg::Made(Err("disk full".into()))), []);
     assert_eq!(library.notice.as_deref(), Some("Could not make the gallery: disk full"));
 }
+
+#[test]
+fn photos_that_hold_the_same_go_in_a_gallery_under_marks_of_their_own() {
+    let mut library = library(&["a.jpg", "b.jpg", "c.mp4", "d.jpg"]);
+    let mut entries = library.catalog.entries().to_vec();
+    entries[3].facts.content = entries[0].facts.content;
+    library.catalog = sin_catalog::Catalog::new(entries, sin_catalog::Albums::default());
+    let started = library.make_gallery("/lib".into(), "/out".into(), &[3, 2, 1, 0]);
+    let [Cmd::Gallery(making)] = started.as_slice() else { panic!("{started:?}") };
+    let marks: Vec<Mark> = making.items.iter().map(|item| item.mark).collect();
+    assert_eq!(marks, library.catalog.marks(&[3, 1, 0]));
+    assert!(marks[0] != marks[2] && making.items[2].relative.ends_with("a.jpg"));
+}

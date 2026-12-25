@@ -175,8 +175,8 @@ fn a_restore_that_brought_nothing_opens_nothing_and_says_why() {
     let summary = Summary { stopped: true, failed, ..Summary::default() };
     assert!(app.step(done(route(), Ok(summary)).into()).is_empty());
     let said = app.library.notice.clone().expect("told");
-    assert!(said.starts_with("Restore stopped. 0 files brought back from /backup"), "{said}");
-    assert!(said.ends_with("1 file could not be brought back: a.jpg (disk full)."), "{said}");
+    let lacking = "1 file could not be brought back: a.jpg (disk full). Restore stopped. 0 files";
+    assert!(said.starts_with(lacking) && said.contains(" from /backup"), "{said}");
     drop(app.step(done(route(), Err("not there".into())).into()));
     assert_eq!(app.library.notice.as_deref(), Some("Nothing was brought back: not there"));
 }

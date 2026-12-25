@@ -118,6 +118,8 @@ const start = () => {
 // Looking at one photo.
 
 let current = 0;
+// Where the steps taken lead while photos on the way there still load.
+let ahead;
 
 const screen = photo => {
     if (!photo.video) {
@@ -137,6 +139,7 @@ const look = at => {
     const photo = photos[at];
     if (!photo) return;
     current = at;
+    ahead = undefined;
     $('stage').replaceChildren(screen(photo));
     $('about').textContent = photo.about;
     $('save').href = '/file/' + photo.id + '?save=1';
@@ -156,14 +159,20 @@ const open = at => {
 // A photo that is not here yet is waited for, and asked for again if that
 // failed before.
 const step = async by => {
-    const [from, to] = [current, current + by];
-    if (to >= photos.length && to < total) {
-        $('about').textContent = 'One moment.';
-        const failed = await more();
-        if (current !== from || !$('viewer').open) return;
-        $('about').textContent = failed || photos[from].about;
+    const to = (ahead ?? current) + by;
+    if (to < photos.length || to >= total) {
+        look(to);
+        return;
     }
-    look(to);
+    const waits = ahead !== undefined;
+    ahead = to;
+    if (waits) return;
+    $('about').textContent = 'One moment.';
+    const failed = await more();
+    if (ahead === undefined || !$('viewer').open) return;
+    if (!failed) look(Math.min(ahead, photos.length - 1));
+    ahead = undefined;
+    if (failed) $('about').textContent = failed;
 };
 
 $('photos').addEventListener('click', event => {

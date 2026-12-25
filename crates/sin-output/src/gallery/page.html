@@ -107,11 +107,12 @@
     mark(photo);
   }
   const said = (photo) => picks[photo.dataset.id] || {};
+  const isChosen = (photo) => Boolean(said(photo).loved || said(photo).remark);
+  let chosen = photos.filter(isChosen).length;
   function mark(photo) {
     const { loved: is = false, remark: words = "" } = said(photo);
     photo.querySelector(".heart").setAttribute("aria-pressed", is);
     photo.classList.toggle("remarked", words !== "");
-    const chosen = photos.filter((each) => said(each).loved || said(each).remark).length;
     send.textContent = "Send your picks (" + chosen + ")";
     send.classList.toggle("some", chosen > 0);
     if (photo !== photos[at] || box.hidden) return;
@@ -119,7 +120,9 @@
     if (document.activeElement !== remark) remark.value = words;
   }
   function say(photo, change) {
+    chosen -= isChosen(photo);
     picks[photo.dataset.id] = { ...said(photo), ...change };
+    chosen += isChosen(photo);
     try { localStorage.setItem(place, JSON.stringify(picks)); } catch { /* kept only while the page is open */ }
     mark(photo);
   }

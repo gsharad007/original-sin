@@ -237,7 +237,8 @@ impl Shell {
         self.stops.extend(command.kind().map(|kind| (kind, stop.clone())));
         let web = Arc::clone(&self.web);
         if takes_it_as_saved(&command) {
-            self.writer.then(move || library::run(command, post, stop, web));
+            let with = (post, stop, web);
+            self.writer.then(move |unsaved| library::run_once_saved(command, unsaved, with));
         } else {
             library::run(command, post, stop, web);
         }

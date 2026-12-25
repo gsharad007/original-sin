@@ -25,9 +25,7 @@ pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
             picked.extend(send.clicked().then(|| home::Msg::Ask.into()));
             picked.extend(app.devices.iter().filter_map(|device| chip(device, ui)));
             if app.devices.is_empty() {
-                ui.label(muted(
-                    "Plug in a phone (as a USB drive or file transfer), a camera or a card reader.",
-                ));
+                ui.label(muted(none_found(app.looking)));
             }
         });
         line(ui, ui.available_width(), copying(&app.phone));
@@ -35,7 +33,14 @@ pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
+const LOOKING: &str = "Looking for phones and cameras\u{2026}";
+const PLUG_IN: &str =
+    "Plug in a phone (as a USB drive or file transfer), a camera or a card reader.";
 const SEND: &str = "Over your home network, from the phone's own browser: nothing to install.";
+
+const fn none_found(looking: bool) -> &'static str {
+    if looking { LOOKING } else { PLUG_IN }
+}
 
 /// Google Drive, below the rest of the page, which opening it leaves in
 /// place.

@@ -80,11 +80,14 @@ fn runs(mut shots: Vec<(i64, usize)>) -> Vec<Vec<usize>> {
 }
 
 /// The best photo of a burst: eyes open, then sharpest, and the first taken
-/// of those alike. None until all of them have been judged.
+/// of those alike. None until all of them have been judged, but for those
+/// the user rejected, which are never the best.
 #[must_use]
 pub fn best_of(burst: &[usize], entries: &[Entry]) -> Option<usize> {
     let judged = |&at: &usize| Some((entries.get(at)?.quality?.rank(), at));
-    let ranked: Option<Vec<_>> = burst.iter().rev().map(judged).collect();
+    let is_rejected = |at: &usize| entries.get(*at).is_some_and(Entry::is_rejected);
+    let ranked = burst.iter().rev().filter(|at| !is_rejected(at)).map(judged);
+    let ranked: Option<Vec<_>> = ranked.collect();
     ranked?.into_iter().max_by_key(|(rank, _)| *rank).map(|(_, at)| at)
 }
 
@@ -95,7 +98,7 @@ mod tests {
     use sin_core::{Camera, ContentHash, Facts, LocalSecond, MediaKind};
 
     use super::*;
-    use crate::Meta;
+    use crate::{Flag, Meta};
 
     fn shot(name: &str, camera: &str, second: u8) -> Entry {
         let mut facts =
@@ -136,6 +139,13 @@ mod tests {
         assert_eq!(bursts(&[photo, copy]), Vec::<Vec<usize>>::new());
     }
 
+    fn rejected(mut entry: Entry, names: &[&str]) -> Entry {
+        if names.iter().any(|name| entry.name() == *name) {
+            entry.meta.flag = Flag::Rejected;
+        }
+        entry
+    }
+
     #[test]
     fn the_best_of_a_burst_has_open_eyes_then_the_most_detail() {
         let entries = [
@@ -149,6 +159,8 @@ mod tests {
         let alike = [0, 1].map(|at| judged(shot("a.jpg", "pixel", at), 60, 0));
         assert_eq!(best_of(&[0, 1], &alike), Some(0), "the first of two alike");
         assert_eq!(best_of(&[], &entries), None);
+        let entries = entries.map(|entry| rejected(entry, &["c.jpg", "d.jpg"]));
+        assert_eq!(best_of(&[0, 1, 2, 3], &entries), Some(1), "the best that is not rejected");
     }
 
     #[test]

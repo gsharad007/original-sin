@@ -1,6 +1,7 @@
 //! What is said of photos in a folder that is not there waits until it is
 //! back, then is written beside them.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -8,19 +9,23 @@ use sin_catalog::Meta;
 use sin_engine::Unreadable;
 
 use super::notes::{self, Notes};
+use super::replaced::replaced;
 use super::strays::{self, Gone};
 use super::{Added, Item, is_here};
 use crate::folders;
 use crate::sidecar::{read_meta_of, write_meta_of};
 
+/// What could not be written, and why.
+pub type Failed = (Item, String);
+
 /// Writes what is said of each photo beside it, or notes it for when its
-/// folder is back; gives what could not be written, and why.
+/// folder is back; gives what could not be written.
 #[must_use]
-pub fn write(root: &Path, scans: Option<&Path>, items: &[Item]) -> Vec<String> {
+pub fn write(root: &Path, scans: Option<&Path>, items: &[Item]) -> Vec<Failed> {
     let (here, away) = split(root, scans, items);
     let (waiting, now): (Vec<&Item>, _) =
         items.iter().partition(|(path, ..)| is_within(path, &away));
-    let mut failed: Vec<String> = now.iter().filter_map(|item| write_one(root, item)).collect();
+    let mut failed: Vec<Failed> = now.iter().filter_map(|item| write_one(root, item)).collect();
     note(scans, &here, &now);
     failed.extend(wait(root, &waiting));
     failed
@@ -41,12 +46,9 @@ fn is_within(path: &Path, folders: &[PathBuf]) -> bool {
     folders.iter().any(|folder| path.starts_with(folder))
 }
 
-fn write_one(root: &Path, (path, copy, meta): &Item) -> Option<String> {
-    failure(path, write_meta_of(root, path, *copy, meta))
-}
-
-fn failure(path: &Path, written: io::Result<()>) -> Option<String> {
-    written.err().map(|why| format!("{}: {why}", path.display()))
+fn write_one(root: &Path, item @ (path, copy, meta): &Item) -> Option<Failed> {
+    let why = write_meta_of(root, path, *copy, meta).err()?;
+    Some((item.clone(), why.to_string()))
 }
 
 /// Adds what was written to the notes of the folders it was written in.
@@ -58,9 +60,10 @@ fn note(scans: Option<&Path>, folders: &[PathBuf], written: &[&Item]) {
     }
 }
 
-fn wait(root: &Path, items: &[&Item]) -> Option<String> {
+fn wait(root: &Path, items: &[&Item]) -> Vec<Failed> {
     let noted = notes::append(&notes::waiting(root), &lines(items.iter().copied()));
-    items.first().and_then(|(path, ..)| failure(path, noted))
+    let Err(why) = noted else { return Vec::new() };
+    items.iter().map(|item| ((*item).clone(), why.to_string())).collect()
 }
 
 fn lines<'a>(items: impl Iterator<Item = &'a Item>) -> String {
@@ -93,18 +96,20 @@ type Back<'a> = (&'a [PathBuf], Option<&'a Path>);
 
 /// Writes what waited beside its photos, and keeps what still waits: that
 /// for other folders, and what could not be written. What waited for a
-/// photo gone from a folder that is there is set aside until it turns up.
+/// photo gone from a folder that is there, or whose name another has, is
+/// set aside until it turns up.
 fn put_back(root: &Path, file: &Path, (back, scans): Back<'_>) -> Settled {
     let _writing = notes::writing(file);
     let waited = notes::read(file).into_iter();
     let (now, mut later): (Notes, Notes) = waited.partition(|((path, _), _)| is_within(path, back));
-    let known = notes::of_folders(back, scans);
+    let (known, others) = (notes::of_folders(back, scans), others(&now, (back, scans)));
     let failed = now.into_iter().filter_map(|(photo, meta)| {
-        let why = write_back(root, (&photo, &meta), &known).err()?;
+        let other = others.contains(&photo.0).then(|| io::Error::other(REPLACED));
+        let why = other.or_else(|| write_back(root, (&photo, &meta), &known).err())?;
         Some((photo.clone(), meta, Unreadable::new(photo.0, &why)))
     });
-    let (gone, mut failed): (Vec<Gone>, Vec<Gone>) =
-        failed.partition(|((photo, _), ..)| is_gone(photo, (back, scans)));
+    let (gone, mut failed): (Vec<Gone>, Vec<Gone>) = failed
+        .partition(|((photo, _), ..)| others.contains(photo) || is_gone(photo, (back, scans)));
     let gone = strays::set_aside(root, &gone, (back, scans)).unwrap_or_else(|_| {
         failed.extend(gone);
         Vec::new()
@@ -112,6 +117,15 @@ fn put_back(root: &Path, file: &Path, (back, scans): Back<'_>) -> Settled {
     later.extend(failed.iter().map(|(photo, meta, _)| (photo.clone(), meta.clone())));
     notes::keep(file, &later);
     Settled { failed: failed.into_iter().map(|(.., why)| why).collect(), gone }
+}
+
+/// Why what waited for a photo is not written beside what has its name now.
+const REPLACED: &str = "another photo has its name now; what was said of the one before is kept \
+    until that turns up";
+
+/// The photos that are not those something waits for, but others.
+fn others(waited: &Notes, back: Back<'_>) -> HashSet<PathBuf> {
+    replaced(waited.keys().map(|(photo, _)| photo), back)
 }
 
 /// Whether the photo is gone, rather than its folder once more.

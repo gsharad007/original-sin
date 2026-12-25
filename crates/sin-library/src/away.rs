@@ -17,6 +17,7 @@ use sin_engine::remembered;
 mod housed;
 mod keeping;
 mod notes;
+mod replaced;
 mod strays;
 mod waiting;
 
@@ -25,7 +26,7 @@ pub(crate) use keeping::Keeping;
 use notes::Notes;
 pub(crate) use strays::Strays;
 pub(crate) use waiting::settle;
-pub use waiting::write;
+pub use waiting::{Failed, write};
 
 /// One photo or virtual copy and what is said of it.
 pub type Item = (PathBuf, u16, Meta);

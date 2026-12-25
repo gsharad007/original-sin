@@ -7,7 +7,7 @@ use sin_core::{Facts, UtcSecond};
 
 use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
-use crate::listing::Item;
+use crate::listing::{Item, these};
 use crate::progress::{Phase, Progress, Report};
 use crate::read::{Side, Source};
 use crate::scan::Listed;
@@ -78,6 +78,21 @@ pub fn remembered(root: &Path, cache_folder: &Path) -> Vec<Facts> {
     let mut facts: Vec<Facts> = items.into_iter().map(|(_, facts)| facts).collect();
     facts.sort_by(|a, b| a.path.cmp(&b.path));
     facts
+}
+
+/// What these photos under `root` hold now: from the cache for each that is
+/// as [`index`] last found it, read again for any other. One that is not
+/// there is left out.
+#[must_use]
+pub fn held_now(root: &Path, cache_folder: &Path, photos: &[PathBuf]) -> Vec<Facts> {
+    let source = Source {
+        phase: Phase::ReadingLibrary,
+        side: Side::Library,
+        root,
+        listing: &these(root, photos),
+        cache: &Cache::load(Some(&scan_file(root, cache_folder))),
+    };
+    source.read(&Cancel::default(), &|_| {}).map(|read| read.facts).unwrap_or_default()
 }
 
 fn stamp(facts: &mut [Facts], items: &[Item]) {

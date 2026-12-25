@@ -85,7 +85,7 @@ impl Inbox {
         known: impl Fn(ContentHash) -> bool,
     ) -> Result<Taken, Refused> {
         let name = name(sent.name).filter(|_| sent.length <= MOST).ok_or(Refused::Unfit)?;
-        let part = self.part()?;
+        let mut part = self.part()?;
         let content = part.write(sent)?;
         let is_known = known(content) || self.waits(content);
         let taken = if is_known { Taken::Known } else { self.keep((part, content), &name)? };

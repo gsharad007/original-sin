@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use sin_core::{MediaKind, UtcSecond};
-use walkdir::WalkDir;
+use walkdir::{DirEntry, WalkDir};
 
 use crate::source::{Archive, is_zip, open_archive};
 use crate::unreadable::Unreadable;
@@ -28,23 +28,34 @@ pub(crate) fn list(root: &Path) -> Listing {
     if root.is_file() {
         return Listing::default().with_archive(root, root, Path::new(""));
     }
-    WalkDir::new(root).sort_by_file_name().into_iter().fold(
-        Listing::default(),
-        |mut found, entry| {
-            match entry {
-                Ok(entry) if entry.file_type().is_file() => found.take(root, &entry),
-                Ok(_) => {}
-                Err(error) => {
-                    found.unreadable.push(Unreadable::new(error.path().unwrap_or(root), &error));
-                }
-            }
-            found
-        },
-    )
+    listed(root, WalkDir::new(root).sort_by_file_name().into_iter())
+}
+
+/// Only these files under `root`, by their paths from it.
+pub(crate) fn these(root: &Path, files: &[PathBuf]) -> Listing {
+    listed(root, files.iter().flat_map(|file| WalkDir::new(root.join(file)).max_depth(0)))
+}
+
+fn listed(root: &Path, entries: impl Iterator<Item = walkdir::Result<DirEntry>>) -> Listing {
+    entries.fold(Listing::default(), |mut found, entry| {
+        found.add(root, entry);
+        found
+    })
 }
 
 impl Listing {
-    fn take(&mut self, root: &Path, entry: &walkdir::DirEntry) {
+    fn add(&mut self, root: &Path, entry: walkdir::Result<DirEntry>) {
+        match entry {
+            Ok(entry) if entry.file_type().is_file() => self.take(root, &entry),
+            Ok(_) => {}
+            Err(error) => {
+                let place = error.path().unwrap_or(root);
+                self.unreadable.push(Unreadable::new(place, &error));
+            }
+        }
+    }
+
+    fn take(&mut self, root: &Path, entry: &DirEntry) {
         let path = entry.path();
         let Ok(relative) = path.strip_prefix(root) else { return };
         if is_zip(path) {

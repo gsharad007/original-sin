@@ -3,7 +3,7 @@ use std::path::Path;
 use sin_core::{Facts, MediaKind, Place};
 use time::Date;
 
-use crate::meta::Meta;
+use crate::meta::{Flag, Meta};
 use crate::quality::Quality;
 use crate::when::{Days, When, iso_text};
 
@@ -72,6 +72,12 @@ impl Entry {
     #[must_use]
     pub fn copied(&self, copy: u16, meta: Meta) -> Self {
         Self { meta, copy, ..self.clone() }
+    }
+
+    /// Whether the user rejected it.
+    #[must_use]
+    pub fn is_rejected(&self) -> bool {
+        self.meta.flag == Flag::Rejected
     }
 
     /// Whether this is a virtual copy rather than the photo itself.

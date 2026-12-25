@@ -21,12 +21,11 @@ pub(super) type Gone = ((PathBuf, u16), Meta, Unreadable);
 /// Where the photos that notes go by are.
 type Found<'a> = HashMap<PathBuf, &'a Path>;
 
-/// Photos gone from where they were, and the photos that were anywhere
-/// before.
+/// Photos gone from where they were, and what was held anywhere before.
 #[derive(Default)]
 pub(crate) struct Strays {
     gone: Vec<(PathBuf, Unreadable)>,
-    before: HashSet<PathBuf>,
+    before: HashMap<PathBuf, PathBuf>,
 }
 
 /// What the photos in these folders hold, by their full paths, as they
@@ -72,8 +71,8 @@ impl Strays {
             return Self::default();
         }
         let folders: Vec<PathBuf> = added.iter().map(|(folder, _)| folder.clone()).collect();
-        let own = photos(root, scans).into_iter().map(|facts| facts.path);
-        let before = contents(&folders, scans).into_keys().chain(own).collect();
+        let own = photos(root, scans).into_iter().map(|facts| (facts.path.clone(), held(&facts)));
+        let before = contents(&folders, scans).into_iter().chain(own).collect();
         Self { gone, before }
     }
 
@@ -88,10 +87,10 @@ impl Strays {
         })
     }
 
-    /// Of the photos that fit, the new ones, or else those that nothing is
-    /// said of, as after an opening that was stopped.
+    /// Of the photos that fit, those new where they are, or else those that
+    /// nothing is said of, as after an opening that was stopped.
     fn found<'a>(&self, root: &Path, mut fit: Vec<(PathBuf, &'a Facts)>) -> Found<'a> {
-        let is_new = |facts: &Facts| !self.before.contains(&facts.path);
+        let is_new = |facts: &Facts| self.before.get(&facts.path) != Some(&held(facts));
         fit.retain(|(_, facts)| is_new(facts) || read_meta(root, &facts.path).is_empty());
         fit.sort_by_key(|(_, facts)| is_new(facts));
         fit.into_iter().map(|(name, facts)| (name, facts.path.as_path())).collect()

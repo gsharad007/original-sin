@@ -78,11 +78,7 @@ impl Library {
     /// The collection, search, order, size and grouping the grid shows.
     fn show_as(&mut self, msg: Msg) {
         match msg {
-            Msg::Show(collection) => {
-                self.collection = collection;
-                self.viewer = None;
-                self.faces.chosen = None;
-            }
+            Msg::Show(collection) => self.enter(collection),
             Msg::Search(query) => {
                 self.query = query;
                 self.viewer = None;
@@ -94,6 +90,16 @@ impl Library {
             Msg::Highlights(on) => self.highlights = on.then_some(0),
             _ => {}
         }
+    }
+
+    /// Opens a collection, copies with the best of each as it is by now.
+    fn enter(&mut self, collection: Collection) {
+        if collection == Collection::Duplicates {
+            self.catalog.rank_copies();
+        }
+        self.collection = collection;
+        self.viewer = None;
+        self.faces.chosen = None;
     }
 
     /// Works out the shown photos again, keeping the selection that is still shown.

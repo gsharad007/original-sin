@@ -76,8 +76,8 @@ impl Library {
     /// have no best yet, as not all their photos were judged.
     fn burst_rest(&self) -> (Vec<usize>, usize) {
         let shown: HashSet<usize> = self.shown.iter().copied().collect();
-        let bursts = self.catalog.bursts().iter();
-        let bursts = bursts.filter(|burst| burst.iter().any(|at| shown.contains(at)));
+        let is_shown = |at: &usize| shown.contains(at) && !self.is_rejected(*at);
+        let bursts = self.catalog.bursts().iter().filter(|burst| burst.iter().any(is_shown));
         let (judged, not_yet): (Vec<_>, Vec<_>) = bursts.partition(|b| self.best_in(b).is_some());
         let best_shown = |burst: &[usize]| self.best_in(burst).is_some_and(|at| shown.contains(at));
         let rest = judged.into_iter().filter(|burst| best_shown(burst)).flatten().copied();
@@ -88,6 +88,10 @@ impl Library {
     /// The best photo of a burst, once all of it was judged.
     fn best_in<'a>(&self, burst: &'a [usize]) -> Option<&'a usize> {
         burst.iter().find(|at| self.best_shots.contains(at))
+    }
+
+    fn is_rejected(&self, at: usize) -> bool {
+        self.catalog.get(at).is_some_and(Entry::is_rejected)
     }
 
     /// Whether a photo of a burst is not its best, nor flagged by the user.

@@ -17,6 +17,16 @@ fn import_offers_devices_and_google_drive() {
 }
 
 #[test]
+fn import_says_whether_devices_are_still_looked_for() {
+    let app = App { tab: Tab::Import, looking: true, ..App::default() };
+    let mut harness = harness(app);
+    harness.get_by_label("Looking for phones and cameras\u{2026}");
+    harness.state_mut().app.looking = false;
+    harness.run();
+    harness.get_by_label_contains("Plug in a phone");
+}
+
+#[test]
 fn a_windows_phone_is_copied_from_and_says_how_it_went() {
     let mut app = App { tab: Tab::Import, ..App::default() };
     let place = sin_devices::Place::Portable(pixel_route());

@@ -92,7 +92,7 @@ fn one_of_each(entries: &[Entry], chosen: &[usize], alike: &[Vec<usize>]) -> Vec
     let open: Vec<usize> = chosen
         .iter()
         .copied()
-        .filter(|&at| entries.get(at).is_some_and(|e| e.meta.flag != Flag::Rejected))
+        .filter(|&at| entries.get(at).is_some_and(|e| !e.is_rejected()))
         .collect();
     let best = best_of_each(entries, &open, &set_of);
     open.into_iter()

@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use sin_catalog::picks::Mark;
 use sin_catalog::{Collection, Entry};
 use sin_output::gallery::{Gallery, GalleryItem, GalleryOptions};
 
@@ -45,9 +46,7 @@ impl Library {
         parent: PathBuf,
         batch: &[usize],
     ) -> Vec<Cmd> {
-        let entries = batch.iter().filter_map(|&at| self.catalog.get(at));
-        let photos = entries.filter(|e| !e.is_video());
-        let items: Vec<GalleryItem> = photos.map(|e| item(e, self.copy_xmp(e))).collect();
+        let items = self.gallery_items(batch);
         if items.is_empty() {
             self.notice = Some("There are no photos here for a gallery.".to_owned());
             return Vec::new();
@@ -65,6 +64,12 @@ impl Library {
             watermark: self.watermark(),
         };
         self.start(Kind::Gallery, items.len(), Cmd::Gallery(Making { root, items, options }))
+    }
+
+    fn gallery_items(&self, batch: &[usize]) -> Vec<GalleryItem> {
+        let entries = batch.iter().filter_map(|&at| self.catalog.get(at));
+        let photos = entries.zip(self.catalog.marks(batch)).filter(|(e, _)| !e.is_video());
+        photos.map(|(e, mark)| item(e, mark, self.copy_xmp(e))).collect()
     }
 
     /// The title typed for galleries and uploads, else the name of what is
@@ -92,12 +97,12 @@ impl Library {
 
 /// A photo as the gallery shows it, with its caption and the day it was
 /// taken, and the details its large copy carries.
-fn item(entry: &Entry, xmp: Option<String>) -> GalleryItem {
+fn item(entry: &Entry, mark: Mark, xmp: Option<String>) -> GalleryItem {
     let roughly = entry.roughly().map(|when| when.to_string());
     let when = roughly.or_else(|| entry.days().map(sin_catalog::when::days_text));
     GalleryItem {
         relative: entry.path().to_path_buf(),
-        mark: sin_catalog::picks::Mark::of(entry),
+        mark,
         rotation: entry.meta.rotation,
         develop: entry.meta.develop.clone(),
         caption: entry.caption().unwrap_or_default().to_owned(),

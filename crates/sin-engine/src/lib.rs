@@ -41,7 +41,7 @@ pub use absolve::{Copied, CopyError, Keep, Outcome, absolve};
 pub use cancel::{Cancel, Cancelled};
 pub use clocks::clock_here;
 pub use gps::place_fields;
-pub use index::{Index, index, remembered, scan_file};
+pub use index::{Index, held_now, index, remembered, scan_file};
 pub use pixels::picture_hash;
 pub use preview::read_takeout_file;
 pub use probe::exif_in;

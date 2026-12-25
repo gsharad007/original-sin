@@ -27,10 +27,11 @@ use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
 use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, Details, alikes, backup, colours, judging, retouch, things, tools};
+use crate::app::library::{Cmd, Details, alikes, colours, judging, retouch, things, tools};
 use crate::app::tasks::{self, Kind};
 
 mod writer;
+pub(super) use backing::run_once_saved;
 pub(super) use writer::{Kept, Writer};
 
 const SHEET_ROWS: usize = 6;
@@ -83,7 +84,6 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Merge(merging) => detach(move || printing::merge(&merging, &cancel, &post)),
         Cmd::Stitch(stitching) => detach(move || printing::stitch(&stitching, &cancel, &post)),
         Cmd::Split(splitting) => detach(move || printing::split(&splitting, &cancel, &post)),
-        Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
         Cmd::Gallery(making) => detach(move || sharing::gallery(&making, &cancel, &post)),
         other => photo_details(other, cancel, post),
     }
@@ -138,18 +138,6 @@ pub(super) fn stamp() -> String {
         now.hour(),
         now.minute()
     )
-}
-
-/// Backs the library up, stamped with the time it started.
-fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: &Post) {
-    let when = stamp();
-    let report = post.progress(Kind::Backup);
-    let scans = super::scans();
-    let (from, scans) = (library.as_path(), scans.as_deref());
-    let plan = sin_backup::Plan { library: from, backup: &folder, stamp: &when, deep, scans };
-    let others = sin_library::folders::load(&library);
-    let result = sin_backup::back_up(plan, &others, cancel, &report);
-    post.send(backup::Msg::Done(Box::new(backup::Report { library, folder, when, result })));
 }
 
 /// Whether the command asks the system for a file or folder, or to open
@@ -481,6 +469,7 @@ fn namer(web: &dyn Transport, cache: Option<&Path>) -> Result<Namer, String> {
     Namer::from_bytes(&bytes).map_err(|error| error.to_string())
 }
 
+mod backing;
 pub(super) mod describing;
 mod family;
 mod printing;

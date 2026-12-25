@@ -42,6 +42,8 @@ pub struct App {
     pub drive: drive::Drive,
     pub map: map::Map,
     pub devices: Vec<Device>,
+    /// Whether phones and cameras are being looked for.
+    pub looking: bool,
     pub phone: phone::Phone,
     pub home: home::Home,
     /// Restoring from a backup, while its dialog is open.
@@ -145,7 +147,7 @@ impl App {
     fn place_step(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Devices(found) => {
-                self.devices = found;
+                (self.devices, self.looking) = (found, false);
                 Vec::new()
             }
             Msg::UseSource(path) => {
@@ -157,7 +159,7 @@ impl App {
                 self.visiting = None;
                 self.open_library()
             }
-            _ => vec![Cmd::DetectDevices],
+            _ => self.look_for_devices(),
         }
     }
 
@@ -180,10 +182,15 @@ impl App {
         Some(Cmd::Library(with_signing(command, signing)))
     }
 
+    fn look_for_devices(&mut self) -> Vec<Cmd> {
+        self.looking = true;
+        vec![Cmd::DetectDevices]
+    }
+
     fn switch(&mut self, tab: Tab) -> Vec<Cmd> {
         self.tab = tab;
         match tab {
-            Tab::Import => vec![Cmd::DetectDevices],
+            Tab::Import => self.look_for_devices(),
             Tab::Library | Tab::Map => self.open_library(),
         }
     }

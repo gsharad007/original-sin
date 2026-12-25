@@ -6,53 +6,20 @@
 //! 0001 a1b2c3d4e5 picked
 //! 0003 0f1e2d3c4b picked: Please crop the left side
 //! 0007 99aabbccdd remark: Not this one?
+//! 0009 0a1b2c3d4e-0-8f14e45f picked
 //! End of picks
 //! ```
 
-use std::collections::BTreeMap;
-use std::fmt;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::catalog::Catalog;
-use crate::entry::Entry;
+
+mod mark;
+
+pub use mark::Mark;
 
 const TITLE: &str = "Picks from ";
 const END: &str = "End of picks";
-
-/// How a photo is known outside the library: by how its content's hash
-/// starts, and which virtual copy it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Mark {
-    start: [u8; 5],
-    copy: u16,
-}
-
-impl Mark {
-    /// The mark of this photo.
-    #[must_use]
-    pub fn of(entry: &Entry) -> Self {
-        let bytes = entry.facts.content.as_bytes();
-        let mut start = [0; 5];
-        start.iter_mut().zip(bytes).for_each(|(slot, byte)| *slot = *byte);
-        Self { start, copy: entry.copy }
-    }
-
-    fn parse(text: &str) -> Option<Self> {
-        let (digits, copy) = text.split_once('-').unwrap_or((text, "0"));
-        let digits = Some(digits).filter(|digits| digits.len() == 10 && digits.is_ascii())?;
-        let mut start = [0; 5];
-        for (at, slot) in start.iter_mut().enumerate() {
-            *slot = u8::from_str_radix(digits.get(at * 2..at * 2 + 2)?, 16).ok()?;
-        }
-        Some(Self { start, copy: copy.parse().ok()? })
-    }
-}
-
-impl fmt::Display for Mark {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.start.iter().try_for_each(|byte| write!(f, "{byte:02x}"))?;
-        if self.copy == 0 { Ok(()) } else { write!(f, "-{}", self.copy) }
-    }
-}
 
 /// What was said of one photo.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,23 +112,26 @@ impl Picks {
         self.said.is_empty()
     }
 
-    fn by_photo(&self) -> BTreeMap<Mark, Vec<&Pick>> {
-        let mut said: BTreeMap<Mark, Vec<&Pick>> = BTreeMap::new();
-        for pick in &self.said {
-            said.entry(pick.mark).or_default().push(pick);
-        }
-        said
-    }
-
     /// The photos they are of.
     #[must_use]
     pub fn among(&self, catalog: &Catalog) -> Picked {
-        let mut said = self.by_photo();
-        let mut found = Picked::default();
-        for (at, entry) in catalog.entries().iter().enumerate() {
-            found.take(at, &said.remove(&Mark::of(entry)).unwrap_or_default());
+        let mut said = self.by_photo(&catalog.places_of(self.said.iter().map(|pick| pick.mark)));
+        let lost = said.remove(&None).into_iter().flatten().map(|pick| pick.mark);
+        let lost = lost.collect::<BTreeSet<_>>().len();
+        let mut found = Picked { lost, ..Picked::default() };
+        for (at, picks) in said.iter().filter_map(|(at, picks)| at.map(|at| (at, picks))) {
+            found.take(at, picks);
         }
-        Picked { lost: said.len(), ..found }
+        found
+    }
+
+    /// The picks of the photo at each place, and those of none.
+    fn by_photo(&self, places: &BTreeMap<Mark, usize>) -> BTreeMap<Option<usize>, Vec<&Pick>> {
+        let mut said: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for pick in &self.said {
+            said.entry(pick.mark.found(places)).or_default().push(pick);
+        }
+        said
     }
 }
 

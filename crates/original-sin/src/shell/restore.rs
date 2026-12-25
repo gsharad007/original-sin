@@ -20,7 +20,7 @@ pub(super) fn run(command: Cmd, post: Post, (stop, writer): (&mut Cancel, &Write
         Cmd::Stop => stop.request(),
         other => {
             let stop = renewed(stop);
-            writer.then(move || detach(move || work(other, (&stop, &post))));
+            writer.then(move |_| detach(move || work(other, (&stop, &post))));
         }
     }
 }

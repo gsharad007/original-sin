@@ -1,25 +1,28 @@
-mod details;
+mod unsaved;
 
-use std::path::PathBuf;
-use std::sync::mpsc::{Sender, channel};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
 
 use sin_catalog::{Albums, Shares};
 use sin_core::Gains;
-use sin_imaging::kept::Kept as _;
 use sin_library::away::Item;
 use sin_library::organise::{self, Job};
 
 use crate::app::library::family::Update;
 use crate::app::library::{edit, organise as organising};
 use crate::shell::Post;
+pub(in crate::shell) use unsaved::Unsaved;
 
 enum Write {
     Save(Save),
     Files(PathBuf, Job),
-    /// Work to start once everything before it is on disk.
-    Then(Box<dyn FnOnce() + Send>),
+    /// Work to start once everything before it is on disk, but for what
+    /// cannot be saved.
+    Then(Start),
 }
+
+type Start = Box<dyn FnOnce(&Unsaved) + Send>;
 
 pub(super) enum Save {
     /// Sidecars, and the scan cache that knows the added folders.
@@ -73,11 +76,7 @@ impl Writer {
 
     pub(in crate::shell) fn binning(post: Post, bin: Binner) -> Self {
         let (jobs, inbox) = channel::<Write>();
-        let thread = thread::spawn(move || {
-            for job in inbox {
-                write(job, &post, bin);
-            }
-        });
+        let thread = thread::spawn(move || write_all(inbox, (&post, bin)));
         Self { jobs: Some(jobs), thread: Some(thread) }
     }
 
@@ -88,8 +87,8 @@ impl Writer {
     }
 
     /// Starts work that reads the library once everything given before it
-    /// is on disk.
-    pub(in crate::shell) fn then(&self, start: impl FnOnce() + Send + 'static) {
+    /// is on disk, telling it what cannot be saved.
+    pub(in crate::shell) fn then(&self, start: impl FnOnce(&Unsaved) + Send + 'static) {
         self.give(Write::Then(Box::new(start)));
     }
 
@@ -126,41 +125,43 @@ impl Writer {
     }
 }
 
-/// Saves the albums, or the shared albums, in the library.
-fn save_record(job: Save) -> Result<usize, String> {
-    let saved = match job {
-        Save::Albums(root, albums) => sin_library::save_albums(&root, &albums),
-        Save::Shares(root, shares) => sin_library::save_shares(&root, &shares),
-        Save::Updates(root, updates) => super::family::keep(&root, updates),
-        _ => Ok(()),
-    };
-    saved.map(|()| 0).map_err(|e| format!("albums: {e}"))
+/// Does all the writer is given, until it is dropped.
+fn write_all(inbox: Receiver<Write>, with: (&Post, Binner)) {
+    let mut unsaved = Unsaved::default();
+    for job in inbox {
+        let waited = !unsaved.is_empty();
+        write(job, &mut unsaved, with);
+        tell_saved(waited && unsaved.is_empty(), with.0);
+    }
+    unsaved.retry();
 }
 
 /// Does one write the writer was given, and says how it went.
-fn write(job: Write, post: &Post, bin: Binner) {
+fn write(job: Write, unsaved: &mut Unsaved, with: (&Post, Binner)) {
     match job {
-        Write::Files(root, job) => {
-            post.send(organising::Msg::Done(organise::carry_out(&root, &job, &bin)));
-        }
-        Write::Then(start) => start(),
-        Write::Save(job) => post.send(edit::Msg::Saved(save(job))),
+        Write::Files(root, job) => organise((&root, &job), unsaved, with),
+        Write::Then(start) => start_after(start, unsaved),
+        Write::Save(job) => with.0.send(edit::Msg::Saved(unsaved.save(job))),
     }
 }
 
-pub(super) fn save(job: Save) -> Result<usize, String> {
-    match job {
-        Save::Meta(root, items, scans) => details::write_beside(&root, scans.as_deref(), &items),
-        records @ (Save::Albums(..) | Save::Shares(..) | Save::Updates(..)) => save_record(records),
-        Save::Gains(root, gains) => sin_library::takeout::keep(&root, &gains).map(|()| 0),
-        Save::Cache(None, _) => Ok(0),
-        Save::Cache(Some(cache), Kept::Things(things)) => {
-            things.save(&cache).map(|()| 0).map_err(|e| format!("what photos show: {e}"))
-        }
-        Save::Cache(Some(cache), Kept::Faces(faces)) => {
-            faces.save(&cache).map(|()| 0).map_err(|e| format!("faces: {e}"))
-        }
+/// Says so once what waited to be saved is.
+fn tell_saved(is_all: bool, post: &Post) {
+    if is_all {
+        post.send(edit::Msg::SavedAfterAll);
     }
+}
+
+fn organise((root, job): (&Path, &Job), unsaved: &mut Unsaved, (post, bin): (&Post, Binner)) {
+    unsaved.retry();
+    let outcomes = organise::carry_out(root, job, &bin);
+    unsaved.follow(root, job, &outcomes);
+    post.send(organising::Msg::Done(outcomes));
+}
+
+fn start_after(start: Start, unsaved: &mut Unsaved) {
+    unsaved.retry();
+    start(unsaved);
 }
 
 #[cfg(test)]

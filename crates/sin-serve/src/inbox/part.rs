@@ -14,6 +14,9 @@ use super::Sent;
 /// is gone once it is dropped.
 pub(super) struct Part {
     path: PathBuf,
+    file: File,
+    /// When the device last changed it.
+    changed: Option<SystemTime>,
     /// Whether it has a name of its own now, so that the one it had may be
     /// that of another.
     settled: bool,
@@ -23,26 +26,31 @@ impl Part {
     /// An empty one in the folder, under a name no other has now.
     pub(super) fn new(folder: &Path, name: &str) -> io::Result<Self> {
         let path = create_free(folder, name, b"")?;
-        Ok(Self { path, settled: false })
+        let file = File::create(&path)?;
+        Ok(Self { path, file, changed: None, settled: false })
     }
 
-    /// Gives it a name in the folder that no other has.
+    /// Gives it a name in the folder that no other has, then the date the
+    /// device had it under: with an old one before, it would look given up.
     pub(super) fn settle(mut self, folder: &Path, name: &str) -> io::Result<PathBuf> {
         let place = settle(&self.path, folder, name)?;
         self.settled = true;
+        // WHY: a date the disk does not take is no reason to refuse the photo
+        let _dated = self.changed.map(|changed| self.file.set_modified(changed));
+        self.file.sync_all()?;
         Ok(place)
     }
 
     /// Writes all of what was sent, and tells what it holds.
-    pub(super) fn write(&self, sent: Sent<'_>) -> io::Result<ContentHash> {
+    pub(super) fn write(&mut self, sent: Sent<'_>) -> io::Result<ContentHash> {
         let Sent { length, changed, body, .. } = sent;
-        let mut writing =
-            Writing { file: File::create(&self.path)?, hasher: blake3::Hasher::new() };
+        self.changed = changed.and_then(moment);
+        let mut writing = Writing { file: &self.file, hasher: blake3::Hasher::new() };
         if io::copy(&mut body.take(length), &mut writing)? < length {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        let changed = changed.map(Duration::from_millis);
-        writing.end(changed.and_then(|changed| UNIX_EPOCH.checked_add(changed)))
+        let content = ContentHash::from_bytes(*writing.hasher.finalize().as_bytes());
+        self.file.sync_all().map(|()| content)
     }
 }
 
@@ -54,23 +62,18 @@ impl Drop for Part {
     }
 }
 
+/// The moment this many milliseconds after 1970, if there is one.
+fn moment(milliseconds: u64) -> Option<SystemTime> {
+    UNIX_EPOCH.checked_add(Duration::from_millis(milliseconds))
+}
+
 /// A file being written, and what it holds so far.
-struct Writing {
-    file: File,
+struct Writing<'a> {
+    file: &'a File,
     hasher: blake3::Hasher,
 }
 
-impl Writing {
-    /// Makes sure the file is kept, dated as the device had it.
-    fn end(self, changed: Option<SystemTime>) -> io::Result<ContentHash> {
-        // WHY: a date the disk does not take is no reason to refuse the photo
-        let _dated = changed.map(|changed| self.file.set_modified(changed));
-        self.file.sync_all()?;
-        Ok(ContentHash::from_bytes(*self.hasher.finalize().as_bytes()))
-    }
-}
-
-impl Write for Writing {
+impl Write for Writing<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let count = self.file.write(bytes)?;
         self.hasher.update(bytes.get(..count).unwrap_or_default());

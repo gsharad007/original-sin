@@ -57,6 +57,18 @@ fn every_folder_is_backed_up_to_in_turn_and_told_of_together() {
 }
 
 #[test]
+fn a_backup_that_lacks_something_is_told_of_before_one_that_does_not() {
+    let mut library = twice();
+    drop(library.backup(Msg::Run { deep: false }));
+    drop(library.backup(ended("/one", Ok(summary(1, 0, 0)))));
+    let failed = vec![(PathBuf::from("a.jpg"), "full".to_owned())];
+    drop(library.backup(ended("/two", Ok(Summary { failed, ..summary(1, 0, 0) }))));
+    let notice = library.notice.clone().unwrap_or_default();
+    assert!(notice.starts_with("1 file could not be backed up: a.jpg (full)."), "{notice}");
+    assert!(notice.contains("Backed up to /one: 1 new"), "{notice}");
+}
+
+#[test]
 fn stopping_one_stops_those_after_it_and_one_may_go_alone() {
     let mut library = twice();
     drop(library.backup(Msg::Run { deep: false }));
@@ -167,9 +179,9 @@ fn what_is_told_names_the_counts_the_kept_copies_and_failures() {
     let failed: Vec<_> =
         (0..7).map(|n| (PathBuf::from(format!("{n}.jpg")), "full".into())).collect();
     let said = told(&report(Ok(Summary { failed, ..summary(0, 0, 0) })));
-    assert!(said.ends_with(
-        " 7 files could not be backed up: 0.jpg (full), 1.jpg (full), 2.jpg (full), \
-            3.jpg (full), 4.jpg (full) and 2 more."
+    assert!(said.starts_with(
+        "7 files could not be backed up: 0.jpg (full), 1.jpg (full), 2.jpg (full), \
+            3.jpg (full), 4.jpg (full) and 2 more. Backed up to /backup: "
     ));
     assert_eq!(told(&report(Err("no disk".into()))), "Nothing was backed up to /backup: no disk");
 }

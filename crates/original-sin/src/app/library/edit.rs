@@ -50,6 +50,8 @@ pub enum Msg {
     DeleteAlbum(String),
     ForgetSearch(String),
     Saved(Result<usize, String>),
+    /// What could not be saved before is saved now.
+    SavedAfterAll,
     Undo,
     Redo,
     /// Makes the last change again, to the photos chosen now.
@@ -71,13 +73,10 @@ impl Library {
             Msg::LeaveAlbum(name) => self.leave_album(&name),
             Msg::DeleteAlbum(name) => self.delete_album(&name),
             Msg::ForgetSearch(name) => self.change_albums(|albums| albums.forget_search(&name)),
-            Msg::Saved(result) => {
-                self.saved(result);
-                Vec::new()
-            }
             Msg::Undo => self.undo(),
             Msg::Redo => self.redo(),
             Msg::Repeat => self.repeat(),
+            saved => self.no_command(|library| library.saved(saved)),
         }
     }
 
@@ -242,13 +241,15 @@ impl Library {
         entries.map(|entry| entry.path().to_path_buf()).collect()
     }
 
-    fn saved(&mut self, result: Result<usize, String>) {
-        match result {
-            Ok(count) => self.tasks.advance(Kind::Save, count),
-            Err(why) => {
+    /// What the saving of changes tells of how it goes.
+    fn saved(&mut self, msg: Msg) {
+        match msg {
+            Msg::Saved(Ok(count)) => self.tasks.advance(Kind::Save, count),
+            Msg::Saved(Err(why)) => {
                 self.tasks.finish(Kind::Save);
                 self.notice = Some(format!("Could not save: {why}"));
             }
+            _ => self.notice = Some("What could not be saved before is saved now.".to_owned()),
         }
     }
 }
@@ -290,6 +291,10 @@ mod tests {
         );
         drop(library.edit(Msg::Saved(Ok(2))));
         assert!(!library.tasks.is_running(Kind::Save));
+        drop(library.edit(Msg::Saved(Err("a.jpg: full".into()))));
+        assert_eq!(library.notice.as_deref(), Some("Could not save: a.jpg: full"));
+        drop(library.edit(Msg::SavedAfterAll));
+        assert!(library.notice.as_deref().is_some_and(|told| told.ends_with("is saved now.")));
     }
 
     #[test]

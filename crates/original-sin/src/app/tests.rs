@@ -37,7 +37,8 @@ fn the_library_chosen_last_time_opens_as_the_window_does() {
 fn the_import_tab_looks_for_devices() {
     let mut app = App::default();
     assert!(matches!(&app.step(Msg::Tab(Tab::Import))[..], [Cmd::DetectDevices]));
-    assert!(matches!(&app.step(Msg::DetectDevices)[..], [Cmd::DetectDevices]));
+    assert!(matches!(&app.step(Msg::DetectDevices)[..], [Cmd::DetectDevices]) && app.looking);
+    assert!(app.step(Msg::Devices(Vec::new())).is_empty() && !app.looking);
     let place = sin_devices::Place::Folder("/media/cam/DCIM".into());
     let device = Device { name: "Camera".into(), place };
     drop(app.step(Msg::Devices(vec![device.clone()])));
