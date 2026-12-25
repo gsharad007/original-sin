@@ -61,7 +61,8 @@ fn create(path: &Path, (bytes, finish): Written<'_>) -> io::Result<()> {
 ///
 /// When no free name can be written.
 pub fn create_free(folder: &Path, file_name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-    free(folder, file_name, (bytes, File::sync_all))
+    let made = free(folder, file_name, (bytes, File::sync_all));
+    made.map_err(|error| with_path(&folder.join(file_name), &error))
 }
 
 fn free(folder: &Path, file_name: &str, written: Written<'_>) -> io::Result<PathBuf> {
@@ -71,10 +72,10 @@ fn free(folder: &Path, file_name: &str, written: Written<'_>) -> io::Result<Path
         match create(&target, written) {
             Ok(()) => return Ok(target),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => last = error,
-            Err(error) => return Err(with_path(&target, &error)),
+            Err(error) => return Err(error),
         }
     }
-    Err(with_path(&folder.join(file_name), &last))
+    Err(last)
 }
 
 /// How often a name taken in a race is tried again.
@@ -168,6 +169,13 @@ mod tests {
             }
         });
         assert_eq!(written.into_inner().expect("lock").len(), 8);
+    }
+
+    #[test]
+    fn why_a_file_cannot_be_saved_names_no_file_the_user_never_sees() {
+        let folder = tempfile::tempdir().expect("temp");
+        let error = replace(&folder.path().join("a".repeat(300)), b"text").expect_err("too long");
+        assert!(!error.to_string().contains("partial"), "{error}");
     }
 
     #[test]

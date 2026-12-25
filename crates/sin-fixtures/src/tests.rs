@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::{in_folder, made_by};
 
@@ -26,7 +26,7 @@ fn a_stand_in_runs_its_body() {
 #[cfg(unix)]
 #[test]
 fn a_stand_in_that_cannot_be_written_says_so() {
-    assert!(super::stand_in(Path::new("/no/folder"), "ffmpeg", "true").is_err());
+    assert!(super::stand_in(std::path::Path::new("/no/folder"), "ffmpeg", "true").is_err());
 }
 
 #[test]
