@@ -90,3 +90,33 @@ pub fn each_counted<I: Sync, T: Send>(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct Words(String);
+
+    impl Kept for Words {
+        const FILE: &'static str = "words.txt";
+
+        fn read(text: &str) -> Self {
+            Self(text.to_owned())
+        }
+
+        fn text(&self) -> Result<String, fmt::Error> {
+            Ok(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn what_was_learned_last_is_there_the_next_time() {
+        let cache = tempfile::tempdir().expect("temp");
+        assert_eq!(Words::load(cache.path()), Words(String::new()));
+        for words in ["one", "another"].map(|words| Words(words.to_owned())) {
+            words.save(cache.path()).expect("saved");
+            assert_eq!(Words::load(cache.path()), words);
+        }
+    }
+}

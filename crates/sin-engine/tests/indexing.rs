@@ -8,7 +8,10 @@ use sin_engine::{Cancel, held_now, index, visual_hash_of};
 use tempfile::TempDir;
 
 mod support;
-use support::{TAKEN, gradient, jpeg, put, quiet, with_exif, with_gps, with_offset, zip_of};
+use support::{
+    TAKEN, android_video, boxed, gradient, jpeg, put, quiet, with_exif, with_gps, with_offset,
+    zip_of,
+};
 
 fn indexed(root: &Path, cache: Option<&Path>) -> sin_engine::Index {
     index(root, cache, &Cancel::default(), &quiet).unwrap()
@@ -84,11 +87,6 @@ fn the_public_visual_hash_matches_a_resized_copy() {
     assert!(visual_hash_of(&big).looks_like(visual_hash_of(&small)));
 }
 
-fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
-    let size = u32::try_from(body.len() + 8).unwrap();
-    [&size.to_be_bytes()[..], kind, body].concat()
-}
-
 /// A MOV file as an iPhone lays it out: the pictures, then the `moov` box
 /// with Apple's keys for when, where and on what.
 fn iphone_video() -> Vec<u8> {
@@ -129,16 +127,6 @@ fn a_video_gives_its_own_time_place_and_camera_and_keeps_them_in_the_cache() {
         let live = video.live.map(|id| id.to_string());
         assert_eq!(live.as_deref(), Some("8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F"));
     }
-}
-
-/// An MP4 file as Android phones write one: universal time in `mvhd` and
-/// the phone's model, nothing of its clock.
-fn android_video(unix: i64) -> Vec<u8> {
-    let made = u32::try_from(unix + 2_082_844_800).unwrap().to_be_bytes();
-    let mvhd = boxed(b"mvhd", &[&[0u8; 4][..], &made, &made, &[0, 0, 3, 232, 0, 0, 0, 9]].concat());
-    let model = boxed(b"\xa9mod", &[&[0, 7, 0x15, 0xc7][..], b"Pixel 8"].concat());
-    let ftyp = boxed(b"ftyp", b"isom\0\0\x02\0");
-    [ftyp, boxed(b"moov", &[mvhd, boxed(b"udta", &model)].concat())].concat()
 }
 
 #[test]

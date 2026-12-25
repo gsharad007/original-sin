@@ -85,8 +85,10 @@ fn templates_and_what_copies_carry_stay_when_another_library_opens() {
     let mut library = library(&["a.jpg"]);
     library.templates.push(template("Work", "Ann", "\u{a9} Acme"));
     library.copy_details = CopyDetails::WithPlace;
+    let arranged = library.arranged;
     drop(library.on(crate::app::library::load::Msg::Open("/other".into()).into()));
     assert_eq!((library.templates.len(), library.copy_details), (1, CopyDetails::WithPlace));
+    assert!(arranged > 0 && library.arranged >= arranged, "no layout of before is taken for new");
 }
 
 #[test]

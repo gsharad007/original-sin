@@ -1,13 +1,15 @@
 use std::fs;
 use std::path::PathBuf;
 
-use sin_catalog::{Edit, Face, Meta, Rating};
-use sin_core::{Action, Decisions, Layout, Plan};
+use sin_catalog::Meta;
+use sin_core::{Action, Decisions, Layout, LocalSecond, MediaKind, Place, Plan, UtcSecond};
 use sin_engine::{Cancel, Rewritten, ScanOptions, Thoroughness, absolve, choose_roots, scan};
 use tempfile::TempDir;
 
 use super::*;
 use crate::read_meta;
+
+mod keeping;
 
 fn library(photos: &[&str]) -> TempDir {
     let root = tempfile::tempdir().expect("temp");
@@ -21,60 +23,6 @@ fn put(root: &Path, name: &str, bytes: &[u8]) {
     let file = root.join(name);
     fs::create_dir_all(file.parent().expect("a folder")).expect("mkdir");
     fs::write(file, bytes).expect("write");
-}
-
-fn gains(of: &[(&str, Extras)]) -> Gains {
-    of.iter().map(|(path, extras)| (PathBuf::from(path), extras.clone())).collect()
-}
-
-#[test]
-fn what_is_kept_joins_what_was_there() {
-    let root = library(&["a.jpg", "b.jpg"]);
-    let area = sin_catalog::Area::from_fractions(0.5, 0.5, 0.1, 0.1);
-    let mut before = Meta { people: vec![Face { name: "Ann".into(), area }], ..Meta::default() };
-    Edit::Rate(Rating::new(4).expect("stars")).apply(&mut before);
-    write_meta(root.path(), Path::new("a.jpg"), &before).expect("write");
-    let mut albums = Albums::default();
-    albums.add("Paris", [Path::new("b.jpg")]);
-    save_albums(root.path(), &albums).expect("albums");
-    let more = gains(&[("a.jpg", Extras::new(true, ["ann", "Bo"], ["Paris", "Rome"]))]);
-    keep(root.path(), &more).expect("kept");
-    let after = read_meta(root.path(), Path::new("a.jpg"));
-    assert!(after.favorite && after.rating.stars() == 4);
-    let named: Vec<_> = after.people.iter().map(|face| (&*face.name, face.area)).collect();
-    assert_eq!(named, [("Ann", area), ("Bo", None)], "the face marked stays the only Ann");
-    let albums = load_albums(root.path());
-    assert_eq!((albums.count("Paris"), albums.count("Rome")), (2, 1));
-    let sidecar = fs::read(root.path().join("a.jpg.xmp")).expect("sidecar");
-    keep(root.path(), &more).expect("kept again");
-    assert_eq!(fs::read(root.path().join("a.jpg.xmp")).expect("sidecar"), sidecar);
-}
-
-#[test]
-fn what_a_photo_says_of_itself_is_not_lost_to_its_first_sidecar() {
-    let photo = crate::sidecar::tests::saying();
-    let root = library(&[]);
-    put(root.path(), "a.jpg", &photo);
-    keep(root.path(), &gains(&[("a.jpg", Extras::new(true, [], []))])).expect("kept");
-    let after = read_meta(root.path(), Path::new("a.jpg"));
-    assert_eq!((after.rating.stars(), after.favorite), (3, true));
-    assert_eq!(fs::read(root.path().join("a.jpg")).expect("photo"), photo, "left as it was");
-}
-
-#[test]
-fn what_cannot_be_kept_is_told_and_the_rest_is_kept() {
-    let root = library(&["a.jpg"]);
-    let starred = || Extras::new(true, [], []);
-    let one = keep(root.path(), &gains(&[("a.jpg", starred()), ("gone.jpg", starred())]));
-    assert_eq!(one, Err("gone.jpg: the photo is gone".to_owned()));
-    assert!(read_meta(root.path(), Path::new("a.jpg")).favorite);
-    put(root.path(), ".original-sin/albums.json", b"damaged");
-    let gone = Extras::new(true, [], ["Paris"]);
-    let more = gains(&[("gone.jpg", gone.clone()), ("lost.jpg", gone)]);
-    let both = keep(root.path(), &more).expect_err("neither");
-    assert!(both.starts_with("albums: ") && both.contains("2 photos, such as gone.jpg"), "{both}");
-    let file = root.path().join(".original-sin/albums.json");
-    assert_eq!(fs::read(file).expect("albums"), b"damaged", "never written over");
 }
 
 /// Compares the Takeout with the library, and says what importing it would
@@ -160,6 +108,29 @@ fn what_a_takeout_says_goes_beside_the_photos_and_never_into_them() {
     let wanted = [(true, tower, Some("Tower")), (true, tower, Some("Tower"))];
     assert_eq!(told[..2], wanted);
     assert_eq!(told[2], (false, tower, Some("Its own words")), "what the photo says comes first");
+}
+
+#[test]
+fn a_copy_that_says_when_or_where_it_was_taken_is_told_nothing_else() {
+    let takeout = tempfile::tempdir().expect("temp");
+    put(takeout.path(), "Photos from 2024/bare.png", b"bare");
+    put(takeout.path(), "Photos from 2024/bare.png.json", SAID);
+    let is_given = |change: fn(&mut Facts)| {
+        let root = library(&[]);
+        let (actions, _) = compared(root.path(), takeout.path());
+        let Some(Action::Copy(job)) = actions.first() else { return None };
+        put(root.path(), &job.to.to_string_lossy(), b"bare");
+        let mut copy = Facts::bare(job.to.clone(), MediaKind::Photo, job.content);
+        change(&mut copy);
+        keep_details(root.path(), job, &copy).expect("kept");
+        let kept = read_meta(root.path(), &job.to);
+        Some((kept.taken.is_some(), kept.place.is_some()))
+    };
+    let by_clock = |copy: &mut Facts| copy.local = LocalSecond::parse_exif("2020:01:01 00:00:00");
+    assert_eq!(is_given(|_| {}), Some((true, true)));
+    assert_eq!(is_given(|copy| copy.utc = Some(UtcSecond::from_unix(9))), Some((false, true)));
+    assert_eq!(is_given(by_clock), Some((false, true)));
+    assert_eq!(is_given(|copy| copy.place = Place::try_new(1.0, 2.0, None)), Some((true, false)));
 }
 
 #[test]

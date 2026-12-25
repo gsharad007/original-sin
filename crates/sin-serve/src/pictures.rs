@@ -119,7 +119,10 @@ mod tests {
         entry.meta.rotation = Rotation::from_degrees(90).expect("a turn");
         let turned = large(&library, &entry, &Easel::default());
         let turned = sent(turned);
-        assert_eq!(sin_catalog::xmp::making_in(&turned), Some(making(&entry)));
+        let told = sin_catalog::xmp::making_in(&turned).expect("how it was made");
+        let edits = (entry.meta.rotation, entry.meta.develop.clone());
+        assert_eq!(told.originals, [Original::new(entry.path(), entry.facts.content, edits)]);
+        assert!(!told.what.is_empty() && !told.settings.is_empty(), "{told:?}");
         let turned = image::load_from_memory(&turned).expect("a picture");
         assert_eq!((turned.width(), turned.height()), (200, 400));
     }

@@ -7,6 +7,8 @@ use sin_catalog::{Develop, Meta, Original, Rotation};
 use super::*;
 use crate::export::{Format, encode};
 
+mod layout;
+
 const KINDS: [Format; 5] = [
     Format::Jpeg { quality: 90 },
     Format::Png,

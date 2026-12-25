@@ -3,8 +3,8 @@
 
 /// The `VP8X` flag that says the file holds a packet.
 const XMP_FLAG: u8 = 0x04;
-/// The `VP8X` flag that says the picture has see-through parts.
-const ALPHA_FLAG: u8 = 0x10;
+/// The same, with the one that says the picture has see-through parts.
+const XMP_AND_ALPHA: u8 = 0x14;
 /// The byte a lossless picture's data starts with.
 const LOSSLESS: u8 = 0x2F;
 
@@ -25,9 +25,9 @@ pub(super) fn with(bytes: &[u8], packet: &str) -> Option<Vec<u8>> {
 fn header(data: &[u8]) -> Option<Vec<u8>> {
     let bits = data.strip_prefix(&[LOSSLESS])?.first_chunk()?;
     let bits = u32::from_le_bytes(*bits);
-    let alpha = if (bits >> 28) & 1 == 1 { ALPHA_FLAG } else { 0 };
+    let flags = if (bits >> 28) & 1 == 1 { XMP_AND_ALPHA } else { XMP_FLAG };
     let [width, height] = [bits & 0x3FFF, (bits >> 14) & 0x3FFF].map(u32::to_le_bytes);
-    Some([&[XMP_FLAG | alpha, 0, 0, 0], width.get(..3)?, height.get(..3)?].concat())
+    Some([&[flags, 0, 0, 0], width.get(..3)?, height.get(..3)?].concat())
 }
 
 /// A chunk holding `data`, padded to an even length.

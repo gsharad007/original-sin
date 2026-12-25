@@ -102,7 +102,8 @@ impl Copying<'_> {
     /// Takeout says something of it.
     fn verified(&self, job: &CopyJob, target: &Path) -> Result<Facts, CopyError> {
         let item = item_of(job);
-        let (keep, sniff) = if tells(job) { looks_into(&item) } else { (false, false) };
+        let told = tells(job).then_some(&item);
+        let (keep, sniff) = (told.is_some_and(keeps_in_memory), told.is_some_and(sniffs));
         let (actual, kept, moov) = hash_keep_and_sniff(&mut File::open(target)?, keep, sniff)?;
         if self.known.first(actual) != job.content {
             discard(target);
@@ -110,11 +111,6 @@ impl Copying<'_> {
         }
         Ok(describe(&item, job.content, kept.as_deref(), moov.as_deref()))
     }
-}
-
-/// Whether the file is read whole, and whether its `moov` box is.
-fn looks_into(item: &Item) -> (bool, bool) {
-    (keeps_in_memory(item), sniffs(item))
 }
 
 /// Whether the Takeout says when or where the file was taken, or gives it

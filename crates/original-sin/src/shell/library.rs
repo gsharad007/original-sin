@@ -21,13 +21,11 @@ use sin_sight::quality::Qualities;
 use sin_sight::writing::Writing;
 use sin_things::Namer;
 
-use super::system::{open_path, pick_folder, pick_music, pick_profile, pick_tracks};
 use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
-use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, Details, alikes, colours, judging, retouch, things, tools};
+use crate::app::library::{Cmd, Details, alikes, judging, retouch, things, tools};
 use crate::app::tasks::{self, Kind};
 
 mod writer;
@@ -43,7 +41,7 @@ const SAMPLE_REACH: u32 = 3;
 pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     match command {
         Cmd::Open { root } => detach(move || open(&root, &cancel, &post)),
-        command if asks_the_system(&command) => system(command, post),
+        command if asks_the_system(&command) => dialogs::ask(command, post),
         Cmd::Export { root, items, options } => {
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
@@ -153,26 +151,6 @@ const fn asks_the_system(command: &Cmd) -> bool {
             | Cmd::PickMade(_)
             | Cmd::FindMusic
     )
-}
-
-/// Asking the system for a folder, a track or music, or to open a file.
-fn system(command: Cmd, post: Post) {
-    match command {
-        Cmd::PickFolder(purpose) => detach(move || pick(purpose, &post)),
-        Cmd::PickGpx => detach(move || pick_track(&post)),
-        Cmd::PickMusic => detach(move || pick_song(&post)),
-        Cmd::PickMade(asking) => detach(move || remaking::pick(asking, &post)),
-        Cmd::FindMusic => detach(move || remaking::find_music(&post)),
-        Cmd::PickProfile => detach(move || pick_screen_profile(&post)),
-        Cmd::OpenPath(path) => detach(move || open_path(&path)),
-        _ => {}
-    }
-}
-
-fn pick_screen_profile(post: &Post) {
-    if let Some(file) = pick_profile() {
-        post.send(colours::Msg::Choose(colours::Colours::Profile(file)));
-    }
 }
 
 /// Opens the library, unless its folder is gone, which would otherwise
@@ -361,24 +339,6 @@ fn lens_profiles(root: &Path, photos: Vec<retouch::Photo>, post: &Post) {
     post.send(retouch::Msg::LensProfiles(found.collect()));
 }
 
-fn pick(purpose: Purpose, post: &Post) {
-    if let Some(folder) = pick_folder() {
-        post.send(tools::Msg::Picked(purpose, folder));
-    }
-}
-
-fn pick_song(post: &Post) {
-    if let Some(file) = pick_music() {
-        post.send(crate::app::library::slideshow::Msg::Music(Some(file)));
-    }
-}
-
-fn pick_track(post: &Post) {
-    if let Some(files) = pick_tracks() {
-        post.send(tools::Msg::Track(read_tracks(&files)));
-    }
-}
-
 fn places(web: &dyn Transport, post: &Post) {
     let found = cache_folder().map_or_else(
         || Err("there is no folder to keep them in".to_owned()),
@@ -471,6 +431,7 @@ fn namer(web: &dyn Transport, cache: Option<&Path>) -> Result<Namer, String> {
 
 mod backing;
 pub(super) mod describing;
+mod dialogs;
 mod family;
 mod printing;
 mod reading;

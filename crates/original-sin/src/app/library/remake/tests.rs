@@ -97,7 +97,7 @@ fn a_record_that_cannot_be_read_in_part_makes_nothing() {
 fn a_file_that_does_not_say_or_says_what_makes_no_sense_is_refused() {
     let mut dialog = read(&["a.jpg"], Making::new("hologram", vec![original("a.jpg")]));
     assert_eq!(ready(&dialog), Err("It was made in a way this version does not know."));
-    for what in ["HDR", "panorama", "trimmed video", "print 2", "copy", "contact sheet"] {
+    for what in ["HDR", "Panorama", "trimmed video", "print 2", "copy", "contact sheet"] {
         let one = read(&["a.jpg"], Making::new(what, vec![original("a.jpg")]));
         assert!(ready(&one).is_err(), "{what} of one photo with nothing set");
     }
@@ -135,6 +135,23 @@ fn a_slideshow_waits_for_the_very_music_it_was_made_with() {
     let [Cmd::Slideshow(showing)] = &commands[..] else { panic!("{commands:?}") };
     assert_eq!(showing.options.music.as_deref(), Some(Path::new("/m/tune.mp3")));
     assert_eq!(library.tasks.get(Kind::Slideshow).map(|task| task.total), Some(2));
+}
+
+#[test]
+fn the_progress_counts_the_steps_the_work_takes() {
+    let names = ["a.jpg", "b.jpg", "c.jpg"];
+    let steps = |making, kind| {
+        let mut library = read(&names, making);
+        assert_eq!(ready(&library), Ok("Beside a.jpg"));
+        drop(library.remake(Msg::Make));
+        library.tasks.get(kind).map(|task| task.total)
+    };
+    let of_all = |what| Making::new(what, names.map(original).to_vec());
+    assert_eq!(steps(of_all("HDR"), Kind::Merge), Some(6), "each is read, then blended");
+    assert_eq!(steps(of_all("Panorama"), Kind::Stitch), Some(6));
+    let part = original("a.jpg").with("From", &3.0).with("Until", &5.0);
+    let part = Making::new("trimmed video", vec![part]).with("Cut", &"quick");
+    assert_eq!(steps(part, Kind::Trim), Some(20), "two seconds, by tenths");
 }
 
 #[test]

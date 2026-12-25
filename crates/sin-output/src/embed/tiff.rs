@@ -47,7 +47,9 @@ pub(super) fn with(bytes: &[u8], packet: &str) -> Option<Vec<u8>> {
 /// How many entries come before the packet's, being in order of their tags.
 fn lesser(entries: &[u8]) -> usize {
     let (entries, _) = entries.as_chunks::<ENTRY>();
-    entries.iter().take_while(|&&[low, high, ..]| u16::from_le_bytes([low, high]) < XMP_TAG).count()
+    let is_before =
+        |&&[low, high, ..]: &&[u8; ENTRY]| (0..XMP_TAG).contains(&u16::from_le_bytes([low, high]));
+    entries.iter().take_while(is_before).count()
 }
 
 /// The end of the file, padded to an even offset as TIFF asks.

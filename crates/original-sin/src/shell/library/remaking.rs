@@ -1,27 +1,24 @@
-//! Reading how a file was made, to make it again, and asking for a file or
-//! for the music it was made with.
+//! Reading how a file was made, to make it again, and what music is.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sin_core::ContentHash;
 use sin_library::{Told, told};
 use sin_video::slideshow::parts;
 
 use super::super::Post;
-use super::super::system::{pick_made, pick_music};
 use crate::app::library::remake::{Asking, Found, Msg};
 
-/// Asks for a file, and tells how it was made.
-pub(super) fn pick(asking: Asking, post: &Post) {
-    if let Some(file) = pick_made() {
-        read(Asking { file: Some(file), ..asking }, post);
+/// Tells how the file asked about was made.
+pub(super) fn read(Asking { file, music }: Asking, post: &Post) {
+    if let Some(file) = file {
+        read_one(file, music, post);
     }
 }
 
 /// Tells how the file was made, and whether the music is what it was made
 /// with.
-pub(super) fn read(Asking { file, music }: Asking, post: &Post) {
-    let Some(file) = file else { return };
+pub(super) fn read_one(file: PathBuf, music: Option<PathBuf>, post: &Post) {
     let told = told(&file).map_err(|error| format!("{}: {error}", file.display()));
     let heard = told.as_ref().ok().and_then(Option::as_ref).and_then(heard);
     let music = music.filter(|music| heard.is_some() && hash_of(music) == heard);
@@ -33,10 +30,9 @@ fn heard(told: &Told) -> Option<ContentHash> {
     parts(&told.making).1.map(|music| music.content)
 }
 
-/// Asks for music, and tells what it is by its bytes.
-pub(super) fn find_music(post: &Post) {
-    let music = pick_music();
-    if let Some((music, content)) = music.and_then(|music| hash_of(&music).map(|is| (music, is))) {
+/// Tells what the music is by its bytes.
+pub(super) fn hear(music: PathBuf, post: &Post) {
+    if let Some(content) = hash_of(&music) {
         post.send(Msg::Heard(music, content));
     }
 }

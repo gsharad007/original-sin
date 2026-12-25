@@ -42,3 +42,28 @@ fn is_same(before: &Facts, now: &Facts) -> bool {
     let shot = |facts: &Facts| (facts.camera.clone(), facts.local, facts.fraction);
     before.content == now.content || (before.local.is_some() && shot(before) == shot(now))
 }
+
+#[cfg(test)]
+mod tests {
+    use sin_core::{Camera, ContentHash, LocalSecond, MediaKind};
+
+    use super::*;
+
+    /// A photo with these bytes, taken then by this camera.
+    fn photo(bytes: u8, taken: &str, camera: &str) -> Facts {
+        let content = ContentHash::from_bytes([bytes; 32]);
+        let mut facts = Facts::bare("a.jpg".into(), MediaKind::Photo, content);
+        (facts.local, facts.camera) = (LocalSecond::parse_exif(taken), Camera::parse(camera));
+        facts
+    }
+
+    #[test]
+    fn a_photo_is_the_same_by_its_bytes_or_by_when_and_with_what_it_was_taken() {
+        let (then, later) = ("2024:05:01 10:00:00", "2024:05:01 10:00:01");
+        let is_kept = |now| is_same(&photo(1, then, "pixel"), &now);
+        assert!(is_kept(photo(1, later, "other")), "the same bytes");
+        assert!(is_kept(photo(2, then, "pixel")), "changed by another program");
+        assert!(!is_kept(photo(2, later, "pixel")) && !is_kept(photo(2, then, "other")));
+        assert!(!is_same(&photo(1, "", "pixel"), &photo(2, "", "pixel")), "no time to go by");
+    }
+}

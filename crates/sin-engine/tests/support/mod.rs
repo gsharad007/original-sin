@@ -166,3 +166,18 @@ pub fn with_gps(jpeg: &[u8]) -> Vec<u8> {
     ];
     with_fields(jpeg, &fields)
 }
+
+pub fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(body.len() + 8).unwrap();
+    [&size.to_be_bytes()[..], kind, body].concat()
+}
+
+/// An MP4 file as Android phones write one: universal time in `mvhd` and
+/// the phone's model, nothing of its clock.
+pub fn android_video(unix: i64) -> Vec<u8> {
+    let made = u32::try_from(unix + 2_082_844_800).unwrap().to_be_bytes();
+    let mvhd = boxed(b"mvhd", &[&[0u8; 4][..], &made, &made, &[0, 0, 3, 232, 0, 0, 0, 9]].concat());
+    let model = boxed(b"\xa9mod", &[&[0, 7, 0x15, 0xc7][..], b"Pixel 8"].concat());
+    let ftyp = boxed(b"ftyp", b"isom\0\0\x02\0");
+    [ftyp, boxed(b"moov", &[mvhd, boxed(b"udta", &model)].concat())].concat()
+}

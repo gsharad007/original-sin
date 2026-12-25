@@ -2,6 +2,7 @@
 //! pictures, and feeds the results back to the pure app as messages.
 
 mod clock;
+mod dialogs;
 mod drive;
 mod frame;
 mod home;

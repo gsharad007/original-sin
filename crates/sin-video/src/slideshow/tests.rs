@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use image::{Rgba, RgbaImage};
-use sin_catalog::{Develop, Rotation};
+use sin_catalog::{Develop, Original, Rotation};
 use sin_core::ContentHash;
 
 use super::frames::{self, Layer};
@@ -213,6 +213,8 @@ fn music_plays_again_under_the_photos_and_fades_out_at_the_end() {
 fn a_zooming_slideshow_that_passes_a_photo_over_is_made_as_the_rest_alone() {
     let colours = [None, Some([200, 0, 0]), Some([0, 200, 0])];
     let Some((folder, items)) = with_ffmpeg(&colours) else { return };
+    let ramp = RgbaImage::from_fn(80, 60, |x, y| Rgba([byte_of(x * 3), byte_of(y * 4), 0, 255]));
+    ramp.save(folder.path().join(&items[1].relative)).expect("one that shows how it zooms");
     let options = SlideshowOptions { zoom: true, ..tiny(1) };
     let of = |items| {
         let made = make(folder.path(), items, &options, &Cancel::default(), &nothing);
@@ -221,6 +223,14 @@ fn a_zooming_slideshow_that_passes_a_photo_over_is_made_as_the_rest_alone() {
     assert!(of(&items) == of(&items[1..]), "to the byte");
     let left = fs::read_dir(folder.path().join(FOLDER)).expect("list").count();
     assert_eq!(left, 2, "the one that passed it over is gone");
+}
+
+#[test]
+fn a_video_without_music_was_made_from_photos_alone() {
+    let content = ContentHash::from_bytes([1; 32]);
+    let photos = ["a.jpg", "b.jpg"].map(|name| Original::whole(Path::new(name), content));
+    let making = Making::new("slideshow", photos.to_vec());
+    assert_eq!(parts(&making), (&photos[..], None));
 }
 
 #[test]

@@ -12,7 +12,7 @@ use sin_core::MediaKind;
 use crate::sidecar::sidecar_of;
 
 /// How much of a video's end is looked through for how it was made.
-pub(crate) const TAIL: i64 = 4 << 20;
+pub(crate) const TAIL: u64 = 4 << 20;
 
 /// What a file this app made says of itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,9 +57,7 @@ pub(crate) fn telling_part(path: &Path) -> io::Result<Vec<u8>> {
 /// The last of a file, or all of a short one.
 fn end_of(path: &Path) -> io::Result<Vec<u8>> {
     let mut file = File::open(path)?;
-    if file.metadata()?.len() > TAIL.unsigned_abs() {
-        file.seek(SeekFrom::End(-TAIL))?;
-    }
+    file.seek(SeekFrom::Start(file.metadata()?.len().saturating_sub(TAIL)))?;
     let mut end = Vec::new();
     file.read_to_end(&mut end)?;
     Ok(end)
@@ -90,5 +88,19 @@ mod tests {
         assert_eq!(told(&at("clip.avi")).expect("read"), Some(clip));
         assert_eq!(told(&at("plain.jpg")).expect("read"), None);
         assert!(told(&at("gone.jpg")).is_err());
+    }
+
+    #[test]
+    fn only_the_end_of_a_long_video_is_read() {
+        let root = tempfile::tempdir().expect("temp");
+        let tail = usize::try_from(TAIL).expect("small");
+        let long = [&vec![0; 9][..], &vec![1; tail]].concat();
+        let read = |name: &str, bytes: &[u8]| {
+            fs::write(root.path().join(name), bytes).expect("write");
+            telling_part(&root.path().join(name)).expect("read")
+        };
+        assert!(read("long.mp4", &long) == vec![1; tail]);
+        assert_eq!(read("short.mp4", b"short"), b"short");
+        assert!(read("photo.jpg", &long) == long);
     }
 }

@@ -155,3 +155,6 @@ pub(super) fn with(bytes: &[u8], packet: &str) -> Option<Vec<u8>> {
     let (before, after) = (bytes.get(..file.meta.start)?, bytes.get(file.meta.end..)?);
     Some([before, &meta, after, &boxed(*b"mdat", packet.as_bytes())?].concat())
 }
+
+#[cfg(test)]
+mod tests;

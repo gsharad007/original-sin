@@ -8,7 +8,8 @@ use sin_core::Action;
 use sin_engine::{Cancel, Cancelled, Outcome, Progress, ScanOptions, choose_roots};
 use sin_imaging::picture;
 
-use super::system::{open_path, pick_folder, pick_zip, save_file};
+use super::dialogs::{pick_folder, pick_zip, save_file};
+use super::system::open_path;
 use super::{Post, cache_folder, detach};
 use crate::model::{Cmd, Msg, ScanEnd, ScanRequest, Side};
 

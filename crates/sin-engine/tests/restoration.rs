@@ -13,7 +13,8 @@ use sin_engine::{
 
 mod support;
 use support::{
-    NOTHING, TAKEN, World, jobs_of, jpeg, put, quiet, roots, run_quick, sidecar, with_exif,
+    NOTHING, TAKEN, World, android_video, jobs_of, jpeg, put, quiet, roots, run_quick, sidecar,
+    with_exif,
 };
 
 const GEO: &str = r#","geoData":{"latitude":48.8584,"longitude":-2.2945,"altitude":35.5},"description":"  Tower  ""#;
@@ -21,10 +22,15 @@ const GEO: &str = r#","geoData":{"latitude":48.8584,"longitude":-2.2945,"altitud
 const LANDED: &str = "2024/2024-03-09/C.jpg";
 
 /// A Takeout holding `media` as `C.jpg`, with this sidecar.
-fn world((media, json): (&[u8], &[u8])) -> World {
+fn world(takeout: (&[u8], &[u8])) -> World {
+    world_of("C.jpg", takeout)
+}
+
+fn world_of(name: &str, (media, json): (&[u8], &[u8])) -> World {
     let world = support::world();
-    put(world.takeout.path(), "Takeout/Photos from 2024/C.jpg", media);
-    put(world.takeout.path(), "Takeout/Photos from 2024/C.jpg.supplemental-metadata.json", json);
+    let file = format!("Takeout/Photos from 2024/{name}");
+    put(world.takeout.path(), &file, media);
+    put(world.takeout.path(), &format!("{file}.supplemental-metadata.json"), json);
     world
 }
 
@@ -36,7 +42,10 @@ fn copied(media: &[u8], keep: Keep<'_>) -> (World, Roots, Vec<Outcome>) {
 
 /// The same, with this sidecar.
 fn copied_with(takeout: (&[u8], &[u8]), keep: Keep<'_>) -> (World, Roots, Vec<Outcome>) {
-    let world = world(takeout);
+    copied_from(world(takeout), keep)
+}
+
+fn copied_from(world: World, keep: Keep<'_>) -> (World, Roots, Vec<Outcome>) {
     let roots = roots(world.library.path(), world.takeout.path());
     let jobs = jobs_of(run_quick(&roots));
     let outcomes =
@@ -92,6 +101,18 @@ fn what_the_takeout_says_is_handed_on_with_what_the_copy_says_itself() {
     let (taken, place) = (UtcSecond::from_unix(1_710_000_000), (48.8584, -2.2945));
     let wanted = |itself| (Some(taken), Some(place), Some("Tower".to_owned()), itself);
     assert_eq!(told.into_inner(), [wanted(false), wanted(true)]);
+}
+
+#[test]
+fn a_video_is_handed_on_with_when_it_says_it_was_made() {
+    let said = RefCell::new(Vec::new());
+    let keep = |_: &CopyJob, copy: &Facts| {
+        said.borrow_mut().push(copy.utc.map(UtcSecond::unix));
+        Ok(true)
+    };
+    let (video, json) = (android_video(1_710_498_030), sidecar(1_710_000_000, GEO));
+    drop(copied_from(world_of("C.mp4", (&video, json.as_bytes())), &keep));
+    assert_eq!(said.into_inner(), [Some(1_710_498_030)]);
 }
 
 #[test]

@@ -4,6 +4,8 @@ use sin_catalog::Rating;
 
 use super::*;
 
+mod several;
+
 /// A writer in a library of three photos, where nothing can be saved of
 /// the one called `1.jpg` until the folder in the way of it is gone.
 struct Blocked {
@@ -107,45 +109,4 @@ fn closing_tries_once_more() {
     let Blocked { root, writer, inbox } = blocked;
     drop((writer, inbox));
     assert!(is_starred(root.path(), "1.jpg"));
-}
-
-/// A folder, and a library in it that cannot be saved in as a file has its
-/// name.
-fn unsavable() -> (tempfile::TempDir, PathBuf) {
-    let root = tempfile::tempdir().expect("temp");
-    let library = root.path().join("library");
-    std::fs::write(&library, "in the way").expect("a file");
-    (root, library)
-}
-
-#[test]
-fn albums_that_could_not_be_saved_are_saved_as_they_were_last() {
-    let (_root, library) = unsavable();
-    let mut unsaved = Unsaved::default();
-    let mut albums = Albums::default();
-    for name in ["Sea", "Snow"] {
-        albums.add(name, [Path::new("a.jpg")]);
-        assert!(unsaved.save(Save::Albums(library.clone(), albums.clone())).is_err());
-    }
-    assert_eq!(unsaved.left_in(&library).len(), 1);
-    std::fs::remove_file(&library).expect("out of the way");
-    unsaved.retry();
-    assert!(unsaved.is_empty());
-    assert_eq!(sin_library::load_albums(&library), albums);
-}
-
-#[test]
-fn what_an_import_brought_is_added_once_what_waited_is_saved() {
-    let (_root, library) = unsavable();
-    let (mut unsaved, photo) = (Unsaved::default(), Path::new("a.jpg"));
-    let mut albums = Albums::default();
-    albums.add("Sea", [photo]);
-    assert!(unsaved.save(Save::Albums(library.clone(), albums)).is_err());
-    let brought = sin_core::Extras::new(false, [], ["Snow"]);
-    let gains = Gains::from([(photo.to_path_buf(), brought)]);
-    assert!(unsaved.save(Save::Gains(library.clone(), gains)).is_err());
-    std::fs::remove_file(&library).expect("out of the way");
-    unsaved.retry();
-    let albums = sin_library::load_albums(&library);
-    assert_eq!((albums.albums_of(photo), unsaved.is_empty()), (vec!["Sea", "Snow"], true));
 }

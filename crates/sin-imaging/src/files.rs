@@ -66,33 +66,27 @@ pub fn create_free(folder: &Path, file_name: &str, bytes: &[u8]) -> io::Result<P
 }
 
 fn free(folder: &Path, file_name: &str, written: Written<'_>) -> io::Result<PathBuf> {
-    let mut last = io::Error::from(io::ErrorKind::AlreadyExists);
-    for _ in 0..TRIES {
-        let target = free_name(folder, file_name);
-        match create(&target, written) {
-            Ok(()) => return Ok(target),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => last = error,
-            Err(error) => return Err(error),
-        }
-    }
-    Err(last)
+    let made = names(folder, file_name).map(|path| create(&path, written).map(|()| path));
+    let mut made = made.filter_map(|made| match made {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => None,
+        made => Some(made),
+    });
+    made.next().unwrap_or_else(|| Err(io::ErrorKind::AlreadyExists.into()))
 }
 
-/// How often a name taken in a race is tried again.
-const TRIES: usize = 64;
+/// The most files of one name in a folder.
+const MOST: u32 = 100_000;
 
 fn with_path(path: &Path, error: &io::Error) -> io::Error {
     io::Error::new(error.kind(), format!("{}: {error}", path.display()))
 }
 
-/// `name.ext`, or `name (2).ext` and so on if that is taken.
-fn free_name(folder: &Path, file_name: &str) -> PathBuf {
+/// `name.ext`, then `name (2).ext` and so on.
+fn names(folder: &Path, file_name: &str) -> impl Iterator<Item = PathBuf> {
     let (stem, extension) = file_name.rsplit_once('.').unwrap_or((file_name, ""));
     let dot = if extension.is_empty() { "" } else { "." };
-    std::iter::once(folder.join(file_name))
-        .chain((2..=u32::MAX).map(|n| folder.join(format!("{stem} ({n}){dot}{extension}"))))
-        .find(|candidate| !candidate.exists())
-        .unwrap_or_else(|| folder.join(file_name))
+    let more = (2..=MOST).map(move |n| folder.join(format!("{stem} ({n}){dot}{extension}")));
+    std::iter::once(folder.join(file_name)).chain(more)
 }
 
 #[cfg(test)]
@@ -184,16 +178,17 @@ mod tests {
         let missing = folder.path().join("gone");
         let error = create_free(&missing, "a.jpg", b"x").expect_err("no folder");
         assert!(error.to_string().contains("a.jpg"), "{error}");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound, "and says why");
     }
 
     #[test]
     fn free_names_count_up_past_taken_ones() {
         let folder = tempfile::tempdir().expect("temp");
-        assert_eq!(free_name(folder.path(), "a.jpg"), folder.path().join("a.jpg"));
-        fs::write(folder.path().join("a.jpg"), b"x").expect("write");
-        fs::write(folder.path().join("a (2).jpg"), b"x").expect("write");
-        assert_eq!(free_name(folder.path(), "a.jpg"), folder.path().join("a (3).jpg"));
-        fs::write(folder.path().join("README"), b"x").expect("write");
-        assert_eq!(free_name(folder.path(), "README"), folder.path().join("README (2)"));
+        let made = |name| create_free(folder.path(), name, b"x").expect("written");
+        assert_eq!(made("a.jpg"), folder.path().join("a.jpg"));
+        fs::create_dir(folder.path().join("a (2).jpg")).expect("a folder of that name");
+        assert_eq!(made("a.jpg"), folder.path().join("a (3).jpg"));
+        assert_eq!(made("README"), folder.path().join("README"));
+        assert_eq!(made("README"), folder.path().join("README (2)"));
     }
 }

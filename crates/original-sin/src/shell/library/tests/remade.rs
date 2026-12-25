@@ -109,3 +109,18 @@ fn growing_up_videos_are_made_again_to_the_byte() {
 fn pictures_and_pages_are_made_again_to_the_byte() {
     makes_the_same(pictures, 7);
 }
+
+#[test]
+fn music_is_told_by_its_bytes_if_it_can_be_read() {
+    let folder = tempfile::tempdir().expect("temp");
+    let tune = folder.path().join("tune.mp3");
+    std::fs::write(&tune, b"a tune").expect("write");
+    let (post, inbox) = post();
+    remaking::hear(folder.path().join("gone.mp3"), &post);
+    remaking::hear(tune.clone(), &post);
+    let (heard, content) = hear(&inbox, |msg| match msg {
+        Library::Remake(remake::Msg::Heard(music, content)) => Some((music, content)),
+        _ => None,
+    });
+    assert_eq!((heard, content), (tune, sin_engine::hash_of(b"a tune")));
+}

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use sin_backup::{Summary, Way};
 use sin_engine::Cancel;
 
+use super::dialogs::pick_folder;
 use super::library::{Writer, stamp};
-use super::system::pick_folder;
 use super::{Post, detach};
 use crate::app::restore::{Cmd, End, Look, Msg, Report, Route};
 use crate::app::tasks::Kind;

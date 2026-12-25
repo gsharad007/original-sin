@@ -58,6 +58,17 @@ fn making(what: &str) -> Making {
     of_all(what, &[source], 0)
 }
 
+#[test]
+fn which_photo_the_others_were_fitted_to_is_counted_from_one() {
+    let source = Source {
+        content: sin_engine::hash_of(b""),
+        rotation: Rotation::default(),
+        origin: origin(),
+    };
+    let made = of_all("HDR", &[source.clone(), source.clone(), source], 2);
+    assert_eq!((made.value("Reference"), made.originals.len()), (Some(3), 3));
+}
+
 /// A library with the camera's JPEG in `trip`, and a photo made from it.
 fn made(kind: &str, format: Format) -> (tempfile::TempDir, Facts) {
     let root = tempfile::tempdir().expect("tempdir");

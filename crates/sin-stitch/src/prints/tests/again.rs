@@ -37,3 +37,12 @@ fn a_print_that_cannot_have_lain_on_the_scan_is_refused() {
     assert_eq!(Print::from_making(&making(&source, 1, &endless)), None);
     assert_eq!(Print::from_making(&Making::new("panorama", Vec::new())), None);
 }
+
+#[test]
+fn a_print_may_be_as_long_as_its_scan_is_from_corner_to_corner() {
+    let scan = scan((40, 30), &[]);
+    let fits =
+        |across, down| Print { centre: (20.0, 15.0), size: (across, down), angle: 0.0 }.fits(&scan);
+    assert!(fits(51.0, 1.0) && fits(1.0, 51.0));
+    assert!(!fits(51.5, 1.0) && !fits(1.0, 51.5) && !fits(0.5, 9.0));
+}

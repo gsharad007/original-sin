@@ -22,6 +22,7 @@ fn what_was_kept_of_a_video_reads_back() {
         assert_eq!(from_making(&made(kept)), Some(kept));
     }
     assert_eq!(from_making(&made(((2.0, 1.0), Cut::Quick))), None);
+    assert_eq!(from_making(&made(((2.0, 2.0), Cut::Quick))), None, "nothing of it");
     assert_eq!(from_making(&made(((0.0, f64::INFINITY), Cut::Quick))), None);
     assert_eq!(from_making(&Making::new(WHAT, Vec::new())), None);
 }

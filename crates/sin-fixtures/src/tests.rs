@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use super::{in_folder, made_by};
+use super::{filmed, in_folder, made_by};
 
 #[test]
 fn a_photo_is_found_in_the_named_folder() {
@@ -49,4 +49,14 @@ fn an_ffmpeg_that_fails_is_never_passed_over() {
     assert!(said.starts_with("-nostdin -v error -i a ") && said.ends_with("clip.mp4\n"), "{said}");
     let fails = super::stand_in(folder.path(), "ffmpeg", "exit 3").expect("written");
     assert!(made_by(&fails, work, false).is_err_and(|error| error.to_string().contains('3')));
+}
+
+#[test]
+fn the_real_ffmpeg_makes_the_file_wherever_there_is_one() {
+    let folder = tempfile::tempdir().expect("folder");
+    let is_here = std::process::Command::new("ffmpeg").arg("-version").output().is_ok();
+    let clip = folder.path().join("clip.mp4");
+    let red = ["-f", "lavfi", "-i", "color=red:s=16x16:d=0.1"];
+    assert_eq!(filmed(&red, &clip).ok(), Some(is_here));
+    assert_eq!(clip.exists(), is_here);
 }

@@ -206,6 +206,14 @@ fn photos_taken_tilting_up_make_a_tall_panorama() {
 }
 
 #[test]
+fn a_panorama_says_which_photos_it_was_made_of() {
+    let sources = ["a.jpg", "b.jpg"].map(|name| source(name.into()));
+    let made = Stitched { picture: Deep::new(1, 1), reference: 1 }.making(&sources);
+    assert_eq!((made.what.as_str(), made.value("Reference")), (WHAT, Some(2)));
+    assert_eq!(made.originals, [sources[0].original(), sources[1].original()]);
+}
+
+#[test]
 fn what_cannot_be_stitched_says_why() {
     let (root, mut sources) = library(&[turned(0.0), turned(30.0), turned(170.0)]);
     let run = |sources: &[Source], cancel: &Cancel| {

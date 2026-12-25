@@ -131,6 +131,7 @@ fn a_damaged_note_costs_no_other_and_is_told_of_once_and_kept() {
     let told = desk.open().unreadable;
     let beside = notes::waiting(&desk.root()).with_extension("damaged");
     assert!(matches!(&told[..], [one] if one.path == beside), "{told:?}");
+    assert!(told[0].reason.starts_with("1 note of what was said"), "{told:?}");
     assert_eq!(named(&desk.stars()), [("a.jpg", 4), ("b.jpg", 0)], "and told of no more");
     assert_eq!(fs::read(beside).expect("kept"), b"[\"/x/\xff.jpg\",0,\"\"]\n");
 }
@@ -138,11 +139,16 @@ fn a_damaged_note_costs_no_other_and_is_told_of_once_and_kept() {
 #[test]
 fn a_note_cut_short_takes_none_after_it_along() {
     let desk = waiting();
-    damage(&desk, b"[\"/x/cut sh");
-    assert_eq!(desk.write("2020/b.jpg", 0, &rated(5)), Vec::<String>::new());
+    damage(&desk, b"not a note\n[\"/x/cut sh");
+    for (name, copy, stars) in [("2020/b.jpg", 0, 5), ("a.jpg", 1, 2)] {
+        assert_eq!(desk.write(name, copy, &rated(stars)), Vec::<String>::new());
+    }
+    let noted = fs::read_to_string(notes::waiting(&desk.root())).expect("notes");
+    assert_eq!(noted.lines().filter(|line| line.is_empty()).count(), 0, "{noted}");
     desk.plug_in();
-    assert_eq!(desk.open().unreadable.len(), 1, "what was cut short");
-    assert_eq!(named(&desk.stars()), [("a.jpg", 4), ("b.jpg", 5)]);
+    let told = desk.open().unreadable;
+    assert!(matches!(&told[..], [one] if one.reason.starts_with("2 notes of ")), "{told:?}");
+    assert_eq!(named(&desk.stars()), [("a.jpg", 4), ("a.jpg (copy 1)", 2), ("b.jpg", 5)]);
 }
 
 #[test]

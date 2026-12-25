@@ -113,16 +113,17 @@ fn bursts_are_kept_together_with_their_best() {
         shot.quality = Some(Quality { sharpness, faces: 0, eyes_closed: 0 });
         shot
     };
-    let (dull, sharp) = (judged(shot("a1.jpg", "00"), 20), judged(shot("b2.jpg", "01"), 90));
-    let shots = vec![dull, shot("c3.jpg", "40"), sharp, judged(shot("d44.jpg", "41"), 90)];
+    let (dull, sharp) = (judged(shot("c1.jpg", "40"), 20), judged(shot("d2.jpg", "41"), 90));
+    let shots = vec![dull, sharp, shot("a3.jpg", "00"), judged(shot("b44.jpg", "01"), 90)];
     let catalog = Catalog::new(shots, Albums::default());
     let sort = Sort { key: SortKey::Name, descending: true };
     let chosen = catalog.select(&Collection::Bursts, &Query::default(), sort);
-    assert_eq!(names(&catalog, &chosen), ["b2.jpg", "a1.jpg", "d44.jpg", "c3.jpg"]);
+    assert_eq!(names(&catalog, &chosen), ["b44.jpg", "a3.jpg", "d2.jpg", "c1.jpg"]);
     assert_eq!(catalog.overview().in_bursts, 4);
     let best = catalog.best_of_bursts(false);
+    assert!(best.iter().all(|at| *at > 1), "not by its place: {best:?}");
     let best: Vec<_> = best.iter().map(|&at| catalog.entries()[at].name()).collect();
-    assert_eq!(best, ["b2.jpg"], "the other burst is still to be judged");
+    assert_eq!(best, ["d2.jpg"], "the other burst is still to be judged");
 }
 
 #[test]
