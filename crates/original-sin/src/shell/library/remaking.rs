@@ -21,7 +21,7 @@ pub(super) fn read(Asking { file, music }: Asking, post: &Post) {
 pub(super) fn read_one(file: PathBuf, music: Option<PathBuf>, post: &Post) {
     let told = told(&file).map_err(|error| format!("{}: {error}", file.display()));
     let heard = told.as_ref().ok().and_then(Option::as_ref).and_then(heard);
-    let music = music.filter(|music| heard.is_some() && hash_of(music) == heard);
+    let music = heard.and_then(|heard| music.filter(|music| hash_of(music) == Some(heard)));
     post.send(Msg::Read(Box::new(Found { file, told, music })));
 }
 

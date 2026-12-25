@@ -213,6 +213,17 @@ mod tests {
     }
 
     #[test]
+    fn pages_made_again_go_beside_the_file_under_its_name() {
+        let root = tempfile::tempdir().expect("temp");
+        let earlier = root.path().join("Album.pdf");
+        fs::write(&earlier, b"as it was").expect("write");
+        let pages = pages(root.path(), Destination::Beside(earlier.clone()));
+        let (path, _) = make(&pages, root.path(), &Cancel::default(), &post().0).expect("made");
+        assert_eq!(path, root.path().join("Album (2).pdf"));
+        assert_eq!(fs::read(earlier).expect("read"), b"as it was");
+    }
+
+    #[test]
     fn a_cancelled_print_saves_nothing() {
         let (root, out) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
         let cancel = Cancel::default();

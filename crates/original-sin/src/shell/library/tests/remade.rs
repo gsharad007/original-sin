@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use sin_catalog::{Making, Original};
+
 use super::untouched::{done, made_below};
 use super::*;
 use crate::app::library::remake;
@@ -108,6 +110,31 @@ fn growing_up_videos_are_made_again_to_the_byte() {
 #[test]
 fn pictures_and_pages_are_made_again_to_the_byte() {
     makes_the_same(pictures, 7);
+}
+
+#[test]
+fn the_music_asked_about_goes_with_the_file_only_if_it_was_made_with_it() {
+    let folder = tempfile::tempdir().expect("temp");
+    let at = |name: &str| folder.path().join(name);
+    let tune = Original::whole(&at("tune.mp3"), sin_engine::hash_of(b"a tune"));
+    let making = Making::new("slideshow", vec![tune.with("Use", &"music")]);
+    let beside = sin_catalog::xmp::telling(None, &making);
+    let files = [("show.mp4", ""), ("show.mp4.xmp", &*beside), ("bare.mp4", "")];
+    for (name, said) in files.into_iter().chain([("tune.mp3", "a tune"), ("other.mp3", "other")]) {
+        std::fs::write(at(name), said).expect("write");
+    }
+    let music_with = |file: &str, music: &str| {
+        let (post, inbox) = post();
+        let asking = remake::Asking { file: Some(at(file)), music: Some(at(music)) };
+        remaking::read(asking, &post);
+        hear(&inbox, |msg| match msg {
+            Library::Remake(remake::Msg::Read(found)) => Some(found.music),
+            _ => None,
+        })
+    };
+    assert_eq!(music_with("show.mp4", "tune.mp3"), Some(at("tune.mp3")));
+    assert_eq!(music_with("show.mp4", "other.mp3"), None);
+    assert_eq!(music_with("bare.mp4", "gone.mp3"), None, "none was asked for, and none is there");
 }
 
 #[test]

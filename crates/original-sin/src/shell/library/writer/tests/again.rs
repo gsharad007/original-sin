@@ -61,6 +61,22 @@ fn what_could_not_be_saved_is_tried_again_and_named_until_it_is() {
 }
 
 #[test]
+fn saves_that_go_well_at_once_or_not_at_all_are_not_said_to_be_saved_after_all() {
+    let root = tempfile::tempdir().expect("temp");
+    let items = photos(root.path(), 2);
+    std::fs::create_dir(root.path().join("1.jpg.xmp")).expect("in the way");
+    let (post, inbox) = post();
+    let writer = Writer::start(post);
+    for at in [0, 1, 0] {
+        writer.write((root.path().into(), None), vec![items[at].clone()]);
+    }
+    drop(writer);
+    let ended: Vec<String> = inbox.try_iter().map(|msg| format!("{msg:?}")).collect();
+    assert_eq!(ended.len(), 3, "one word on each save: {ended:?}");
+    assert!(!ended.concat().contains("SavedAfterAll"), "{ended:?}");
+}
+
+#[test]
 fn a_later_save_that_goes_well_takes_what_waited_along() {
     let blocked = blocked();
     assert_eq!(blocked.left(), ["1.jpg"]);

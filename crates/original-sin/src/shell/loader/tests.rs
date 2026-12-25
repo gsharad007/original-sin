@@ -125,6 +125,7 @@ fn thumbnails_are_made_ahead_into_the_cache_in_spare_time() {
     let counts: Vec<_> = (0..=made).map(|done| Told::Progress(done, made)).collect();
     assert_eq!(heard[1..=made + 1], counts, "then each counted, in order");
     assert!(matches!(heard.last(), Some(Told::Usage(usage)) if usage.files == made));
+    assert_eq!(heard.len(), made + 3, "and nothing of screen-size copies: {heard:?}");
     assert!(photos.iter().all(|(_, c)| picture::thumbnail_file(cache.path(), *c).exists()));
     assert_eq!(loader.ahead(), None, "and none is left to make");
     let without = Loader::start(&ctx, None, Canned::new(Ok(png())), "");

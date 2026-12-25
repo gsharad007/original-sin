@@ -55,6 +55,18 @@ fn the_dialog_tells_what_will_be_made_and_makes_it_on_a_yes() {
 }
 
 #[test]
+fn a_file_of_another_version_is_said_to_be_so() {
+    let mut harness = told();
+    let warning = "Original Sin 0.0.1 made it: this version may draw it a little otherwise.";
+    assert!(harness.query_by_label_contains("made it: ").is_none());
+    let remaking = harness.state_mut().app.library.remaking.as_mut();
+    let told = remaking.and_then(|remaking| remaking.told.as_mut()).expect("read");
+    told.making.app = "Original Sin 0.0.1".into();
+    harness.run();
+    harness.get_by_label_contains(warning);
+}
+
+#[test]
 fn nothing_in_the_dialog_moves_once_the_file_is_read() {
     let (reading, read) = (opened(), told());
     assert_eq!(places(&reading), places(&read));

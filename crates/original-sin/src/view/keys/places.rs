@@ -73,3 +73,6 @@ fn viewing(library: &Library, view: &Viewer) -> Vec<Place> {
 fn is_video(library: &Library, view: &Viewer) -> bool {
     library.catalog.get(view.at).is_some_and(sin_catalog::Entry::is_video)
 }
+
+#[cfg(test)]
+mod tests;

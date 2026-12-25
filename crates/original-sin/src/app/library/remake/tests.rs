@@ -70,12 +70,38 @@ fn an_original_is_found_by_its_bytes_whatever_it_is_called_now() {
 }
 
 #[test]
+fn of_files_all_alike_the_one_still_called_the_same_is_the_original() {
+    let from = |name: &str| {
+        let mut library = library(&["a.jpg", "b.jpg", "c.jpg"]);
+        let mut entries = library.catalog.entries().to_vec();
+        let content = entries[1].facts.content;
+        for entry in &mut entries {
+            entry.facts.content = content;
+        }
+        library.adopt(sin_catalog::Catalog::new(entries, sin_catalog::Albums::default()), None);
+        let mut told = Told { making: copy_of("b.jpg"), said: None };
+        told.making.originals[0].name = name.into();
+        let plan = library.plan((Path::new("/out/Rome.jpg"), &told), None).expect("all there");
+        let Cmd::Export { items, .. } = plan.command else { panic!("a copy") };
+        items[0].relative.clone()
+    };
+    assert_eq!(
+        ["b.jpg", "c.jpg", "gone.jpg"].map(from),
+        ["b.jpg", "c.jpg", "a.jpg"].map(PathBuf::from)
+    );
+}
+
+#[test]
 fn originals_that_are_not_here_are_named_and_nothing_is_made() {
     let gone = ["1.jpg", "2.jpg", "3.jpg", "4.jpg", "5.jpg"].map(original);
     let making = Making { originals: gone.into(), ..copy_of("a.jpg") };
     let mut library = read(&["a.jpg"], making);
     let why = ready(&library).expect_err("missing").to_owned();
     assert!(why.starts_with("Not in this library now: 1.jpg, 2.jpg, 3.jpg and 2 more."), "{why}");
+    let three =
+        Making { originals: ["1.jpg", "2.jpg", "3.jpg"].map(original).into(), ..copy_of("a.jpg") };
+    let of_three = ready(&read(&["a.jpg"], three)).expect_err("missing").to_owned();
+    assert!(of_three.starts_with("Not in this library now: 1.jpg, 2.jpg, 3.jpg. "), "{of_three}");
     assert_eq!(library.remake(Msg::Make), []);
     assert_eq!(ready(&library), Err(&*why), "the dialog stays");
     library.folders = vec![("trip".into(), false)];

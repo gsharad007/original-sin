@@ -105,18 +105,20 @@ fn export_writes_copies_and_says_how_many() {
 fn contact_sheets_are_saved_page_by_page() {
     let (root, out) = one_photo();
     let (post, inbox) = post();
-    let items = vec![SheetItem {
+    let item = SheetItem {
         relative: "a.png".into(),
         content: ContentHash::from_bytes([1; 32]),
         rotation: Rotation::default(),
         develop: Develop::default(),
-    }];
+    };
+    let items = vec![item; 31];
     run_here(
         Cmd::Sheet { root: root.path().into(), items, folder: out.path().into(), again: None },
         post,
     );
-    assert!(finished(&inbox).starts_with("Saved 1 contact sheets"));
-    assert!(out.path().join("contact-sheet-01.jpg").exists());
+    assert!(finished(&inbox).starts_with("Saved 2 contact sheets"), "thirty to a page");
+    let page = |name: &str| out.path().join(name).exists();
+    assert!(page("contact-sheet-01.jpg") && page("contact-sheet-02.jpg"));
 }
 
 #[test]

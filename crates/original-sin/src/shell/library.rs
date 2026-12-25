@@ -41,7 +41,6 @@ const SAMPLE_REACH: u32 = 3;
 pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     match command {
         Cmd::Open { root } => detach(move || open(&root, &cancel, &post)),
-        command if asks_the_system(&command) => dialogs::ask(command, post),
         Cmd::Export { root, items, options } => {
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
@@ -107,8 +106,8 @@ fn photo_details(command: Cmd, cancel: Cancel, post: Post) {
     }
 }
 
-/// Trims, slideshows and growing-up videos, and changes to the library's folders, each on a
-/// worker thread.
+/// Trims, slideshows and growing-up videos, and changes to the library's
+/// folders, each on a worker thread; and what is left asks the system.
 fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
     match command {
         Cmd::Trim(job) => detach(move || trimming::trim(&job, &cancel, &post)),
@@ -120,8 +119,7 @@ fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::RemoveFolder { root, folder } => {
             detach(move || watching::remove(&root, &folder, &post));
         }
-        // WHY: writes, organising and thumbnails go to the shell's own workers
-        _ => {}
+        other => dialogs::ask(other, post),
     }
 }
 
@@ -135,21 +133,6 @@ pub(super) fn stamp() -> String {
         now.day(),
         now.hour(),
         now.minute()
-    )
-}
-
-/// Whether the command asks the system for a file or folder, or to open
-/// one.
-const fn asks_the_system(command: &Cmd) -> bool {
-    matches!(
-        command,
-        Cmd::PickFolder(_)
-            | Cmd::PickGpx
-            | Cmd::PickMusic
-            | Cmd::PickProfile
-            | Cmd::OpenPath(_)
-            | Cmd::PickMade(_)
-            | Cmd::FindMusic
     )
 }
 

@@ -19,6 +19,7 @@ pub(super) fn ask(command: Cmd, post: Post) {
         Cmd::FindMusic => detach(move || find_music(&post)),
         Cmd::PickProfile => detach(move || pick_screen_profile(&post)),
         Cmd::OpenPath(path) => detach(move || open_path(&path)),
+        // WHY: writes, organising and thumbnails go to the shell's own workers
         _ => {}
     }
 }

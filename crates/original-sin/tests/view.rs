@@ -201,6 +201,7 @@ fn a_clean_run_is_declared_absolved_with_its_totals() {
     harness.get_by_label_contains("2 photos copied");
     assert!(harness.query_by_label_contains("failed").is_none());
     assert!(harness.query_by_label_contains("cancelled").is_none());
+    assert!(harness.query_by_label_contains("capture time").is_none());
 }
 
 #[test]
