@@ -37,6 +37,8 @@ pub(super) fn known(name: &str) -> Facts {
             focal: Some(35.0),
             turned: true,
         })),
+        clip: Some(ContentHash::from_bytes([6; 32])),
+        cut_short: true,
         ..Facts::bare(PathBuf::from(name), MediaKind::Photo, ContentHash::from_bytes([5; 32]))
     }
 }
@@ -63,6 +65,7 @@ fn a_saved_scan_comes_back_with_every_remembered_fact() {
     assert_eq!((found.utc, found.path), (wanted.utc, wanted.path));
     assert_eq!(found.said, wanted.said);
     assert_eq!(found.shot, wanted.shot);
+    assert_eq!((found.clip, found.cut_short), (wanted.clip, wanted.cut_short));
     assert!(!cache.lacks_details(&item("a.nef", 1)));
 }
 

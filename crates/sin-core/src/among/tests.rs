@@ -47,8 +47,12 @@ fn a_burst_and_an_edited_version_are_all_kept() {
     assert_eq!(judged(&[], &frames), [Verdict::Import, Verdict::Import]);
     let edited = [photo("a.jpg", 1, 4000), photo("a-edited.jpg", 2, 1000)];
     assert_eq!(judged(&[], &edited), [Verdict::Import, Verdict::Import]);
-    let unlike = Facts { visual: Some(VisualHash::from_bits(u64::MAX)), ..photo("b/a.jpg", 2, 9) };
+    let unlike =
+        Facts { visual: Some(VisualHash::from_bits(u64::MAX)), ..photo("b/a.jpg", 2, 1000) };
     assert_eq!(judged(&[], &[photo("a.jpg", 1, 4000), unlike]), [Verdict::Import, Verdict::Import]);
+    let square = Facts { shape: Dimensions::try_new(1000, 1000), ..photo("b/a.jpg", 2, 1000) };
+    let both = [photo("a.jpg", 1, 4000), square];
+    assert_eq!(judged(&[], &both), [Verdict::Import, Verdict::Import], "of another shape");
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use super::*;
 use crate::hash::ContentHash;
 use crate::moment::LocalSecond;
+use crate::place::Place;
 use crate::plan::CopyJob;
 use crate::verdict::Tier;
 
@@ -123,29 +124,37 @@ fn photos_undecided_or_out_of_sight_gain_nothing() {
     }
 }
 
-/// A copy that brings its own caption along.
-fn captioned(path: &str, caption: &str) -> (Judgement, Action) {
+/// A copy that brings along all that `telling` says.
+fn detailed(path: &str) -> (Judgement, Action) {
     let (judgement, action) = copied(path, path);
     let Action::Copy(job) = action else { return (judgement, action) };
-    (judgement, Action::Copy(CopyJob { caption: Some(caption.into()), ..job }))
+    let Extras { taken, place, caption, .. } = telling("Sea");
+    (judgement, Action::Copy(CopyJob { clock: taken, place, caption, ..job }))
 }
 
 fn telling(caption: &str) -> Extras {
-    Extras { caption: Some(caption.into()), ..Extras::default() }
+    Extras {
+        taken: Some(LocalSecond::from_unix(9)),
+        place: Place::try_new(48.0, 2.0, None),
+        caption: Some(caption.into()),
+        ..Extras::default()
+    }
 }
 
 #[test]
 fn details_go_to_photos_that_have_none_and_not_to_copies_that_bring_them() {
-    let all = [covered("a.jpg", "a.jpg"), covered("b.jpg", "b.jpg"), captioned("c.jpg", "Sea")];
-    let taken = LocalSecond::from_unix(9);
-    let brought = [
-        ("a.jpg", Extras { taken: Some(taken), ..telling("Sea") }),
-        ("b.jpg", telling("Sea")),
-        ("c.jpg", telling("Sea")),
-    ];
+    let all = [covered("a.jpg", "a.jpg"), covered("b.jpg", "b.jpg"), detailed("c.jpg")];
+    let brought = ["a.jpg", "b.jpg", "c.jpg"].map(|path| (path, telling("Sea")));
     let gained = gains(&brought, &[("b.jpg", telling("Hers"))], &all);
-    assert_eq!(gained, said(&[("a.jpg", Extras { taken: Some(taken), ..telling("Sea") })]));
-    assert!(gained[Path::new("a.jpg")].has_details());
+    assert_eq!(gained, said(&[("a.jpg", telling("Sea"))]));
+}
+
+#[test]
+fn a_time_a_place_or_a_caption_alone_are_details() {
+    let Extras { taken, place, caption, .. } = telling("Sea");
+    assert!(Extras { taken, ..Extras::default() }.has_details());
+    assert!(Extras { place, ..Extras::default() }.has_details());
+    assert!(Extras { caption, ..Extras::default() }.has_details());
     assert!(!Extras::new(true, ["Ann"], ["Rome"]).has_details());
 }
 

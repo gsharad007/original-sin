@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 
 use super::*;
 use crate::facts::MediaKind;
+use crate::verdict::Tier;
 
 fn file(path: &str, label: u8) -> Facts {
     let kind = path.rsplit('.').next().and_then(MediaKind::from_extension);
@@ -41,6 +42,33 @@ fn a_new_file_left_out_is_not_copied_and_renames_no_other() {
     assert_eq!(names(&left), [None, Some("x_1.jpg")]);
     let brought = Decisions::from([("a/x.jpg".into(), Choice::ImportTakeout)]);
     assert_eq!(names(&planned(&new, &brought)), [Some("x.jpg"), Some("x_1.jpg")]);
+}
+
+#[test]
+fn a_file_the_library_or_another_stands_for_is_never_copied() {
+    let covered = Verdict::Covered { by: "mine.jpg".into(), tier: Tier::Exact };
+    let files = [("a.jpg", covered), ("b.jpg", Verdict::Redundant { of: "a.jpg".into() })];
+    let brought = ["a.jpg", "b.jpg"].map(|path| (path.into(), Choice::ImportTakeout));
+    let actions = planned(&files, &Decisions::from(brought));
+    let whys = [
+        SkipReason::Covered { by: "mine.jpg".into(), tier: Tier::Exact },
+        SkipReason::Redundant { of: "a.jpg".into() },
+    ];
+    let skipped = ["a.jpg", "b.jpg"].into_iter().zip(whys);
+    let skipped: Vec<Action> =
+        skipped.map(|(path, why)| Action::Skip { path: path.into(), why }).collect();
+    assert_eq!(actions, skipped);
+}
+
+#[test]
+fn one_file_is_planned_as_it_is_among_all() {
+    let judgement = Judgement { takeout: "a.jpg".into(), verdict: doubted() };
+    let plan = Plan::new(&[], &[file("a.jpg", 1)], vec![judgement], Layout::Day);
+    for choice in [None, Some(Choice::ImportTakeout), Some(Choice::KeepOriginal)] {
+        let decisions = choice.map(|choice| ("a.jpg".into(), choice)).into_iter().collect();
+        assert_eq!(plan.action(0, choice), plan.actions(&decisions).pop());
+    }
+    assert_eq!(plan.action(1, None), None);
 }
 
 #[test]

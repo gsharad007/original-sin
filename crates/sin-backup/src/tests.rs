@@ -175,3 +175,12 @@ fn a_windows_drive_is_named_by_its_letter() {
 mod earlier;
 
 pub(crate) mod rewritten;
+
+#[test]
+fn a_copy_larger_than_what_the_disk_has_free_is_not_begun() {
+    let disk = tempfile::tempdir().expect("temp");
+    let target = disk.path().join("a.jpg");
+    assert_eq!(fits(&target, 1), Ok(()));
+    assert_eq!(fits(&target, u64::MAX), Err(NO_ROOM.to_owned()));
+    assert_eq!(fits(&disk.path().join("gone/a.jpg"), u64::MAX), Ok(()), "unless it does not say");
+}

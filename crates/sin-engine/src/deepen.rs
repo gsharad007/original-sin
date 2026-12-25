@@ -102,19 +102,23 @@ impl Look<'_> {
         if self.cancel.is_requested() { Err(Cancelled) } else { Ok(()) }
     }
 
-    /// Notes what a photo looks like, and what scans before version 12 did
-    /// not keep: how far into its second it was taken, the clip it holds and
-    /// whether it is whole.
+    /// Notes what a photo looks like.
     fn look_at(&self, facts: &mut Facts, root: &Path, opener: &mut Opener) {
         if self.cancel.is_requested() {
             return;
         }
         let Ok(bytes) = opener.read_all(root, &facts.path) else { return };
         facts.visual = (self.decode)(&bytes, &facts.path).as_ref().map(visual_hash_of);
-        facts.fraction = facts.fraction.or_else(|| fraction_in(&bytes));
-        facts.clip = facts.clip.or_else(|| motion::clip(&bytes));
-        facts.cut_short |= motion::is_cut_short(&bytes);
+        complete(facts, &bytes);
     }
+}
+
+/// Notes what scans before version 12 did not keep: how far into its second
+/// a photo was taken, the clip it holds and whether it is whole.
+fn complete(facts: &mut Facts, bytes: &[u8]) {
+    facts.fraction = facts.fraction.or_else(|| fraction_in(bytes));
+    facts.clip = facts.clip.or_else(|| motion::clip(bytes));
+    facts.cut_short |= motion::is_cut_short(bytes);
 }
 
 fn unseen_of<'a>(files: &'a mut [Facts], chosen: &BTreeSet<PathBuf>) -> Vec<&'a mut Facts> {
@@ -154,4 +158,26 @@ fn judged_seeing((library, takeout): Both<'_>, seen: &Chosen) -> Vec<Judgement> 
 fn put_aside(files: &mut [Facts], seen: &BTreeSet<PathBuf>) -> Vec<Option<sin_core::VisualHash>> {
     let hide = |facts: &mut Facts| facts.visual.take_if(|_| !seen.contains(&facts.path));
     files.iter_mut().map(hide).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_core::{ContentHash, MediaKind};
+
+    use super::*;
+
+    #[test]
+    fn a_photo_looked_at_says_whether_it_is_whole_and_moves() {
+        let content = ContentHash::from_bytes([1; 32]);
+        let looked_at = |bytes: &[u8]| {
+            let mut facts = Facts::bare("a.jpg".into(), MediaKind::Photo, content);
+            complete(&mut facts, bytes);
+            (facts.cut_short, facts.clip.is_some())
+        };
+        let (cut, clip) = ([0xFF, 0xD8, 0xFF, 0xDA, 0, 2], b"\0\0\0\x14ftypisom\0\0\x02\0isom");
+        let whole = [&cut[..], &[0xFF, 0xD9]].concat();
+        assert_eq!(looked_at(&cut), (true, false));
+        assert_eq!(looked_at(&whole), (false, false));
+        assert_eq!(looked_at(&[&whole[..], clip].concat()), (false, true));
+    }
 }

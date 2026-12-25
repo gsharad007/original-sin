@@ -57,3 +57,40 @@ fn what_cannot_be_kept_is_told_and_the_rest_is_kept() {
     let file = root.path().join(".original-sin/albums.json");
     assert_eq!(fs::read(file).expect("albums"), b"damaged", "never written over");
 }
+
+#[test]
+fn details_a_photo_there_has_already_are_never_brought() {
+    let mine = Meta {
+        taken: Some(When::At(LocalSecond::from_unix(5))),
+        place: Place::try_new(1.0, 2.0, None),
+        caption: Some("Mine".into()),
+        ..Meta::default()
+    };
+    let brought = |mine: Option<&Meta>| {
+        let (root, takeout) = (library(&["a.jpg"]), library(&["a.jpg"]));
+        put(takeout.path(), "a.jpg.json", SAID);
+        if let Some(mine) = mine {
+            write_meta(root.path(), Path::new("a.jpg"), mine).expect("written");
+        }
+        let (_, gains) = compared(root.path(), takeout.path());
+        gains.into_values().map(|extras| (extras.taken, extras.place, extras.caption)).next()
+    };
+    assert!(matches!(brought(None), Some((Some(_), Some(_), Some(_)))), "it had none");
+    assert_eq!(brought(Some(&mine)), None);
+    let undated = Meta { taken: None, ..mine };
+    assert!(matches!(brought(Some(&undated)), Some((Some(_), None, None))));
+}
+
+#[test]
+fn a_photo_only_put_in_an_album_gets_no_sidecar() {
+    let root = library(&["a.jpg", "b.jpg"]);
+    let gains = [("a.jpg", Extras::new(false, [], ["Rome"])), ("b.jpg", Extras::new(true, [], []))];
+    let gains = gains.map(|(photo, extras)| (PathBuf::from(photo), extras)).into();
+    keep(root.path(), &gains).expect("kept");
+    assert_eq!(load_albums(root.path()).albums_of(Path::new("a.jpg")), ["Rome"]);
+    let beside = |photo: &str| {
+        let files = fs::read_dir(root.path()).expect("list").flatten();
+        files.filter(|file| file.file_name().to_string_lossy().starts_with(photo)).count()
+    };
+    assert_eq!((beside("a.jpg"), beside("b.jpg")), (1, 2));
+}

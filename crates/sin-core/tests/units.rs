@@ -63,6 +63,24 @@ fn richer_needs_a_quarter_more_pixels_or_twice_the_bytes_at_equal_size() {
 }
 
 #[test]
+fn a_whole_photo_is_richer_than_one_cut_short_whatever_their_sizes() {
+    let whole = photo(1000, 1000, 100);
+    let cut = Facts { cut_short: true, ..photo(4000, 4000, 9000) };
+    assert!(whole.richer_than(&cut));
+    assert!(!cut.richer_than(&whole) && !cut.richer_than(&cut));
+    assert!(!Facts { kind: MediaKind::Video, ..whole }.richer_than(&cut));
+}
+
+#[test]
+fn a_motion_photos_clip_is_known_by_its_extension() {
+    for clip in ["mp", "MP", "mp~2", "Mp~13"] {
+        assert!(MediaKind::is_clip(clip));
+        assert_eq!(MediaKind::from_extension(clip), Some(MediaKind::Video));
+    }
+    assert!(["mp4", "mp~", "mp~x", "mp2", "p"].iter().all(|other| !MediaKind::is_clip(other)));
+}
+
+#[test]
 fn videos_and_unknown_sizes_are_never_richer() {
     let original = photo(1000, 1000, 100);
     let video = Facts { kind: MediaKind::Video, ..photo(4000, 4000, 9000) };

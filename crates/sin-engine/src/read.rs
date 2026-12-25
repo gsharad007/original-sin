@@ -172,3 +172,19 @@ fn sorted(results: Vec<Result<Known, Unreadable>>) -> Read {
     crate::clocks::settle(&mut read.facts, &jiff::tz::TimeZone::system());
     read
 }
+
+#[cfg(test)]
+mod tests {
+    use sin_core::{ContentHash, MediaKind};
+
+    use super::*;
+
+    #[test]
+    fn what_was_kept_of_a_photo_is_completed_with_what_is_found_now() {
+        let bare =
+            || Facts::bare("a.jpg".into(), MediaKind::Photo, ContentHash::from_bytes([1; 32]));
+        let clip = Some(ContentHash::from_bytes([2; 32]));
+        let all = completed(bare(), Facts { clip, cut_short: true, ..bare() });
+        assert_eq!((all.clip, all.cut_short), (clip, true));
+    }
+}

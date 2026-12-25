@@ -231,6 +231,34 @@ mod tests {
     }
 
     #[test]
+    fn only_a_photo_that_may_say_more_later_is_read_past_its_start() {
+        let read = |start: &[u8]| {
+            let rest = vec![0; usize::try_from(START_BYTES).expect("small")];
+            let file = [start, &rest].concat();
+            (start_of(&mut file.as_slice()).expect("read").len(), file.len())
+        };
+        let still = crate::fixture::with_app1(&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2], b"a still");
+        let start = usize::try_from(START_BYTES).expect("small");
+        assert_eq!(read(&still).0, start);
+        assert_eq!(read(b"II*\0").0, start);
+        let moving = crate::fixture::with_app1(&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2], b"MotionPhoto");
+        for file in [&moving[..], b"\x89PNG"] {
+            let (read, all) = read(file);
+            assert_eq!(read, all);
+        }
+    }
+
+    #[test]
+    fn a_photo_read_in_full_says_whether_it_was_cut_short() {
+        let cut = [0xFF, 0xD8, 0xFF, 0xDA, 0, 2];
+        let content = ContentHash::from_bytes([1; 32]);
+        let is_cut =
+            |size| describe(&item(MediaKind::Photo, size), content, Some(&cut), None).cut_short;
+        assert!(is_cut(6));
+        assert!(!is_cut(7), "the rest of it was not read");
+    }
+
+    #[test]
     fn videos_are_never_kept_in_memory() {
         assert!(!keeps_in_memory(&item(MediaKind::Video, 10)));
     }

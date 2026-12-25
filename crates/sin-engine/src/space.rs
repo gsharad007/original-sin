@@ -46,6 +46,8 @@ mod tests {
         let made = |folder: &str| fs::create_dir_all(library.path().join(folder)).expect("made");
         made("Scans/2024-05-17");
         assert_eq!(followed_layout(library.path()), None);
+        made("2023-12/2023-12-24");
+        assert_eq!(followed_layout(library.path()), None, "a day is only looked for in a year");
         made("2024/2024-05");
         assert_eq!(followed_layout(library.path()), Some(Layout::YearMonth));
         made("2019-10-20");

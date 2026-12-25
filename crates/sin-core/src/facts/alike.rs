@@ -81,3 +81,26 @@ impl Facts {
             && self.visual.zip(other.visual).is_some_and(|(lhs, rhs)| lhs.looks_like(rhs))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::facts::MediaKind;
+    use crate::hash::ContentHash;
+    use crate::moment::UtcSecond;
+
+    #[test]
+    fn only_videos_begun_at_one_known_second_are_one_recording() {
+        let file = |kind, second: Option<i64>| Facts {
+            utc: second.map(UtcSecond::from_unix),
+            ..Facts::bare("a".into(), kind, ContentHash::from_bytes([1; 32]))
+        };
+        let recorded = file(MediaKind::Video, Some(9));
+        assert!(recorded.recorded_alike(&file(MediaKind::Video, Some(9))));
+        assert!(!recorded.recorded_alike(&file(MediaKind::Video, Some(8))));
+        let undated = file(MediaKind::Video, None);
+        assert!(!undated.recorded_alike(&undated));
+        let still = file(MediaKind::Photo, Some(9));
+        assert!(!recorded.recorded_alike(&still) && !still.recorded_alike(&recorded));
+    }
+}
