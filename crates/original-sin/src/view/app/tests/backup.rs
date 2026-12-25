@@ -47,7 +47,7 @@ fn the_first_backup_asks_for_a_folder() {
 
 #[test]
 fn a_chosen_folder_is_shown_and_backed_up_to_again() {
-    let place = Place { folder: "/disk/photos".into(), last: Some("2026-12-01".into()) };
+    let place = Place { folder: "/disk/photos".into(), last: Some("2026-12-01 09-30 UTC".into()) };
     let mut harness = backup_menu(Some(place));
     harness.get_by_label("Last backed up in full 2026-12-01");
     harness.get_by_label_contains("/disk/photos");

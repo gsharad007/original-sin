@@ -74,17 +74,15 @@ fn photos_are_searched_and_unreadable_ones_left_for_later() {
 /// is where it is in the photo.
 #[test]
 fn videos_are_searched_on_their_thumbnail_frame() {
-    let Some(ffmpeg) = sin_imaging::video::ffmpeg() else { return };
     let Some(astronaut) = test_photo("astronaut.jpg") else { return };
     let root = tempfile::tempdir().expect("temp");
     fs::write(root.path().join("astronaut.jpg"), astronaut).expect("write");
-    let made = std::process::Command::new(ffmpeg)
-        .args(["-nostdin", "-v", "error", "-loop", "1", "-i", "astronaut.jpg", "-t", "2"])
-        .args(["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "clip.mp4"])
-        .current_dir(root.path())
-        .status()
-        .is_ok_and(|status| status.success());
-    assert!(made, "ffmpeg made the clip");
+    let picture = ["-loop", "1", "-i", "astronaut.jpg", "-t", "2", "-pix_fmt", "yuv420p"];
+    let even = ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"];
+    let clip = root.path().join("clip.mp4");
+    if !sin_fixtures::filmed(&[&picture[..], &even].concat(), &clip).expect("filmed") {
+        return;
+    }
     let files = ["astronaut.jpg", "clip.mp4"].map(|name| (PathBuf::from(name), hash(1)));
     let found = find_faces(root.path(), &files, None, &Cancel::default(), &|_, _| {}).expect("ran");
     let [(_, photo), (_, video)] = &found[..] else { panic!("{found:?}") };

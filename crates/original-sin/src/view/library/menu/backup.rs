@@ -65,7 +65,8 @@ const fn everywhere() -> [Choice; 3] {
 }
 
 fn when(place: &Place) -> String {
-    let day = place.last.as_ref().map(|day| format!("Last backed up in full {day}"));
+    let day = place.last.as_ref().and_then(|last| last.split(' ').next());
+    let day = day.map(|day| format!("Last backed up in full {day}"));
     day.unwrap_or_else(|| "Not backed up in full yet".to_owned())
 }
 

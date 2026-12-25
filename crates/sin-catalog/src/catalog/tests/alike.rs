@@ -114,7 +114,7 @@ fn bursts_are_kept_together_with_their_best() {
         shot
     };
     let (dull, sharp) = (judged(shot("a1.jpg", "00"), 20), judged(shot("b2.jpg", "01"), 90));
-    let shots = vec![dull, sharp, shot("c3.jpg", "40"), judged(shot("d44.jpg", "41"), 90)];
+    let shots = vec![dull, shot("c3.jpg", "40"), sharp, judged(shot("d44.jpg", "41"), 90)];
     let catalog = Catalog::new(shots, Albums::default());
     let sort = Sort { key: SortKey::Name, descending: true };
     let chosen = catalog.select(&Collection::Bursts, &Query::default(), sort);

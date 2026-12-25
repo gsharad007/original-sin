@@ -6,6 +6,7 @@ use sin_catalog::{Making, Original};
 use sin_output::export::Format;
 use sin_output::record;
 
+use super::plan::DAMAGED;
 use super::*;
 use crate::app::library::testing::library;
 use crate::app::tasks::Kind;
@@ -83,6 +84,13 @@ fn originals_that_are_not_here_are_named_and_nothing_is_made() {
     let told = Ok(Some(Told { making: away, said: None }));
     drop(library.remake(Msg::Read(Box::new(Found { file: "x.jpg".into(), told, music: None }))));
     assert!(ready(&library).is_err(), "its disk is not plugged in");
+}
+
+#[test]
+fn a_record_that_cannot_be_read_in_part_makes_nothing() {
+    let mut library = read(&["a.jpg"], Making { damaged: true, ..copy_of("a.jpg") });
+    assert_eq!(ready(&library), Err(DAMAGED));
+    assert_eq!(library.remake(Msg::Make), []);
 }
 
 #[test]

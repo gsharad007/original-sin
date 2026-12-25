@@ -181,7 +181,7 @@ pub(crate) fn unread_records(root: &Path) -> Vec<Unreadable> {
         record(&albums, Albums::read).err().map(|why| Unreadable::new(albums, &why)),
         record(&shares, Shares::read).err().map(|why| Unreadable::new(shares, &why)),
     ];
-    failed.into_iter().flatten().collect()
+    failed.into_iter().flatten().chain(crate::folders::unread(root)).collect()
 }
 
 /// Where the library's albums are kept.

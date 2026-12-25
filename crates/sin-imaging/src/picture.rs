@@ -15,7 +15,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 use sin_catalog::{Develop, Rotation};
 use sin_core::{ContentHash, MediaKind, VisualHash};
 
-use crate::files::replace;
+use crate::files::replace_cached;
 use crate::{colour, heif, scale, video};
 use sin_cast::SaturatingFrom;
 
@@ -189,7 +189,7 @@ pub fn thumbnail(
     }
     let small = small(&root.join(relative))?;
     if let Some(file) = file {
-        drop(replace(&file, &encode_jpeg(&small, THUMB_QUALITY)));
+        drop(replace_cached(&file, &encode_jpeg(&small, THUMB_QUALITY)));
     }
     Some(small.to_rgba8())
 }
@@ -207,7 +207,7 @@ pub fn keep_thumbnail(
         return true;
     }
     small(&root.join(relative))
-        .is_some_and(|small| replace(&file, &encode_jpeg(&small, THUMB_QUALITY)).is_ok())
+        .is_some_and(|small| replace_cached(&file, &encode_jpeg(&small, THUMB_QUALITY)).is_ok())
 }
 
 /// The photo at thumbnail size.

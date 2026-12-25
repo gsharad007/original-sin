@@ -171,19 +171,16 @@ mod tests {
     /// makes itself comes back as a fitted frame.
     #[test]
     fn real_ffmpeg_takes_a_fitted_frame() {
-        let Some(ffmpeg) = ffmpeg() else { return };
         let folder = tempfile::tempdir().expect("folder");
         let clip = folder.path().join("clip.mp4");
-        let made = Command::new(ffmpeg)
-            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
-            .args(["testsrc=duration=2:size=320x240:rate=10", "-pix_fmt", "yuv420p"])
-            .arg(&clip)
-            .status()
-            .is_ok_and(|status| status.success());
-        if made {
-            let image = frame(&clip, 100).expect("a frame");
-            assert_eq!((image.width(), image.height()), (100, 75));
+        let picture = "testsrc=duration=2:size=320x240:rate=10";
+        let arguments = ["-f", "lavfi", "-i", picture, "-pix_fmt", "yuv420p"];
+        if !sin_fixtures::filmed(&arguments, &clip).expect("filmed") {
+            return;
         }
+        assert!(ffmpeg().is_some() && ffprobe().is_some(), "both are found");
+        let image = frame(&clip, 100).expect("a frame");
+        assert_eq!((image.width(), image.height()), (100, 75));
     }
 
     #[cfg(unix)]

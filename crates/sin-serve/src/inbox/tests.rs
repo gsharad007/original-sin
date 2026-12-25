@@ -57,6 +57,7 @@ fn what_is_cut_short_or_no_photo_leaves_nothing() {
     for name in ["a.exe", "jpg", "", "a.jpg.exe", "a."] {
         assert!(matches!(send(&inbox, name, b"one"), Err(Refused::Unfit)), "{name}");
     }
+    assert!(matches!(send(&inbox, "a.jpg", b""), Err(Refused::Unfit)), "nothing in it");
     let vast = Sent { name: "a.jpg", length: MOST + 1, changed: None, body: &mut &b""[..] };
     assert!(matches!(inbox.take(vast, |_| false), Err(Refused::Unfit)));
     assert_eq!(names(&inbox.folder), Vec::<String>::new());
@@ -159,4 +160,15 @@ fn what_waits_is_moved_away_to_be_imported_and_parts_are_left() {
     file.set_modified(UNIX_EPOCH + Duration::from_hours(433_500)).expect("dated");
     drop(Inbox::new(inbox.folder.clone()));
     assert_eq!(names(&inbox.folder), Vec::<String>::new(), "swept when it opens again");
+}
+
+#[test]
+fn a_name_held_for_a_photo_about_to_move_there_is_no_photo_yet() {
+    let (folder, inbox) = inbox();
+    drop(send(&inbox, "a.jpg", b"one"));
+    fs::write(inbox.folder.join("b.jpg"), b"").expect("held");
+    assert_eq!(waiting(&inbox.folder), 1);
+    let away = folder.path().join("away");
+    take(&inbox.folder, &away).expect("moved");
+    assert_eq!((names(&away), names(&inbox.folder)), (vec!["a.jpg".into()], vec!["b.jpg".into()]));
 }

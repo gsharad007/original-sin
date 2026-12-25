@@ -79,12 +79,13 @@ impl Strays {
     /// Writes what waited beside the photos that turned up; gives what
     /// could not be written, and the photos gone only now.
     pub(crate) fn settle(self, root: &Path, read: &[Facts]) -> Vec<Unreadable> {
-        notes::revise(&notes::strays(root), |waiting| {
+        let (failed, unread) = notes::revise(&notes::strays(root), |waiting| {
             let found = self.found(root, fitting(waiting, read));
             let failed = write_found(root, waiting, &found);
             let gone = self.gone.iter().filter(|(name, _)| !found.contains_key(name));
-            failed.into_iter().chain(gone.map(|(_, why)| why.clone())).collect()
-        })
+            failed.into_iter().chain(gone.map(|(_, why)| why.clone())).collect::<Vec<_>>()
+        });
+        failed.into_iter().chain(unread).collect()
     }
 
     /// Of the photos that fit, those new where they are, or else those that

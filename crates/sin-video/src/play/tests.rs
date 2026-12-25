@@ -6,22 +6,19 @@ use super::*;
 /// machine has one, a key picture every second; turned, a phone held
 /// upright.
 pub(crate) fn clip(folder: &Path, turned: bool) -> Option<PathBuf> {
-    let program = &ffmpeg()?;
     let clip = folder.join("clip.mp4");
-    let mut command = Command::new(program);
-    command.args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"]);
-    command.args(["testsrc=duration=3:size=320x240:rate=25", "-f", "lavfi", "-i"]);
-    command.args(["sine=frequency=440:duration=3", "-pix_fmt", "yuv420p", "-g", "25"]);
-    command.args(["-shortest"]).arg(&clip);
-    let made = |command: &mut Command| command.status().is_ok_and(|status| status.success());
-    made(&mut command).then_some(())?;
+    let picture = ["-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=25"];
+    let sound = ["-f", "lavfi", "-i", "sine=frequency=440:duration=3"];
+    let kept = ["-pix_fmt", "yuv420p", "-g", "25", "-shortest"];
+    sin_fixtures::filmed(&[&picture[..], &sound, &kept].concat(), &clip)
+        .expect("filmed")
+        .then_some(())?;
     if !turned {
         return Some(clip);
     }
     let upright = folder.join("upright.mp4");
-    let mut turning = Command::new(program);
-    turning.args(["-nostdin", "-v", "error", "-display_rotation", "90", "-i"]).arg(&clip);
-    made(turning.args(["-c", "copy"]).arg(&upright)).then_some(upright)
+    let turning = ["-display_rotation", "90", "-i", "clip.mp4", "-c", "copy"];
+    sin_fixtures::filmed(&turning, &upright).expect("turned").then_some(upright)
 }
 
 #[test]

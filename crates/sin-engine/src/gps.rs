@@ -45,3 +45,35 @@ fn degrees(absolute: f64) -> Value {
 fn ratio(scaled: f64, denom: u32) -> Rational {
     Rational { num: u32::saturating_from(scaled.round()), denom }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the fields say, one a line.
+    fn said(latitude: f64, longitude: f64, altitude: Option<f64>) -> Vec<String> {
+        let place = Place::try_new(latitude, longitude, altitude).expect("a place");
+        let said = |field: Field| format!("{} {}", field.tag, field.display_value());
+        place_fields(place).into_iter().map(said).collect()
+    }
+
+    #[test]
+    fn a_place_is_said_in_degrees_minutes_and_seconds() {
+        assert_eq!(
+            said(48.8584, -2.2945, Some(-12.5)),
+            [
+                "GPSLatitudeRef N",
+                "GPSLatitude 48 deg 51 min 30.24 sec",
+                "GPSLongitudeRef W",
+                "GPSLongitude 2 deg 17 min 40.2 sec",
+                "GPSAltitudeRef below sea level",
+                "GPSAltitude 12.5",
+            ]
+        );
+        let south = said(-0.5, 0.25, None);
+        assert_eq!(
+            (south.len(), &*south[0], &*south[2]),
+            (4, "GPSLatitudeRef S", "GPSLongitudeRef E")
+        );
+    }
+}

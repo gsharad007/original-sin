@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use sin_catalog::{Entry, Original};
+use sin_catalog::{Entry, Making, Original};
 use sin_core::ContentHash;
 use sin_library::Told;
 use sin_video::slideshow;
@@ -15,6 +15,8 @@ use crate::app::tasks::Kind;
 use crate::text;
 
 const CLOSED: &str = "Open the library its originals are in first.";
+pub(super) const DAMAGED: &str =
+    "Part of how it was made cannot be read any more, so it cannot be made again as it was.";
 const UNKNOWN: &str = "It was made in a way this version does not know.";
 
 /// Work that makes a file again, and where what it makes goes.
@@ -37,6 +39,11 @@ pub(super) struct Again<'a> {
     pub music: Option<&'a Path>,
 }
 
+/// How a file was made, if all of that can still be read.
+const fn whole(making: &Making) -> Result<&Making, &str> {
+    if making.damaged { Err(DAMAGED) } else { Ok(making) }
+}
+
 impl Library {
     /// The work that makes the file again, by what it says and with the
     /// music it had, or why it cannot be.
@@ -46,7 +53,7 @@ impl Library {
         music: Option<&Path>,
     ) -> Result<Plan, String> {
         let root = self.root.as_deref().ok_or(CLOSED)?;
-        let (photos, heard) = slideshow::parts(&told.making);
+        let (photos, heard) = slideshow::parts(whole(&told.making)?);
         let from = self.originals(photos)?;
         let again = Again { root, file, told, from, music };
         let unheard = heard.filter(|_| music.is_none()).map(|heard| unheard(&heard.name));

@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use super::Report;
 
-/// A folder a library is backed up to, and the day it last was in full.
+/// A folder a library is backed up to, and when it last was in full, if ever: a
+/// day, or its time too.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Place {
     pub folder: PathBuf,
@@ -99,7 +100,7 @@ impl Backups {
     fn done(&mut self, report: &Report) {
         let places = self.places.get_mut(&report.library).into_iter().flatten();
         for place in places.filter(|place| place.folder == report.folder) {
-            place.last = report.when.get(..10).map(str::to_owned);
+            place.last = Some(report.when.clone());
         }
     }
 }

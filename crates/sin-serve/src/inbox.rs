@@ -49,7 +49,7 @@ pub(crate) enum Taken {
 /// Why a file was not taken.
 #[derive(Debug)]
 pub(crate) enum Refused {
-    /// It is neither a photo nor a video this app knows, or is too large.
+    /// It is neither a photo nor a video this app knows, empty or too large.
     Unfit,
     /// It did not all arrive, or could not be written.
     Failed(io::Error),
@@ -84,7 +84,8 @@ impl Inbox {
         sent: Sent<'_>,
         known: impl Fn(ContentHash) -> bool,
     ) -> Result<Taken, Refused> {
-        let name = name(sent.name).filter(|_| sent.length <= MOST).ok_or(Refused::Unfit)?;
+        let name =
+            name(sent.name).filter(|_| (1..=MOST).contains(&sent.length)).ok_or(Refused::Unfit)?;
         let mut part = self.part()?;
         let content = part.write(sent)?;
         let is_known = known(content) || self.waits(content);
@@ -136,11 +137,13 @@ fn files(folder: &Path) -> impl Iterator<Item = PathBuf> {
     entries.map(|entry| entry.path()).filter(|path| path.is_file())
 }
 
-/// The photos in the folder that have all arrived.
+/// The photos in the folder that have all arrived. An empty file only holds
+/// the name for one about to move there.
 fn whole(folder: &Path) -> impl Iterator<Item = PathBuf> {
     files(folder).filter(|path| {
         let extension = path.extension().and_then(|extension| extension.to_str());
-        extension.and_then(MediaKind::from_extension).is_some()
+        let is_known = extension.and_then(MediaKind::from_extension).is_some();
+        is_known && fs::metadata(path).is_ok_and(|data| data.len() > 0)
     })
 }
 

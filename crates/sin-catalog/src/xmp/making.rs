@@ -114,7 +114,7 @@ fn read(value: &Value<'_>) -> Option<Making> {
             ("What", _) => found.what = value.text(),
             ("App", _) => found.app = value.text(),
             ("Settings", Value::Node(settings)) => found.settings = set(settings),
-            ("Originals", Value::Node(all)) => found.originals = originals(all),
+            ("Originals", Value::Node(all)) => (found.originals, found.damaged) = originals(all),
             _ => {}
         }
     }
@@ -125,9 +125,23 @@ fn set(element: &Element) -> Settings {
     fields(element).iter().map(|(name, value)| (name.local.clone(), value.text())).collect()
 }
 
-fn originals(all: &Element) -> Vec<Original> {
+/// The originals, and whether any of what was said of them is lost.
+fn originals(all: &Element) -> (Vec<Original>, bool) {
     let items = container_of(all).into_iter().flat_map(Element::elements);
-    items.filter_map(|item| read_original(set(item))).collect()
+    let said: Vec<Settings> = items.map(set).collect();
+    let read: Vec<_> = said.iter().cloned().map(read_original).collect();
+    let mut both = said.into_iter().zip(&read);
+    let is_damaged = both.any(|(said, one)| !one.as_ref().is_some_and(|one| says(one, said)));
+    (read.into_iter().flatten().collect(), is_damaged)
+}
+
+/// Whether the original, written again, says just this.
+fn says(one: &Original, mut said: Settings) -> bool {
+    let local = |(name, value): (String, String)| (name.replacen("sin:", "", 1), value);
+    let mut again: Settings = original(one).into_iter().map(local).collect();
+    said.sort();
+    again.sort();
+    said == again
 }
 
 /// The original these properties tell of, if they give its hash.

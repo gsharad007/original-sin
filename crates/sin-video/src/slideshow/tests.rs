@@ -185,13 +185,11 @@ fn a_slideshow_shows_each_photo_in_turn_and_passes_over_unreadable_ones() {
 #[test]
 fn music_plays_again_under_the_photos_and_fades_out_at_the_end() {
     let folder = tempfile::tempdir().expect("folder");
-    let Some(program) = ffmpeg() else { return };
     let music = folder.path().join("tune.wav");
-    let made_music = Command::new(program)
-        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=2"])
-        .arg(&music)
-        .status();
-    assert!(made_music.is_ok_and(|status| status.success()));
+    let hum = ["-f", "lavfi", "-i", "sine=frequency=440:duration=2"];
+    if !sin_fixtures::filmed(&hum, &music).expect("filmed") {
+        return;
+    }
     let items = library(folder.path(), &[Some([200, 0, 0]), Some([0, 0, 200])]);
     let heard = Mutex::new(Vec::new());
     let report = |done: usize| heard.lock().expect("lock").push(done);

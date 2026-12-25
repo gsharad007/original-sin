@@ -1,10 +1,10 @@
 //! Reading one library folder on its own, for browsing.
 #![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
-use sin_engine::{Cancel, index, visual_hash_of};
+use sin_engine::{Cancel, held_now, index, visual_hash_of};
 use tempfile::TempDir;
 
 mod support;
@@ -38,6 +38,22 @@ fn places_survive_the_cache() {
     let second = indexed(library.path(), Some(cache.path()));
     assert_eq!(first.facts[0].place, second.facts[0].place);
     assert!(second.facts[0].place.is_some() && second.facts[0].modified.is_some());
+}
+
+#[test]
+fn what_a_few_photos_hold_now_is_read_without_the_rest() {
+    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    for (name, shade) in [("a.jpg", 10), ("trip/b.jpg", 20), ("c.jpg", 30)] {
+        put(library.path(), name, &jpeg(16, 8, shade));
+    }
+    let before = indexed(library.path(), Some(cache.path())).facts;
+    put(library.path(), "trip/b.jpg", &jpeg(24, 8, 90));
+    let asked = ["a.jpg", "trip/b.jpg", "gone.jpg"].map(PathBuf::from);
+    let now = held_now(library.path(), cache.path(), &asked);
+    let paths: Vec<_> = now.iter().map(|fact| &fact.path).collect();
+    assert_eq!(paths, [&asked[0], &asked[1]]);
+    let was = |path| before.iter().find(|fact| &fact.path == path).unwrap().content;
+    assert!(now[0].content == was(&asked[0]) && now[1].content != was(&asked[1]));
 }
 
 #[test]

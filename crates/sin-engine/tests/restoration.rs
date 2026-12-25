@@ -57,6 +57,25 @@ fn every_copy_is_the_file_byte_for_byte_whatever_it_lacks() {
 }
 
 #[test]
+fn only_a_file_the_takeout_says_something_of_has_details_to_keep() {
+    let kept = |[taken, place, caption]: [bool; 3]| {
+        let world = world((&jpeg(120, 90, 77), sidecar(1_710_000_000, GEO).as_bytes()));
+        let roots = roots(world.library.path(), world.takeout.path());
+        let mut jobs = jobs_of(run_quick(&roots));
+        for job in &mut jobs {
+            job.taken = job.taken.filter(|_| taken);
+            job.place = job.place.filter(|_| place);
+            job.caption = job.caption.take().filter(|_| caption);
+        }
+        let how: (&[CopyJob], _, Keep<'_>) = (&jobs, &Rewritten::default(), &|_, _| Ok(true));
+        let outcomes = absolve(&roots, how, &Cancel::default(), &quiet);
+        outcomes[0].result.as_ref().expect("copied").details_kept
+    };
+    let one_alone = [[true, false, false], [false, true, false], [false, false, true]];
+    assert_eq!((one_alone.map(kept), kept([false; 3])), ([true; 3], false));
+}
+
+#[test]
 fn what_the_takeout_says_is_handed_on_with_what_the_copy_says_itself() {
     let told = RefCell::new(Vec::new());
     let keep = |job: &CopyJob, copy: &Facts| {

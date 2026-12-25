@@ -1,10 +1,12 @@
 //! What is said of photos in a folder that is not there waits until it is
 //! back, then is written beside them.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io;
+use std::mem;
 use std::path::{Path, PathBuf};
 
+use rayon::prelude::*;
 use sin_catalog::Meta;
 use sin_engine::Unreadable;
 
@@ -25,7 +27,8 @@ pub fn write(root: &Path, scans: Option<&Path>, items: &[Item]) -> Vec<Failed> {
     let (here, away) = split(root, scans, items);
     let (waiting, now): (Vec<&Item>, _) =
         items.iter().partition(|(path, ..)| is_within(path, &away));
-    let mut failed: Vec<Failed> = now.iter().filter_map(|item| write_one(root, item)).collect();
+    let write = |item: &Item| write_one(root, item);
+    let mut failed = side_by_side(now.iter().map(|item| (item.0.as_path(), *item)), write);
     note(scans, &here, &now);
     failed.extend(wait(root, &waiting));
     failed
@@ -44,6 +47,21 @@ fn split(root: &Path, scans: Option<&Path>, items: &[Item]) -> (Vec<PathBuf>, Ve
 
 fn is_within(path: &Path, folders: &[PathBuf]) -> bool {
     folders.iter().any(|folder| path.starts_with(folder))
+}
+
+/// Does this with each photo's own, many at a time. Photos that may share
+/// a sidecar, as a raw photo and its JPEG do, go one after another.
+fn side_by_side<'a, T: Send, U: Send>(
+    items: impl Iterator<Item = (&'a Path, T)>,
+    each: impl Fn(T) -> Option<U> + Sync,
+) -> Vec<U> {
+    let mut sharing: BTreeMap<String, Vec<T>> = BTreeMap::new();
+    for (path, item) in items {
+        let name = path.with_extension("").to_string_lossy().to_lowercase();
+        sharing.entry(name).or_default().push(item);
+    }
+    let in_turn = |(_, items): (_, Vec<T>)| items.into_iter().filter_map(&each);
+    sharing.into_par_iter().flat_map_iter(in_turn).collect()
 }
 
 fn write_one(root: &Path, item @ (path, copy, meta): &Item) -> Option<Failed> {
@@ -81,14 +99,16 @@ pub(crate) struct Settled {
 
 /// Writes what waited for folders that are back.
 pub(crate) fn settle(root: &Path, added: &[Added], scans: Option<&Path>) -> Settled {
-    let back: Vec<PathBuf> =
-        added.iter().filter(|(_, here)| *here).map(|(folder, _)| folder.clone()).collect();
-    let file = notes::waiting(root);
-    if back.is_empty() || !file.exists() {
-        Settled::default()
-    } else {
-        put_back(root, &file, (&back, scans))
-    }
+    let back = added.iter().filter(|(_, here)| *here).map(|(folder, _)| folder.clone());
+    let back: Vec<PathBuf> = back.collect();
+    if back.is_empty() { Settled::default() } else { write_waited(root, (&back, scans)) }
+}
+
+fn write_waited(root: &Path, back: Back<'_>) -> Settled {
+    let put_back = |waiting: &mut Notes| put_back(root, waiting, back);
+    let (mut settled, unread) = notes::revise(&notes::waiting(root), put_back);
+    settled.failed.extend(unread);
+    settled
 }
 
 /// Folders that are back, and where their scans are kept.
@@ -98,24 +118,26 @@ type Back<'a> = (&'a [PathBuf], Option<&'a Path>);
 /// for other folders, and what could not be written. What waited for a
 /// photo gone from a folder that is there, or whose name another has, is
 /// set aside until it turns up.
-fn put_back(root: &Path, file: &Path, (back, scans): Back<'_>) -> Settled {
-    let _writing = notes::writing(file);
-    let waited = notes::read(file).into_iter();
+fn put_back(root: &Path, waiting: &mut Notes, (back, scans): Back<'_>) -> Settled {
+    let waited = mem::take(waiting).into_iter();
     let (now, mut later): (Notes, Notes) = waited.partition(|((path, _), _)| is_within(path, back));
     let (known, others) = (notes::of_folders(back, scans), others(&now, (back, scans)));
-    let failed = now.into_iter().filter_map(|(photo, meta)| {
-        let other = others.contains(&photo.0).then(|| io::Error::other(REPLACED));
-        let why = other.or_else(|| write_back(root, (&photo, &meta), &known).err())?;
-        Some((photo.clone(), meta, Unreadable::new(photo.0, &why)))
-    });
+    let now: Vec<((PathBuf, u16), Meta)> = now.into_iter().collect();
+    let failed =
+        side_by_side(now.iter().map(|item| (item.0.0.as_path(), item)), |(photo, meta)| {
+            let other = others.contains(&photo.0).then(|| io::Error::other(REPLACED));
+            let why = other.or_else(|| write_back(root, (photo, meta), &known).err())?;
+            Some((photo.clone(), meta.clone(), Unreadable::new(photo.0.clone(), &why)))
+        });
     let (gone, mut failed): (Vec<Gone>, Vec<Gone>) = failed
+        .into_iter()
         .partition(|((photo, _), ..)| others.contains(photo) || is_gone(photo, (back, scans)));
     let gone = strays::set_aside(root, &gone, (back, scans)).unwrap_or_else(|_| {
         failed.extend(gone);
         Vec::new()
     });
     later.extend(failed.iter().map(|(photo, meta, _)| (photo.clone(), meta.clone())));
-    notes::keep(file, &later);
+    *waiting = later;
     Settled { failed: failed.into_iter().map(|(.., why)| why).collect(), gone }
 }
 

@@ -34,6 +34,7 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2
 [dev-dependencies]
 proptest = "1"
 sin-engine = { path = ".", features = ["fixture"] }
+sin-fixtures = { path = "../sin-fixtures" }
 sin-raw = { path = "../sin-raw", features = ["fixture"] }
 tempfile = "3"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

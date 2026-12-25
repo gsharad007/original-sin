@@ -10,7 +10,7 @@ use rayon::prelude::*;
 use sin_core::ContentHash;
 use sin_engine::{Cancel, Cancelled};
 
-use crate::files::replace;
+use crate::files::replace_cached;
 
 /// Something learned about photos and kept as one text file in the cache
 /// folder, so it need not be worked out again.
@@ -44,7 +44,7 @@ pub trait Kept: Sized {
     /// Fails when the cache file cannot be written.
     fn save(&self, cache: &Path) -> io::Result<()> {
         let text = self.text().map_err(io::Error::other)?;
-        replace(&cache.join(Self::FILE), text.as_bytes())
+        replace_cached(&cache.join(Self::FILE), text.as_bytes())
     }
 }
 

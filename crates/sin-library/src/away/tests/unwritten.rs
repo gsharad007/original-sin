@@ -115,3 +115,61 @@ fn two_photos_that_swapped_names_keep_what_waited_apart() {
     }
     assert_eq!(named(&desk.stars()), [("a.jpg", 2), ("b.jpg", 4)]);
 }
+
+/// Adds this to the end of what waits, as if the disk had damaged it.
+fn damage(desk: &Desk, more: &[u8]) {
+    let file = notes::waiting(&desk.root());
+    let noted = [fs::read(&file).expect("notes").as_slice(), more].concat();
+    fs::write(file, noted).expect("damaged");
+}
+
+#[test]
+fn a_damaged_note_costs_no_other_and_is_told_of_once_and_kept() {
+    let desk = waiting();
+    damage(&desk, b"[\"/x/\xff.jpg\",0,\"\"]\n");
+    desk.plug_in();
+    let told = desk.open().unreadable;
+    let beside = notes::waiting(&desk.root()).with_extension("damaged");
+    assert!(matches!(&told[..], [one] if one.path == beside), "{told:?}");
+    assert_eq!(named(&desk.stars()), [("a.jpg", 4), ("b.jpg", 0)], "and told of no more");
+    assert_eq!(fs::read(beside).expect("kept"), b"[\"/x/\xff.jpg\",0,\"\"]\n");
+}
+
+#[test]
+fn a_note_cut_short_takes_none_after_it_along() {
+    let desk = waiting();
+    damage(&desk, b"[\"/x/cut sh");
+    assert_eq!(desk.write("2020/b.jpg", 0, &rated(5)), Vec::<String>::new());
+    desk.plug_in();
+    assert_eq!(desk.open().unreadable.len(), 1, "what was cut short");
+    assert_eq!(named(&desk.stars()), [("a.jpg", 4), ("b.jpg", 5)]);
+}
+
+#[test]
+fn notes_that_cannot_be_read_are_told_of_and_left_as_they_are() {
+    let desk = waiting();
+    let file = notes::waiting(&desk.root());
+    let aside = file.with_extension("aside");
+    fs::rename(&file, &aside).expect("aside");
+    fs::create_dir(&file).expect("in the way");
+    desk.plug_in();
+    let told = desk.open().unreadable;
+    assert!(matches!(&told[..], [one] if one.path == file), "{told:?}");
+    fs::remove_dir(&file).expect("made way");
+    fs::rename(&aside, &file).expect("back");
+    assert_eq!(named(&desk.stars()), [("a.jpg", 4), ("b.jpg", 0)]);
+}
+
+#[test]
+fn photos_that_share_a_sidecar_are_written_in_the_order_given() {
+    let desk = Desk::new();
+    let (raw, jpeg) = (desk.photo("shot.cr2"), desk.photo("shot.JPG"));
+    fs::write(&raw, b"raw").expect("raw");
+    fs::write(&jpeg, b"jpeg").expect("jpeg");
+    fs::write(desk.photo("shot.xmp"), "").expect("shared");
+    for last in [1, 5] {
+        let items = [(raw.clone(), 0, rated(3)), (jpeg.clone(), 0, rated(last))];
+        assert_eq!(write(&desk.root(), None, &items), []);
+        assert_eq!(read_meta(&desk.root(), &raw), rated(last));
+    }
+}

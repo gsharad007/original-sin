@@ -418,3 +418,12 @@ fn the_viewer_video_plays_pauses_seeks_and_mutes() {
     assert_eq!(showing(&mut shell, seek), (path.clone(), false, false));
     assert_eq!(showing(&mut shell, library::Cmd::Mute(true)), (path, false, true));
 }
+
+#[test]
+fn only_what_reads_the_library_from_disk_waits_for_saves() {
+    use crate::app::library::Cmd;
+    let folder = PathBuf::from("/lib");
+    let backup = Cmd::Backup { root: folder.clone(), to: folder.clone(), deep: false };
+    assert!(takes_it_as_saved(&backup));
+    assert!(!takes_it_as_saved(&Cmd::Watch(vec![folder])));
+}

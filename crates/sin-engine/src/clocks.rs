@@ -82,7 +82,11 @@ pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
 /// nothing else says where it was taken.
 #[must_use]
 pub fn clock_here(utc: UtcSecond) -> Option<LocalSecond> {
-    let offset = offset_then(utc, &TimeZone::system())?;
+    clock_in(utc, &TimeZone::system())
+}
+
+fn clock_in(utc: UtcSecond, zone: &TimeZone) -> Option<LocalSecond> {
+    let offset = offset_then(utc, zone)?;
     Some(LocalSecond::from_unix(utc.unix() + offset))
 }
 

@@ -42,6 +42,15 @@ fn settled(mut facts: Vec<Facts>, here: i8) -> Vec<Facts> {
 }
 
 #[test]
+fn a_clock_shows_the_time_of_its_zone() {
+    let utc = UtcSecond::from_unix(NOON);
+    let shown = |hours| clock_in(utc, &zone(hours)).map(LocalSecond::unix);
+    assert_eq!((shown(5), shown(-3)), (Some(NOON + 5 * 3600), Some(NOON - 3 * 3600)));
+    assert_eq!(clock_here(utc), clock_in(utc, &TimeZone::system()));
+    assert!(clock_here(utc).is_some());
+}
+
+#[test]
 fn a_video_is_put_on_the_clock_of_the_photo_taken_nearest() {
     let facts = vec![
         photo(NOON - 3600, 9, "Pixel 8"),

@@ -53,6 +53,7 @@ pub mod sin_imaging::files
 pub fn sin_imaging::files::create_free(&std::path::Path, &str, &[u8]) -> core::io::error::Result<std::path::PathBuf>
 pub fn sin_imaging::files::create_new(&std::path::Path, &[u8]) -> core::io::error::Result<()>
 pub fn sin_imaging::files::replace(&std::path::Path, &[u8]) -> core::io::error::Result<()>
+pub fn sin_imaging::files::replace_cached(&std::path::Path, &[u8]) -> core::io::error::Result<()>
 pub mod sin_imaging::heif
 pub fn sin_imaging::heif::decode(&[u8]) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub fn sin_imaging::heif::is_heif(&[u8]) -> bool

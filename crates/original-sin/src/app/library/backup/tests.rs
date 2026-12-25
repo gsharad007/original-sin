@@ -1,6 +1,8 @@
 use super::*;
 use crate::app::library::testing::library;
 
+mod places;
+
 fn report(result: Result<Summary, String>) -> Report {
     let (library, folder) = ("/lib".into(), "/backup".into());
     Report { library, folder, when: "2026-12-09 10-00 UTC".into(), result }
@@ -148,7 +150,7 @@ fn a_complete_backup_is_dated_and_the_next_goes_to_the_same_folder() {
     drop(library.back_up_to("/backup".into()));
     assert_eq!(library.backup(Msg::Done(Box::new(report(Ok(summary(1, 0, 0)))))), []);
     assert!(!library.tasks.is_running(Kind::Backup));
-    assert_eq!(library.backup_places()[0].last.as_deref(), Some("2026-12-09"));
+    assert_eq!(library.backup_places()[0].last.as_deref(), Some(&*report(Err(String::new())).when));
     let deep = Cmd::Backup { root: "/lib".into(), to: "/backup".into(), deep: true };
     assert_eq!(library.backup(Msg::Run { deep: true }), [deep]);
     assert_eq!(library.backup(Msg::Choose), [Cmd::PickFolder(Purpose::Backup)]);

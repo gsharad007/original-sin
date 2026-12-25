@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use image::{DynamicImage, ImageFormat};
 use sin_core::ContentHash;
 
-use crate::files::replace;
+use crate::files::replace_cached;
 use crate::picture::{base, encode_jpeg, thumbnail_file};
 use crate::thumbs::{Usage, usage_of};
 
@@ -33,7 +33,7 @@ pub fn file(cache: &Path, content: ContentHash) -> PathBuf {
 pub fn keep((root, relative): (&Path, &Path), content: ContentHash, cache: &Path) -> bool {
     let file = file(cache, content);
     let made = || base(root, relative, SIDE).map(|picture| encode_jpeg(&picture, QUALITY));
-    file.exists() || made().is_some_and(|jpeg| replace(&file, &jpeg).is_ok())
+    file.exists() || made().is_some_and(|jpeg| replace_cached(&file, &jpeg).is_ok())
 }
 
 /// The largest picture kept of a photo: its copy, or its thumbnail.

@@ -1,5 +1,5 @@
 //! Where each library is backed up, one place a line: library, folder and
-//! the day it was last backed up there in full, or `-`, apart by tabs.
+//! when it was last backed up there in full, or `-`, apart by tabs.
 
 use std::path::PathBuf;
 

@@ -41,11 +41,9 @@ fn scan(folder: &Path) {
 
 /// A clip and a tune, when this machine has ffmpeg to make them.
 pub(super) fn clip_and_tune(folder: &Path) -> bool {
-    let Some(program) = sin_imaging::video::ffmpeg() else { return false };
     let make = |source: &str, name: &str| {
-        let mut command = std::process::Command::new(&program);
-        command.args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", source]);
-        command.arg(folder.join(name)).status().is_ok_and(|status| status.success())
+        let arguments = ["-f", "lavfi", "-i", source];
+        sin_fixtures::filmed(&arguments, &folder.join(name)).expect("filmed")
     };
     make("testsrc=duration=2:size=64x48:rate=10", "clip.mp4")
         && make("sine=frequency=440:duration=1", "tune.wav")

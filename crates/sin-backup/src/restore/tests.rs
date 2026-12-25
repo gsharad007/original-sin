@@ -116,7 +116,9 @@ fn an_added_folders_files_go_home_or_into_the_library_when_it_is_not_there() {
     assert_eq!((found.away.as_slice(), &found.missing.files), (&others[..], &vec![place.clone()]));
     drop(brought(way, &found.missing.files));
     assert_eq!(fs::read(library.join(&place)).expect("in the library"), b"old photo");
+    assert_eq!(housed(way), [(disk.join("2019/old.jpg"), place)]);
     fs::create_dir_all(&disk).expect("plugged in");
+    assert_eq!(housed(way), [], "it has a home again");
     let found = compared(way, false);
     assert_eq!(found.away, Vec::<PathBuf>::new());
     drop(brought(way, &found.missing.files));

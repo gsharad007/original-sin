@@ -73,6 +73,29 @@ fn settings_read_back_as_what_they_were_written_from() {
     assert_eq!((back.is_this_version(), older.is_this_version()), (true, false));
 }
 
+/// The collage as it reads once this in its record has become that.
+fn changed(from: &str, to: &str) -> Making {
+    let written = telling(None, &collage());
+    assert_eq!(written.matches(from).count(), 1, "{from} in {written}");
+    making(&written.replace(from, to)).expect("read")
+}
+
+#[test]
+fn a_record_that_cannot_be_read_in_part_says_so() {
+    let hash = "02".repeat(32);
+    let harmed = [
+        (format!("sin:Content=\"{hash}\""), "sin:Content=\"02\"".to_owned()),
+        (format!("sin:Content=\"{hash}\""), format!("sin:Contents=\"{hash}\"")),
+        ("sin:Rotation=\"270\"".into(), "sin:Rotation=\"27x\"".into()),
+        ("sin:Rotation=\"270\"".into(), "sin:Rotation=\"45\"".into()),
+        ("sin:Crop=\"".into(), "sin:Crop=\"x".into()),
+        ("sin:Clarity=\"".into(), "sin:Clarity=\"x".into()),
+    ];
+    for (from, to) in harmed {
+        assert!(changed(&from, &to).damaged, "{from} as {to}");
+    }
+}
+
 #[test]
 fn names_past_the_first_few_are_counted() {
     let named = |names: &[&str]| {
@@ -82,6 +105,16 @@ fn names_past_the_first_few_are_counted() {
     };
     assert_eq!(named(&["a", "b", "c"]), "a, b, c");
     assert_eq!(named(&["a", "b", "c", "d", "e"]), "a, b, c and 2 more");
+}
+
+#[test]
+fn a_packet_that_goes_on_elsewhere_says_so_once_beside_all_else() {
+    let before = write(None, &rich());
+    let first = continued(Some(&before), "0123AB");
+    let again = continued(Some(&first), "CDEF45");
+    assert!(first.contains("xmpNote:HasExtendedXMP=\"0123AB\""), "{first}");
+    assert!(again.contains("HasExtendedXMP=\"CDEF45\"") && !again.contains("0123AB"), "{again}");
+    assert_eq!((read(&again), making(&again)), (read(&before), None));
 }
 
 /// The parts of a long packet, each a segment, with this many bytes in the
@@ -107,5 +140,19 @@ fn a_long_packet_is_read_only_when_all_of_it_is_there() {
     assert_eq!(making_in(&swapped), Some(collage()));
     assert_eq!(making_in(&parts(&[(0, first)], length)), None);
     assert_eq!(making_in(&parts(&[], length)), None);
+    let (first, second) = (parts(&[(0, first)], length), parts(&[(200, second)], length));
+    let first = first.strip_suffix(&[0xFF, 0xD9]).expect("an end");
+    let joined = |between: &[u8]| [first, between, &second[2..]].concat();
+    assert_eq!(making_in(&joined(&[])), Some(collage()));
+    assert_eq!(making_in(&joined(&[0xFF, 0xDA, 0, 2])), None, "the picture has begun");
+    assert_eq!(making_in(&joined(&[0, 0xE1, 0, 2])), None, "no more segments");
     assert_eq!(making_in(b"\xFF\xD8\xFF\xE1\0"), None);
+}
+
+#[test]
+fn only_what_a_packet_says_of_the_photo_is_rewritten() {
+    let other = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Bag xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="2"/></rdf:RDF></x:xmpmeta>"#;
+    let written = write(Some(other), &rich());
+    assert!(written.contains("xmp:Rating=\"2\""), "{written}");
+    assert_eq!(read(&written), read(&write(None, &rich())));
 }

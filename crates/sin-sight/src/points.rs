@@ -25,7 +25,7 @@ use sin_engine::Cancel;
 
 use labels::Subjects;
 use sin_cast::{NearestFrom, SaturatingFrom};
-use sin_imaging::files::replace;
+use sin_imaging::files::replace_cached;
 use sin_imaging::picture::thumbnail;
 
 /// The numbers in a point; CLIP's points have length one.
@@ -159,7 +159,7 @@ impl Points {
             bytes.extend_from_slice(content.as_bytes());
             point.record(&mut bytes);
         }
-        replace(&file(cache), &bytes)
+        replace_cached(&file(cache), &bytes)
     }
 
     /// The point of the photo with this content, if it was looked at.

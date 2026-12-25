@@ -3,13 +3,13 @@
 //! last line of a photo counts.
 
 use std::collections::{BTreeSet, HashMap};
-use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use sin_catalog::{Meta, xmp};
-use sin_engine::scan_file;
+use sin_engine::{Unreadable, scan_file};
 use sin_imaging::files::replace;
 
 /// What was said of each photo, and each virtual copy, by its full path.
@@ -50,14 +50,20 @@ pub(super) fn text_of(file: &Path) -> String {
 
 /// The notes in a file; a line that cannot be read is left out.
 pub(super) fn read(file: &Path) -> Notes {
-    let text = text_of(file);
-    let lines: Vec<&str> = text.lines().collect();
-    let read: Vec<_> = lines.into_par_iter().filter_map(note).collect();
-    read.into_iter().collect()
+    parse(&fs::read(file).unwrap_or_default()).0
 }
 
-fn note(line: &str) -> Option<((PathBuf, u16), Meta)> {
-    let (path, copy, said): (PathBuf, u16, String) = serde_json::from_str(line).ok()?;
+/// The notes these lines hold, and the lines that cannot be read.
+fn parse(text: &[u8]) -> (Notes, Vec<&[u8]>) {
+    let lines: Vec<&[u8]> = text.split(|byte| *byte == b'\n').collect();
+    let lines = lines.into_par_iter().filter(|line| !line.trim_ascii().is_empty());
+    let read: Vec<_> = lines.map(|line| note(line).ok_or(line)).collect();
+    let damaged = read.iter().filter_map(|note| note.as_ref().err().copied()).collect();
+    (read.into_iter().flatten().collect(), damaged)
+}
+
+fn note(line: &[u8]) -> Option<((PathBuf, u16), Meta)> {
+    let (path, copy, said): (PathBuf, u16, String) = serde_json::from_slice(line).ok()?;
     Some(((path, copy), xmp::read(&said)))
 }
 
@@ -73,11 +79,26 @@ pub(super) fn append(file: &Path, lines: &str) -> io::Result<()> {
     }
     file.parent().map_or(Ok(()), fs::create_dir_all)?;
     let _writing = writing(file);
-    fs::OpenOptions::new().append(true).create(true).open(file)?.write_all(lines.as_bytes())
+    add(file, lines.as_bytes())
+}
+
+/// Adds lines below those of the file, even if its last was cut short, and
+/// sees them onto the disk.
+fn add(file: &Path, lines: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new().read(true).append(true).create(true).open(file)?;
+    let start: &[u8] = if is_cut_short(&mut file) { b"\n" } else { b"" };
+    file.write_all(&[start, lines].concat())?;
+    file.sync_all()
+}
+
+fn is_cut_short(file: &mut File) -> bool {
+    let mut last = *b"\n";
+    let read = file.seek(SeekFrom::End(-1)).and_then(|_| file.read_exact(&mut last));
+    read.is_ok() && last != *b"\n"
 }
 
 /// Keeps only these notes in a file.
-pub(super) fn keep(file: &Path, notes: &Notes) {
+fn keep(file: &Path, notes: &Notes) {
     let line = |((path, copy), meta): (&(PathBuf, u16), &Meta)| line(path, *copy, meta);
     let lines: BTreeSet<String> = notes.iter().map(line).collect();
     // WHY: what is left there is only written once more, and the same
@@ -85,13 +106,41 @@ pub(super) fn keep(file: &Path, notes: &Notes) {
 }
 
 /// Changes the notes in a file, if it is there, while no one else does.
-pub(super) fn revise<T: Default>(file: &Path, change: impl FnOnce(&mut Notes) -> T) -> T {
-    if !file.exists() {
-        return T::default();
-    }
+/// Gives what the change does, and what of the file cannot be read: that
+/// is kept, in a file beside it if it is only some of the lines.
+pub(super) fn revise<T: Default>(
+    file: &Path,
+    change: impl FnOnce(&mut Notes) -> T,
+) -> (T, Option<Unreadable>) {
+    if file.exists() { revised(file, change) } else { Default::default() }
+}
+
+fn revised<T: Default>(
+    file: &Path,
+    change: impl FnOnce(&mut Notes) -> T,
+) -> (T, Option<Unreadable>) {
     let _writing = writing(file);
-    let mut notes = read(file);
-    let told = change(&mut notes);
-    keep(file, &notes);
-    told
+    let read = whole(file).map(|(mut notes, damaged)| {
+        let told = change(&mut notes);
+        keep(file, &notes);
+        (told, damaged)
+    });
+    read.unwrap_or_else(|why| (T::default(), Some(Unreadable::new(file, &why))))
+}
+
+/// The notes in a file, with the lines that cannot be read set aside.
+fn whole(file: &Path) -> io::Result<(Notes, Option<Unreadable>)> {
+    let text = fs::read(file)?;
+    let (notes, damaged) = parse(&text);
+    if damaged.is_empty() {
+        return Ok((notes, None));
+    }
+    let beside = file.with_extension("damaged");
+    add(&beside, &[damaged.join(&b'\n').as_slice(), b"\n"].concat())?;
+    Ok((notes, Some(Unreadable::new(beside, &told(damaged.len())))))
+}
+
+fn told(damaged: usize) -> String {
+    let notes = if damaged == 1 { "1 note".to_owned() } else { format!("{damaged} notes") };
+    format!("{notes} of what was said of photos could not be read, and can be found here")
 }

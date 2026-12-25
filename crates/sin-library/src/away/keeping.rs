@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use sin_catalog::{Entry, Meta};
-use sin_imaging::files::replace;
+use sin_imaging::files::replace_cached;
 
 use super::notes;
 
@@ -36,7 +36,7 @@ impl Keeping {
         let _writing = notes::writing(&self.file);
         let before = notes::text_of(&self.file);
         let text = text + before.get(self.length..).unwrap_or_default();
-        if text == before { Ok(()) } else { replace(&self.file, text.as_bytes()) }
+        if text == before { Ok(()) } else { replace_cached(&self.file, text.as_bytes()) }
     }
 }
 

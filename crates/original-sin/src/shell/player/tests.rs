@@ -7,19 +7,13 @@ use crate::shell::speaker::Shared;
 /// A second-long clip with sound made by the real ffmpeg, when this
 /// machine has one, in a folder of its own.
 fn clip() -> Option<(tempfile::TempDir, PathBuf)> {
-    let program = sin_imaging::video::ffmpeg()?;
-    sin_imaging::video::ffprobe()?;
     let folder = tempfile::tempdir().expect("folder");
     let clip = folder.path().join("clip.mp4");
-    let picture = "testsrc=duration=1:size=160x120:rate=20";
-    let sound = "sine=duration=1";
-    std::process::Command::new(program)
-        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i"])
-        .args([sound, "-pix_fmt", "yuv420p", "-g", "20", "-shortest"])
-        .arg(&clip)
-        .status()
-        .is_ok_and(|status| status.success())
-        .then_some((folder, clip))
+    let picture = ["-f", "lavfi", "-i", "testsrc=duration=1:size=160x120:rate=20"];
+    let sound = ["-f", "lavfi", "-i", "sine=duration=1"];
+    let kept = ["-pix_fmt", "yuv420p", "-g", "20", "-shortest"];
+    let made = sin_fixtures::filmed(&[&picture[..], &sound, &kept].concat(), &clip);
+    made.expect("filmed").then_some((folder, clip))
 }
 
 /// A player that opens its speaker with `open`, and a gallery to show in.

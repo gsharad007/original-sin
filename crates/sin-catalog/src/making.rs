@@ -32,6 +32,9 @@ pub struct Making {
     pub settings: Settings,
     /// The files it was made from, in the order they were used.
     pub originals: Vec<Original>,
+    /// Whether part of what was said of them cannot be read any more, so
+    /// that they do not make the same file.
+    pub damaged: bool,
 }
 
 /// A file another was made from, and what was done to it on the way.
@@ -64,7 +67,8 @@ impl Making {
     /// Something this app makes now from these files.
     #[must_use]
     pub fn new(what: &str, originals: Vec<Original>) -> Self {
-        Self { what: what.to_owned(), app: APP.to_owned(), settings: Vec::new(), originals }
+        let (what, app) = (what.to_owned(), APP.to_owned());
+        Self { what, app, settings: Vec::new(), originals, damaged: false }
     }
 
     /// The same, made with this setting too. The name is a word that no

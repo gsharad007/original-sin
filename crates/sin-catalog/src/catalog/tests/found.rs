@@ -102,3 +102,28 @@ fn counts_brought_up_to_date_are_those_made_anew() {
         assert_ne!(overview, before, "{edit:?}");
     }
 }
+
+#[test]
+fn copies_are_ranked_again_only_when_asked() {
+    let mut catalog = day_out();
+    let best = |catalog: &Catalog| catalog.copies().best().into_iter().collect::<Vec<_>>();
+    let before = best(&catalog);
+    assert_ne!(before, [3]);
+    drop(catalog.apply(&[0, 1, 2, 4, 5], &Edit::Rate(Rating::default())));
+    assert_eq!(best(&catalog), before, "nothing moves under the eyes");
+    catalog.rank_copies();
+    assert_eq!(best(&catalog), [3]);
+}
+
+#[test]
+fn a_star_leaves_the_counts_that_cannot_have_changed() {
+    let mut catalog = day_out();
+    let mut overview = catalog.overview();
+    overview.in_bursts = 99;
+    let before = catalog.apply(&[0], &Edit::Favorite(false));
+    catalog.recount(&mut overview, &before);
+    assert_eq!((overview.favorites, overview.in_bursts), (5, 99));
+    let before = catalog.apply(&[0], &Edit::Place(None));
+    catalog.recount(&mut overview, &before);
+    assert_eq!((overview.favorites, overview.in_bursts), (5, 6));
+}

@@ -62,13 +62,14 @@ fn joined(mut albums: Albums, housed: &Housed<'_>, known: &HashSet<PathBuf>) -> 
 }
 
 fn write_waiting(root: &Path, housed: &Housed<'_>, known: &HashSet<PathBuf>) -> io::Result<()> {
-    let failed = notes::revise(&notes::waiting(root), |waiting| {
+    let (failed, unread) = notes::revise(&notes::waiting(root), |waiting| {
         let failed = write_housed(root, waiting, housed);
         let stays = |path: &PathBuf| known.contains(path) || !housed.contains_key(path.as_path());
         waiting.retain(|(path, _), _| failed.is_some() || stays(path));
         failed
     });
-    failed.map_or(Ok(()), Err)
+    let unread = || unread.map(|unread| io::Error::other(unread.reason));
+    failed.or_else(unread).map_or(Ok(()), Err)
 }
 
 /// Writes what waited beside the photos; why, if one fails.

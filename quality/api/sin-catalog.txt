@@ -785,6 +785,7 @@ impl core::marker::StructuralPartialEq for sin_catalog::lenses::Shot
 pub mod sin_catalog::making
 pub struct sin_catalog::making::Making
 pub sin_catalog::making::Making::app: alloc::string::String
+pub sin_catalog::making::Making::damaged: bool
 pub sin_catalog::making::Making::originals: alloc::vec::Vec<sin_catalog::making::Original>
 pub sin_catalog::making::Making::settings: sin_catalog::making::Settings
 pub sin_catalog::making::Making::what: alloc::string::String
@@ -1884,6 +1885,7 @@ pub fn sin_catalog::Face::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for sin_catalog::Face
 pub struct sin_catalog::Making
 pub sin_catalog::Making::app: alloc::string::String
+pub sin_catalog::Making::damaged: bool
 pub sin_catalog::Making::originals: alloc::vec::Vec<sin_catalog::making::Original>
 pub sin_catalog::Making::settings: sin_catalog::making::Settings
 pub sin_catalog::Making::what: alloc::string::String

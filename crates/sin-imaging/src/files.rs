@@ -1,24 +1,40 @@
 //! The only ways this crate writes: replace a file it owns through a
 //! temporary sibling, or create a new file that did not exist.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// Replaces `target` with `bytes` through a temporary sibling, so a reader
-/// never sees half a file.
+/// What a new file holds, and what is done before it is taken as written.
+type Written<'a> = (&'a [u8], fn(&File) -> io::Result<()>);
+
+/// Replaces `target` with `bytes` through a temporary sibling, which is on
+/// the disk before it takes the name: neither a reader nor a power cut
+/// finds half a file, and two that write at once do not meet.
 ///
 /// # Errors
 ///
 /// When the folder, the sibling or the rename cannot be written.
 pub fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
-    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let partial = target.with_file_name(format!(".{name}.partial"));
-    if let Some(folder) = target.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    fs::write(&partial, bytes)?;
-    fs::rename(&partial, target)
+    swap(target, (bytes, File::sync_all))
+}
+
+/// Replaces a file that can be made again, such as a thumbnail, without
+/// waiting until it is on the disk.
+///
+/// # Errors
+///
+/// When the folder, the sibling or the rename cannot be written.
+pub fn replace_cached(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    swap(target, (bytes, |_| Ok(())))
+}
+
+fn swap(target: &Path, written: Written<'_>) -> io::Result<()> {
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let folder = target.parent().unwrap_or_else(|| Path::new(""));
+    fs::create_dir_all(folder)?;
+    let partial = free(folder, &format!(".{name}.partial"), written)?;
+    fs::rename(&partial, target).inspect_err(|_| drop(fs::remove_file(&partial)))
 }
 
 /// Writes `bytes` to `path`, which must not exist yet, and removes the file
@@ -28,12 +44,13 @@ pub fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
 ///
 /// When `path` exists or cannot be written.
 pub fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    create(path, (bytes, File::sync_all))
+}
+
+fn create(path: &Path, (bytes, finish): Written<'_>) -> io::Result<()> {
     let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    let written = file.write_all(bytes).and_then(|()| file.sync_all());
-    if written.is_err() {
-        drop(fs::remove_file(path));
-    }
-    written
+    let written = file.write_all(bytes).and_then(|()| finish(&file));
+    written.inspect_err(|_| drop(fs::remove_file(path)))
 }
 
 /// Writes `bytes` to a new file named `file_name`, or `name (2).ext` and
@@ -44,10 +61,14 @@ pub fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
 ///
 /// When no free name can be written.
 pub fn create_free(folder: &Path, file_name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    free(folder, file_name, (bytes, File::sync_all))
+}
+
+fn free(folder: &Path, file_name: &str, written: Written<'_>) -> io::Result<PathBuf> {
     let mut last = io::Error::from(io::ErrorKind::AlreadyExists);
     for _ in 0..TRIES {
         let target = free_name(folder, file_name);
-        match create_new(&target, bytes) {
+        match create(&target, written) {
             Ok(()) => return Ok(target),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => last = error,
             Err(error) => return Err(with_path(&target, &error)),
@@ -85,6 +106,43 @@ mod tests {
         replace(&target, b"two").expect("second");
         assert_eq!(fs::read(&target).expect("read"), b"two");
         assert_eq!(fs::read_dir(target.parent().expect("parent")).expect("list").count(), 1);
+    }
+
+    /// How often a file that two save at once is read torn meanwhile.
+    fn torn(target: &Path, texts: &[Vec<u8>; 2]) -> usize {
+        std::thread::scope(|scope| {
+            for text in texts {
+                scope.spawn(|| (0..200).for_each(|_| drop(replace(target, text))));
+            }
+            let torn = |_: &i32| fs::read(target).is_ok_and(|read| !texts.contains(&read));
+            (0..2_000).filter(torn).count()
+        })
+    }
+
+    #[test]
+    fn a_file_that_two_windows_save_at_once_is_never_torn() {
+        let folder = tempfile::tempdir().expect("temp");
+        let target = folder.path().join("albums.json");
+        let texts = [vec![b'a'; 30_000], vec![b'b'; 40_000]];
+        assert_eq!(torn(&target, &texts), 0);
+        assert!(texts.contains(&fs::read(&target).expect("read")));
+        assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 1);
+    }
+
+    #[test]
+    fn what_another_window_is_writing_is_left_to_it() {
+        let folder = tempfile::tempdir().expect("temp");
+        let theirs = folder.path().join(".a.xmp.partial");
+        fs::write(&theirs, b"half").expect("theirs");
+        for save in [replace, replace_cached] {
+            save(&folder.path().join("a.xmp"), b"ours").expect("saved");
+            assert_eq!(fs::read(folder.path().join("a.xmp")).expect("read"), b"ours");
+            assert_eq!(fs::read(&theirs).expect("read"), b"half");
+            assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 2);
+        }
+        fs::create_dir(folder.path().join("b.xmp")).expect("in the way");
+        assert!(replace(&folder.path().join("b.xmp"), b"ours").is_err());
+        assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 3, "and none of ours");
     }
 
     #[test]
