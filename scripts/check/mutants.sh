@@ -14,7 +14,8 @@ mutate() {
   return "$status"
 }
 shard=()
-if [ "${1:-}" = "--shard" ]; then shard=(--shard "$2"); shift 2; fi
+# WHY: dealt out one by one, as mutants of one slow crate would else all fall to one shard
+if [ "${1:-}" = "--shard" ]; then shard=(--sharding round-robin --shard "$2"); shift 2; fi
 if [ "${1:-}" = "--diff" ]; then
   base=${2:-origin/main}
   git rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "skip: base $base is not a commit (a new branch or a forced push); the deep job mutates every held crate"; exit 0; }
