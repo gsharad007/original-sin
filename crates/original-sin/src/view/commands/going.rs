@@ -71,7 +71,9 @@ pub(super) const MAP: [Command; 8] = [
         .line("Photos in the middle"),
 ];
 
-pub(super) const REVIEW: [Command; 3] = [
+pub(super) const REVIEW: [Command; 5] = [
+    here(("review.next", "Pick the next file"), &["N"]).line("Pick the next, the one before"),
+    here(("review.previous", "Pick the file before"), &["P"]).line("Pick the next, the one before"),
     here(("review.keep", "Keep mine"), &["K"]),
     here(("review.import", "Import the new one"), &["I"]),
     here(("review.later", "Decide later"), &["Right"]),

@@ -1,23 +1,26 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::{Action, Choice, Decisions, Gains, Plan};
+use sin_core::{Action, Decisions, Gains, Plan};
 use sin_engine::Scan;
 
 use super::Screen;
 use super::absolving::Absolving;
-use super::brings::Brings;
 use super::bucket::{Bucket, Filter};
 use super::command::{Cmd, ScanRequest};
 use super::message::Msg;
 use super::preview::{Preview, is_previewable};
 use super::setup::Setup;
 use super::tally::Tally;
-use query::is_richer;
 use shelf::Shelves;
+use weighing::Weighing;
+pub use weighing::gains_of;
 
+mod choosing;
+mod listed;
 mod query;
 mod shelf;
+mod weighing;
 
 /// Whether the user is being asked to confirm the copying.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,14 +41,19 @@ pub struct Findings {
     /// The user's choice for each file in doubt.
     pub decisions: Decisions,
     /// What to do with each Takeout file, in the scan's order.
-    pub actions: Vec<Action>,
+    pub actions: Arc<Vec<Action>>,
     /// The counts the screen shows.
     pub tally: Tally,
     /// The albums, people and favourites that would come with the photos,
     /// or go to those already in the library.
     pub gains: Gains,
+    weighing: Weighing,
     /// Which files the list shows.
     pub filter: Filter,
+    /// The words the files listed must all be of.
+    pub narrow: String,
+    /// How many bytes the library's disk has free, if known.
+    pub free: Option<u64>,
     /// The files the list shows, by their place in the scan's order.
     pub visible: Vec<usize>,
     /// The Takeout file picked.
@@ -54,6 +62,9 @@ pub struct Findings {
     pub commit: Commit,
     /// The picked file's preview.
     pub preview: Preview,
+    /// The preview of the better version of it in the Takeout, if that is
+    /// what it is compared with.
+    pub beside: Preview,
     plan: Plan,
     shelves: Shelves,
 }
@@ -62,37 +73,39 @@ impl Findings {
     /// The findings of `scan`, every file listed and nothing chosen.
     #[must_use]
     pub fn new(scan: Scan, request: ScanRequest) -> Self {
+        Self::unlisted(scan, request).refreshed().filtered(Filter::Everything)
+    }
+
+    fn unlisted(scan: Scan, request: ScanRequest) -> Self {
         let plan = Plan::new(&scan.library, &scan.takeout, scan.judgements.clone(), request.layout);
         Self {
             shelves: Shelves::of(&scan),
             scan: Arc::new(scan),
             request,
             decisions: Decisions::new(),
-            actions: Vec::new(),
+            actions: Arc::default(),
             tally: Tally::default(),
             gains: Gains::new(),
+            weighing: Weighing::Done,
             filter: Filter::Everything,
+            narrow: String::new(),
+            free: None,
             visible: Vec::new(),
             selected: None,
             commit: Commit::Idle,
             preview: Preview::Nothing,
+            beside: Preview::Nothing,
             plan,
         }
-        .refreshed()
-        .filtered(Filter::Everything)
     }
 
     fn refreshed(self) -> Self {
-        let actions = self.plan.actions(&self.decisions);
-        let tally = Tally::of(&self.scan.judgements, &actions);
-        let gains = self.scan.keepsakes.gains(&self.scan.judgements, &actions);
-        Self { actions, tally: Tally { brings: Brings::of(&gains), ..tally }, gains, ..self }
+        let actions = Arc::new(self.plan.actions(&self.decisions));
+        Self { actions, ..self }.weighed()
     }
 
     fn filtered(self, filter: Filter) -> Self {
-        let judgements = self.scan.judgements.iter().enumerate();
-        let visible =
-            judgements.filter(|(_, j)| filter.admits(j)).map(|(index, _)| index).collect();
+        let visible = self.listed(filter);
         Self { filter, visible, ..self }
     }
 
@@ -109,21 +122,35 @@ impl Findings {
     }
 
     fn previewing(self, before: Option<&Path>) -> (Self, Vec<Cmd>) {
-        match self.selected.clone() {
-            Some(path) if Some(path.as_path()) != before && is_previewable(&path) => {
-                let request = self.request.clone();
-                let wanted = Cmd::LoadPreview { request, path: path.clone() };
-                (Self { preview: Preview::Loading(path), ..self }, vec![wanted])
-            }
-            _ => (self, vec![]),
-        }
+        let another = self.selected.clone().filter(|path| Some(path.as_path()) != before);
+        let Some(path) = another else { return (self, vec![]) };
+        let (beside, better) = self.asked_for(self.better_than(&path));
+        let (preview, mut wanted) = self.asked_for(Some(path));
+        wanted.extend(better);
+        (Self { preview, beside, ..self }, wanted)
+    }
+
+    /// The preview of a Takeout file still to be read, and what reads it.
+    fn asked_for(&self, path: Option<PathBuf>) -> (Preview, Vec<Cmd>) {
+        let Some(path) = path.filter(|path| is_previewable(path)) else {
+            return (Preview::Nothing, vec![]);
+        };
+        let wanted = Cmd::LoadPreview { request: self.request.clone(), path: path.clone() };
+        (Preview::Loading(path), vec![wanted])
     }
 
     fn step(self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match msg {
-            Msg::Commit if self.commit == Commit::Confirming => self.absolve(),
+            Msg::Commit if self.commit == Commit::Confirming && self.lacking().is_none() => {
+                self.absolve()
+            }
             Msg::ExportReport => self.export(),
             Msg::Restart => (Screen::Setup(Setup::from_request(self.request, None)), vec![]),
+            Msg::AskCommit if self.tally.anything() => self.ask(),
+            Msg::Decide(_) | Msg::DecideAll(_) | Msg::DecideListed(_) | Msg::ImportAllRicher => {
+                self.chosen(&msg).kept()
+            }
+            Msg::Weighed(gains) => self.gained(gains),
             other => keep(self.review(other)),
         }
     }
@@ -134,11 +161,12 @@ impl Findings {
         match msg {
             Msg::Show(filter) => self.show(filter),
             Msg::Select(path) => Self { selected: Some(path), ..self },
-            Msg::Decide(choice) => self.decide_selected(choice),
-            Msg::DecideAll(choice) => self.decide_all(choice),
-            Msg::ImportAllRicher => self.import_all_richer(),
+            Msg::Narrow(narrow) => self.narrowed(narrow),
+            Msg::ChoicesFound(found) => Self { decisions: found, ..self }.refreshed(),
+            Msg::LibrarySeen(seen) if seen.library == self.request.library => {
+                Self { free: seen.free, ..self }
+            }
             Msg::PreviewReady(path, bytes) => self.preview_ready(&path, bytes),
-            Msg::AskCommit if self.tally.anything() => Self { commit: Commit::Confirming, ..self },
             Msg::DropCommit => Self { commit: Commit::Idle, ..self },
             _ => self,
         }
@@ -153,40 +181,31 @@ impl Findings {
         Self { selected, ..self.filtered(filter) }
     }
 
-    fn decide_selected(self, choice: Choice) -> Self {
-        let Some(path) = self.selected.clone() else { return self };
-        let next = self.with_choices(vec![path.clone()], choice);
-        let selected = next.next_pending(Some(&path));
-        Self { selected, ..next }
-    }
-
-    fn decide_all(self, choice: Choice) -> Self {
-        let pending = self.pending().map(|judgement| judgement.takeout.clone()).collect();
-        Self { selected: None, ..self }.with_choices(pending, choice)
-    }
-
-    fn with_choices(mut self, files: Vec<PathBuf>, choice: Choice) -> Self {
-        self.decisions.extend(files.into_iter().map(|file| (file, choice)));
-        self.refreshed()
-    }
-
-    fn import_all_richer(self) -> Self {
-        let richer = self.pending().filter(|judgement| is_richer(judgement));
-        let richer = richer.map(|judgement| judgement.takeout.clone()).collect();
-        let next = self.with_choices(richer, Choice::ImportTakeout);
-        let selected = next.next_pending(None);
-        Self { selected, ..next }
-    }
-
-    fn preview_ready(self, path: &Path, bytes: Option<std::sync::Arc<[u8]>>) -> Self {
-        if self.selected.as_deref() != Some(path) {
-            return self;
-        }
-        let preview = bytes.map_or_else(
+    fn preview_ready(self, path: &Path, bytes: Option<Arc<[u8]>>) -> Self {
+        let ready = bytes.map_or_else(
             || Preview::Failed(path.to_path_buf()),
             |bytes| Preview::Ready(path.to_path_buf(), bytes),
         );
-        Self { preview, ..self }
+        if self.selected.as_deref() == Some(path) {
+            Self { preview: ready, ..self }
+        } else if self.beside.is_for(path) {
+            Self { beside: ready, ..self }
+        } else {
+            self
+        }
+    }
+
+    /// Asks before copying, having looked again at what the disk has free.
+    fn ask(self) -> (Screen, Vec<Cmd>) {
+        let look = Cmd::LookAt(self.request.library.clone());
+        let asked = Self { commit: Commit::Confirming, ..self.settled() };
+        (Screen::Findings(Box::new(asked)), vec![look])
+    }
+
+    /// How many bytes the library's disk is short of for all of the copies.
+    #[must_use]
+    pub fn lacking(&self) -> Option<u64> {
+        self.tally.copy_bytes.checked_sub(self.free?).filter(|lacking| *lacking > 0)
     }
 
     /// How many files of the Takeout could not be read.
@@ -196,16 +215,19 @@ impl Findings {
     }
 
     fn absolve(self) -> (Screen, Vec<Cmd>) {
-        let jobs = self.jobs();
-        let command = Cmd::Absolve { request: self.request.clone(), jobs };
-        let unread = self.unread();
-        let gains = self.gains;
-        let absolving = Absolving { unread, gains, ..Absolving::new(self.request, self.actions) };
+        let this = self.settled();
+        let jobs = this.jobs();
+        let command = Cmd::Absolve { request: this.request.clone(), jobs };
+        let unread = this.unread();
+        let (gains, unreadable) = (this.gains, this.scan.unreadable.clone());
+        let absolving = Absolving::new(this.request, Arc::unwrap_or_clone(this.actions));
+        let absolving = Absolving { unread, unreadable, gains, ..absolving };
         (Screen::Absolving(absolving), vec![command])
     }
 
     fn export(self) -> (Screen, Vec<Cmd>) {
-        let command = Cmd::SaveReport { actions: self.actions.clone(), outcomes: Arc::new(vec![]) };
+        let (actions, unreadable) = (self.actions.to_vec(), self.scan.unreadable.clone());
+        let command = Cmd::SaveReport { actions, outcomes: Arc::new(vec![]), unreadable };
         (Screen::Findings(Box::new(self)), vec![command])
     }
 }

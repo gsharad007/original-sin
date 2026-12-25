@@ -27,6 +27,7 @@ pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
         library: get("library").map(PathBuf::from),
         takeout: get("takeout").map(PathBuf::from),
         layout: layout.unwrap_or_default(),
+        by_hand: get(LAYOUT_BY_HAND).is_some(),
         depth,
         problem: None,
     }
@@ -39,9 +40,11 @@ pub(crate) fn pairs(setup: &Setup) -> Vec<(&'static str, String)> {
     let depth = if setup.depth == Thoroughness::Deep { "deep" } else { "quick" };
     paths
         .chain([("layout", layout_key(setup.layout).to_owned()), ("depth", depth.to_owned())])
+        .chain(setup.by_hand.then(|| (LAYOUT_BY_HAND, "yes".to_owned())))
         .collect()
 }
 
+const LAYOUT_BY_HAND: &str = "layout-by-hand";
 const CLIENT_ID: &str = "drive-client-id";
 const CLIENT_SECRET: &str = "drive-client-secret";
 const TILE_SERVER: &str = "tile-server";
@@ -166,6 +169,7 @@ const fn layout_key(layout: Layout) -> &'static str {
         Layout::YearDay => "year-day",
         Layout::YearMonth => "year-month",
         Layout::Year => "year",
+        Layout::Day => "day",
     }
 }
 
@@ -182,6 +186,7 @@ mod tests {
             library: Some("/photos".into()),
             takeout: Some("/takeout".into()),
             layout: Layout::YearMonth,
+            by_hand: true,
             depth: Thoroughness::Deep,
             problem: None,
         };

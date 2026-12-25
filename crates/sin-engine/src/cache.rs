@@ -25,8 +25,9 @@ use shot::ShotRecord;
 /// photo was taken; 9 how the camera was set; 10 what every raw file says,
 /// where before only those that are plain TIFF were read, and how big its
 /// picture is rather than the small copy in it; 11 how the camera spells
-/// its name.
-const VERSION: u32 = 11;
+/// its name; 12 the clip a motion photo holds, and whether the picture is
+/// whole.
+const VERSION: u32 = 12;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Key {
@@ -56,6 +57,8 @@ struct Record {
     live: Option<[u8; 16]>,
     fraction: Option<u16>,
     shot: Option<ShotRecord>,
+    clip: Option<[u8; 32]>,
+    cut_short: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -124,7 +127,8 @@ impl Cache {
     }
 
     pub(crate) fn lookup(&self, item: &Item) -> Option<Facts> {
-        let Record { basics, said, live, fraction, shot } = self.entries.get(&key_of(item))?;
+        let Record { basics, said, live, fraction, shot, clip, cut_short } =
+            self.entries.get(&key_of(item))?;
         Some(Facts {
             bytes: item.bytes,
             local: basics.local.map(LocalSecond::from_unix),
@@ -137,6 +141,8 @@ impl Cache {
             said: said.as_ref().map(|said| Box::new(said.said())),
             live: live.map(LiveId::from_bytes),
             shot: shot.as_ref().map(|shot| Box::new(shot.shot())),
+            clip: clip.map(ContentHash::from_bytes),
+            cut_short: *cut_short,
             ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(basics.content))
         })
     }
@@ -163,12 +169,7 @@ impl Cache {
         let entries = self.entries.clone().into_iter().collect();
         let stored = Stored { version: VERSION, entries };
         let bytes = postcard::to_stdvec(&stored).map_err(std::io::Error::other)?;
-        if let Some(folder) = file.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let partial = file.with_extension("partial");
-        fs::write(&partial, bytes)?;
-        fs::rename(partial, file)
+        crate::whole::write(file, &bytes)
     }
 }
 
@@ -188,6 +189,8 @@ fn record_of(facts: &Facts) -> Record {
         live: facts.live.map(LiveId::to_bytes),
         fraction: facts.fraction.map(Fraction::thousandths),
         shot: facts.shot.as_deref().map(ShotRecord::of),
+        clip: facts.clip.map(|clip| *clip.as_bytes()),
+        cut_short: facts.cut_short,
     }
 }
 

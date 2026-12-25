@@ -123,7 +123,7 @@ fn a_record_is_stored_as_its_fields_one_after_another() {
         place,
         utc,
         &record.said,
-        (record.live, record.fraction, &record.shot),
+        (record.live, record.fraction, &record.shot, record.clip, record.cut_short),
     );
     assert_eq!(postcard::to_stdvec(&record).ok(), postcard::to_stdvec(&flat).ok());
 }

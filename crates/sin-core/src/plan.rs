@@ -1,23 +1,28 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use crate::facts::Facts;
 use crate::hash::ContentHash;
 use crate::layout::Layout;
-use crate::moment::UtcSecond;
+use crate::moment::{LocalSecond, UtcSecond};
 use crate::place::Place;
 use crate::verdict::{Doubt, Judgement, Tier, Verdict};
 
-/// What the user chose for a file in doubt.
+mod names;
+
+use names::{Naming, name_key};
+
+/// What the user chose for a file in doubt, or for a new one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
-    /// Keep the library's photo and skip the Takeout file.
+    /// Skip the Takeout file: the library's photo is kept, or the new one
+    /// left out.
     KeepOriginal,
     /// Copy the Takeout file into the library.
     ImportTakeout,
 }
 
-/// The user's choice for each Takeout file in doubt, by its path.
+/// The user's choice for each Takeout file it was made for, by its path.
 pub type Decisions = BTreeMap<PathBuf, Choice>;
 
 /// A file to copy from the Takeout into the library.
@@ -31,6 +36,8 @@ pub struct CopyJob {
     pub stamp: Option<UtcSecond>,
     /// When the Takeout says it was taken, to keep beside the copy.
     pub taken: Option<UtcSecond>,
+    /// When it was taken, by the clock its folder is named by.
+    pub clock: Option<LocalSecond>,
     /// The hash the file must have.
     pub content: ContentHash,
     /// How many bytes the file holds.
@@ -58,6 +65,8 @@ pub enum SkipReason {
     },
     /// The user chose the library's photo.
     KeptOriginal,
+    /// It is new, and the user left it out.
+    LeftOut,
 }
 
 /// What to do with one Takeout file.
@@ -86,15 +95,23 @@ pub enum Action {
 
 /// The copies, skips and questions that follow from a scan.
 #[derive(Clone, Debug)]
-pub struct Plan {
-    items: Vec<(Facts, Verdict)>,
-    layout: Layout,
-    taken_names: BTreeSet<String>,
+pub struct Plan(Vec<Item>);
+
+/// A judged file, with the copy to make of it if one is wanted.
+#[derive(Clone, Debug)]
+struct Item {
+    path: PathBuf,
+    verdict: Verdict,
+    copy: Option<CopyJob>,
 }
 
 impl Plan {
     /// The plan for the judged Takeout files, filing copies in `layout` and
     /// naming none like a library file.
+    ///
+    /// Each file that may be copied has its name from the start, so that no
+    /// choice for one changes the name of another; new files are named
+    /// before those in doubt.
     #[must_use]
     pub fn new(
         library: &[Facts],
@@ -102,13 +119,13 @@ impl Plan {
         judgements: Vec<Judgement>,
         layout: Layout,
     ) -> Self {
-        let by_path: BTreeMap<&Path, &Facts> = takeout.iter().map(|f| (f.path(), f)).collect();
-        let items = judgements
-            .into_iter()
-            .filter_map(|j| Some((by_path.get(j.takeout.as_path())?.to_owned().clone(), j.verdict)))
-            .collect();
-        let taken_names = library.iter().map(|f| name_key(f.path())).collect();
-        Self { items, layout, taken_names }
+        let taken = library.iter().map(|facts| name_key(facts.path())).collect();
+        let mut naming = Naming { layout, taken };
+        let facts = takeout.iter().map(|facts| (facts.path.as_os_str(), facts)).collect();
+        let mut items: Vec<Item> = judgements.into_iter().map(Item::of).collect();
+        naming.name(items.iter_mut().filter(|item| item.verdict == Verdict::Import), &facts);
+        naming.name(items.iter_mut().filter(|item| item.is_in_doubt()), &facts);
+        Self(items)
     }
 
     /// What to do with each judged file, given the user's choices: a file in
@@ -116,73 +133,46 @@ impl Plan {
     /// names no other file in their folder has.
     #[must_use]
     pub fn actions(&self, decisions: &Decisions) -> Vec<Action> {
-        let mut taken = BTreeSet::new();
-        self.items
-            .iter()
-            .map(|(facts, verdict)| self.action_for(facts, verdict, decisions, &mut taken))
-            .collect()
+        self.0.iter().map(|item| item.action(decisions.get(&item.path).copied())).collect()
     }
 
-    fn action_for(
-        &self,
-        facts: &Facts,
-        verdict: &Verdict,
-        decisions: &Decisions,
-        taken: &mut BTreeSet<String>,
-    ) -> Action {
-        let path = facts.path.clone();
-        match verdict {
-            Verdict::Import => self.copy(facts, taken),
-            Verdict::Covered { by, tier } => {
-                skip(path, SkipReason::Covered { by: by.clone(), tier: *tier })
+    /// What to do with the judged file at a place, given the user's choice
+    /// for it.
+    #[must_use]
+    pub fn action(&self, at: usize, choice: Option<Choice>) -> Option<Action> {
+        Some(self.0.get(at)?.action(choice))
+    }
+}
+
+impl Item {
+    fn of(judgement: Judgement) -> Self {
+        Self { path: judgement.takeout, verdict: judgement.verdict, copy: None }
+    }
+
+    const fn is_in_doubt(&self) -> bool {
+        matches!(self.verdict, Verdict::Review { .. })
+    }
+
+    fn action(&self, choice: Option<Choice>) -> Action {
+        let skip = |why| Action::Skip { path: self.path.clone(), why };
+        match (&self.verdict, choice) {
+            (Verdict::Covered { by, tier }, _) => {
+                skip(SkipReason::Covered { by: by.clone(), tier: *tier })
             }
-            Verdict::Redundant { of } => skip(path, SkipReason::Redundant { of: of.clone() }),
-            Verdict::Review { doubt, candidates } => match decisions.get(&path) {
-                Some(Choice::ImportTakeout) => self.copy(facts, taken),
-                Some(Choice::KeepOriginal) => skip(path, SkipReason::KeptOriginal),
-                None => Action::Decide { path, doubt: *doubt, candidates: candidates.clone() },
-            },
+            (Verdict::Redundant { of }, _) => skip(SkipReason::Redundant { of: of.clone() }),
+            (Verdict::Import, Some(Choice::KeepOriginal)) => skip(SkipReason::LeftOut),
+            (Verdict::Review { .. }, Some(Choice::KeepOriginal)) => skip(SkipReason::KeptOriginal),
+            (Verdict::Review { doubt, candidates }, None) => {
+                self.undecided(*doubt, candidates.clone())
+            }
+            _ => self.copy.clone().map_or_else(|| skip(SkipReason::LeftOut), Action::Copy),
         }
     }
 
-    fn copy(&self, facts: &Facts, taken: &mut BTreeSet<String>) -> Action {
-        let wanted = self.layout.folder(facts.calendar_date()).join(file_name(facts.path()));
-        let to = unique_destination(wanted, |name| {
-            self.taken_names.contains(name) || taken.contains(name)
-        });
-        taken.insert(name_key(&to));
-        Action::Copy(CopyJob {
-            from: facts.path.clone(),
-            to,
-            stamp: facts.stamp(),
-            taken: facts.utc,
-            content: facts.content,
-            bytes: facts.bytes,
-            place: facts.place,
-            caption: facts.caption.clone(),
-        })
+    fn undecided(&self, doubt: Doubt, candidates: Vec<PathBuf>) -> Action {
+        Action::Decide { path: self.path.clone(), doubt, candidates }
     }
 }
 
-const fn skip(path: PathBuf, why: SkipReason) -> Action {
-    Action::Skip { path, why }
-}
-
-fn file_name(path: &Path) -> PathBuf {
-    path.file_name().map(PathBuf::from).unwrap_or_default()
-}
-
-fn name_key(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/").to_lowercase()
-}
-
-fn unique_destination(wanted: PathBuf, taken: impl Fn(&str) -> bool) -> PathBuf {
-    let stem = wanted.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let extension =
-        wanted.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-    let numbered = (1..).map(|n| wanted.with_file_name(format!("{stem}_{n}{extension}")));
-    std::iter::once(wanted.clone())
-        .chain(numbered)
-        .find(|candidate| !taken(&name_key(candidate)))
-        .unwrap_or(wanted)
-}
+#[cfg(test)]
+mod tests;

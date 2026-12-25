@@ -10,12 +10,12 @@ pub(super) fn card<R>(
     outline: Option<Color32>,
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let stroke = outline.map_or(Stroke::NONE, |color| Stroke::new(2.0, color));
+    let stroke = Stroke::new(2.0, outline.unwrap_or(Color32::TRANSPARENT));
     Frame::new()
         .fill(theme::CARD)
         .stroke(stroke)
         .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::same(10))
+        .inner_margin(Margin::same(8))
         .show(ui, body)
 }
 

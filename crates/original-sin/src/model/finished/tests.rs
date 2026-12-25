@@ -1,20 +1,8 @@
-use sin_core::{ContentHash, CopyJob, Extras, Layout};
+use sin_core::{Extras, Layout};
+use sin_engine::fixture::job;
 use sin_engine::{Copied, CopyError, Thoroughness};
 
 use super::*;
-
-fn job(name: &str) -> CopyJob {
-    CopyJob {
-        from: name.into(),
-        to: name.into(),
-        stamp: None,
-        taken: None,
-        content: ContentHash::from_bytes([1; 32]),
-        bytes: 1,
-        place: None,
-        caption: None,
-    }
-}
 
 /// What is left to add to two photos copied and one already there, once the
 /// copies went like this.
@@ -23,6 +11,7 @@ fn gained(results: Vec<Result<Copied, CopyError>>) -> Vec<String> {
         library: "/photos".into(),
         takeout: "/takeout".into(),
         layout: Layout::YearDay,
+        by_hand: false,
         depth: Thoroughness::Quick,
     };
     let jobs = ["a.jpg", "b.jpg"].map(job);

@@ -1,4 +1,6 @@
-use sin_core::{Action, Doubt, Judgement, Tier, Verdict};
+use std::path::Path;
+
+use sin_core::{Action, Doubt, Judgement, MediaKind, Tier, Verdict};
 
 use crate::model::{Bucket, Stance};
 
@@ -15,12 +17,20 @@ pub(super) fn describe(judgement: &Judgement, action: &Action) -> Row {
 
 const fn label(bucket: Bucket, stance: Stance) -> &'static str {
     match (bucket, stance) {
+        (Bucket::ToImport, Stance::LeftOut) => "Left out",
         (Bucket::ToImport, _) => "Import",
         (Bucket::AlreadyHave, _) => "Have it",
         (Bucket::Duplicate, _) => "Duplicate",
-        (Bucket::NeedsReview, Stance::Pending) => "Needs review",
-        (Bucket::NeedsReview, Stance::WillImport) => "Will import",
-        (Bucket::NeedsReview, Stance::KeepsOriginal) => "Keeping original",
+        (Bucket::NeedsReview, stance) => decided(stance),
+    }
+}
+
+/// What the user made of a file in doubt.
+const fn decided(stance: Stance) -> &'static str {
+    match stance {
+        Stance::Pending => "Needs review",
+        Stance::WillImport => "Will import",
+        Stance::KeepsOriginal | Stance::LeftOut => "Keeping original",
     }
 }
 
@@ -30,6 +40,9 @@ fn detail(judgement: &Judgement, action: &Action) -> String {
             let how = if *tier == Tier::Exact { "identical" } else { "same shot" };
             format!("{} ({how})", by.display())
         }
+        (Verdict::Redundant { of }, _) if is_clip_of(judgement, of) => {
+            format!("the clip that {} holds", of.display())
+        }
         (Verdict::Redundant { of }, _) => format!("same file as {}", of.display()),
         (Verdict::Review { doubt, candidates }, _) => doubt_text(*doubt, candidates.len()),
         (Verdict::Import, Action::Copy(job)) => format!("to {}", job.to.display()),
@@ -37,10 +50,21 @@ fn detail(judgement: &Judgement, action: &Action) -> String {
     }
 }
 
+/// Whether the file is the clip of the motion photo that stands for it.
+fn is_clip_of(judgement: &Judgement, photo: &Path) -> bool {
+    kind_of(&judgement.takeout) != kind_of(photo)
+}
+
+fn kind_of(path: &Path) -> Option<MediaKind> {
+    path.extension().and_then(|extension| MediaKind::from_extension(extension.to_str()?))
+}
+
 fn doubt_text(doubt: Doubt, candidates: usize) -> String {
     match doubt {
         Doubt::Burst => format!("same moment as {candidates} of your photos"),
         Doubt::Lookalike => format!("looks like {candidates} of your photos"),
+        Doubt::Recording => format!("started with {candidates} of your videos"),
+        Doubt::Poorer => "a better version of it is in this import".to_owned(),
         Doubt::Richer => "higher quality than your original".to_owned(),
     }
 }

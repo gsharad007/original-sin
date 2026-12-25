@@ -75,22 +75,18 @@ fn shown(path: &std::path::Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-fn describe(verdict: &Verdict) -> (&'static str, String) {
+fn describe(verdict: &Verdict) -> (String, String) {
     match verdict {
-        Verdict::Covered { by, tier: Tier::Exact } => ("covered exact", shown(by)),
-        Verdict::Covered { by, tier: Tier::Moment } => ("covered moment", shown(by)),
-        Verdict::Redundant { of } => ("redundant", shown(of)),
-        Verdict::Import => ("import", String::new()),
-        Verdict::Review { doubt: Doubt::Burst, candidates } => {
-            ("review burst", shown(&candidates[0]))
-        }
-        Verdict::Review { doubt: Doubt::Lookalike, candidates } => {
-            ("review lookalike", shown(&candidates[0]))
-        }
-        Verdict::Review { doubt: Doubt::Richer, candidates } => {
-            ("review richer", shown(&candidates[0]))
-        }
+        Verdict::Covered { by, tier: Tier::Exact } => ("covered exact".into(), shown(by)),
+        Verdict::Covered { by, tier: Tier::Moment } => ("covered moment".into(), shown(by)),
+        Verdict::Redundant { of } => ("redundant".into(), shown(of)),
+        Verdict::Import => ("import".into(), String::new()),
+        Verdict::Review { doubt, candidates } => (doubted(*doubt), shown(&candidates[0])),
     }
+}
+
+fn doubted(doubt: Doubt) -> String {
+    format!("review {doubt:?}").to_lowercase()
 }
 
 fn layout_named(name: &str) -> Layout {
@@ -98,6 +94,7 @@ fn layout_named(name: &str) -> Layout {
         "year-day" => Layout::YearDay,
         "year-month" => Layout::YearMonth,
         "year" => Layout::Year,
+        "day" => Layout::Day,
         other => panic!("unknown layout {other}"),
     }
 }
@@ -136,7 +133,7 @@ fn verdicts_are(scene: &mut Scene, step: &Step) {
         .judgements
         .iter()
         .map(|j| (shown(&j.takeout), describe(&j.verdict)))
-        .map(|(path, (verdict, detail))| [path, verdict.to_owned(), detail])
+        .map(|(path, (verdict, detail))| [path, verdict, detail])
         .collect();
     assert_eq!(
         actual,

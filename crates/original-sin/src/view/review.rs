@@ -68,26 +68,43 @@ fn next(findings: &Findings, path: &Path) -> Option<Msg> {
 }
 
 fn candidate_of(findings: &Findings, path: &Path) -> Option<PathBuf> {
-    findings.scan.judgements.iter().find(|j| j.takeout == path).and_then(|j| match &j.verdict {
+    let judgement = findings.position(path).and_then(|at| findings.scan.judgements.get(at));
+    judgement.and_then(|judgement| match &judgement.verdict {
         Verdict::Review { candidates, .. } => candidates.first().cloned(),
         _ => None,
     })
 }
 
 fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
-    let original = candidate_of(findings, path)
-        .and_then(|c| findings.library_facts(&c).map(|f| (f, &findings.request.library)));
+    let original = candidate_of(findings, path);
+    let original = original.as_deref().and_then(|other| compared(findings, path, other));
     let incoming = findings.takeout_facts(path);
-    let notes = incoming.zip(original.map(|(facts, _)| facts)).map(|(a, b)| quality_notes(a, b));
+    let notes =
+        incoming.zip(original.as_ref().map(|(facts, _)| *facts)).map(|(a, b)| quality_notes(a, b));
+    let is_poorer = findings.better_than(path).is_some();
+    let title = if is_poorer { text::BETTER_ONE } else { text::YOUR_ORIGINAL };
     let height = (ui.available_height() - RESERVED_BELOW_IMAGES).max(120.0);
     ui.columns_const(|[left, right]| {
         let (mine, theirs) = notes.unzip();
-        let file = original.map(|(facts, root)| (facts, Picture::File(root.join(facts.path()))));
         let taken = incoming.map(|facts| (facts, Picture::Takeout(&findings.preview, path)));
-        side(left, text::YOUR_ORIGINAL, file, mine.flatten(), height);
+        side(left, title, original, mine.flatten(), height);
         side(right, text::FROM_TAKEOUT, taken, theirs.flatten(), height);
     });
     Vec::new()
+}
+
+/// What the file in doubt is compared with: a library photo, or a better
+/// version of it in the Takeout.
+fn compared<'a>(
+    findings: &'a Findings,
+    path: &Path,
+    other: &'a Path,
+) -> Option<(&'a Facts, Picture<'a>)> {
+    if findings.better_than(path).is_some() {
+        return Some((findings.takeout_facts(other)?, Picture::Takeout(&findings.beside, other)));
+    }
+    let facts = findings.library_facts(other)?;
+    Some((facts, Picture::File(findings.request.library.join(facts.path()))))
 }
 
 fn quality_notes(
@@ -212,8 +229,7 @@ fn choices(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn stance_of(findings: &Findings, path: &Path) -> Option<Stance> {
-    let index = findings.scan.judgements.iter().position(|j| j.takeout == path)?;
-    findings.actions.get(index).map(Stance::of)
+    findings.actions.get(findings.position(path)?).map(Stance::of)
 }
 
 /// Settling all that are left at once, dim when none are.

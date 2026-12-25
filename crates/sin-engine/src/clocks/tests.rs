@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use jiff::tz::Offset;
 use proptest::prelude::*;
-use sin_core::{ContentHash, UtcSecond};
+use sin_core::{ContentHash, MediaKind, UtcSecond};
 
 use super::*;
 

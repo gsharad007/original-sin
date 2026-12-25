@@ -153,6 +153,7 @@ original-sin	font-types
 original-sin	foreign-types
 original-sin	foreign-types-macros
 original-sin	foreign-types-shared
+original-sin	fs4
 original-sin	futures-channel
 original-sin	futures-core
 original-sin	futures-io
@@ -743,11 +744,13 @@ sin-backup	embedded-io
 sin-backup	equator
 sin-backup	equator-macro
 sin-backup	equivalent
+sin-backup	errno
 sin-backup	fax
 sin-backup	fdeflate
 sin-backup	find-msvc-tools
 sin-backup	flate2
 sin-backup	foldhash
+sin-backup	fs4
 sin-backup	futures-channel
 sin-backup	futures-core
 sin-backup	futures-io
@@ -778,6 +781,7 @@ sin-backup	kamadak-exif
 sin-backup	libc
 sin-backup	libfuzzer-sys
 sin-backup	libm
+sin-backup	linux-raw-sys
 sin-backup	log
 sin-backup	loop9
 sin-backup	maybe-rayon
@@ -821,6 +825,7 @@ sin-backup	ravif
 sin-backup	rayon
 sin-backup	rayon-core
 sin-backup	rgb
+sin-backup	rustix
 sin-backup	rustversion
 sin-backup	ryu
 sin-backup	same-file
@@ -1252,11 +1257,13 @@ sin-devices	embedded-io
 sin-devices	equator
 sin-devices	equator-macro
 sin-devices	equivalent
+sin-devices	errno
 sin-devices	fax
 sin-devices	fdeflate
 sin-devices	find-msvc-tools
 sin-devices	flate2
 sin-devices	foldhash
+sin-devices	fs4
 sin-devices	futures-channel
 sin-devices	futures-core
 sin-devices	futures-io
@@ -1287,6 +1294,7 @@ sin-devices	kamadak-exif
 sin-devices	libc
 sin-devices	libfuzzer-sys
 sin-devices	libm
+sin-devices	linux-raw-sys
 sin-devices	log
 sin-devices	loop9
 sin-devices	maybe-rayon
@@ -1330,6 +1338,7 @@ sin-devices	ravif
 sin-devices	rayon
 sin-devices	rayon-core
 sin-devices	rgb
+sin-devices	rustix
 sin-devices	rustversion
 sin-devices	ryu
 sin-devices	same-file
@@ -1418,11 +1427,13 @@ sin-engine	embedded-io
 sin-engine	equator
 sin-engine	equator-macro
 sin-engine	equivalent
+sin-engine	errno
 sin-engine	fax
 sin-engine	fdeflate
 sin-engine	find-msvc-tools
 sin-engine	flate2
 sin-engine	foldhash
+sin-engine	fs4
 sin-engine	futures-channel
 sin-engine	futures-core
 sin-engine	futures-io
@@ -1453,6 +1464,7 @@ sin-engine	kamadak-exif
 sin-engine	libc
 sin-engine	libfuzzer-sys
 sin-engine	libm
+sin-engine	linux-raw-sys
 sin-engine	log
 sin-engine	loop9
 sin-engine	maybe-rayon
@@ -1496,6 +1508,7 @@ sin-engine	ravif
 sin-engine	rayon
 sin-engine	rayon-core
 sin-engine	rgb
+sin-engine	rustix
 sin-engine	rustversion
 sin-engine	ryu
 sin-engine	same-file
@@ -2008,12 +2021,14 @@ sin-imaging	embedded-io
 sin-imaging	equator
 sin-imaging	equator-macro
 sin-imaging	equivalent
+sin-imaging	errno
 sin-imaging	fast_image_resize
 sin-imaging	fax
 sin-imaging	fdeflate
 sin-imaging	find-msvc-tools
 sin-imaging	flate2
 sin-imaging	foldhash
+sin-imaging	fs4
 sin-imaging	futures-channel
 sin-imaging	futures-core
 sin-imaging	futures-io
@@ -2056,6 +2071,7 @@ sin-imaging	libc
 sin-imaging	libfuzzer-sys
 sin-imaging	libloading
 sin-imaging	libm
+sin-imaging	linux-raw-sys
 sin-imaging	litrs
 sin-imaging	lock_api
 sin-imaging	log
@@ -2126,6 +2142,7 @@ sin-imaging	redox_syscall
 sin-imaging	renderdoc-sys
 sin-imaging	rgb
 sin-imaging	rustc-hash
+sin-imaging	rustix
 sin-imaging	rustversion
 sin-imaging	ryu
 sin-imaging	same-file
@@ -2287,6 +2304,7 @@ sin-library	find-msvc-tools
 sin-library	flate2
 sin-library	float-ord
 sin-library	foldhash
+sin-library	fs4
 sin-library	futures-channel
 sin-library	futures-core
 sin-library	futures-io
@@ -2794,6 +2812,7 @@ sin-output	epaint_default_fonts
 sin-output	equator
 sin-output	equator-macro
 sin-output	equivalent
+sin-output	errno
 sin-output	fast_image_resize
 sin-output	fax
 sin-output	fdeflate
@@ -2801,6 +2820,7 @@ sin-output	find-msvc-tools
 sin-output	flate2
 sin-output	foldhash
 sin-output	font-types
+sin-output	fs4
 sin-output	futures-channel
 sin-output	futures-core
 sin-output	futures-io
@@ -2844,6 +2864,7 @@ sin-output	libc
 sin-output	libfuzzer-sys
 sin-output	libloading
 sin-output	libm
+sin-output	linux-raw-sys
 sin-output	litrs
 sin-output	lock_api
 sin-output	log
@@ -2917,6 +2938,7 @@ sin-output	redox_syscall
 sin-output	renderdoc-sys
 sin-output	rgb
 sin-output	rustc-hash
+sin-output	rustix
 sin-output	rustversion
 sin-output	ryu
 sin-output	same-file
@@ -3189,6 +3211,7 @@ sin-serve	epaint_default_fonts
 sin-serve	equator
 sin-serve	equator-macro
 sin-serve	equivalent
+sin-serve	errno
 sin-serve	fast_image_resize
 sin-serve	fax
 sin-serve	fdeflate
@@ -3196,6 +3219,7 @@ sin-serve	find-msvc-tools
 sin-serve	flate2
 sin-serve	foldhash
 sin-serve	font-types
+sin-serve	fs4
 sin-serve	futures-channel
 sin-serve	futures-core
 sin-serve	futures-io
@@ -3241,6 +3265,7 @@ sin-serve	libc
 sin-serve	libfuzzer-sys
 sin-serve	libloading
 sin-serve	libm
+sin-serve	linux-raw-sys
 sin-serve	litrs
 sin-serve	lock_api
 sin-serve	log
@@ -3317,6 +3342,7 @@ sin-serve	renderdoc-sys
 sin-serve	rgb
 sin-serve	ring
 sin-serve	rustc-hash
+sin-serve	rustix
 sin-serve	rustls
 sin-serve	rustls-pki-types
 sin-serve	rustls-webpki
@@ -3508,6 +3534,7 @@ sin-sight	find-msvc-tools
 sin-sight	flate2
 sin-sight	float-ord
 sin-sight	foldhash
+sin-sight	fs4
 sin-sight	futures-channel
 sin-sight	futures-core
 sin-sight	futures-io
@@ -3814,6 +3841,7 @@ sin-stitch	epaint_default_fonts
 sin-stitch	equator
 sin-stitch	equator-macro
 sin-stitch	equivalent
+sin-stitch	errno
 sin-stitch	fast_image_resize
 sin-stitch	fax
 sin-stitch	fdeflate
@@ -3821,6 +3849,7 @@ sin-stitch	find-msvc-tools
 sin-stitch	flate2
 sin-stitch	foldhash
 sin-stitch	font-types
+sin-stitch	fs4
 sin-stitch	futures-channel
 sin-stitch	futures-core
 sin-stitch	futures-io
@@ -3864,6 +3893,7 @@ sin-stitch	libc
 sin-stitch	libfuzzer-sys
 sin-stitch	libloading
 sin-stitch	libm
+sin-stitch	linux-raw-sys
 sin-stitch	litrs
 sin-stitch	lock_api
 sin-stitch	log
@@ -3937,6 +3967,7 @@ sin-stitch	redox_syscall
 sin-stitch	renderdoc-sys
 sin-stitch	rgb
 sin-stitch	rustc-hash
+sin-stitch	rustix
 sin-stitch	rustversion
 sin-stitch	ryu
 sin-stitch	same-file
@@ -4507,6 +4538,7 @@ sin-video	flate2
 sin-video	float-ord
 sin-video	foldhash
 sin-video	font-types
+sin-video	fs4
 sin-video	futures-channel
 sin-video	futures-core
 sin-video	futures-io

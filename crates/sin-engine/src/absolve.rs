@@ -1,5 +1,5 @@
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
+use std::fs::{self, File};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use sin_core::{CopyJob, Facts, Library, MediaKind, Root, Roots, Takeout};
@@ -10,6 +10,10 @@ use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
 use crate::progress::{Phase, Progress, Report};
 use crate::rewritten::Rewritten;
 use crate::source::Opener;
+
+mod partial;
+
+use partial::{partial_name, publish, restore_time, write_stream};
 
 /// Why one file could not be copied into the library.
 #[derive(Debug, thiserror::Error)]
@@ -52,7 +56,10 @@ pub type Keep<'a> = &'a dyn Fn(&CopyJob, &Facts) -> io::Result<bool>;
 ///
 /// Each copy is read back and checked against what the scan saw. `keep` is
 /// then given what the Takeout says of it, which never goes into the copy.
-/// It reports progress and stops when asked. A photo an earlier version
+/// Each copy gets its name only once it is whole, so that nothing half made
+/// is left when the work is cut off; what was not kept beside it by then
+/// another import still brings.
+/// It reports progress and stops when asked, or when the disk is full. A photo an earlier version
 /// wrote into, as `known` tells, is known by its first hash and holds other
 /// bytes.
 pub fn absolve(
@@ -63,15 +70,25 @@ pub fn absolve(
 ) -> Vec<Outcome> {
     let mut opener = Opener::default();
     let copying = Copying { library: roots.library(), takeout: roots.takeout(), known, keep };
-    jobs.iter()
-        .enumerate()
-        .take_while(|_| !cancel.is_requested())
-        .map(|(index, job)| {
-            let result = copying.copy_one(job, &mut opener);
-            report(Progress { phase: Phase::Copying, done: index + 1, total: jobs.len() });
-            Outcome { job: job.clone(), result }
-        })
-        .collect()
+    let mut outcomes: Vec<Outcome> = Vec::new();
+    for (job, done) in jobs.iter().zip(1..).take_while(|_| !cancel.is_requested()) {
+        let result = copying.copy_one(job, &mut opener);
+        report(Progress { phase: Phase::Copying, done, total: jobs.len() });
+        outcomes.push(Outcome { job: job.clone(), result });
+        if outcomes.last().is_some_and(Outcome::is_out_of_room) {
+            break;
+        }
+    }
+    outcomes
+}
+
+impl Outcome {
+    /// Whether the disk was full: no other copy would fit either.
+    #[must_use]
+    pub fn is_out_of_room(&self) -> bool {
+        let Err(CopyError::Io(why) | CopyError::Details(why)) = &self.result else { return false };
+        matches!(why.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
+    }
 }
 
 /// Where files are copied to and from, which an earlier version wrote into,
@@ -89,24 +106,41 @@ impl Copying<'_> {
         if let Some(folder) = target.parent() {
             fs::create_dir_all(folder)?;
         }
-        opener.read_with(self.takeout.path(), &job.from, |r| write_stream(r, &target))?;
-        let copy = self.verified(job, &target)?;
-        restore_time(&target, job)?;
+        if fs::symlink_metadata(&target).is_ok() {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists).into());
+        }
+        let partial = partial_name(&target);
+        let copied = self.make((job, &target), &partial, opener);
+        drop(fs::remove_file(&partial));
+        copied
+    }
+
+    /// Writes the copy as `partial`, checks it and gives it its name, then
+    /// keeps what is said of it.
+    fn make(
+        &self,
+        (job, target): (&CopyJob, &Path),
+        partial: &Path,
+        opener: &mut Opener,
+    ) -> Result<Copied, CopyError> {
+        opener.read_with(self.takeout.path(), &job.from, |r| write_stream(r, partial))?;
+        let copy = self.verified(job, partial)?;
+        restore_time(partial, job)?;
+        publish(partial, target)?;
         let details_kept =
             if tells(job) { (self.keep)(job, &copy).map_err(CopyError::Details)? } else { false };
         Ok(Copied { details_kept })
     }
 
     /// What the copy says of itself, once its bytes are found to be the
-    /// right ones; another is removed. It is only read for that when the
-    /// Takeout says something of it.
+    /// right ones. It is only read for that when the Takeout says something
+    /// of it.
     fn verified(&self, job: &CopyJob, target: &Path) -> Result<Facts, CopyError> {
         let item = item_of(job);
         let told = tells(job).then_some(&item);
         let (keep, sniff) = (told.is_some_and(keeps_in_memory), told.is_some_and(sniffs));
         let (actual, kept, moov) = hash_keep_and_sniff(&mut File::open(target)?, keep, sniff)?;
         if self.known.first(actual) != job.content {
-            discard(target);
             return Err(CopyError::Mismatch);
         }
         Ok(describe(&item, job.content, kept.as_deref(), moov.as_deref()))
@@ -132,29 +166,19 @@ fn item_of(job: &CopyJob) -> Item {
     }
 }
 
-fn write_stream(reader: &mut dyn Read, target: &Path) -> io::Result<()> {
-    let mut out = OpenOptions::new().write(true).create_new(true).open(target)?;
-    io::copy(reader, &mut out).and_then(|_| out.sync_all()).inspect_err(|_| discard(target))
-}
-
-fn restore_time(target: &Path, job: &CopyJob) -> io::Result<()> {
-    job.stamp.map_or(Ok(()), |stamp| crate::clock::set_modified(target, stamp.unix()))
-}
-
-fn discard(own_partial_copy: &Path) {
-    drop(fs::remove_file(own_partial_copy));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_failed_write_leaves_no_partial_file() {
-        let folder = tempfile::tempdir().expect("temp");
-        let target = folder.path().join("partial.jpg");
-        fs::write(&target, b"half").expect("write");
-        discard(&target);
-        assert!(!target.exists());
+    fn only_a_full_disk_ends_the_copying() {
+        let outcome = |result| Outcome { job: crate::fixture::job("a.jpg"), result };
+        let io = |kind: io::ErrorKind| Err(CopyError::Io(kind.into()));
+        assert!(outcome(io(io::ErrorKind::StorageFull)).is_out_of_room());
+        assert!(outcome(io(io::ErrorKind::QuotaExceeded)).is_out_of_room());
+        let details = CopyError::Details(io::ErrorKind::StorageFull.into());
+        assert!(outcome(Err(details)).is_out_of_room());
+        assert!(!outcome(io(io::ErrorKind::NotFound)).is_out_of_room());
+        assert!(!outcome(Ok(Copied { details_kept: false })).is_out_of_room());
     }
 }

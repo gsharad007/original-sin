@@ -4,7 +4,7 @@ use std::path::Path;
 use crate::alike::Alike;
 use crate::facts::Facts;
 use crate::hash::ContentHash;
-use crate::moment::LocalSecond;
+use crate::moment::{LocalSecond, UtcSecond};
 use crate::verdict::{Doubt, Judgement, Tier, Verdict};
 
 type Moments<'a> = BTreeMap<LocalSecond, Vec<&'a Facts>>;
@@ -18,10 +18,12 @@ pub fn judge(library: &[Facts], takeout: &[Facts]) -> Vec<Judgement> {
     let claimants = by_moment(reps.iter().copied());
     let rest = split_exact(library, reps, &mut verdicts);
     let library_moments = by_moment(library.iter());
+    let recordings = by_second(library);
     let looks = Alike::new(library.iter().filter_map(|facts| Some((facts.visual?, facts))));
     for facts in rest {
         let verdict = moment_verdict(facts, &library_moments, &claimants)
             .or_else(|| lookalike_verdict(facts, &looks))
+            .or_else(|| recording_verdict(facts, &recordings))
             .unwrap_or(Verdict::Import);
         verdicts.insert(facts.path(), verdict);
     }
@@ -77,7 +79,7 @@ fn split_exact<'a>(
     verdicts: &mut BTreeMap<&'a Path, Verdict>,
 ) -> Vec<&'a Facts> {
     let index = library.iter().rev().fold(BTreeMap::new(), |mut acc, f| {
-        f.aliases.iter().chain([&f.content]).for_each(|hash| {
+        f.clip.iter().chain(&f.aliases).chain([&f.content]).for_each(|hash| {
             acc.insert(*hash, f);
         });
         acc
@@ -100,6 +102,25 @@ fn by_moment<'a>(files: impl Iterator<Item = &'a Facts>) -> Moments<'a> {
     })
 }
 
+fn by_second(files: &[Facts]) -> BTreeMap<UtcSecond, Vec<&Facts>> {
+    let mut seconds = BTreeMap::<_, Vec<_>>::new();
+    for facts in files.iter().filter(|facts| !facts.is_photo()) {
+        seconds.entry(facts.utc).or_default().push(facts);
+    }
+    seconds.into_iter().filter_map(|(utc, facts)| Some((utc?, facts))).collect()
+}
+
+/// The verdict on a video started when one of the library was: only the
+/// user can tell a smaller version of it from a part cut out of it.
+fn recording_verdict(
+    facts: &Facts,
+    recordings: &BTreeMap<UtcSecond, Vec<&Facts>>,
+) -> Option<Verdict> {
+    let same = recordings.get(&facts.utc?)?.iter().filter(|other| facts.recorded_alike(other));
+    let candidates: Vec<_> = same.map(|other| other.path.clone()).collect();
+    (!candidates.is_empty()).then_some(Verdict::Review { doubt: Doubt::Recording, candidates })
+}
+
 fn shot_alike<'a>(facts: &Facts, moments: &Moments<'a>) -> Vec<&'a Facts> {
     let mut found: Vec<_> = facts
         .moment()
@@ -117,7 +138,8 @@ fn shot_alike<'a>(facts: &Facts, moments: &Moments<'a>) -> Vec<&'a Facts> {
 /// covered, or offered as a better copy, only when their pictures look
 /// alike and it is the sole claimant of its owner: an exact copy already
 /// matched is a claimant too, so an edited copy or a burst frame beside it
-/// goes to review, as does a picture nobody could look at.
+/// goes to review, as does a picture nobody could look at, or one edited
+/// where the other is not.
 fn moment_verdict(
     facts: &Facts,
     library: &Moments<'_>,
@@ -125,8 +147,8 @@ fn moment_verdict(
 ) -> Option<Verdict> {
     let owners = shot_alike(facts, library);
     let first = owners.first()?;
-    let is_same =
-        owners.len() == 1 && shot_alike(first, claimants).len() == 1 && facts.looks_like(first);
+    let is_only = owners.len() == 1 && shot_alike(first, claimants).len() == 1;
+    let is_same = is_only && facts.looks_like(first) && facts.is_edited() == first.is_edited();
     Some(if is_same && facts.richer_than(first) {
         Verdict::Review { doubt: Doubt::Richer, candidates: vec![first.path.clone()] }
     } else if is_same {

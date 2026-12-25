@@ -1,8 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rayon::prelude::*;
-use sin_core::Facts;
+use sin_core::{ContentHash, Facts};
 
 use crate::beside;
 use crate::cache::Cache;
@@ -78,7 +78,7 @@ impl Source<'_> {
         }
         Ok(self
             .facts_of(opener, item)
-            .map(|facts| self.finish(opener, item, facts))
+            .map(|facts| self.finish((opener, item), facts))
             .map_err(|error| Unreadable::new(self.root.join(&item.relative), &error)))
     }
 
@@ -105,18 +105,28 @@ impl Source<'_> {
         completed(kept, found)
     }
 
-    fn finish(&self, opener: &mut Opener, item: &Item, facts: Facts) -> Known {
+    fn finish(&self, (opener, item): (&mut Opener, &Item), facts: Facts) -> Known {
         if self.side == Side::Library {
             return (facts, None);
         }
-        let file = self.listing.sidecar_of(item);
-        let text = file.as_ref().and_then(|file| opener.read_all(self.root, file).ok());
-        let text = text.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-        let (photo, content) = (item.relative.clone(), facts.content);
-        let note = file.zip(text.as_deref().map(beside::told));
-        let note = note.map(|(file, told)| Note { photo, content, file, told });
-        (dated(facts, item, text.as_deref()), note)
+        let Some((file, text)) = self.beside(opener, item) else {
+            return (dated(facts, item, None), None);
+        };
+        let note = noted(item, facts.content, (file, &text));
+        (dated(facts, item, Some(&text)), Some(note))
     }
+
+    /// The file about this one, and what it says.
+    fn beside(&self, opener: &mut Opener, item: &Item) -> Option<(PathBuf, String)> {
+        let file = self.listing.sidecar_of(item)?;
+        let text = opener.read_all(self.root, &file).ok()?;
+        Some((file, String::from_utf8_lossy(&text).into_owned()))
+    }
+}
+
+fn noted(item: &Item, content: ContentHash, (file, text): (PathBuf, &str)) -> Note {
+    let (photo, folder) = (item.relative.clone(), item.folder.clone());
+    Note { photo, folder, content, file, told: beside::told(text) }
 }
 
 /// What was kept of a photo, with what is found in it now where nothing
@@ -131,6 +141,8 @@ fn completed(kept: Facts, found: Facts) -> Facts {
         place: kept.place.or(found.place),
         said: kept.said.or(found.said),
         shot: found.shot,
+        clip: found.clip,
+        cut_short: found.cut_short,
         ..kept
     }
 }

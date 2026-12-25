@@ -5,7 +5,7 @@ use sin_engine::Thoroughness;
 
 use super::Screen;
 use super::command::{Cmd, ScanRequest, Side};
-use super::message::Msg;
+use super::message::{Msg, Seen};
 use super::scanning::Scanning;
 
 /// The choices made before a scan.
@@ -17,6 +17,9 @@ pub struct Setup {
     pub takeout: Option<PathBuf>,
     /// How copies are put into dated folders.
     pub layout: Layout,
+    /// Whether the user chose the layout, rather than the folders the
+    /// library has already.
+    pub by_hand: bool,
     /// How hard the scan looks for copies.
     pub depth: Thoroughness,
     /// Why the last scan could not run, if it could not.
@@ -37,6 +40,7 @@ impl Setup {
             library: None,
             takeout: None,
             layout: Layout::YearDay,
+            by_hand: false,
             depth: Thoroughness::Quick,
             problem: None,
         }
@@ -49,6 +53,7 @@ impl Setup {
             library: Some(request.library),
             takeout: Some(request.takeout),
             layout: request.layout,
+            by_hand: request.by_hand,
             depth: request.depth,
             problem,
         }
@@ -72,6 +77,7 @@ impl Setup {
             library,
             takeout,
             layout: self.layout,
+            by_hand: self.by_hand,
             depth: self.depth,
         })
     }
@@ -80,19 +86,32 @@ impl Setup {
         match msg {
             Msg::Browse(side) => (Screen::Setup(self), vec![Cmd::PickFolder(side)]),
             Msg::BrowseZip => (Screen::Setup(self), vec![Cmd::PickZip]),
-            Msg::Picked(side, path) => idle(self.pick(side, path)),
-            Msg::ChooseLayout(layout) => idle(Self { layout, ..self }),
+            Msg::Picked(side, path) => self.pick(side, path),
+            Msg::ChooseLayout(layout) => idle(Self { layout, by_hand: true, ..self }),
+            Msg::LibrarySeen(seen) => idle(self.following(&seen)),
             Msg::ChooseDepth(depth) => idle(Self { depth, ..self }),
             Msg::StartScan => self.start(),
             _ => idle(self),
         }
     }
 
-    fn pick(self, side: Side, path: PathBuf) -> Self {
+    fn pick(self, side: Side, path: PathBuf) -> (Screen, Vec<Cmd>) {
         match side {
-            Side::Library => Self { library: Some(path), problem: None, ..self },
-            Side::Takeout => Self { takeout: Some(path), problem: None, ..self },
+            Side::Library => {
+                let look = Cmd::LookAt(path.clone());
+                let library = Some(path);
+                (Screen::Setup(Self { library, by_hand: false, problem: None, ..self }), vec![look])
+            }
+            Side::Takeout => idle(Self { takeout: Some(path), problem: None, ..self }),
         }
+    }
+
+    /// Takes on the layout the library's folders follow, unless the user
+    /// chose another for it.
+    fn following(self, seen: &Seen) -> Self {
+        let is_mine = self.library.as_ref() == Some(&seen.library) && !self.by_hand;
+        let layout = seen.layout.filter(|_| is_mine).unwrap_or(self.layout);
+        Self { layout, ..self }
     }
 
     fn start(self) -> (Screen, Vec<Cmd>) {

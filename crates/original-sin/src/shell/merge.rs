@@ -4,45 +4,55 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::Action;
-use sin_engine::{Cancel, Cancelled, Outcome, Progress, ScanOptions, choose_roots};
+use sin_core::{Action, Decisions};
+use sin_engine::{
+    Cancel, Cancelled, Chosen, Outcome, Progress, Scan, ScanOptions, Unreadable, choose_roots,
+};
 use sin_imaging::picture;
 
 use super::dialogs::{pick_folder, pick_zip, save_file};
 use super::system::open_path;
 use super::{Post, cache_folder, detach};
-use crate::model::{Cmd, Msg, ScanEnd, ScanRequest, Side};
+use crate::model::{Cmd, Msg, ScanEnd, ScanRequest, Seen, Side, gains_of};
 
 pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
     match command {
-        Cmd::PickFolder(side) => detach(move || pick(side, &post)),
-        Cmd::PickZip => detach(move || {
-            if let Some(path) = pick_zip() {
-                post.send(Msg::Picked(Side::Takeout, path));
-            }
-        }),
+        Cmd::PickFolder(side) => detach(move || picked(side, pick_folder(), &post)),
+        Cmd::PickZip => detach(move || picked(Side::Takeout, pick_zip(), &post)),
         Cmd::LoadPreview { request, path } => detach(move || load_preview(&request, path, &post)),
         Cmd::Cancel => cancel.request(),
-        Cmd::SaveReport { actions, outcomes } => detach(move || save_report(&actions, &outcomes)),
+        Cmd::SaveReport { actions, outcomes, unreadable } => {
+            detach(move || save_report((&actions, &unreadable), &outcomes));
+        }
+        Cmd::LookAt(library) => detach(move || post.send(Msg::LibrarySeen(seen(&library)))),
+        Cmd::Weigh(scan, actions) => detach(move || weigh(&scan, &actions, &post)),
+        Cmd::KeepChoices { request, choices } => keep_choices(&request, &choices),
         Cmd::OpenFolder(path) => detach(move || open_path(&path)),
-        Cmd::Scan(request) => {
-            let cancel = fresh(cancel);
-            detach(move || scan_in_background(&request, &cancel, &post));
-        }
-        Cmd::Absolve { request, jobs } => {
-            let cancel = fresh(cancel);
-            detach(move || absolve_in_background(&request, &jobs, &cancel, &post));
-        }
+        long => start(long, post, cancel),
     }
 }
 
-fn fresh(cancel: &mut Cancel) -> Cancel {
-    *cancel = Cancel::default();
-    cancel.clone()
+fn start(command: Cmd, post: Post, cancel: &mut Cancel) {
+    match command {
+        Cmd::Scan(request) => {
+            afresh(cancel, move |cancel| scan_in_background(&request, cancel, &post));
+        }
+        Cmd::Absolve { request, jobs } => {
+            afresh(cancel, move |cancel| absolve_in_background(&request, &jobs, cancel, &post));
+        }
+        _ => {}
+    }
 }
 
-fn pick(side: Side, post: &Post) {
-    if let Some(path) = pick_folder() {
+/// Starts work that can be stopped by itself.
+fn afresh(cancel: &mut Cancel, work: impl FnOnce(&Cancel) + Send + 'static) {
+    *cancel = Cancel::default();
+    let cancel = cancel.clone();
+    detach(move || work(&cancel));
+}
+
+fn picked(side: Side, path: Option<PathBuf>, post: &Post) {
+    if let Some(path) = path {
         post.send(Msg::Picked(side, path));
     }
 }
@@ -55,6 +65,28 @@ fn load_preview(request: &ScanRequest, path: PathBuf, post: &Post) {
     post.send(Msg::PreviewReady(path, bytes));
 }
 
+fn seen(library: &Path) -> Seen {
+    let (layout, free) = (sin_engine::followed_layout(library), sin_engine::free_space(library));
+    Seen { library: library.to_path_buf(), layout, free }
+}
+
+fn weigh(scan: &Scan, actions: &[Action], post: &Post) {
+    post.send(Msg::Weighed(gains_of(scan, actions)));
+}
+
+/// Written at once, in the order they were made: they are small.
+fn keep_choices(request: &ScanRequest, choices: &[Chosen]) {
+    let merged = (request.library.as_path(), request.takeout.as_path());
+    // WHY: choices that cannot be kept still count for this import
+    let _kept = scans_folder().map(|scans| sin_engine::keep_choices(&scans, merged, choices));
+}
+
+fn choices_before(request: &ScanRequest, scan: &Scan) -> Decisions {
+    let merged = (request.library.as_path(), request.takeout.as_path());
+    let kept = |scans: PathBuf| sin_engine::kept_choices(&scans, merged, &scan.takeout);
+    scans_folder().map(kept).unwrap_or_default()
+}
+
 fn scans_folder() -> Option<PathBuf> {
     cache_folder().map(|folder| sin_library::scans(&folder))
 }
@@ -65,24 +97,35 @@ fn progress_to(post: &Post) -> impl Fn(Progress) + Sync {
 }
 
 fn scan_in_background(request: &ScanRequest, cancel: &Cancel, post: &Post) {
+    post.send(Msg::LibrarySeen(seen(&request.library)));
     let end = match choose_roots(&request.library, &request.takeout) {
         Err(failure) => ScanEnd::Failed(failure.to_string()),
-        Ok(roots) => {
-            let options = ScanOptions {
-                depth: request.depth,
-                cache_folder: scans_folder(),
-                decode: |bytes, path| picture::decode_at(bytes, path, picture::THUMB_SIDE),
-            };
-            match sin_engine::scan(&roots, &options, cancel, &progress_to(post)) {
-                Ok(mut scan) => {
-                    scan.keepsakes.known = sin_library::takeout::known(&request.library, &scan);
-                    ScanEnd::Done(Box::new(scan))
-                }
-                Err(Cancelled) => ScanEnd::Cancelled,
-            }
-        }
+        Ok(roots) => compared(request, &roots, (cancel, post))
+            .map_or(ScanEnd::Cancelled, |scan| ScanEnd::Done(Box::new(scan))),
+    };
+    let before = if let ScanEnd::Done(scan) = &end {
+        choices_before(request, scan)
+    } else {
+        Decisions::new()
     };
     post.send(Msg::ScanEnded(end));
+    post.send(Msg::ChoicesFound(before));
+    post.send(Msg::LibrarySeen(seen(&request.library)));
+}
+
+fn compared(
+    request: &ScanRequest,
+    roots: &sin_core::Roots,
+    (cancel, post): (&Cancel, &Post),
+) -> Result<Scan, Cancelled> {
+    let options = ScanOptions {
+        depth: request.depth,
+        cache_folder: scans_folder(),
+        decode: |bytes, path| picture::decode_at(bytes, path, picture::THUMB_SIDE),
+    };
+    let mut scan = sin_engine::scan(roots, &options, cancel, &progress_to(post))?;
+    scan.keepsakes.known = sin_library::takeout::known(&request.library, &scan);
+    Ok(scan)
 }
 
 fn absolve_in_background(
@@ -105,21 +148,21 @@ fn absolve_in_background(
     clippy::print_stderr,
     reason = "the report is saved after the merge has ended, with no screen left to say it failed"
 )]
-fn save_report(actions: &[Action], outcomes: &Arc<Vec<Outcome>>) {
+fn save_report(found: (&[Action], &[Unreadable]), outcomes: &[Outcome]) {
     let Some(path) = save_file("original-sin-report.csv") else { return };
-    if let Err(error) = write_report_file(&path, actions, outcomes) {
+    if let Err(error) = write_report_file(&path, found, outcomes) {
         eprintln!("could not write {}: {error}", path.display());
     }
 }
 
 fn write_report_file(
     path: &Path,
-    actions: &[Action],
+    found: (&[Action], &[Unreadable]),
     outcomes: &[Outcome],
 ) -> Result<(), csv::Error> {
     File::create(path)
         .map_err(csv::Error::from)
-        .and_then(|file| sin_engine::write_report(file, actions, outcomes))
+        .and_then(|file| sin_engine::write_report(file, found, outcomes))
 }
 
 #[cfg(test)]
@@ -159,6 +202,7 @@ mod tests {
                 library: self.library.path().to_path_buf(),
                 takeout: self.takeout.path().to_path_buf(),
                 layout: Layout::YearDay,
+                by_hand: false,
                 depth: Thoroughness::Quick,
             }
         }
@@ -352,8 +396,10 @@ mod tests {
     fn a_report_is_written_where_asked_and_a_bad_path_is_an_error() {
         let folder = TempDir::new().expect("temp");
         let file = folder.path().join("report.csv");
-        write_report_file(&file, &[], &[]).expect("written");
+        write_report_file(&file, (&[], &[]), &[]).expect("written");
         assert!(std::fs::read_to_string(&file).expect("read").starts_with("takeout,action"));
-        assert!(write_report_file(&folder.path().join("no/such/dir.csv"), &[], &[]).is_err());
+        assert!(
+            write_report_file(&folder.path().join("no/such/dir.csv"), (&[], &[]), &[]).is_err()
+        );
     }
 }

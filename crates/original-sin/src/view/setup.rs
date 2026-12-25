@@ -78,7 +78,7 @@ fn dropped_onto(ui: &egui::Ui, area: egui::Rect) -> Option<PathBuf> {
 fn folder_of_drop(path: PathBuf) -> PathBuf {
     let is_zip = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
     match (path.extension(), path.parent()) {
-        (Some(_), Some(parent)) if !is_zip => parent.to_path_buf(),
+        (Some(_), Some(parent)) if !is_zip && !path.is_dir() => parent.to_path_buf(),
         _ => path,
     }
 }
@@ -110,4 +110,18 @@ fn footer(setup: &Setup, ui: &mut egui::Ui) -> Option<Msg> {
     let problem = problem.map(|problem| format!("Problem: {problem}")).unwrap_or_default();
     line(ui, ui.available_width(), RichText::new(problem).color(theme::DANGER));
     scan
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dropped_folder_with_a_dot_in_its_name_is_itself() {
+        let home = tempfile::tempdir().expect("temp");
+        let dotted = home.path().join("ann.b");
+        std::fs::create_dir(&dotted).expect("made");
+        assert_eq!(folder_of_drop(dotted.clone()), dotted);
+        assert_eq!(folder_of_drop(home.path().join("a.jpg")), home.path());
+    }
 }

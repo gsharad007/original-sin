@@ -1,4 +1,6 @@
 //! How each merge screen answers the messages it gets.
+#[cfg(test)]
+mod choosing;
 #[expect(dead_code, reason = "this test uses only part of the shared support")]
 mod common;
 

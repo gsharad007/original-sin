@@ -5,22 +5,28 @@ use std::path::{Path, PathBuf};
 use sin_core::{Action, CopyJob, Doubt, SkipReason, Tier};
 
 use crate::absolve::Outcome;
+use crate::unreadable::Unreadable;
 
 const HEADER: [&str; 6] = ["takeout", "action", "why", "related", "destination", "result"];
 
-/// Writes the actions and how each went as CSV.
+/// Writes the actions and how each went as CSV, then the files that could
+/// not be read and why.
 ///
 /// # Errors
 ///
 /// Fails when a row cannot be written.
-pub fn write_report(out: impl Write, actions: &[Action], outcomes: &[Outcome]) -> csv::Result<()> {
+pub fn write_report(
+    out: impl Write,
+    (actions, unreadable): (&[Action], &[Unreadable]),
+    outcomes: &[Outcome],
+) -> csv::Result<()> {
     let by_source: BTreeMap<&Path, &Outcome> =
         outcomes.iter().map(|o| (o.job.from.as_path(), o)).collect();
+    let rows = actions.iter().map(|action| row(action, &by_source, !outcomes.is_empty()));
+    let rows = std::iter::once(HEADER.map(str::to_owned)).chain(rows);
     let mut writer = csv::Writer::from_writer(out);
-    writer.write_record(HEADER)?;
-    actions.iter().try_for_each(|action| {
-        writer.write_record(row(action, &by_source, !outcomes.is_empty()))
-    })?;
+    rows.chain(unreadable.iter().map(unreadable_row))
+        .try_for_each(|row| writer.write_record(row))?;
     writer.flush().map_err(csv::Error::from)
 }
 
@@ -30,6 +36,11 @@ fn row(action: &Action, outcomes: &BTreeMap<&Path, &Outcome>, executed: bool) ->
         Action::Skip { path, why } => skip_row(path, why),
         Action::Decide { path, doubt, candidates } => decide_row(path, *doubt, candidates),
     }
+}
+
+fn unreadable_row(file: &Unreadable) -> [String; 6] {
+    let none = String::new;
+    [shown(&file.path), "unreadable".into(), file.reason.clone(), none(), none(), none()]
 }
 
 fn copy_row(job: &CopyJob, outcome: Option<&Outcome>, executed: bool) -> [String; 6] {
@@ -77,6 +88,7 @@ fn skip_reason(why: &SkipReason) -> (&'static str, String) {
             ("original exists (same shot)", shown(by))
         }
         SkipReason::Redundant { of } => ("duplicate inside Takeout", shown(of)),
+        SkipReason::LeftOut => ("left out by the reviewer", String::new()),
         SkipReason::KeptOriginal => ("reviewer kept the original", String::new()),
     }
 }
@@ -85,6 +97,8 @@ const fn doubt_name(doubt: Doubt) -> &'static str {
     match doubt {
         Doubt::Burst => "taken at the same moment as an existing photo",
         Doubt::Lookalike => "looks like an existing photo",
+        Doubt::Recording => "started recording at the same second as an existing video",
+        Doubt::Poorer => "a better version of it is in the Takeout",
         Doubt::Richer => "Takeout copy is higher quality than your original",
     }
 }
@@ -108,6 +122,7 @@ mod tests {
             to: PathBuf::from(format!("2024/{name}")),
             stamp: None,
             taken: None,
+            clock: None,
             content: ContentHash::from_bytes([0; 32]),
             bytes: 1,
             place: None,
@@ -120,8 +135,12 @@ mod tests {
     }
 
     fn table(actions: &[Action], outcomes: &[Outcome]) -> Vec<Vec<String>> {
+        table_with((actions, &[]), outcomes)
+    }
+
+    fn table_with(found: (&[Action], &[Unreadable]), outcomes: &[Outcome]) -> Vec<Vec<String>> {
         let mut bytes = Vec::new();
-        write_report(&mut bytes, actions, outcomes).expect("write");
+        write_report(&mut bytes, found, outcomes).expect("write");
         csv::Reader::from_reader(bytes.as_slice())
             .into_records()
             .map(|record| record.expect("row").iter().map(str::to_owned).collect())
@@ -139,6 +158,14 @@ mod tests {
             rows,
             [row(["Takeout/a.jpg", "copy", "no original in library", "", "2024/a.jpg", ""])]
         );
+    }
+
+    #[test]
+    fn files_that_could_not_be_read_are_listed_last_with_why() {
+        let empty = [Unreadable::new("D:\\Pictures\\e.jpg", &"it is empty")];
+        let rows = table_with((&[Action::Copy(job("a.jpg"))], &empty), &[]);
+        let last = row(["D:/Pictures/e.jpg", "unreadable", "it is empty", "", "", ""]);
+        assert_eq!((rows.len(), rows.last()), (2, Some(&last)));
     }
 
     #[test]

@@ -19,8 +19,13 @@ pub enum Doubt {
     Burst,
     /// Its picture looks like one or more library photos.
     Lookalike,
+    /// It is a video started at the same second as one or more of the
+    /// library: the same recording, saved another way or cut.
+    Recording,
     /// It is a bigger or less compressed version of a library photo.
     Richer,
+    /// The Takeout holds a better version of it, which is imported.
+    Poorer,
 }
 
 /// What to do with one Takeout file.
@@ -34,8 +39,8 @@ pub enum Verdict {
         /// How surely.
         tier: Tier,
     },
-    /// Another Takeout file has the same bytes, and that one is judged
-    /// instead.
+    /// Another Takeout file has the same bytes, or is the motion photo that
+    /// holds this clip, and that one is judged instead.
     Redundant {
         /// The Takeout file judged instead.
         of: PathBuf,
@@ -46,7 +51,8 @@ pub enum Verdict {
     Review {
         /// Why it is in doubt.
         doubt: Doubt,
-        /// The library photos it may be.
+        /// The library photos it may be; of a poorer one, the Takeout file
+        /// that is better.
         candidates: Vec<PathBuf>,
     },
 }

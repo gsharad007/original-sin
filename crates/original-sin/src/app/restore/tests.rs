@@ -109,7 +109,7 @@ fn a_first_library_needs_both_folders_and_opens_once_restored() {
     let summary = Summary { added: 2, ..Summary::default() };
     let opened = app.step(done(wanted.route, Ok(summary)).into());
     assert!(
-        matches!(opened.as_slice(), [AppCmd::Library(library::Cmd::Open { root })] if root == "/new")
+        matches!(opened.as_slice(), [AppCmd::Merge(_), AppCmd::Library(library::Cmd::Open { root })] if root == "/new")
     );
     assert_eq!(app.library_root(), Some("/new".into()));
     let place = app.library.backup_places().first().map(|place| place.folder.clone());

@@ -201,6 +201,7 @@ fn absolving(app: &mut App, takeout: &str) {
         library: "/lib".into(),
         takeout: takeout.into(),
         layout: request.layout,
+        by_hand: false,
         depth: request.depth,
     };
     app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
@@ -348,9 +349,15 @@ fn an_upload_takes_the_drive_sign_in_or_says_to_set_it_up() {
 fn choosing_a_library_from_the_library_tab_opens_it() {
     let mut app = App::default();
     let commands = app.step(merge::Msg::Picked(Side::Library, "/pics".into()).into());
-    assert!(matches!(&commands[..], [Cmd::Library(library::Cmd::Open { .. })]));
+    let looks = |command: &Cmd| matches!(command, Cmd::Merge(merge::Cmd::LookAt(_)));
+    assert!(
+        matches!(&commands[..], [look, Cmd::Library(library::Cmd::Open { .. })] if looks(look))
+    );
     app.tab = Tab::Import;
-    assert!(app.step(merge::Msg::Picked(Side::Library, "/other".into()).into()).is_empty());
+    let commands = app.step(merge::Msg::Picked(Side::Library, "/other".into()).into());
+    assert!(matches!(&commands[..], [look] if looks(look)), "only looked at");
+    let commands = app.step(Msg::Tab(Tab::Import));
+    assert!(commands.iter().any(looks), "looked at again, as its folders may have changed");
 }
 
 #[test]
@@ -383,6 +390,7 @@ fn what_an_import_brought_is_backed_up_at_once_if_the_user_wants_that() {
             bytes: 1,
             stamp: None,
             taken: None,
+            clock: None,
             place: None,
             caption: None,
         },

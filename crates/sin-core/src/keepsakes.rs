@@ -1,64 +1,17 @@
 //! What a Takeout says of its photos besides the photos themselves: their
-//! albums, the people named on them and the favourites, and which photos of
-//! the library each belongs to.
+//! albums, the people named on them, the favourites, and when and where
+//! each was taken, and which photos of the library each belongs to.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::plan::{Action, SkipReason};
+use crate::plan::{Action, CopyJob, SkipReason};
 use crate::verdict::{Doubt, Judgement, Verdict};
 
-/// What is said of one photo.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Extras {
-    /// Whether it is a favourite.
-    pub favorite: bool,
-    /// The names of the people on it.
-    pub people: BTreeSet<String>,
-    /// The names of the albums it is in.
-    pub albums: BTreeSet<String>,
-}
+mod extras;
 
-impl Extras {
-    /// Says this of a photo.
-    #[must_use]
-    pub fn new<'a>(
-        favorite: bool,
-        people: impl IntoIterator<Item = &'a str>,
-        albums: impl IntoIterator<Item = &'a str>,
-    ) -> Self {
-        let owned = |name: &str| name.to_owned();
-        Self {
-            favorite,
-            people: people.into_iter().map(owned).collect(),
-            albums: albums.into_iter().map(owned).collect(),
-        }
-    }
-
-    /// Whether nothing is said.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        *self == Self::default()
-    }
-
-    /// Takes in what else is said of the photo.
-    pub fn join(&mut self, other: &Self) {
-        self.favorite |= other.favorite;
-        self.people.extend(other.people.iter().cloned());
-        self.albums.extend(other.albums.iter().cloned());
-    }
-
-    /// What this says that `known` does not; people are the same in any case.
-    #[must_use]
-    pub fn beyond(mut self, known: &Self) -> Self {
-        let named = |name: &String| known.people.iter().any(|k| k.eq_ignore_ascii_case(name));
-        self.favorite &= !known.favorite;
-        self.people.retain(|name| !named(name));
-        self.albums.retain(|name| !known.albums.contains(name));
-        self
-    }
-}
+pub use extras::Extras;
 
 /// What is said of photos, by the path of each.
 pub type Gains = BTreeMap<PathBuf, Extras>;
@@ -78,42 +31,81 @@ impl Keepsakes {
     /// same order.
     #[must_use]
     pub fn gains(&self, judgements: &[Judgement], actions: &[Action]) -> Gains {
-        let mut gains = Gains::new();
+        let brought = by_name(&self.brought);
+        let known = Known { library: by_name(&self.known), copies: copies(actions) };
         let told = homes(judgements, actions)
             .into_iter()
-            .filter_map(|(path, home)| Some((self.brought.get(path)?, home)));
-        for (extras, home) in told {
-            gains.entry(home.to_path_buf()).or_default().join(extras);
-        }
-        gains.into_iter().filter_map(|gain| self.news(gain)).collect()
+            .filter_map(|(path, home)| Some((home, *brought.get(path.as_os_str())?)));
+        joined(told.map(|(home, extras)| (home, known.news(home, extras))))
     }
+}
 
-    /// What is said of a library photo that it does not know, if anything.
-    fn news(&self, (home, extras): (PathBuf, Extras)) -> Option<(PathBuf, Extras)> {
-        let new = match self.known.get(&home) {
-            Some(known) => extras.beyond(known),
-            None => extras,
-        };
-        (!new.is_empty()).then_some((home, new))
+/// All that is said of each photo together, where anything is.
+fn joined<'a>(news: impl Iterator<Item = (&'a Path, Extras)>) -> Gains {
+    let mut gains = HashMap::<&OsStr, Extras>::new();
+    for (home, extras) in news {
+        gains.entry(home.as_os_str()).or_default().join(extras);
     }
+    let gains = gains.into_iter().filter(|(_, extras)| !extras.is_empty());
+    gains.map(|(home, extras)| (home.into(), extras)).collect()
+}
+
+/// What is known already of the photos of the library and of the copies to
+/// make.
+struct Known<'a> {
+    library: HashMap<&'a OsStr, &'a Extras>,
+    copies: HashMap<&'a OsStr, Extras>,
+}
+
+impl Known<'_> {
+    /// What is said of the photo at `home` and not known of it.
+    fn news(&self, home: &Path, said: &Extras) -> Extras {
+        let home = home.as_os_str();
+        let known = self.library.get(home).copied().or_else(|| self.copies.get(home));
+        known.map_or_else(|| said.clone(), |known| said.beyond(known))
+    }
+}
+
+/// The same by the text of each path: finding a path among a hundred
+/// thousand in order compares it part by part.
+fn by_name(gains: &Gains) -> HashMap<&OsStr, &Extras> {
+    gains.iter().map(|(path, extras)| (path.as_os_str(), extras)).collect()
+}
+
+/// What each copy to make already brings along, by where it goes.
+fn copies(actions: &[Action]) -> HashMap<&OsStr, Extras> {
+    let jobs = actions.iter().filter_map(|action| match action {
+        Action::Copy(job) => Some((job.to.as_os_str(), carried(job))),
+        _ => None,
+    });
+    jobs.collect()
+}
+
+fn carried(job: &CopyJob) -> Extras {
+    let CopyJob { clock, place, caption, .. } = job;
+    Extras { taken: *clock, place: *place, caption: caption.clone(), ..Extras::default() }
 }
 
 /// The library photo each Takeout file is, or becomes.
 fn homes<'a>(judgements: &'a [Judgement], actions: &'a [Action]) -> Vec<(&'a Path, &'a Path)> {
     let both = || judgements.iter().zip(actions);
-    let own: BTreeMap<&Path, &Path> =
-        both().filter_map(|(j, a)| Some((j.takeout.as_path(), home(j, a)?))).collect();
+    let own: HashMap<&OsStr, &Path> =
+        both().filter_map(|(j, a)| Some((j.takeout.as_os_str(), home(j, a)?))).collect();
     let via = |(judgement, action): (&'a Judgement, &'a Action)| {
         let path = judgement.takeout.as_path();
-        Some((path, *own.get(stand_in(action).unwrap_or(path))?))
+        Some((path, *own.get(stand_in(judgement, action).unwrap_or(path).as_os_str())?))
     };
     both().filter_map(via).collect()
 }
 
-/// The Takeout file with the same bytes that was judged for this one.
-fn stand_in(action: &Action) -> Option<&Path> {
-    match action {
-        Action::Skip { why: SkipReason::Redundant { of }, .. } => Some(of),
+/// The Takeout file judged or taken in the place of this one.
+fn stand_in<'a>(judgement: &'a Judgement, action: &'a Action) -> Option<&'a Path> {
+    match (action, &judgement.verdict) {
+        (Action::Skip { why: SkipReason::Redundant { of }, .. }, _) => Some(of),
+        (
+            Action::Skip { why: SkipReason::KeptOriginal, .. },
+            Verdict::Review { doubt: Doubt::Poorer, candidates },
+        ) => candidates.first().map(PathBuf::as_path),
         _ => None,
     }
 }

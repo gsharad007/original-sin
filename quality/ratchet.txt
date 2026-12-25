@@ -1,6 +1,6 @@
 blocks-nested-over-2 228
 files-over-200-lines 148
-functions-over-3-parameters 241
+functions-over-3-parameters 239
 functions-over-8-lines 1214
 functions-over-cognitive-15 0
 functions-over-cognitive-7 26

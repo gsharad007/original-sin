@@ -4,11 +4,28 @@ use std::io::Cursor;
 
 use exif::experimental::Writer;
 use exif::{Field, In, Tag, Value};
+use sin_core::{ContentHash, CopyJob};
 
 /// A text field of the photo's details.
 #[must_use]
 pub fn text(tag: Tag, text: &str) -> Field {
     Field { tag, ifd_num: In::PRIMARY, value: Value::Ascii(vec![text.as_bytes().to_vec()]) }
+}
+
+/// The copy of a file that holds nothing special, to its own name.
+#[must_use]
+pub fn job(name: &str) -> CopyJob {
+    CopyJob {
+        from: name.into(),
+        to: name.into(),
+        stamp: None,
+        taken: None,
+        clock: None,
+        content: ContentHash::from_bytes([1; 32]),
+        bytes: 1,
+        place: None,
+        caption: None,
+    }
 }
 
 /// The JPEG with an application segment holding `payload` straight after

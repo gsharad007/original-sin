@@ -11,6 +11,8 @@ pub struct Brings {
     pub people: usize,
     /// Photos made favourites.
     pub favorites: usize,
+    /// Photos given a date, a place or a caption they had none of.
+    pub details: usize,
 }
 
 impl Brings {
@@ -20,12 +22,13 @@ impl Brings {
         let albums: BTreeSet<&String> = gains.values().flat_map(|e| &e.albums).collect();
         let people: BTreeSet<&String> = gains.values().flat_map(|e| &e.people).collect();
         let favorites = gains.values().filter(|extras| extras.favorite).count();
-        Self { albums: albums.len(), people: people.len(), favorites }
+        let details = gains.values().filter(|extras| extras.has_details()).count();
+        Self { albums: albums.len(), people: people.len(), favorites, details }
     }
 
     /// Whether anything is added.
     #[must_use]
     pub const fn any(self) -> bool {
-        self.albums + self.people + self.favorites > 0
+        self.albums + self.people + self.favorites + self.details > 0
     }
 }

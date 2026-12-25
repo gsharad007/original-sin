@@ -5,6 +5,8 @@ use std::path::Path;
 use sin_core::Facts;
 use sin_engine::Scan;
 
+use super::listed::Words;
+
 /// The places of some files, in the order of their paths.
 #[derive(Debug)]
 pub(super) struct Shelf(Vec<usize>);
@@ -14,11 +16,17 @@ pub(super) struct Shelf(Vec<usize>);
 pub(super) struct Shelves {
     pub library: Shelf,
     pub takeout: Shelf,
+    /// What the files of the Takeout can be found by.
+    pub words: Words,
 }
 
 impl Shelves {
     pub(super) fn of(scan: &Scan) -> Self {
-        Self { library: Shelf::of(&scan.library), takeout: Shelf::of(&scan.takeout) }
+        Self {
+            library: Shelf::of(&scan.library),
+            takeout: Shelf::of(&scan.takeout),
+            words: Words::of(scan),
+        }
     }
 }
 
@@ -31,10 +39,15 @@ impl Shelf {
 
     /// The file at `path` among the `files` this was made of.
     pub(super) fn find<'a>(&self, files: &'a [Facts], path: &Path) -> Option<&'a Facts> {
+        files.get(self.place(files, path)?)
+    }
+
+    /// Where the file at `path` is among the `files` this was made of.
+    pub(super) fn place(&self, files: &[Facts], path: &Path) -> Option<usize> {
         let path = Some(path.as_os_str());
         let named = |at: &usize| files.get(*at).map(|facts| facts.path().as_os_str());
         let place = self.0.binary_search_by_key(&path, named).ok()?;
-        self.0.get(place).and_then(|&at| files.get(at))
+        self.0.get(place).copied()
     }
 }
 

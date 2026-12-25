@@ -9,6 +9,8 @@ use crate::said::Said;
 use crate::shape::Dimensions;
 use crate::shot::Shot;
 
+mod alike;
+
 /// Whether a file is a photo or a video.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaKind {
@@ -29,7 +31,8 @@ impl MediaKind {
         &["mp4", "mov", "m4v", "avi", "mkv", "3gp", "mts", "m2ts", "mpg", "mpeg", "wmv", "webm"];
 
     /// The kind of file an extension, in any case, names; none if it is
-    /// neither a photo nor a video.
+    /// neither a photo nor a video. Google calls the clip of a motion photo
+    /// `.mp`, or `.mp~2` where a name is taken.
     #[must_use]
     pub fn from_extension(extension: &str) -> Option<Self> {
         let extension = extension.to_ascii_lowercase();
@@ -37,8 +40,19 @@ impl MediaKind {
         if is_in(Self::PHOTOS) || is_in(Self::RAWS) {
             Some(Self::Photo)
         } else {
-            is_in(Self::VIDEOS).then_some(Self::Video)
+            (is_in(Self::VIDEOS) || Self::is_clip(&extension)).then_some(Self::Video)
         }
+    }
+
+    /// Whether an extension, in any case, is that of a motion photo's clip,
+    /// which few programs open by that name.
+    #[must_use]
+    pub fn is_clip(extension: &str) -> bool {
+        let is_number =
+            |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+        let extension = extension.to_ascii_lowercase();
+        let numbered = |rest: &str| rest.strip_prefix('~').is_some_and(is_number);
+        extension.strip_prefix("mp").is_some_and(|rest| rest.is_empty() || numbered(rest))
     }
 
     /// Whether a file is a camera's raw file, by its extension.
@@ -91,48 +105,41 @@ pub struct Facts {
     pub live: Option<LiveId>,
     /// How the camera was set, if the file says.
     pub shot: Option<Box<Shot>>,
+    /// The hash of the clip a motion photo holds after its picture.
+    pub clip: Option<ContentHash>,
+    /// Whether the picture ends before it should: the file was cut short.
+    pub cut_short: bool,
 }
 
 impl Facts {
-    const RICHER_PIXELS_PERCENT: u64 = 125;
-    const RICHER_BYTES_FACTOR: u64 = 2;
+    const UNKNOWN: Self = Self {
+        path: PathBuf::new(),
+        bytes: 0,
+        kind: MediaKind::Photo,
+        content: ContentHash::from_bytes([0; 32]),
+        local: None,
+        fraction: None,
+        utc: None,
+        modified: None,
+        shape: None,
+        camera: None,
+        visual: None,
+        place: None,
+        caption: None,
+        aliases: Vec::new(),
+        said: None,
+        clock_guessed: false,
+        live: None,
+        shot: None,
+        clip: None,
+        cut_short: false,
+    };
 
     /// A file of the given kind and hash at `path`, of which nothing else is
     /// known.
     #[must_use]
-    pub const fn bare(path: PathBuf, kind: MediaKind, content: ContentHash) -> Self {
-        Self {
-            path,
-            bytes: 0,
-            kind,
-            content,
-            local: None,
-            fraction: None,
-            utc: None,
-            modified: None,
-            shape: None,
-            camera: None,
-            visual: None,
-            place: None,
-            caption: None,
-            aliases: Vec::new(),
-            said: None,
-            clock_guessed: false,
-            live: None,
-            shot: None,
-        }
-    }
-
-    /// Whether this photo has a quarter more pixels than `other`, or as many
-    /// and twice the bytes: a better copy worth offering.
-    #[must_use]
-    pub fn richer_than(&self, other: &Self) -> bool {
-        let Some((mine, theirs)) = self.shape.zip(other.shape) else { return false };
-        let (mine, theirs) = (u128::from(mine.pixels()), u128::from(theirs.pixels()));
-        let more_pixels = mine * 100 >= theirs * u128::from(Self::RICHER_PIXELS_PERCENT);
-        let less_squeezed =
-            mine >= theirs && self.bytes >= other.bytes.saturating_mul(Self::RICHER_BYTES_FACTOR);
-        self.is_photo() && other.is_photo() && (more_pixels || less_squeezed)
+    pub fn bare(path: PathBuf, kind: MediaKind, content: ContentHash) -> Self {
+        Self { path, kind, content, ..Self::UNKNOWN }
     }
 
     /// Where the file is, within its folder.
@@ -147,38 +154,11 @@ impl Facts {
         self.kind == MediaKind::Photo
     }
 
-    /// When a photo was taken, by the local clock; none for a video.
+    /// When a photo was taken, by the local clock; none for a video, or
+    /// where the clock was only guessed.
     #[must_use]
     pub fn moment(&self) -> Option<LocalSecond> {
-        self.local.filter(|_| self.is_photo())
-    }
-
-    /// Whether the two could be one picture by their shapes: true unless both
-    /// are known and their aspect ratios differ.
-    #[must_use]
-    pub fn has_compatible_shape(&self, other: &Self) -> bool {
-        self.shape
-            .zip(other.shape)
-            .is_none_or(|(lhs, rhs)| lhs.aspect().is_compatible(rhs.aspect()))
-    }
-
-    /// Whether the two photos were taken at the same second, and at the same
-    /// fraction of it if both say, in compatible shapes, by compatible
-    /// cameras.
-    #[must_use]
-    pub fn shot_alike(&self, other: &Self) -> bool {
-        self.moment().is_some_and(|moment| Some(moment) == other.moment())
-            && Fraction::is_compatible(self.fraction, other.fraction)
-            && self.has_compatible_shape(other)
-            && Camera::is_compatible(self.camera.as_ref(), other.camera.as_ref())
-    }
-
-    /// Whether the two photos' pictures look alike.
-    #[must_use]
-    pub fn looks_like(&self, other: &Self) -> bool {
-        self.is_photo()
-            && other.is_photo()
-            && self.visual.zip(other.visual).is_some_and(|(lhs, rhs)| lhs.looks_like(rhs))
+        self.local.filter(|_| self.is_photo() && !self.clock_guessed)
     }
 
     /// The universal time the file was taken, or else last changed.

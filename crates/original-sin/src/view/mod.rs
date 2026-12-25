@@ -7,6 +7,7 @@ mod home;
 mod keys;
 mod library;
 mod map;
+mod narrow;
 mod palette;
 mod progress;
 mod reach;

@@ -1,5 +1,6 @@
 pub mod sin_engine
 pub mod sin_engine::fixture
+pub fn sin_engine::fixture::job(&str) -> sin_core::plan::CopyJob
 pub fn sin_engine::fixture::text(exif::tag::Tag, &str) -> exif::tiff::Field
 pub fn sin_engine::fixture::with_app1(&[u8], &[u8]) -> alloc::vec::Vec<u8>
 pub fn sin_engine::fixture::with_empty_exif(&[u8]) -> alloc::vec::Vec<u8>
@@ -78,6 +79,18 @@ pub fn sin_engine::Cancelled::fmt(&self, &mut core::fmt::Formatter<'_>) -> core:
 impl core::fmt::Display for sin_engine::Cancelled
 pub fn sin_engine::Cancelled::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_engine::Cancelled
+pub struct sin_engine::Chosen
+pub sin_engine::Chosen::choice: sin_core::plan::Choice
+pub sin_engine::Chosen::content: sin_core::hash::ContentHash
+pub sin_engine::Chosen::path: std::path::PathBuf
+impl core::clone::Clone for sin_engine::Chosen
+pub fn sin_engine::Chosen::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Chosen
+impl core::cmp::PartialEq for sin_engine::Chosen
+pub fn sin_engine::Chosen::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_engine::Chosen
+pub fn sin_engine::Chosen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_engine::Chosen
 pub struct sin_engine::Copied
 pub sin_engine::Copied::details_kept: bool
 impl core::clone::Clone for sin_engine::Copied
@@ -99,6 +112,8 @@ pub fn sin_engine::Index::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt
 pub struct sin_engine::Outcome
 pub sin_engine::Outcome::job: sin_core::plan::CopyJob
 pub sin_engine::Outcome::result: core::result::Result<sin_engine::Copied, sin_engine::CopyError>
+impl sin_engine::Outcome
+pub fn sin_engine::Outcome::is_out_of_room(&self) -> bool
 impl core::fmt::Debug for sin_engine::Outcome
 pub fn sin_engine::Outcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct sin_engine::Progress
@@ -181,9 +196,13 @@ pub fn sin_engine::choose_roots(&std::path::Path, &std::path::Path) -> core::res
 pub fn sin_engine::clock_here(sin_core::moment::UtcSecond) -> core::option::Option<sin_core::moment::LocalSecond>
 pub fn sin_engine::decoded(impl image::io::decoder::ImageDecoder) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub fn sin_engine::exif_in(&[u8]) -> core::option::Option<exif::exifimpl::Exif>
+pub fn sin_engine::followed_layout(&std::path::Path) -> core::option::Option<sin_core::layout::Layout>
+pub fn sin_engine::free_space(&std::path::Path) -> core::option::Option<u64>
 pub fn sin_engine::hash_of(&[u8]) -> sin_core::hash::ContentHash
 pub fn sin_engine::held_now(&std::path::Path, &std::path::Path, &[std::path::PathBuf]) -> alloc::vec::Vec<sin_core::facts::Facts>
 pub fn sin_engine::index(&std::path::Path, core::option::Option<&std::path::Path>, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Index, sin_engine::Cancelled>
+pub fn sin_engine::keep_choices(&std::path::Path, (&std::path::Path, &std::path::Path), &[sin_engine::Chosen]) -> core::io::error::Result<()>
+pub fn sin_engine::kept_choices(&std::path::Path, (&std::path::Path, &std::path::Path), &[sin_core::facts::Facts]) -> sin_core::plan::Decisions
 pub fn sin_engine::picture_hash(&[u8]) -> core::option::Option<sin_core::hash::ContentHash>
 pub fn sin_engine::place_fields(sin_core::place::Place) -> alloc::vec::Vec<exif::tiff::Field>
 pub fn sin_engine::read_takeout_file(&sin_core::roots::Roots, &std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>>
@@ -192,6 +211,6 @@ pub fn sin_engine::said_in(&[u8]) -> core::option::Option<sin_core::said::Said>
 pub fn sin_engine::scan(&sin_core::roots::Roots, &sin_engine::ScanOptions, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Scan, sin_engine::Cancelled>
 pub fn sin_engine::scan_file(&std::path::Path, &std::path::Path) -> std::path::PathBuf
 pub fn sin_engine::visual_hash_of(&image::images::dynimage::DynamicImage) -> sin_core::hash::VisualHash
-pub fn sin_engine::write_report(impl core::io::write::Write, &[sin_core::plan::Action], &[sin_engine::Outcome]) -> csv::error::Result<()>
+pub fn sin_engine::write_report(impl core::io::write::Write, (&[sin_core::plan::Action], &[sin_engine::Unreadable]), &[sin_engine::Outcome]) -> csv::error::Result<()>
 pub type sin_engine::Decode = fn(&[u8], &std::path::Path) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub type sin_engine::Keep<'a> = &'a dyn core::ops::function::Fn(&sin_core::plan::CopyJob, &sin_core::facts::Facts) -> core::io::error::Result<bool>

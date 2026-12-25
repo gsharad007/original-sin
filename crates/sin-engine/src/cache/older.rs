@@ -7,11 +7,11 @@ use serde::Deserialize;
 use serde::Serialize;
 use sin_core::{LiveId, MediaKind, UtcSecond};
 
-use super::{Basics, Key, Record, SaidRecord};
+use super::{Basics, Key, Record, SaidRecord, ShotRecord};
 
 impl From<Basics> for Record {
     fn from(basics: Basics) -> Self {
-        Self { basics, said: None, live: None, fraction: None, shot: None }
+        RecordEleven { basics, said: None, live: None, fraction: None, shot: None }.into()
     }
 }
 
@@ -25,7 +25,7 @@ struct RecordFive {
 
 impl From<RecordFive> for Record {
     fn from(RecordFive { basics, said }: RecordFive) -> Self {
-        Self { basics, said, live: None, fraction: None, shot: None }
+        RecordEleven { basics, said, live: None, fraction: None, shot: None }.into()
     }
 }
 
@@ -39,11 +39,8 @@ struct RecordSeven {
 }
 
 impl From<RecordSeven> for Record {
-    /// The look goes, so that the file is read again, for its fraction,
-    /// when next it is looked at.
     fn from(RecordSeven { basics, said, live }: RecordSeven) -> Self {
-        let basics = Basics { visual: None, ..basics };
-        Self { basics, said, live, fraction: None, shot: None }
+        RecordEleven { basics, said, live, fraction: None, shot: None }.into()
     }
 }
 
@@ -59,7 +56,27 @@ struct RecordEight {
 
 impl From<RecordEight> for Record {
     fn from(RecordEight { basics, said, live, fraction }: RecordEight) -> Self {
-        Self { basics, said, live, fraction, shot: None }
+        RecordEleven { basics, said, live, fraction, shot: None }.into()
+    }
+}
+
+/// A record as versions 9 to 11 kept it, before the clips of motion photos.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
+struct RecordEleven {
+    basics: Basics,
+    said: Option<SaidRecord>,
+    live: Option<[u8; 16]>,
+    fraction: Option<u16>,
+    shot: Option<ShotRecord>,
+}
+
+impl From<RecordEleven> for Record {
+    /// The look goes, so that the file is read again, for its fraction, its
+    /// clip and whether it is whole, when next it is looked at.
+    fn from(RecordEleven { basics, said, live, fraction, shot }: RecordEleven) -> Self {
+        let basics = Basics { visual: None, ..basics };
+        Self { basics, said, live, fraction, shot, clip: None, cut_short: false }
     }
 }
 
@@ -88,7 +105,7 @@ pub(super) fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>>
         4 | 5 => renewed::<RecordFive>(bytes),
         6 | 7 => renewed::<RecordSeven>(bytes),
         8 => renewed::<RecordEight>(bytes),
-        9 | 10 => renewed::<Record>(bytes),
+        9..=11 => renewed::<RecordEleven>(bytes),
         _ => None,
     }?;
     let zone = jiff::tz::TimeZone::system();

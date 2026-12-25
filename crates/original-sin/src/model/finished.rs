@@ -3,10 +3,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sin_core::{Action, Gains};
-use sin_engine::Outcome;
+use sin_engine::{Outcome, Unreadable};
 
 use super::Screen;
 use super::brings::Brings;
+use super::bucket::Stance;
 use super::command::{Cmd, ScanRequest};
 use super::message::Msg;
 use super::setup::Setup;
@@ -20,6 +21,8 @@ pub struct Summary {
     pub failed: usize,
     /// Files planned but not reached, as the work was stopped.
     pub left_out: usize,
+    /// Whether it stopped because the disk was full.
+    pub full: bool,
     /// The bytes copied.
     pub bytes: u64,
     /// Files copied with details of the Takeout kept beside them.
@@ -37,6 +40,8 @@ pub struct Finished {
     pub actions: Vec<Action>,
     /// How many Takeout files the scan could not read.
     pub unread: usize,
+    /// Every file the scan could not read, the library's too.
+    pub unreadable: Vec<Unreadable>,
     /// What became of each copy.
     pub outcomes: Arc<Vec<Outcome>>,
     /// The albums, people and favourites to add to the library's photos.
@@ -48,7 +53,8 @@ impl Finished {
     #[must_use]
     pub fn new(request: ScanRequest, actions: Vec<Action>, outcomes: Vec<Outcome>) -> Self {
         let gains = Gains::new();
-        Self { request, actions, unread: 0, outcomes: Arc::new(outcomes), gains }
+        let outcomes = Arc::new(outcomes);
+        Self { request, actions, unread: 0, unreadable: Vec::new(), outcomes, gains }
     }
 
     /// With what of `gains` belongs to photos that made it into the library.
@@ -82,6 +88,7 @@ impl Finished {
             copied: done.len(),
             failed: failed.len(),
             left_out: planned.saturating_sub(self.outcomes.len()),
+            full: self.outcomes.last().is_some_and(Outcome::is_out_of_room),
             bytes: done.iter().map(|o| o.job.bytes).sum(),
             details_kept: done
                 .iter()
@@ -96,7 +103,8 @@ impl Finished {
     #[must_use]
     pub fn all_in(&self) -> bool {
         let Summary { failed, left_out, .. } = self.summary();
-        let waiting = self.actions.iter().any(|a| matches!(a, Action::Decide { .. }));
+        let waits = |stance| matches!(stance, Stance::Pending | Stance::LeftOut);
+        let waiting = self.actions.iter().any(|action| waits(Stance::of(action)));
         failed + left_out + self.unread == 0 && !waiting
     }
 
@@ -107,6 +115,7 @@ impl Finished {
                 let report = Cmd::SaveReport {
                     actions: self.actions.clone(),
                     outcomes: Arc::clone(&self.outcomes),
+                    unreadable: self.unreadable.clone(),
                 };
                 (Screen::Finished(self), vec![report])
             }

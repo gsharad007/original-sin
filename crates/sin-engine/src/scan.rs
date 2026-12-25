@@ -73,6 +73,14 @@ impl Listed {
         Self { listing: list(root), cache: Cache::load(cache_file.as_deref()), cache_file }
     }
 
+    /// With each photo and video that holds nothing among those that could
+    /// not be read.
+    fn telling_empty(mut self, root: &Path) -> Self {
+        let empty = self.listing.empty(root);
+        self.listing.unreadable.extend(empty);
+        self
+    }
+
     pub(crate) fn remember(&self, facts: &[Facts]) {
         if let Some(file) = &self.cache_file {
             drop(Cache::remembering(&self.listing.media, facts).save(file));
@@ -92,11 +100,10 @@ pub fn scan(
     report: Report<'_>,
 ) -> Result<Scan, Cancelled> {
     report(Progress { phase: Phase::Listing, done: 0, total: 0 });
-    let folder = options.cache_folder.as_deref();
-    let (library, takeout) = rayon::join(
-        || Listed::open(roots.library().path(), folder),
-        || Listed::open(roots.takeout().path(), folder),
-    );
+    let open = |root| Listed::open(root, options.cache_folder.as_deref()).telling_empty(root);
+    let (library, mut takeout) =
+        rayon::join(|| open(roots.library().path()), || open(roots.takeout().path()));
+    takeout.listing.media.retain(|item| item.bytes > 0);
     let (mut library_read, mut takeout_read) =
         read_both(roots, (&library, &takeout), cancel, report)?;
     let ledger = Ledger::load(roots.library().path());
@@ -105,10 +112,11 @@ pub fn scan(
     let judgements = compare(facts, (roots, options), cancel, report)?;
     library.remember(&library_read.facts);
     takeout.remember(&takeout_read.facts);
-    let brought = gather(roots.takeout().path(), &takeout.listing, &takeout_read.notes);
+    let brought = gather(roots.takeout().path(), &takeout.listing, &takeout_read);
     let keepsakes = Keepsakes { brought, ..Keepsakes::default() };
     let listings = (library.listing, takeout.listing);
-    let unreadable = unreadable_of(listings, (library_read.unreadable, takeout_read.unreadable));
+    let reads = (library_read.unreadable, takeout_read.unreadable);
+    let unreadable = unreadable_of(listings, reads);
     let (library, takeout) = (library_read.facts, takeout_read.facts);
     Ok(Scan { library, takeout, judgements, unreadable, keepsakes })
 }

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use original_sin::model::{Model, Msg, Side};
+use original_sin::model::{Model, Msg, ScanEnd, Side};
 use sin_core::{ContentHash, Dimensions, Facts, LocalSecond, MediaKind, VisualHash};
 use sin_engine::Scan;
 
@@ -72,5 +72,13 @@ pub(crate) fn chosen() -> Model {
     let mut model = Model::default();
     drop(model.step(Msg::Picked(Side::Library, "/photos".into())));
     drop(model.step(Msg::Picked(Side::Takeout, "/takeout".into())));
+    model
+}
+
+/// What this scan found, before anything is chosen.
+pub(crate) fn found(scan: Scan) -> Model {
+    let mut model = chosen();
+    drop(model.step(Msg::StartScan));
+    drop(model.step(Msg::ScanEnded(ScanEnd::Done(Box::new(scan)))));
     model
 }

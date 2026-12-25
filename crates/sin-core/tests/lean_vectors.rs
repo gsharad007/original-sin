@@ -62,6 +62,7 @@ fn encode(verdict: &Verdict) -> String {
         Verdict::Review { doubt: Doubt::Burst, candidates } => format!("b{}", ids(candidates)),
         Verdict::Review { doubt: Doubt::Lookalike, candidates } => format!("l{}", ids(candidates)),
         Verdict::Review { doubt: Doubt::Richer, candidates } => format!("h{}", ids(candidates)),
+        Verdict::Review { doubt, .. } => format!("{doubt:?} is not in the model"),
     }
 }
 

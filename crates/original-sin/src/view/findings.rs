@@ -1,10 +1,14 @@
-use eframe::egui::{self, CursorIcon, Id, Modal, Panel, RichText, Sense};
+use eframe::egui::{self, CursorIcon, Id, Panel, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
+mod asking;
+
+use asking::{asked, outlook};
+
 use super::describe::describe;
-use super::review;
 use super::widgets::{badge, card, muted, path_label, plain, primary};
-use crate::model::{Bucket, Commit, Filter, Findings, Msg};
+use super::{narrow, review};
+use crate::model::{Bucket, Filter, Findings, Msg};
 use crate::text;
 use crate::theme;
 
@@ -18,6 +22,7 @@ pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     if findings.filter == Filter::Only(Bucket::NeedsReview) {
         messages.extend(review::show(findings, ui));
     } else {
+        messages.extend(narrow::show(findings, ui));
         messages.extend(table(findings, ui));
     }
     messages
@@ -59,7 +64,7 @@ fn stat_card(
 
 fn table(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
-    TableBuilder::new(ui)
+    following(findings, ui)
         .striped(true)
         .sense(Sense::click())
         .column(Column::exact(130.0))
@@ -74,6 +79,22 @@ fn table(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     messages
 }
 
+/// The table, moved only when another file is picked, so as to show it.
+fn following<'a>(findings: &Findings, ui: &'a mut egui::Ui) -> TableBuilder<'a> {
+    let row = findings.selected.as_deref().and_then(|path| findings.row_of(path));
+    let moved = is_moved(row, ui).then_some(row).flatten();
+    let table = TableBuilder::new(ui);
+    if let Some(row) = moved { table.scroll_to_row(row, None) } else { table }
+}
+
+/// Whether the picked row is another than in the last frame.
+fn is_moved(row: Option<usize>, ui: &egui::Ui) -> bool {
+    let kept = Id::unique("picked-row");
+    let before: Option<Option<usize>> = ui.data(|data| data.get_temp(kept));
+    ui.data_mut(|data| data.insert_temp(kept, row));
+    before != Some(row)
+}
+
 fn header(mut header: egui_extras::TableRow<'_, '_>) {
     for title in ["Status", "File", "Detail"] {
         header.col(|ui| {
@@ -86,6 +107,7 @@ fn table_row(findings: &Findings, mut row: egui_extras::TableRow<'_, '_>) -> Opt
     let index = *findings.visible.get(row.index())?;
     let (judgement, action) = findings.row(index)?;
     let described = describe(judgement, action);
+    row.set_selected(findings.selected.as_deref() == Some(judgement.takeout.as_path()));
     row.col(|ui| badge(ui, described.label, theme::bucket_color(described.bucket)));
     row.col(|ui| path_label(ui, &judgement.takeout));
     row.col(|ui| {
@@ -137,57 +159,4 @@ fn copy_button(findings: &Findings, main: bool, ui: &mut egui::Ui) -> Option<Msg
     let show = if main { primary } else { plain };
     let clicked = show(ui, &label, tally.anything()).clicked();
     clicked.then_some(Msg::AskCommit)
-}
-
-/// What copying would do, or that there is nothing to copy.
-fn outlook(findings: &Findings) -> String {
-    let tally = findings.tally;
-    let brings = text::brings(tally.brings);
-    if tally.copies == 0 && tally.undecided == 0 {
-        return nothing_new(brings);
-    }
-    let with = brings.map(|brings| format!(" with {brings},")).unwrap_or_default();
-    let into = findings.request.library.display();
-    format!("{}{with} into {into}", text::human_bytes(tally.copy_bytes))
-}
-
-/// What to say when every photo is in the library already.
-fn nothing_new(brings: Option<String>) -> String {
-    brings.map_or_else(
-        || "You already have all of these.".to_owned(),
-        |brings| format!("Adds {brings} to photos you already have."),
-    )
-}
-
-fn question(copies: usize, undecided: usize) -> String {
-    let left_out = format!(" {} undecided will be left out.", text::count(undecided));
-    let left_out = if undecided > 0 { left_out.as_str() } else { "" };
-    match copies {
-        0 => format!("Add these details?{left_out}"),
-        copies => format!("Copy {}?{left_out}", text::photos(copies)),
-    }
-}
-
-const fn agreed(copies: usize) -> &'static str {
-    if copies == 0 { "Yes, add" } else { "Yes, copy" }
-}
-
-/// Asked over the page before every copy, saying what it would leave out.
-fn asked(findings: &Findings, ui: &egui::Ui) -> Vec<Msg> {
-    if findings.commit != Commit::Confirming {
-        return Vec::new();
-    }
-    let tally = findings.tally;
-    let shown = Modal::new(Id::unique("confirm-copy")).show(ui.ctx(), |ui| {
-        ui.label(RichText::new(question(tally.copies, tally.undecided)).strong());
-        ui.label(muted(outlook(findings)));
-        ui.horizontal(|ui| {
-            let yes = primary(ui, agreed(tally.copies), true).clicked().then_some(Msg::Commit);
-            let no = plain(ui, text::CANCEL, true).clicked().then_some(Msg::DropCommit);
-            yes.or(no)
-        })
-        .inner
-    });
-    let closed = shown.should_close().then_some(Msg::DropCommit);
-    shown.inner.or(closed).into_iter().collect()
 }

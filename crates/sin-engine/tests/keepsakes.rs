@@ -9,13 +9,17 @@ use support::{jpeg, put, roots, run_quick, sidecar, world, zip_of};
 
 const ALBUM: &[u8] = br#"{"title":"Paris","access":"protected","date":{"timestamp":"1"}}"#;
 
-/// What the Takeout holding these files says.
+/// What the Takeout holding these files says of albums, people and
+/// favourites.
 fn told(files: &[(&str, &[u8])]) -> Gains {
     let world = world();
     for (name, bytes) in files {
         put(world.takeout.path(), name, bytes);
     }
-    run_quick(&roots(world.library.path(), world.takeout.path())).keepsakes.brought
+    let brought = run_quick(&roots(world.library.path(), world.takeout.path())).keepsakes.brought;
+    let plain =
+        brought.into_iter().map(|(photo, extras)| (photo, Extras { taken: None, ..extras }));
+    plain.filter(|(_, extras)| !extras.is_empty()).collect()
 }
 
 fn of<'a>(told: &'a Gains, photo: &str) -> Option<&'a Extras> {
@@ -84,4 +88,18 @@ fn a_huge_file_is_not_read_for_an_album() {
     let huge = [ALBUM, padding.as_bytes()].concat();
     let told = told(&[("Paris/A.jpg", &jpeg(40, 30, 1)), ("Paris/metadata.json", &huge)]);
     assert!(told.is_empty());
+}
+
+#[test]
+fn when_and_where_a_photo_was_taken_is_told_only_by_the_file_beside_it() {
+    let world = world();
+    let place = r#","description":"The tower","geoData":{"latitude":48.8,"longitude":2.3}"#;
+    put(world.takeout.path(), "A.jpg", &jpeg(40, 30, 1));
+    put(world.takeout.path(), "A.jpg.json", sidecar(1_710_000_000, place).as_bytes());
+    put(world.takeout.path(), "B.jpg", &support::with_exif(&jpeg(40, 30, 2), support::TAKEN));
+    let brought = run_quick(&roots(world.library.path(), world.takeout.path())).keepsakes.brought;
+    assert_eq!(brought.len(), 1, "nothing is beside the other");
+    let told = &brought[Path::new("A.jpg")];
+    assert_eq!(told.caption.as_deref(), Some("The tower"));
+    assert!(told.taken.is_some() && told.place.is_some());
 }

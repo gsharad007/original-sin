@@ -2,11 +2,11 @@
 
 mod common;
 
-use common::chosen;
+use common::{chosen, found};
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use original_sin::model::{Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen};
+use original_sin::model::{Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen, Seen};
 use original_sin::view::view;
 use sin_core::{Action, ContentHash, CopyJob, Layout};
 use sin_engine::{Copied, CopyError, Outcome, Thoroughness};
@@ -44,12 +44,7 @@ fn settle(harness: &mut Harness<'static, Model>) {
 }
 
 fn judged(import: u8, covered: u8, doubtful: u8) -> Model {
-    let mut model = chosen();
-    drop(model.step(Msg::StartScan));
-    drop(model.step(Msg::ScanEnded(ScanEnd::Done(Box::new(common::scan_with(
-        import, covered, doubtful,
-    ))))));
-    model
+    found(common::scan_with(import, covered, doubtful))
 }
 
 #[test]
@@ -154,6 +149,7 @@ fn job(name: &str) -> CopyJob {
         to: format!("2024/{name}").into(),
         stamp: None,
         taken: None,
+        clock: None,
         content: ContentHash::from_bytes([1; 32]),
         bytes: 1000,
         place: None,
@@ -174,6 +170,7 @@ fn done(planned: usize, outcomes: Vec<Outcome>) -> Model {
         library: "/photos".into(),
         takeout: "/takeout".into(),
         layout: Layout::YearDay,
+        by_hand: false,
         depth: Thoroughness::Quick,
     };
     let actions = (0..planned).map(|n| Action::Copy(job(&format!("p{n}.jpg")))).collect();
@@ -237,4 +234,97 @@ fn the_finished_screen_offers_to_open_export_and_restart() {
     harness.get_by_label("Import more").click();
     harness.run_steps(2);
     assert!(matches!(harness.state().0.screen, Screen::Setup(_)));
+}
+
+#[test]
+fn a_run_that_filled_the_disk_says_so() {
+    let full = CopyError::Io(std::io::ErrorKind::StorageFull.into());
+    let ended = Outcome { job: job("a.jpg"), result: Err(full) };
+    let harness = harness(done(3, vec![ended]));
+    harness.get_by_label_contains("2 photos not copied because the disk is full");
+}
+
+/// The library's disk having this much free.
+fn with_room(model: &mut Model, free: u64) {
+    let seen = Seen { library: "/photos".into(), layout: None, free: Some(free) };
+    drop(model.step(Msg::LibrarySeen(seen)));
+}
+
+#[test]
+fn too_little_room_is_said_and_nothing_can_be_copied_until_there_is_more() {
+    let mut model = judged(3, 0, 0);
+    with_room(&mut model, 1000);
+    let mut harness = harness(model);
+    harness.get_by_label("1.9 KB too little room for the 2.9 KB into /photos");
+    harness.get_by_label("Copy 3 photos").click();
+    harness.run();
+    harness.get_by_label_contains("The disk has only 1000 B free.");
+    harness.get_by_label("Yes, copy").click();
+    harness.run_steps(2);
+    assert!(matches!(harness.state().screen, Screen::Findings(_)));
+    with_room(harness.state_mut(), 9000);
+    harness.run();
+    harness.get_by_label("The disk has 8.7 KB free.");
+    harness.get_by_label("Yes, copy").click();
+    harness.run_steps(2);
+    assert!(matches!(harness.state().screen, Screen::Absolving(_)));
+}
+
+#[test]
+fn what_is_listed_can_be_left_out_and_is_counted() {
+    let mut harness = harness(judged(3, 0, 0));
+    drop(harness.state_mut().step(Msg::Narrow("t/i1".into())));
+    harness.run();
+    harness.get_by_label("Leave out all listed").click();
+    harness.run_steps(2);
+    harness.get_by_label("Left out");
+    harness.get_by_label("1.9 KB into /photos, 1 left out");
+    harness.get_by_label("Bring all listed").click();
+    harness.run_steps(2);
+    harness.get_by_label("Copy 3 photos");
+    drop(harness.state_mut().step(Msg::Narrow(String::new())));
+    drop(harness.state_mut().step(Msg::Select("t/i2.jpg".into())));
+    harness.run();
+    harness.get_by_label("Leave out (K)").click();
+    harness.run_steps(2);
+    harness.get_by_label("Copy 2 photos");
+    harness.get_by_label("Bring (I)").click();
+    harness.run_steps(2);
+    harness.get_by_label("Copy 3 photos");
+}
+
+#[test]
+fn the_list_moves_to_show_the_file_picked() {
+    let mut harness = harness(judged(90, 0, 0));
+    assert!(harness.query_by_label_contains("i89.jpg").is_none());
+    drop(harness.state_mut().step(Msg::Select("t/i89.jpg".into())));
+    harness.run_steps(20);
+    assert!(harness.query_all_by_label_contains("i89.jpg").next().is_some());
+}
+
+#[test]
+fn empty_files_are_counted() {
+    let mut scan = common::scan_with(1, 0, 0);
+    let empty = |n: u8| sin_engine::Unreadable::new(format!("/photos/e{n}.jpg"), &"it is empty");
+    scan.unreadable.extend((0..21).map(empty));
+    let model = found(scan);
+    let harness = harness(model);
+    harness.get_by_label("21 empty or unreadable");
+}
+
+#[test]
+fn a_poorer_version_in_the_import_is_put_beside_the_better() {
+    let mut scan = common::scan_with(2, 0, 0);
+    let (doubt, candidates) = (sin_core::Doubt::Poorer, vec!["t/i1.jpg".into()]);
+    scan.judgements[0].verdict = sin_core::Verdict::Review { doubt, candidates };
+    let model = found(scan);
+    let mut harness = harness(model);
+    harness.get_by_label("a better version of it is in this import");
+    harness.get_by_label("Review 1 photo").click();
+    harness.run_steps(2);
+    settle(&mut harness);
+    drop(harness.state_mut().step(Msg::PreviewReady("t/i1.jpg".into(), None)));
+    harness.run();
+    harness.get_by_label("The better version, also in this import");
+    harness.get_by_label_contains("i1.jpg");
 }

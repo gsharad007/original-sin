@@ -43,6 +43,9 @@ pub const OTHER_FOLDERS: &str = "Other folders";
 /// The ending of a copy still being written and checked.
 const PARTIAL: &str = "partial-backup";
 
+/// The ending of a photo that an import has not copied whole yet.
+const HALF_IMPORTED: &str = "original-sin-partial";
+
 /// How far apart two file times may be and still count as the same: FAT
 /// disks keep times to two seconds.
 const SAME_TIME: Duration = Duration::from_secs(2);
@@ -170,6 +173,7 @@ fn places(plan: Plan<'_>, others: &[PathBuf]) -> Result<Folders, String> {
     Ok(Folders { places: std::iter::once(own).chain(added).collect(), missing })
 }
 
+const NO_ROOM: &str = "the backup disk has no room for it";
 const NOT_THERE: &str = "the folder is not there: plug its disk in to back it up";
 
 /// Where a folder added to the library goes in the backup: under
@@ -225,7 +229,7 @@ fn library_files(library: &Path) -> (Vec<PathBuf>, Vec<(PathBuf, String)>) {
 }
 
 fn is_partial(path: &Path) -> bool {
-    path.extension().is_some_and(|extension| extension == PARTIAL)
+    path.extension().is_some_and(|extension| extension == PARTIAL || extension == HALF_IMPORTED)
 }
 
 enum Done {
@@ -309,6 +313,7 @@ fn copy_checked(source: &Path, target: &Path, facts: &fs::Metadata) -> Result<()
     if let Some(folder) = target.parent() {
         fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }
+    fits(target, facts.len())?;
     let partial = partial_name(target);
     let result = write_copy(source, &partial, facts.modified().ok())
         .and_then(|read| verify(&partial, read))
@@ -317,6 +322,12 @@ fn copy_checked(source: &Path, target: &Path, facts: &fs::Metadata) -> Result<()
         drop(fs::remove_file(&partial));
     }
     result
+}
+
+/// Fails when the disk says it has less free than so many bytes.
+fn fits(target: &Path, bytes: u64) -> Result<(), String> {
+    let free = target.parent().and_then(sin_engine::free_space);
+    if free.is_none_or(|free| free >= bytes) { Ok(()) } else { Err(NO_ROOM.to_owned()) }
 }
 
 fn partial_name(target: &Path) -> PathBuf {

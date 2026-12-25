@@ -13,7 +13,9 @@ use rayon::prelude::*;
 use sin_core::{ContentHash, Extras, Gains};
 
 use crate::beside::{self, Beside, Shot, Told};
+use crate::export::export_of;
 use crate::listing::Listing;
+use crate::read::Read;
 use crate::source::Opener;
 
 /// The largest file read to see whether it is about an album or a photo:
@@ -24,6 +26,8 @@ const LARGEST: u64 = 1 << 20;
 pub(crate) struct Note {
     /// The photo, within the Takeout.
     pub photo: PathBuf,
+    /// The folder of both in the whole export.
+    pub folder: PathBuf,
     pub content: ContentHash,
     /// The file that says it.
     pub file: PathBuf,
@@ -31,15 +35,27 @@ pub(crate) struct Note {
 }
 
 /// What the Takeout says of each of its photos.
-pub(crate) fn gather(root: &Path, listing: &Listing, notes: &[Note]) -> Gains {
-    let loose = loose(root, listing, notes);
+pub(crate) fn gather(root: &Path, listing: &Listing, read: &Read) -> Gains {
+    let loose = loose(root, listing, &read.notes);
     let titles = titles(&loose);
-    let own = notes.iter().map(|note| (note.photo.as_path(), note.told.extras.clone()));
+    let own = read.notes.iter().map(|note| (note.photo.as_path(), note.told.extras.clone()));
     let within = listing.media.iter().map(|item| {
         let title = titles.get(item.folder.as_path()).copied();
         (item.relative.as_path(), Extras::new(false, [], title))
     });
-    joined(own.chain(within).chain(listed(&loose, &titles, &shots(notes))))
+    let own = own.chain(within).chain(details(read));
+    joined(own.chain(listed(&loose, &titles, &shots(&read.notes))))
+}
+
+/// When and where each photo was taken, and its caption, as the file beside
+/// it says.
+fn details(read: &Read) -> impl Iterator<Item = (&Path, Extras)> {
+    let noted: BTreeSet<&Path> = read.notes.iter().map(|note| note.photo.as_path()).collect();
+    let told = read.facts.iter().filter(move |facts| noted.contains(facts.path()));
+    told.map(|facts| {
+        let (taken, place, caption) = (facts.local, facts.place, facts.caption.clone());
+        (facts.path(), Extras { taken, place, caption, ..Extras::default() })
+    })
 }
 
 /// The title of each folder that is an album.
@@ -60,9 +76,9 @@ fn listed<'a>(
 ) -> Vec<(&'a Path, Extras)> {
     let photos = loose.iter().filter_map(|(folder, beside)| {
         let Beside::Photo(told) = beside else { return None };
-        let (photo, _) = (*shots.get(told.shot.as_ref()?)?)?;
+        let (photo, _) = (*shots.get(&(export_of(folder), told.shot.as_ref()?))?)?;
         let mut extras = told.extras.clone();
-        extras.join(&Extras::new(false, [], titles.get(folder).copied()));
+        extras.join(Extras::new(false, [], titles.get(folder).copied()));
         Some((photo, extras))
     });
     photos.collect()
@@ -72,7 +88,7 @@ fn listed<'a>(
 fn joined<'a>(said: impl Iterator<Item = (&'a Path, Extras)>) -> Gains {
     let mut gains = Gains::new();
     for (photo, extras) in said.filter(|(_, extras)| !extras.is_empty()) {
-        gains.entry(photo.to_path_buf()).or_default().join(&extras);
+        gains.entry(photo.to_path_buf()).or_default().join(extras);
     }
     gains
 }
@@ -81,7 +97,6 @@ fn joined<'a>(said: impl Iterator<Item = (&'a Path, Extras)>) -> Gains {
 fn loose<'a>(root: &Path, listing: &'a Listing, notes: &[Note]) -> Vec<(&'a Path, Beside)> {
     let taken: BTreeSet<&Path> = notes.iter().map(|note| note.file.as_path()).collect();
     let all = listing.sidecars.iter();
-    let all = all.flat_map(|(folder, files)| files.iter().map(|(_, file)| (&**folder, &**file)));
     let files: Vec<(&Path, &Path)> = all.filter(|(_, file)| !taken.contains(file)).collect();
     let read = |opener: &mut Opener, (folder, file)| Some((folder, read(opener, root, file)?));
     files.into_par_iter().map_init(Opener::default, read).flatten().collect()
@@ -96,16 +111,16 @@ fn read(opener: &mut Opener, root: &Path, file: &Path) -> Option<Beside> {
     is_small.then(|| beside::beside(&String::from_utf8_lossy(&text)))?
 }
 
-/// The photo of each shot, or none where several different ones share its
-/// name and moment.
-type Shots<'a> = HashMap<&'a Shot, Option<(&'a Path, ContentHash)>>;
+/// The photo of each shot of an export, or none where several different ones
+/// share its name and moment.
+type Shots<'a> = HashMap<(&'a Path, &'a Shot), Option<(&'a Path, ContentHash)>>;
 
 fn shots(notes: &[Note]) -> Shots<'_> {
     let mut shots = HashMap::new();
     for note in notes {
         let photo = (note.photo.as_path(), note.content);
         let Some(shot) = &note.told.shot else { continue };
-        let held = shots.entry(shot).or_insert(Some(photo));
+        let held = shots.entry((export_of(&note.folder), shot)).or_insert(Some(photo));
         *held = held.filter(|(_, content)| *content == note.content);
     }
     shots

@@ -37,10 +37,8 @@ fn side_notes(ui: &mut egui::Ui, summary: Summary) {
         ui.label(muted(format!("{} {}", text::photos(summary.details_kept), text::DETAILS_KEPT)));
     }
     if summary.left_out > 0 {
-        ui.label(muted(format!(
-            "{} not copied because the run was cancelled",
-            text::photos(summary.left_out)
-        )));
+        let why = if summary.full { "the disk is full" } else { "the run was cancelled" };
+        ui.label(muted(format!("{} not copied because {why}", text::photos(summary.left_out))));
     }
 }
 

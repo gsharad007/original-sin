@@ -1,5 +1,6 @@
 use super::*;
 use crate::hash::ContentHash;
+use crate::moment::LocalSecond;
 use crate::plan::CopyJob;
 use crate::verdict::Tier;
 
@@ -36,6 +37,7 @@ fn copied(path: &str, to: &str) -> (Judgement, Action) {
         to: to.into(),
         stamp: None,
         taken: None,
+        clock: None,
         content,
         bytes: 1,
         place: None,
@@ -119,4 +121,47 @@ fn photos_undecided_or_out_of_sight_gain_nothing() {
     for hidden in ["old.ZIP/a.jpg", ".picasaoriginals/a.jpg", "x/@eaDir/a.jpg"] {
         assert!(gains(&brought, &[], &[covered("t.jpg", hidden)]).is_empty(), "{hidden}");
     }
+}
+
+/// A copy that brings its own caption along.
+fn captioned(path: &str, caption: &str) -> (Judgement, Action) {
+    let (judgement, action) = copied(path, path);
+    let Action::Copy(job) = action else { return (judgement, action) };
+    (judgement, Action::Copy(CopyJob { caption: Some(caption.into()), ..job }))
+}
+
+fn telling(caption: &str) -> Extras {
+    Extras { caption: Some(caption.into()), ..Extras::default() }
+}
+
+#[test]
+fn details_go_to_photos_that_have_none_and_not_to_copies_that_bring_them() {
+    let all = [covered("a.jpg", "a.jpg"), covered("b.jpg", "b.jpg"), captioned("c.jpg", "Sea")];
+    let taken = LocalSecond::from_unix(9);
+    let brought = [
+        ("a.jpg", Extras { taken: Some(taken), ..telling("Sea") }),
+        ("b.jpg", telling("Sea")),
+        ("c.jpg", telling("Sea")),
+    ];
+    let gained = gains(&brought, &[("b.jpg", telling("Hers"))], &all);
+    assert_eq!(gained, said(&[("a.jpg", Extras { taken: Some(taken), ..telling("Sea") })]));
+    assert!(gained[Path::new("a.jpg")].has_details());
+    assert!(!Extras::new(true, ["Ann"], ["Rome"]).has_details());
+}
+
+#[test]
+fn a_poorer_version_left_out_tells_the_better_one() {
+    let verdict = Verdict::Review { doubt: Doubt::Poorer, candidates: vec!["ben.jpg".into()] };
+    let left = (judged("ann.jpg", verdict.clone()), skipped("ann.jpg", SkipReason::KeptOriginal));
+    let brought = [("ann.jpg", Extras::new(true, [], ["Rome"]))];
+    let both = [left, copied("ben.jpg", "2024/ben.jpg")];
+    let expected = said(&[("2024/ben.jpg", Extras::new(true, [], ["Rome"]))]);
+    assert_eq!(gains(&brought, &[], &both), expected);
+    let waiting = Action::Decide {
+        path: "ann.jpg".into(),
+        doubt: Doubt::Poorer,
+        candidates: vec!["ben.jpg".into()],
+    };
+    let both = [(judged("ann.jpg", verdict), waiting), copied("ben.jpg", "2024/ben.jpg")];
+    assert_eq!(gains(&brought, &[], &both), Gains::new(), "not before it is decided");
 }

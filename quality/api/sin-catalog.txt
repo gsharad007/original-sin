@@ -1922,7 +1922,7 @@ pub sin_catalog::Meta::rotation: sin_catalog::Rotation
 pub sin_catalog::Meta::tags: alloc::collections::btree::set::BTreeSet<sin_catalog::Tag>
 pub sin_catalog::Meta::taken: core::option::Option<sin_catalog::When>
 impl sin_catalog::Meta
-pub fn sin_catalog::Meta::gain(&mut self, &sin_core::keepsakes::Extras)
+pub fn sin_catalog::Meta::gain(&mut self, &sin_core::keepsakes::extras::Extras)
 pub fn sin_catalog::Meta::has_person(&self, &str) -> bool
 pub fn sin_catalog::Meta::is_empty(&self) -> bool
 pub fn sin_catalog::Meta::merged(self, &Self) -> Self

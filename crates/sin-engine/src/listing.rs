@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use sin_core::{MediaKind, UtcSecond};
 use walkdir::{DirEntry, WalkDir};
 
+use crate::export::{Sidecars, whole};
 use crate::source::{Archive, is_zip, open_archive};
 use crate::unreadable::Unreadable;
 
@@ -11,6 +11,7 @@ use crate::unreadable::Unreadable;
 pub(crate) struct Item {
     pub relative: PathBuf,
     pub kind: MediaKind,
+    /// Its folder in the whole export, as [`whole`] gives it.
     pub folder: PathBuf,
     pub bytes: u64,
     pub modified: Option<UtcSecond>,
@@ -20,7 +21,7 @@ pub(crate) struct Item {
 #[derive(Debug, Default)]
 pub(crate) struct Listing {
     pub media: Vec<Item>,
-    pub sidecars: BTreeMap<PathBuf, Vec<(String, PathBuf)>>,
+    pub sidecars: Sidecars,
     pub unreadable: Vec<Unreadable>,
 }
 
@@ -62,38 +63,22 @@ impl Listing {
             *self = std::mem::take(self).with_archive(path, root, relative);
             return;
         }
-        let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
         let metadata = entry.metadata().ok();
         let bytes = metadata.as_ref().map_or(0, std::fs::Metadata::len);
         let modified = metadata
             .and_then(|found| found.modified().ok())
             .map(|stamp| UtcSecond::from_unix(crate::clock::unix_seconds(stamp)));
-        self.sort_out(relative, folder_of(relative), extension, (bytes, modified, 0));
+        self.sort_out(relative, (bytes, modified, 0));
     }
 
-    fn sort_out(
-        &mut self,
-        relative: &Path,
-        folder: &Path,
-        extension: &str,
-        (bytes, modified, crc): (u64, Option<UtcSecond>, u32),
-    ) {
+    fn sort_out(&mut self, relative: &Path, (bytes, modified, crc): (u64, Option<UtcSecond>, u32)) {
+        let folder = whole(folder_of(relative));
+        let extension = relative.extension().and_then(|e| e.to_str()).unwrap_or_default();
+        let relative = relative.to_path_buf();
         if extension.eq_ignore_ascii_case("json") {
-            let name = relative.file_name().map(|n| n.to_string_lossy().into_owned());
-            self.sidecars
-                .entry(folder.to_path_buf())
-                .or_default()
-                .extend(name.map(|name| (name, relative.to_path_buf())));
+            self.sidecars.add(&folder, relative);
         } else if let Some(kind) = MediaKind::from_extension(extension) {
-            let item = Item {
-                relative: relative.to_path_buf(),
-                kind,
-                folder: folder.to_path_buf(),
-                bytes,
-                modified,
-                crc,
-            };
-            self.media.push(item);
+            self.media.push(Item { relative, kind, folder, bytes, modified, crc });
         }
     }
 
@@ -119,7 +104,6 @@ impl Listing {
         if inner.starts_with("__MACOSX") {
             return;
         }
-        let extension = inner.extension().and_then(|e| e.to_str()).unwrap_or_default();
         let modified = entry.last_modified().and_then(|d| {
             UtcSecond::from_civil(
                 i32::from(d.year()),
@@ -129,16 +113,18 @@ impl Listing {
             )
         });
         let stats = (entry.size(), modified, entry.crc32());
-        self.sort_out(&prefix.join(&inner), folder_of(&inner), extension, stats);
+        self.sort_out(&prefix.join(&inner), stats);
     }
 
     pub(crate) fn sidecar_of(&self, item: &Item) -> Option<PathBuf> {
         let name = item.relative.file_name()?.to_string_lossy();
-        self.sidecars
-            .get(&item.folder)?
-            .iter()
-            .find(|(json, _)| sin_core::is_sidecar_for(&name, json))
-            .map(|(_, path)| path.clone())
+        self.sidecars.about(&item.folder, &name).map(Path::to_path_buf)
+    }
+
+    /// The photos and videos that hold nothing, each told of as unreadable.
+    pub(crate) fn empty(&self, root: &Path) -> Vec<Unreadable> {
+        let empty = self.media.iter().filter(|item| item.bytes == 0);
+        empty.map(|item| Unreadable::new(root.join(&item.relative), &"it is empty")).collect()
     }
 }
 

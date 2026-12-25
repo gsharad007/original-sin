@@ -31,6 +31,8 @@ impl core::marker::StructuralPartialEq for sin_core::Choice
 pub enum sin_core::Doubt
 pub sin_core::Doubt::Burst
 pub sin_core::Doubt::Lookalike
+pub sin_core::Doubt::Poorer
+pub sin_core::Doubt::Recording
 pub sin_core::Doubt::Richer
 impl core::clone::Clone for sin_core::Doubt
 pub fn sin_core::Doubt::clone(&self) -> Self
@@ -42,12 +44,14 @@ pub fn sin_core::Doubt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::
 impl core::marker::Copy for sin_core::Doubt
 impl core::marker::StructuralPartialEq for sin_core::Doubt
 pub enum sin_core::Layout
+pub sin_core::Layout::Day
 pub sin_core::Layout::Year
 pub sin_core::Layout::YearDay
 pub sin_core::Layout::YearMonth
 impl sin_core::Layout
-pub const sin_core::Layout::ALL: [Self; 3]
+pub const sin_core::Layout::ALL: [Self; 4]
 pub fn sin_core::Layout::folder(self, core::option::Option<time::date::Date>) -> std::path::PathBuf
+pub fn sin_core::Layout::followed<'a>(impl core::iter::traits::collect::IntoIterator<Item = &'a std::path::Path>) -> core::option::Option<Self>
 impl core::clone::Clone for sin_core::Layout
 pub fn sin_core::Layout::clone(&self) -> Self
 impl core::cmp::Eq for sin_core::Layout
@@ -64,6 +68,7 @@ pub sin_core::MediaKind::Photo
 pub sin_core::MediaKind::Video
 impl sin_core::MediaKind
 pub fn sin_core::MediaKind::from_extension(&str) -> core::option::Option<Self>
+pub fn sin_core::MediaKind::is_clip(&str) -> bool
 pub fn sin_core::MediaKind::is_raw(&std::path::Path) -> bool
 impl core::clone::Clone for sin_core::MediaKind
 pub fn sin_core::MediaKind::clone(&self) -> Self
@@ -90,6 +95,7 @@ pub sin_core::SkipReason::Covered
 pub sin_core::SkipReason::Covered::by: std::path::PathBuf
 pub sin_core::SkipReason::Covered::tier: sin_core::Tier
 pub sin_core::SkipReason::KeptOriginal
+pub sin_core::SkipReason::LeftOut
 pub sin_core::SkipReason::Redundant
 pub sin_core::SkipReason::Redundant::of: std::path::PathBuf
 impl core::clone::Clone for sin_core::SkipReason
@@ -180,6 +186,7 @@ impl core::marker::StructuralPartialEq for sin_core::ContentHash
 pub struct sin_core::CopyJob
 pub sin_core::CopyJob::bytes: u64
 pub sin_core::CopyJob::caption: core::option::Option<alloc::string::String>
+pub sin_core::CopyJob::clock: core::option::Option<sin_core::LocalSecond>
 pub sin_core::CopyJob::content: sin_core::ContentHash
 pub sin_core::CopyJob::from: std::path::PathBuf
 pub sin_core::CopyJob::place: core::option::Option<sin_core::Place>
@@ -212,12 +219,16 @@ impl core::marker::Copy for sin_core::Dimensions
 impl core::marker::StructuralPartialEq for sin_core::Dimensions
 pub struct sin_core::Extras
 pub sin_core::Extras::albums: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+pub sin_core::Extras::caption: core::option::Option<alloc::string::String>
 pub sin_core::Extras::favorite: bool
 pub sin_core::Extras::people: alloc::collections::btree::set::BTreeSet<alloc::string::String>
+pub sin_core::Extras::place: core::option::Option<sin_core::Place>
+pub sin_core::Extras::taken: core::option::Option<sin_core::LocalSecond>
 impl sin_core::Extras
-pub fn sin_core::Extras::beyond(self, &Self) -> Self
+pub fn sin_core::Extras::beyond(&self, &Self) -> Self
+pub const fn sin_core::Extras::has_details(&self) -> bool
 pub fn sin_core::Extras::is_empty(&self) -> bool
-pub fn sin_core::Extras::join(&mut self, &Self)
+pub fn sin_core::Extras::join(&mut self, Self)
 pub fn sin_core::Extras::new<'a>(bool, impl core::iter::traits::collect::IntoIterator<Item = &'a str>, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> Self
 impl core::clone::Clone for sin_core::Extras
 pub fn sin_core::Extras::clone(&self) -> Self
@@ -234,8 +245,10 @@ pub sin_core::Facts::aliases: alloc::vec::Vec<sin_core::ContentHash>
 pub sin_core::Facts::bytes: u64
 pub sin_core::Facts::camera: core::option::Option<sin_core::Camera>
 pub sin_core::Facts::caption: core::option::Option<alloc::string::String>
+pub sin_core::Facts::clip: core::option::Option<sin_core::ContentHash>
 pub sin_core::Facts::clock_guessed: bool
 pub sin_core::Facts::content: sin_core::ContentHash
+pub sin_core::Facts::cut_short: bool
 pub sin_core::Facts::fraction: core::option::Option<sin_core::Fraction>
 pub sin_core::Facts::kind: sin_core::MediaKind
 pub sin_core::Facts::live: core::option::Option<sin_core::LiveId>
@@ -249,16 +262,19 @@ pub sin_core::Facts::shot: core::option::Option<alloc::boxed::Box<sin_core::Shot
 pub sin_core::Facts::utc: core::option::Option<sin_core::UtcSecond>
 pub sin_core::Facts::visual: core::option::Option<sin_core::VisualHash>
 impl sin_core::Facts
-pub const fn sin_core::Facts::bare(std::path::PathBuf, sin_core::MediaKind, sin_core::ContentHash) -> Self
+pub fn sin_core::Facts::bare(std::path::PathBuf, sin_core::MediaKind, sin_core::ContentHash) -> Self
 pub fn sin_core::Facts::calendar_date(&self) -> core::option::Option<time::date::Date>
-pub fn sin_core::Facts::has_compatible_shape(&self, &Self) -> bool
 pub fn sin_core::Facts::is_photo(&self) -> bool
-pub fn sin_core::Facts::looks_like(&self, &Self) -> bool
 pub fn sin_core::Facts::moment(&self) -> core::option::Option<sin_core::LocalSecond>
 pub fn sin_core::Facts::path(&self) -> &std::path::Path
+pub fn sin_core::Facts::stamp(&self) -> core::option::Option<sin_core::UtcSecond>
+impl sin_core::Facts
+pub fn sin_core::Facts::has_compatible_shape(&self, &Self) -> bool
+pub fn sin_core::Facts::is_edited(&self) -> bool
+pub fn sin_core::Facts::looks_like(&self, &Self) -> bool
+pub fn sin_core::Facts::recorded_alike(&self, &Self) -> bool
 pub fn sin_core::Facts::richer_than(&self, &Self) -> bool
 pub fn sin_core::Facts::shot_alike(&self, &Self) -> bool
-pub fn sin_core::Facts::stamp(&self) -> core::option::Option<sin_core::UtcSecond>
 impl core::clone::Clone for sin_core::Facts
 pub fn sin_core::Facts::clone(&self) -> Self
 impl core::fmt::Debug for sin_core::Facts
@@ -385,8 +401,9 @@ impl core::fmt::Debug for sin_core::Place
 pub fn sin_core::Place::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_core::Place
 impl core::marker::StructuralPartialEq for sin_core::Place
-pub struct sin_core::Plan
+pub struct sin_core::Plan(_)
 impl sin_core::Plan
+pub fn sin_core::Plan::action(&self, usize, core::option::Option<sin_core::Choice>) -> core::option::Option<sin_core::Action>
 pub fn sin_core::Plan::actions(&self, &sin_core::Decisions) -> alloc::vec::Vec<sin_core::Action>
 pub fn sin_core::Plan::new(&[sin_core::Facts], &[sin_core::Facts], alloc::vec::Vec<sin_core::Judgement>, sin_core::Layout) -> Self
 impl core::clone::Clone for sin_core::Plan
@@ -496,5 +513,8 @@ impl core::marker::Copy for sin_core::VisualHash
 impl core::marker::StructuralPartialEq for sin_core::VisualHash
 pub fn sin_core::is_sidecar_for(&str, &str) -> bool
 pub fn sin_core::judge(&[sin_core::Facts], &[sin_core::Facts]) -> alloc::vec::Vec<sin_core::Judgement>
+pub fn sin_core::judge_among(&[sin_core::Facts], alloc::vec::Vec<sin_core::Judgement>) -> alloc::vec::Vec<sin_core::Judgement>
+pub fn sin_core::met_again(&[sin_core::Facts], &[sin_core::Judgement]) -> alloc::collections::btree::set::BTreeSet<std::path::PathBuf>
+pub fn sin_core::sidecar_names(&str) -> impl core::iter::traits::iterator::Iterator<Item = alloc::string::String> + use<'_>
 pub type sin_core::Decisions = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Choice>
 pub type sin_core::Gains = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Extras>

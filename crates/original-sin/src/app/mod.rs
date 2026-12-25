@@ -190,7 +190,10 @@ impl App {
     fn switch(&mut self, tab: Tab) -> Vec<Cmd> {
         self.tab = tab;
         match tab {
-            Tab::Import => self.look_for_devices(),
+            Tab::Import => {
+                let look = self.library_root().map(|root| Cmd::Merge(merge::Cmd::LookAt(root)));
+                self.look_for_devices().into_iter().chain(look).collect()
+            }
             Tab::Library | Tab::Map => self.open_library(),
         }
     }
@@ -273,34 +276,6 @@ impl App {
             tasks::Kind::Restore => vec![Cmd::Restore(restore::Cmd::Stop)],
             _ => vec![Cmd::Library(library::Cmd::Stop(kind))],
         }
-    }
-
-    fn map_step(&mut self, msg: map::Msg) -> Vec<Cmd> {
-        match self.map.on(msg) {
-            map::Effect::None => Vec::new(),
-            map::Effect::Fit(size) => {
-                let places = self.shown_places();
-                self.map.fit(&places, size);
-                Vec::new()
-            }
-            map::Effect::Show(members) => self.show_on_map_click(&members),
-            map::Effect::Place(place) => {
-                self.tell_library(library::edit::Msg::Apply(Edit::Place(Some(place))))
-            }
-        }
-    }
-
-    fn shown_places(&self) -> Vec<sin_core::Place> {
-        let entries = self.library.shown.iter().filter_map(|&at| self.library.catalog.get(at));
-        entries.filter_map(sin_catalog::Entry::place).collect()
-    }
-
-    fn show_on_map_click(&mut self, members: &[usize]) -> Vec<Cmd> {
-        let entries = members.iter().filter_map(|&at| self.library.catalog.get(at));
-        let paths = entries.map(|entry| entry.path().to_path_buf()).collect();
-        self.tab = Tab::Library;
-        drop(self.library.on(library::browse::Msg::Show(Collection::Paths(paths)).into()));
-        Vec::new()
     }
 }
 

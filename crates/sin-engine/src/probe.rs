@@ -6,6 +6,7 @@ use sin_core::{
 };
 
 use crate::listing::Item;
+use crate::motion;
 use crate::video::{self, Sniffer};
 use sin_cast::SaturatingFrom;
 
@@ -49,12 +50,12 @@ pub(crate) fn keeps_in_memory(item: &Item) -> bool {
 }
 
 /// As much of a photo as its details take: all of it for the kinds that
-/// may keep them anywhere.
+/// may keep them anywhere, and for those that hold a clip.
 pub(crate) fn start_of(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     reader.take(START_BYTES).read_to_end(&mut bytes)?;
     let early = [&[0xFF, 0xD8][..], b"II*\0", b"MM\0*"];
-    if !early.iter().any(|start| bytes.starts_with(start)) {
+    if !early.iter().any(|start| bytes.starts_with(start)) || motion::promises_clip(&bytes) {
         reader.take(MAX_PHOTO_BYTES).read_to_end(&mut bytes)?;
     }
     Ok(bytes)
@@ -74,8 +75,8 @@ pub(crate) fn describe(
     let exif = bytes.and_then(exif_in);
     let length = bytes.map_or(item.bytes, |kept| u64::saturating_from(kept.len()));
     let video = moov.map(video::said).unwrap_or_default();
-    let local = exif.as_ref().and_then(taken);
-    let universal = exif.as_ref().zip(local).and_then(|(exif, local)| universal(exif, local));
+    let (local, universal) = exif.as_ref().map(times).unwrap_or_default();
+    let whole = bytes.filter(|_| length >= item.bytes);
     Facts {
         bytes: length,
         local: local.or(video.local),
@@ -87,8 +88,16 @@ pub(crate) fn describe(
         live: exif.as_ref().and_then(crate::apple::live_id).or(video.live),
         said: bytes.and_then(|bytes| crate::said::said(bytes, exif.as_ref())),
         shot: exif.as_ref().and_then(crate::shot::shot),
+        clip: whole.and_then(motion::clip),
+        cut_short: whole.is_some_and(motion::is_cut_short),
         ..Facts::bare(item.relative.clone(), item.kind, content)
     }
+}
+
+/// When a photo was taken, by its own clock and in universal time.
+fn times(exif: &exif::Exif) -> (Option<LocalSecond>, Option<UtcSecond>) {
+    let local = taken(exif);
+    (local, local.and_then(|local| universal(exif, local)))
 }
 
 fn taken(exif: &exif::Exif) -> Option<LocalSecond> {

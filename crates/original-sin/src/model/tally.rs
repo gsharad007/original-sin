@@ -18,6 +18,8 @@ pub struct Tally {
     pub undecided: usize,
     /// Files that will be copied.
     pub copies: usize,
+    /// New files the user left out.
+    pub left_out: usize,
     /// The bytes that will be copied.
     pub copy_bytes: u64,
     /// The albums, people and favourites that would be added.
@@ -46,9 +48,8 @@ impl Tally {
             Bucket::AlreadyHave => Self { already_have: self.already_have + 1, ..self },
             Bucket::Duplicate => Self { duplicates: self.duplicates + 1, ..self },
         };
-        if Stance::of(action) == Stance::Pending {
-            next.undecided += 1;
-        }
+        next.undecided += usize::from(Stance::of(action) == Stance::Pending);
+        next.left_out += usize::from(Stance::of(action) == Stance::LeftOut);
         if let Action::Copy(job) = action {
             next.copies += 1;
             next.copy_bytes += job.bytes;

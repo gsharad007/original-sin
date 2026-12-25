@@ -8,6 +8,7 @@ use rayon::prelude::*;
 use sin_core::{Doubt, Facts, Judgement, Roots, Verdict};
 
 use crate::cancel::{Cancel, Cancelled};
+use crate::motion;
 use crate::probe::fraction_in;
 use crate::progress::{Phase, Progress, Report};
 use crate::scan::Thoroughness;
@@ -40,11 +41,13 @@ impl Look<'_> {
         (library, takeout): Both<'_>,
         depth: Thoroughness,
     ) -> Result<Vec<Judgement>, Cancelled> {
-        let judgements = self.confirmed((library, takeout))?;
-        match depth {
-            Thoroughness::Quick => Ok(judgements),
-            Thoroughness::Deep => self.deepened((library, takeout), judgements),
+        let mut judgements = self.confirmed((library, takeout))?;
+        if depth == Thoroughness::Deep {
+            judgements = self.deepened((library, takeout), judgements)?;
         }
+        let met = sin_core::met_again(takeout, &judgements);
+        self.see((library, takeout), (&BTreeSet::new(), &met))?;
+        Ok(sin_core::judge_among(takeout, judgements))
     }
 
     /// The verdicts, having looked at the pairs of photos that would be one
@@ -99,8 +102,9 @@ impl Look<'_> {
         if self.cancel.is_requested() { Err(Cancelled) } else { Ok(()) }
     }
 
-    /// Notes what a photo looks like and how far into its second it was
-    /// taken, which scans before version 8 did not keep.
+    /// Notes what a photo looks like, and what scans before version 12 did
+    /// not keep: how far into its second it was taken, the clip it holds and
+    /// whether it is whole.
     fn look_at(&self, facts: &mut Facts, root: &Path, opener: &mut Opener) {
         if self.cancel.is_requested() {
             return;
@@ -108,6 +112,8 @@ impl Look<'_> {
         let Ok(bytes) = opener.read_all(root, &facts.path) else { return };
         facts.visual = (self.decode)(&bytes, &facts.path).as_ref().map(visual_hash_of);
         facts.fraction = facts.fraction.or_else(|| fraction_in(&bytes));
+        facts.clip = facts.clip.or_else(|| motion::clip(&bytes));
+        facts.cut_short |= motion::is_cut_short(&bytes);
     }
 }
 

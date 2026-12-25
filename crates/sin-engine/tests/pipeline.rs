@@ -9,6 +9,8 @@ use sin_engine::{
 };
 use tempfile::TempDir;
 
+#[cfg(test)]
+mod collection;
 mod support;
 use support::{
     NOTHING, TAKEN, World, copied, jobs_of, jpeg, landed_on_its_day, original, put, quiet, roots,
@@ -124,7 +126,7 @@ fn report_lists_every_action_as_csv() {
     let found = run(&fixture);
     let plan = Plan::new(&found.library, &found.takeout, found.judgements, Layout::YearDay);
     let mut out = Vec::new();
-    write_report(&mut out, &plan.actions(&Decisions::new()), &[]).unwrap();
+    write_report(&mut out, (&plan.actions(&Decisions::new()), &[]), &[]).unwrap();
     let text = String::from_utf8(out).unwrap();
     assert_eq!(text.lines().count(), 4);
     assert!(text.contains("copy") && text.contains("original exists (identical bytes)"));

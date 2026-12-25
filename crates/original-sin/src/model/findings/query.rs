@@ -47,8 +47,38 @@ impl Findings {
             .map(|judgement| judgement.takeout.clone())
     }
 
-    fn position(&self, path: &Path) -> Option<usize> {
-        self.scan.judgements.iter().position(|judgement| judgement.takeout == path)
+    /// Where the Takeout file at `path` is among the judgements, which are
+    /// in the order the files were read in.
+    #[must_use]
+    pub fn position(&self, path: &Path) -> Option<usize> {
+        self.shelves.takeout.place(&self.scan.takeout, path)
+    }
+
+    /// The file listed just after the one picked, or just before it; the
+    /// first when none listed is picked.
+    #[must_use]
+    pub fn neighbour(&self, after: bool) -> Option<PathBuf> {
+        let picked = self.selected.as_deref().and_then(|path| self.row_of(path));
+        let row = picked.map_or(0, |row| if after { row + 1 } else { row.saturating_sub(1) });
+        let row = row.min(self.visible.len().checked_sub(1)?);
+        let judgement = self.scan.judgements.get(*self.visible.get(row)?)?;
+        Some(judgement.takeout.clone())
+    }
+
+    /// Which row of the list shows the file at `path`.
+    #[must_use]
+    pub fn row_of(&self, path: &Path) -> Option<usize> {
+        self.visible.binary_search(&self.position(path)?).ok()
+    }
+
+    /// The better version in the Takeout of the file at `path`, if that is
+    /// why it is in doubt.
+    #[must_use]
+    pub fn better_than(&self, path: &Path) -> Option<PathBuf> {
+        match &self.scan.judgements.get(self.position(path)?)?.verdict {
+            Verdict::Review { doubt: Doubt::Poorer, candidates } => candidates.first().cloned(),
+            _ => None,
+        }
     }
 
     /// How many files in doubt are better copies of a library photo.
@@ -59,7 +89,7 @@ impl Findings {
 
     /// The judgements still for the user to decide.
     pub(super) fn pending(&self) -> impl Iterator<Item = &Judgement> {
-        let both = self.scan.judgements.iter().zip(&self.actions);
+        let both = self.scan.judgements.iter().zip(self.actions.iter());
         both.filter(|(_, action)| matches!(action, Action::Decide { .. })).map(|(j, _)| j)
     }
 }

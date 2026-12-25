@@ -1,0 +1,68 @@
+//! What copies are named.
+
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use super::{CopyJob, Item};
+use crate::facts::{Facts, MediaKind};
+use crate::layout::Layout;
+
+/// Gives copies names that no other file has.
+pub(super) struct Naming {
+    pub layout: Layout,
+    pub taken: HashSet<String>,
+}
+
+impl Naming {
+    pub(super) fn name<'a>(
+        &mut self,
+        items: impl Iterator<Item = &'a mut Item>,
+        facts: &HashMap<&OsStr, &Facts>,
+    ) {
+        for item in items {
+            item.copy = facts.get(item.path.as_os_str()).map(|facts| self.job(facts));
+        }
+    }
+
+    fn job(&mut self, facts: &Facts) -> CopyJob {
+        let wanted = self.layout.folder(facts.calendar_date()).join(playable(facts.path()));
+        let to = unique_destination(wanted, |name| self.taken.contains(name));
+        self.taken.insert(name_key(&to));
+        CopyJob {
+            from: facts.path.clone(),
+            to,
+            stamp: facts.stamp(),
+            taken: facts.utc,
+            clock: facts.local,
+            content: facts.content,
+            bytes: facts.bytes,
+            place: facts.place,
+            caption: facts.caption.clone(),
+        }
+    }
+}
+
+/// The file's name, with one that programs know after that of a motion
+/// photo's clip.
+fn playable(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    name.push(if extension.is_some_and(MediaKind::is_clip) { ".mp4" } else { "" });
+    name.into()
+}
+
+pub(super) fn name_key(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
+fn unique_destination(wanted: PathBuf, taken: impl Fn(&str) -> bool) -> PathBuf {
+    let stem = wanted.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let extension =
+        wanted.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let numbered = (1..).map(|n| wanted.with_file_name(format!("{stem}_{n}{extension}")));
+    std::iter::once(wanted.clone())
+        .chain(numbered)
+        .find(|candidate| !taken(&name_key(candidate)))
+        .unwrap_or(wanted)
+}

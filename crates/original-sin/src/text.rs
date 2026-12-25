@@ -27,6 +27,7 @@ pub(crate) const TAKEOUT_RICHER: &str = "Higher quality than your original";
 pub(crate) const ORIGINAL_RICHER: &str = "Your original is the higher quality";
 pub(crate) const DETAILS_KEPT: &str = "had their capture time, place or caption kept beside them";
 pub(crate) const YOUR_ORIGINAL: &str = "Your original";
+pub(crate) const BETTER_ONE: &str = "The better version, also in this import";
 pub(crate) const FROM_TAKEOUT: &str = "The new copy";
 pub(crate) const ALL_SETTLED: &str = "All decided.";
 pub(crate) const NO_PREVIEW: &str = "No preview for this format";
@@ -52,8 +53,13 @@ pub(crate) fn brings(brings: Brings) -> Option<String> {
         some(brings.albums, "album", "albums"),
         some(brings.people, "person", "people"),
         some(brings.favorites, "favourite", "favourites"),
+        some(brings.details, "photo's details", "photos' details"),
     ];
-    let said: Vec<String> = counts.into_iter().flatten().collect();
+    together(&counts.into_iter().flatten().collect::<Vec<_>>())
+}
+
+/// These after one another, as `a, b and c`; nothing if there are none.
+fn together(said: &[String]) -> Option<String> {
     let (last, rest) = said.split_last()?;
     Some(if rest.is_empty() { last.clone() } else { format!("{} and {last}", rest.join(", ")) })
 }
@@ -93,6 +99,7 @@ pub(crate) const fn layout_name(layout: Layout) -> &'static str {
         Layout::YearDay => "2024 / 2024-03-15",
         Layout::YearMonth => "2024 / 2024-03",
         Layout::Year => "2024",
+        Layout::Day => "2024-03-15",
     }
 }
 
@@ -126,7 +133,7 @@ mod tests {
 
     #[test]
     fn every_layout_depth_and_phase_has_its_own_name() {
-        let layouts = [Layout::YearDay, Layout::YearMonth, Layout::Year].map(layout_name);
+        let layouts = Layout::ALL.map(layout_name);
         let depths = [Thoroughness::Quick, Thoroughness::Deep].map(depth_name);
         let phases = [
             Phase::Listing,
@@ -145,10 +152,15 @@ mod tests {
 
     #[test]
     fn what_comes_with_photos_reads_as_a_sentence() {
-        let said = |albums, people, favorites| brings(Brings { albums, people, favorites });
+        let said = |albums, people, favorites| {
+            brings(Brings { albums, people, favorites, ..Brings::default() })
+        };
         assert_eq!(said(0, 0, 0), None);
         assert_eq!(said(1, 0, 0).as_deref(), Some("1 album"));
         assert_eq!(said(0, 1, 2).as_deref(), Some("1 person and 2 favourites"));
+        let details = |details| brings(Brings { details, ..Brings::default() });
+        assert_eq!(details(1).as_deref(), Some("1 photo's details"));
+        assert_eq!(details(3).as_deref(), Some("3 photos' details"));
         let all = said(1200, 2, 1);
         assert_eq!(all.as_deref(), Some("1,200 albums, 2 people and 1 favourite"));
     }

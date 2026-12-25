@@ -336,12 +336,16 @@ impl Meta {
     }
 
     /// Takes in what a Takeout says of the photo: a favourite becomes one,
-    /// and people not yet named are. Nothing is taken off.
+    /// people not yet named are, and it gets the date, place or caption it
+    /// has none of. Nothing is taken off.
     pub fn gain(&mut self, extras: &Extras) {
         self.favorite |= extras.favorite;
         let new = extras.people.iter().filter(|name| !self.has_person(name));
         let new: Vec<Face> = new.map(|name| Face { name: name.clone(), area: None }).collect();
         self.people.extend(new);
+        self.taken = self.taken.take().or_else(|| extras.taken.map(When::At));
+        self.place = self.place.or(extras.place);
+        self.caption = self.caption.take().or_else(|| extras.caption.clone());
     }
 
     /// The names of the people on it.

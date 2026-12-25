@@ -8,29 +8,40 @@ const CUT: usize = 46;
 /// edited.
 #[must_use]
 pub fn is_sidecar_for(media: &str, json: &str) -> bool {
-    json.strip_suffix(".json").is_some_and(|stem| {
-        [
-            Some((media.to_owned(), "")),
-            without_edited(media).map(|base| (base, "")),
-            renumbered(media),
-            renumbered(media).and_then(|(base, number)| Some((without_edited(&base)?, number))),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|(base, number)| names_the_media(&base, number, stem))
+    sidecar_names(media).any(|name| name == json)
+}
+
+/// Every name the Takeout sidecar of the media file named `media` may have,
+/// the likeliest first.
+pub fn sidecar_names(media: &str) -> impl Iterator<Item = String> + use<'_> {
+    bases(media).flat_map(|(base, number)| {
+        stems(&base).into_iter().map(move |stem| format!("{stem}{number}.json"))
     })
 }
 
-/// Whether `stem`, without its number, is the media file's name, alone or
-/// with some of [`SUPPLEMENTAL`] after it. A name cut for its length may
-/// end anywhere, even within the media file's own.
-fn names_the_media(base: &str, number: &str, stem: &str) -> bool {
-    stem.strip_suffix(number).is_some_and(|stem| {
+/// The media file's name, without the marks a sidecar's may lack, and the
+/// number that goes after the sidecar's instead.
+fn bases(media: &str) -> impl Iterator<Item = (String, &str)> {
+    let bases = [
+        Some((media.to_owned(), "")),
+        without_edited(media).map(|base| (base, "")),
+        renumbered(media),
+        renumbered(media).and_then(|(base, number)| Some((without_edited(&base)?, number))),
+    ];
+    bases.into_iter().flatten()
+}
+
+/// What a sidecar's name may be before its number: the media file's name,
+/// alone or with some of [`SUPPLEMENTAL`] after it. A name cut for its
+/// length may end anywhere, even within the media file's own.
+fn stems(base: &str) -> Vec<String> {
+    let full = format!("{base}.{SUPPLEMENTAL}");
+    let ends = full.char_indices().map(|(at, _)| at).chain([full.len()]).rev();
+    let cut = ends.filter_map(|end| full.get(..end)).filter(|stem| {
         let reaches_the_tail = stem.len() > base.len() + 1;
-        let is_cut = stem.encode_utf16().count() >= CUT;
-        stem == base
-            || ((reaches_the_tail || is_cut) && format!("{base}.{SUPPLEMENTAL}").starts_with(stem))
-    })
+        reaches_the_tail || (*stem != base && stem.encode_utf16().count() >= CUT)
+    });
+    std::iter::once(base).chain(cut).map(str::to_owned).collect()
 }
 
 fn without_edited(media: &str) -> Option<String> {

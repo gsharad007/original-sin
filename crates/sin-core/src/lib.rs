@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod alike;
+mod among;
 mod camera;
 mod facts;
 mod hash;
@@ -22,6 +23,7 @@ mod sidecar;
 mod verdict;
 
 pub use alike::Alike;
+pub use among::{judge_among, met_again};
 pub use camera::Camera;
 pub use facts::{Facts, MediaKind};
 pub use hash::{ContentHash, VisualHash};
@@ -36,5 +38,5 @@ pub use roots::{Library, Root, Roots, RootsError, Takeout};
 pub use said::{Person, Said};
 pub use shape::Dimensions;
 pub use shot::Shot;
-pub use sidecar::is_sidecar_for;
+pub use sidecar::{is_sidecar_for, sidecar_names};
 pub use verdict::{Doubt, Judgement, Tier, Verdict};
