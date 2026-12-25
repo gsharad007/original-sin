@@ -66,7 +66,9 @@ pub fn create_free(folder: &Path, file_name: &str, bytes: &[u8]) -> io::Result<P
 }
 
 fn free(folder: &Path, file_name: &str, written: Written<'_>) -> io::Result<PathBuf> {
-    let made = names(folder, file_name).map(|path| create(&path, written).map(|()| path));
+    // WHY: Windows says no access, not that it is taken, where a folder has the name
+    let untaken = names(folder, file_name).filter(|path| !path.exists());
+    let made = untaken.map(|path| create(&path, written).map(|()| path));
     let mut made = made.filter_map(|made| match made {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => None,
         made => Some(made),
