@@ -173,7 +173,7 @@ pub original_sin::model::Brings::details: usize
 pub original_sin::model::Brings::favorites: usize
 pub original_sin::model::Brings::people: usize
 impl original_sin::model::Brings
-pub const fn original_sin::model::Brings::any(self) -> bool
+pub fn original_sin::model::Brings::any(self) -> bool
 pub fn original_sin::model::Brings::of(&sin_core::keepsakes::Gains) -> Self
 impl core::clone::Clone for original_sin::model::Brings
 pub fn original_sin::model::Brings::clone(&self) -> Self
@@ -323,7 +323,7 @@ pub original_sin::model::Tally::needs_review: usize
 pub original_sin::model::Tally::to_import: usize
 pub original_sin::model::Tally::undecided: usize
 impl original_sin::model::Tally
-pub const fn original_sin::model::Tally::anything(&self) -> bool
+pub fn original_sin::model::Tally::anything(&self) -> bool
 pub fn original_sin::model::Tally::of(&[sin_core::verdict::Judgement], &[sin_core::plan::Action]) -> Self
 impl core::clone::Clone for original_sin::model::Tally
 pub fn original_sin::model::Tally::clone(&self) -> Self

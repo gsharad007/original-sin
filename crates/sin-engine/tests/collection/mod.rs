@@ -131,12 +131,9 @@ fn empty_files_are_told_of_and_stand_for_nothing() {
     let scan = found(&world);
     assert_eq!(*verdict(&scan, "a.jpg"), Verdict::Import);
     assert_eq!(scan.judgements.len(), 1, "an empty file is not imported");
-    let mut empty: Vec<_> = scan.unreadable.iter().map(|file| file.path.clone()).collect();
-    empty.sort();
-    let mut expected =
-        [world.library.path().join("2024-03-15/a.jpg"), world.takeout.path().join("b.jpg")];
-    expected.sort();
-    assert_eq!(empty, expected);
+    let empty = |end: &str| scan.unreadable.iter().any(|file| file.path.ends_with(end));
+    assert!(empty("2024-03-15/a.jpg") && empty("b.jpg"));
+    assert_eq!(scan.unreadable.len(), 2);
 }
 
 #[test]

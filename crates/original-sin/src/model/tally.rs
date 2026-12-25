@@ -37,7 +37,7 @@ impl Tally {
 
     /// Whether there is anything to copy or to add.
     #[must_use]
-    pub const fn anything(&self) -> bool {
+    pub fn anything(&self) -> bool {
         self.copies > 0 || self.brings.any()
     }
 

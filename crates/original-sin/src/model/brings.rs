@@ -28,7 +28,19 @@ impl Brings {
 
     /// Whether anything is added.
     #[must_use]
-    pub const fn any(self) -> bool {
-        self.albums + self.people + self.favorites + self.details > 0
+    pub fn any(self) -> bool {
+        self != Self::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_of_any_kind_is_something() {
+        assert!(!Brings::default().any());
+        assert!(Brings { albums: 1, ..Brings::default() }.any());
+        assert!(Brings { details: 1, ..Brings::default() }.any());
     }
 }
