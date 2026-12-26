@@ -109,6 +109,10 @@ fn a_file_left_out_for_a_better_one_is_asked_about_once_that_is_left_out_too() {
     assert_eq!(left(&files, &["b.jpg"]), ["b.jpg"]);
     let again = [files[0].clone(), files[1].clone(), facts("b2.jpg", 2)];
     assert_eq!(left(&again, &["b.jpg"]), ["a.jpg", "b.jpg"], "a copy of it is brought");
+    let brought = choosing(&files[1], Choice::ImportTakeout, &[]);
+    let for_it = choosing(&files[0], Choice::KeepOriginal, &[&files[1]]);
+    keep_choices(folder.path(), merged, &[for_it, brought]).expect("kept");
+    assert_eq!(left(&files, &["b.jpg"]), ["a.jpg", "b.jpg"]);
     let changed = [files[0].clone(), facts("b.jpg", 7)];
     assert_eq!(left(&changed, &["b.jpg"]).len(), 0);
 }

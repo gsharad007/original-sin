@@ -68,3 +68,17 @@ fn copies_get_names_that_every_system_allows() {
     assert_eq!(names, ["_nul.jpg", "a.jpg", "b.jpg", "c_ d.jpg"]);
     assert!(jobs.iter().all(|job| world.library.path().join(&job.to).is_file()));
 }
+
+#[test]
+fn a_name_written_the_long_way_is_read_as_the_file_it_is() {
+    let world = world();
+    let (first, second) = (jpeg(40, 30, 1), jpeg(40, 30, 99));
+    let files: [(&str, &[u8]); 2] = [("T/a.jpg", &first), ("T/.//x/../b.jpg", &second)];
+    zip_of(&world.takeout.path().join("part.zip"), &files);
+    let roots = roots(world.library.path(), world.takeout.path());
+    let read = |path: &str| read_takeout_file(&roots, Path::new(path)).ok();
+    assert_eq!(run_quick(&roots).takeout.len(), 2);
+    assert_eq!(read("part.zip/T/b.jpg"), Some(second));
+    assert_eq!(read("part.zip/T/a.jpg"), Some(first));
+    assert_eq!(read("part.zip/T/c.jpg"), None);
+}
