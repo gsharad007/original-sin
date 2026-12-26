@@ -7,6 +7,7 @@ use crate::meta::{Area, Face, Flag, Label, Rating, Rotation, Tag};
 
 mod dates;
 mod making;
+mod whole;
 
 #[expect(clippy::too_many_lines, reason = "one line per field")]
 fn rich() -> Meta {
