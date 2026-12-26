@@ -81,6 +81,8 @@ fn a_new_file_picked_is_left_out_and_the_next_is_picked() {
     select(&mut model, "t/i0.jpg");
     drop(model.step(Msg::Decide(Choice::KeepOriginal)));
     assert_eq!(picked(&model), Some(Path::new("t/i1.jpg")));
+    let is_picked = |path: &str| findings(&model).is_picked(Path::new(path));
+    assert!(is_picked("t/i1.jpg") && !is_picked("t/i0.jpg"));
     let (_, action) = findings(&model).row(1).expect("the first new one");
     assert_eq!(Stance::of(action), Stance::LeftOut);
     select(&mut model, "t/i2.jpg");

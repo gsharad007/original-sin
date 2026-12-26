@@ -186,7 +186,7 @@ impl Findings {
             || Preview::Failed(path.to_path_buf()),
             |bytes| Preview::Ready(path.to_path_buf(), bytes),
         );
-        if self.selected.as_deref() == Some(path) {
+        if self.is_picked(path) {
             Self { preview: ready, ..self }
         } else if self.beside.is_for(path) {
             Self { beside: ready, ..self }

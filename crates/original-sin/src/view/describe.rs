@@ -89,4 +89,11 @@ mod tests {
         assert_eq!(stood_for("b/a.jpg", "a.jpg"), "same file as a.jpg");
         assert_eq!(stood_for("b/a.mp4", "a.mp4"), "same file as a.mp4");
     }
+
+    #[test]
+    fn a_doubt_says_what_was_made_of_it() {
+        let said = [Stance::Pending, Stance::WillImport, Stance::KeepsOriginal]
+            .map(|stance| label(Bucket::NeedsReview, stance));
+        assert_eq!(said, ["Needs review", "Will import", "Keeping original"]);
+    }
 }

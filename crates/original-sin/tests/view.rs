@@ -6,9 +6,11 @@ use common::{chosen, found};
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use original_sin::model::{Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen, Seen};
+use original_sin::model::{
+    Bucket, Filter, Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen, Seen,
+};
 use original_sin::view::view;
-use sin_core::{Action, ContentHash, CopyJob, Layout};
+use sin_core::{Action, Choice, ContentHash, CopyJob, Layout};
 use sin_engine::{Copied, CopyError, Outcome, Thoroughness};
 
 fn harness(model: Model) -> Harness<'static, Model> {
@@ -303,6 +305,24 @@ fn the_list_moves_to_show_the_file_picked() {
 }
 
 #[test]
+fn a_list_scrolled_away_from_the_file_picked_stays_there() {
+    let mut harness = harness(judged(90, 0, 0));
+    drop(harness.state_mut().step(Msg::Select("t/i89.jpg".into())));
+    harness.run_steps(20);
+    assert!(harness.query_all_by_label_contains("i0.jpg").next().is_none());
+    harness.event(egui::Event::PointerMoved(egui::pos2(500.0, 400.0)));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 9000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
+    });
+    harness.run_steps(40);
+    assert!(harness.query_all_by_label_contains("i0.jpg").next().is_some());
+}
+
+#[test]
 fn empty_files_are_counted() {
     let mut scan = common::scan_with(1, 0, 0);
     let empty = |n: u8| sin_engine::Unreadable::new(format!("/photos/e{n}.jpg"), &"it is empty");
@@ -327,4 +347,28 @@ fn a_poorer_version_in_the_import_is_put_beside_the_better() {
     harness.run();
     harness.get_by_label("The better version, also in this import");
     harness.get_by_label_contains("i1.jpg");
+}
+
+#[test]
+fn copying_says_what_comes_with_the_photos() {
+    let mut scan = common::telling_scan(1);
+    let more = common::scan_with(1, 0, 0);
+    scan.takeout.extend(more.takeout);
+    scan.judgements.extend(more.judgements);
+    let harness = harness(found(scan));
+    harness.get_by_label_contains(" with 1 album and 1 favourite, into /photos");
+}
+
+#[test]
+fn a_doubt_decided_says_so_and_what_became_of_it() {
+    const DECIDED: &str = "Decided. Choose again to change your mind.";
+    let mut harness = harness(judged(0, 0, 2));
+    drop(harness.state_mut().step(Msg::Select("t/d0.jpg".into())));
+    drop(harness.state_mut().step(Msg::Show(Filter::Only(Bucket::NeedsReview))));
+    assert!(settled(&mut harness).is_some());
+    assert!(harness.query_by_label(DECIDED).is_none());
+    drop(harness.state_mut().step(Msg::Decide(Choice::KeepOriginal)));
+    drop(harness.state_mut().step(Msg::Select("t/d0.jpg".into())));
+    assert!(settled(&mut harness).is_some());
+    harness.get_by_label(DECIDED);
 }

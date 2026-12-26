@@ -65,6 +65,12 @@ impl Findings {
         Some(judgement.takeout.clone())
     }
 
+    /// Whether the file at `path` is the one picked.
+    #[must_use]
+    pub fn is_picked(&self, path: &Path) -> bool {
+        self.selected.as_deref() == Some(path)
+    }
+
     /// Which row of the list shows the file at `path`.
     #[must_use]
     pub fn row_of(&self, path: &Path) -> Option<usize> {

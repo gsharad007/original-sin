@@ -203,6 +203,7 @@ pub original_sin::model::Findings::tally: original_sin::model::Tally
 pub original_sin::model::Findings::visible: alloc::vec::Vec<usize>
 impl original_sin::model::Findings
 pub fn original_sin::model::Findings::better_than(&self, &std::path::Path) -> core::option::Option<std::path::PathBuf>
+pub fn original_sin::model::Findings::is_picked(&self, &std::path::Path) -> bool
 pub fn original_sin::model::Findings::jobs(&self) -> alloc::vec::Vec<sin_core::plan::CopyJob>
 pub fn original_sin::model::Findings::library_facts(&self, &std::path::Path) -> core::option::Option<&sin_core::facts::Facts>
 pub fn original_sin::model::Findings::neighbour(&self, bool) -> core::option::Option<std::path::PathBuf>
