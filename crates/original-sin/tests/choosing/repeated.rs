@@ -54,3 +54,34 @@ fn an_account_left_out_leaves_its_photos_to_the_other_account() {
 fn duplicates_left_out_leave_the_photo_itself() {
     assert_eq!(left("", Bucket::Duplicate), [PathBuf::from("ann/a.jpg")]);
 }
+
+#[test]
+fn a_photo_in_doubt_left_out_after_all_leaves_its_clip_to_be_brought() {
+    let mut scan = scan_with(2, 0, 0);
+    let candidates = vec!["mine.jpg".into()];
+    scan.judgements[1].verdict = Verdict::Review { doubt: Doubt::Burst, candidates };
+    let [clip, photo] = [0, 1].map(|at| scan.takeout[at].path.clone());
+    scan.takeout[0].kind = sin_core::MediaKind::Video;
+    let clip = clip.with_extension("mp");
+    scan.takeout[0].path = clip.clone();
+    scan.judgements[0].takeout = clip.clone();
+    scan.judgements[0].verdict = Verdict::Redundant { of: photo.clone() };
+    let mut model = found(scan);
+    for (choice, brought) in [(Choice::ImportTakeout, &photo), (Choice::KeepOriginal, &clip)] {
+        drop(model.step(Msg::Select(photo.clone())));
+        drop(model.step(Msg::Decide(choice)));
+        assert_eq!(copied(&model).iter().collect::<Vec<_>>(), [brought]);
+    }
+}
+
+#[test]
+fn a_poorer_version_left_out_is_kept_with_the_better_one_it_was_compared_with() {
+    let mut scan = scan_with(2, 0, 0);
+    let better = scan.takeout[1].clone();
+    let candidates = vec![better.path];
+    scan.judgements[0].verdict = Verdict::Review { doubt: Doubt::Poorer, candidates };
+    let mut model = found(scan);
+    let kept = model.step(Msg::DecideAll(Choice::KeepOriginal));
+    let Some(Cmd::KeepChoices { choices, .. }) = kept.first() else { panic!("kept") };
+    assert_eq!(choices[0].beside, [better.content]);
+}

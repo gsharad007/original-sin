@@ -101,6 +101,7 @@ mod tests {
         let second = format!("{shared}(1).jpg");
         assert_eq!(first(&second, &both), Some(both[1]));
         assert_eq!(first(&second, &both[..1]), None, "that is of the first");
+        assert_eq!(first(&second, &[&cut(&shared, 47)]), None);
         let edited = format!("{shared}(1)-edited.jpg");
         assert_eq!(first(&edited, &both[..1]), None);
     }

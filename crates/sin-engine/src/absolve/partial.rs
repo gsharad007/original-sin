@@ -30,7 +30,11 @@ pub(super) fn clear_left_behind(folder: &Path) {
 fn is_left_behind(path: &Path) -> bool {
     let is_partial = path.extension().is_some_and(|extension| extension == PARTIAL);
     let made = || fs::symlink_metadata(path).and_then(|found| found.modified()).ok();
-    is_partial && made().and_then(|at| at.elapsed().ok()).is_some_and(|age| age > LEFT_BEHIND)
+    is_partial
+        && made()
+            .and_then(|at| at.elapsed().ok())
+            .and_then(|age| age.checked_sub(LEFT_BEHIND))
+            .is_some()
 }
 
 /// Writes a new file, never into one that is there.

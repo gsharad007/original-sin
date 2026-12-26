@@ -156,3 +156,9 @@ fn only_what_may_be_copied_is_open_and_choices_tell_on_what_is_tied() {
     assert_eq!((plan.tied(1), plan.tied(0)), (vec![0, 1], vec![0, 1]));
     assert_eq!(plan.tied(6), [4, 5, 6]);
 }
+
+#[test]
+fn a_file_stood_for_by_one_not_planned_is_left_to_that_one() {
+    let alone = planned(&[("b.jpg", same_as("gone.jpg"))], &Decisions::new());
+    assert_eq!(alone, [skipped_for("b.jpg", "gone.jpg")]);
+}

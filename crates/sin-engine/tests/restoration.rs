@@ -65,12 +65,18 @@ fn every_copy_is_the_file_byte_for_byte_whatever_it_lacks() {
     }
 }
 
+/// A photo that the Takeout tells of, and the copy to make of it.
+fn told() -> (World, Roots, Vec<CopyJob>) {
+    let world = world((&jpeg(120, 90, 77), sidecar(1_710_000_000, GEO).as_bytes()));
+    let roots = roots(world.library.path(), world.takeout.path());
+    let jobs = jobs_of(run_quick(&roots));
+    (world, roots, jobs)
+}
+
 #[test]
 fn only_a_file_the_takeout_says_something_of_has_details_to_keep() {
     let kept = |[taken, place, caption]: [bool; 3]| {
-        let world = world((&jpeg(120, 90, 77), sidecar(1_710_000_000, GEO).as_bytes()));
-        let roots = roots(world.library.path(), world.takeout.path());
-        let mut jobs = jobs_of(run_quick(&roots));
+        let (_world, roots, mut jobs) = told();
         for job in &mut jobs {
             job.taken = job.taken.filter(|_| taken);
             job.place = job.place.filter(|_| place);
@@ -166,4 +172,18 @@ fn a_jpeg_that_once_crashed_the_exif_writer_is_copied_safely() {
     let (photo, json) = FOUND_BY_FUZZING[2..].split_at(split);
     let (_world, _, outcomes) = copied_with((photo, json), NOTHING);
     assert!(outcomes.iter().all(|o| o.result.is_ok()), "{outcomes:?}");
+}
+
+#[test]
+fn copying_clears_what_a_crash_left_in_its_folders_long_ago() {
+    let (world, roots, jobs) = told();
+    let folder = world.library.path().join(jobs[0].to.parent().expect("a folder"));
+    std::fs::create_dir_all(&folder).expect("made");
+    let left = folder.join(".old.jpg.1.original-sin-partial");
+    let file = std::fs::File::create(&left).expect("made");
+    file.set_modified(std::time::UNIX_EPOCH).expect("dated");
+    drop(file);
+    let how: (&[CopyJob], _, Keep<'_>) = (&jobs, &Rewritten::default(), &|_, _| Ok(true));
+    let outcomes = absolve(&roots, how, &Cancel::default(), &quiet);
+    assert!(outcomes[0].result.is_ok() && !left.exists());
 }

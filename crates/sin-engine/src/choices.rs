@@ -110,7 +110,7 @@ fn chosen(record: Record) -> (PathBuf, Choice) {
 
 #[cfg(test)]
 mod tests {
-    use sin_core::MediaKind;
+    use sin_core::{Doubt, MediaKind};
 
     use super::*;
 
@@ -154,6 +154,15 @@ mod tests {
         assert_eq!(kept_choices(&scans, merged, &now), Decisions::from(expected));
         let other = (merged.1, merged.0);
         assert!(kept_choices(&scans, other, &now).is_empty(), "another import has its own");
+    }
+
+    #[test]
+    fn a_file_in_doubt_is_compared_with_what_it_may_be() {
+        let judged = |verdict| Judgement { takeout: "a.jpg".into(), verdict };
+        let candidates = vec![PathBuf::from("mine.jpg")];
+        let doubted = Verdict::Review { doubt: Doubt::Burst, candidates: candidates.clone() };
+        assert_eq!(compared_with(&judged(doubted)), candidates);
+        assert_eq!(compared_with(&judged(Verdict::Import)), Vec::<PathBuf>::new());
     }
 
     #[test]
