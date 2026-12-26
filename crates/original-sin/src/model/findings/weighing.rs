@@ -38,7 +38,8 @@ impl Findings {
     /// of before.
     pub(super) fn counted(self) -> Self {
         let tally = Tally::of(&self.scan.judgements, &self.actions);
-        Self { tally: Tally { brings: self.tally.brings, ..tally }, ..self }
+        let edited = self.needless().len();
+        Self { tally: Tally { brings: self.tally.brings, edited, ..tally }, ..self }
     }
 
     fn bringing(self, gains: Gains) -> Self {

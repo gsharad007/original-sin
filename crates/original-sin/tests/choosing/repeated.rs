@@ -102,3 +102,53 @@ fn the_next_in_doubt_is_the_one_below_then_round_from_the_first() {
     drop(model.step(Msg::Decide(Choice::KeepOriginal)));
     assert_eq!(next(&model, doubts[0]), Some(doubts[2].into()));
 }
+
+/// A photo of the import that is a poorer version of another there.
+fn poorer() -> Model {
+    let mut scan = scan_with(3, 0, 0);
+    let candidates = vec!["t/i1.jpg".into()];
+    scan.judgements[0].verdict = Verdict::Review { doubt: Doubt::Poorer, candidates };
+    found(scan)
+}
+
+/// What was chosen for the poorer version, and what is kept of why.
+fn of_poorer(model: &mut Model, msgs: Vec<Msg>) -> Option<(Choice, usize)> {
+    let kept: Vec<Cmd> = msgs.into_iter().flat_map(|msg| model.step(msg)).collect();
+    let kept = kept.into_iter().rev().find_map(|command| match command {
+        Cmd::KeepChoices { choices, .. } => Some(choices),
+        _ => None,
+    });
+    let chosen = kept?.into_iter().find(|chosen| chosen.path == Path::new("t/i0.jpg"));
+    chosen.map(|chosen| (chosen.choice, chosen.beside.len()))
+}
+
+/// Picks a file and chooses for it.
+fn choose(path: &str, choice: Choice) -> Vec<Msg> {
+    vec![Msg::Select(path.into()), Msg::Decide(choice)]
+}
+
+#[test]
+fn a_poorer_version_is_asked_about_again_once_the_better_one_is_left_out() {
+    let mut model = poorer();
+    let poor = choose("t/i0.jpg", Choice::KeepOriginal);
+    assert_eq!(of_poorer(&mut model, poor), Some((Choice::KeepOriginal, 1)));
+    let other = choose("t/i2.jpg", Choice::KeepOriginal);
+    assert_eq!(of_poorer(&mut model, other), Some((Choice::KeepOriginal, 1)));
+    let better = choose("t/i1.jpg", Choice::KeepOriginal);
+    assert_eq!(of_poorer(&mut model, better), None);
+    assert_eq!(findings(&model).tally.undecided, 1);
+    let poor = choose("t/i0.jpg", Choice::KeepOriginal);
+    assert_eq!(of_poorer(&mut model, poor), Some((Choice::KeepOriginal, 0)), "for no other");
+}
+
+#[test]
+fn both_versions_left_out_together_or_one_brought_are_not_asked_about_again() {
+    let mut model = poorer();
+    let all =
+        vec![Msg::DecideListed(Choice::KeepOriginal), Msg::DecideListed(Choice::KeepOriginal)];
+    assert_eq!(of_poorer(&mut model, all), Some((Choice::KeepOriginal, 0)));
+    let mut model = poorer();
+    let brought = choose("t/i0.jpg", Choice::ImportTakeout).into_iter();
+    let both = brought.chain(choose("t/i1.jpg", Choice::KeepOriginal)).collect();
+    assert_eq!(of_poorer(&mut model, both), Some((Choice::ImportTakeout, 0)));
+}

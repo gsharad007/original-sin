@@ -87,6 +87,7 @@ pub original_sin::model::Msg::DecideListed(sin_core::plan::Choice)
 pub original_sin::model::Msg::DropCommit
 pub original_sin::model::Msg::ExportReport
 pub original_sin::model::Msg::ImportAllRicher
+pub original_sin::model::Msg::LeaveOutEdited
 pub original_sin::model::Msg::LibrarySeen(original_sin::model::Seen)
 pub original_sin::model::Msg::Narrow(alloc::string::String)
 pub original_sin::model::Msg::OpenLibrary
@@ -322,6 +323,7 @@ pub original_sin::model::Tally::brings: original_sin::model::Brings
 pub original_sin::model::Tally::copies: usize
 pub original_sin::model::Tally::copy_bytes: u64
 pub original_sin::model::Tally::duplicates: usize
+pub original_sin::model::Tally::edited: usize
 pub original_sin::model::Tally::left_out: usize
 pub original_sin::model::Tally::needs_review: usize
 pub original_sin::model::Tally::to_import: usize

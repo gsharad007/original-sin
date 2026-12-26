@@ -11,8 +11,10 @@ use crate::verdict::{Doubt, Judgement, Tier, Verdict};
 mod groups;
 mod item;
 mod names;
+mod portable;
 
 use groups::Groups;
+pub use groups::is_clip_of;
 use item::Item;
 use names::{Naming, name_key};
 

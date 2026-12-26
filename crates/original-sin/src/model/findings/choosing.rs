@@ -19,6 +19,7 @@ impl Findings {
             Msg::Decide(choice) => self.decide_selected(*choice),
             Msg::DecideAll(choice) => self.decide_all(*choice),
             Msg::DecideListed(choice) => self.decide_listed(*choice),
+            Msg::LeaveOutEdited => self.leave_out_edited(),
             _ => self.import_all_richer(),
         }
     }
@@ -36,13 +37,18 @@ impl Findings {
     fn made(&self, path: &Path, choice: Choice) -> Option<Chosen> {
         let content = self.takeout_facts(path)?.content;
         let judgement = self.scan.judgements.get(self.position(path)?)?;
-        let beside = compared_with(judgement).iter().filter_map(|other| self.content_of(other));
+        let beside = compared_with(judgement).iter().filter_map(|other| self.held_as(other));
         Some(Chosen { path: path.to_path_buf(), content, choice, beside: beside.collect() })
     }
 
-    fn content_of(&self, path: &Path) -> Option<ContentHash> {
-        let facts = self.library_facts(path).or_else(|| self.takeout_facts(path));
-        facts.map(|facts| facts.content)
+    /// What the file at `path` holds, if the library has it or the import
+    /// brings it: no other was left out for its sake.
+    fn held_as(&self, path: &Path) -> Option<ContentHash> {
+        let brought = || {
+            let at = self.position(path).filter(|&at| self.is_coming(at))?;
+            self.scan.takeout.get(at)
+        };
+        self.library_facts(path).or_else(brought).map(|facts| facts.content)
     }
 
     fn decide_selected(self, choice: Choice) -> Self {
@@ -57,7 +63,7 @@ impl Findings {
     /// The files a choice for one is for. Leaving out a new photo leaves
     /// out its clip, and the copies of it that are meant too, or another
     /// would only take its place.
-    fn spread(
+    pub(super) fn spread(
         &self,
         (at, choice): (usize, Choice),
         is_meant: &dyn Fn(usize) -> bool,
@@ -108,15 +114,17 @@ impl Findings {
         self.with_choices(&chosen, choice)
     }
 
-    fn with_choices(mut self, files: &[usize], choice: Choice) -> Self {
+    pub(super) fn with_choices(mut self, files: &[usize], choice: Choice) -> Self {
+        let rejected = self.rejected_for_better();
         let paths = files.iter().filter_map(|&at| self.scan.judgements.get(at));
         self.decisions.extend(paths.map(|judgement| (judgement.takeout.clone(), choice)));
         let tied = files.iter().flat_map(|&at| self.plan.tied(at)).collect();
-        self.acting(tied).counted()
+        let files = files.iter().copied().collect();
+        self.acting(tied).asking_again(&rejected, &files).counted()
     }
 
     /// The findings, with what is to be done with these files anew.
-    fn acting(mut self, files: BTreeSet<usize>) -> Self {
+    pub(super) fn acting(mut self, files: BTreeSet<usize>) -> Self {
         let actions = Arc::make_mut(&mut self.actions);
         for at in files {
             let new = self.plan.action(at, &self.decisions);

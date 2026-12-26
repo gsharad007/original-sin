@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use super::groups::is_clip_of;
+use super::portable::portable;
 use super::{CopyJob, Item};
 use crate::facts::{Facts, MediaKind};
 use crate::layout::Layout;
@@ -35,7 +36,7 @@ impl Naming {
     ) {
         let first = items.get(judged).cloned();
         let Some((item, first)) = items.get_mut(at).zip(first) else { return };
-        let same = first.copy.filter(|_| !is_clip_of(item, &first.path)).map(|copy| copy.to);
+        let same = first.copy.filter(|_| !is_clip_of(&item.path, &first.path)).map(|copy| copy.to);
         let told = facts.get(item.path.as_os_str());
         item.copy = told.map(|facts| job(facts, same.unwrap_or_else(|| self.place(facts))));
     }
@@ -63,13 +64,13 @@ pub(super) fn job(facts: &Facts, to: PathBuf) -> CopyJob {
     }
 }
 
-/// The file's name, with one that programs know after that of a motion
-/// photo's clip.
+/// The file's name as every system allows it, with one that programs know
+/// after that of a motion photo's clip.
 fn playable(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     let extension = path.extension().and_then(|extension| extension.to_str());
     name.push(if extension.is_some_and(MediaKind::is_clip) { ".mp4" } else { "" });
-    name.into()
+    portable(name).into()
 }
 
 pub(super) fn name_key(path: &Path) -> String {

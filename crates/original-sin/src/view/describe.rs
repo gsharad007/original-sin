@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use sin_core::{Action, Doubt, Judgement, MediaKind, SkipReason, Tier, Verdict};
+use sin_core::{Action, Doubt, Judgement, SkipReason, Tier, Verdict, is_clip_of};
 
 use crate::model::{Bucket, Stance};
 
@@ -36,6 +36,9 @@ const fn decided(stance: Stance) -> &'static str {
 
 fn detail(judgement: &Judgement, action: &Action) -> String {
     match (&judgement.verdict, action) {
+        (Verdict::Covered { by, .. }, _) if is_clip_of(&judgement.takeout, by) => {
+            stood_for(judgement, by)
+        }
         (Verdict::Covered { by, tier }, _) => {
             let how = if *tier == Tier::Exact { "identical" } else { "same shot" };
             format!("{} ({how})", by.display())
@@ -49,22 +52,13 @@ fn detail(judgement: &Judgement, action: &Action) -> String {
     }
 }
 
-/// What is said of a file that another in the import stands for.
+/// What is said of a file that another stands for.
 fn stood_for(judgement: &Judgement, by: &Path) -> String {
-    if is_clip_of(judgement, by) {
+    if is_clip_of(&judgement.takeout, by) {
         format!("the clip that {} holds", by.display())
     } else {
         format!("same file as {}", by.display())
     }
-}
-
-/// Whether the file is the clip of the motion photo that stands for it.
-fn is_clip_of(judgement: &Judgement, photo: &Path) -> bool {
-    kind_of(&judgement.takeout) != kind_of(photo)
-}
-
-fn kind_of(path: &Path) -> Option<MediaKind> {
-    path.extension().and_then(|extension| MediaKind::from_extension(extension.to_str()?))
 }
 
 fn doubt_text(doubt: Doubt, candidates: usize) -> String {
@@ -94,6 +88,14 @@ mod tests {
         assert_eq!(said_of("a.MP", "a.MP.jpg"), "the clip that a.MP.jpg holds");
         assert_eq!(said_of("b/a.jpg", "a.jpg"), "same file as a.jpg");
         assert_eq!(said_of("b/a.mp4", "a.mp4"), "same file as a.mp4");
+        let had = |path: &str| {
+            let verdict = Verdict::Covered { by: "mine.jpg".into(), tier: Tier::Exact };
+            let why = SkipReason::Covered { by: "mine.jpg".into(), tier: Tier::Exact };
+            let judgement = Judgement { takeout: path.into(), verdict };
+            describe(&judgement, &Action::Skip { path: path.into(), why }).detail
+        };
+        assert_eq!(had("a.MP"), "the clip that mine.jpg holds");
+        assert_eq!(had("a.jpg"), "mine.jpg (identical)");
     }
 
     #[test]

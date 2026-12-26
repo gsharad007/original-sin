@@ -4,7 +4,7 @@ use sin_core::{MediaKind, UtcSecond};
 use walkdir::{DirEntry, WalkDir};
 
 use crate::export::{Sidecars, whole};
-use crate::source::{Archive, is_zip, open_archive};
+use crate::source::{Archive, inner_name, is_zip, open_archive};
 use crate::unreadable::Unreadable;
 
 #[derive(Clone, Debug)]
@@ -85,25 +85,34 @@ impl Listing {
     fn with_archive(mut self, archive: &Path, root: &Path, relative: &Path) -> Self {
         let prefix = if archive == root { Path::new("") } else { relative };
         match open_archive(archive) {
-            Ok(mut handle) => self.take_entries(&mut handle, prefix),
+            Ok(mut handle) => self.take_entries(&mut handle, (archive, prefix)),
             Err(error) => self.unreadable.push(Unreadable::new(archive, &error)),
         }
         self
     }
 
-    fn take_entries(&mut self, handle: &mut Archive, prefix: &Path) {
+    fn take_entries(&mut self, handle: &mut Archive, (archive, prefix): (&Path, &Path)) {
         for index in 0..handle.len() {
-            if let Ok(entry) = handle.by_index_raw(index) {
-                self.take_entry(&entry, prefix);
-            }
+            let taken = match handle.by_index_raw(index) {
+                Ok(entry) => self.take_entry(&entry, prefix),
+                Err(error) => Err(format!("file {} in it: {error}", index + 1)),
+            };
+            self.unreadable.extend(taken.err().map(|why| Unreadable::new(archive, &why)));
         }
     }
 
-    fn take_entry<R: std::io::Read>(&mut self, entry: &zip::read::ZipFile<'_, R>, prefix: &Path) {
-        let Some(inner) = entry.enclosed_name().filter(|_| !entry.is_dir()) else { return };
-        if inner.starts_with("__MACOSX") {
-            return;
+    /// Lists a file of a zip, or says why it cannot be.
+    fn take_entry<R: std::io::Read>(
+        &mut self,
+        entry: &zip::read::ZipFile<'_, R>,
+        prefix: &Path,
+    ) -> Result<(), String> {
+        let name = entry.name().map_err(|error| error.to_string())?;
+        if entry.is_dir() || name.starts_with("__MACOSX") {
+            return Ok(());
         }
+        let inner =
+            inner_name(&name).ok_or_else(|| format!("{name:?} in it is no place within a zip"))?;
         let modified = entry.last_modified().and_then(|d| {
             UtcSecond::from_civil(
                 i32::from(d.year()),
@@ -113,7 +122,8 @@ impl Listing {
             )
         });
         let stats = (entry.size(), modified, entry.crc32());
-        self.sort_out(&prefix.join(&inner), stats);
+        self.sort_out(&prefix.join(inner), stats);
+        Ok(())
     }
 
     pub(crate) fn sidecar_of(&self, item: &Item) -> Option<PathBuf> {

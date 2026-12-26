@@ -10,7 +10,7 @@ use crate::app::library::Library;
 use crate::app::library::backup::{Msg as Backup, Place};
 use crate::view::library::muted;
 
-const HOW: &str = "Copies what is new or changed, reads every copy back to check it, and never \
+const HOW: &str = "Copies what is new or changed, reads each new copy back to check it, and never \
                     deletes anything from the backup.";
 const DEEP: &str = "Also reads every copy already in the backup and compares it with the \
                     library, to find copies that went bad. Slower.";

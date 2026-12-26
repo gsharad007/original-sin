@@ -33,7 +33,7 @@ pub use layout::Layout;
 pub use live::LiveId;
 pub use moment::{Fraction, LocalSecond, UtcSecond};
 pub use place::Place;
-pub use plan::{Action, Choice, CopyJob, Decisions, Plan, SkipReason};
+pub use plan::{Action, Choice, CopyJob, Decisions, Plan, SkipReason, is_clip_of};
 pub use roots::{Library, Root, Roots, RootsError, Takeout};
 pub use said::{Person, Said};
 pub use shape::Dimensions;

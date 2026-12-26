@@ -19,6 +19,10 @@ pub(crate) use places::{Backups, Place};
 
 use places::Due;
 
+const ALL_READ: &str = "Every copy was read back and checked.";
+const NEW_READ: &str = "The new copies were read back and checked, those already there only by \
+                        size and time: Check every copy, in the Backup menu, reads them all.";
+
 /// How a backup went.
 #[derive(Debug)]
 pub struct Report {
@@ -26,6 +30,8 @@ pub struct Report {
     pub folder: PathBuf,
     /// When it ran, starting with the day: `2026-12-09 10-00 UTC`.
     pub when: String,
+    /// Whether the copies already there were compared too.
+    pub deep: bool,
     pub result: Result<Summary, String>,
 }
 
@@ -153,7 +159,8 @@ pub(crate) fn told(report: &Report) -> String {
             [summary.added, summary.replaced, summary.unchanged].map(text::count);
         format!(
             "Backed up to {folder}: {added} new, {replaced} changed, {unchanged} already \
-                there. Every copy was read back and checked."
+                there. {}",
+            if report.deep || summary.unchanged == 0 { ALL_READ } else { NEW_READ }
         )
     };
     failures(&summary.failed, "backed up") + &said + &kept(summary.replaced)

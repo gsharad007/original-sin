@@ -409,3 +409,24 @@ fn a_list_with_nothing_left_to_decide_does_not_say_that_all_is_decided() {
     harness.run();
     harness.get_by_label("All decided.");
 }
+
+#[test]
+fn the_choices_for_a_list_fit_the_smallest_window_and_leave_out_edited_versions() {
+    let mut scan = common::scan_with(2, 0, 0);
+    for (at, name) in ["t/x.jpg", "t/x-edited.jpg"].into_iter().enumerate() {
+        scan.takeout[at].path = name.into();
+        scan.takeout[at].utc = Some(sin_core::UtcSecond::from_unix(1));
+        scan.judgements[at].takeout = name.into();
+    }
+    scan.unreadable = vec![sin_engine::Unreadable::new("e.jpg", &"it is empty")];
+    let mut harness = harness(found(scan));
+    harness.set_size(egui::vec2(860.0, 560.0));
+    harness.run();
+    for label in ["Bring all listed", "Leave out edited", "1 empty or unreadable"] {
+        assert!(harness.get_by_label(label).rect().right() <= 860.0, "{label}");
+    }
+    harness.get_by_label("Leave out edited").click();
+    harness.run();
+    let Screen::Findings(findings) = &harness.state().screen else { panic!("still there") };
+    assert_eq!((findings.tally.edited, findings.jobs().len()), (0, 1));
+}

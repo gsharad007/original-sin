@@ -35,7 +35,8 @@ fn runs_then_pauses(player: &mut Player, gallery: &mut Gallery) -> (Showing, Sho
     (later, until(player, gallery, |s| !s.playing).expect("paused"))
 }
 
-/// Ticks until `done` says so, or five seconds pass.
+/// Ticks until `done` says so, or a minute passes: a machine at work on much
+/// else may take many seconds to start ffmpeg.
 fn until(
     player: &mut Player,
     gallery: &mut Gallery,
@@ -43,10 +44,13 @@ fn until(
 ) -> Option<Showing> {
     let ctx = egui::Context::default();
     let started = crate::shell::clock::instant();
-    while started.elapsed() < Duration::from_secs(5) {
+    while started.elapsed() < Duration::from_secs(60) {
         player.tick(&ctx, gallery);
-        if let Some(showing) = gallery.video.clone().filter(|showing| done(showing)) {
-            return Some(showing);
+        if let Some(showing) = gallery.video.clone() {
+            if done(&showing) {
+                return Some(showing);
+            }
+            assert_eq!(showing.problem, None, "it cannot be played");
         }
         thread::sleep(Duration::from_millis(5));
     }

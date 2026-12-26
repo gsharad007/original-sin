@@ -66,6 +66,34 @@ pub(crate) fn export_of(folder: &Path) -> &Path {
     folder.ancestors().find(is_top).unwrap_or_else(|| Path::new(""))
 }
 
+/// How the name of the file of an album starts in the languages of exports:
+/// `metadata.json`, `Metadaten.json`, `metagegevens.json` and the like.
+const ALBUM_FILES: [&str; 7] = [
+    "meta",
+    "m\u{e9}ta",
+    "me\u{301}ta",
+    "\u{43c}\u{435}\u{442}\u{430}",
+    "\u{30e1}\u{30bf}",
+    "\u{5143}",
+    "\u{ba54}\u{d0c0}",
+];
+
+/// Whether the file is named as that of an album, in a folder of Google
+/// Photos as far as folders tell.
+pub(crate) fn is_albums(folder: &Path, file: &Path) -> bool {
+    let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    ALBUM_FILES.iter().any(|start| name.starts_with(start)) && is_of_photos(folder)
+}
+
+/// Whether a folder within a `Takeout` is one of Google Photos: the only of
+/// Google's products with photos whose folder has its name in it.
+fn is_of_photos(folder: &Path) -> bool {
+    let names: Vec<String> =
+        folder.iter().map(|name| name.to_string_lossy().to_lowercase()).collect();
+    let product = names.iter().rposition(|name| name == "takeout").map(|top| names.get(top + 1));
+    product.is_none_or(|product| product.is_some_and(|name| name.contains("google")))
+}
+
 /// The files that may be about photos, by their folder in the whole export
 /// and their name.
 #[derive(Debug, Default)]
@@ -92,73 +120,4 @@ impl Sidecars {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_parts_of_one_export_share_their_folders() {
-        let parts = [
-            "ann/takeout-20250429T152021Z-001.zip/Takeout/Paris",
-            "ann/takeout-20250429T152021Z-3-002.zip/Takeout/Paris",
-            "ann/Takeout-20250429T152021Z-002/Takeout/Paris",
-            "ann/takeout-20250429T152021Z-001 (1).zip/Takeout/Paris",
-        ];
-        for part in parts {
-            assert_eq!(
-                whole(Path::new(part)),
-                Path::new("ann/takeout-20250429t152021z/Takeout/Paris")
-            );
-        }
-        assert_eq!(whole(Path::new("ann/part 1.zip/Takeout")), Path::new("ann/Takeout"));
-    }
-
-    #[test]
-    fn exports_of_other_times_or_folders_do_not() {
-        let whole = |folder: &str| whole(Path::new(folder));
-        assert_ne!(
-            whole("takeout-20250429T152021Z-001.zip/Takeout"),
-            whole("takeout-20250430T152021Z-001.zip/Takeout")
-        );
-        assert_ne!(whole("ann/part.zip/Takeout"), whole("ben/part.zip/Takeout"));
-        for plain in [
-            "takeout-001",
-            "takeout-20250429T152021",
-            "takeout-20250429x152021Z-1",
-            "takeout-20250429T152021Zoo",
-        ] {
-            assert_eq!(whole(plain), Path::new(plain), "no export's name");
-        }
-    }
-
-    #[test]
-    fn the_zips_of_one_export_are_counted() {
-        let folder = tempfile::tempdir().expect("temp");
-        let names = [
-            "takeout-20250429T152021Z-001.zip",
-            "takeout-20250429T152021Z-002.zip",
-            "takeout-20250430T152021Z-001.zip",
-            "takeout-20250429T152021Z-003.txt",
-            "photos.zip",
-        ];
-        for name in names {
-            std::fs::write(folder.path().join(name), b"").expect("write");
-        }
-        let counted = names.map(|name| zips_of_export(&folder.path().join(name)));
-        assert_eq!(counted, [2, 2, 1, 1, 1]);
-        assert_eq!(zips_of_export(&folder.path().join("no/takeout-20250429T152021Z-1.zip")), 1);
-    }
-
-    #[test]
-    fn a_folders_export_is_the_nearest_above_it() {
-        let export = |folder| export_of(Path::new(folder));
-        assert_eq!(
-            export("Takeout/ann/Takeout/Google Photos/Paris"),
-            Path::new("Takeout/ann/Takeout")
-        );
-        assert_eq!(
-            export("takeout-20250429t152021z/Photos"),
-            Path::new("takeout-20250429t152021z")
-        );
-        assert_eq!(export("Photos/Paris"), Path::new(""));
-    }
-}
+mod tests;

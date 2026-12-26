@@ -70,6 +70,9 @@ pub enum Msg {
     Narrow(String),
     /// The user chose for every file listed that is new or in doubt.
     DecideListed(Choice),
+    /// The user chose to leave out each edited version whose original comes
+    /// too or is in the library.
+    LeaveOutEdited,
     /// What the copies chosen would add was worked out.
     Weighed(Gains),
     /// The choices made when the same two were merged before.

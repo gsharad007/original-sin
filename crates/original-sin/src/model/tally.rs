@@ -24,6 +24,9 @@ pub struct Tally {
     pub copy_bytes: u64,
     /// The albums, people and favourites that would be added.
     pub brings: Brings,
+    /// Versions edited in Google Photos that would come though their
+    /// original does too, or is in the library.
+    pub edited: usize,
 }
 
 impl Tally {

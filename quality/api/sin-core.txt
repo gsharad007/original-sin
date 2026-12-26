@@ -513,6 +513,7 @@ impl core::hash::Hash for sin_core::VisualHash
 pub fn sin_core::VisualHash::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for sin_core::VisualHash
 impl core::marker::StructuralPartialEq for sin_core::VisualHash
+pub fn sin_core::is_clip_of(&std::path::Path, &std::path::Path) -> bool
 pub fn sin_core::is_sidecar_for(&str, &str) -> bool
 pub fn sin_core::judge(&[sin_core::Facts], &[sin_core::Facts]) -> alloc::vec::Vec<sin_core::Judgement>
 pub fn sin_core::judge_among(&[sin_core::Facts], alloc::vec::Vec<sin_core::Judgement>) -> alloc::vec::Vec<sin_core::Judgement>

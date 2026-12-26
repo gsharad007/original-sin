@@ -1,4 +1,5 @@
 //! Choosing what an import brings, and where it goes.
+mod edited;
 mod layouts;
 mod repeated;
 mod room;

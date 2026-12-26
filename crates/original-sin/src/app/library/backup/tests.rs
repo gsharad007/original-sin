@@ -5,7 +5,7 @@ mod places;
 
 fn report(result: Result<Summary, String>) -> Report {
     let (library, folder) = ("/lib".into(), "/backup".into());
-    Report { library, folder, when: "2026-12-09 10-00 UTC".into(), result }
+    Report { library, folder, when: "2026-12-09 10-00 UTC".into(), deep: false, result }
 }
 
 fn summary(added: usize, replaced: usize, unchanged: usize) -> Summary {
@@ -170,11 +170,13 @@ fn a_backup_with_failures_or_stopped_is_not_dated() {
 
 #[test]
 fn what_is_told_names_the_counts_the_kept_copies_and_failures() {
-    let done = told(&report(Ok(summary(12, 3, 1_204))));
-    assert_eq!(
-        done,
-        "Backed up to /backup: 12 new, 3 changed, 1,204 already there. Every copy was read \
-            back and checked. The earlier copies of changed files are in .original-sin-backup."
+    let whole = "Backed up to /backup: 12 new, 3 changed, 1,204 already there. ".to_owned()
+        + NEW_READ
+        + " The earlier copies of changed files are in .original-sin-backup.";
+    assert_eq!(told(&report(Ok(summary(12, 3, 1_204)))), whole);
+    let deep = Report { deep: true, ..report(Ok(summary(0, 1, 9))) };
+    assert!(
+        told(&deep).contains(ALL_READ) && told(&report(Ok(summary(3, 0, 0)))).ends_with(ALL_READ)
     );
     let stopped = told(&report(Ok(Summary { stopped: true, ..summary(1, 0, 0) })));
     assert_eq!(stopped, "Backup stopped. 1 file copied to /backup before it did.");

@@ -6,17 +6,19 @@ use sin_core::Choice;
 use sin_engine::Unreadable;
 
 use super::keys::{here, with_key};
-use super::widgets::{muted, plain};
+use super::widgets::muted;
 use crate::model::{Findings, Msg};
 use crate::text;
 
 const HINT: &str = "Album, folder, day, camera, photo or video";
+const EDITED: &str = "Leaves out each version edited in Google Photos whose original comes too, \
+    or is in your library already. Bring takes any back in.";
 /// The most unreadable files named at once.
 const NAMED: usize = 20;
 
 pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let one = shortcuts(findings, ui);
-    let row = ui.horizontal(|ui| {
+    let row = ui.horizontal_wrapped(|ui| {
         let typed = search(&findings.narrow, ui);
         let chosen = buttons(findings, ui);
         unread(findings, ui);
@@ -39,8 +41,8 @@ fn search(narrow: &str, ui: &mut egui::Ui) -> Option<Msg> {
     let mut words = narrow.to_owned();
     let field = TextEdit::singleline(&mut words)
         .hint_text(HINT)
-        .desired_width(280.0)
-        .min_size(egui::vec2(280.0, 28.0))
+        .desired_width(260.0)
+        .min_size(egui::vec2(260.0, 28.0))
         .align(egui::Align2::LEFT_CENTER);
     ui.add(field).changed().then_some(Msg::Narrow(words))
 }
@@ -51,12 +53,19 @@ fn buttons(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let one = choice(ui, &labels, findings.selected.is_some()).map(Msg::Decide);
     let labels = ["Leave out all listed", "Bring all listed"].map(str::to_owned);
     let all = choice(ui, &labels, !findings.visible.is_empty()).map(Msg::DecideListed);
-    one.into_iter().chain(all).collect()
+    let edited = button(ui, "Leave out edited", findings.tally.edited > 0).on_hover_text(EDITED);
+    let edited = edited.clicked().then_some(Msg::LeaveOutEdited);
+    one.into_iter().chain(all).chain(edited).collect()
+}
+
+/// A button only as wide as it needs to be, as there are many in the row.
+fn button(ui: &mut egui::Ui, label: &str, able: bool) -> egui::Response {
+    ui.add_enabled(able, egui::Button::new(label).min_size(egui::vec2(0.0, 28.0)))
 }
 
 /// Buttons to leave out and to bring, by their labels.
 fn choice(ui: &mut egui::Ui, labels: &[String; 2], able: bool) -> Option<Choice> {
-    let [leave, bring] = labels.each_ref().map(|label| plain(ui, label, able).clicked());
+    let [leave, bring] = labels.each_ref().map(|label| button(ui, label, able).clicked());
     let leave = leave.then_some(Choice::KeepOriginal);
     leave.or_else(|| bring.then_some(Choice::ImportTakeout))
 }

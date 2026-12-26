@@ -48,5 +48,6 @@ fn backup(
     let others = sin_library::folders::load(&library);
     let result = sin_backup::back_up(plan, &others, cancel, &report);
     let result = result.map(|summary| lacking(summary, left));
-    post.send(backup::Msg::Done(Box::new(backup::Report { library, folder, when, result })));
+    let ended = backup::Report { library, folder, when, deep, result };
+    post.send(backup::Msg::Done(Box::new(ended)));
 }

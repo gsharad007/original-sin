@@ -13,7 +13,7 @@ use rayon::prelude::*;
 use sin_core::{ContentHash, Extras, Gains};
 
 use crate::beside::{self, Beside, Shot, Told};
-use crate::export::export_of;
+use crate::export::{export_of, is_albums};
 use crate::listing::Listing;
 use crate::read::Read;
 use crate::source::Opener;
@@ -98,17 +98,18 @@ fn loose<'a>(root: &Path, listing: &'a Listing, notes: &[Note]) -> Vec<(&'a Path
     let taken: BTreeSet<&Path> = notes.iter().map(|note| note.file.as_path()).collect();
     let all = listing.sidecars.iter();
     let files: Vec<(&Path, &Path)> = all.filter(|(_, file)| !taken.contains(file)).collect();
-    let read = |opener: &mut Opener, (folder, file)| Some((folder, read(opener, root, file)?));
+    let read =
+        |opener: &mut Opener, (folder, file)| Some((folder, read(opener, root, (folder, file))?));
     files.into_par_iter().map_init(Opener::default, read).flatten().collect()
 }
 
-fn read(opener: &mut Opener, root: &Path, file: &Path) -> Option<Beside> {
+fn read(opener: &mut Opener, root: &Path, (folder, file): (&Path, &Path)) -> Option<Beside> {
     let mut text = Vec::new();
     let read = opener
         .read_with(root, file, |reader| reader.take(LARGEST + 1).read_to_end(&mut text))
         .ok()?;
     let is_small = u64::try_from(read).is_ok_and(|bytes| bytes <= LARGEST);
-    is_small.then(|| beside::beside(&String::from_utf8_lossy(&text)))?
+    is_small.then(|| beside::beside(&String::from_utf8_lossy(&text), is_albums(folder, file)))?
 }
 
 /// The photo of each shot of an export, or none where several different ones

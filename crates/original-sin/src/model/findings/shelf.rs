@@ -5,6 +5,7 @@ use std::path::Path;
 use sin_core::Facts;
 use sin_engine::Scan;
 
+use super::edited::Edited;
 use super::listed::Words;
 
 /// The places of some files, in the order of their paths.
@@ -18,6 +19,7 @@ pub(super) struct Shelves {
     pub takeout: Shelf,
     /// What the files of the Takeout can be found by.
     pub words: Words,
+    pub edited: Edited,
 }
 
 impl Shelves {
@@ -26,6 +28,7 @@ impl Shelves {
             library: Shelf::of(&scan.library),
             takeout: Shelf::of(&scan.takeout),
             words: Words::of(scan),
+            edited: Edited::of(&scan.takeout),
         }
     }
 }

@@ -82,12 +82,15 @@ fn judged_for(items: &[Item], places: &HashMap<&OsStr, usize>, at: usize) -> usi
 /// photo in doubt again is as much in doubt, but its clip is not in the
 /// library.
 fn may_stand_in(item: &Item, judged: &Item) -> bool {
-    judged.verdict == Verdict::Import || (judged.is_in_doubt() && is_clip_of(item, &judged.path))
+    judged.verdict == Verdict::Import
+        || (judged.is_in_doubt() && is_clip_of(&item.path, &judged.path))
 }
 
-/// Whether the file is a clip and the other the photo that holds it.
-pub(super) fn is_clip_of(item: &Item, photo: &Path) -> bool {
-    kind_of(&item.path) == Some(MediaKind::Video) && kind_of(photo) == Some(MediaKind::Photo)
+/// Whether of two files with the same picture or clip, the first is the clip
+/// and the other the motion photo that holds it.
+#[must_use]
+pub fn is_clip_of(clip: &Path, photo: &Path) -> bool {
+    kind_of(clip) == Some(MediaKind::Video) && kind_of(photo) == Some(MediaKind::Photo)
 }
 
 fn kind_of(path: &Path) -> Option<MediaKind> {

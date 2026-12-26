@@ -16,7 +16,9 @@ use shelf::Shelves;
 use weighing::Weighing;
 pub use weighing::gains_of;
 
+mod again;
 mod choosing;
+mod edited;
 mod listed;
 mod query;
 mod shelf;
@@ -157,9 +159,11 @@ impl Findings {
             Msg::ExportReport => self.export(),
             Msg::Restart => (Screen::Setup(Setup::from_request(self.request, None)), vec![]),
             Msg::AskCommit if self.tally.anything() => self.ask(),
-            Msg::Decide(_) | Msg::DecideAll(_) | Msg::DecideListed(_) | Msg::ImportAllRicher => {
-                self.chosen(&msg).kept()
-            }
+            Msg::Decide(_)
+            | Msg::DecideAll(_)
+            | Msg::DecideListed(_)
+            | Msg::ImportAllRicher
+            | Msg::LeaveOutEdited => self.chosen(&msg).kept(),
             Msg::Weighed(gains) => self.gained(gains),
             other => keep(self.review(other)),
         }

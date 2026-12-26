@@ -39,6 +39,18 @@ struct RawAlbum {
     data: Option<Box<Self>>,
 }
 
+/// The file of an album in exports that say little more of it than its title,
+/// which other files may have too.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTitle {
+    title: String,
+    #[serde(rename = "description")]
+    _description: Option<IgnoredAny>,
+    #[serde(rename = "sharedAlbumComments")]
+    _comments: Option<IgnoredAny>,
+}
+
 /// A photo's name before it was exported and when it was taken, which tell
 /// it from others.
 pub(crate) type Shot = (String, UtcSecond);
@@ -89,22 +101,28 @@ pub(crate) fn told(json: &str) -> Told {
     }
 }
 
-/// What a file that is beside no photo is about, if an album or a photo.
-pub(crate) fn beside(json: &str) -> Option<Beside> {
+/// What a file that is beside no photo is about, if an album or a photo. One
+/// that says only a title is about an album if it is where the file of one
+/// is, and named as such.
+pub(crate) fn beside(json: &str, is_albums: bool) -> Option<Beside> {
     let told = told(json);
     if told.shot.is_some() {
         return Some(Beside::Photo(told));
     }
-    album(json).map(Beside::Album)
+    let title = album(json).or_else(|| title_alone(json).filter(|_| is_albums))?;
+    let title = title.trim();
+    (!title.is_empty() && !is_year(title)).then(|| Beside::Album(title.to_owned()))
 }
 
 /// The title of the album the file is about, if it is about one.
 fn album(json: &str) -> Option<String> {
     let mut raw: RawAlbum = serde_json::from_str(json).ok()?;
     let album = raw.data.take().map_or(raw, |data| *data);
-    let title = album.title.map(|title| title.trim().to_owned())?;
-    let is_album = album.access.or(album.date).or(album.enrichments).is_some();
-    (is_album && !title.is_empty() && !is_year(&title)).then_some(title)
+    album.access.or(album.date).or(album.enrichments).and(album.title)
+}
+
+fn title_alone(json: &str) -> Option<String> {
+    serde_json::from_str(json).ok().map(|raw: RawTitle| raw.title)
 }
 
 #[cfg(test)]

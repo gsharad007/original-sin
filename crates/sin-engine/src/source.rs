@@ -28,6 +28,37 @@ pub(crate) fn entry_name(inner: &Path) -> String {
         .join("/")
 }
 
+/// A name within a zip with `/` between its parts, however it was written;
+/// none if it leads out of the zip or to a drive. What Windows allows in the
+/// name of a file does not matter, as none is made by it.
+pub(crate) fn inner_name(raw: &str) -> Option<String> {
+    let mut parts = raw.split(['/', '\\']).filter(|part| !matches!(*part, "" | "."));
+    let parts = parts.try_fold(Vec::new(), entered)?;
+    let first = parts.first()?.as_bytes();
+    let is_drive = matches!(first, [letter, b':', ..] if letter.is_ascii_alphabetic());
+    (!is_drive && !raw.contains('\0')).then(|| parts.join("/"))
+}
+
+/// The folders a name is in after one more part of it; none if out of all.
+fn entered<'a>(mut folders: Vec<&'a str>, part: &'a str) -> Option<Vec<&'a str>> {
+    if part == ".." {
+        folders.pop()?;
+    } else {
+        folders.push(part);
+    }
+    Some(folders)
+}
+
+/// Where the file of this name is in the zip, by [`inner_name`] if the zip
+/// writes it another way.
+fn index_of(archive: &Archive, name: &str) -> Option<usize> {
+    let is_it = |at: &usize| {
+        let raw = archive.name_for_index(*at);
+        raw.and_then(|raw| inner_name(&raw.ok()?)).as_deref() == Some(name)
+    };
+    archive.index_for_name(name).or_else(|| (0..archive.len()).find(is_it))
+}
+
 pub(crate) fn locate(root: &Path, relative: &Path) -> Located {
     if root.is_file() && is_zip(root) {
         return Located::Entry { archive: root.to_path_buf(), name: entry_name(relative) };
@@ -67,7 +98,8 @@ impl Opener {
                     self.archives.insert(archive.clone(), open_archive(&archive)?);
                 }
                 let handle = self.archives.get_mut(&archive).ok_or(io::ErrorKind::NotFound)?;
-                let mut entry = handle.by_name(&name).map_err(io::Error::other)?;
+                let index = index_of(handle, &name).ok_or(io::ErrorKind::NotFound)?;
+                let mut entry = handle.by_index(index).map_err(io::Error::other)?;
                 use_reader(&mut entry)
             }
         }
@@ -101,6 +133,18 @@ mod tests {
             let name = entry_name(&parts.iter().collect::<PathBuf>());
             prop_assert!(!name.starts_with('/') && !name.contains('\\'));
             prop_assert!(!name.split('/').any(|part| part == ".."));
+        }
+    }
+
+    #[test]
+    fn names_in_a_zip_need_not_be_names_windows_allows() {
+        let kept = ["T/Trip./a.jpg", "T/Trip /a.jpg", "T/Why?/a: b.jpg", "T/con/nul.jpg"];
+        for name in kept {
+            assert_eq!(inner_name(name).as_deref(), Some(name));
+        }
+        assert_eq!(inner_name("/T\\.//b/../a.jpg").as_deref(), Some("T/a.jpg"));
+        for out in ["../a.jpg", "T/../../a.jpg", "C:/a.jpg", "c:a.jpg", "T/a\0.jpg", "/", ""] {
+            assert_eq!(inner_name(out), None, "{out:?}");
         }
     }
 
