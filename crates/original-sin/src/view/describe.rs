@@ -68,3 +68,25 @@ fn doubt_text(doubt: Doubt, candidates: usize) -> String {
         Doubt::Richer => "higher quality than your original".to_owned(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use sin_core::SkipReason;
+
+    use super::*;
+
+    /// What is said of a file that another in the import stands for.
+    fn stood_for(path: &str, by: &str) -> String {
+        let judgement =
+            Judgement { takeout: path.into(), verdict: Verdict::Redundant { of: by.into() } };
+        let why = SkipReason::Redundant { of: by.into() };
+        describe(&judgement, &Action::Skip { path: path.into(), why }).detail
+    }
+
+    #[test]
+    fn a_clip_is_told_from_a_file_that_is_there_twice() {
+        assert_eq!(stood_for("a.MP", "a.MP.jpg"), "the clip that a.MP.jpg holds");
+        assert_eq!(stood_for("b/a.jpg", "a.jpg"), "same file as a.jpg");
+        assert_eq!(stood_for("b/a.mp4", "a.mp4"), "same file as a.mp4");
+    }
+}

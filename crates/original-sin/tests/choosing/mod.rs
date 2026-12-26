@@ -139,3 +139,16 @@ fn a_poorer_version_is_shown_with_the_better_one() {
     assert!(matches!(&findings.preview, Preview::Loading(path) if path == Path::new("t/i0.jpg")));
     assert_eq!(findings.better_than(Path::new("t/i1.jpg")), None);
 }
+
+#[test]
+fn choosing_for_all_in_doubt_picks_the_next_still_to_decide() {
+    let mut scan = scan_with(0, 0, 3);
+    let candidates = vec!["a.jpg".into()];
+    scan.judgements[0].verdict = Verdict::Review { doubt: Doubt::Richer, candidates };
+    let mut model = found(scan);
+    select(&mut model, "t/d0.jpg");
+    drop(model.step(Msg::ImportAllRicher));
+    assert_eq!(picked(&model), Some(Path::new("t/d1.jpg")));
+    drop(model.step(Msg::DecideAll(Choice::KeepOriginal)));
+    assert_eq!(picked(&model), None, "none is left");
+}
