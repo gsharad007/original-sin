@@ -70,3 +70,16 @@ fn a_zip_that_is_one_of_several_says_so_until_another_is_picked() {
     drop(model.step(Msg::Picked(Side::Takeout, "/takeout".into())));
     assert_eq!(model.setup_snapshot().parts, 0);
 }
+
+#[test]
+fn starting_over_keeps_what_was_chosen_before() {
+    let mut model = chosen();
+    drop(model.step(Msg::ChooseLayout(Layout::Year)));
+    drop(model.step(Msg::ChooseDepth(sin_engine::Thoroughness::Deep)));
+    let before = format!("{:?}", model.setup_snapshot());
+    drop(model.step(Msg::StartScan));
+    drop(model.step(Msg::ScanEnded(ScanEnd::Done(Box::new(scan_with(1, 0, 0))))));
+    drop(model.step(Msg::Restart));
+    assert!(matches!(model.screen, Screen::Setup(_)));
+    assert_eq!(format!("{:?}", model.setup_snapshot()), before);
+}

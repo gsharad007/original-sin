@@ -51,6 +51,11 @@ fn an_account_left_out_leaves_its_photos_to_the_other_account() {
 }
 
 #[test]
+fn a_clip_goes_with_its_photo_even_when_the_words_do_not_find_it() {
+    assert_eq!(left("a.jpg", Bucket::ToImport), Vec::<PathBuf>::new());
+}
+
+#[test]
 fn duplicates_left_out_leave_the_photo_itself() {
     assert_eq!(left("", Bucket::Duplicate), [PathBuf::from("ann/a.jpg")]);
 }
@@ -84,4 +89,16 @@ fn a_poorer_version_left_out_is_kept_with_the_better_one_it_was_compared_with() 
     let kept = model.step(Msg::DecideAll(Choice::KeepOriginal));
     let Some(Cmd::KeepChoices { choices, .. }) = kept.first() else { panic!("kept") };
     assert_eq!(choices[0].beside, [better.content]);
+}
+
+#[test]
+fn the_next_in_doubt_is_the_one_below_then_round_from_the_first() {
+    let mut model = found(scan_with(1, 0, 3));
+    let next = |model: &Model, after: &str| findings(model).next_pending(Some(Path::new(after)));
+    let doubts = ["t/d0.jpg", "t/d1.jpg", "t/d2.jpg"];
+    let after = doubts.map(|path| next(&model, path));
+    assert_eq!(after, [1, 2, 0].map(|at: usize| Some(doubts[at].into())));
+    drop(model.step(Msg::Select(doubts[1].into())));
+    drop(model.step(Msg::Decide(Choice::KeepOriginal)));
+    assert_eq!(next(&model, doubts[0]), Some(doubts[2].into()));
 }
