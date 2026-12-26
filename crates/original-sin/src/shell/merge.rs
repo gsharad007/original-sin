@@ -4,9 +4,9 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::{Action, Decisions};
+use sin_core::Action;
 use sin_engine::{
-    Cancel, Cancelled, Chosen, Outcome, Progress, Scan, ScanOptions, Unreadable, choose_roots,
+    Cancel, Cancelled, Chosen, Kept, Outcome, Progress, Scan, ScanOptions, Unreadable, choose_roots,
 };
 use sin_imaging::picture;
 
@@ -92,7 +92,7 @@ fn keep_choices(scans: Option<PathBuf>, request: &ScanRequest, choices: &[Chosen
     let _kept = scans.map(|scans| sin_engine::keep_choices(&scans, merged, choices));
 }
 
-fn choices_before(scans: Option<PathBuf>, request: &ScanRequest, scan: &Scan) -> Decisions {
+fn choices_before(scans: Option<PathBuf>, request: &ScanRequest, scan: &Scan) -> Kept {
     let merged = (request.library.as_path(), request.takeout.as_path());
     let kept = |scans: PathBuf| sin_engine::kept_choices(&scans, merged, scan);
     scans.map(kept).unwrap_or_default()
@@ -117,7 +117,7 @@ fn scan_in_background(request: &ScanRequest, cancel: &Cancel, post: &Post) {
     let before = if let ScanEnd::Done(scan) = &end {
         choices_before(scans_folder(), request, scan)
     } else {
-        Decisions::new()
+        Kept::default()
     };
     post.send(Msg::ScanEnded(end));
     post.send(Msg::ChoicesFound(before));
@@ -437,10 +437,10 @@ mod tests {
         let left = [Chosen { path: path.clone(), content: facts.content, choice, beside: vec![] }];
         let scans = tempfile::tempdir().expect("temp");
         let folder = || Some(scans.path().to_path_buf());
-        assert!(choices_before(folder(), &rig.request(), &scan).is_empty());
+        assert_eq!(choices_before(folder(), &rig.request(), &scan), Kept::default());
         keep_choices(folder(), &rig.request(), &left);
         let before = choices_before(folder(), &rig.request(), &scan);
-        assert_eq!(before, Decisions::from([(path, choice)]));
+        assert_eq!(before.decisions, sin_core::Decisions::from([(path, choice)]));
         run(Cmd::Weigh(Arc::new(*scan), Arc::default()), rig.post.clone(), &mut Cancel::default());
         assert!(rig.messages().any(|msg| matches!(msg, Msg::Weighed(_))));
     }

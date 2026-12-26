@@ -1317,6 +1317,7 @@ pub const sin_catalog::xmp::PART: &[u8]
 pub fn sin_catalog::xmp::continued(core::option::Option<&str>, &str) -> alloc::string::String
 pub fn sin_catalog::xmp::embedded(&[u8]) -> core::option::Option<&str>
 pub fn sin_catalog::xmp::for_copy(&sin_catalog::Entry, bool) -> core::option::Option<alloc::string::String>
+pub fn sin_catalog::xmp::is_packet(&str) -> bool
 pub fn sin_catalog::xmp::making(&str) -> core::option::Option<sin_catalog::making::Making>
 pub fn sin_catalog::xmp::making_in(&[u8]) -> core::option::Option<sin_catalog::making::Making>
 pub fn sin_catalog::xmp::packets(&[u8]) -> impl core::iter::traits::iterator::Iterator<Item = &str>

@@ -112,9 +112,8 @@ fn merge_one(copy: &Path, original: &Path, bin: Bin<'_>) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// When either copy of the albums or the shared albums cannot be read:
-/// taken as empty, its photos or the copies it sent would be lost, so both
-/// are left as they are.
+/// When either copy cannot be read: taken as empty, what it holds would be
+/// lost, so both are left as they are.
 fn merged(name: &str, newer: &str, older: &str) -> Result<String, String> {
     let unreadable = || "one of the two cannot be read, so both are left as they are".to_owned();
     Ok(match name {
@@ -131,11 +130,15 @@ fn merged(name: &str, newer: &str, older: &str) -> Result<String, String> {
             shares.to_json()
         }
         "folders.txt" | "imported.tsv" => lines_of_both(newer, older),
-        _ => {
-            let meta: Meta = xmp::read(newer).merged(&xmp::read(older));
-            xmp::write(Some(newer), &meta)
-        }
+        _ => merged_sidecars(newer, older).ok_or_else(unreadable)?,
     })
+}
+
+/// The two sidecars as one, if both are whole.
+fn merged_sidecars(newer: &str, older: &str) -> Option<String> {
+    let meta: Meta = xmp::read(newer).merged(&xmp::read(older));
+    let are_whole = [newer, older].into_iter().all(crate::sidecar::is_whole);
+    are_whole.then(|| xmp::write(Some(newer), &meta))
 }
 
 /// Every line of either text once, the newer one's first.

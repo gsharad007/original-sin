@@ -82,3 +82,38 @@ fn a_name_written_the_long_way_is_read_as_the_file_it_is() {
     assert_eq!(read("part.zip/T/a.jpg"), Some(first));
     assert_eq!(read("part.zip/T/c.jpg"), None);
 }
+
+#[test]
+fn files_whose_names_come_to_the_same_are_each_found_and_copied() {
+    let world = world();
+    let shades = [1, 60, 120, 180].map(|shade| jpeg(40, 30, shade));
+    let names = ["T/x/../a.jpg", "T/a.jpg", "T\\a.jpg", "__MACOSXmas/a.jpg"];
+    let mut files: Vec<_> = names.into_iter().zip(shades.iter().map(|bytes| &**bytes)).collect();
+    files.push(("__MACOSX/T/a.jpg", b"a Mac's own"));
+    zip_of(&world.takeout.path().join("part.zip"), &files);
+    let roots = roots(world.library.path(), world.takeout.path());
+    let found = run_quick(&roots);
+    let read = |facts: &sin_core::Facts| read_takeout_file(&roots, facts.path()).expect("read");
+    let mut held: Vec<_> = found.takeout.iter().map(read).collect();
+    let mut expected = shades.to_vec();
+    held.sort();
+    expected.sort();
+    assert!(held == expected, "each as it is, and none twice");
+    let outcomes = copied(&roots, &jobs_of(found));
+    assert_eq!(outcomes.iter().filter(|outcome| outcome.result.is_ok()).count(), 4);
+}
+
+#[test]
+fn files_of_the_very_same_name_are_told_of() {
+    let world = world();
+    let zip = world.takeout.path().join("part.zip");
+    zip_of(&zip, &[("T/a.jpg", &jpeg(40, 30, 1)), ("T/b.jpg", &jpeg(40, 30, 99))]);
+    let mut bytes = std::fs::read(&zip).expect("read");
+    while let Some(at) = bytes.windows(7).position(|name| name == b"T/b.jpg") {
+        bytes[at + 2] = b'a';
+    }
+    std::fs::write(&zip, bytes).expect("write");
+    let found = run_quick(&roots(world.library.path(), world.takeout.path()));
+    assert_eq!((found.takeout.len(), found.unreadable.len()), (1, 1));
+    assert!(found.unreadable[0].reason.contains("very same name"), "{:?}", found.unreadable);
+}

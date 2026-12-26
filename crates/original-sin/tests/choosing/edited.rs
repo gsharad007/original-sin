@@ -17,6 +17,14 @@ fn import(names: &[&str]) -> sin_engine::Scan {
     scan
 }
 
+/// The same, the first of them still to be decided on.
+fn undecided(names: &[&str]) -> sin_engine::Scan {
+    let mut scan = import(names);
+    let candidates = vec!["mine.jpg".into()];
+    scan.judgements[0].verdict = Verdict::Review { doubt: Doubt::Burst, candidates };
+    scan
+}
+
 /// Where the copies to make come from.
 fn copied(model: &Model) -> Vec<String> {
     let jobs = findings(model).jobs().into_iter();
@@ -44,10 +52,11 @@ fn an_edited_version_stays_when_the_original_does_not_come() {
     drop(model.step(Msg::Decide(Choice::KeepOriginal)));
     drop(model.step(Msg::LeaveOutEdited));
     assert_eq!(copied(&model), [names[1]]);
-    let mut scan = import(&names);
-    let candidates = vec!["mine.jpg".into()];
-    scan.judgements[0].verdict = Verdict::Review { doubt: Doubt::Burst, candidates };
-    assert_eq!(findings(&found(scan)).tally.edited, 0, "not before the original is decided on");
+    assert_eq!(
+        findings(&found(undecided(&names))).tally.edited,
+        0,
+        "not before the original is decided on"
+    );
 }
 
 #[test]
@@ -60,4 +69,57 @@ fn an_original_the_library_has_is_enough_and_one_without_a_time_is_none() {
     let mut scan = import(&names);
     scan.takeout.iter_mut().for_each(|facts| facts.utc = None);
     assert_eq!(findings(&found(scan)).tally.edited, 0);
+}
+
+fn leave_out(model: &mut Model, name: &str) -> Vec<Cmd> {
+    select(model, name);
+    model.step(Msg::Decide(Choice::KeepOriginal))
+}
+
+#[test]
+fn an_edited_version_comes_after_all_once_its_original_is_left_out() {
+    let names = ["x.jpg", "x-edited.jpg", "y.jpg", "y-edited.jpg"];
+    let mut model = found(import(&names));
+    drop(model.step(Msg::LeaveOutEdited));
+    let kept = leave_out(&mut model, names[0]);
+    assert_eq!(copied(&model), names[1..3]);
+    let Some(Cmd::KeepChoices { choices, .. }) = kept.first() else { panic!("kept: {kept:?}") };
+    let out: Vec<_> = choices.iter().map(|chosen| chosen.path.as_path()).collect();
+    assert_eq!(out, [Path::new(names[0]), Path::new(names[3])], "also when opened again");
+    let y = findings(&model).scan.takeout[2].content;
+    assert_eq!(choices[1].beside, [y]);
+}
+
+#[test]
+fn an_edited_version_the_user_left_out_stays_out() {
+    let names = ["x.jpg", "x-edited.jpg"];
+    let mut model = found(import(&names));
+    let kept = leave_out(&mut model, names[1]);
+    let of_itself =
+        |cmd: &Cmd| matches!(cmd, Cmd::KeepChoices { choices, .. } if choices[0].beside.is_empty());
+    assert!(kept.first().is_some_and(of_itself));
+    drop(leave_out(&mut model, names[0]));
+    assert_eq!(copied(&model), Vec::<String>::new());
+    let mut model = found(import(&names));
+    drop(model.step(Msg::LeaveOutEdited));
+    drop(model.step(Msg::DecideListed(Choice::KeepOriginal)));
+    assert_eq!(copied(&model), Vec::<String>::new(), "both were chosen for together");
+}
+
+#[test]
+fn an_edited_version_left_out_before_comes_when_its_original_now_does_not() {
+    let names = ["x.jpg", "x-edited.jpg"];
+    let left = || sin_engine::Kept {
+        decisions: [(names[1].into(), Choice::KeepOriginal)].into(),
+        for_original: [names[1].into()].into(),
+    };
+    let mut model = found(import(&names));
+    drop(model.step(Msg::ChoicesFound(left())));
+    assert_eq!(copied(&model), [names[0]]);
+    drop(leave_out(&mut model, names[0]));
+    assert_eq!(copied(&model), [names[1]]);
+    let mut model = found(undecided(&names));
+    drop(model.step(Msg::ChoicesFound(left())));
+    assert_eq!(copied(&model), [names[1]], "not decided on yet");
+    assert_eq!(findings(&model).tally.copies, 1);
 }

@@ -110,12 +110,13 @@ impl App {
 
     /// Brings back what was asked for, once that has been agreed to.
     fn start_restore(&mut self) -> Option<Cmd> {
-        let (route, files) = self.restore.as_ref()?.order()?;
-        if files.is_empty() || !self.library.tasks.start(Kind::Restore, files.len()) {
+        let (route, order) = self.restore.as_ref()?.order()?;
+        let count = order.missing.len() + order.replacing.len();
+        if count == 0 || !self.library.tasks.start(Kind::Restore, count) {
             return None;
         }
         self.restore = None;
-        Some(Cmd::BringBack { route, files })
+        Some(Cmd::BringBack { route, order })
     }
 
     /// Says how it went, notes where the library is backed up, and shows

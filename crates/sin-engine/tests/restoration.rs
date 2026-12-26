@@ -175,7 +175,7 @@ fn a_jpeg_that_once_crashed_the_exif_writer_is_copied_safely() {
 }
 
 #[test]
-fn copying_clears_what_a_crash_left_in_its_folders_long_ago() {
+fn copying_leaves_an_old_file_that_only_looks_half_made() {
     let (world, roots, jobs) = told();
     let folder = world.library.path().join(jobs[0].to.parent().expect("a folder"));
     std::fs::create_dir_all(&folder).expect("made");
@@ -185,5 +185,5 @@ fn copying_clears_what_a_crash_left_in_its_folders_long_ago() {
     drop(file);
     let how: (&[CopyJob], _, Keep<'_>) = (&jobs, &Rewritten::default(), &|_, _| Ok(true));
     let outcomes = absolve(&roots, how, &Cancel::default(), &quiet);
-    assert!(outcomes[0].result.is_ok() && !left.exists());
+    assert!(outcomes[0].result.is_ok() && left.exists());
 }

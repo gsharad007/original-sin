@@ -75,7 +75,7 @@ fn choices_taken_up_again_are_not_undone_by_a_count_under_way() {
     let mut model = albums();
     let late = weigh(&leave(&mut model, "t/i0.jpg")).expect("counted again");
     let both = ["t/i0.jpg", "t/i1.jpg"].map(|path| (path.into(), Choice::KeepOriginal));
-    drop(model.step(Msg::ChoicesFound(both.into())));
+    drop(model.step(Msg::ChoicesFound(taken_up(both.into()))));
     assert_eq!(counted(&model), 1);
     drop(model.step(Msg::Weighed(late)));
     assert_eq!(counted(&model), 1, "that count was of one choice");

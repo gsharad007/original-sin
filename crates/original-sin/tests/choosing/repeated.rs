@@ -152,3 +152,13 @@ fn both_versions_left_out_together_or_one_brought_are_not_asked_about_again() {
     let both = brought.chain(choose("t/i1.jpg", Choice::KeepOriginal)).collect();
     assert_eq!(of_poorer(&mut model, both), Some((Choice::ImportTakeout, 0)));
 }
+
+#[test]
+fn choices_made_before_are_taken_up_again() {
+    let mut model = found(scan_with(2, 0, 2));
+    let before = [("t/i0.jpg", Choice::KeepOriginal), ("t/d0.jpg", Choice::ImportTakeout)];
+    let before: Decisions = before.map(|(path, choice)| (PathBuf::from(path), choice)).into();
+    drop(model.step(Msg::ChoicesFound(taken_up(before))));
+    let tally = findings(&model).tally;
+    assert_eq!((tally.copies, tally.left_out, tally.undecided), (2, 1, 1));
+}

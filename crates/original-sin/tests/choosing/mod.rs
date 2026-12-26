@@ -113,14 +113,8 @@ fn the_row_above_or_below_is_picked_within_the_list() {
     assert_eq!(near(&model, true), None);
 }
 
-#[test]
-fn choices_made_before_are_taken_up_again() {
-    let mut model = found(scan_with(2, 0, 2));
-    let before = [("t/i0.jpg", Choice::KeepOriginal), ("t/d0.jpg", Choice::ImportTakeout)];
-    let before: Decisions = before.map(|(path, choice)| (PathBuf::from(path), choice)).into();
-    drop(model.step(Msg::ChoicesFound(before)));
-    let tally = findings(&model).tally;
-    assert_eq!((tally.copies, tally.left_out, tally.undecided), (2, 1, 1));
+fn taken_up(decisions: Decisions) -> sin_engine::Kept {
+    sin_engine::Kept { decisions, ..sin_engine::Kept::default() }
 }
 
 #[test]

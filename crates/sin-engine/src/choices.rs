@@ -1,12 +1,12 @@
 //! Keeps what the user chose for the files of an import, so that going
 //! through a large one can be done in several sittings.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sin_core::{Choice, ContentHash, Decisions, Judgement, Verdict};
+use sin_core::{Choice, ContentHash, Decisions, Edited, Judgement, Verdict};
 
 use crate::scan::Scan;
 
@@ -19,8 +19,18 @@ pub struct Chosen {
     pub content: ContentHash,
     /// What was chosen.
     pub choice: Choice,
-    /// The hashes of the files it may be, which it was compared with.
+    /// The hashes of the files it may be, which it was compared with, and of
+    /// the original for whose sake an edited version was left out.
     pub beside: Vec<ContentHash>,
+}
+
+/// The choices kept for an import.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    /// What was chosen for each file.
+    pub decisions: Decisions,
+    /// The edited versions left out only because their original comes.
+    pub for_original: BTreeSet<PathBuf>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -73,11 +83,14 @@ pub fn keep_choices(folder: &Path, merged: (&Path, &Path), choices: &[Chosen]) -
 /// longer holds that other, unless it is still compared with it and the
 /// import brings it.
 #[must_use]
-pub fn kept_choices(folder: &Path, merged: (&Path, &Path), scan: &Scan) -> Decisions {
+pub fn kept_choices(folder: &Path, merged: (&Path, &Path), scan: &Scan) -> Kept {
     let bytes = std::fs::read(file_for(folder, merged)).unwrap_or_default();
     let records: Vec<Record> = postcard::from_bytes(&bytes).unwrap_or_default();
     let there = There::of(scan, &records);
-    records.into_iter().filter(|record| there.stands(record)).map(chosen).collect()
+    let kept: Vec<&Record> = records.iter().filter(|record| there.stands(record)).collect();
+    let left = kept.iter().filter(|record| !record.is_copied && there.has_original(record));
+    let for_original = left.map(|record| PathBuf::from(&record.path)).collect();
+    Kept { decisions: kept.into_iter().map(chosen).collect(), for_original }
 }
 
 /// What the files of a scan hold.
@@ -88,6 +101,8 @@ struct There<'a> {
     coming: HashSet<ContentHash>,
     /// What each file in doubt is compared with now.
     compared: HashMap<&'a Path, &'a [PathBuf]>,
+    /// What the originals of each edited version hold.
+    originals: HashMap<&'a Path, Vec<ContentHash>>,
 }
 
 impl<'a> There<'a> {
@@ -97,7 +112,7 @@ impl<'a> There<'a> {
         let compared = compared.map(|judged| (judged.takeout.as_path(), compared_with(judged)));
         let library = scan.library.iter().map(|facts| facts.content).collect();
         let coming = coming(&takeout, records);
-        Self { library, coming, compared: compared.collect(), takeout }
+        Self { library, coming, compared: compared.collect(), originals: originals(scan), takeout }
     }
 
     /// Whether what was chosen then would be chosen now.
@@ -112,8 +127,30 @@ impl<'a> There<'a> {
     fn brings(&self, record: &Record, content: ContentHash) -> bool {
         let others = self.compared.get(Path::new(&record.path)).copied().unwrap_or_default();
         let mut others = others.iter().filter_map(|other| self.takeout.get(other.as_path()));
-        self.coming.contains(&content) && others.any(|other| *other == content)
+        self.coming.contains(&content)
+            && (others.any(|other| *other == content) || self.is_original(record, content))
     }
+
+    fn is_original(&self, record: &Record, content: ContentHash) -> bool {
+        let originals = self.originals.get(Path::new(&record.path));
+        originals.is_some_and(|originals| originals.contains(&content))
+    }
+
+    /// Whether the file was left out for its original.
+    fn has_original(&self, record: &Record) -> bool {
+        let mut beside = record.beside.iter().map(|content| ContentHash::from_bytes(*content));
+        beside.any(|content| self.is_original(record, content))
+    }
+}
+
+/// What the originals of each edited version hold.
+fn originals(scan: &Scan) -> HashMap<&Path, Vec<ContentHash>> {
+    let held = |at: &usize| scan.takeout.get(*at).map(|facts| facts.content);
+    let edited = Edited::of(&scan.takeout);
+    let all = edited.iter().filter_map(|(at, originals)| {
+        Some((scan.takeout.get(at)?.path(), originals.iter().filter_map(held).collect()))
+    });
+    all.collect()
 }
 
 /// What the files hold that these choices do not leave out.
@@ -134,9 +171,9 @@ pub fn compared_with(judgement: &Judgement) -> &[PathBuf] {
     }
 }
 
-fn chosen(record: Record) -> (PathBuf, Choice) {
+fn chosen(record: &Record) -> (PathBuf, Choice) {
     let choice = if record.is_copied { Choice::ImportTakeout } else { Choice::KeepOriginal };
-    (record.path.into(), choice)
+    (record.path.clone().into(), choice)
 }
 
 #[cfg(test)]

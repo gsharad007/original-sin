@@ -6,6 +6,7 @@
 mod alike;
 mod among;
 mod camera;
+mod edited;
 mod facts;
 mod hash;
 mod judge;
@@ -25,6 +26,7 @@ mod verdict;
 pub use alike::Alike;
 pub use among::{judge_among, met_again};
 pub use camera::Camera;
+pub use edited::Edited;
 pub use facts::{Facts, MediaKind};
 pub use hash::{ContentHash, VisualHash};
 pub use judge::judge;

@@ -28,6 +28,24 @@ fn existing(file: &Path) -> io::Result<Option<String>> {
     }
 }
 
+/// The sidecar about to be written into, or nothing if it is not there. One
+/// that is damaged is an error, as what it holds would be lost.
+fn existing_packet(sidecar: &Path) -> io::Result<Option<String>> {
+    let text = existing(sidecar)?;
+    if text.as_deref().is_none_or(is_whole) { Ok(text) } else { Err(damaged(sidecar)) }
+}
+
+/// Whether all a sidecar holds can be read, and so kept. A blank one holds
+/// nothing.
+pub(crate) fn is_whole(sidecar: &str) -> bool {
+    sidecar.trim().is_empty() || xmp::is_packet(sidecar)
+}
+
+fn damaged(file: &Path) -> io::Error {
+    let said = format!("{} is damaged, so it is left as it is", file.display());
+    io::Error::new(io::ErrorKind::InvalidData, said)
+}
+
 fn appended(photo: &Path, extension: &str) -> PathBuf {
     let mut name = photo.file_name().map(OsString::from).unwrap_or_default();
     name.push(".");
@@ -86,12 +104,16 @@ pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the photo is gone"));
     }
     let target = sidecar_of(root, relative);
-    let existing = existing(&target)?;
     // WHY: taking off the last of what the photo itself says needs a sidecar to say so
-    if existing.is_none() && meta.is_empty() && said_by(&photo).is_none() {
+    if meta.is_empty() && existing(&target)?.is_none() && said_by(&photo).is_none() {
         return Ok(());
     }
-    replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
+    write_packet(&target, meta)
+}
+
+fn write_packet(sidecar: &Path, meta: &Meta) -> io::Result<()> {
+    let existing = existing_packet(sidecar)?;
+    replace(sidecar, xmp::write(existing.as_deref(), meta).as_bytes())
 }
 
 /// Has the sidecar of a file just made say how it was made, keeping all
@@ -102,7 +124,7 @@ pub fn write_meta(root: &Path, relative: &Path, meta: &Meta) -> io::Result<()> {
 /// Fails when the sidecar cannot be read or written.
 pub fn tell_making(root: &Path, relative: &Path, making: &Making) -> io::Result<()> {
     let target = sidecar_of(root, relative);
-    let existing = existing(&target)?;
+    let existing = existing_packet(&target)?;
     replace(&target, xmp::telling(existing.as_deref(), making).as_bytes())
 }
 
@@ -158,9 +180,7 @@ pub fn write_meta_of(root: &Path, relative: &Path, copy: u16, meta: &Meta) -> io
     if !root.join(relative).is_file() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the photo is gone"));
     }
-    let target = copy_sidecar(root, relative, copy);
-    let existing = existing(&target)?;
-    replace(&target, xmp::write(existing.as_deref(), meta).as_bytes())
+    write_packet(&copy_sidecar(root, relative, copy), meta)
 }
 
 /// What one of the library's own records holds, as `read` understands it;
@@ -168,10 +188,7 @@ pub fn write_meta_of(root: &Path, relative: &Path, copy: u16, meta: &Meta) -> io
 fn record<T: Default>(file: &Path, read: fn(&str) -> Option<T>) -> io::Result<T> {
     let text = existing(file)?.filter(|text| !text.trim().is_empty());
     let Some(text) = text else { return Ok(T::default()) };
-    read(&text).ok_or_else(|| {
-        let said = format!("{} is damaged, so it is left as it is", file.display());
-        io::Error::new(io::ErrorKind::InvalidData, said)
-    })
+    read(&text).ok_or_else(|| damaged(file))
 }
 
 /// The library's own records that are there but cannot be read, and why.
@@ -309,6 +326,48 @@ pub(crate) mod tests {
             fs::write(root.path().join(name), latin).expect("write");
             assert!(write_meta_of(root.path(), Path::new("a.jpg"), copy, &rated()).is_err());
             assert_eq!(fs::read(root.path().join(name)).expect("read"), latin);
+        }
+    }
+
+    #[test]
+    fn a_damaged_sidecar_keeps_every_byte_whatever_is_written() {
+        let whole = xmp::write(None, &rated());
+        let cut = whole.get(..whole.len() / 2).expect("cut").to_owned();
+        let bare = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"/>"#.to_owned();
+        let making = Making::default();
+        for damaged in [cut, bare, "<a/>".to_owned(), "notes of mine".to_owned()] {
+            let root = tempfile::tempdir().expect("temp");
+            let (root, photo) = (root.path(), Path::new("a.jpg"));
+            fs::write(root.join(photo), b"photo").expect("photo");
+            let sidecars = [sidecar_of(root, photo), copy_sidecar(root, photo, 2)];
+            for sidecar in &sidecars {
+                fs::write(sidecar, &damaged).expect("written");
+            }
+            let tried = [
+                write_meta(root, photo, &rated()),
+                write_meta(root, photo, &Meta::default()),
+                tell_making(root, photo, &making),
+                write_meta_of(root, photo, 2, &rated()),
+            ];
+            for tried in tried {
+                let why = tried.expect_err("refused").to_string();
+                assert!(why.contains(".xmp is damaged"), "{why}");
+            }
+            let kept = sidecars.map(|sidecar| fs::read_to_string(sidecar).expect("read"));
+            assert_eq!(kept, [damaged.clone(), damaged]);
+        }
+    }
+
+    #[test]
+    fn a_blank_sidecar_or_one_with_a_byte_order_mark_is_written() {
+        let marked = format!("\u{feff}{}", xmp::write(None, &Meta::default()));
+        for text in ["", " \n", &marked] {
+            let root = tempfile::tempdir().expect("temp");
+            let photo = Path::new("a.jpg");
+            fs::write(root.path().join(photo), b"photo").expect("photo");
+            fs::write(sidecar_of(root.path(), photo), text).expect("written");
+            write_meta(root.path(), photo, &rated()).expect("written into");
+            assert_eq!(read_meta(root.path(), photo), rated());
         }
     }
 

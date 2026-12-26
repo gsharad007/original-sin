@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sin_core::{Choice, Decisions, Gains, Layout};
-use sin_engine::{Outcome, Progress, Scan, Thoroughness};
+use sin_core::{Choice, Gains, Layout};
+use sin_engine::{Kept, Outcome, Progress, Scan, Thoroughness};
 
 use super::bucket::Filter;
 use super::command::Side;
@@ -76,7 +76,7 @@ pub enum Msg {
     /// What the copies chosen would add was worked out.
     Weighed(Gains),
     /// The choices made when the same two were merged before.
-    ChoicesFound(Decisions),
+    ChoicesFound(Kept),
     /// The user asked to copy.
     AskCommit,
     /// The user thought better of copying.

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sin_backup::{Summary, Way};
+use sin_backup::{Order, Summary, Way};
 use sin_engine::Cancel;
 
 use super::dialogs::pick_folder;
@@ -29,7 +29,7 @@ pub(super) fn run(command: Cmd, post: Post, (stop, writer): (&mut Cancel, &Write
 fn work(command: Cmd, watched: (&Cancel, &Post)) {
     match command {
         Cmd::Compare(look) => compare(look, watched),
-        Cmd::BringBack { route, files } => bring_back(route, &files, watched),
+        Cmd::BringBack { route, order } => bring_back(route, &order, watched),
         Cmd::PickFolder(_) | Cmd::Stop => {}
     }
 }
@@ -52,10 +52,10 @@ fn compare(look: Look, (stop, post): (&Cancel, &Post)) {
     post.send(Msg::Compared(look, result));
 }
 
-fn bring_back(route: Route, files: &[PathBuf], (stop, post): (&Cancel, &Post)) {
+fn bring_back(route: Route, order: &Order, (stop, post): (&Cancel, &Post)) {
     let result = along(&route, |way| {
         let watched: sin_backup::Watched<'_> = (stop, &post.progress(Kind::Restore));
-        let brought = sin_backup::bring_back(way, (files, &stamp()), watched);
+        let brought = sin_backup::bring_back(way, (order, &stamp()), watched);
         brought.map(|summary| housed(way, summary))
     });
     post.send(Msg::Done(Box::new(Report { route, result })));

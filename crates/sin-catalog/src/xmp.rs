@@ -15,7 +15,7 @@ pub use said::said;
 
 mod regions;
 mod write;
-pub use write::{for_copy, write};
+pub use write::{for_copy, is_packet, write};
 
 mod found;
 use found::{Found, Value, descriptions, fields};

@@ -6,8 +6,9 @@ use std::path::Path;
 
 use super::Way;
 use super::homes::Homes;
+use crate::Plan;
+use crate::copying::{same_content, same_file};
 use crate::rewrites::Rewrites;
-use crate::{Plan, same_content, same_file};
 
 /// How one file of the backup compares with the library's.
 pub(super) enum Fate {

@@ -14,7 +14,8 @@ use crate::when::When;
 use crate::xml::{self, Document, Element, Name, Node, escaped};
 
 /// Writes `meta` into `existing` (or a fresh packet), keeping every property it
-/// does not manage exactly as it was.
+/// does not manage exactly as it was. Ask [`is_packet`] first: what is none
+/// has nothing that could be kept.
 #[must_use]
 pub fn write(existing: Option<&str>, meta: &Meta) -> String {
     let mut document = opened(existing);
@@ -25,13 +26,23 @@ pub fn write(existing: Option<&str>, meta: &Meta) -> String {
     document.render()
 }
 
+/// Whether `text` is a whole packet, which can be written into with all else
+/// it holds kept.
+#[must_use]
+pub fn is_packet(text: &str) -> bool {
+    packet(text).is_some()
+}
+
+fn packet(text: &str) -> Option<Document> {
+    let mut document = xml::parse(text)?;
+    let root = document.root_mut()?;
+    let is_known = root.name.is(X, "xmpmeta") || root.name.is(RDF, "RDF");
+    (is_known && root.find_mut(RDF, "RDF").is_some()).then_some(document)
+}
+
 /// The packet `existing`, or a fresh one if it is none.
 fn opened(existing: Option<&str>) -> Document {
-    existing
-        .and_then(xml::parse)
-        .filter(|d| d.root().is_some_and(|r| r.name.is(X, "xmpmeta") || r.name.is(RDF, "RDF")))
-        .or_else(|| xml::parse(SKELETON))
-        .unwrap_or_default()
+    existing.and_then(packet).or_else(|| xml::parse(SKELETON)).unwrap_or_default()
 }
 
 /// The packet `existing`, or a fresh one, with `description` in place of

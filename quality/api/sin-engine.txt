@@ -110,6 +110,19 @@ impl core::default::Default for sin_engine::Index
 pub fn sin_engine::Index::default() -> Self
 impl core::fmt::Debug for sin_engine::Index
 pub fn sin_engine::Index::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_engine::Kept
+pub sin_engine::Kept::decisions: sin_core::plan::Decisions
+pub sin_engine::Kept::for_original: alloc::collections::btree::set::BTreeSet<std::path::PathBuf>
+impl core::clone::Clone for sin_engine::Kept
+pub fn sin_engine::Kept::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Kept
+impl core::cmp::PartialEq for sin_engine::Kept
+pub fn sin_engine::Kept::eq(&self, &Self) -> bool
+impl core::default::Default for sin_engine::Kept
+pub fn sin_engine::Kept::default() -> Self
+impl core::fmt::Debug for sin_engine::Kept
+pub fn sin_engine::Kept::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_engine::Kept
 pub struct sin_engine::Outcome
 pub sin_engine::Outcome::job: sin_core::plan::CopyJob
 pub sin_engine::Outcome::result: core::result::Result<sin_engine::Copied, sin_engine::CopyError>
@@ -162,6 +175,14 @@ impl core::clone::Clone for sin_engine::ScanOptions
 pub fn sin_engine::ScanOptions::clone(&self) -> Self
 impl core::fmt::Debug for sin_engine::ScanOptions
 pub fn sin_engine::ScanOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_engine::Unfinished
+impl sin_engine::Unfinished
+pub fn sin_engine::Unfinished::begun(&std::path::Path, &std::path::Path) -> Self
+pub fn sin_engine::Unfinished::name_for(&self, &std::path::Path) -> core::io::error::Result<std::path::PathBuf>
+impl core::fmt::Debug for sin_engine::Unfinished
+pub fn sin_engine::Unfinished::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for sin_engine::Unfinished
+pub fn sin_engine::Unfinished::drop(&mut self)
 pub struct sin_engine::Unreadable
 pub sin_engine::Unreadable::path: std::path::PathBuf
 pub sin_engine::Unreadable::reason: alloc::string::String
@@ -203,10 +224,12 @@ pub fn sin_engine::free_space(&std::path::Path) -> core::option::Option<u64>
 pub fn sin_engine::hash_of(&[u8]) -> sin_core::hash::ContentHash
 pub fn sin_engine::held_now(&std::path::Path, &std::path::Path, &[std::path::PathBuf]) -> alloc::vec::Vec<sin_core::facts::Facts>
 pub fn sin_engine::index(&std::path::Path, core::option::Option<&std::path::Path>, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Index, sin_engine::Cancelled>
+pub fn sin_engine::is_unfinished(&std::path::Path) -> bool
 pub fn sin_engine::keep_choices(&std::path::Path, (&std::path::Path, &std::path::Path), &[sin_engine::Chosen]) -> core::io::error::Result<()>
-pub fn sin_engine::kept_choices(&std::path::Path, (&std::path::Path, &std::path::Path), &sin_engine::Scan) -> sin_core::plan::Decisions
+pub fn sin_engine::kept_choices(&std::path::Path, (&std::path::Path, &std::path::Path), &sin_engine::Scan) -> sin_engine::Kept
 pub fn sin_engine::picture_hash(&[u8]) -> core::option::Option<sin_core::hash::ContentHash>
 pub fn sin_engine::place_fields(sin_core::place::Place) -> alloc::vec::Vec<exif::tiff::Field>
+pub fn sin_engine::publish(&std::path::Path, &std::path::Path) -> core::io::error::Result<()>
 pub fn sin_engine::read_takeout_file(&sin_core::roots::Roots, &std::path::Path) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn sin_engine::remembered(&std::path::Path, &std::path::Path) -> alloc::vec::Vec<sin_core::facts::Facts>
 pub fn sin_engine::said_in(&[u8]) -> core::option::Option<sin_core::said::Said>

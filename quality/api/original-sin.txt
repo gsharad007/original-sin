@@ -77,7 +77,7 @@ pub original_sin::model::Msg::AskCommit
 pub original_sin::model::Msg::Browse(original_sin::model::Side)
 pub original_sin::model::Msg::BrowseZip
 pub original_sin::model::Msg::CancelRequested
-pub original_sin::model::Msg::ChoicesFound(sin_core::plan::Decisions)
+pub original_sin::model::Msg::ChoicesFound(sin_engine::choices::Kept)
 pub original_sin::model::Msg::ChooseDepth(sin_engine::scan::Thoroughness)
 pub original_sin::model::Msg::ChooseLayout(sin_core::layout::Layout)
 pub original_sin::model::Msg::Commit

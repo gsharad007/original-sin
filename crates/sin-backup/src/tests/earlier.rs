@@ -1,6 +1,7 @@
 //! Copies that differ from the library, and the earlier ones kept.
 
 use super::*;
+use crate::copying::same_content;
 
 #[test]
 fn a_changed_file_is_copied_again_and_its_earlier_copy_kept() {

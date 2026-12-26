@@ -1,6 +1,5 @@
-use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use sin_core::{CopyJob, Facts, Library, MediaKind, Root, Roots, Takeout};
@@ -11,10 +10,10 @@ use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
 use crate::progress::{Phase, Progress, Report};
 use crate::rewritten::Rewritten;
 use crate::source::Opener;
+use crate::unfinished::{Unfinished, publish};
 
-mod partial;
-
-use partial::{clear_left_behind, partial_name, publish, restore_time, write_stream};
+/// The library's own folder, where what is being copied is on record.
+const OWN_FOLDER: &str = ".original-sin";
 
 /// Why one file could not be copied into the library.
 #[derive(Debug, thiserror::Error)]
@@ -69,8 +68,10 @@ pub fn absolve(
     report: Report<'_>,
 ) -> Vec<Outcome> {
     let mut opener = Opener::default();
-    let copying = Copying { library: roots.library(), takeout: roots.takeout(), known, keep };
-    copying.clear(jobs);
+    let (library, takeout) = (roots.library(), roots.takeout());
+    let own = library.path().join(OWN_FOLDER);
+    let unfinished = Unfinished::begun(library.path(), &own);
+    let copying = Copying { library, takeout, known, keep, unfinished };
     let mut outcomes: Vec<Outcome> = Vec::new();
     for (job, done) in jobs.iter().zip(1..).take_while(|_| !cancel.is_requested()) {
         let result = copying.copy_one(job, &mut opener);
@@ -99,21 +100,13 @@ struct Copying<'a> {
     takeout: &'a Root<Takeout>,
     known: &'a Rewritten,
     keep: Keep<'a>,
+    unfinished: Unfinished,
 }
 
 impl Copying<'_> {
-    /// Clears the folders copied to of what a crash left there.
-    fn clear(&self, jobs: &[CopyJob]) {
-        let folders: BTreeSet<&Path> = jobs.iter().filter_map(|job| job.to.parent()).collect();
-        for folder in folders {
-            clear_left_behind(&self.library.path().join(folder));
-        }
-    }
-
     fn copy_one(&self, job: &CopyJob, opener: &mut Opener) -> Result<Copied, CopyError> {
         let target = self.free_place(job)?;
-        let partial = partial_name(&target);
-        drop(fs::remove_file(&partial));
+        let partial = self.unfinished.name_for(&target)?;
         let copied = self.make((job, &target), &partial, opener);
         drop(fs::remove_file(&partial));
         copied
@@ -182,19 +175,15 @@ fn item_of(job: &CopyJob) -> Item {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_full_disk_ends_the_copying() {
-        let outcome = |result| Outcome { job: crate::fixture::job("a.jpg"), result };
-        let io = |kind: io::ErrorKind| Err(CopyError::Io(kind.into()));
-        assert!(outcome(io(io::ErrorKind::StorageFull)).is_out_of_room());
-        assert!(outcome(io(io::ErrorKind::QuotaExceeded)).is_out_of_room());
-        let details = CopyError::Details(io::ErrorKind::StorageFull.into());
-        assert!(outcome(Err(details)).is_out_of_room());
-        assert!(!outcome(io(io::ErrorKind::NotFound)).is_out_of_room());
-        assert!(!outcome(Ok(Copied { details_kept: false })).is_out_of_room());
-    }
+/// Writes a new file, never into one that is there.
+fn write_stream(reader: &mut dyn Read, partial: &Path) -> io::Result<()> {
+    let mut out = File::create_new(partial)?;
+    io::copy(reader, &mut out).and_then(|_| out.sync_all())
 }
+
+fn restore_time(target: &Path, job: &CopyJob) -> io::Result<()> {
+    job.stamp.map_or(Ok(()), |stamp| crate::clock::set_modified(target, stamp.unix()))
+}
+
+#[cfg(test)]
+mod tests;

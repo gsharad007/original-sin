@@ -36,8 +36,11 @@ impl Findings {
     /// A choice made, with what it was made of.
     fn made(&self, path: &Path, choice: Choice) -> Option<Chosen> {
         let content = self.takeout_facts(path)?.content;
-        let judgement = self.scan.judgements.get(self.position(path)?)?;
+        let at = self.position(path)?;
+        let judgement = self.scan.judgements.get(at)?;
+        let original = self.original_of(at).and_then(|at| self.scan.takeout.get(at));
         let beside = compared_with(judgement).iter().filter_map(|other| self.held_as(other));
+        let beside = beside.chain(original.map(|facts| facts.content));
         Some(Chosen { path: path.to_path_buf(), content, choice, beside: beside.collect() })
     }
 
@@ -116,11 +119,13 @@ impl Findings {
 
     pub(super) fn with_choices(mut self, files: &[usize], choice: Choice) -> Self {
         let rejected = self.rejected_for_better();
-        let paths = files.iter().filter_map(|&at| self.scan.judgements.get(at));
-        self.decisions.extend(paths.map(|judgement| (judgement.takeout.clone(), choice)));
+        for judged in files.iter().filter_map(|&at| self.scan.judgements.get(at)) {
+            self.decisions.insert(judged.takeout.clone(), choice);
+            self.shelves.for_original.remove(&judged.takeout);
+        }
         let tied = files.iter().flat_map(|&at| self.plan.tied(at)).collect();
         let files = files.iter().copied().collect();
-        self.acting(tied).asking_again(&rejected, &files).counted()
+        self.acting(tied).asking_again(&rejected, &files).following_originals().counted()
     }
 
     /// The findings, with what is to be done with these files anew.

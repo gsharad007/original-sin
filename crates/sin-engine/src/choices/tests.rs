@@ -36,12 +36,12 @@ fn choices_come_back_for_the_files_that_are_still_the_same() {
     let choices = [Choice::KeepOriginal, Choice::ImportTakeout, Choice::ImportTakeout];
     let chosen = files.iter().zip(choices).map(|(facts, choice)| choosing(facts, choice, &[]));
     let now = found(&[], &[facts("a.jpg", 1), facts("b.jpg", 9), facts("c.jpg", 3)]);
-    assert!(kept_choices(&scans, merged, &now).is_empty());
+    assert_eq!(kept_choices(&scans, merged, &now), Kept::default());
     keep_choices(&scans, merged, &chosen.collect::<Vec<_>>()).expect("kept");
     let expected = [("a.jpg".into(), choices[0]), ("c.jpg".into(), choices[2])];
-    assert_eq!(kept_choices(&scans, merged, &now), Decisions::from(expected));
+    assert_eq!(kept_choices(&scans, merged, &now).decisions, Decisions::from(expected));
     let other = (merged.1, merged.0);
-    assert!(kept_choices(&scans, other, &now).is_empty(), "another import has its own");
+    assert_eq!(kept_choices(&scans, other, &now), Kept::default(), "another import has its own");
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn still_chosen(
     };
     scan.judgements = vec![Judgement { takeout: "a.jpg".into(), verdict }];
     let kept = kept_choices(folder, import().0, &scan);
-    kept.into_keys().map(|path| path.display().to_string()).collect()
+    kept.decisions.into_keys().map(|path| path.display().to_string()).collect()
 }
 
 #[test]
@@ -90,14 +90,19 @@ fn a_file_left_out_for_one_of_the_library_is_asked_about_once_that_is_gone() {
     assert_eq!(left(&[], &holding), ["b.jpg"], "elsewhere in the import is not enough");
 }
 
+/// Keeps that a file was left out for others, and more for themselves.
+fn keep_left_out(folder: &Path, (file, beside): (&Facts, &[&Facts]), out: &[&Facts]) {
+    let mut chosen = vec![choosing(file, Choice::KeepOriginal, beside)];
+    chosen.extend(out.iter().map(|other| choosing(other, Choice::KeepOriginal, &[])));
+    keep_choices(folder, import().0, &chosen).expect("kept");
+}
+
 #[test]
 fn a_file_left_out_for_a_better_one_is_asked_about_once_that_is_left_out_too() {
     let folder = tempfile::tempdir().expect("temp");
     let (merged, files) = import();
     let keep = |out: &[&Facts]| {
-        let mut chosen = vec![choosing(&files[0], Choice::KeepOriginal, &[&files[1]])];
-        chosen.extend(out.iter().map(|other| choosing(other, Choice::KeepOriginal, &[])));
-        keep_choices(folder.path(), merged, &chosen).expect("kept");
+        keep_left_out(folder.path(), (&files[0], &[&files[1]]), out);
     };
     let left = |takeout: &[Facts], doubted_for: &[&str]| {
         still_chosen(folder.path(), (&[], takeout), doubted_for)
@@ -115,4 +120,23 @@ fn a_file_left_out_for_a_better_one_is_asked_about_once_that_is_left_out_too() {
     assert_eq!(left(&files, &["b.jpg"]), ["a.jpg", "b.jpg"]);
     let changed = [files[0].clone(), facts("b.jpg", 7)];
     assert_eq!(left(&changed, &["b.jpg"]).len(), 0);
+}
+
+#[test]
+fn an_edited_version_is_known_to_be_left_out_for_its_original() {
+    let folder = tempfile::tempdir().expect("temp");
+    let merged = import().0;
+    let files = [facts("x.jpg", 1), facts("x-edited.jpg", 2), facts("y.jpg", 3)];
+    let taken = Some(sin_core::UtcSecond::from_unix(1_710_000_000));
+    let files = files.map(|facts| Facts { utc: taken, ..facts });
+    let kept = |beside: &[&Facts], out: &[&Facts], takeout: &[Facts]| {
+        keep_left_out(folder.path(), (&files[1], beside), out);
+        let kept = kept_choices(folder.path(), merged, &found(&[], takeout));
+        (kept.decisions.contains_key(files[1].path()), kept.for_original.len())
+    };
+    assert_eq!(kept(&[&files[0]], &[], &files), (true, 1));
+    assert_eq!(kept(&[], &[], &files), (true, 0), "it was left out for itself");
+    assert_eq!(kept(&[&files[0]], &[&files[0]], &files), (false, 0));
+    assert_eq!(kept(&[&files[0]], &[], &files[1..]), (false, 0));
+    assert_eq!(kept(&[&files[2]], &[], &files), (false, 0), "that is no original of it");
 }

@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use sin_backup::{Found, Lot, Summary};
+use sin_backup::{Found, Lot, Order, Summary};
 
 mod steps;
 
@@ -124,7 +124,7 @@ pub enum Msg {
 pub enum Cmd {
     PickFolder(End),
     Compare(Look),
-    BringBack { route: Route, files: Vec<PathBuf> },
+    BringBack { route: Route, order: Order },
     Stop,
 }
 
@@ -163,9 +163,11 @@ impl Restore {
     }
 
     /// The files asked for, and between which folders.
-    fn order(&self) -> Option<(Route, Vec<PathBuf>)> {
-        let files = self.lots().flat_map(|lot| lot.files.clone());
-        Some((self.route()?, files.collect()))
+    fn order(&self) -> Option<(Route, Order)> {
+        let asked = |part| self.lot(part).filter(|_| self.wanted.has(part));
+        let files = |part| asked(part).into_iter().flat_map(|lot| lot.files.clone());
+        let replacing = files(Part::Damaged).chain(files(Part::Changed)).collect();
+        Some((self.route()?, Order { missing: files(Part::Missing).collect(), replacing }))
     }
 
     fn look(&self) -> Option<Look> {

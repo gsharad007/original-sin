@@ -227,7 +227,9 @@ fn written(
         return encode(program, target, plan, (cancel, report)).map(drop);
     };
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let silent = target.with_file_name(format!(".{name}.partial"));
+    let folder = target.parent().unwrap_or_else(|| Path::new(""));
+    let silent =
+        create_free(folder, &format!(".{name}.partial"), &[]).map_err(|e| e.to_string())?;
     let shown = encode(program, &silent, plan, (cancel, report));
     let made = shown.and_then(|count| {
         let seconds = plan.timing.seconds * whole(count);

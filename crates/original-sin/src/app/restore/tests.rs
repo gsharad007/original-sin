@@ -64,8 +64,8 @@ fn nothing_is_copied_before_it_is_agreed_to_and_then_only_what_was_asked_for() {
     assert_eq!(step(&mut app, Msg::Want(Part::Changed, true)), []);
     assert_eq!(step(&mut app, Msg::Want(Part::Missing, false)), []);
     let route = look("/backup", "/lib", false).route;
-    let files = vec![PathBuf::from("c.xmp")];
-    assert_eq!(step(&mut app, Msg::Start), [Cmd::BringBack { route, files }]);
+    let order = Order { missing: vec![], replacing: vec![PathBuf::from("c.xmp")] };
+    assert_eq!(step(&mut app, Msg::Start), [Cmd::BringBack { route, order }]);
     assert_eq!(app.restore, None);
     assert!(app.library.tasks.is_running(Kind::Restore));
     assert!(

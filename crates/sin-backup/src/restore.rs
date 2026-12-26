@@ -7,7 +7,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{Done, OWN_FOLDER, Summary, Watched, each, free_place, library_files, renew};
+use sin_engine::Unfinished;
+
+use crate::copying::{add, free_place, renew};
+use crate::{OWN_FOLDER, Summary, Watched, each, library_files};
 
 mod homes;
 mod look;
@@ -49,6 +52,15 @@ impl Lot {
         self.files.push(file);
         self.bytes += bytes;
     }
+}
+
+/// Files of the backup to bring back, each by its path there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Order {
+    /// Those the library lacked. One that is there by now stays as it is.
+    pub missing: Vec<PathBuf>,
+    /// Those to take the place of the library's own, which are kept aside.
+    pub replacing: Vec<PathBuf>,
 }
 
 /// How a library differs from its backup.
@@ -119,23 +131,28 @@ impl Found {
 /// Fails with the reason when one of the folders is refused.
 pub fn bring_back(
     way: Way<'_>,
-    (files, stamp): (&[PathBuf], &str),
+    (order, stamp): (&Order, &str),
     watched: Watched<'_>,
 ) -> Result<Summary, String> {
     let homes = Homes::of(way)?;
     let mut summary = Summary::default();
-    let all = each(files.to_vec(), watched, |file| {
-        let done = back((way, &homes), stamp, &file);
-        summary.count(file, done);
+    let unfinished = Unfinished::begun(way.library, &way.library.join(RECORDS));
+    let back = |file: &Path, is_missing: bool| {
+        let (from, to) = (way.backup.join(file), homes.of_file(file));
+        let kept = || free_place(&way.library.join(KEPT_FOLDER), stamp, file);
+        if is_missing {
+            add((&from, &to), &unfinished)
+        } else {
+            renew((&from, &to), (true, &unfinished), kept)
+        }
+    };
+    let missing = order.missing.iter().map(|file| (file, true));
+    let files = missing.chain(order.replacing.iter().map(|file| (file, false)));
+    let all = each(files.collect(), watched, |(file, is_missing)| {
+        summary.count(file.clone(), back(file, is_missing));
     });
     summary.stopped = !all;
     Ok(summary)
-}
-
-fn back((way, homes): (Way<'_>, &Homes<'_>), stamp: &str, file: &Path) -> Result<Done, String> {
-    let (from, to) = (way.backup.join(file), homes.of_file(file));
-    let kept = way.library.join(KEPT_FOLDER);
-    renew((&from, &to), true, || free_place(&kept, stamp, file))
 }
 
 #[cfg(test)]

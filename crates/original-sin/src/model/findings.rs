@@ -18,7 +18,7 @@ pub use weighing::gains_of;
 
 mod again;
 mod choosing;
-mod edited;
+mod leaving;
 mod listed;
 mod query;
 mod shelf;
@@ -176,7 +176,7 @@ impl Findings {
             Msg::Show(filter) => self.show(filter),
             Msg::Select(path) => Self { selected: Some(path), ..self },
             Msg::Narrow(narrow) => self.narrowed(narrow),
-            Msg::ChoicesFound(found) => Self { decisions: found, ..self }.refreshed(),
+            Msg::ChoicesFound(kept) => self.taking_up(kept),
             Msg::LibrarySeen(seen) if seen.library == self.request.library => {
                 Self { free: seen.free, ..self }
             }

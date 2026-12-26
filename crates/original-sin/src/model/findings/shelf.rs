@@ -1,11 +1,11 @@
 //! Finding a scanned file by its path at once, among a hundred thousand.
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
-use sin_core::Facts;
+use sin_core::{Edited, Facts};
 use sin_engine::Scan;
 
-use super::edited::Edited;
 use super::listed::Words;
 
 /// The places of some files, in the order of their paths.
@@ -20,6 +20,8 @@ pub(super) struct Shelves {
     /// What the files of the Takeout can be found by.
     pub words: Words,
     pub edited: Edited,
+    /// The edited versions left out only because their original comes.
+    pub for_original: BTreeSet<PathBuf>,
 }
 
 impl Shelves {
@@ -29,6 +31,7 @@ impl Shelves {
             takeout: Shelf::of(&scan.takeout),
             words: Words::of(scan),
             edited: Edited::of(&scan.takeout),
+            for_original: BTreeSet::new(),
         }
     }
 }

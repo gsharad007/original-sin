@@ -1,4 +1,4 @@
-use std::time::UNIX_EPOCH;
+use std::fs::{self, File};
 
 use super::*;
 
@@ -97,33 +97,21 @@ fn a_copy_that_cannot_be_made_is_listed_and_leaves_nothing_behind() {
     let (summary, failed) = failing(&library, &backup);
     assert_eq!(failed, [PathBuf::from("2024/a.jpg"), PathBuf::from("2024/a.jpg.xmp")]);
     assert_eq!(summary.added, 1);
-    assert!(verify(&library.join("2024/a.jpg"), blake3::hash(b"other")).is_err());
     let left = WalkDir::new(&backup).into_iter().filter_map(Result::ok);
-    assert!(left.filter(|entry| is_partial(entry.path())).count() == 0, "no half copies");
+    assert!(left.filter(|entry| is_unfinished(entry.path())).count() == 0, "no half copies");
 }
 
 #[test]
-fn a_copy_that_fails_part_way_keeps_nothing() {
+fn only_what_an_import_has_not_finished_is_left_out_of_a_backup() {
     let (_top, library, backup) = places();
-    fs::create_dir_all(backup.join("2024/a.jpg.partial-backup")).expect("in the way");
-    let (_, failed) = failing(&library, &backup);
-    assert_eq!(failed, [PathBuf::from("2024/a.jpg")]);
-    assert!(!backup.join("2024/a.jpg").exists());
-}
-
-#[test]
-fn half_written_copies_are_not_backed_up_and_times_compare_loosely() {
-    let (_top, library, backup) = places();
-    write(&library.join("b.jpg.partial-backup"), b"half");
-    assert_eq!(run(&library, &backup, false).added, 3);
-    let file = |seconds| {
-        let path = backup.join("t");
-        let made = File::create(&path).expect("file");
-        made.set_modified(UNIX_EPOCH + Duration::from_secs(seconds)).expect("time");
-        fs::metadata(&path).expect("facts")
-    };
-    let (early, late, later) = (file(1000), file(1001), file(1010));
-    assert!(same_file(&early, &late) && !same_file(&early, &later));
+    let importing = Unfinished::begun(&library, &library.join(".original-sin"));
+    write(&importing.name_for(&library.join("b.jpg")).expect("named"), b"half");
+    let looks_like = ["b.jpg.partial-backup", ".b.jpg.7.original-sin-partial"];
+    for name in looks_like {
+        write(&library.join(name), b"mine");
+    }
+    assert_eq!(run(&library, &backup, false).added, 5);
+    assert!(looks_like.iter().all(|name| backup.join(name).is_file()));
 }
 
 #[test]
@@ -175,12 +163,3 @@ fn a_windows_drive_is_named_by_its_letter() {
 mod earlier;
 
 pub(crate) mod rewritten;
-
-#[test]
-fn a_copy_larger_than_what_the_disk_has_free_is_not_begun() {
-    let disk = tempfile::tempdir().expect("temp");
-    let target = disk.path().join("a.jpg");
-    assert_eq!(fits(&target, 1), Ok(()));
-    assert_eq!(fits(&target, u64::MAX), Err(NO_ROOM.to_owned()));
-    assert_eq!(fits(Path::new(""), u64::MAX), Ok(()), "unless nothing says");
-}

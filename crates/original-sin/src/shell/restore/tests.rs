@@ -45,7 +45,8 @@ fn bring_all(route: &Route, told: &(Post, Inbox)) -> Summary {
         panic!("compared")
     };
     assert_eq!((found.missing.files.len(), found.known), (3, true));
-    let command = Cmd::BringBack { route: route.clone(), files: found.missing.files };
+    let order = Order { missing: found.missing.files, ..Order::default() };
+    let command = Cmd::BringBack { route: route.clone(), order };
     let Msg::Done(report) = answer(command, told) else { panic!("done") };
     report.result.expect("brought back")
 }
@@ -71,8 +72,9 @@ fn photos_of_a_disk_that_died_stay_in_their_albums() {
     assert_eq!(fs::read(route.library.join(&place)).expect("in the library"), b"a");
     let albums = || sin_library::load_albums(&route.library).members("Trip");
     assert_eq!(albums(), [place.as_path()]);
-    let files = vec![PathBuf::from(".original-sin/albums.json")];
-    let again = Cmd::BringBack { route: route.clone(), files };
+    let replacing = vec![PathBuf::from(".original-sin/albums.json")];
+    let order = Order { replacing, ..Order::default() };
+    let again = Cmd::BringBack { route: route.clone(), order };
     let Msg::Done(report) = answer(again, &post()) else { panic!("done") };
     assert_eq!(report.result.expect("brought back").replaced, 1);
     assert_eq!(albums(), [place], "also when only the albums are brought back later");

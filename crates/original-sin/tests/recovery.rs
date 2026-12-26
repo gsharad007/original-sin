@@ -105,8 +105,8 @@ fn a_library_whose_disk_died_comes_back_with_all_that_was_said() {
     let way = Way { backup: backup.path(), library: new.path(), others: &[], scans: None };
     let watched: sin_backup::Watched<'_> = (&Cancel::default(), &|_, _| {});
     let found = sin_backup::compare(way, false, watched).unwrap().unwrap();
-    let back =
-        sin_backup::bring_back(way, (&found.missing.files, "2026-12-25 10-00"), watched).unwrap();
+    let order = sin_backup::Order { missing: found.missing.files, replacing: vec![] };
+    let back = sin_backup::bring_back(way, (&order, "2026-12-25 10-00"), watched).unwrap();
     assert!(back.failed.is_empty(), "{:?}", back.failed);
     let after = opened(new.path()).unwrap();
     assert_eq!(shown(&after), shown(&before));

@@ -22,9 +22,19 @@ fn compared(way: Way<'_>, deep: bool) -> Found {
     found.expect("compared").expect("not stopped")
 }
 
+/// Brings back files the library lacks.
 fn brought(way: Way<'_>, files: &[PathBuf]) -> Summary {
+    ordered(way, &Order { missing: files.to_vec(), ..Order::default() })
+}
+
+/// Brings back files in the place of the library's own.
+fn replaced(way: Way<'_>, files: &[PathBuf]) -> Summary {
+    ordered(way, &Order { replacing: files.to_vec(), ..Order::default() })
+}
+
+fn ordered(way: Way<'_>, order: &Order) -> Summary {
     let how: Watched<'_> = (&Cancel::default(), &|_, _| {});
-    bring_back(way, (files, "2026-12-24 09-00"), how).expect("brought back")
+    bring_back(way, (order, "2026-12-24 09-00"), how).expect("brought back")
 }
 
 fn lots(found: &Found) -> [usize; 4] {
@@ -79,7 +89,7 @@ fn a_damaged_photo_is_found_by_reading_and_kept_aside_when_replaced() {
     assert_eq!(lots(&compared(way(&library, &backup), false)), [0, 0, 0, 3]);
     let found = compared(way(&library, &backup), true);
     assert_eq!(lots(&found), [0, 1, 0, 2]);
-    let summary = brought(way(&library, &backup), &found.damaged.files);
+    let summary = replaced(way(&library, &backup), &found.damaged.files);
     assert_eq!((summary.added, summary.replaced), (0, 1));
     assert_eq!(fs::read(&photo).expect("back"), b"photo a");
     let aside = library.join(KEPT_FOLDER).join("2026-12-24 09-00/2024/a.jpg");
@@ -137,8 +147,8 @@ fn stopping_a_comparison_gives_nothing_and_stopping_a_restore_what_was_done() {
     stopped.request();
     let how: Watched<'_> = (&stopped, &|_, _| {});
     assert_eq!(compare(way(&library, &backup), false, how), Ok(None));
-    let files = [PathBuf::from("2024/a.jpg")];
-    let summary = bring_back(way(&library, &backup), (&files, "s"), how).expect("stopped");
+    let order = Order { missing: vec![PathBuf::from("2024/a.jpg")], ..Order::default() };
+    let summary = bring_back(way(&library, &backup), (&order, "s"), how).expect("stopped");
     assert_eq!(summary, Summary { stopped: true, ..Summary::default() });
 }
 
@@ -155,9 +165,27 @@ fn a_folder_inside_the_other_is_refused_and_a_strange_one_told() {
 fn a_file_that_cannot_be_brought_back_is_listed_and_the_library_left_as_it_was() {
     let (_top, library, backup) = backed_up();
     let photo = library.join("2024/a.jpg");
-    fs::create_dir_all(library.join("2024/a.jpg.partial-backup")).expect("in the way");
+    write(&library.join(KEPT_FOLDER), b"a file where the folder should be");
     write(&photo, b"newer photo");
-    let summary = brought(way(&library, &backup), &[PathBuf::from("2024/a.jpg")]);
+    let summary = replaced(way(&library, &backup), &[PathBuf::from("2024/a.jpg")]);
     assert_eq!(summary.failed.len(), 1);
     assert_eq!(fs::read(&photo).expect("still there"), b"newer photo");
+    let left = fs::read_dir(library.join("2024")).expect("listed").count();
+    assert_eq!(left, 2, "nothing half made");
+}
+
+#[test]
+fn a_file_that_came_after_the_comparison_is_left_as_it_is() {
+    let (_top, library, backup) = backed_up();
+    let photo = library.join("2024/a.jpg");
+    fs::remove_file(&photo).expect("lost");
+    let found = compared(way(&library, &backup), false);
+    write(&photo, b"made since");
+    let summary = brought(way(&library, &backup), &found.missing.files);
+    assert_eq!((summary.added, summary.replaced), (0, 0));
+    let [(file, why)] = &summary.failed[..] else { panic!("one: {summary:?}") };
+    assert_eq!(file, &found.missing.files[0]);
+    assert!(why.contains("left as it is"), "{why}");
+    assert_eq!(fs::read(&photo).expect("read"), b"made since");
+    assert!(!library.join(KEPT_FOLDER).exists(), "nor moved aside");
 }

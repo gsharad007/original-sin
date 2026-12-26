@@ -4,8 +4,9 @@ use sin_core::{MediaKind, UtcSecond};
 use walkdir::{DirEntry, WalkDir};
 
 use crate::export::{Sidecars, whole};
-use crate::source::{Archive, inner_name, is_zip, open_archive};
+use crate::source::is_zip;
 use crate::unreadable::Unreadable;
+use crate::zipped::Zip;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Item {
@@ -84,46 +85,31 @@ impl Listing {
 
     fn with_archive(mut self, archive: &Path, root: &Path, relative: &Path) -> Self {
         let prefix = if archive == root { Path::new("") } else { relative };
-        match open_archive(archive) {
-            Ok(mut handle) => self.take_entries(&mut handle, (archive, prefix)),
+        match Zip::open(archive) {
+            Ok(mut zip) => self.take_entries(&mut zip, (archive, prefix)),
             Err(error) => self.unreadable.push(Unreadable::new(archive, &error)),
         }
         self
     }
 
-    fn take_entries(&mut self, handle: &mut Archive, (archive, prefix): (&Path, &Path)) {
-        for index in 0..handle.len() {
-            let taken = match handle.by_index_raw(index) {
-                Ok(entry) => self.take_entry(&entry, prefix),
-                Err(error) => Err(format!("file {} in it: {error}", index + 1)),
-            };
-            self.unreadable.extend(taken.err().map(|why| Unreadable::new(archive, &why)));
+    fn take_entries(&mut self, zip: &mut Zip, (archive, prefix): (&Path, &Path)) {
+        let mut failed = std::mem::take(&mut zip.unreachable);
+        for (name, index) in zip.files().into_iter().filter(|(name, _)| !is_of_a_mac(name)) {
+            match zip.handle.by_index_raw(index) {
+                Ok(entry) => self.take_entry(&entry, &prefix.join(&name)),
+                Err(error) => failed.push(format!("{name:?} in it: {error}")),
+            }
         }
+        self.unreadable.extend(failed.iter().map(|why| Unreadable::new(archive, why)));
     }
 
-    /// Lists a file of a zip, or says why it cannot be.
-    fn take_entry<R: std::io::Read>(
-        &mut self,
-        entry: &zip::read::ZipFile<'_, R>,
-        prefix: &Path,
-    ) -> Result<(), String> {
-        let name = entry.name().map_err(|error| error.to_string())?;
-        if entry.is_dir() || name.starts_with("__MACOSX") {
-            return Ok(());
-        }
-        let inner =
-            inner_name(&name).ok_or_else(|| format!("{name:?} in it is no place within a zip"))?;
-        let modified = entry.last_modified().and_then(|d| {
-            UtcSecond::from_civil(
-                i32::from(d.year()),
-                d.month(),
-                d.day(),
-                (d.hour(), d.minute(), d.second()),
-            )
+    /// Lists a file of a zip.
+    fn take_entry<R: std::io::Read>(&mut self, entry: &zip::read::ZipFile<'_, R>, relative: &Path) {
+        let modified = entry.last_modified().and_then(|at| {
+            let time = (at.hour(), at.minute(), at.second());
+            UtcSecond::from_civil(i32::from(at.year()), at.month(), at.day(), time)
         });
-        let stats = (entry.size(), modified, entry.crc32());
-        self.sort_out(&prefix.join(inner), stats);
-        Ok(())
+        self.sort_out(relative, (entry.size(), modified, entry.crc32()));
     }
 
     pub(crate) fn sidecar_of(&self, item: &Item) -> Option<PathBuf> {
@@ -136,6 +122,12 @@ impl Listing {
         let empty = self.media.iter().filter(|item| item.bytes == 0);
         empty.map(|item| Unreadable::new(root.join(&item.relative), &"it is empty")).collect()
     }
+}
+
+/// Whether a zip's file is in the folder where a Mac puts what is only its
+/// own.
+fn is_of_a_mac(name: &str) -> bool {
+    name.split('/').next() == Some("__MACOSX")
 }
 
 fn folder_of(path: &Path) -> &Path {

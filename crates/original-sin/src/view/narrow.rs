@@ -11,8 +11,8 @@ use crate::model::{Findings, Msg};
 use crate::text;
 
 const HINT: &str = "Album, folder, day, camera, photo or video";
-const EDITED: &str = "Leaves out each version edited in Google Photos whose original comes too, \
-    or is in your library already. Bring takes any back in.";
+const EDITED: &str = "Leaves out each version edited in Google Photos that still looks like its \
+    original, if that comes too or is in your library already. Bring takes any back in.";
 /// The most unreadable files named at once.
 const NAMED: usize = 20;
 

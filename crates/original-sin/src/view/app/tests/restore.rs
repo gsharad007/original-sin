@@ -86,9 +86,8 @@ fn what_is_missing_is_counted_and_brought_back_only_when_agreed_to() {
     assert_eq!(sent(&harness).len(), 1, "nothing is copied yet");
     harness.get_by_label("Bring back").click();
     drawn(&mut harness);
-    assert!(
-        matches!(sent(&harness).last(), Some(Cmd::BringBack { files, .. }) if files.len() == 15)
-    );
+    assert!(matches!(sent(&harness).last(), Some(Cmd::BringBack { order, .. })
+            if (order.missing.len(), order.replacing.len()) == (14, 1)));
     assert!(harness.query_by_label("Bring back").is_none());
 }
 

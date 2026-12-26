@@ -17,18 +17,17 @@
 //! `Other folders/D/Photos`.
 #![forbid(unsafe_code)]
 
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
-use sin_engine::Cancel;
+use sin_engine::{Cancel, Unfinished, is_unfinished};
 use walkdir::WalkDir;
 
+mod copying;
 mod restore;
 mod rewrites;
 
-pub use restore::{Found, KEPT_FOLDER, Lot, Way, bring_back, compare, housed};
+use copying::{Done, free_place, renew};
+pub use restore::{Found, KEPT_FOLDER, Lot, Order, Way, bring_back, compare, housed};
 use rewrites::Rewrites;
 
 /// The way to stop the work, and what is told how far it has got.
@@ -39,16 +38,6 @@ pub const OWN_FOLDER: &str = ".original-sin-backup";
 
 /// Where folders added to the library from elsewhere go in the backup.
 pub const OTHER_FOLDERS: &str = "Other folders";
-
-/// The ending of a copy still being written and checked.
-const PARTIAL: &str = "partial-backup";
-
-/// The ending of a photo that an import has not copied whole yet.
-const HALF_IMPORTED: &str = "original-sin-partial";
-
-/// How far apart two file times may be and still count as the same: FAT
-/// disks keep times to two seconds.
-const SAME_TIME: Duration = Duration::from_secs(2);
 
 /// How a backup went.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -99,10 +88,11 @@ pub fn back_up(
     summary.failed.extend(missing.into_iter().map(|folder| (folder, NOT_THERE.to_owned())));
     let files = all_files(&places, &mut summary);
     let rewrites = Rewrites::load(plan);
+    let unfinished = Unfinished::begun(plan.backup, &plan.backup.join(OWN_FOLDER));
     let all = each(files, (cancel, report), |(at, relative)| {
         let Some((from, to)) = places.get(at) else { return };
         let place = Plan { library: from, backup: to, ..plan };
-        let outcome = back_up_one(rewrites.plan(place, &relative), &relative);
+        let outcome = back_up_one(rewrites.plan(place, &relative), &relative, &unfinished);
         summary.count(shown((at, from), relative), outcome);
     });
     summary.stopped = !all;
@@ -173,7 +163,6 @@ fn places(plan: Plan<'_>, others: &[PathBuf]) -> Result<Folders, String> {
     Ok(Folders { places: std::iter::once(own).chain(added).collect(), missing })
 }
 
-const NO_ROOM: &str = "the backup disk has no room for it";
 const NOT_THERE: &str = "the folder is not there: plug its disk in to back it up";
 
 /// Where a folder added to the library goes in the backup: under
@@ -223,161 +212,16 @@ fn library_files(library: &Path) -> (Vec<PathBuf>, Vec<(PathBuf, String)>) {
             }
         }
     }
-    files.retain(|relative| !is_partial(relative));
+    files.retain(|relative| !is_unfinished(relative));
     files.sort();
     (files, unlisted)
 }
 
-fn is_partial(path: &Path) -> bool {
-    path.extension().is_some_and(|extension| extension == PARTIAL || extension == HALF_IMPORTED)
-}
-
-enum Done {
-    Added,
-    Replaced,
-    Unchanged,
-}
-
-fn back_up_one(plan: Plan<'_>, relative: &Path) -> Result<Done, String> {
+fn back_up_one(plan: Plan<'_>, relative: &Path, unfinished: &Unfinished) -> Result<Done, String> {
     let (source, target) = (plan.library.join(relative), plan.backup.join(relative));
     let replaced = plan.backup.join(OWN_FOLDER).join("replaced");
-    renew((&source, &target), plan.deep, || free_place(&replaced, plan.stamp, relative))
-}
-
-/// Makes `target` a checked copy of `source`, unless it is one already;
-/// deep, by comparing them. What was there is kept at `aside`.
-fn renew(
-    (source, target): (&Path, &Path),
-    deep: bool,
-    aside: impl FnOnce() -> PathBuf,
-) -> Result<Done, String> {
-    let read = |e: io::Error| e.to_string();
-    let facts = fs::metadata(source).map_err(read)?;
-    let Ok(there) = fs::metadata(target) else {
-        copy_checked(source, target, &facts)?;
-        return Ok(Done::Added);
-    };
-    if same_file(&facts, &there) && (!deep || same_content(source, target)?) {
-        return Ok(Done::Unchanged);
-    }
-    let aside = aside();
-    set_aside((target, &there), &aside)?;
-    copy_checked(source, target, &facts).inspect_err(|_| drop(fs::rename(&aside, target)))?;
-    Ok(Done::Replaced)
-}
-
-/// Whether the two have the same size and, near enough, the same time.
-fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
-    let near = match (a.modified(), b.modified()) {
-        (Ok(a), Ok(b)) => {
-            a.duration_since(b).or_else(|_| b.duration_since(a)).is_ok_and(|gap| gap <= SAME_TIME)
-        }
-        _ => false,
-    };
-    a.len() == b.len() && near
-}
-
-/// Whether the backup's copy holds what the library's file does. A copy
-/// that cannot be read, as on a disk going bad, does not.
-fn same_content(source: &Path, copy: &Path) -> Result<bool, String> {
-    let ours = hash_file(source)?;
-    Ok(hash_file(copy).is_ok_and(|theirs| theirs == ours))
-}
-
-/// Where to keep the earlier copy of a file: in the folder for this time
-/// in `replaced`, or one numbered after it while an earlier copy is there.
-fn free_place(replaced: &Path, stamp: &str, relative: &Path) -> PathBuf {
-    let numbered = (2..=u32::MAX).map(|n| format!("{stamp} ({n})"));
-    let mut places = std::iter::once(stamp.to_owned())
-        .chain(numbered)
-        .map(|folder| replaced.join(folder).join(relative));
-    places
-        .find(|place| fs::symlink_metadata(place).is_err())
-        .unwrap_or_else(|| replaced.join(stamp).join(relative))
-}
-
-/// Moves what is at `target` out of the way, keeping it; copied when it
-/// cannot be moved, as from one disk to another.
-fn set_aside((target, facts): (&Path, &fs::Metadata), aside: &Path) -> Result<(), String> {
-    if let Some(folder) = aside.parent() {
-        fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    }
-    fs::rename(target, aside)
-        .or_else(|_| copy_checked(target, aside, facts))
-        .map_err(|e| format!("its earlier copy could not be kept: {e}"))
-}
-
-/// Copies under a temporary name, reads the copy back to compare it by
-/// hash with what was read, gives it the original's time, then names it.
-fn copy_checked(source: &Path, target: &Path, facts: &fs::Metadata) -> Result<(), String> {
-    if let Some(folder) = target.parent() {
-        fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    }
-    fits(target, facts.len())?;
-    let partial = partial_name(target);
-    let result = write_copy(source, &partial, facts.modified().ok())
-        .and_then(|read| verify(&partial, read))
-        .and_then(|()| fs::rename(&partial, target).map_err(|e| e.to_string()));
-    if result.is_err() {
-        drop(fs::remove_file(&partial));
-    }
-    result
-}
-
-/// Fails when the disk says it has less free than so many bytes.
-fn fits(target: &Path, bytes: u64) -> Result<(), String> {
-    let free = target.parent().and_then(sin_engine::free_space);
-    if free.is_none_or(|free| free >= bytes) { Ok(()) } else { Err(NO_ROOM.to_owned()) }
-}
-
-fn partial_name(target: &Path) -> PathBuf {
-    let mut name = target.file_name().unwrap_or_default().to_os_string();
-    name.push(".");
-    name.push(PARTIAL);
-    target.with_file_name(name)
-}
-
-/// Writes the copy, returning the hash of what was read from the source.
-fn write_copy(
-    source: &Path,
-    partial: &Path,
-    time: Option<SystemTime>,
-) -> Result<blake3::Hash, String> {
-    let fail = |e: io::Error| e.to_string();
-    let mut input = File::open(source).map_err(fail)?;
-    let mut output = File::create(partial).map_err(fail)?;
-    let mut hasher = blake3::Hasher::new();
-    let mut buffer = vec![0; 1 << 20];
-    loop {
-        let count = input.read(&mut buffer).map_err(fail)?;
-        if count == 0 {
-            break;
-        }
-        let read = buffer.get(..count).unwrap_or_default();
-        hasher.update(read);
-        output.write_all(read).map_err(fail)?;
-    }
-    if let Some(time) = time {
-        output.set_modified(time).map_err(fail)?;
-    }
-    output.sync_all().map_err(fail)?;
-    Ok(hasher.finalize())
-}
-
-/// Reads the copy back and compares it with what was read from the source.
-fn verify(copy: &Path, read: blake3::Hash) -> Result<(), String> {
-    if hash_file(copy)? == read {
-        Ok(())
-    } else {
-        Err("the copy read back differently, so it was not kept".to_owned())
-    }
-}
-
-fn hash_file(path: &Path) -> Result<blake3::Hash, String> {
-    let mut hasher = blake3::Hasher::new();
-    let mut file = File::open(path).map_err(|e| e.to_string())?;
-    io::copy(&mut file, &mut hasher).map_err(|e| e.to_string())?;
-    Ok(hasher.finalize())
+    let how = (plan.deep, unfinished);
+    renew((&source, &target), how, || free_place(&replaced, plan.stamp, relative))
 }
 
 #[cfg(test)]

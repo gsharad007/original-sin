@@ -1,11 +1,9 @@
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
-use zip::ZipArchive;
-
-pub(crate) type Archive = ZipArchive<BufReader<File>>;
+use crate::zipped::Zip;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Located {
@@ -48,16 +46,6 @@ fn entered<'a>(mut folders: Vec<&'a str>, part: &'a str) -> Option<Vec<&'a str>>
     Some(folders)
 }
 
-/// Where the file of this name is in the zip, by [`inner_name`] if the zip
-/// writes it another way.
-fn index_of(archive: &Archive, name: &str) -> Option<usize> {
-    let is_it = |at: &usize| {
-        let raw = archive.name_for_index(*at);
-        raw.and_then(|raw| inner_name(&raw.ok()?)).as_deref() == Some(name)
-    };
-    archive.index_for_name(name).or_else(|| (0..archive.len()).find(is_it))
-}
-
 pub(crate) fn locate(root: &Path, relative: &Path) -> Located {
     if root.is_file() && is_zip(root) {
         return Located::Entry {
@@ -76,13 +64,9 @@ pub(crate) fn locate(root: &Path, relative: &Path) -> Located {
     Located::File(root.join(relative))
 }
 
-pub(crate) fn open_archive(path: &Path) -> io::Result<Archive> {
-    ZipArchive::new(BufReader::new(File::open(path)?)).map_err(io::Error::other)
-}
-
 #[derive(Default)]
 pub(crate) struct Opener {
-    archives: BTreeMap<PathBuf, Archive>,
+    archives: BTreeMap<PathBuf, Zip>,
 }
 
 impl Opener {
@@ -96,12 +80,11 @@ impl Opener {
             Located::File(path) => use_reader(&mut File::open(path)?),
             Located::Entry { archive, name } => {
                 if !self.archives.contains_key(&archive) {
-                    self.archives.insert(archive.clone(), open_archive(&archive)?);
+                    self.archives.insert(archive.clone(), Zip::open(&archive)?);
                 }
-                let handle = self.archives.get_mut(&archive).ok_or(io::ErrorKind::NotFound)?;
-                let index = index_of(handle, &name).ok_or(io::ErrorKind::NotFound)?;
-                let mut entry = handle.by_index(index).map_err(io::Error::other)?;
-                use_reader(&mut entry)
+                let zip = self.archives.get_mut(&archive).ok_or(io::ErrorKind::NotFound)?;
+                let index = zip.place(&name).ok_or(io::ErrorKind::NotFound)?;
+                use_reader(&mut zip.handle.by_index(index).map_err(io::Error::other)?)
             }
         }
     }
