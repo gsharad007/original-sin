@@ -186,3 +186,14 @@ fn what_a_doubt_was_compared_with_is_kept_with_the_choice() {
     let Some(Cmd::KeepChoices { choices, .. }) = kept.first() else { panic!("kept") };
     assert_eq!(choices[0].beside, [mine.content]);
 }
+
+#[test]
+fn reviewing_starts_at_the_first_in_doubt_and_other_lists_keep_the_file_picked() {
+    let mut model = found(scan_with(2, 0, 3));
+    select(&mut model, "t/i1.jpg");
+    drop(model.step(Msg::Show(Filter::Only(Bucket::ToImport))));
+    assert_eq!(picked(&model), Some(Path::new("t/i1.jpg")));
+    select(&mut model, "t/d2.jpg");
+    drop(model.step(Msg::Show(Filter::Only(Bucket::NeedsReview))));
+    assert_eq!(picked(&model), Some(Path::new("t/d0.jpg")));
+}

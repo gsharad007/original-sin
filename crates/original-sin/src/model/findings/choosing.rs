@@ -1,5 +1,6 @@
 //! The user's choices of what to copy.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -110,12 +111,18 @@ impl Findings {
     fn with_choices(mut self, files: &[usize], choice: Choice) -> Self {
         let paths = files.iter().filter_map(|&at| self.scan.judgements.get(at));
         self.decisions.extend(paths.map(|judgement| (judgement.takeout.clone(), choice)));
+        let tied = files.iter().flat_map(|&at| self.plan.tied(at)).collect();
+        self.acting(tied).counted()
+    }
+
+    /// The findings, with what is to be done with these files anew.
+    fn acting(mut self, files: BTreeSet<usize>) -> Self {
         let actions = Arc::make_mut(&mut self.actions);
-        for at in files.iter().flat_map(|&at| self.plan.tied(at)) {
+        for at in files {
             let new = self.plan.action(at, &self.decisions);
             actions.get_mut(at).zip(new).into_iter().for_each(|(old, new)| *old = new);
         }
-        self.counted()
+        self
     }
 
     fn import_all_richer(self) -> Self {
