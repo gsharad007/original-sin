@@ -198,9 +198,26 @@ jobs:
       - run: scripts/test-photos.sh
         env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
       - run: scripts/check/clippy.sh
-      # WHY: linking the whole app anew into each test program took over an hour here; linux-full tests the profile as shipped
+      # WHY: linking the whole app anew into each test program took over an hour here; the job below tests the profile as shipped
       - run: scripts/check/test.sh
         env: { CARGO_PROFILE_RELEASE_LTO: "off" }
+  shipped:
+    name: windows-2022-shipped
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/system-deps.sh
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with: { tool: "cargo-auditable@0.7.8,cargo-cyclonedx@0.5.10,cargo-nextest@0.9.154" }
+      # WHY: the very build a release makes, so that what only it breaks is found before a merge
+      - run: scripts/build-release.sh manual windows .exe
+      - run: scripts/test-shipped.sh
   deep:
     name: linux-deep
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
