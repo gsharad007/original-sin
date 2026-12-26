@@ -13,8 +13,14 @@ struct Raw {
 }
 
 #[derive(Deserialize)]
-struct Stamp {
+pub(crate) struct Stamp {
     timestamp: String,
+}
+
+impl Stamp {
+    pub(crate) fn second(self) -> Option<UtcSecond> {
+        self.timestamp.parse().ok().map(UtcSecond::from_unix)
+    }
 }
 
 #[derive(Deserialize)]
@@ -39,7 +45,7 @@ pub(crate) fn parse(json: &str) -> Sidecar {
         .flatten()
         .find_map(|geo| Place::try_new(geo.latitude, geo.longitude, geo.altitude));
     Sidecar {
-        taken: raw.taken.and_then(|stamp| stamp.timestamp.parse().ok()).map(UtcSecond::from_unix),
+        taken: raw.taken.and_then(Stamp::second),
         place,
         caption: raw.description.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()),
     }

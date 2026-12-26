@@ -15,22 +15,37 @@ use crate::app::{drive, library as lib, map};
 mod backup;
 mod collage;
 mod colours;
+mod commands;
+mod comparing;
 mod describe;
 mod effects;
 mod events;
 mod faces;
 mod family;
+mod finder;
+mod fixed;
 mod folders;
 mod growing;
+mod home;
 mod import;
 mod info;
 mod judging;
+mod keyed;
+mod mapping;
 mod menus;
+mod ordered;
 mod organise;
+mod picks;
 mod print;
 mod prints;
+mod reach;
+mod rekeyed;
+mod relatives;
+mod remake;
+mod restore;
 mod retouch;
 mod rights;
+mod searching;
 mod slideshow;
 mod sorting;
 mod stacks;
@@ -38,7 +53,7 @@ mod things;
 mod trips;
 mod video;
 mod viewer;
-mod writeback;
+mod worked;
 mod writing;
 
 struct State {
@@ -96,9 +111,45 @@ fn idle_app() -> App {
 /// menu opened.
 fn tool_opened(app: App, label: &str) -> Harness<'static, State> {
     let mut harness = harness(app);
-    press(&mut harness, "Tools");
-    press(&mut harness, label);
+    press_tool(&mut harness, label);
     harness
+}
+
+/// What has this label in the Tools menus, not in the bars and panels
+/// around them.
+fn tool<'a>(
+    harness: &'a Harness<'static, State>,
+    label: &'a str,
+) -> Option<egui_kittest::Node<'a>> {
+    let menus = egui::Rect::from_min_max(egui::pos2(200.0, 28.0), egui::pos2(1280.0, 800.0));
+    harness.query_all_by_label(label).find(|node| menus.contains_rect(node.rect()))
+}
+
+/// Opens the Tools menu, and the one of its menus that has this label.
+fn show_tool(harness: &mut Harness<'static, State>, label: &str) {
+    press(harness, "Tools");
+    for menu in ["Make", "Share", "Find", "Library", "Settings"] {
+        tool(harness, menu).expect(menu).click();
+        harness.run();
+        if tool(harness, label).is_some() {
+            return;
+        }
+    }
+    panic!("{label} is in none of the menus");
+}
+
+/// Clicks the tool under this label, in whichever menu it is.
+fn press_tool(harness: &mut Harness<'static, State>, label: &str) {
+    show_tool(harness, label);
+    tool(harness, label).expect(label).click();
+    harness.run();
+}
+
+/// Points at the menu under this label, within the Tools menus.
+fn hover_tool(harness: &mut Harness<'static, State>, label: &str) {
+    show_tool(harness, label);
+    tool(harness, label).expect(label).hover();
+    harness.run();
 }
 
 /// Whether the app asked the shell for a command `wanted` takes.
@@ -146,10 +197,9 @@ fn the_library_shows_collections_grid_and_details() {
     harness.get_by_label("All photos   3");
     harness.get_by_label("Exporting");
     harness.get_by_label("Hello");
-    harness.get_by_label("Caption");
+    harness.get_by_label("Camera");
+    press(&mut harness, "Albums");
     harness.get_by_label("Trip   1");
-    harness.get_by_label("Timeline").click();
-    harness.run();
     harness.get_by_label("\u{2665} Favourites   1").click();
     harness.run();
     assert_eq!(harness.state().app.library.collection, Collection::Favorites);
@@ -179,24 +229,18 @@ fn clicking_and_keys_choose_and_judge_photos() {
 }
 
 #[test]
-fn every_sidebar_section_opens_and_shows_its_collection() {
+fn every_tab_of_the_collections_opens_and_shows_its_collection() {
     let mut harness = harness(library_app());
-    for empty in ["Places (", "Cameras (", "Events ("] {
-        assert!(harness.query_by_label_contains(empty).is_none(), "{empty} is left out");
-    }
-    for header in ["Saved searches (", "Folders (", "Tags (", "People ("] {
-        harness.get_by_label_contains(header).click();
-        harness.run();
-    }
-    harness.get_by_label("2024   2").click();
-    harness.run();
-    harness.get_by_label("March   2").click();
-    harness.run();
+    press(&mut harness, "March   2");
     assert_eq!(harness.state().app.library.collection, Collection::Month(2024, 3));
-    for row in ["Best", "trip   1", "Ada   1", "Whole year   2", "Copies and look-alikes"] {
-        harness.get_by_label(row).click();
-        harness.run();
+    press(&mut harness, "2024   2");
+    assert_eq!(harness.state().app.library.collection, Collection::Year(2024));
+    let tabs = [("Searches", "Best"), ("Folders", "trip   1"), ("Tags", "France   1")];
+    for (tab, row) in tabs.into_iter().chain([("People", "Ada   1"), ("Cameras", "Blurry   0")]) {
+        press(&mut harness, tab);
+        press(&mut harness, row);
     }
+    press(&mut harness, "Copies and look-alikes");
     assert_eq!(harness.state().app.library.collection, Collection::Duplicates);
 }
 
@@ -212,24 +256,22 @@ fn places_list_countries_and_their_towns() {
     let catalog = app.library.catalog.clone();
     app.library.adopt(catalog, Some(sin_catalog::places::Gazetteer::new(vec![town])));
     let mut harness = harness(app);
-    for row in ["Places (1)", "France   1", "Paris   1"] {
+    for row in ["Places", "Paris   1"] {
         harness.get_by_label(row).click();
         harness.run();
     }
     let town = Collection::Town("France".into(), "Paris".into());
     assert_eq!(harness.state().app.library.collection, town);
-    harness.get_by_label("Whole country   1").click();
+    harness.get_by_label("France   1").click();
     harness.run();
     assert_eq!(harness.state().app.library.collection, Collection::Country("France".into()));
 }
 
 #[test]
-fn the_order_box_sorts_by_what_is_picked() {
+fn the_view_menu_sorts_by_what_is_picked() {
     let mut harness = harness(library_app());
-    harness.get_by_role(Role::ComboBox).click();
-    harness.run();
-    harness.get_by_label("Name").click();
-    harness.run();
+    press(&mut harness, "View");
+    press(&mut harness, "Name");
     assert_eq!(harness.state().app.library.sort.key, sin_catalog::SortKey::Name);
 }
 
@@ -257,8 +299,7 @@ fn the_status_line_shows_the_first_task_and_the_rest_on_asking() {
     harness.get_by_label("1 of 3");
     assert!(harness.query_by_label("Saving changes").is_none());
     harness.get_by_label("Hello");
-    harness.get_by_label("\u{2716}").click();
-    harness.run();
+    press(&mut harness, "Dismiss");
     assert!(harness.state().app.library.notice.is_none());
     harness.get_by_label("1 more").click();
     harness.run();
@@ -271,10 +312,7 @@ fn the_thumbnail_cache_shows_what_it_holds_and_takes_a_limit() {
     let mut app = library_app();
     app.library.thumb_usage = Some(sin_imaging::thumbs::Usage { files: 1200, bytes: 20 << 20 });
     let mut harness = harness(app);
-    harness.get_by_label("Tools").click();
-    harness.run();
-    harness.get_by_label("Thumbnail cache").hover();
-    harness.run();
+    hover_tool(&mut harness, "Thumbnail cache");
     harness.get_by_label("Holds 20.0 MB in 1,200 thumbnails");
     harness.get_by_label("At most 512 MB").click();
     harness.run();
@@ -304,7 +342,7 @@ fn undo_and_redo_from_the_toolbar_and_keys() {
 #[test]
 fn camera_details_show_once_read() {
     let mut harness = focused_on_a();
-    harness.get_by_label("Camera details").click();
+    harness.get_by_label("Camera").click();
     harness.run();
     harness.get_by_label("Reading\u{2026}");
     let mut histogram = sin_imaging::picture::Histogram {
@@ -314,13 +352,21 @@ fn camera_details_show_once_read() {
         luma: [4; 256],
     };
     histogram.luma[128] = 9;
-    let path = "a.jpg".into();
-    let fields = vec![("ISO".to_owned(), "200".to_owned())];
+    tell_details(&mut harness, ("ISO", "200"), Some(histogram));
+    harness.get_by_label("200");
+}
+
+/// Has the app read this of the first photo's file.
+fn tell_details(
+    harness: &mut Harness<'static, State>,
+    (name, value): (&str, &str),
+    histogram: Option<sin_imaging::picture::Histogram>,
+) {
+    let fields = vec![(name.to_owned(), value.to_owned())];
     let develop = sin_catalog::Develop::default();
-    let details = lib::Details { path, develop, fields, histogram: Some(histogram) };
+    let details = lib::Details { path: "a.jpg".into(), develop, fields, histogram };
     drop(harness.state_mut().app.step(lib::tools::Msg::Details(Box::new(details)).into()));
     harness.run();
-    harness.get_by_label("200");
 }
 
 #[test]

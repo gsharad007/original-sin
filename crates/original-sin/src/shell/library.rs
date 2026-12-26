@@ -21,16 +21,15 @@ use sin_sight::quality::Qualities;
 use sin_sight::writing::Writing;
 use sin_things::Namer;
 
-use super::system::{open_path, pick_folder, pick_music, pick_profile, pick_tracks};
 use super::{Post, cache_folder, detach};
 use crate::app::library::faces::{self, Hunt, Search};
 use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
-use crate::app::library::tools::Purpose;
-use crate::app::library::{Cmd, Details, backup, colours, judging, retouch, things, tools};
+use crate::app::library::{Cmd, Details, alikes, judging, retouch, things, tools};
 use crate::app::tasks::{self, Kind};
 
 mod writer;
+pub(super) use backing::run_once_saved;
 pub(super) use writer::{Kept, Writer};
 
 const SHEET_ROWS: usize = 6;
@@ -42,12 +41,14 @@ const SAMPLE_REACH: u32 = 3;
 pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     match command {
         Cmd::Open { root } => detach(move || open(&root, &cancel, &post)),
-        command if asks_the_system(&command) => system(command, post),
         Cmd::Export { root, items, options } => {
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
-        Cmd::Sheet { root, items, folder } => detach(move || sheets(&root, &items, &folder, &post)),
+        Cmd::Sheet { root, items, folder, again } => {
+            detach(move || sheets(&root, &items, (&folder, again), &post));
+        }
         Cmd::ReadPicasa { root } => detach(move || picasa(&root, &post)),
+        Cmd::ReadPictures(reading) => detach(move || read_pictures(&reading, &cancel, &post)),
         Cmd::Analyse { root, photos } => detach(move || analyse(&root, &photos, &cancel, &post)),
         other => learn(other, post, cancel, web),
     }
@@ -80,7 +81,6 @@ fn make(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Merge(merging) => detach(move || printing::merge(&merging, &cancel, &post)),
         Cmd::Stitch(stitching) => detach(move || printing::stitch(&stitching, &cancel, &post)),
         Cmd::Split(splitting) => detach(move || printing::split(&splitting, &cancel, &post)),
-        Cmd::Backup { root, to, deep } => detach(move || backup(root, to, deep, &cancel, &post)),
         Cmd::Gallery(making) => detach(move || sharing::gallery(&making, &cancel, &post)),
         other => photo_details(other, cancel, post),
     }
@@ -93,8 +93,9 @@ fn photo_details(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::Details { root, path, content, develop } => {
             detach(move || details(&root, (path, develop), content, &post));
         }
+        Cmd::ReadMaking(asking) => detach(move || remaking::read(asking, &post)),
         Cmd::Sample { root, path, point } => detach(move || sample(&root, path, point, &post)),
-        Cmd::GroupFaces(candidates) => detach(move || group_faces(&candidates, &post)),
+        Cmd::GroupFaces(asked, faces) => detach(move || group_faces(asked, &faces, &post)),
         Cmd::FindRedEyes { root, path, turns } => {
             detach(move || red_eyes(&root, path, turns, &post));
         }
@@ -105,8 +106,8 @@ fn photo_details(command: Cmd, cancel: Cancel, post: Post) {
     }
 }
 
-/// Trims, slideshows and growing-up videos, and changes to the library's folders, each on a
-/// worker thread.
+/// Trims, slideshows and growing-up videos, and changes to the library's
+/// folders, each on a worker thread; and what is left asks the system.
 fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
     match command {
         Cmd::Trim(job) => detach(move || trimming::trim(&job, &cancel, &post)),
@@ -118,59 +119,36 @@ fn videos_and_folders(command: Cmd, cancel: Cancel, post: Post) {
         Cmd::RemoveFolder { root, folder } => {
             detach(move || watching::remove(&root, &folder, &post));
         }
-        // WHY: writes, organising and thumbnails go to the shell's own workers
-        _ => {}
+        other => dialogs::ask(other, post),
     }
 }
 
-/// Backs the library up, stamped with the time it started.
-fn backup(library: PathBuf, folder: PathBuf, deep: bool, cancel: &Cancel, post: &Post) {
+/// The time now, as earlier copies are filed under.
+pub(super) fn stamp() -> String {
     let now = time::OffsetDateTime::now_utc();
-    let when = format!(
+    format!(
         "{:04}-{:02}-{:02} {:02}-{:02} UTC",
         now.year(),
         u8::from(now.month()),
         now.day(),
         now.hour(),
         now.minute()
-    );
-    let report = post.progress(Kind::Backup);
-    let plan = sin_backup::Plan { library: &library, backup: &folder, stamp: &when, deep };
-    let others = sin_library::folders::load(&library);
-    let result = sin_backup::back_up(plan, &others, cancel, &report);
-    post.send(backup::Msg::Done(Box::new(backup::Report { library, folder, when, result })));
-}
-
-/// Whether the command asks the system for a file or folder, or to open
-/// one.
-const fn asks_the_system(command: &Cmd) -> bool {
-    matches!(
-        command,
-        Cmd::PickFolder(_) | Cmd::PickGpx | Cmd::PickMusic | Cmd::PickProfile | Cmd::OpenPath(_)
     )
 }
 
-/// Asking the system for a folder, a track or music, or to open a file.
-fn system(command: Cmd, post: Post) {
-    match command {
-        Cmd::PickFolder(purpose) => detach(move || pick(purpose, &post)),
-        Cmd::PickGpx => detach(move || pick_track(&post)),
-        Cmd::PickMusic => detach(move || pick_song(&post)),
-        Cmd::PickProfile => detach(move || pick_screen_profile(&post)),
-        Cmd::OpenPath(path) => detach(move || open_path(&path)),
-        _ => {}
+/// Opens the library, unless its folder is gone, which would otherwise
+/// look like a library with nothing in it.
+fn open(root: &Path, cancel: &Cancel, post: &Post) {
+    if root.is_dir() {
+        return read(root, cancel, post);
     }
-}
-
-fn pick_screen_profile(post: &Post) {
-    if let Some(file) = pick_profile() {
-        post.send(colours::Msg::Choose(colours::Colours::Profile(file)));
-    }
+    let gone = format!("{} is not there. If it is on another disk, plug that in.", root.display());
+    post.send(load::Msg::Done(root.to_path_buf(), Box::new(Err(gone))));
 }
 
 /// Merges what a sync service kept of files two computers changed at once,
 /// then reads the library.
-fn open(root: &Path, cancel: &Cancel, post: &Post) {
+fn read(root: &Path, cancel: &Cancel, post: &Post) {
     let cache = cache_folder();
     let merged = sin_library::conflicts::merge_conflicts(root, &organise::system_trash);
     let report = |progress| post.send(load::Msg::Progress(progress));
@@ -256,14 +234,25 @@ fn export(
     ));
 }
 
-fn sheets(root: &Path, items: &[SheetItem], folder: &Path, post: &Post) {
-    let layout = Layout::default();
-    let per_page = usize::try_from(layout.columns).unwrap_or(5) * SHEET_ROWS;
+/// Makes the sheets in the folder: pages of these photos, or again the one
+/// of this name and layout that holds them all.
+fn sheets(
+    root: &Path,
+    items: &[SheetItem],
+    (folder, again): (&Path, Option<(String, Layout)>),
+    post: &Post,
+) {
+    let (name, layout) = again.unzip();
+    let layout = layout.unwrap_or_default();
+    let rows = if name.is_some() { items.len() } else { SHEET_ROWS };
+    let per_page = usize::try_from(layout.columns).unwrap_or(5) * rows;
     let cache = cache_folder();
     let mut made = Vec::new();
     for (page, chunk) in items.chunks(per_page.max(1)).enumerate() {
         let image = sheet::compose(root, chunk, layout, cache.as_deref());
-        made.push(sheet::save(&image, folder, &format!("contact-sheet-{:02}.jpg", page + 1)));
+        let numbered = || format!("contact-sheet-{:02}.jpg", page + 1);
+        let name = name.clone().unwrap_or_else(numbered);
+        made.push(sheet::save(&image, (folder, &name), &layout.making(chunk)));
         post.send(tasks::Msg::Progress(Kind::Sheet, (page + 1) * per_page, items.len()));
     }
     let saved = made.iter().filter(|r| r.is_ok()).count();
@@ -285,11 +274,25 @@ fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post
     post.send(tools::Msg::Looks(found.map_err(|_| "Stopped comparing.".to_owned())));
 }
 
-/// Camera settings from the file and a histogram of its edited thumbnail.
+/// Reads whether photos hold one picture, and keeps what it found.
+fn read_pictures(reading: &alikes::Reading, cancel: &Cancel, post: &Post) {
+    let found = sin_sight::looks::pictures(&reading.root, &reading.photos, cancel);
+    let found = found.unwrap_or_default();
+    if let Some(cache) = cache_folder() {
+        let mut known = Looks::load(&cache);
+        known.see_pictures(found.iter().copied());
+        drop(known.save(&cache));
+    }
+    post.send(alikes::Msg::Pictures(found));
+}
+
+/// Camera settings from the file, what it was made from, and a histogram
+/// of its edited thumbnail if it is a photo.
 fn details(root: &Path, (path, develop): (PathBuf, Develop), content: ContentHash, post: &Post) {
     let fields = sin_library::details(root, &path);
     let cache = cache_folder();
-    let thumbnail = picture::developed_thumbnail(root, &path, content, cache.as_deref(), &develop);
+    let draw = || picture::developed_thumbnail(root, &path, content, cache.as_deref(), &develop);
+    let thumbnail = if sin_imaging::video::is_video(&path) { None } else { draw() };
     let histogram = thumbnail.as_ref().map(picture::histogram);
     post.send(tools::Msg::Details(Box::new(Details { path, develop, fields, histogram })));
 }
@@ -317,24 +320,6 @@ fn lens_profiles(root: &Path, photos: Vec<retouch::Photo>, post: &Post) {
         (photo, found)
     });
     post.send(retouch::Msg::LensProfiles(found.collect()));
-}
-
-fn pick(purpose: Purpose, post: &Post) {
-    if let Some(folder) = pick_folder() {
-        post.send(tools::Msg::Picked(purpose, folder));
-    }
-}
-
-fn pick_song(post: &Post) {
-    if let Some(file) = pick_music() {
-        post.send(crate::app::library::slideshow::Msg::Music(Some(file)));
-    }
-}
-
-fn pick_track(post: &Post) {
-    if let Some(files) = pick_tracks() {
-        post.send(tools::Msg::Track(read_tracks(&files)));
-    }
 }
 
 fn places(web: &dyn Transport, post: &Post) {
@@ -375,8 +360,8 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
     post.send(faces::Msg::Found(found));
 }
 
-fn group_faces(candidates: &[Candidate], post: &Post) {
-    post.send(faces::Msg::Grouped(sin_sight::faces::group(candidates)));
+fn group_faces(asked: u64, faces: &[Candidate], post: &Post) {
+    post.send(faces::Msg::Grouped(asked, sin_sight::faces::group(faces)));
 }
 
 /// The face recogniser, its model downloaded once into the cache.
@@ -427,10 +412,13 @@ fn namer(web: &dyn Transport, cache: Option<&Path>) -> Result<Namer, String> {
     Namer::from_bytes(&bytes).map_err(|error| error.to_string())
 }
 
+mod backing;
 pub(super) mod describing;
+mod dialogs;
 mod family;
 mod printing;
 mod reading;
+mod remaking;
 mod sharing;
 mod trimming;
 pub(super) mod watching;

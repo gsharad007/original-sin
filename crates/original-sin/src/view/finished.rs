@@ -7,13 +7,14 @@ use crate::theme;
 
 pub(super) fn show(finished: &Finished, ui: &mut egui::Ui) -> Vec<Msg> {
     card(ui, None, |ui| headline(ui, finished.summary()));
+    let picked = actions(finished.summary().copied > 0, ui);
     failures(finished, ui);
-    actions(ui)
+    picked
 }
 
 fn headline(ui: &mut egui::Ui, summary: Summary) {
-    let title = if summary.failed == 0 { "Absolved." } else { "Done, with problems." };
-    ui.label(RichText::new(title).size(32.0).strong());
+    let title = if summary.failed == 0 { "All in." } else { "Done, with problems." };
+    ui.label(RichText::new(title).size(24.0).strong());
     ui.label(muted(text::NOTHING_DELETED));
     ui.label(format!(
         "{} copied ({})",
@@ -29,14 +30,15 @@ fn headline(ui: &mut egui::Ui, summary: Summary) {
 }
 
 fn side_notes(ui: &mut egui::Ui, summary: Summary) {
-    if summary.restored > 0 {
-        ui.label(muted(format!("{} {}", text::photos(summary.restored), text::RESTORED)));
+    if let Some(brings) = text::brings(summary.brings) {
+        ui.label(format!("{brings} added"));
+    }
+    if summary.details_kept > 0 {
+        ui.label(muted(format!("{} {}", text::photos(summary.details_kept), text::DETAILS_KEPT)));
     }
     if summary.left_out > 0 {
-        ui.label(muted(format!(
-            "{} not copied because the run was cancelled",
-            text::photos(summary.left_out)
-        )));
+        let why = if summary.full { "the disk is full" } else { "the run was cancelled" };
+        ui.label(muted(format!("{} not copied because {why}", text::photos(summary.left_out))));
     }
 }
 
@@ -49,13 +51,13 @@ fn failures(finished: &Finished, ui: &mut egui::Ui) {
     });
 }
 
-fn actions(ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut messages = Vec::new();
+fn actions(copied: bool, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.horizontal(|ui| {
-        messages
-            .extend(primary(ui, text::OPEN_LIBRARY, true).clicked().then_some(Msg::OpenLibrary));
-        messages.extend(ui.button(text::EXPORT).clicked().then_some(Msg::ExportReport));
-        messages.extend(ui.button(text::SCAN_AGAIN).clicked().then_some(Msg::Restart));
-    });
-    messages
+        let show = primary(ui, text::SHOW_NEW, copied).clicked();
+        let more = ui.button(text::SCAN_AGAIN).clicked().then_some(Msg::Restart);
+        let open = ui.button(text::OPEN_LIBRARY).clicked().then_some(Msg::OpenLibrary);
+        let export = ui.button(text::EXPORT).clicked().then_some(Msg::ExportReport);
+        [show.then_some(Msg::ShowNew), more, open, export].into_iter().flatten().collect()
+    })
+    .inner
 }

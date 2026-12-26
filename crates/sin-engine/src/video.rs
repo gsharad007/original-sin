@@ -20,6 +20,7 @@ use jiff::fmt::temporal::{Pieces, PiecesOffset};
 use jiff::tz::TimeZone;
 use sin_cast::SaturatingFrom;
 use sin_core::{Camera, LiveId, LocalSecond, Place, UtcSecond};
+use sin_raw::boxes;
 
 /// The most a `moov` box may hold to be read: a long video's tables take a
 /// few megabytes.
@@ -156,30 +157,6 @@ pub(crate) fn said(moov: &[u8]) -> Said {
         place: point.as_deref().and_then(iso6709).or_else(located),
         camera: camera.as_deref().and_then(Camera::parse),
         live: key("content.identifier").and_then(LiveId::parse),
-    }
-}
-
-/// The boxes inside `bytes`, each with its four-letter kind and its body.
-fn boxes(bytes: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8])> {
-    let mut rest = bytes;
-    std::iter::from_fn(move || {
-        let kind: [u8; 4] = rest.get(4..8)?.try_into().ok()?;
-        let (size, head) = size_and_head(rest)?;
-        let body = rest.get(head..size)?;
-        rest = rest.get(size..)?;
-        Some((kind, body))
-    })
-}
-
-/// The size of the box `rest` starts with and of its header: size 0 runs
-/// to the end, size 1 is given again in 64 bits.
-fn size_and_head(rest: &[u8]) -> Option<(usize, usize)> {
-    match u32::from_be_bytes(rest.get(..4)?.try_into().ok()?) {
-        0 => Some((rest.len(), 8)),
-        1 => {
-            Some((usize::try_from(u64::from_be_bytes(rest.get(8..16)?.try_into().ok()?)).ok()?, 16))
-        }
-        n => Some((usize::try_from(n).ok()?, 8)),
     }
 }
 

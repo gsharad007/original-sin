@@ -1,16 +1,18 @@
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use sin_core::{MediaKind, UtcSecond};
-use walkdir::WalkDir;
+use walkdir::{DirEntry, WalkDir};
 
-use crate::source::{Archive, is_zip, open_archive};
+use crate::export::{Sidecars, whole};
+use crate::source::is_zip;
 use crate::unreadable::Unreadable;
+use crate::zipped::Zip;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Item {
     pub relative: PathBuf,
     pub kind: MediaKind,
+    /// Its folder in the whole export, as [`whole`] gives it.
     pub folder: PathBuf,
     pub bytes: u64,
     pub modified: Option<UtcSecond>,
@@ -20,7 +22,7 @@ pub(crate) struct Item {
 #[derive(Debug, Default)]
 pub(crate) struct Listing {
     pub media: Vec<Item>,
-    pub sidecars: BTreeMap<PathBuf, Vec<(String, PathBuf)>>,
+    pub sidecars: Sidecars,
     pub unreadable: Vec<Unreadable>,
 }
 
@@ -28,107 +30,104 @@ pub(crate) fn list(root: &Path) -> Listing {
     if root.is_file() {
         return Listing::default().with_archive(root, root, Path::new(""));
     }
-    WalkDir::new(root).sort_by_file_name().into_iter().fold(
-        Listing::default(),
-        |mut found, entry| {
-            match entry {
-                Ok(entry) if entry.file_type().is_file() => found.take(root, &entry),
-                Ok(_) => {}
-                Err(error) => {
-                    found.unreadable.push(Unreadable::new(error.path().unwrap_or(root), &error));
-                }
-            }
-            found
-        },
-    )
+    listed(root, WalkDir::new(root).sort_by_file_name().into_iter())
+}
+
+/// Only these files under `root`, by their paths from it.
+pub(crate) fn these(root: &Path, files: &[PathBuf]) -> Listing {
+    listed(root, files.iter().flat_map(|file| WalkDir::new(root.join(file)).max_depth(0)))
+}
+
+fn listed(root: &Path, entries: impl Iterator<Item = walkdir::Result<DirEntry>>) -> Listing {
+    entries.fold(Listing::default(), |mut found, entry| {
+        found.add(root, entry);
+        found
+    })
 }
 
 impl Listing {
-    fn take(&mut self, root: &Path, entry: &walkdir::DirEntry) {
+    fn add(&mut self, root: &Path, entry: walkdir::Result<DirEntry>) {
+        match entry {
+            Ok(entry) if entry.file_type().is_file() => self.take(root, &entry),
+            Ok(_) => {}
+            Err(error) => {
+                let place = error.path().unwrap_or(root);
+                self.unreadable.push(Unreadable::new(place, &error));
+            }
+        }
+    }
+
+    fn take(&mut self, root: &Path, entry: &DirEntry) {
         let path = entry.path();
         let Ok(relative) = path.strip_prefix(root) else { return };
         if is_zip(path) {
             *self = std::mem::take(self).with_archive(path, root, relative);
             return;
         }
-        let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
         let metadata = entry.metadata().ok();
         let bytes = metadata.as_ref().map_or(0, std::fs::Metadata::len);
         let modified = metadata
             .and_then(|found| found.modified().ok())
             .map(|stamp| UtcSecond::from_unix(crate::clock::unix_seconds(stamp)));
-        self.sort_out(relative, folder_of(relative), extension, (bytes, modified, 0));
+        self.sort_out(relative, (bytes, modified, 0));
     }
 
-    fn sort_out(
-        &mut self,
-        relative: &Path,
-        folder: &Path,
-        extension: &str,
-        (bytes, modified, crc): (u64, Option<UtcSecond>, u32),
-    ) {
+    fn sort_out(&mut self, relative: &Path, (bytes, modified, crc): (u64, Option<UtcSecond>, u32)) {
+        let folder = whole(folder_of(relative));
+        let extension = relative.extension().and_then(|e| e.to_str()).unwrap_or_default();
+        let relative = relative.to_path_buf();
         if extension.eq_ignore_ascii_case("json") {
-            let name = relative.file_name().map(|n| n.to_string_lossy().into_owned());
-            self.sidecars
-                .entry(folder.to_path_buf())
-                .or_default()
-                .extend(name.map(|name| (name, relative.to_path_buf())));
+            self.sidecars.add(&folder, relative);
         } else if let Some(kind) = MediaKind::from_extension(extension) {
-            let item = Item {
-                relative: relative.to_path_buf(),
-                kind,
-                folder: folder.to_path_buf(),
-                bytes,
-                modified,
-                crc,
-            };
-            self.media.push(item);
+            self.media.push(Item { relative, kind, folder, bytes, modified, crc });
         }
     }
 
     fn with_archive(mut self, archive: &Path, root: &Path, relative: &Path) -> Self {
         let prefix = if archive == root { Path::new("") } else { relative };
-        match open_archive(archive) {
-            Ok(mut handle) => self.take_entries(&mut handle, prefix),
+        match Zip::open(archive) {
+            Ok(mut zip) => self.take_entries(&mut zip, (archive, prefix)),
             Err(error) => self.unreadable.push(Unreadable::new(archive, &error)),
         }
         self
     }
 
-    fn take_entries(&mut self, handle: &mut Archive, prefix: &Path) {
-        for index in 0..handle.len() {
-            if let Ok(entry) = handle.by_index_raw(index) {
-                self.take_entry(&entry, prefix);
+    fn take_entries(&mut self, zip: &mut Zip, (archive, prefix): (&Path, &Path)) {
+        let mut failed = std::mem::take(&mut zip.unreachable);
+        for (name, index) in zip.files().into_iter().filter(|(name, _)| !is_of_a_mac(name)) {
+            match zip.handle.by_index_raw(index) {
+                Ok(entry) => self.take_entry(&entry, &prefix.join(&name)),
+                Err(error) => failed.push(format!("{name:?} in it: {error}")),
             }
         }
+        self.unreadable.extend(failed.iter().map(|why| Unreadable::new(archive, why)));
     }
 
-    fn take_entry<R: std::io::Read>(&mut self, entry: &zip::read::ZipFile<'_, R>, prefix: &Path) {
-        let Some(inner) = entry.enclosed_name().filter(|_| !entry.is_dir()) else { return };
-        if inner.starts_with("__MACOSX") {
-            return;
-        }
-        let extension = inner.extension().and_then(|e| e.to_str()).unwrap_or_default();
-        let modified = entry.last_modified().and_then(|d| {
-            UtcSecond::from_civil(
-                i32::from(d.year()),
-                d.month(),
-                d.day(),
-                (d.hour(), d.minute(), d.second()),
-            )
+    /// Lists a file of a zip.
+    fn take_entry<R: std::io::Read>(&mut self, entry: &zip::read::ZipFile<'_, R>, relative: &Path) {
+        let modified = entry.last_modified().and_then(|at| {
+            let time = (at.hour(), at.minute(), at.second());
+            UtcSecond::from_civil(i32::from(at.year()), at.month(), at.day(), time)
         });
-        let stats = (entry.size(), modified, entry.crc32());
-        self.sort_out(&prefix.join(&inner), folder_of(&inner), extension, stats);
+        self.sort_out(relative, (entry.size(), modified, entry.crc32()));
     }
 
     pub(crate) fn sidecar_of(&self, item: &Item) -> Option<PathBuf> {
         let name = item.relative.file_name()?.to_string_lossy();
-        self.sidecars
-            .get(&item.folder)?
-            .iter()
-            .find(|(json, _)| sin_core::is_sidecar_for(&name, json))
-            .map(|(_, path)| path.clone())
+        self.sidecars.about(&item.folder, &name).map(Path::to_path_buf)
     }
+
+    /// The photos and videos that hold nothing, each told of as unreadable.
+    pub(crate) fn empty(&self, root: &Path) -> Vec<Unreadable> {
+        let empty = self.media.iter().filter(|item| item.bytes == 0);
+        empty.map(|item| Unreadable::new(root.join(&item.relative), &"it is empty")).collect()
+    }
+}
+
+/// Whether a zip's file is in the folder where a Mac puts what is only its
+/// own.
+fn is_of_a_mac(name: &str) -> bool {
+    name.split('/').next() == Some("__MACOSX")
 }
 
 fn folder_of(path: &Path) -> &Path {

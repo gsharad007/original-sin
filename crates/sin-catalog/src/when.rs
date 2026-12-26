@@ -1,9 +1,23 @@
-//! Dates and times the user types or another tool wrote: `2024-03-01 10:00`,
+//! Dates and times the user types or another tool wrote.
+//!
+//! Those are a moment, `2024-03-01 10:00`,
 //! `2024:03:01 10:00:00`, `2024-03-01T10:00:00+02:00`, and shifts such as
-//! `+2h`, `-1d 30m`.
+//! `+2h`, `-1d 30m`; and dates known only roughly, such as `June 1987`.
 
 use sin_cast::SaturatingFrom;
 use sin_core::LocalSecond;
+
+mod dated;
+mod rough;
+
+pub use dated::{Days, When, days_text, iso_text, month_of, whole_month};
+
+/// When something was, as typed or written: a wall-clock time, or a date
+/// known only roughly, such as `June 1987`, `about 1987` or `1980s`.
+#[must_use]
+pub fn said(text: &str) -> Option<When> {
+    parse(text).map(When::At).or_else(|| rough::parse(text))
+}
 
 /// A wall-clock time. The date is required; a missing time means midnight,
 /// missing seconds mean zero, and a time zone or fraction is ignored.
@@ -24,12 +38,6 @@ pub fn parse(text: &str) -> Option<LocalSecond> {
     let [hour, minute, second] = parts[..] else { return None };
     let padded = format!("{year:0>4}:{month:0>2}:{day:0>2} {hour:0>2}:{minute:0>2}:{second:0>2}");
     LocalSecond::parse_exif(&padded)
-}
-
-/// How XMP writes a time: `2024-03-01T10:00:00`.
-#[must_use]
-pub fn xmp_text(when: LocalSecond) -> String {
-    when.to_string().replace(' ', "T")
 }
 
 /// Seconds in a shift like `+2h`, `-1d 30m` or `90s`. Units are d, h, m and
@@ -89,9 +97,6 @@ mod tests {
         for nonsense in ["", "yesterday", "2024-13-01", "2024-03", "2024-03-01 1:2:3:4"] {
             assert_eq!(at(nonsense), None, "{nonsense}");
         }
-        let when = parse("2024-03-01 10:00").expect("time");
-        assert_eq!(xmp_text(when), "2024-03-01T10:00:00");
-        assert_eq!(parse(&xmp_text(when)), Some(when));
     }
 
     #[test]

@@ -42,7 +42,7 @@ impl Quality {
     }
 
     /// Better photos sort later: open eyes first, then sharpness.
-    const fn rank(self) -> (bool, u16) {
+    pub(crate) const fn rank(self) -> (bool, u16) {
         (!self.has_closed_eyes(), self.sharpness)
     }
 }
@@ -79,15 +79,16 @@ fn runs(mut shots: Vec<(i64, usize)>) -> Vec<Vec<usize>> {
     found
 }
 
-/// The best photo of a burst: eyes open, then sharpest; the first taken
-/// when none has been judged or they are alike.
+/// The best photo of a burst: eyes open, then sharpest, and the first taken
+/// of those alike. None until all of them have been judged, but for those
+/// the user rejected, which are never the best.
 #[must_use]
 pub fn best_of(burst: &[usize], entries: &[Entry]) -> Option<usize> {
-    let ranked = burst
-        .iter()
-        .rev()
-        .max_by_key(|&&at| entries.get(at).and_then(|entry| entry.quality.map(Quality::rank)));
-    ranked.copied()
+    let judged = |&at: &usize| Some((entries.get(at)?.quality?.rank(), at));
+    let is_rejected = |at: &usize| entries.get(*at).is_some_and(Entry::is_rejected);
+    let ranked = burst.iter().rev().filter(|at| !is_rejected(at)).map(judged);
+    let ranked: Option<Vec<_>> = ranked.collect();
+    ranked?.into_iter().max_by_key(|(rank, _)| *rank).map(|(_, at)| at)
 }
 
 #[cfg(test)]
@@ -97,7 +98,7 @@ mod tests {
     use sin_core::{Camera, ContentHash, Facts, LocalSecond, MediaKind};
 
     use super::*;
-    use crate::Meta;
+    use crate::{Flag, Meta};
 
     fn shot(name: &str, camera: &str, second: u8) -> Entry {
         let mut facts =
@@ -138,6 +139,13 @@ mod tests {
         assert_eq!(bursts(&[photo, copy]), Vec::<Vec<usize>>::new());
     }
 
+    fn rejected(mut entry: Entry, names: &[&str]) -> Entry {
+        if names.iter().any(|name| entry.name() == *name) {
+            entry.meta.flag = Flag::Rejected;
+        }
+        entry
+    }
+
     #[test]
     fn the_best_of_a_burst_has_open_eyes_then_the_most_detail() {
         let entries = [
@@ -146,11 +154,13 @@ mod tests {
             judged(shot("c.jpg", "pixel", 2), 70, 0),
             shot("d.jpg", "pixel", 3),
         ];
-        assert_eq!(best_of(&[0, 1, 2, 3], &entries), Some(2));
-        assert_eq!(best_of(&[3], &entries), Some(3));
-        let unjudged = [shot("a.jpg", "pixel", 0), shot("b.jpg", "pixel", 1)];
-        assert_eq!(best_of(&[0, 1], &unjudged), Some(0), "the first when none is judged");
-        assert_eq!(best_of(&[], &unjudged), None);
+        assert_eq!(best_of(&[0, 1, 2], &entries), Some(2));
+        assert_eq!(best_of(&[0, 1, 2, 3], &entries), None, "one is still to be judged");
+        let alike = [0, 1].map(|at| judged(shot("a.jpg", "pixel", at), 60, 0));
+        assert_eq!(best_of(&[0, 1], &alike), Some(0), "the first of two alike");
+        assert_eq!(best_of(&[], &entries), None);
+        let entries = entries.map(|entry| rejected(entry, &["c.jpg", "d.jpg"]));
+        assert_eq!(best_of(&[0, 1, 2, 3], &entries), Some(1), "the best that is not rejected");
     }
 
     #[test]

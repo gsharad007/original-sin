@@ -5,21 +5,27 @@ use std::path::PathBuf;
 pub enum Tier {
     /// The bytes are the same.
     Exact,
-    /// It was taken at the same second, in a compatible shape, by a
-    /// compatible camera.
+    /// It was taken at the same moment, in a compatible shape, by a
+    /// compatible camera, and looks the same.
     Moment,
 }
 
 /// Why a Takeout file needs the user's choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Doubt {
-    /// Several library photos were taken at its second, or several Takeout
-    /// files were taken at the second of its one library photo.
+    /// Library photos were taken at its moment, but none is surely it:
+    /// there are several, or several Takeout files for the one, or the two
+    /// do not look alike or could not be looked at.
     Burst,
     /// Its picture looks like one or more library photos.
     Lookalike,
+    /// It is a video started at the same second as one or more of the
+    /// library: the same recording, saved another way or cut.
+    Recording,
     /// It is a bigger or less compressed version of a library photo.
     Richer,
+    /// The Takeout holds a better version of it, which is imported.
+    Poorer,
 }
 
 /// What to do with one Takeout file.
@@ -33,8 +39,8 @@ pub enum Verdict {
         /// How surely.
         tier: Tier,
     },
-    /// Another Takeout file has the same bytes, and that one is judged
-    /// instead.
+    /// Another Takeout file has the same bytes, or is the motion photo that
+    /// holds this clip, and that one is judged instead.
     Redundant {
         /// The Takeout file judged instead.
         of: PathBuf,
@@ -45,7 +51,8 @@ pub enum Verdict {
     Review {
         /// Why it is in doubt.
         doubt: Doubt,
-        /// The library photos it may be.
+        /// The library photos it may be; of a poorer one, the Takeout file
+        /// that is better.
         candidates: Vec<PathBuf>,
     },
 }

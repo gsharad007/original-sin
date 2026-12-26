@@ -38,6 +38,7 @@ sin-backup = { path = "../sin-backup" }
 sin-devices = { path = "../sin-devices" }
 sin-imaging = { path = "../sin-imaging" }
 sin-output = { path = "../sin-output" }
+sin-serve = { path = "../sin-serve" }
 sin-sight = { path = "../sin-sight" }
 sin-stitch = { path = "../sin-stitch" }
 sin-video = { path = "../sin-video" }
@@ -52,6 +53,7 @@ cucumber = "0.23"
 egui_kittest = { version = "0.38", features = ["eframe"] }
 futures = "0.3"
 moxcms = "0.8"
+sin-engine = { path = "../sin-engine", features = ["fixture"] }
 sin-faces = { path = "../sin-faces", features = ["fixture"] }
 sin-fixtures = { path = "../sin-fixtures" }
 tempfile = "3"

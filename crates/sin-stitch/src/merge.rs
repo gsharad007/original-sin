@@ -13,6 +13,7 @@ use std::path::Path;
 
 use image::{GrayImage, Luma};
 use rayon::prelude::*;
+use sin_catalog::Making;
 use sin_engine::Cancel;
 
 use sin_cast::NearestFrom;
@@ -35,6 +36,14 @@ pub struct Merged {
     /// Which of the photos, by its place in the list given, the others were
     /// lined up with.
     pub reference: usize,
+}
+
+impl Merged {
+    /// How it was made of these photos.
+    #[must_use]
+    pub fn making(&self, items: &[Source]) -> Making {
+        made::of_all(WHAT, items, self.reference)
+    }
 }
 
 /// One photo seen in grey, to line it up and to find the middle exposure.

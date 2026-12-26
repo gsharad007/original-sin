@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::path::Path;
 
-use sin_core::LiveId;
+use sin_core::{LiveId, MediaKind};
 
 use crate::Entry;
 
@@ -34,7 +34,6 @@ pub enum Part {
 const SAME_MOMENT: i64 = 86_400;
 
 const COVERS: &[&str] = &["jpg", "jpeg", "heic", "heif", "hif"];
-const RAWS: &[&str] = &["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef"];
 const LIVES: &[&str] = &["mov", "mp4"];
 
 /// Every stack in a catalog.
@@ -146,7 +145,7 @@ pub fn part(entry: &Entry) -> Option<Part> {
     let is_in = |names: &[&str]| names.contains(&extension.as_str());
     if is_in(COVERS) {
         Some(Part::Cover)
-    } else if is_in(RAWS) {
+    } else if MediaKind::is_raw(entry.path()) {
         Some(Part::Raw)
     } else if is_in(LIVES) && entry.facts.bytes <= LiveId::MOST_VIDEO_BYTES {
         Some(Part::Live)

@@ -1,21 +1,23 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicUsize;
 
-use sin_core::{Facts, Judgement, Roots};
+use sin_core::{Facts, Judgement, Keepsakes, Roots};
 
 use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
-use crate::deepen::{Looker, deepen};
+use crate::deepen::Look;
+use crate::keepsakes::gather;
 use crate::ledger::Ledger;
 use crate::listing::{Listing, list};
 use crate::progress::{Phase, Progress, Report};
 use crate::read::{Read, Side, Source};
 use crate::unreadable::Unreadable;
+use crate::visual::{Decode, plain};
 
 /// How hard a scan looks for copies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Thoroughness {
-    /// Compares files by their bytes, times and cameras only.
+    /// Compares files by their bytes, times and cameras, and looks only at
+    /// pairs of photos taken at the same moment.
     Quick,
     /// Also compares the pictures of files still undecided, to find resized,
     /// recompressed and rotated copies.
@@ -30,13 +32,16 @@ pub struct ScanOptions {
     /// Where to keep what was read, to skip unchanged files next time; none
     /// keeps nothing.
     pub cache_folder: Option<PathBuf>,
+    /// Opens the pictures to compare.
+    pub decode: Decode,
 }
 
 impl ScanOptions {
-    /// Options of the given thoroughness that keep nothing between scans.
+    /// Options of the given thoroughness that keep nothing between scans and
+    /// open pictures of everyday kinds.
     #[must_use]
     pub const fn new(depth: Thoroughness) -> Self {
-        Self { depth, cache_folder: None }
+        Self { depth, cache_folder: None, decode: plain }
     }
 }
 
@@ -51,6 +56,9 @@ pub struct Scan {
     pub judgements: Vec<Judgement>,
     /// The files that could not be read, and why.
     pub unreadable: Vec<Unreadable>,
+    /// The albums, people and favourites the Takeout tells of. What the
+    /// library already knows of them is for the caller to fill in.
+    pub keepsakes: Keepsakes,
 }
 
 pub(crate) struct Listed {
@@ -63,6 +71,14 @@ impl Listed {
     pub(crate) fn open(root: &Path, cache_folder: Option<&Path>) -> Self {
         let cache_file = cache_folder.map(|folder| file_for(folder, root));
         Self { listing: list(root), cache: Cache::load(cache_file.as_deref()), cache_file }
+    }
+
+    /// With each photo and video that holds nothing among those that could
+    /// not be read.
+    fn telling_empty(mut self, root: &Path) -> Self {
+        let empty = self.listing.empty(root);
+        self.listing.unreadable.extend(empty);
+        self
     }
 
     pub(crate) fn remember(&self, facts: &[Facts]) {
@@ -84,24 +100,25 @@ pub fn scan(
     report: Report<'_>,
 ) -> Result<Scan, Cancelled> {
     report(Progress { phase: Phase::Listing, done: 0, total: 0 });
-    let folder = options.cache_folder.as_deref();
-    let (library, takeout) = rayon::join(
-        || Listed::open(roots.library().path(), folder),
-        || Listed::open(roots.takeout().path(), folder),
-    );
+    let open = |root| Listed::open(root, options.cache_folder.as_deref()).telling_empty(root);
+    let (library, mut takeout) =
+        rayon::join(|| open(roots.library().path()), || open(roots.takeout().path()));
+    takeout.listing.media.retain(|item| item.bytes > 0);
     let (mut library_read, mut takeout_read) =
         read_both(roots, (&library, &takeout), cancel, report)?;
     let ledger = Ledger::load(roots.library().path());
     library_read.facts.iter_mut().for_each(|f| f.aliases = ledger.sources_of(&f.content));
     let facts = (library_read.facts.as_mut_slice(), takeout_read.facts.as_mut_slice());
-    let judgements = compare(facts, (roots, options.depth), cancel, report)?;
+    let judgements = compare(facts, (roots, options), cancel, report)?;
     library.remember(&library_read.facts);
     takeout.remember(&takeout_read.facts);
-    let unreadable = unreadable_of(
-        (library.listing, takeout.listing),
-        (library_read.unreadable, takeout_read.unreadable),
-    );
-    Ok(Scan { library: library_read.facts, takeout: takeout_read.facts, judgements, unreadable })
+    let brought = gather(roots.takeout().path(), &takeout.listing, &takeout_read);
+    let keepsakes = Keepsakes { brought, ..Keepsakes::default() };
+    let listings = (library.listing, takeout.listing);
+    let reads = (library_read.unreadable, takeout_read.unreadable);
+    let unreadable = unreadable_of(listings, reads);
+    let (library, takeout) = (library_read.facts, takeout_read.facts);
+    Ok(Scan { library, takeout, judgements, unreadable, keepsakes })
 }
 
 fn read_both(
@@ -128,21 +145,14 @@ fn read_both(
 }
 
 fn compare(
-    (library, takeout): (&mut [Facts], &mut [Facts]),
-    (roots, depth): (&Roots, Thoroughness),
+    both: (&mut [Facts], &mut [Facts]),
+    (roots, options): (&Roots, &ScanOptions),
     cancel: &Cancel,
     report: Report<'_>,
 ) -> Result<Vec<Judgement>, Cancelled> {
-    report(Progress { phase: Phase::Comparing, done: 0, total: takeout.len() });
-    let judgements = sin_core::judge(library, takeout);
-    match depth {
-        Thoroughness::Quick => Ok(judgements),
-        Thoroughness::Deep => {
-            let total = library.iter().chain(&*takeout).filter(|f| f.is_photo()).count();
-            let looker = Looker { cancel, report, total, done: AtomicUsize::new(0) };
-            deepen(roots, (library, takeout), judgements, &looker)
-        }
-    }
+    report(Progress { phase: Phase::Comparing, done: 0, total: both.1.len() });
+    let look = Look { roots, decode: options.decode, cancel, report };
+    look.compare(both, options.depth)
 }
 
 fn unreadable_of(

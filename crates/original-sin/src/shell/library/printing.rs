@@ -18,6 +18,7 @@ use crate::app::library::collage::{Making, Msg as collage_msg};
 use crate::app::library::merge::{Merging, Msg as merge_msg};
 use crate::app::library::print::{Destination, Msg, Pages};
 use crate::app::library::prints::{Msg as prints_msg, Scanned, Split, Splitting};
+use crate::app::library::remake::name_of;
 use crate::app::library::stitch::{Msg as stitch_msg, Stitching};
 use crate::app::tasks::{self, Kind};
 
@@ -29,6 +30,7 @@ const KEPT: Duration = Duration::from_hours(24);
 pub(super) fn print(pages: &Pages, cancel: &Cancel, post: &Post) {
     let folder = match &pages.to {
         Destination::Folder(folder) => Some(folder.clone()),
+        Destination::Beside(file) => file.parent().map(Path::to_path_buf),
         Destination::Printer => cache_folder().map(|cache| cache.join("print")),
     };
     let folder = folder.ok_or_else(|| "There is no folder to put the pages in.".to_owned());
@@ -52,11 +54,10 @@ pub(super) fn collage(making: &Making, cancel: &Cancel, post: &Post) {
     let total = making.items.len();
     let report = post.done_of(Kind::Collage, total);
     let made = collage::render(&making.root, &making.items, making.options, cancel, &report);
-    let saved = made.and_then(|picture| {
-        collage::save(&making.root, &picture)
-            .map_err(|error| format!("{}: {error}", collage::FOLDER))
+    let saved = made.and_then(|drawn| {
+        collage::save(&making.root, &drawn).map_err(|error| format!("{}: {error}", collage::FOLDER))
     });
-    post.send(collage_msg::Made(Box::new(saved)));
+    post.send(collage_msg::Made(making.root.clone(), Box::new(saved)));
 }
 
 /// Merges the exposures and saves the result beside the photo the others
@@ -68,10 +69,11 @@ pub(super) fn merge(merging: &Merging, cancel: &Cancel, post: &Post) {
     let saved = merged.and_then(|merged| {
         let item = merging.items.get(merged.reference).ok_or_else(|| LOST.to_owned())?;
         let origin = &item.origin;
-        made::save(&merging.root, &merged.picture, origin, merge::WHAT, made::Format::Tiff)
+        let making = merged.making(&merging.items);
+        made::save(&merging.root, &merged.picture, origin, &making, made::Format::Tiff)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
-    post.send(merge_msg::Merged(Box::new(saved)));
+    post.send(merge_msg::Merged(merging.root.clone(), Box::new(saved)));
 }
 
 /// Splits each scan into its prints, one scan after another, until all
@@ -83,7 +85,12 @@ pub(super) fn split(splitting: &Splitting, cancel: &Cancel, post: &Post) {
         if cancel.is_requested() {
             break;
         }
-        let prints = prints::split(&splitting.root, item);
+        let prints = match &splitting.print {
+            Some((number, print)) => {
+                prints::again(&splitting.root, item, (*number, print)).map(|made| vec![made])
+            }
+            None => prints::split(&splitting.root, item),
+        };
         scanned.push(Scanned { scan: item.origin.relative.clone(), prints });
         post.send(tasks::Msg::Progress(Kind::Split, scanned.len(), total));
     }
@@ -100,10 +107,11 @@ pub(super) fn stitch(stitching: &Stitching, cancel: &Cancel, post: &Post) {
     let saved = stitched.and_then(|stitched| {
         let item = stitching.items.get(stitched.reference).ok_or_else(|| LOST.to_owned())?;
         let origin = &item.origin;
-        made::save(&stitching.root, &stitched.picture, origin, panorama::WHAT, made::Format::Jpeg)
+        let making = stitched.making(&stitching.items);
+        made::save(&stitching.root, &stitched.picture, origin, &making, made::Format::Jpeg)
             .map_err(|error| format!("{}: {error}", origin.relative.display()))
     });
-    post.send(stitch_msg::Stitched(Box::new(saved)));
+    post.send(stitch_msg::Stitched(stitching.root.clone(), Box::new(saved)));
 }
 
 /// Draws the pages and saves them in `folder`, after clearing out old
@@ -120,7 +128,11 @@ pub(super) fn make(
     if pages.to == Destination::Printer {
         tidy(folder, KEPT);
     }
-    let path = print::save(&printed.pdf, folder, "Photos.pdf")
+    let name = match &pages.to {
+        Destination::Beside(file) => name_of(file),
+        _ => "Photos.pdf".to_owned(),
+    };
+    let path = print::save(&printed.pdf, folder, &name)
         .map_err(|error| format!("{}: {error}", folder.display()))?;
     Ok((path, printed))
 }
@@ -130,12 +142,12 @@ pub(super) fn told(printed: &Printed, path: &Path, to: &Destination) -> String {
     let pages = plural(printed.pages, "page");
     let done = match to {
         Destination::Printer => format!("Opened {pages} in your PDF viewer to print."),
-        Destination::Folder(_) => format!("Saved {pages} as {}.", path.display()),
+        _ => format!("Saved {pages} as {}.", path.display()),
     };
-    let missing = printed.missing;
-    let missing =
-        (missing > 0).then(|| format!(" {} could not be read.", plural(missing, "photo")));
-    format!("{done}{}", missing.unwrap_or_default())
+    match printed.missing {
+        0 => done,
+        missing => format!("{done} {} could not be read.", plural(missing, "photo")),
+    }
 }
 
 fn plural(count: usize, word: &str) -> String {
@@ -201,6 +213,17 @@ mod tests {
     }
 
     #[test]
+    fn pages_made_again_go_beside_the_file_under_its_name() {
+        let root = tempfile::tempdir().expect("temp");
+        let earlier = root.path().join("Album.pdf");
+        fs::write(&earlier, b"as it was").expect("write");
+        let pages = pages(root.path(), Destination::Beside(earlier.clone()));
+        let (path, _) = make(&pages, root.path(), &Cancel::default(), &post().0).expect("made");
+        assert_eq!(path, root.path().join("Album (2).pdf"));
+        assert_eq!(fs::read(earlier).expect("read"), b"as it was");
+    }
+
+    #[test]
     fn a_cancelled_print_saves_nothing() {
         let (root, out) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
         let cancel = Cancel::default();
@@ -213,7 +236,7 @@ mod tests {
 
     fn made(inbox: &Inbox) -> Result<sin_core::Facts, String> {
         hear(inbox, |msg| match msg {
-            Library::Collage(collage_msg::Made(made)) => Some(*made),
+            Library::Collage(collage_msg::Made(_, made)) => Some(*made),
             _ => None,
         })
     }

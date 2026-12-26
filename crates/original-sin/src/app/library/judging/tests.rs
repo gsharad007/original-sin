@@ -31,6 +31,14 @@ fn judged(library: &Library) -> Qualities {
     qualities
 }
 
+fn shots_judged() -> Library {
+    let mut library = shots();
+    library.tasks.start(Kind::Judging, 0);
+    let found = judged(&library);
+    drop(library.judging(Msg::Done(Ok(found))));
+    library
+}
+
 /// How many photos asking to judge sends to be judged.
 fn sent_to_judge(library: &mut Library) -> usize {
     let commands = library.judging(Msg::Judge);
@@ -71,10 +79,7 @@ fn late_or_failed_judging_is_told_or_dropped() {
 
 #[test]
 fn keeping_the_best_rejects_the_rest_of_each_burst_and_undoes() {
-    let mut library = shots();
-    library.tasks.start(Kind::Judging, 0);
-    let found = judged(&library);
-    drop(library.judging(Msg::Done(Ok(found))));
+    let mut library = shots_judged();
     let a = library.catalog.find(std::path::Path::new("a.jpg")).expect("a");
     drop(library.catalog.apply(&[a], &Edit::Flag(Flag::Picked)));
     drop(library.judging(Msg::KeepBest));
@@ -87,4 +92,41 @@ fn keeping_the_best_rejects_the_rest_of_each_burst_and_undoes() {
     );
     drop(library.undo());
     assert!(library.catalog.entries().iter().all(|e| e.meta.flag != Flag::Rejected));
+}
+
+#[test]
+fn only_judged_bursts_and_photos_shown_are_let_go() {
+    let rejected = |library: &Library| {
+        let entries = library.catalog.entries().iter();
+        entries.filter(|e| e.meta.flag == Flag::Rejected).map(Entry::name).collect::<Vec<_>>()
+    };
+    let mut library = shots();
+    drop(library.judging(Msg::KeepBest));
+    assert_eq!(rejected(&library), Vec::<String>::new(), "which is best is not known yet");
+    let notice = library.notice.clone().unwrap_or_default();
+    assert!(notice.contains("1 burst was left alone until"), "{notice}");
+    library.tasks.start(Kind::Judging, 0);
+    let found = judged(&library);
+    drop(library.judging(Msg::Done(Ok(found))));
+    for (search, gone) in [("a.jpg", vec![]), ("-a.jpg", vec!["c.jpg"])] {
+        library.query = search.into();
+        drop(library.judging(Msg::KeepBest));
+        assert_eq!(rejected(&library), gone, "{search}");
+    }
+}
+
+#[test]
+fn a_photo_the_user_rejected_is_never_the_best_of_its_burst() {
+    let mut library = shots_judged();
+    let [a, b, c] = ["a.jpg", "b.jpg", "c.jpg"]
+        .map(|name| library.catalog.find(std::path::Path::new(name)).expect("there"));
+    drop(library.catalog.apply(&[b], &Edit::Flag(Flag::Rejected)));
+    drop(library.judging(Msg::KeepBest));
+    let flag = |library: &Library, at: usize| library.catalog.entries()[at].meta.flag;
+    assert_eq!(flag(&library, a), Flag::Unflagged, "the best of those left");
+    assert_eq!((flag(&library, c), library.best_shots.contains(&a)), (Flag::Rejected, true));
+    drop(library.catalog.apply(&[a], &Edit::Flag(Flag::Rejected)));
+    drop(library.judging(Msg::KeepBest));
+    let told = "Rejected 0 photos, keeping the best of each burst.";
+    assert_eq!(library.notice.as_deref(), Some(told), "nothing is left to choose from");
 }

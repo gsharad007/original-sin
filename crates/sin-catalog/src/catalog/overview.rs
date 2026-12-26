@@ -1,13 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use super::Catalog;
+use super::counts::Counts;
 use crate::albums::Albums;
 use crate::entry::Entry;
-use crate::events::{self, Event};
-use crate::meta::{Flag, Tag};
-use crate::quality::Quality;
+use crate::events::Event;
+use crate::meta::{Flag, Meta, Tag};
 use crate::trips::Trip;
+use crate::when::When;
 
 impl Catalog {
     /// The counts the sidebar shows.
@@ -15,10 +15,41 @@ impl Catalog {
         let mut counts = Counts::default();
         self.entries.iter().for_each(|entry| counts.take(entry));
         let mut overview = counts.finish(&self.albums);
-        overview.events = events::find(&self.entries);
+        overview.events = self.events().to_vec();
         overview.trips = self.trips().to_vec();
         overview.in_bursts = self.bursts().iter().map(Vec::len).sum();
         overview
+    }
+
+    /// Brings the counts up to date, now that what is said of these photos
+    /// is no longer this, or that an album has changed.
+    pub fn recount(&self, overview: &mut Overview, before: &[(usize, Meta)]) {
+        if before.iter().any(|(at, meta)| self.has_regrouped(*at, meta)) {
+            *overview = self.overview();
+            return;
+        }
+        [overview.favorites, overview.picked, overview.rejected] = self.marked();
+        overview.count_albums(&self.albums);
+    }
+
+    /// How many photos are favourites, picked and rejected.
+    fn marked(&self) -> [usize; 3] {
+        self.entries.iter().fold([0; 3], |[favorites, picked, rejected], Entry { meta, .. }| {
+            [
+                favorites + usize::from(meta.favorite),
+                picked + usize::from(meta.flag == Flag::Picked),
+                rejected + usize::from(meta.flag == Flag::Rejected),
+            ]
+        })
+    }
+
+    /// Whether the photo now counts under other keywords, people, days or
+    /// places than when this was said of it.
+    fn has_regrouped(&self, at: usize, before: &Meta) -> bool {
+        self.entries.get(at).is_none_or(|Entry { meta, .. }| {
+            (&meta.tags, &meta.people, meta.taken, meta.place)
+                != (&before.tags, &before.people, before.taken, before.place)
+        })
     }
 }
 
@@ -63,6 +94,9 @@ pub struct Overview {
     pub unplaced: usize,
     /// Each year that has photos, with its months.
     pub years: Vec<Year>,
+    /// What was said of photos of which not even the year is known, such as
+    /// that they are from the 1980s, with how many.
+    pub roughly: Vec<(When, usize)>,
     /// Each folder that has photos in it or below it, with how many.
     pub folders: Vec<(PathBuf, usize)>,
     /// Each keyword, and each it is nested in, with how many photos have it.
@@ -79,7 +113,8 @@ pub struct Overview {
     pub trips: Vec<Trip>,
     /// Each country that has photos, with its towns.
     pub countries: Vec<Country>,
-    /// Each album, with how many photos it holds.
+    /// Each album, and each it is in, with how many photos are in it and in
+    /// those within it.
     pub albums: Vec<(String, usize)>,
     /// Each saved search: its name and its words.
     pub searches: Vec<(String, String)>,
@@ -91,104 +126,10 @@ pub struct Overview {
     pub in_bursts: usize,
 }
 
-#[derive(Default)]
-struct Counts {
-    overview: Overview,
-    months: BTreeMap<(i32, u8), usize>,
-    folders: BTreeMap<PathBuf, usize>,
-    tags: BTreeMap<Tag, usize>,
-    people: BTreeMap<String, usize>,
-    cameras: BTreeMap<String, usize>,
-    things: BTreeMap<String, usize>,
-    towns: BTreeMap<(String, String), usize>,
-}
-
-impl Counts {
-    fn take(&mut self, entry: &Entry) {
-        let tally = |found: bool| usize::from(found);
-        let o = &mut self.overview;
-        o.total += 1;
-        o.favorites += tally(entry.meta.favorite);
-        o.picked += tally(entry.meta.flag == Flag::Picked);
-        o.rejected += tally(entry.meta.flag == Flag::Rejected);
-        o.untagged += tally(entry.meta.tags.is_empty());
-        o.unplaced += tally(entry.place().is_none());
-        o.blurry += tally(entry.quality.is_some_and(Quality::is_blurry));
-        o.closed_eyes += tally(entry.quality.is_some_and(Quality::has_closed_eyes));
-        match entry.date() {
-            Some(date) => {
-                *self.months.entry((date.year(), u8::from(date.month()))).or_default() += 1;
-            }
-            None => o.undated += 1,
-        }
-        self.take_groups(entry);
+impl Overview {
+    /// Counts the photos of each album, and lists the saved searches.
+    pub(super) fn count_albums(&mut self, albums: &Albums) {
+        self.albums = albums.counted();
+        self.searches = albums.searches().map(|(n, q)| (n.to_owned(), q.to_owned())).collect();
     }
-
-    fn take_groups(&mut self, entry: &Entry) {
-        for folder in entry.folder().ancestors().filter(|f| !f.as_os_str().is_empty()) {
-            *self.folders.entry(folder.to_path_buf()).or_default() += 1;
-        }
-        let tags: BTreeSet<Tag> = entry
-            .meta
-            .tags
-            .iter()
-            .flat_map(|t| std::iter::successors(Some(t.clone()), Tag::parent))
-            .collect();
-        for tag in tags {
-            *self.tags.entry(tag).or_default() += 1;
-        }
-        self.take_labels(entry);
-    }
-
-    fn take_labels(&mut self, entry: &Entry) {
-        for name in entry.meta.names() {
-            *self.people.entry(name.to_owned()).or_default() += 1;
-        }
-        if let Some(camera) = entry.camera() {
-            *self.cameras.entry(camera.to_owned()).or_default() += 1;
-        }
-        for thing in &entry.things {
-            *self.things.entry(thing.clone()).or_default() += 1;
-        }
-        if let Some(name) = &entry.place_name {
-            *self.towns.entry((name.country.clone(), name.city.clone())).or_default() += 1;
-        }
-    }
-
-    fn finish(self, albums: &Albums) -> Overview {
-        let mut overview = self.overview;
-        overview.years = years(&self.months);
-        overview.folders = self.folders.into_iter().collect();
-        overview.tags = self.tags.into_iter().collect();
-        overview.people = self.people.into_iter().collect();
-        overview.cameras = self.cameras.into_iter().collect();
-        overview.things = self.things.into_iter().collect();
-        overview.things.sort_by_cached_key(|(thing, _)| thing.to_lowercase());
-        overview.countries = countries(self.towns);
-        overview.albums = albums.names().map(|n| (n.to_owned(), albums.count(n))).collect();
-        overview.searches = albums.searches().map(|(n, q)| (n.to_owned(), q.to_owned())).collect();
-        overview
-    }
-}
-
-fn years(months: &BTreeMap<(i32, u8), usize>) -> Vec<Year> {
-    let mut years: BTreeMap<i32, Year> = BTreeMap::new();
-    for (&(year, month), &count) in months {
-        let found = years.entry(year).or_insert_with(|| Year { year, ..Year::default() });
-        found.count += count;
-        found.months.push((month, count));
-    }
-    years.into_values().rev().collect()
-}
-
-fn countries(towns: BTreeMap<(String, String), usize>) -> Vec<Country> {
-    let mut countries: BTreeMap<String, Country> = BTreeMap::new();
-    for ((country, town), count) in towns {
-        let found = countries
-            .entry(country.clone())
-            .or_insert_with(|| Country { name: country, ..Country::default() });
-        found.count += count;
-        found.towns.push((town, count));
-    }
-    countries.into_values().collect()
 }

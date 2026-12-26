@@ -7,11 +7,12 @@
 use eframe::egui::{self, Color32, CursorIcon, Rect, Sense, Stroke, TextureHandle, Vec2};
 use sin_catalog::{Develop, Entry};
 
-use super::{crop, faces, keys, muted, picture};
+use super::{crop, faces, keys, picture, strip};
 use crate::app::Msg;
 use crate::app::library::retouch::{self, Brush};
-use crate::app::library::{self as library, Library, Viewer, Zoom, viewer};
+use crate::app::library::{Library, Viewer, Zoom, viewer};
 use crate::gallery::{Gallery, Key};
+use crate::view::reach::{self, Surface};
 use sin_cast::NearestFrom;
 
 /// Where a photo was drawn, for the brushes.
@@ -25,24 +26,15 @@ struct Drawn {
     turns: u8,
 }
 
-/// The bar above the picture: sorting through's while it runs, else the
-/// viewer's own.
-fn top_bar(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Vec<Msg> {
-    match &library.sorting {
-        Some(sorting) => super::sorting::bar(library, sorting, ui),
-        None => bar(library, view, ui),
-    }
-}
-
 pub(super) fn show(
     library: &Library,
     view: &Viewer,
     gallery: &Gallery,
     ui: &mut egui::Ui,
 ) -> Vec<Msg> {
-    let mut picked = top_bar(library, view, ui);
+    let mut picked = Vec::new();
     let area = ui.available_rect_before_wrap();
-    let response = ui.allocate_rect(area, Sense::click_and_drag());
+    let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
     preload(library, view, gallery);
     let panes = panes(area, 1 + view.compare.len());
     let Some((&first, others)) = panes.split_first() else { return picked };
@@ -55,7 +47,7 @@ pub(super) fn show(
     if library.catalog.get(view.at).is_some_and(Entry::is_video) {
         picked.extend(super::video::controls(library, gallery, first, ui));
     }
-    picked.extend(keys::viewer(library, main.fitted, ui));
+    picked.extend(keys::viewer(main.fitted, ui));
     picked.extend(view.slideshow.and_then(|show| advance(show.next_at, ui)));
     picked
 }
@@ -71,9 +63,11 @@ fn handled(
     if let Some(brush) = library.retouch.brush {
         return brushed(library, brush, response, main, ui);
     }
-    let mut picked = gestures(response, ui, main.fitted);
+    let mut picked = gestures((response, pane), ui, (view, main.fitted));
     if library.sorting.is_some() {
         picked.extend(super::sorting::swipe(view, pane, response, ui));
+    } else {
+        picked.extend(strip::arrows(library, view.at, (response.rect, ui)));
     }
     picked
 }
@@ -140,79 +134,10 @@ fn panes(area: Rect, count: usize) -> Vec<Rect> {
 /// screen, asked for after these, still comes first.
 fn preload(library: &Library, view: &Viewer, gallery: &Gallery) {
     for steps in [1, -1] {
-        let near = library.neighbour(view.at, steps).and_then(|at| library.catalog.get(at));
+        let near = library.following(view.at, steps).and_then(|at| library.catalog.get(at));
         if let Some(entry) = near.filter(|e| !e.is_video()) {
             gallery.want(&Key::full(entry));
         }
-    }
-}
-
-const fn buttons(view: &Viewer, now: f64) -> [(&'static str, viewer::Msg); 7] {
-    let playing = if view.slideshow.is_some() { "\u{23f8} Stop" } else { "\u{25b6} Slideshow" };
-    [
-        ("\u{2b05} Back", viewer::Msg::Close),
-        ("\u{25c0}", viewer::Msg::Step(-1)),
-        ("\u{25b6}", viewer::Msg::Step(1)),
-        ("Fit", viewer::Msg::Zoom(Zoom::Fit)),
-        ("100%", viewer::Msg::Zoom(Zoom::Scale(1.0))),
-        (playing, viewer::Msg::Slideshow { now, interval: 4.0 }),
-        ("Compare", viewer::Msg::Compare),
-    ]
-}
-
-fn bar(library: &Library, view: &Viewer, ui: &mut egui::Ui) -> Vec<Msg> {
-    let standing = library.shown_for(view.at);
-    let position = library.shown.iter().position(|&at| at == standing).map_or(0, |p| p + 1);
-    let name = library.catalog.get(view.at).map(Entry::name).unwrap_or_default();
-    ui.horizontal(|ui| {
-        let now = ui.input(|input| input.time);
-        let picked: Vec<Msg> = buttons(view, now)
-            .into_iter()
-            .filter(|(label, _)| ui.button(*label).clicked())
-            .map(|(_, msg)| msg.into())
-            .collect();
-        let mut picked = picked;
-        picked.extend(face_boxes(library, ui));
-        picked.extend(stack(library, view.at, ui));
-        let total = crate::text::count(library.shown.len());
-        ui.label(muted(format!("{name}   {} of {total}", crate::text::count(position))));
-        picked
-    })
-    .inner
-}
-
-/// Showing or hiding the boxes around faces.
-fn face_boxes(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
-    let boxes = ui.selectable_label(library.faces.boxes, "Faces").on_hover_text("N");
-    boxes.clicked().then(|| library::faces::Msg::Boxes(!library.faces.boxes).into())
-}
-
-/// One button for each file of the photo's stack: the JPEG, the RAW and
-/// the Live Photo's video, which plays when chosen.
-fn stack(library: &Library, at: usize, ui: &mut egui::Ui) -> Vec<Msg> {
-    let members = library.catalog.stacks().members(at);
-    if members.len() < 2 || library.separate_pairs {
-        return Vec::new();
-    }
-    let mut picked = Vec::new();
-    for member in members {
-        let Some(entry) = library.catalog.get(member) else { continue };
-        let live = sin_catalog::stacks::part(entry) == Some(sin_catalog::Part::Live);
-        let label = if live { "Live".to_owned() } else { extension(entry) };
-        let hover = format!("Show {}", entry.name());
-        if ui.selectable_label(member == at, label).on_hover_text(hover).clicked() && member != at {
-            picked.push(viewer::Msg::Partner(member).into());
-            picked.extend(live.then(|| library::video::Msg::Play(0.0).into()));
-        }
-    }
-    picked
-}
-
-fn extension(entry: &Entry) -> String {
-    let extension = entry.path().extension().map(|e| e.to_string_lossy().to_uppercase());
-    match extension.as_deref() {
-        Some("JPG") => "JPEG".to_owned(),
-        other => other.unwrap_or_default().to_owned(),
     }
 }
 
@@ -233,7 +158,7 @@ fn draw(
     };
     let size = texture.resolution_vec2();
     let ratio = full_size_ratio(entry, &recipe, size);
-    let fitted = picture::fit_scale(picture::turned(texture, rotation), area.size(), 1.0);
+    let fitted = whole(picture::turned(texture, rotation), area.size(), ratio);
     let scale = match view.zoom {
         Zoom::Fit => fitted,
         Zoom::Scale(scale) => scale * ratio,
@@ -243,6 +168,13 @@ fn draw(
     picture::paint(&painter_ui, texture, centre, scale, rotation);
     let rect = Rect::from_center_size(centre, picture::turned(texture, rotation) * scale);
     Drawn { fitted: fitted / ratio, rect: Some(rect), size, turns: rotation.turns() }
+}
+
+/// The scale at which the whole photo shows, up to its own size: a small
+/// stand-in fills the place the photo takes once it has loaded, so that
+/// nothing jumps.
+fn whole(texture: Vec2, area: Vec2, ratio: f32) -> f32 {
+    picture::fit_scale(texture, area, ratio.max(1.0))
 }
 
 /// How many photo pixels one texture pixel stands for, so 100% means the
@@ -275,6 +207,8 @@ fn brushed(
     let Some(rect) = drawn.rect.filter(|r| r.width() > 1.0 && r.height() > 1.0) else {
         return Vec::new();
     };
+    let drags = matches!(brush, Brush::Crop | Brush::Radial | Brush::Graduated);
+    reach::surface(ui, Surface { space: rect, drags, always: true });
     match brush {
         Brush::Crop => cropping(library, response, (rect, drawn.turns), ui),
         Brush::RedEye | Brush::Heal | Brush::Clone | Brush::Focal => {
@@ -443,19 +377,62 @@ fn pixels(count: u32) -> f32 {
     f32::nearest_from(count)
 }
 
-fn gestures(response: &egui::Response, ui: &egui::Ui, fitted: f32) -> Vec<Msg> {
+fn gestures(
+    (response, pane): (&egui::Response, Rect),
+    ui: &egui::Ui,
+    seen: (&Viewer, f32),
+) -> Vec<Msg> {
     let mut picked = Vec::new();
     if response.dragged() {
         let delta = response.drag_delta();
         picked.push(viewer::Msg::Pan(delta.x, delta.y).into());
     }
-    let scroll =
-        if response.hovered() { ui.input(|input| input.smooth_scroll_delta.y) } else { 0.0 };
-    if scroll.abs() > 0.5 {
-        picked.push(viewer::Msg::ZoomBy { factor: (scroll / 200.0).exp(), fitted }.into());
+    let scroll = ui.input(|input| input.smooth_scroll_delta.y / 200.0).exp();
+    let factor = scroll * ui.input(egui::InputState::zoom_delta);
+    if let Some(at) = response.hover_pos().filter(|_| (factor - 1.0).abs() > 0.002) {
+        picked.extend(zoomed_at(at - pane.center(), factor, seen).into_iter().map(Msg::from));
     }
     if response.double_clicked() {
         picked.push(viewer::Msg::Close.into());
     }
     picked
+}
+
+/// Zooms by `factor` keeping what is under the pointer there, which is
+/// `from` the middle; zoomed out as far as the photo fits, it fits.
+fn zoomed_at(from: Vec2, factor: f32, (view, fitted): (&Viewer, f32)) -> Vec<viewer::Msg> {
+    let now = match view.zoom {
+        Zoom::Fit => fitted,
+        Zoom::Scale(scale) => scale,
+    };
+    if factor < 1.0 && now * factor <= fitted {
+        return vec![viewer::Msg::Zoom(Zoom::Fit)];
+    }
+    let real = (now * factor).min(viewer::ZOOM_RANGE.1) / now;
+    let pan = (from - Vec2::new(view.pan.0, view.pan.1)) * (1.0 - real);
+    vec![viewer::Msg::ZoomBy { factor: real, fitted }, viewer::Msg::Pan(pan.x, pan.y)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zooming_keeps_what_is_under_the_pointer_and_ends_at_the_whole_photo() {
+        let view = Viewer { zoom: Zoom::Scale(1.0), ..Viewer::new(0) };
+        let zoomed = zoomed_at(Vec2::new(100.0, 50.0), 2.0, (&view, 0.5));
+        let expected =
+            [viewer::Msg::ZoomBy { factor: 2.0, fitted: 0.5 }, viewer::Msg::Pan(-100.0, -50.0)];
+        assert_eq!(zoomed, expected);
+        assert_eq!(zoomed_at(Vec2::ZERO, 0.4, (&view, 0.5)), [viewer::Msg::Zoom(Zoom::Fit)]);
+    }
+
+    #[test]
+    fn a_stand_in_takes_the_place_the_photo_will() {
+        let (area, thumb) = (Vec2::new(800.0, 600.0), Vec2::new(240.0, 160.0));
+        for photo in [Vec2::new(6000.0, 4000.0), Vec2::new(480.0, 320.0)] {
+            let stand_in = thumb * whole(thumb, area, photo.x / thumb.x);
+            assert!((stand_in - photo * whole(photo, area, 1.0)).length() < 0.01, "{photo:?}");
+        }
+    }
 }

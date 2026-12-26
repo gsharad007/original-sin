@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use sin_catalog::{Entry, naming};
 use sin_library::organise::Job;
 
-use super::{Ask, Renaming, SIDECARS, TRASH, hidden, place};
+use super::{Ask, Asked, Renaming, SIDECARS, TRASH, hidden, place};
 use crate::app::library::Library;
 
 impl Library {
@@ -16,7 +16,10 @@ impl Library {
             self.notice = Some("Choose a folder inside the library or one added to it.".to_owned());
             return;
         };
-        let photos = self.files_of(&self.in_order());
+        let photos = self.at_hand(self.files_of(&self.in_order()));
+        if photos.is_empty() {
+            return;
+        }
         let moves = self.moves_into(&photos, &inside);
         if moves.is_empty() {
             self.notice = Some("They are in that folder already.".to_owned());
@@ -24,7 +27,8 @@ impl Library {
         }
         let question = format!("Move {} to {}?", self.counted(&photos), place(&inside));
         let job = Job::Relocate(moves);
-        self.organising.ask = Some(Ask { job, question, detail: SIDECARS, action: "Move" });
+        self.organising.ask =
+            Some(Ask { job: Asked::Files(job), question, detail: SIDECARS, action: "Move" });
     }
 
     /// A folder as the library knows it: its path inside the library's own
@@ -48,24 +52,26 @@ impl Library {
         if !self.ready() {
             return;
         }
-        let (copies, photos): (Vec<usize>, Vec<usize>) = self
-            .in_order()
-            .iter()
-            .partition(|&&at| self.catalog.get(at).is_some_and(Entry::is_copy));
+        let chosen = self.at_hand(self.in_order());
+        let (copies, photos): (Vec<usize>, Vec<usize>) =
+            chosen.into_iter().partition(|&at| self.catalog.get(at).is_some_and(Entry::is_copy));
         if photos.is_empty() {
-            self.ask_forget(&copies);
-            return;
+            return self.ask_forget(&copies);
         }
         let question = format!("Move {} to the trash?", self.counted(&photos));
         let job = Job::Trash(self.paths(&photos));
-        self.organising.ask = Some(Ask { job, question, detail: TRASH, action: "Move to trash" });
+        self.organising.ask =
+            Some(Ask { job: Asked::Files(job), question, detail: TRASH, action: "Move to trash" });
     }
 
     pub(super) fn open_rename(&mut self) {
         if !self.ready() {
             return;
         }
-        let photos = self.files_of(&self.in_order());
+        let photos = self.at_hand(self.files_of(&self.in_order()));
+        if photos.is_empty() {
+            return;
+        }
         let template = match photos[..] {
             [one] => self.catalog.get(one).and_then(|e| e.path().file_stem()),
             _ => None,

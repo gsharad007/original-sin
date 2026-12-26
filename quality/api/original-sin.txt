@@ -26,16 +26,23 @@ pub original_sin::model::Cmd::Absolve
 pub original_sin::model::Cmd::Absolve::jobs: alloc::vec::Vec<sin_core::plan::CopyJob>
 pub original_sin::model::Cmd::Absolve::request: original_sin::model::ScanRequest
 pub original_sin::model::Cmd::Cancel
+pub original_sin::model::Cmd::CountParts(std::path::PathBuf)
+pub original_sin::model::Cmd::KeepChoices
+pub original_sin::model::Cmd::KeepChoices::choices: alloc::vec::Vec<sin_engine::choices::Chosen>
+pub original_sin::model::Cmd::KeepChoices::request: original_sin::model::ScanRequest
 pub original_sin::model::Cmd::LoadPreview
 pub original_sin::model::Cmd::LoadPreview::path: std::path::PathBuf
 pub original_sin::model::Cmd::LoadPreview::request: original_sin::model::ScanRequest
+pub original_sin::model::Cmd::LookAt(std::path::PathBuf)
 pub original_sin::model::Cmd::OpenFolder(std::path::PathBuf)
 pub original_sin::model::Cmd::PickFolder(original_sin::model::Side)
 pub original_sin::model::Cmd::PickZip
 pub original_sin::model::Cmd::SaveReport
 pub original_sin::model::Cmd::SaveReport::actions: alloc::vec::Vec<sin_core::plan::Action>
 pub original_sin::model::Cmd::SaveReport::outcomes: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>
+pub original_sin::model::Cmd::SaveReport::unreadable: alloc::vec::Vec<sin_engine::unreadable::Unreadable>
 pub original_sin::model::Cmd::Scan(original_sin::model::ScanRequest)
+pub original_sin::model::Cmd::Weigh(alloc::rcs::arc::Arc<sin_engine::scan::Scan>, alloc::rcs::arc::Arc<alloc::vec::Vec<sin_core::plan::Action>>)
 impl core::fmt::Debug for original_sin::model::Cmd
 pub fn original_sin::model::Cmd::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum original_sin::model::Commit
@@ -70,15 +77,21 @@ pub original_sin::model::Msg::AskCommit
 pub original_sin::model::Msg::Browse(original_sin::model::Side)
 pub original_sin::model::Msg::BrowseZip
 pub original_sin::model::Msg::CancelRequested
+pub original_sin::model::Msg::ChoicesFound(sin_engine::choices::Kept)
 pub original_sin::model::Msg::ChooseDepth(sin_engine::scan::Thoroughness)
 pub original_sin::model::Msg::ChooseLayout(sin_core::layout::Layout)
 pub original_sin::model::Msg::Commit
 pub original_sin::model::Msg::Decide(sin_core::plan::Choice)
 pub original_sin::model::Msg::DecideAll(sin_core::plan::Choice)
+pub original_sin::model::Msg::DecideListed(sin_core::plan::Choice)
 pub original_sin::model::Msg::DropCommit
 pub original_sin::model::Msg::ExportReport
 pub original_sin::model::Msg::ImportAllRicher
+pub original_sin::model::Msg::LeaveOutEdited
+pub original_sin::model::Msg::LibrarySeen(original_sin::model::Seen)
+pub original_sin::model::Msg::Narrow(alloc::string::String)
 pub original_sin::model::Msg::OpenLibrary
+pub original_sin::model::Msg::PartsCounted(std::path::PathBuf, usize)
 pub original_sin::model::Msg::Picked(original_sin::model::Side, std::path::PathBuf)
 pub original_sin::model::Msg::PreviewReady(std::path::PathBuf, core::option::Option<alloc::rcs::arc::Arc<[u8]>>)
 pub original_sin::model::Msg::Progress(sin_engine::progress::Progress)
@@ -86,7 +99,9 @@ pub original_sin::model::Msg::Restart
 pub original_sin::model::Msg::ScanEnded(original_sin::model::ScanEnd)
 pub original_sin::model::Msg::Select(std::path::PathBuf)
 pub original_sin::model::Msg::Show(original_sin::model::Filter)
+pub original_sin::model::Msg::ShowNew
 pub original_sin::model::Msg::StartScan
+pub original_sin::model::Msg::Weighed(sin_core::keepsakes::Gains)
 impl core::fmt::Debug for original_sin::model::Msg
 pub fn original_sin::model::Msg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum original_sin::model::Preview
@@ -130,6 +145,7 @@ impl core::marker::Copy for original_sin::model::Side
 impl core::marker::StructuralPartialEq for original_sin::model::Side
 pub enum original_sin::model::Stance
 pub original_sin::model::Stance::KeepsOriginal
+pub original_sin::model::Stance::LeftOut
 pub original_sin::model::Stance::Pending
 pub original_sin::model::Stance::WillImport
 impl original_sin::model::Stance
@@ -145,17 +161,43 @@ impl core::marker::Copy for original_sin::model::Stance
 impl core::marker::StructuralPartialEq for original_sin::model::Stance
 pub struct original_sin::model::Absolving
 pub original_sin::model::Absolving::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Absolving::gains: sin_core::keepsakes::Gains
 pub original_sin::model::Absolving::request: original_sin::model::ScanRequest
 pub original_sin::model::Absolving::under_way: original_sin::model::UnderWay
+pub original_sin::model::Absolving::unread: usize
+pub original_sin::model::Absolving::unreadable: alloc::vec::Vec<sin_engine::unreadable::Unreadable>
 impl original_sin::model::Absolving
 pub const fn original_sin::model::Absolving::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>) -> Self
 impl core::fmt::Debug for original_sin::model::Absolving
 pub fn original_sin::model::Absolving::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct original_sin::model::Brings
+pub original_sin::model::Brings::albums: usize
+pub original_sin::model::Brings::details: usize
+pub original_sin::model::Brings::favorites: usize
+pub original_sin::model::Brings::people: usize
+impl original_sin::model::Brings
+pub fn original_sin::model::Brings::any(self) -> bool
+pub fn original_sin::model::Brings::of(&sin_core::keepsakes::Gains) -> Self
+impl core::clone::Clone for original_sin::model::Brings
+pub fn original_sin::model::Brings::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Brings
+impl core::cmp::PartialEq for original_sin::model::Brings
+pub fn original_sin::model::Brings::eq(&self, &Self) -> bool
+impl core::default::Default for original_sin::model::Brings
+pub fn original_sin::model::Brings::default() -> Self
+impl core::fmt::Debug for original_sin::model::Brings
+pub fn original_sin::model::Brings::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for original_sin::model::Brings
+impl core::marker::StructuralPartialEq for original_sin::model::Brings
 pub struct original_sin::model::Findings
-pub original_sin::model::Findings::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Findings::actions: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_core::plan::Action>>
+pub original_sin::model::Findings::beside: original_sin::model::Preview
 pub original_sin::model::Findings::commit: original_sin::model::Commit
 pub original_sin::model::Findings::decisions: sin_core::plan::Decisions
 pub original_sin::model::Findings::filter: original_sin::model::Filter
+pub original_sin::model::Findings::free: core::option::Option<u64>
+pub original_sin::model::Findings::gains: sin_core::keepsakes::Gains
+pub original_sin::model::Findings::narrow: alloc::string::String
 pub original_sin::model::Findings::preview: original_sin::model::Preview
 pub original_sin::model::Findings::request: original_sin::model::ScanRequest
 pub original_sin::model::Findings::scan: alloc::rcs::arc::Arc<sin_engine::scan::Scan>
@@ -163,21 +205,31 @@ pub original_sin::model::Findings::selected: core::option::Option<std::path::Pat
 pub original_sin::model::Findings::tally: original_sin::model::Tally
 pub original_sin::model::Findings::visible: alloc::vec::Vec<usize>
 impl original_sin::model::Findings
+pub fn original_sin::model::Findings::better_than(&self, &std::path::Path) -> core::option::Option<std::path::PathBuf>
+pub fn original_sin::model::Findings::is_picked(&self, &std::path::Path) -> bool
 pub fn original_sin::model::Findings::jobs(&self) -> alloc::vec::Vec<sin_core::plan::CopyJob>
 pub fn original_sin::model::Findings::library_facts(&self, &std::path::Path) -> core::option::Option<&sin_core::facts::Facts>
+pub fn original_sin::model::Findings::neighbour(&self, bool) -> core::option::Option<std::path::PathBuf>
 pub fn original_sin::model::Findings::next_pending(&self, core::option::Option<&std::path::Path>) -> core::option::Option<std::path::PathBuf>
+pub fn original_sin::model::Findings::position(&self, &std::path::Path) -> core::option::Option<usize>
 pub fn original_sin::model::Findings::richer_pending(&self) -> usize
 pub fn original_sin::model::Findings::row(&self, usize) -> core::option::Option<(&sin_core::verdict::Judgement, &sin_core::plan::Action)>
+pub fn original_sin::model::Findings::row_of(&self, &std::path::Path) -> core::option::Option<usize>
 pub fn original_sin::model::Findings::takeout_facts(&self, &std::path::Path) -> core::option::Option<&sin_core::facts::Facts>
 impl original_sin::model::Findings
+pub fn original_sin::model::Findings::lacking(&self) -> core::option::Option<u64>
 pub fn original_sin::model::Findings::new(sin_engine::scan::Scan, original_sin::model::ScanRequest) -> Self
 impl core::fmt::Debug for original_sin::model::Findings
 pub fn original_sin::model::Findings::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct original_sin::model::Finished
 pub original_sin::model::Finished::actions: alloc::vec::Vec<sin_core::plan::Action>
+pub original_sin::model::Finished::gains: sin_core::keepsakes::Gains
 pub original_sin::model::Finished::outcomes: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>
 pub original_sin::model::Finished::request: original_sin::model::ScanRequest
+pub original_sin::model::Finished::unread: usize
+pub original_sin::model::Finished::unreadable: alloc::vec::Vec<sin_engine::unreadable::Unreadable>
 impl original_sin::model::Finished
+pub fn original_sin::model::Finished::all_in(&self) -> bool
 pub fn original_sin::model::Finished::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>, alloc::vec::Vec<sin_engine::absolve::Outcome>) -> Self
 pub fn original_sin::model::Finished::summary(&self) -> original_sin::model::Summary
 impl core::fmt::Debug for original_sin::model::Finished
@@ -193,6 +245,7 @@ pub fn original_sin::model::Model::default() -> Self
 impl core::fmt::Debug for original_sin::model::Model
 pub fn original_sin::model::Model::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct original_sin::model::ScanRequest
+pub original_sin::model::ScanRequest::by_hand: bool
 pub original_sin::model::ScanRequest::depth: sin_engine::scan::Thoroughness
 pub original_sin::model::ScanRequest::layout: sin_core::layout::Layout
 pub original_sin::model::ScanRequest::library: std::path::PathBuf
@@ -212,10 +265,24 @@ impl original_sin::model::Scanning
 pub const fn original_sin::model::Scanning::new(original_sin::model::ScanRequest) -> Self
 impl core::fmt::Debug for original_sin::model::Scanning
 pub fn original_sin::model::Scanning::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct original_sin::model::Seen
+pub original_sin::model::Seen::free: core::option::Option<u64>
+pub original_sin::model::Seen::layout: core::option::Option<sin_core::layout::Layout>
+pub original_sin::model::Seen::library: std::path::PathBuf
+impl core::clone::Clone for original_sin::model::Seen
+pub fn original_sin::model::Seen::clone(&self) -> Self
+impl core::cmp::Eq for original_sin::model::Seen
+impl core::cmp::PartialEq for original_sin::model::Seen
+pub fn original_sin::model::Seen::eq(&self, &Self) -> bool
+impl core::fmt::Debug for original_sin::model::Seen
+pub fn original_sin::model::Seen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for original_sin::model::Seen
 pub struct original_sin::model::Setup
+pub original_sin::model::Setup::by_hand: bool
 pub original_sin::model::Setup::depth: sin_engine::scan::Thoroughness
 pub original_sin::model::Setup::layout: sin_core::layout::Layout
 pub original_sin::model::Setup::library: core::option::Option<std::path::PathBuf>
+pub original_sin::model::Setup::parts: usize
 pub original_sin::model::Setup::problem: core::option::Option<alloc::string::String>
 pub original_sin::model::Setup::takeout: core::option::Option<std::path::PathBuf>
 impl original_sin::model::Setup
@@ -234,11 +301,13 @@ impl core::fmt::Debug for original_sin::model::Setup
 pub fn original_sin::model::Setup::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for original_sin::model::Setup
 pub struct original_sin::model::Summary
+pub original_sin::model::Summary::brings: original_sin::model::Brings
 pub original_sin::model::Summary::bytes: u64
 pub original_sin::model::Summary::copied: usize
+pub original_sin::model::Summary::details_kept: usize
 pub original_sin::model::Summary::failed: usize
+pub original_sin::model::Summary::full: bool
 pub original_sin::model::Summary::left_out: usize
-pub original_sin::model::Summary::restored: usize
 impl core::clone::Clone for original_sin::model::Summary
 pub fn original_sin::model::Summary::clone(&self) -> Self
 impl core::cmp::Eq for original_sin::model::Summary
@@ -250,13 +319,17 @@ impl core::marker::Copy for original_sin::model::Summary
 impl core::marker::StructuralPartialEq for original_sin::model::Summary
 pub struct original_sin::model::Tally
 pub original_sin::model::Tally::already_have: usize
+pub original_sin::model::Tally::brings: original_sin::model::Brings
 pub original_sin::model::Tally::copies: usize
 pub original_sin::model::Tally::copy_bytes: u64
 pub original_sin::model::Tally::duplicates: usize
+pub original_sin::model::Tally::edited: usize
+pub original_sin::model::Tally::left_out: usize
 pub original_sin::model::Tally::needs_review: usize
 pub original_sin::model::Tally::to_import: usize
 pub original_sin::model::Tally::undecided: usize
 impl original_sin::model::Tally
+pub fn original_sin::model::Tally::anything(&self) -> bool
 pub fn original_sin::model::Tally::of(&[sin_core::verdict::Judgement], &[sin_core::plan::Action]) -> Self
 impl core::clone::Clone for original_sin::model::Tally
 pub fn original_sin::model::Tally::clone(&self) -> Self
@@ -285,6 +358,7 @@ impl core::fmt::Debug for original_sin::model::UnderWay
 pub fn original_sin::model::UnderWay::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for original_sin::model::UnderWay
 impl core::marker::StructuralPartialEq for original_sin::model::UnderWay
+pub fn original_sin::model::gains_of(&sin_engine::scan::Scan, &[sin_core::plan::Action]) -> sin_core::keepsakes::Gains
 pub fn original_sin::model::is_previewable(&std::path::Path) -> bool
 pub fn original_sin::model::update(original_sin::model::Model, original_sin::model::Msg) -> (original_sin::model::Model, alloc::vec::Vec<original_sin::model::Cmd>)
 pub mod original_sin::shell
@@ -292,6 +366,7 @@ pub struct original_sin::shell::Shell
 impl original_sin::shell::Shell
 pub fn original_sin::shell::Shell::new(&eframe::epi::CreationContext<'_>, core::option::Option<std::path::PathBuf>) -> Self
 impl eframe::epi::App for original_sin::shell::Shell
+pub fn original_sin::shell::Shell::logic(&mut self, &egui::context::Context, &mut eframe::epi::Frame)
 pub fn original_sin::shell::Shell::save(&mut self, &mut dyn eframe::epi::Storage)
 pub fn original_sin::shell::Shell::ui(&mut self, &mut egui::ui::Ui, &mut eframe::epi::Frame)
 pub mod original_sin::view

@@ -2,12 +2,11 @@
 
 use std::fmt::Write as _;
 
-use eframe::egui::text::CCursorRange;
-use eframe::egui::text_edit::TextEditState;
 use eframe::egui::{self, Button, Id, Modal, RichText, TextEdit};
 use sin_catalog::naming::TOKENS;
 
-use super::{consume_enter, muted};
+use super::naming::select_all;
+use super::{consume_enter, is_fresh, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::organise::{Ask, Msg as Organise, Renaming};
@@ -102,8 +101,7 @@ fn pattern(template: &str, ui: &mut egui::Ui) -> Vec<Msg> {
     let label = ui.label("New name");
     let field = TextEdit::singleline(&mut text).desired_width(f32::INFINITY);
     let typed = ui.add(field).labelled_by(label.id);
-    if ui.data(|data| data.get_temp::<()>(fresh())).is_none() {
-        ui.data_mut(|data| data.insert_temp(fresh(), ()));
+    if is_fresh(ui, fresh()) {
         select_all(ui, typed.id, &text);
         typed.request_focus();
     }
@@ -119,13 +117,6 @@ fn pattern(template: &str, ui: &mut egui::Ui) -> Vec<Msg> {
 /// does so once each time it opens.
 fn fresh() -> Id {
     Id::unique("organise-rename-fresh")
-}
-
-/// Selects the whole name, so typing replaces it.
-fn select_all(ui: &egui::Ui, field: Id, text: &str) {
-    let mut state = TextEditState::load(ui.ctx(), field).unwrap_or_default();
-    state.cursor.set_char_range(Some(CCursorRange::select_all_str(text)));
-    state.store(ui.ctx(), field);
 }
 
 /// The first few new names, as "old becomes new" lines.

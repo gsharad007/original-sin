@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use jiff::tz::TimeZone;
-use sin_core::{Camera, Facts, LocalSecond, MediaKind};
+use sin_core::{Camera, Facts, LocalSecond, UtcSecond};
 
 use crate::video::offset_then;
 
@@ -56,7 +56,8 @@ impl<'a> Clocks<'a> {
     }
 }
 
-/// Gives every video that has only a universal time the clock time of the
+/// Gives every file that has only a universal time, as a video does or a
+/// photo of which only the Takeout says one, the clock time of the
 /// photos taken nearest to it, or else of `zone`.
 pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
     let found: Vec<(usize, i64)> = {
@@ -78,10 +79,20 @@ pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
     }
 }
 
-fn is_unsettled(fact: &Facts) -> bool {
-    fact.kind == MediaKind::Video
-        && fact.utc.is_some()
-        && (fact.local.is_none() || fact.clock_guessed)
+/// The time this computer's clock showed at `utc`, for a photo of which
+/// nothing else says where it was taken.
+#[must_use]
+pub fn clock_here(utc: UtcSecond) -> Option<LocalSecond> {
+    clock_in(utc, &TimeZone::system())
+}
+
+fn clock_in(utc: UtcSecond, zone: &TimeZone) -> Option<LocalSecond> {
+    let offset = offset_then(utc, zone)?;
+    Some(LocalSecond::from_unix(utc.unix() + offset))
+}
+
+const fn is_unsettled(fact: &Facts) -> bool {
+    fact.utc.is_some() && (fact.local.is_none() || fact.clock_guessed)
 }
 
 /// A file whose clock and universal time are both known, its offset

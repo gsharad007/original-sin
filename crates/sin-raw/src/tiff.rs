@@ -37,7 +37,7 @@ impl Order {
         })
     }
 
-    fn u64(self, bytes: &[u8], at: usize) -> Option<u64> {
+    pub(super) fn u64(self, bytes: &[u8], at: usize) -> Option<u64> {
         let eight: [u8; 8] = bytes.get(at..at.checked_add(8)?)?.try_into().ok()?;
         Some(match self {
             Self::Little => u64::from_le_bytes(eight),
@@ -63,7 +63,7 @@ pub(super) struct Ifd<'a> {
 }
 
 /// The bytes one value of a TIFF type takes, for the types used here.
-const fn width(kind: u16) -> Option<usize> {
+pub(super) const fn width(kind: u16) -> Option<usize> {
     match kind {
         1 | 2 | 6 | 7 => Some(1),
         3 | 8 => Some(2),
@@ -156,6 +156,12 @@ impl<'a> Ifd<'a> {
         self.numbers(tag)?.get(index).copied()
     }
 
+    /// The first of each of two tags' numbers.
+    pub(super) fn pair(&self, one: u16, other: u16) -> Option<(usize, usize)> {
+        let number = |tag| usize::try_from(self.number_at(tag, 0)?).ok();
+        Some((number(one)?, number(other)?))
+    }
+
     /// A tag's bytes as they are, for byte and undefined tags.
     pub(super) fn bytes(&self, tag: u16) -> Option<&'a [u8]> {
         self.entries.get(&tag).map(|entry| entry.data)
@@ -218,11 +224,12 @@ pub(super) fn directories(bytes: &[u8]) -> Option<Vec<Ifd<'_>>> {
     Some(found)
 }
 
-/// The file's byte order and where its first directory is.
+/// The file's byte order and where its first directory is. Olympus and
+/// Panasonic put marks of their own in place of TIFF's 42.
 pub(super) fn header(bytes: &[u8]) -> Option<(Order, usize)> {
     let order = match bytes.get(..4)? {
-        [b'I', b'I', 42, 0] => Order::Little,
-        [b'M', b'M', 0, 42] => Order::Big,
+        [b'I', b'I', 42 | 0x55, 0] | [b'I', b'I', b'R', b'O' | b'S'] => Order::Little,
+        [b'M', b'M', 0, 42] | [b'M', b'M', b'O', b'R'] => Order::Big,
         _ => return None,
     };
     Some((order, usize::try_from(order.u32(bytes, 4)?).ok()?))

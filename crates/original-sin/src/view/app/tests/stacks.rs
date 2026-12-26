@@ -2,7 +2,7 @@
 
 use egui_kittest::kittest::Queryable;
 
-use super::{App, app_of, asked_for, harness};
+use super::{App, app_of, asked_for, harness, press};
 use crate::app::library::testing::entry;
 use crate::app::library::{self as lib, viewer};
 
@@ -23,12 +23,11 @@ fn the_stack_pairs_switch_shows_a_stacks_files_apart_and_back() {
     let mut harness = harness(stacked_app());
     harness.run();
     assert_eq!(harness.state().app.library.shown.len(), 2);
-    harness.get_by_label("Stack pairs").click();
-    harness.run();
+    press(&mut harness, "View");
+    press(&mut harness, "Stack pairs");
     let library = &harness.state().app.library;
     assert!(library.separate_pairs && library.shown.len() == 4);
-    harness.get_by_label("Stack pairs").click();
-    harness.run();
+    press(&mut harness, "Stack pairs");
     assert!(!harness.state().app.library.separate_pairs);
 }
 
@@ -38,7 +37,7 @@ fn highlights_are_turned_on_and_off_above_the_grid() {
     harness.get_by_label("\u{2728} Highlights").click();
     harness.run();
     assert!(harness.state().app.library.highlights.is_some());
-    harness.get_by_label("2 highlights of 2 photos");
+    harness.get_by_label_contains("2 highlights of 2 photos");
     harness.get_by_label("\u{2728} Highlights").click();
     harness.run();
     assert!(harness.state().app.library.highlights.is_none());

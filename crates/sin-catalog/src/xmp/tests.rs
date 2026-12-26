@@ -5,6 +5,9 @@ use super::*;
 use crate::Entry;
 use crate::meta::{Area, Face, Flag, Label, Rating, Rotation, Tag};
 
+mod dates;
+mod making;
+
 #[expect(clippy::too_many_lines, reason = "one line per field")]
 fn rich() -> Meta {
     Meta {
@@ -23,10 +26,11 @@ fn rich() -> Meta {
             Face { name: "Ada".into(), area: Area::from_fractions(0.5, 0.4, 0.1, 0.2) },
             Face { name: "Bob".into(), area: None },
         ],
-        taken: crate::when::parse("2023-07-14 21:30:05"),
+        taken: crate::when::said("2023-07-14 21:30:05"),
         develop: developed(),
         creator: Some("Ann Lee; Bo".into()),
         copyright: Some("\u{a9} 2023 Ann Lee".into()),
+        note: Some("Crop <left>\nand brighter".into()),
     }
 }
 
@@ -140,6 +144,28 @@ fn picasa_style_regions_with_attributes_are_read() {
     assert_eq!(meta.people[0].area, Area::from_fractions(0.25, 0.5, 0.1, 0.1));
 }
 
+/// Regions as digiKam writes them: a named face, an unnamed one, a pet, and
+/// the size of the photo, under prefixes declared further out.
+const REGIONS: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:m="http://www.metadataworkinggroup.com/schemas/regions/" xmlns:stArea="http://ns.adobe.com/xmp/sType/Area#" xmlns:stDim="http://ns.adobe.com/xap/1.0/sType/Dimensions#"><m:Regions rdf:parseType="Resource"><m:AppliedToDimensions stDim:w="4000" stDim:h="3000" stDim:unit="pixel"/><m:RegionList><rdf:Bag><rdf:li><rdf:Description m:Name="Cy" m:Type="Face"><m:Area stArea:x="0.25" stArea:y="0.5" stArea:w="0.1" stArea:h="0.1"/></rdf:Description></rdf:li><rdf:li><rdf:Description m:Type="Face"><m:Area stArea:x="0.75" stArea:y="0.5" stArea:w="0.1" stArea:h="0.1"/></rdf:Description></rdf:li><rdf:li><rdf:Description m:Name="Rex" m:Type="Pet"/></rdf:li></rdf:Bag></m:RegionList></m:Regions></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+
+#[test]
+fn the_regions_of_other_tools_survive_a_rewrite() {
+    let starred = Meta { rating: Rating::new(1).expect("rating"), ..read(REGIONS) };
+    let written = write(Some(REGIONS), &starred);
+    assert_eq!(read(&written), starred);
+    for kept in [r#"stDim:w="4000""#, r#"stArea:x="0.75""#, r#"m:Name="Rex""#] {
+        assert_eq!(written.matches(kept).count(), 1, "{kept} in {written}");
+    }
+    assert!(!written.contains("m:Name=\"Cy\"") && written.contains(">Cy<"), "{written}");
+    let document = xml::parse(&written).expect("well formed");
+    let names = document.root().expect("root").descendants();
+    assert!(names.iter().all(|e| e.name.ns.is_some()), "every prefix is declared: {written}");
+    assert_eq!(write(Some(&written), &starred), written, "nothing piles up");
+    let nobody = write(Some(&written), &Meta::default());
+    assert!(read(&nobody).is_empty() && nobody.contains(r#"m:Name="Rex""#), "{nobody}");
+    assert!(!nobody.contains(">Cy<"), "a name taken off stays off");
+}
+
 #[test]
 fn coordinates_parse_every_common_spelling() {
     assert_eq!(coordinate("12.5"), Some(12.5));
@@ -166,4 +192,6 @@ fn an_embedded_packet_is_found_inside_other_bytes() {
     let packet = embedded(&bytes).expect("packet");
     assert_eq!(read(packet), rich());
     assert_eq!(embedded(b"no packet here"), None);
+    let two = [&bytes[..], write(None, &Meta::default()).as_bytes()].concat();
+    assert_eq!(packets(&two).map(|text| read(text) == rich()).collect::<Vec<_>>(), [true, false]);
 }

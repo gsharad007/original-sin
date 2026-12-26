@@ -18,7 +18,7 @@ use crate::jpeg;
 /// What a photo's bytes say of it, if anything this app keeps.
 #[must_use]
 pub fn said_in(bytes: &[u8]) -> Option<Said> {
-    said(bytes, crate::probe::read_exif(bytes).as_ref()).map(|said| *said)
+    said(bytes, crate::probe::exif_in(bytes).as_ref()).map(|said| *said)
 }
 
 /// What `bytes` say of the photo, if anything this app keeps.
@@ -41,7 +41,9 @@ fn is_placeholder(text: &str) -> bool {
 }
 
 /// A photo's XMP packet: in a JPEG's header, in a TIFF's or TIFF-based raw
-/// file's tag 700, or anywhere in the other kinds.
+/// file's tag 700, or anywhere in the other kinds, where the first that
+/// says something is taken: an HDR gain map's packet may come before the
+/// photo's.
 fn packet<'a>(
     bytes: &'a [u8],
     header: Option<&'a [u8]>,
@@ -54,7 +56,7 @@ fn packet<'a>(
             Value::Byte(text) | Value::Undefined(text, _) => xmp::embedded(text),
             _ => None,
         },
-        (None, None) => xmp::embedded(bytes),
+        (None, None) => xmp::packets(bytes).find(|packet| !xmp::said(packet).is_empty()),
     }
 }
 

@@ -2,9 +2,13 @@
 //! folders, Google Drive and Takeout), and a map, tied together.
 
 pub(crate) mod drive;
+pub(crate) mod home;
+pub(crate) mod keymap;
 pub(crate) mod library;
 pub(crate) mod map;
+pub(crate) mod palette;
 pub(crate) mod phone;
+pub(crate) mod restore;
 pub(crate) mod tasks;
 pub(crate) mod updates;
 
@@ -38,13 +42,27 @@ pub struct App {
     pub drive: drive::Drive,
     pub map: map::Map,
     pub devices: Vec<Device>,
+    /// Whether phones and cameras are being looked for.
+    pub looking: bool,
     pub phone: phone::Phone,
+    pub home: home::Home,
+    /// Restoring from a backup, while its dialog is open.
+    pub restore: Option<restore::Restore>,
     pub updates: updates::Updates,
     /// A folder looked at for now in place of the library, as when a photo
     /// outside the library was opened. It is never saved as the library.
     pub visiting: Option<PathBuf>,
     /// A photo to show in the viewer once its folder has been read.
     pub opening: Option<PathBuf>,
+    /// The list that finds any action or collection, while it is open.
+    pub palette: Option<palette::Palette>,
+    /// Whether the sheet of keys is on show.
+    pub keys: bool,
+    /// Which keys do what, and the list of them while it is changed.
+    pub keymap: keymap::Keymap,
+    pub changing: Option<keymap::Changing>,
+    /// The computer's own pictures folder, offered as the first library.
+    pub pictures: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -55,7 +73,9 @@ pub enum Msg {
     Drive(drive::Msg),
     Map(map::Msg),
     Phone(phone::Msg),
+    Home(home::Msg),
     Tasks(tasks::Msg),
+    Restore(restore::Msg),
     Updates(updates::Msg),
     DetectDevices,
     Devices(Vec<Device>),
@@ -64,6 +84,10 @@ pub enum Msg {
     OpenPath(PathBuf, bool),
     /// Stop looking at a folder and go back to the library.
     LeaveVisit,
+    Palette(palette::Msg),
+    /// Shows the sheet of keys, or puts it away.
+    Keys(bool),
+    Keymap(keymap::Msg),
 }
 
 #[derive(Debug)]
@@ -73,6 +97,8 @@ pub enum Cmd {
     Library(library::Cmd),
     Drive(drive::Cmd),
     Phone(phone::Cmd),
+    Home(home::Cmd),
+    Restore(restore::Cmd),
     Updates(updates::Cmd),
     DetectDevices,
 }
@@ -92,6 +118,7 @@ impl App {
     pub fn start(&mut self) -> Vec<Cmd> {
         let mut commands = self.switch(self.tab);
         commands.extend(self.updates.start().map(Cmd::Updates));
+        commands.extend(self.home.start().map(Cmd::Home));
         commands
     }
 
@@ -99,26 +126,28 @@ impl App {
         match msg {
             Msg::Tab(tab) => self.switch(tab),
             Msg::Merge(msg) => self.merge_step(msg),
-            Msg::Library(msg) => {
-                let commands = self.library.on(msg);
-                let commands = commands.into_iter().filter_map(|c| self.signed(c)).collect();
-                self.show_opening();
-                commands
-            }
-            Msg::Drive(msg) => self.drive_step(msg),
+            Msg::Library(msg) => self.library_step(msg),
             Msg::Map(msg) => self.map_step(msg),
-            Msg::Phone(msg) => self.phone_step(msg),
             Msg::Tasks(msg) => self.task_step(msg),
+            Msg::Drive(_) | Msg::Phone(_) | Msg::Home(_) | Msg::Restore(_) => self.bringing(msg),
             Msg::Updates(msg) => self.updates.on(msg).map(Cmd::Updates).into_iter().collect(),
+            Msg::Palette(_) | Msg::Keys(_) | Msg::Keymap(_) => self.over(msg),
             other => self.place_step(other),
         }
+    }
+
+    fn library_step(&mut self, msg: library::Msg) -> Vec<Cmd> {
+        let commands = self.library.on(msg);
+        let commands = commands.into_iter().filter_map(|c| self.signed(c)).collect();
+        self.show_opening();
+        commands
     }
 
     /// Where photos come from and which folder is open.
     fn place_step(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Devices(found) => {
-                self.devices = found;
+                (self.devices, self.looking) = (found, false);
                 Vec::new()
             }
             Msg::UseSource(path) => {
@@ -130,7 +159,7 @@ impl App {
                 self.visiting = None;
                 self.open_library()
             }
-            _ => vec![Cmd::DetectDevices],
+            _ => self.look_for_devices(),
         }
     }
 
@@ -153,10 +182,18 @@ impl App {
         Some(Cmd::Library(with_signing(command, signing)))
     }
 
+    fn look_for_devices(&mut self) -> Vec<Cmd> {
+        self.looking = true;
+        vec![Cmd::DetectDevices]
+    }
+
     fn switch(&mut self, tab: Tab) -> Vec<Cmd> {
         self.tab = tab;
         match tab {
-            Tab::Import => vec![Cmd::DetectDevices],
+            Tab::Import => {
+                let look = self.library_root().map(|root| Cmd::Merge(merge::Cmd::LookAt(root)));
+                self.look_for_devices().into_iter().chain(look).collect()
+            }
             Tab::Library | Tab::Map => self.open_library(),
         }
     }
@@ -200,15 +237,11 @@ impl App {
         let Some(root) = self.visiting.clone().or_else(|| self.library_root()) else {
             return Vec::new();
         };
-        let current = self.library.root.as_ref() == Some(&root);
-        if current && self.library.status != library::Status::Closed {
+        let open = self.library.status != library::Status::Closed;
+        if open && self.library.root.as_ref() == Some(&root) {
             return Vec::new();
         }
-        self.library
-            .on(library::load::Msg::Open(root).into())
-            .into_iter()
-            .map(Cmd::Library)
-            .collect()
+        self.tell_library(library::load::Msg::Open(root))
     }
 
     /// Progress, stopping and the last word from background work, whichever
@@ -217,57 +250,32 @@ impl App {
         match msg {
             tasks::Msg::Progress(kind, done, total) => {
                 self.library.tasks.progress(kind, done, total);
-                Vec::new()
             }
-            tasks::Msg::Stop(kind) if kind.stoppable() => self.stop(kind),
-            tasks::Msg::Stop(_) => Vec::new(),
-            tasks::Msg::Dismiss => {
-                self.library.notice = None;
-                Vec::new()
-            }
+            tasks::Msg::Stop(kind) if kind.stoppable() => return self.stop(kind),
+            tasks::Msg::Stop(_) => {}
+            tasks::Msg::Dismiss => self.library.notice = None,
         }
+        Vec::new()
+    }
+
+    /// Tells the library something that needs no sign-in.
+    fn tell_library(&mut self, msg: impl Into<library::Msg>) -> Vec<Cmd> {
+        self.library.on(msg.into()).into_iter().map(Cmd::Library).collect()
     }
 
     /// Asks whichever part of the app runs the work to stop it.
     fn stop(&mut self, kind: tasks::Kind) -> Vec<Cmd> {
         self.library.tasks.stopping(kind);
+        self.library.forget_studies(kind);
         match kind {
             tasks::Kind::Compare | tasks::Kind::Import => {
                 self.merge_step(merge::Msg::CancelRequested)
             }
             tasks::Kind::Drive => self.drive_step(drive::Msg::Cancel),
             tasks::Kind::Phone => self.phone_step(phone::Msg::Cancel),
+            tasks::Kind::Restore => vec![Cmd::Restore(restore::Cmd::Stop)],
             _ => vec![Cmd::Library(library::Cmd::Stop(kind))],
         }
-    }
-
-    fn map_step(&mut self, msg: map::Msg) -> Vec<Cmd> {
-        match self.map.on(msg) {
-            map::Effect::None => Vec::new(),
-            map::Effect::Fit(size) => {
-                let places = self.shown_places();
-                self.map.fit(&places, size);
-                Vec::new()
-            }
-            map::Effect::Show(members) => self.show_on_map_click(&members),
-            map::Effect::Place(place) => {
-                let edit = library::edit::Msg::Apply(Edit::Place(Some(place)));
-                self.library.on(edit.into()).into_iter().map(Cmd::Library).collect()
-            }
-        }
-    }
-
-    fn shown_places(&self) -> Vec<sin_core::Place> {
-        let entries = self.library.shown.iter().filter_map(|&at| self.library.catalog.get(at));
-        entries.filter_map(sin_catalog::Entry::place).collect()
-    }
-
-    fn show_on_map_click(&mut self, members: &[usize]) -> Vec<Cmd> {
-        let entries = members.iter().filter_map(|&at| self.library.catalog.get(at));
-        let paths = entries.map(|entry| entry.path().to_path_buf()).collect();
-        self.tab = Tab::Library;
-        drop(self.library.on(library::browse::Msg::Show(Collection::Paths(paths)).into()));
-        Vec::new()
     }
 }
 
@@ -297,13 +305,18 @@ into_app!(
     drive::Msg => Drive,
     map::Msg => Map,
     phone::Msg => Phone,
+    home::Msg => Home,
     tasks::Msg => Tasks,
-    updates::Msg => Updates
+    restore::Msg => Restore,
+    updates::Msg => Updates,
+    palette::Msg => Palette,
+    keymap::Msg => Keymap
 );
 
 into_library!(
     library::load::Msg,
     library::browse::Msg,
+    library::alikes::Msg,
     library::viewer::Msg,
     library::edit::Msg,
     library::tools::Msg,
@@ -329,8 +342,14 @@ into_library!(
     library::folders::Msg,
     library::rights::Msg,
     library::video::Msg,
-    library::writeback::Msg,
-    library::sorting::Msg
+    library::sorting::Msg,
+    library::looks::Msg,
+    library::studying::Msg,
+    library::naming::Msg,
+    library::relatives::Msg,
+    library::codes::Msg,
+    library::picks::Msg,
+    library::remake::Msg
 );
 
 /// The command, signed in to Google Drive if it uses it.

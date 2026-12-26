@@ -1,11 +1,11 @@
 use super::*;
 use crate::fixture::{CameraFile, Value};
 use crate::ljpeg::tests::{Coding, encode};
-use crate::scene::{LONG, WIDE, developed, jpeg_miss, readings};
+use crate::scene::{BAYER, LONG, WIDE, developed, jpeg_miss, readings};
 
 /// Covered columns at the left of the made-up sensor.
 const EDGE: usize = 16;
-const GBRG: [[u8; 2]; 2] = [[1, 2], [0, 1]];
+const GBRG: Pattern = Pattern::Bayer([[1, 2], [0, 1]]);
 
 /// The sensor's rows cut into slices of `widths`, each slice's rows in
 /// turn, as a CR2 stores them.
@@ -59,7 +59,7 @@ fn a_cr2_is_unsliced_cropped_to_what_saw_light_and_matches_its_jpeg() {
 #[test]
 fn without_slices_or_a_maker_note_the_frame_is_the_sensor() {
     let mut file = cr2();
-    let samples = readings([[0, 1], [1, 2]], (0.0, 4095.0), 0);
+    let samples = readings(BAYER, (0.0, 4095.0), 0);
     file.data = encode(WIDE / 2, 2, &samples, Coding { precision: 12, predictor: 1, restart: 0 });
     file.raw = vec![(FILTER, Value::Longs(vec![1]))];
     file.note.clear();
@@ -78,10 +78,10 @@ fn every_filter_code_and_broken_slices() {
         let found = tiff::directories(&bytes).expect("a TIFF");
         pattern(found.iter().find(|ifd| ifd.has(FILTER)).expect("the raw directory"))
     };
-    assert_eq!(pattern_of(1), [[0, 1], [1, 2]]);
-    assert_eq!(pattern_of(2), [[1, 0], [2, 1]]);
+    assert_eq!(pattern_of(1), BAYER);
+    assert_eq!(pattern_of(2), Pattern::Bayer([[1, 0], [2, 1]]));
     assert_eq!(pattern_of(3), GBRG);
-    assert_eq!(pattern_of(4), [[2, 1], [1, 0]]);
+    assert_eq!(pattern_of(4), Pattern::Bayer([[2, 1], [1, 0]]));
     let decoded =
         ljpeg::Decoded { width: 5, height: 2, components: 1, precision: 12, samples: vec![0; 10] };
     assert!(unsliced(&decoded, Some(&[1, 2, 1])).is_none(), "slices of three do not fill ten");
@@ -102,7 +102,7 @@ fn small_raws_and_files_without_sensor_data_are_refused() {
 
 #[test]
 fn no_covered_strip_beside_the_lit_rows_gives_no_black() {
-    let readings = Readings::new((16, 2), [[0, 1], [1, 2]], vec![0; 32]).expect("readings");
+    let readings = Readings::new((16, 2), BAYER, vec![0; 32]).expect("readings");
     assert_eq!(black(&readings, 4, (0, 2)), ([0.0; 3], false), "too narrow a strip");
     assert_eq!(black(&readings, 8, (4, 2)), ([0.0; 3], false), "rows past the sensor");
     assert_eq!(black(&readings, 8, (0, 2)), ([0.0; 3], true));

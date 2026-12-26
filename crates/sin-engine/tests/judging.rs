@@ -3,8 +3,10 @@
 
 use std::fs;
 
+use exif::Tag;
 use image::{RgbImage, imageops};
 use sin_core::{Doubt, Verdict};
+use sin_engine::fixture::{text, with_exif as with_fields};
 use sin_engine::{ScanOptions, Thoroughness};
 use tempfile::TempDir;
 
@@ -14,11 +16,60 @@ use support::{
     with_orientation, world,
 };
 
+/// One picture at any size, taken at [`TAKEN`].
+fn shot(width: u32, height: u32) -> Vec<u8> {
+    with_exif(&encode(&gradient(width, height)), TAKEN)
+}
+
+/// The verdict on the Takeout's `theirs` beside the library's `ours`, by a
+/// quick scan and by a deep one.
+fn both_verdicts(ours: &[u8], theirs: &[u8]) -> [Verdict; 2] {
+    let world = world();
+    put(world.library.path(), "2024/A.jpg", ours);
+    put(world.takeout.path(), "Photos from 2024/B.jpg", theirs);
+    let quick = run_quick(&roots(world.library.path(), world.takeout.path()));
+    [quick, deep(&world)].map(|mut found| found.judgements.remove(0).verdict)
+}
+
+const fn is_asked(verdict: &Verdict) -> bool {
+    matches!(verdict, Verdict::Review { doubt: Doubt::Burst, .. })
+}
+
+#[test]
+fn another_picture_of_the_same_second_is_never_skipped() {
+    let other = |width, height| {
+        with_exif(&encode(&imageops::flip_horizontal(&gradient(width, height))), TAKEN)
+    };
+    for theirs in [other(400, 300), other(200, 150), other(1200, 900)] {
+        assert!(both_verdicts(&shot(400, 300), &theirs).iter().all(is_asked));
+    }
+}
+
+#[test]
+fn a_picture_that_cannot_be_opened_is_never_skipped() {
+    let broken = with_exif(&[0xFF, 0xD8, 0xFF, 0xD9], TAKEN);
+    assert!(both_verdicts(&shot(400, 300), &broken).iter().all(is_asked));
+    assert!(both_verdicts(&broken, &shot(400, 300)).iter().all(is_asked));
+}
+
+#[test]
+fn frames_of_a_burst_are_told_apart_however_alike_they_look() {
+    let frame = |width, height, fraction| {
+        let time = [text(Tag::DateTimeOriginal, TAKEN), text(Tag::SubSecTimeOriginal, fraction)];
+        with_fields(&encode(&gradient(width, height)), &time)
+    };
+    let [quick, deep] = both_verdicts(&frame(400, 300, "12"), &frame(396, 297, "48"));
+    assert_eq!(quick, Verdict::Import);
+    assert!(matches!(deep, Verdict::Review { doubt: Doubt::Lookalike, .. }), "{deep:?}");
+    let same = both_verdicts(&frame(400, 300, "12"), &frame(396, 297, "120"));
+    assert!(same.iter().all(|verdict| matches!(verdict, Verdict::Covered { .. })), "{same:?}");
+}
+
 #[test]
 fn a_bigger_takeout_version_of_a_known_shot_is_offered_for_review() {
     let world = world();
-    put(world.library.path(), "2024/A.jpg", &with_exif(&jpeg(400, 300, 10), TAKEN));
-    put(world.takeout.path(), "Photos from 2024/A.jpg", &with_exif(&jpeg(1200, 900, 10), TAKEN));
+    put(world.library.path(), "2024/A.jpg", &shot(400, 300));
+    put(world.takeout.path(), "Photos from 2024/A.jpg", &shot(1200, 900));
     let found = run_quick(&roots(world.library.path(), world.takeout.path()));
     assert!(matches!(
         &found.judgements[0].verdict,
@@ -29,8 +80,8 @@ fn a_bigger_takeout_version_of_a_known_shot_is_offered_for_review() {
 #[test]
 fn a_smaller_takeout_version_is_simply_covered() {
     let world = world();
-    put(world.library.path(), "2024/A.jpg", &with_exif(&jpeg(1200, 900, 10), TAKEN));
-    put(world.takeout.path(), "Photos from 2024/A.jpg", &with_exif(&jpeg(400, 300, 10), TAKEN));
+    put(world.library.path(), "2024/A.jpg", &shot(1200, 900));
+    put(world.takeout.path(), "Photos from 2024/A.jpg", &shot(400, 300));
     let found = run_quick(&roots(world.library.path(), world.takeout.path()));
     assert!(matches!(found.judgements[0].verdict, Verdict::Covered { .. }));
 }
@@ -78,8 +129,10 @@ fn an_unrelated_picture_is_still_imported_by_a_deep_scan() {
 /// Two empty folders, and quick scans that keep what they read in a third.
 fn cached() -> (World, TempDir, ScanOptions) {
     let cache = TempDir::new().unwrap();
-    let options =
-        ScanOptions { depth: Thoroughness::Quick, cache_folder: Some(cache.path().to_path_buf()) };
+    let options = ScanOptions {
+        cache_folder: Some(cache.path().into()),
+        ..ScanOptions::new(Thoroughness::Quick)
+    };
     (world(), cache, options)
 }
 
@@ -108,4 +161,22 @@ fn a_corrupt_cache_file_is_ignored() {
         fs::write(entry.unwrap().path(), b"garbage").unwrap();
     }
     assert_eq!(run_with(&roots, &options).judgements[0].verdict, Verdict::Import);
+}
+
+#[test]
+fn a_quick_scan_says_the_same_after_a_deep_one_as_before() {
+    let (world, cache) = (world(), TempDir::new().unwrap());
+    put(world.library.path(), "2024/S.jpg", &encode(&gradient(400, 300)));
+    put(world.takeout.path(), "Photos from 2024/S.jpg", &encode(&gradient(200, 150)));
+    let verdict = |depth| {
+        let cache_folder = Some(cache.path().into());
+        let options = ScanOptions { cache_folder, ..ScanOptions::new(depth) };
+        let roots = roots(world.library.path(), world.takeout.path());
+        run_with(&roots, &options).judgements.remove(0).verdict
+    };
+    let depths = [Thoroughness::Quick, Thoroughness::Deep, Thoroughness::Quick, Thoroughness::Deep];
+    let [first, looked, second, again] = depths.map(verdict);
+    assert_eq!((&first, &second), (&Verdict::Import, &first));
+    assert!(matches!(looked, Verdict::Review { doubt: Doubt::Lookalike, .. }));
+    assert_eq!(looked, again);
 }

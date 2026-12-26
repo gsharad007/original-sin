@@ -8,6 +8,7 @@
 
 use sin_catalog::{Edit, Entry, xmp};
 
+use super::edit::tag_edits;
 use super::{Cmd, Field, Library};
 
 /// What copies made for others say about themselves.
@@ -50,19 +51,43 @@ impl CopyDetails {
     }
 }
 
-/// A creator and copyright saved under a name, to set on many photos at
-/// once.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Details saved under a name, to set on many photos at once. Those left
+/// empty change nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Template {
     pub name: String,
     pub creator: String,
     pub copyright: String,
+    /// The caption, which each photo fills in: `{people} in {place}`.
+    pub caption: String,
+    /// Keywords to add, with commas between.
+    pub keywords: String,
+}
+
+impl Template {
+    /// The fields that hold what a template says, and what it says there.
+    const fn parts(&self) -> [(Field, &String); 4] {
+        [
+            (Field::Creator, &self.creator),
+            (Field::Copyright, &self.copyright),
+            (Field::Wording, &self.caption),
+            (Field::Keywords, &self.keywords),
+        ]
+    }
+
+    /// Everything it sets, in one line.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        let said = self.parts().map(|(_, text)| text.as_str());
+        let said = said.into_iter().filter(|text| !text.is_empty());
+        said.collect::<Vec<_>>().join(" \u{b7} ")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     CopyDetails(CopyDetails),
-    /// Set the named template's creator and copyright on the chosen photos.
+    /// Set the named template's details on the chosen photos.
     Use(String),
     Forget(String),
 }
@@ -82,16 +107,19 @@ impl Library {
         }
     }
 
-    /// Saves the creator and copyright typed under the typed name,
-    /// replacing a template of that name.
+    /// Saves the details typed under the typed name, replacing a template
+    /// of that name.
     pub(super) fn save_template(&mut self, name: &str) -> Vec<Cmd> {
+        let typed = |field| self.draft(field).trim().to_owned();
         let template = Template {
             name: name.to_owned(),
-            creator: self.draft(Field::Creator).trim().to_owned(),
-            copyright: self.draft(Field::Copyright).trim().to_owned(),
+            creator: typed(Field::Creator),
+            copyright: typed(Field::Copyright),
+            caption: typed(Field::Wording),
+            keywords: typed(Field::Keywords),
         };
-        if template.creator.is_empty() && template.copyright.is_empty() {
-            self.notice = Some("Type a creator or a copyright to save first.".to_owned());
+        if template.summary().is_empty() {
+            self.notice = Some("Type what to save first, such as a creator.".to_owned());
             return Vec::new();
         }
         self.draft_mut(Field::RightsName).clear();
@@ -101,17 +129,27 @@ impl Library {
         Vec::new()
     }
 
-    /// Both fields at once, as one step to undo.
+    /// All it says at once, as one step to undo.
     fn use_template(&mut self, name: &str) -> Vec<Cmd> {
         let Some(template) = self.templates.iter().find(|t| t.name == name).cloned() else {
             return Vec::new();
         };
-        let some = |text: String| Some(text).filter(|text| !text.is_empty());
-        self.draft_mut(Field::Creator).clone_from(&template.creator);
-        self.draft_mut(Field::Copyright).clone_from(&template.copyright);
-        let edits =
-            [Edit::Creator(some(template.creator)), Edit::Copyright(some(template.copyright))];
-        self.apply_all(&edits)
+        for (field, text) in template.parts() {
+            self.draft_mut(field).clone_from(text);
+        }
+        let edits = self.given_by(&template);
+        self.change(edits)
+    }
+
+    /// What a template sets. The caption goes last, as it may say who made
+    /// the photo.
+    fn given_by(&self, template: &Template) -> Vec<Edit> {
+        let some = |text: &str| Some(self.codes.expanded(text)).filter(|text| !text.is_empty());
+        let creator = some(&template.creator).map(|text| Edit::Creator(Some(text)));
+        let copyright = some(&template.copyright).map(|text| Edit::Copyright(Some(text)));
+        let caption = some(&template.caption).map(|text| Edit::Caption(Some(text)));
+        let keywords = tag_edits(&self.codes.expanded(&template.keywords));
+        [creator, copyright].into_iter().flatten().chain(keywords).chain(caption).collect()
     }
 
     /// The details a copy of this photo carries, as the setting says.

@@ -3,6 +3,8 @@
 use sin_catalog::map::MapView;
 use sin_core::Place;
 
+use super::{App, Cmd, Collection, Edit, Tab, library};
+
 pub(crate) const WORLD: MapView = MapView { latitude: 20.0, longitude: 0.0, zoom: 2.0 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,6 +58,36 @@ impl Map {
     pub fn fit(&mut self, places: &[Place], size: (f64, f64)) {
         self.view = if places.is_empty() { WORLD } else { MapView::fit(places, size) };
         self.fitted = true;
+    }
+}
+
+impl App {
+    pub(super) fn map_step(&mut self, msg: Msg) -> Vec<Cmd> {
+        match self.map.on(msg) {
+            Effect::None => Vec::new(),
+            Effect::Fit(size) => {
+                let places = self.shown_places();
+                self.map.fit(&places, size);
+                Vec::new()
+            }
+            Effect::Show(members) => self.show_on_map_click(&members),
+            Effect::Place(place) => {
+                self.tell_library(library::edit::Msg::Apply(Edit::Place(Some(place))))
+            }
+        }
+    }
+
+    fn shown_places(&self) -> Vec<Place> {
+        let entries = self.library.shown.iter().filter_map(|&at| self.library.catalog.get(at));
+        entries.filter_map(sin_catalog::Entry::place).collect()
+    }
+
+    fn show_on_map_click(&mut self, members: &[usize]) -> Vec<Cmd> {
+        let entries = members.iter().filter_map(|&at| self.library.catalog.get(at));
+        let paths = entries.map(|entry| entry.path().to_path_buf()).collect();
+        self.tab = Tab::Library;
+        drop(self.library.on(library::browse::Msg::Show(Collection::Paths(paths)).into()));
+        Vec::new()
     }
 }
 

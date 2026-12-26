@@ -1,6 +1,8 @@
 //! A small namespace-aware XML tree that keeps every node it does not
 //! understand, so a sidecar written by another tool survives an edit.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
@@ -17,7 +19,11 @@ impl Name {
     }
 
     fn is_declaration(&self) -> bool {
-        self.raw == "xmlns" || self.raw.starts_with("xmlns:")
+        declared(&self.raw).is_some()
+    }
+
+    fn prefix(&self) -> &str {
+        self.raw.split_once(':').map_or("", |(prefix, _)| prefix)
     }
 }
 
@@ -64,6 +70,27 @@ impl Element {
 
     pub(crate) fn with(mut self, child: Node) -> Self {
         self.children.push(child);
+        self
+    }
+
+    /// Every prefix this element and those inside it use without declaring
+    /// it, with its namespace.
+    pub(crate) fn unbound(&self) -> BTreeMap<String, String> {
+        let attrs = self.attrs.iter().filter(|a| !a.is_declaration()).map(|a| &a.name);
+        let names = std::iter::once(&self.name).chain(attrs).filter(|n| n.prefix() != "xml");
+        let own = names.filter_map(|n| Some((n.prefix().to_owned(), n.ns.clone()?)));
+        let here: BTreeSet<&str> =
+            self.attrs.iter().filter_map(|a| declared(&a.name.raw)).collect();
+        let all = self.elements().flat_map(Self::unbound).chain(own);
+        all.filter(|(prefix, _)| !here.contains(prefix.as_str())).collect()
+    }
+
+    /// This element declaring these prefixes too.
+    pub(crate) fn declaring(mut self, prefixes: impl Iterator<Item = (String, String)>) -> Self {
+        self.attrs.extend(prefixes.map(|(prefix, ns)| {
+            let raw = format!("xmlns:{prefix}");
+            Attr { name: plain_name(raw.trim_end_matches(':')), raw_value: escaped(&ns) }
+        }));
         self
     }
 
@@ -218,7 +245,10 @@ impl Builder {
         self.scopes.push(scope);
         let attrs = raw
             .into_iter()
-            .map(|(key, raw_value)| Attr { name: self.resolve(&key, true), raw_value })
+            .map(|(key, value)| Attr {
+                name: self.resolve(&key, true),
+                raw_value: value.replace('"', "&quot;"),
+            })
             .collect();
         Some(Element { name: self.resolve(tag.name().as_ref(), false), attrs, children: vec![] })
     }
@@ -291,6 +321,14 @@ mod tests {
     fn a_document_renders_back_to_its_own_text() {
         let document = parse(SAMPLE).expect("parse");
         assert_eq!(document.render(), SAMPLE);
+    }
+
+    #[test]
+    fn a_double_quote_inside_single_quotes_is_escaped() {
+        let document = parse(r#"<a k='the "old" barn'/>"#).expect("parse");
+        assert_eq!(document.render(), r#"<a k="the &quot;old&quot; barn"/>"#);
+        let again = parse(&document.render()).expect("parses again");
+        assert_eq!(again.root().expect("root").attrs[0].value(), r#"the "old" barn"#);
     }
 
     #[test]

@@ -1,20 +1,28 @@
-use eframe::egui::{self, CursorIcon, Panel, RichText, Sense};
+use eframe::egui::{self, CursorIcon, Id, Panel, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
+mod asking;
+
+use asking::{asked, outlook};
+
 use super::describe::describe;
-use super::review;
-use super::widgets::{badge, card, muted, path_label, primary};
-use crate::model::{Bucket, Commit, Filter, Findings, Msg};
+use super::widgets::{badge, card, muted, path_label, plain, primary};
+use super::{narrow, review};
+use crate::model::{Bucket, Filter, Findings, Msg};
 use crate::text;
 use crate::theme;
 
 pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
-    Panel::bottom("commit").show(ui, |ui| messages.extend(commit_bar(findings, ui)));
+    Panel::bottom("commit")
+        .resizable(false)
+        .show(ui, |ui| messages.extend(commit_bar(findings, ui)));
+    messages.extend(asked(findings, ui));
     messages.extend(summary(findings, ui));
     if findings.filter == Filter::Only(Bucket::NeedsReview) {
         messages.extend(review::show(findings, ui));
     } else {
+        messages.extend(narrow::show(findings, ui));
         messages.extend(table(findings, ui));
     }
     messages
@@ -23,10 +31,10 @@ pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 fn summary(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let tally = findings.tally;
     let cards = [
-        (Bucket::NeedsReview, tally.needs_review, "need your call"),
-        (Bucket::ToImport, tally.to_import, "to import"),
+        (Bucket::ToImport, tally.to_import, "new"),
+        (Bucket::NeedsReview, tally.needs_review, "for you to decide"),
         (Bucket::AlreadyHave, tally.already_have, "already in your library"),
-        (Bucket::Duplicate, tally.duplicates, "copies inside the Takeout"),
+        (Bucket::Duplicate, tally.duplicates, "repeated in the import"),
     ];
     let mut messages = Vec::new();
     ui.columns(cards.len(), |columns| {
@@ -45,7 +53,8 @@ fn stat_card(
     let selected = current == Filter::Only(bucket);
     let color = theme::bucket_color(bucket);
     let shown = card(ui, selected.then_some(color), |ui| {
-        ui.label(RichText::new(count.to_string()).size(30.0).strong().color(color));
+        ui.set_min_width(ui.available_width());
+        ui.label(RichText::new(count.to_string()).size(22.0).strong().color(color));
         ui.label(muted(caption));
     });
     let click = shown.response.interact(Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
@@ -55,7 +64,7 @@ fn stat_card(
 
 fn table(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
-    TableBuilder::new(ui)
+    following(findings, ui)
         .striped(true)
         .sense(Sense::click())
         .column(Column::exact(130.0))
@@ -70,8 +79,24 @@ fn table(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     messages
 }
 
+/// The table, moved only when another file is picked, so as to show it.
+fn following<'a>(findings: &Findings, ui: &'a mut egui::Ui) -> TableBuilder<'a> {
+    let row = findings.selected.as_deref().and_then(|path| findings.row_of(path));
+    let moved = is_moved(row, ui).then_some(row).flatten();
+    let table = TableBuilder::new(ui);
+    if let Some(row) = moved { table.scroll_to_row(row, None) } else { table }
+}
+
+/// Whether the picked row is another than in the last frame.
+fn is_moved(row: Option<usize>, ui: &egui::Ui) -> bool {
+    let kept = Id::unique("picked-row");
+    let before: Option<Option<usize>> = ui.data(|data| data.get_temp(kept));
+    ui.data_mut(|data| data.insert_temp(kept, row));
+    before != Some(row)
+}
+
 fn header(mut header: egui_extras::TableRow<'_, '_>) {
-    for title in ["Status", "Takeout file", "Detail"] {
+    for title in ["Status", "File", "Detail"] {
         header.col(|ui| {
             ui.strong(title);
         });
@@ -82,6 +107,7 @@ fn table_row(findings: &Findings, mut row: egui_extras::TableRow<'_, '_>) -> Opt
     let index = *findings.visible.get(row.index())?;
     let (judgement, action) = findings.row(index)?;
     let described = describe(judgement, action);
+    row.set_selected(findings.is_picked(&judgement.takeout));
     row.col(|ui| badge(ui, described.label, theme::bucket_color(described.bucket)));
     row.col(|ui| path_label(ui, &judgement.takeout));
     row.col(|ui| {
@@ -90,52 +116,47 @@ fn table_row(findings: &Findings, mut row: egui_extras::TableRow<'_, '_>) -> Opt
     row.response().clicked().then(|| Msg::Select(judgement.takeout.clone()))
 }
 
+/// The buttons, each always in its place, the likeliest one stressed:
+/// settling the doubts while there are any, else copying.
 fn commit_bar(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut messages = Vec::new();
-    ui.horizontal(|ui| {
-        if findings.commit == Commit::Idle {
-            messages.extend(tally_line(findings, ui));
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            messages.extend(commit_buttons(findings, ui));
-        });
-    });
-    messages
+    let buttons = |ui: &mut egui::Ui| {
+        let doubts = findings.tally.undecided > 0;
+        let copy = copy_button(findings, !doubts, ui);
+        let review = review_button(findings, doubts, ui);
+        let asides = asides(ui);
+        ui.add(egui::Label::new(muted(outlook(findings))).truncate());
+        copy.into_iter().chain(review).chain(asides).collect()
+    };
+    let size = egui::vec2(ui.available_width(), 32.0);
+    ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), buttons)
+        .inner
 }
 
-fn tally_line(findings: &Findings, ui: &mut egui::Ui) -> Option<Msg> {
-    let tally = findings.tally;
-    ui.label(format!(
-        "{} ({}) will be copied",
-        text::photos(tally.copies),
-        text::human_bytes(tally.copy_bytes)
-    ));
-    if tally.undecided == 0 {
-        return None;
-    }
-    let warning = format!("{} undecided will be left out", tally.undecided);
-    ui.label(RichText::new(warning).color(theme::bucket_color(Bucket::NeedsReview)));
-    ui.button(text::REVIEW_NOW).clicked().then_some(Msg::Show(Filter::Only(Bucket::NeedsReview)))
+fn review_button(findings: &Findings, main: bool, ui: &mut egui::Ui) -> Option<Msg> {
+    let reviewing = findings.filter == Filter::Only(Bucket::NeedsReview);
+    let label = match findings.tally.undecided {
+        0 => "Nothing to review".to_owned(),
+        undecided => format!("Review {}", text::photos(undecided)),
+    };
+    let show = if main && !reviewing { primary } else { plain };
+    let clicked = show(ui, &label, main && !reviewing).clicked();
+    clicked.then_some(Msg::Show(Filter::Only(Bucket::NeedsReview)))
 }
 
-fn commit_buttons(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
-    match findings.commit {
-        Commit::Idle => idle_buttons(findings.tally.copies > 0, ui),
-        Commit::Confirming => confirm_buttons(findings, ui),
-    }
-}
-
-fn idle_buttons(can_absolve: bool, ui: &mut egui::Ui) -> Vec<Msg> {
-    let absolve = primary(ui, text::ABSOLVE, can_absolve).clicked().then_some(Msg::AskCommit);
+/// What is seldom wanted: starting over, and saving a report.
+fn asides(ui: &mut egui::Ui) -> impl Iterator<Item = Msg> + use<> {
+    let back = ui.button(text::BACK).clicked().then_some(Msg::Restart);
     let export = ui.button(text::EXPORT).clicked().then_some(Msg::ExportReport);
-    let restart = ui.button(text::BACK).clicked().then_some(Msg::Restart);
-    [absolve, export, restart].into_iter().flatten().collect()
+    [back, export].into_iter().flatten()
 }
 
-fn confirm_buttons(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
-    let copies = text::photos(findings.tally.copies);
-    let yes = primary(ui, "Yes, copy", true).clicked().then_some(Msg::Commit);
-    let no = ui.button(text::CANCEL).clicked().then_some(Msg::DropCommit);
-    ui.label(format!("Copy {copies} into {}?", findings.request.library.display()));
-    [yes, no].into_iter().flatten().collect()
+fn copy_button(findings: &Findings, main: bool, ui: &mut egui::Ui) -> Option<Msg> {
+    let tally = findings.tally;
+    let label = match tally.copies {
+        0 if tally.brings.any() => "Add details".to_owned(),
+        copies => format!("Copy {}", text::photos(copies)),
+    };
+    let show = if main { primary } else { plain };
+    let clicked = show(ui, &label, tally.anything()).clicked();
+    clicked.then_some(Msg::AskCommit)
 }

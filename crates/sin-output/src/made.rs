@@ -4,7 +4,7 @@
 //! Each is saved beside the photo it comes from, as a 16-bit TIFF or a
 //! JPEG, and keeps that photo's date, place, camera and lens in its EXIF
 //! and what is said of it in its XMP, so a later scan of the file finds
-//! the same.
+//! the same. Its XMP also says how it was made and from which photos.
 
 use std::fs;
 use std::io::{self, Cursor, Write};
@@ -18,7 +18,7 @@ use flate2::write::ZlibEncoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::{ImageBuffer, Rgb, RgbImage};
 use rayon::prelude::*;
-use sin_catalog::Rotation;
+use sin_catalog::{Develop, Making, Original, Rotation};
 use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, MediaKind, Place, UtcSecond};
 
 use sin_imaging::files::create_free;
@@ -70,12 +70,32 @@ pub struct Origin {
 
 /// A photo a new one is made from: how it is turned, and what the new one
 /// keeps of it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
+    /// The hash of the photo's bytes.
+    pub content: ContentHash,
     /// How the photo is turned.
     pub rotation: Rotation,
     /// What the new photo keeps of it.
     pub origin: Origin,
+}
+
+impl Source {
+    /// The photo as the record of what is made from it keeps it: turned,
+    /// but not edited, as what is made from it is made from it unedited.
+    #[must_use]
+    pub fn original(&self) -> Original {
+        let edits = (self.rotation, Develop::default());
+        Original::new(&self.origin.relative, self.content, edits)
+    }
+}
+
+/// How something is made of all these photos, the others fitted to the
+/// one at `reference`.
+#[must_use]
+pub fn of_all(what: &str, sources: &[Source], reference: usize) -> Making {
+    let originals = sources.iter().map(Source::original).collect();
+    Making::new(what, originals).with("Reference", &(reference + 1))
 }
 
 /// How a made photo is stored.
@@ -88,8 +108,8 @@ pub enum Format {
 }
 
 /// Saves `picture` beside the photo it comes from as `name (what).tif` or
-/// `.jpg`, never replacing a file, and gives back what the library needs
-/// to know about the new photo.
+/// `.jpg`, saying how it was made and never replacing a file, and gives
+/// back what the library needs to know about the new photo.
 ///
 /// # Errors
 ///
@@ -98,16 +118,16 @@ pub fn save(
     root: &Path,
     picture: &Deep,
     origin: &Origin,
-    what: &str,
+    making: &Making,
     format: Format,
 ) -> io::Result<Facts> {
     let source = root.join(&origin.relative);
     let folder = source.parent().unwrap_or(root);
     let stem = origin.relative.file_stem().and_then(|stem| stem.to_str()).unwrap_or("Photo");
     let kept = fs::read(&source).ok().map(|bytes| kept(&bytes)).unwrap_or_default();
-    let (bytes, extension) =
-        encoded(picture, &details(origin, kept), origin.xmp.as_deref(), format)?;
-    let name = format!("{stem} ({what}).{extension}");
+    let said = (origin.xmp.as_deref(), making);
+    let (bytes, extension) = encoded(picture, &details(origin, kept), said, format)?;
+    let name = format!("{stem} ({}).{extension}", making.what);
     let facts = written(root, (folder, &name), (&bytes, picture.dimensions()))?;
     Ok(Facts {
         local: origin.taken,
@@ -142,23 +162,24 @@ pub fn written(
 
 /// The camera and lens the photo's own EXIF names.
 fn kept(bytes: &[u8]) -> Vec<Field> {
-    let Ok(exif) = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)) else {
-        return Vec::new();
-    };
+    let Some(exif) = sin_engine::exif_in(bytes) else { return Vec::new() };
     let found = KEPT.iter().filter_map(|&tag| exif.get_field(tag, In::PRIMARY));
     found.map(|field| Field { ifd_num: In::PRIMARY, ..field.clone() }).collect()
 }
+
+/// The packet a new photo keeps, if any, and how the photo was made.
+type Said<'a> = (Option<&'a str>, &'a Making);
 
 /// The file's bytes, and the extension its name takes.
 fn encoded(
     picture: &Deep,
     details: &[Field],
-    packet: Option<&str>,
+    said: Said<'_>,
     format: Format,
 ) -> io::Result<(Vec<u8>, &'static str)> {
     Ok(match format {
-        Format::Tiff => (tiff(picture, details, packet)?, "tif"),
-        Format::Jpeg => (jpeg(picture, details, packet)?, "jpg"),
+        Format::Tiff => (tiff(picture, details, said)?, "tif"),
+        Format::Jpeg => (jpeg(picture, details, said)?, "jpg"),
     })
 }
 
@@ -186,9 +207,9 @@ fn details(origin: &Origin, kept: Vec<Field>) -> Vec<Field> {
     kept.into_iter().chain(taken).chain(place).collect()
 }
 
-/// A JPEG of the picture, its EXIF holding the details and an XMP segment
-/// the packet.
-fn jpeg(picture: &Deep, details: &[Field], packet: Option<&str>) -> io::Result<Vec<u8>> {
+/// A JPEG of the picture, its EXIF holding the details and its XMP the
+/// packet and how it was made.
+fn jpeg(picture: &Deep, details: &[Field], (packet, making): Said<'_>) -> io::Result<Vec<u8>> {
     let samples = picture.as_raw().par_iter().map(|&sample| eight_bit(sample)).collect();
     let eight = RgbImage::from_raw(picture.width(), picture.height(), samples)
         .ok_or_else(|| io::Error::other("the picture's size"))?;
@@ -196,7 +217,7 @@ fn jpeg(picture: &Deep, details: &[Field], packet: Option<&str>) -> io::Result<V
     JpegEncoder::new_with_quality(&mut bytes, QUALITY)
         .encode_image(&eight)
         .map_err(|error| io::Error::other(error.to_string()))?;
-    let bytes = crate::embed::embed(bytes, packet);
+    let bytes = crate::embed::embed(&bytes, packet, making).map_err(io::Error::other)?;
     if details.is_empty() {
         return Ok(bytes);
     }
@@ -224,8 +245,8 @@ fn eight_bit(sample: u16) -> u8 {
 }
 
 /// A TIFF of the picture, its strips predicted and deflated, with the
-/// details and the packet in its directories.
-fn tiff(picture: &Deep, details: &[Field], packet: Option<&str>) -> io::Result<Vec<u8>> {
+/// details, the packet and how it was made in its directories.
+fn tiff(picture: &Deep, details: &[Field], (packet, making): Said<'_>) -> io::Result<Vec<u8>> {
     let (width, height) = picture.dimensions();
     let row = usize::try_from(width).unwrap_or(usize::MAX).saturating_mul(3).max(1);
     let rows = usize::try_from(ROWS).unwrap_or(1);
@@ -236,9 +257,9 @@ fn tiff(picture: &Deep, details: &[Field], packet: Option<&str>) -> io::Result<V
         .collect::<io::Result<_>>()?;
     let strips: Vec<&[u8]> = strips.iter().map(Vec::as_slice).collect();
     let layout = layout(width, height);
-    let packet = packet.map(xmp_field);
+    let packet = xmp_field(&sin_catalog::xmp::telling(packet, making));
     let mut writer = Writer::new();
-    for field in layout.iter().chain(details).chain(&packet) {
+    for field in layout.iter().chain(details).chain([&packet]) {
         writer.push_field(field);
     }
     writer.set_strips(&strips, In::PRIMARY);

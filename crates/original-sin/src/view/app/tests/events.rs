@@ -1,9 +1,9 @@
-//! Events: runs of photos taken close together, listed by year.
+//! Events: runs of photos taken close together, listed newest first.
 
 use egui_kittest::kittest::Queryable;
 use sin_catalog::{Albums, Catalog};
 
-use super::{app_of, browses_five, harness};
+use super::{app_of, browses_five, harness, press};
 use crate::app::App;
 use crate::app::library::testing::entry;
 
@@ -20,20 +20,18 @@ fn party() -> App {
 }
 
 #[test]
-fn events_are_listed_under_their_year_and_browsed() {
+fn events_are_listed_and_browsed() {
     let mut harness = harness(party());
-    harness.get_by_label("Events (1)").click();
-    harness.run();
-    harness.get_by_label("2024 (1)").click();
-    harness.run();
-    browses_five(&mut harness, "1 Jun   5");
+    press(&mut harness, "Events");
+    browses_five(&mut harness, "1 Jun 2024   5");
 }
 
 #[test]
-fn with_no_events_there_is_no_events_section() {
+fn with_no_events_the_tab_says_what_fills_it() {
     let mut app = party();
     app.library.adopt(Catalog::new(Vec::new(), Albums::default()), None);
-    let harness = harness(app);
-    assert!(harness.query_by_label_contains("Events").is_none());
-    assert!(harness.query_by_label_contains("Timeline").is_none(), "nor an empty timeline");
+    let mut harness = harness(app);
+    harness.get_by_label("No dated photos yet.");
+    press(&mut harness, "Events");
+    harness.get_by_label("Photos taken close together show here.");
 }

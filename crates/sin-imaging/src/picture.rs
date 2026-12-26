@@ -13,29 +13,19 @@ use image::codecs::jpeg::JpegDecoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 use sin_catalog::{Develop, Rotation};
-use sin_core::{ContentHash, VisualHash};
+use sin_core::{ContentHash, MediaKind, VisualHash};
 
-use crate::files::replace;
+use crate::files::replace_cached;
 use crate::{colour, heif, scale, video};
 use sin_cast::SaturatingFrom;
 
 /// The longest side of a thumbnail, in pixels.
 pub const THUMB_SIDE: u32 = 256;
 const THUMB_QUALITY: u8 = 82;
-const MAX_PREVIEW_CANDIDATES: usize = 256;
+const MAX_PREVIEWS: usize = 256;
 /// How big a copy of a camera's own JPEG a raw file's colours are fitted
 /// to, across.
 const LOOK_SIDE: u32 = 768;
-
-const RAW: [&str; 9] = ["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef"];
-
-/// Whether the file is a camera's raw file, by its extension.
-#[must_use]
-pub fn is_raw(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| RAW.iter().any(|r| r.eq_ignore_ascii_case(e)))
-}
 
 /// Decodes a photo and applies its own orientation. A raw file is
 /// developed from its sensor data where that is read, else shows the
@@ -46,7 +36,7 @@ pub fn decode(bytes: &[u8], path: &Path) -> Option<DynamicImage> {
         decode_avif(bytes)
     } else if heif::is_heif(bytes) {
         heif::decode(bytes).or_else(|| decode_preview(bytes))
-    } else if is_raw(path) {
+    } else if MediaKind::is_raw(path) {
         sin_raw::develop(bytes, None, || camera_look(bytes))
             .or_else(|| decode_preview(bytes))
             .or_else(|| decode_plain(bytes))
@@ -112,41 +102,48 @@ fn camera_look(bytes: &[u8]) -> Option<sin_raw::Look> {
 }
 
 fn container_orientation(bytes: &[u8]) -> Option<Orientation> {
-    let exif = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)).ok()?;
+    let exif = sin_engine::exif_in(bytes)?;
     let value = exif.get_field(Tag::Orientation, In::PRIMARY)?.value.get_uint(0)?;
     Orientation::from_exif(u8::try_from(value).ok()?)
 }
 
 /// The largest embedded JPEG in a raw file, by pixel count. Lossless
-/// JPEG, in which some cameras keep the sensor data, is no picture.
+/// JPEG, in which some cameras keep the sensor data, is no picture, and
+/// nor are bytes of it that only start like a JPEG.
 #[must_use]
 pub fn embedded_preview(bytes: &[u8]) -> Option<&[u8]> {
     let starts =
         bytes.windows(3).enumerate().filter(|(_, w)| *w == [0xFF, 0xD8, 0xFF]).map(|(at, _)| at);
     starts
-        .take(MAX_PREVIEW_CANDIDATES)
-        .filter(|&at| bytes.get(at..).is_some_and(|rest| !lossless(rest)))
-        .filter_map(|at| {
-            let size = imagesize::blob_size(bytes.get(at..)?).ok()?;
-            Some((size.width.saturating_mul(size.height), at))
-        })
-        .filter(|(pixels, _)| *pixels > 0)
+        .filter_map(|at| Some((shown_pixels(bytes.get(at..)?)?, at)))
+        .take(MAX_PREVIEWS)
         .max_by_key(|(pixels, at)| (*pixels, std::cmp::Reverse(*at)))
         .and_then(|(_, at)| bytes.get(at..))
 }
 
-/// Whether a JPEG's frame is lossless (process 14 or its kin), found by
-/// stepping over the segments before it.
-fn lossless(jpeg: &[u8]) -> bool {
+/// How many pixels a JPEG shows, by its frame, found by stepping over the
+/// segments before it; none for one no viewer shows, or for bytes that are
+/// no JPEG.
+fn shown_pixels(jpeg: &[u8]) -> Option<u64> {
     let mut at = 2;
     while let Some(&[0xFF, marker, high, low]) = jpeg.get(at..at + 4) {
+        let length = usize::from(u16::from_be_bytes([high, low]));
         match marker {
-            0xC3 | 0xC7 | 0xCB | 0xCF => return true,
-            0xC0..=0xC2 | 0xC5 | 0xC6 | 0xC9 | 0xCA | 0xCD | 0xCE | 0xDA => return false,
-            _ => at += 2 + usize::from(u16::from_be_bytes([high, low])),
+            0xC0..=0xC2 => return frame_pixels(jpeg.get(at + 4..at + 2 + length)?),
+            0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF | 0xDA => return None,
+            _ => at += 2 + length,
         }
     }
-    false
+    None
+}
+
+/// The pixels of a frame header: eight bits, a size, and three bytes for
+/// each of one, three or four components.
+fn frame_pixels(frame: &[u8]) -> Option<u64> {
+    let &[8, h1, h0, w1, w0, count @ (1 | 3 | 4), ref components @ ..] = frame else { return None };
+    let size = |high, low| u64::from(u16::from_be_bytes([high, low]));
+    let pixels = size(h1, h0) * size(w1, w0);
+    (pixels > 0 && components.len() == usize::from(count) * 3).then_some(pixels)
 }
 
 /// The picture turned as `rotation` says.
@@ -192,7 +189,7 @@ pub fn thumbnail(
     }
     let small = small(&root.join(relative))?;
     if let Some(file) = file {
-        drop(replace(&file, &encode_jpeg(&small, THUMB_QUALITY)));
+        drop(replace_cached(&file, &encode_jpeg(&small, THUMB_QUALITY)));
     }
     Some(small.to_rgba8())
 }
@@ -200,13 +197,17 @@ pub fn thumbnail(
 /// Makes the photo's thumbnail and keeps it in the cache, unless it is kept
 /// there already. False when the photo cannot be read or the cache written.
 #[must_use]
-pub fn keep_thumbnail(root: &Path, relative: &Path, content: ContentHash, cache: &Path) -> bool {
+pub fn keep_thumbnail(
+    (root, relative): (&Path, &Path),
+    content: ContentHash,
+    cache: &Path,
+) -> bool {
     let file = thumbnail_file(cache, content);
     if file.exists() {
         return true;
     }
     small(&root.join(relative))
-        .is_some_and(|small| replace(&file, &encode_jpeg(&small, THUMB_QUALITY)).is_ok())
+        .is_some_and(|small| replace_cached(&file, &encode_jpeg(&small, THUMB_QUALITY)).is_ok())
 }
 
 /// The photo at thumbnail size.
@@ -218,6 +219,20 @@ fn small(path: &Path) -> Option<DynamicImage> {
 #[must_use]
 pub fn base(root: &Path, relative: &Path, side: u32) -> Option<DynamicImage> {
     Some(fitted(picture(&root.join(relative), side)?, side))
+}
+
+/// As [`base`], or for a photo in an added folder that is not there now,
+/// the largest picture of it kept in `cache`.
+#[must_use]
+pub fn base_or_kept(
+    (root, relative): (&Path, &Path),
+    (content, cache): (ContentHash, Option<&Path>),
+    side: u32,
+) -> Option<DynamicImage> {
+    if relative.is_absolute() && !relative.exists() {
+        return Some(fitted(crate::previews::kept(cache?, content)?, side));
+    }
+    base(root, relative, side)
 }
 
 /// A photo decoded whole, or a frame of a video at about `side`. Videos are
@@ -234,7 +249,7 @@ fn picture(path: &Path, side: u32) -> Option<DynamicImage> {
 /// which for a JPEG skips most of the work, else whole.
 #[must_use]
 pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
-    if is_raw(path) {
+    if MediaKind::is_raw(path) {
         return raw_at(bytes, side).or_else(|| decode_plain(bytes));
     }
     let plain = !heif::is_heif(bytes) && !sin_avif::is_avif(bytes);
@@ -270,7 +285,7 @@ pub fn developed_thumbnail(
         return thumbnail(root, relative, content, cache);
     }
     if recipe.crop.is_some() {
-        let whole = base(root, relative, THUMB_SIDE * 8)?;
+        let whole = base_or_kept((root, relative), (content, cache), THUMB_SIDE * 8)?;
         return Some(crate::develop::developed(&whole, recipe, Some(THUMB_SIDE)));
     }
     let small = DynamicImage::ImageRgba8(thumbnail(root, relative, content, cache)?);

@@ -2,19 +2,17 @@
 
 use egui_kittest::kittest::Queryable;
 
-use super::{harness, library_app, press, tool_opened};
+use super::{harness, library_app, press, press_tool, tool_opened};
 use crate::app::library::colours::Colours;
 
 #[test]
 fn the_screens_colours_are_chosen_under_tools() {
     let mut harness = harness(library_app());
-    press(&mut harness, "Tools");
-    press(&mut harness, "Screen colours");
+    press_tool(&mut harness, "Screen colours");
     press(&mut harness, "Wide (Display P3)");
     assert_eq!(harness.state().app.library.screen, Colours::Wide);
     if harness.query_by_label("The screen's own profile\u{2026}").is_none() {
-        press(&mut harness, "Tools");
-        press(&mut harness, "Screen colours");
+        press_tool(&mut harness, "Screen colours");
     }
     press(&mut harness, "The screen's own profile\u{2026}");
     let sent = &harness.state().sent;

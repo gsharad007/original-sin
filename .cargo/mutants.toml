@@ -1,0 +1,5 @@
+exclude_globs = [
+  # WHY: the system's own dialogs wait for a person; what is done with the answer is tested where it is handed on
+  "crates/original-sin/src/shell/dialogs.rs",
+  "crates/original-sin/src/shell/library/dialogs.rs",
+]

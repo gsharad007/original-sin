@@ -152,6 +152,34 @@ fn short_downloads_and_stops_are_reported() {
     assert_eq!(stopped, Vec::<Fetched>::new());
 }
 
+/// A network whose user presses Stop while the first file is on its way.
+struct StoppedHalfway<'a>(&'a AtomicBool);
+
+impl Transport for StoppedHalfway<'_> {
+    fn fetch(&self, _: &Request) -> Result<Vec<u8>, Failure> {
+        Err(Failure::Network("only files are asked for".into()))
+    }
+
+    fn stream(&self, _: &Request, sink: &mut dyn Write) -> Result<u64, Failure> {
+        sink.write_all(b"he")?;
+        self.0.store(true, Ordering::Relaxed);
+        sink.write_all(b"llo")?;
+        Ok(5)
+    }
+}
+
+#[test]
+fn stopping_gives_up_the_file_on_its_way() {
+    let folder = tempfile::tempdir().expect("temp");
+    let stop = AtomicBool::new(false);
+    let files = [remote("a", "a.jpg", None), remote("b", "b.jpg", None)];
+    let web = StoppedHalfway(&stop);
+    let outcomes =
+        Drive::new(&web, session()).download(&files, folder.path(), &stop, &|_, _| panic!("told"));
+    assert_eq!(outcomes, Vec::<Fetched>::new());
+    assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 0, "no half file is left");
+}
+
 #[test]
 fn an_expired_token_is_renewed_once() {
     let script = Script::new(&[

@@ -1,14 +1,17 @@
 //! Reading one library folder on its own, for browsing.
 #![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
-use sin_engine::{Cancel, index, visual_hash_of};
+use sin_engine::{Cancel, held_now, index, visual_hash_of};
 use tempfile::TempDir;
 
 mod support;
-use support::{TAKEN, gradient, jpeg, put, quiet, with_exif, with_gps, with_offset, zip_of};
+use support::{
+    TAKEN, android_video, boxed, gradient, jpeg, put, quiet, with_exif, with_gps, with_offset,
+    zip_of,
+};
 
 fn indexed(root: &Path, cache: Option<&Path>) -> sin_engine::Index {
     index(root, cache, &Cancel::default(), &quiet).unwrap()
@@ -41,6 +44,22 @@ fn places_survive_the_cache() {
 }
 
 #[test]
+fn what_a_few_photos_hold_now_is_read_without_the_rest() {
+    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    for (name, shade) in [("a.jpg", 10), ("trip/b.jpg", 20), ("c.jpg", 30)] {
+        put(library.path(), name, &jpeg(16, 8, shade));
+    }
+    let before = indexed(library.path(), Some(cache.path())).facts;
+    put(library.path(), "trip/b.jpg", &jpeg(24, 8, 90));
+    let asked = ["a.jpg", "trip/b.jpg", "gone.jpg"].map(PathBuf::from);
+    let now = held_now(library.path(), cache.path(), &asked);
+    let paths: Vec<_> = now.iter().map(|fact| &fact.path).collect();
+    assert_eq!(paths, [&asked[0], &asked[1]]);
+    let was = |path| before.iter().find(|fact| &fact.path == path).unwrap().content;
+    assert!(now[0].content == was(&asked[0]) && now[1].content != was(&asked[1]));
+}
+
+#[test]
 fn zips_and_hidden_folders_in_a_library_are_not_browsed() {
     let library = TempDir::new().unwrap();
     put(library.path(), "loose.jpg", &jpeg(8, 8, 1));
@@ -66,11 +85,6 @@ fn the_public_visual_hash_matches_a_resized_copy() {
     let big = DynamicImage::ImageRgb8(gradient(320, 240));
     let small = big.thumbnail(80, 60);
     assert!(visual_hash_of(&big).looks_like(visual_hash_of(&small)));
-}
-
-fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
-    let size = u32::try_from(body.len() + 8).unwrap();
-    [&size.to_be_bytes()[..], kind, body].concat()
 }
 
 /// A MOV file as an iPhone lays it out: the pictures, then the `moov` box
@@ -115,16 +129,6 @@ fn a_video_gives_its_own_time_place_and_camera_and_keeps_them_in_the_cache() {
     }
 }
 
-/// An MP4 file as Android phones write one: universal time in `mvhd` and
-/// the phone's model, nothing of its clock.
-fn android_video(unix: i64) -> Vec<u8> {
-    let made = u32::try_from(unix + 2_082_844_800).unwrap().to_be_bytes();
-    let mvhd = boxed(b"mvhd", &[&[0u8; 4][..], &made, &made, &[0, 0, 3, 232, 0, 0, 0, 9]].concat());
-    let model = boxed(b"\xa9mod", &[&[0, 7, 0x15, 0xc7][..], b"Pixel 8"].concat());
-    let ftyp = boxed(b"ftyp", b"isom\0\0\x02\0");
-    [ftyp, boxed(b"moov", &[mvhd, boxed(b"udta", &model)].concat())].concat()
-}
-
 #[test]
 fn a_video_giving_only_universal_time_is_put_on_the_clock_of_the_photos_beside_it() {
     let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
@@ -138,6 +142,20 @@ fn a_video_giving_only_universal_time_is_put_on_the_clock_of_the_photos_beside_i
         assert_eq!(shown.as_deref(), Some("2024-03-15 10:30:30"), "ten minutes after the photo");
         assert!(video.clock_guessed);
     }
+}
+
+#[test]
+fn a_takeout_video_without_a_sidecar_keeps_the_time_it_gives_itself() {
+    let world = support::world();
+    let taken = 1_562_241_600;
+    put(world.takeout.path(), "Photos from 2019/bare.mp4", &android_video(taken));
+    put(world.takeout.path(), "Photos from 2019/told.mp4", &android_video(taken + 1));
+    let told = support::sidecar(taken + 500, "");
+    put(world.takeout.path(), "Photos from 2019/told.mp4.json", told.as_bytes());
+    let found = support::run_quick(&support::roots(world.library.path(), world.takeout.path()));
+    let given: Vec<_> =
+        found.takeout.iter().map(|f| f.utc.map(sin_core::UtcSecond::unix)).collect();
+    assert_eq!(given, [Some(taken), Some(taken + 500)]);
 }
 
 /// A Live Photo whose halves are named apart: the HEIC is the library's

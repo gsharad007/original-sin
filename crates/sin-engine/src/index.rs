@@ -1,12 +1,13 @@
 //! Reads one folder on its own, for browsing a library rather than merging into it.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sin_core::{Facts, UtcSecond};
 
+use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
-use crate::listing::Item;
+use crate::listing::{Item, these};
 use crate::progress::{Phase, Progress, Report};
 use crate::read::{Side, Source};
 use crate::scan::Listed;
@@ -60,6 +61,38 @@ pub fn index(
     stamp(&mut read.facts, &listed.listing.media);
     let unreadable = [std::mem::take(&mut listed.listing.unreadable), read.unreadable].concat();
     Ok(Index { facts: read.facts, unreadable })
+}
+
+/// The file in `cache_folder` that keeps what reading `root` found.
+#[must_use]
+pub fn scan_file(root: &Path, cache_folder: &Path) -> PathBuf {
+    file_for(cache_folder, root)
+}
+
+/// What [`index`] last found under `root`, from its cache alone: for a
+/// folder on a disk that is not there now.
+#[must_use]
+pub fn remembered(root: &Path, cache_folder: &Path) -> Vec<Facts> {
+    let mut items = Cache::load(Some(&scan_file(root, cache_folder))).items();
+    items.retain(|(item, _)| is_browsable(item));
+    let mut facts: Vec<Facts> = items.into_iter().map(|(_, facts)| facts).collect();
+    facts.sort_by(|a, b| a.path.cmp(&b.path));
+    facts
+}
+
+/// What these photos under `root` hold now: from the cache for each that is
+/// as [`index`] last found it, read again for any other. One that is not
+/// there is left out.
+#[must_use]
+pub fn held_now(root: &Path, cache_folder: &Path, photos: &[PathBuf]) -> Vec<Facts> {
+    let source = Source {
+        phase: Phase::ReadingLibrary,
+        side: Side::Library,
+        root,
+        listing: &these(root, photos),
+        cache: &Cache::load(Some(&scan_file(root, cache_folder))),
+    };
+    source.read(&Cancel::default(), &|_| {}).map(|read| read.facts).unwrap_or_default()
 }
 
 fn stamp(facts: &mut [Facts], items: &[Item]) {

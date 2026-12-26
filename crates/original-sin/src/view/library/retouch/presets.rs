@@ -4,22 +4,28 @@
 use eframe::egui::{self, Button, TextEdit};
 use sin_catalog::develop::Develop;
 
-use super::{Library, Msg, muted, send, tucked};
+use super::{Library, Msg, muted, send};
 use crate::app::library::retouch::Msg as Edit;
+use crate::view::library::fixed::cross;
 
 pub(super) fn show(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    tucked("Presets", ui, |ui| {
-        let mut picked = kept(library, ui);
-        let mut name = library.retouch.preset_name.clone();
-        let typed = ui.add(TextEdit::singleline(&mut name).hint_text("Name for this look"));
-        picked.extend(typed.changed().then(|| send(Edit::PresetName(name.clone()))));
-        let can = !name.trim().is_empty() && !recipe.look().is_untouched();
-        let save = ui.add_enabled(can, Button::new("Save as preset"));
-        let entered = typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        picked.extend((save.clicked() || (entered && can)).then(|| send(Edit::SavePreset)));
-        ui.label(muted("A preset keeps every edit but the crop, straightening and fixes placed on the photo.").small());
-        picked
-    })
+    let mut picked = Vec::new();
+    let mut name = library.retouch.preset_name.clone();
+    let typed = ui.add(TextEdit::singleline(&mut name).hint_text("Name for this look"));
+    picked.extend(typed.changed().then(|| send(Edit::PresetName(name.clone()))));
+    let can = !name.trim().is_empty() && !recipe.look().is_untouched();
+    let save = ui.add_enabled(can, Button::new("Save as preset"));
+    let entered = typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    picked.extend((save.clicked() || (entered && can)).then(|| send(Edit::SavePreset)));
+    ui.label(
+        muted(
+            "A preset keeps every edit but the crop, straightening and fixes placed on the photo.",
+        )
+        .small(),
+    );
+    ui.separator();
+    picked.extend(kept(library, ui));
+    picked
 }
 
 /// A button for each preset, to give it, and one to forget it.
@@ -29,9 +35,8 @@ fn kept(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.horizontal(|ui| {
             let give = ui.button(&preset.name).on_hover_text("Give this look to the photo");
             picked.extend(give.clicked().then(|| send(Edit::ApplyPreset(at))));
-            let forget =
-                ui.small_button("\u{2716}").on_hover_text(format!("Forget {}", preset.name));
-            picked.extend(forget.clicked().then(|| send(Edit::ForgetPreset(at))));
+            let forget = cross(ui, true, &format!("Forget {}", preset.name));
+            picked.extend(forget.then(|| send(Edit::ForgetPreset(at))));
         });
     }
     if library.retouch.presets.is_empty() {

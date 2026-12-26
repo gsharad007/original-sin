@@ -78,8 +78,7 @@ fn updating_skips_deleted_albums_and_says_when_none_are_shared() {
     assert_eq!(library.notice.as_deref(), Some("No albums are shared yet."));
     library.shares.set("Trip", Share::new(ann(), false));
     library.shares.set("Gone", Share::new(ann(), false));
-    let commands = library.family(Msg::Update);
-    let [Cmd::Family(job)] = &commands[..] else { panic!("{commands:?}") };
+    let job = updating(&mut library);
     let names: Vec<&str> = job.albums.iter().map(|album| album.name.as_str()).collect();
     assert_eq!(names, ["Trip"]);
 }
@@ -99,84 +98,48 @@ fn stopping_forgets_the_album_and_keeps_the_record() {
     );
 }
 
-/// "Trip" updated in folder F1: two photos sent, these received.
-fn trip_update(received: Vec<PathBuf>) -> Update {
-    let mut share = Share::new(BTreeSet::new(), false);
-    share.folder = "F1".into();
-    Update { name: "Trip".into(), share, received, sent: 2, ..Update::default() }
+/// What bringing the shared albums up to date asks for.
+fn updating(library: &mut Library) -> Updating {
+    let mut commands = library.family(Msg::Update);
+    match (commands.pop(), commands.is_empty()) {
+        (Some(Cmd::Family(job)), true) => *job,
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
-fn what_family_added_joins_the_album_and_is_kept() {
+fn photos_not_in_sight_are_told_apart_from_photos_taken_out() {
     let mut library = with_trip();
+    let elsewhere = Path::new(if cfg!(windows) { "D:/usb/d.jpg" } else { "/usb/d.jpg" });
+    library.catalog.albums.add("Trip", [elsewhere]);
     library.shares.set("Trip", Share::new(ann(), false));
-    library.tasks.start(Kind::Family, 2);
-    let added = PathBuf::from("Shared albums/Trip/beach.jpg");
-    let update = trip_update(vec![added.clone()]);
-    let commands = library.family(Msg::Updated("/lib".into(), Ok(vec![update])));
-    let [Cmd::SaveShares { shares, .. }, Cmd::SaveAlbums { albums, .. }] = &commands[..] else {
-        panic!("{commands:?}")
-    };
-    let trip = shares.get("Trip").expect("kept");
-    assert_eq!((trip.folder.as_str(), &trip.people), ("F1", &ann()), "people added meanwhile stay");
-    assert!(albums.contains("Trip", &added));
-    assert_eq!(
-        library.notice.as_deref(),
-        Some("Updated \u{201c}Trip\u{201d}. 2 photos sent, 1 photo added by family.")
-    );
-    assert!(library.tasks.get(Kind::Family).is_none());
+    let away: Vec<BTreeSet<String>> =
+        updating(&mut library).albums.into_iter().map(|album| album.away).collect();
+    assert_eq!(away, [BTreeSet::from([Albums::key(elsewhere)])]);
 }
 
 #[test]
-fn copies_another_computer_sent_read_in_while_updating_are_kept() {
+fn people_left_out_of_the_dialog_are_no_longer_shared_with() {
     let mut library = with_trip();
-    let mut now = Share::new(ann(), false);
-    now.sent_copy("c.mp4", "d7", "look c");
-    now.sent_copy("a.jpg", "d9", "look a there");
-    library.shares.set("Trip", now);
-    let mut update = trip_update(Vec::new());
-    update.share.sent_copy("a.jpg", "d1", "look a");
-    drop(library.family(Msg::Updated("/lib".into(), Ok(vec![update]))));
-    let trip = library.shares.get("Trip").expect("kept");
-    let sent: Vec<(&str, &str)> =
-        trip.sent.iter().map(|(key, copy)| (key.as_str(), copy.id.as_str())).collect();
-    assert_eq!(sent, [("a.jpg", "d1"), ("c.mp4", "d7")], "neither computer's copy is forgotten");
-    assert!(trip.stale.contains("d9"), "the other copy of a.jpg is binned, never fetched");
-    assert_eq!((trip.folder.as_str(), &trip.people), ("F1", &ann()));
+    let both = addresses("ann@example.com, bob@example.com");
+    library.shares.set("Trip", Share::new(both, true));
+    library.family(Msg::Open("Trip".into()));
+    library.family(Msg::People("ann@example.com".into()));
+    library.family(Msg::CanAdd(false));
+    drop(library.family(Msg::Share));
+    let trip = library.shares.get("Trip").expect("shared");
+    assert_eq!((&trip.people, trip.can_add), (&ann(), false));
 }
 
 #[test]
-fn an_answer_for_another_library_or_a_failure_changes_nothing() {
+fn a_change_made_while_updating_says_when_drive_hears_of_it() {
     let mut library = with_trip();
-    library.shares.set("Trip", Share::new(ann(), false));
-    let other = Update { name: "Trip".into(), ..Update::default() };
-    assert_eq!(library.family(Msg::Updated("/other".into(), Ok(vec![other]))), Vec::<Cmd>::new());
-    assert_eq!(library.shares.get("Trip").map(|share| share.people.len()), Some(1));
-    let failed = library.family(Msg::Updated("/lib".into(), Err("offline".into())));
-    assert_eq!(failed, Vec::<Cmd>::new());
-    assert_eq!(library.notice.as_deref(), Some("Could not update the shared albums: offline"));
+    library.tasks.start(Kind::Family, 1);
+    library.family(Msg::Open("Trip".into()));
+    library.family(Msg::People("ann@example.com".into()));
+    assert!(matches!(&library.family(Msg::Share)[..], [Cmd::SaveShares { .. }]));
+    assert!(library.notice.as_deref().is_some_and(|why| why.contains("when you next update")));
 }
 
-#[test]
-fn the_notice_counts_albums_and_tells_what_could_not_be_done() {
-    let one = Update {
-        name: "Trip".into(),
-        removed: 1,
-        failed: vec!["a.jpg: busy".into()],
-        ..Update::default()
-    };
-    assert_eq!(
-        told(std::slice::from_ref(&one)),
-        "Updated \u{201c}Trip\u{201d}. 1 photo taken out. Not done: a.jpg: busy"
-    );
-    let two = Update {
-        name: "Party".into(),
-        stopped: true,
-        failed: vec!["b.jpg: gone".into()],
-        ..Update::default()
-    };
-    assert_eq!(
-        told(&[one, two]),
-        "Stopped updating 2 shared albums. 1 photo taken out. 2 things not done, the first: a.jpg: busy"
-    );
-}
+mod answers;
+mod deleted;

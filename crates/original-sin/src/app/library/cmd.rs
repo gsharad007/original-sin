@@ -3,13 +3,13 @@ use std::path::PathBuf;
 use sin_catalog::{Albums, Develop, Meta, Shares};
 use sin_core::ContentHash;
 use sin_output::export::{ExportItem, ExportOptions};
-use sin_output::sheet::SheetItem;
+use sin_output::sheet::{Layout, SheetItem};
 use sin_sight::faces::Candidate;
 
 use super::tools::Purpose;
 use super::{
-    collage, describe, faces, family, growing, judging, merge, print, prints, retouch, share,
-    slideshow, stitch, things, upload, video, writeback, writing,
+    alikes, collage, describe, faces, family, growing, judging, merge, print, prints, remake,
+    retouch, share, slideshow, stitch, things, upload, video, writing,
 };
 use crate::app::tasks::Kind;
 
@@ -24,11 +24,6 @@ pub enum Cmd {
         root: PathBuf,
         items: Vec<(PathBuf, u16, Meta)>,
     },
-    /// Write the details into the photos themselves, after their sidecars.
-    WriteInto {
-        root: PathBuf,
-        items: writeback::Items,
-    },
     SaveAlbums {
         root: PathBuf,
         albums: Albums,
@@ -38,10 +33,27 @@ pub enum Cmd {
         root: PathBuf,
         shares: Shares,
     },
+    /// Keep what updating shared albums did in the library it was done
+    /// for, which is not the one open now.
+    KeepUpdates {
+        root: PathBuf,
+        updates: Vec<family::Update>,
+    },
+    /// Keep the albums, people and favourites an import brought.
+    KeepGains {
+        root: PathBuf,
+        gains: sin_core::Gains,
+    },
     PickFolder(Purpose),
     PickGpx,
     /// Ask for music for a slideshow.
     PickMusic,
+    /// Read how a file was made.
+    ReadMaking(remake::Asking),
+    /// Ask for a file made here, and read how it was made.
+    PickMade(remake::Asking),
+    /// Ask for the music a video was made with.
+    FindMusic,
     /// Ask for the screen's colour profile file.
     PickProfile,
     Export {
@@ -53,6 +65,8 @@ pub enum Cmd {
         root: PathBuf,
         items: Vec<SheetItem>,
         folder: PathBuf,
+        /// The name and layout of the one sheet these are, to make it again.
+        again: Option<(String, Layout)>,
     },
     ReadPicasa {
         root: PathBuf,
@@ -61,6 +75,8 @@ pub enum Cmd {
         root: PathBuf,
         photos: Vec<(PathBuf, ContentHash)>,
     },
+    /// Read whether photos that look the same hold one picture.
+    ReadPictures(alikes::Reading),
     Details {
         root: PathBuf,
         path: PathBuf,
@@ -89,7 +105,8 @@ pub enum Cmd {
     },
     OpenPath(PathBuf),
     FindFaces(faces::Hunt),
-    GroupFaces(Vec<Candidate>),
+    /// Which asking this is, given back with the groups, and the faces.
+    GroupFaces(u64, Vec<Candidate>),
     FindThings(things::Hunt),
     /// Keep the words photos show in the cache, after one was taken off.
     SaveThings(sin_sight::things::Things),
@@ -120,12 +137,7 @@ pub enum Cmd {
     },
     /// Make, in spare time and in this order, the thumbnails of these
     /// photos that the cache lacks.
-    MakeThumbnails {
-        root: PathBuf,
-        photos: Vec<(PathBuf, ContentHash)>,
-        /// The most the cache may hold, in bytes; it is trimmed to fit.
-        limit: u64,
-    },
+    MakeThumbnails(Making),
     /// Copy what is new or changed into the backup folder, checking each
     /// copy; deep also compares the copies already there.
     Backup {
@@ -174,6 +186,17 @@ pub enum Cmd {
     Stop(Kind),
 }
 
+/// The pictures to make ahead of being asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Making {
+    pub root: PathBuf,
+    pub photos: Vec<(PathBuf, ContentHash)>,
+    /// The most thumbnails may take, in bytes; they are trimmed to fit.
+    pub limit: u64,
+    /// Whether to keep screen-size copies of photos in added folders too.
+    pub large: bool,
+}
+
 impl Cmd {
     /// The kind of background work the command starts, if any.
     #[must_use]
@@ -200,7 +223,7 @@ impl Cmd {
                 | Self::Analyse { .. }
                 | Self::Places
                 | Self::Organise { .. }
-                | Self::MakeThumbnails { .. }
+                | Self::MakeThumbnails(_)
                 | Self::Backup { .. }
         )
     }
@@ -246,7 +269,7 @@ impl Cmd {
             Self::Analyse { .. } => Kind::LookAlikes,
             Self::Places => Kind::Places,
             Self::Organise { .. } => Kind::Organise,
-            Self::MakeThumbnails { .. } => Kind::Thumbnails,
+            Self::MakeThumbnails(_) => Kind::Thumbnails,
             _ => Kind::Backup,
         }
     }

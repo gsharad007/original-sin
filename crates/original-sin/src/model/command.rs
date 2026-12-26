@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sin_core::{Action, CopyJob, Layout};
-use sin_engine::{Outcome, Thoroughness};
+use sin_engine::{Chosen, Outcome, Scan, Thoroughness, Unreadable};
 
 /// One of the merge's two folders.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +22,8 @@ pub struct ScanRequest {
     pub takeout: PathBuf,
     /// How copies are put into dated folders.
     pub layout: Layout,
+    /// Whether the user chose the layout.
+    pub by_hand: bool,
     /// How hard the scan looks for copies.
     pub depth: Thoroughness,
 }
@@ -41,6 +43,19 @@ pub enum Cmd {
         /// The file, within the Takeout.
         path: PathBuf,
     },
+    /// Looks at which folders the library has, and what its disk has free.
+    LookAt(PathBuf),
+    /// Counts the zips of the export that this one is of.
+    CountParts(PathBuf),
+    /// Keeps the choices made, for when the same two are merged again.
+    KeepChoices {
+        /// What is merged.
+        request: ScanRequest,
+        /// Each choice, with what the file it is for holds.
+        choices: Vec<Chosen>,
+    },
+    /// Works out what the copies would add to photos besides themselves.
+    Weigh(Arc<Scan>, Arc<Vec<Action>>),
     /// Scans both folders.
     Scan(ScanRequest),
     /// Copies these files into the library.
@@ -59,6 +74,8 @@ pub enum Cmd {
         actions: Vec<Action>,
         /// What became of each copy; empty before copying.
         outcomes: Arc<Vec<Outcome>>,
+        /// The files that could not be read, and why.
+        unreadable: Vec<Unreadable>,
     },
     /// Opens a folder in the system's file manager.
     OpenFolder(PathBuf),

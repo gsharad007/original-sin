@@ -84,6 +84,12 @@ fn looks(views: &[View]) -> Vec<Look> {
         .collect()
 }
 
+fn source(relative: PathBuf) -> Source {
+    let content = sin_engine::hash_of(relative.as_os_str().as_encoded_bytes());
+    let origin = Origin { relative, ..Origin::default() };
+    Source { content, rotation: Rotation::default(), origin }
+}
+
 /// The photos saved as 16-bit PNGs in a library of their own.
 fn library(views: &[View]) -> (tempfile::TempDir, Vec<Source>) {
     let root = tempfile::tempdir().expect("tempdir");
@@ -91,14 +97,14 @@ fn library(views: &[View]) -> (tempfile::TempDir, Vec<Source>) {
         let relative = PathBuf::from(format!("pan-{at}.png"));
         let picture = DynamicImage::ImageRgb16(photo(view));
         picture.save_with_format(root.path().join(&relative), ImageFormat::Png).expect("png");
-        Source { origin: Origin { relative, ..Origin::default() }, ..Source::default() }
+        source(relative)
     });
     let sources = sources.collect();
     (root, sources)
 }
 
 fn arranged_from(views: &[View], turned: bool) -> Result<Arrangement, String> {
-    let sources = vec![Source::default(); views.len()];
+    let sources = vec![source(PathBuf::new()); views.len()];
     let cancel = Cancel::default();
     let run = Run { root: Path::new(""), sources: &sources, cancel: &cancel, report: &|_| {} };
     arrangement(&run, &looks(views), turned)
@@ -197,6 +203,14 @@ fn photos_taken_tilting_up_make_a_tall_panorama() {
     let (width, height) = stitched.picture.dimensions();
     assert!(height > width && height > 600, "{width} \u{d7} {height}");
     assert_eq!(stitched.reference, 1);
+}
+
+#[test]
+fn a_panorama_says_which_photos_it_was_made_of() {
+    let sources = ["a.jpg", "b.jpg"].map(|name| source(name.into()));
+    let made = Stitched { picture: Deep::new(1, 1), reference: 1 }.making(&sources);
+    assert_eq!((made.what.as_str(), made.value("Reference")), (WHAT, Some(2)));
+    assert_eq!(made.originals, [sources[0].original(), sources[1].original()]);
 }
 
 #[test]

@@ -1,16 +1,23 @@
 use image::{ImageFormat, Rgb, RgbImage};
-use sin_catalog::{Albums, Develop, Meta, Rating, Rotation};
+use sin_catalog::{Albums, Develop, Meta, Rotation};
 use sin_cloud::http::Failure;
 use sin_core::ContentHash;
 use sin_library::organise::Job;
 use sin_output::export::Format;
 use sin_output::watermark::{Corner, Watermark};
 
-use super::writer::{Save, save};
+use super::writer::{Save, Unsaved};
 use super::*;
 use crate::app::Msg;
 use crate::app::library::{Msg as Library, edit, organise as organising, retouch};
 use crate::shell::tests::{Canned, Inbox, hear, post};
+
+mod remade;
+mod untouched;
+
+fn save(job: Save) -> Result<usize, String> {
+    Unsaved::default().save(job)
+}
 
 fn photo(folder: &Path, name: &str) {
     let mut bytes = std::io::Cursor::new(Vec::new());
@@ -98,15 +105,20 @@ fn export_writes_copies_and_says_how_many() {
 fn contact_sheets_are_saved_page_by_page() {
     let (root, out) = one_photo();
     let (post, inbox) = post();
-    let items = vec![SheetItem {
+    let item = SheetItem {
         relative: "a.png".into(),
         content: ContentHash::from_bytes([1; 32]),
         rotation: Rotation::default(),
         develop: Develop::default(),
-    }];
-    run_here(Cmd::Sheet { root: root.path().into(), items, folder: out.path().into() }, post);
-    assert!(finished(&inbox).starts_with("Saved 1 contact sheets"));
-    assert!(out.path().join("contact-sheet-01.jpg").exists());
+    };
+    let items = vec![item; 31];
+    run_here(
+        Cmd::Sheet { root: root.path().into(), items, folder: out.path().into(), again: None },
+        post,
+    );
+    assert!(finished(&inbox).starts_with("Saved 2 contact sheets"), "thirty to a page");
+    let page = |name: &str| out.path().join(name).exists();
+    assert!(page("contact-sheet-01.jpg") && page("contact-sheet-02.jpg"));
 }
 
 #[test]
@@ -121,6 +133,19 @@ fn looks_are_worked_out_for_photos() {
         _ => None,
     });
     assert_eq!(found.map(|f| f.len()), Ok(1));
+}
+
+#[test]
+fn a_library_whose_folder_is_gone_is_not_shown_as_an_empty_one() {
+    let folder = tempfile::tempdir().expect("temp");
+    let gone = folder.path().join("unplugged");
+    let (post, inbox) = post();
+    open(&gone, &Cancel::default(), &post);
+    let why = hear(&inbox, |msg| match msg {
+        Library::Load(load::Msg::Done(_, found)) => found.err(),
+        _ => None,
+    });
+    assert!(why.contains("unplugged is not there"), "{why}");
 }
 
 #[test]
@@ -178,7 +203,8 @@ fn location_histories_are_read_from_json_and_joined_with_tracks() {
 fn a_failed_sidecar_write_names_the_photo() {
     let folder = tempfile::tempdir().expect("temp");
     std::fs::create_dir(folder.path().join("a.jpg.xmp")).expect("blocker");
-    let result = save(Save::Meta(folder.path().into(), vec![("a.jpg".into(), 0, Meta::default())]));
+    let result =
+        save(Save::Meta(folder.path().into(), vec![("a.jpg".into(), 0, Meta::default())], None));
     assert!(result.is_err_and(|why| why.contains("a.jpg")));
     std::fs::write(folder.path().join("file"), b"x").expect("file");
     let albums = save(Save::Albums(folder.path().join("file"), Albums::default()));
@@ -278,8 +304,8 @@ fn faces_are_grouped_in_the_background() {
             apart: false,
         })
         .collect();
-    run_here(Cmd::GroupFaces(candidates), post);
-    let faces::Msg::Grouped(groups) = faces_message(&inbox) else { panic!("not grouped") };
+    run_here(Cmd::GroupFaces(3, candidates), post);
+    let faces::Msg::Grouped(3, groups) = faces_message(&inbox) else { panic!("not grouped") };
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].faces.len(), 2);
 }
@@ -298,7 +324,7 @@ fn the_writer_moves_photos_with_their_sidecars_in_turn() {
     let (post, inbox) = post();
     let writer = Writer::start(post);
     let meta = Meta { favorite: true, ..Meta::default() };
-    writer.write(root.path().into(), vec![("a.png".into(), 0, meta)]);
+    writer.write((root.path().into(), None), vec![("a.png".into(), 0, meta)]);
     writer.organise(root.path().into(), Job::Relocate(vec![("a.png".into(), "trip/a.png".into())]));
     assert_eq!(organised(&inbox), [("a.png".into(), Ok(()))]);
     assert!(root.path().join("trip/a.png").is_file());
@@ -348,27 +374,6 @@ fn the_writer_keeps_corrected_guesses_in_the_cache_in_turn() {
     assert!(saved(&inbox).is_err_and(|why| why.starts_with("what photos show")));
     writer.cache(Kept::Faces(faces), Some(blocked.join("cache")));
     assert!(saved(&inbox).is_err_and(|why| why.starts_with("faces")));
-}
-
-#[test]
-fn the_writer_writes_details_into_photos_and_names_those_it_could_not() {
-    let folder = tempfile::tempdir().expect("temp");
-    let scans = folder.path().join("scans");
-    let (post, inbox) = post();
-    let writer = Writer::start(post);
-    photo(folder.path(), "a.png");
-    photo(folder.path(), "b.png");
-    let meta = sin_catalog::Meta { rating: Rating::new(4).expect("stars"), ..Default::default() };
-    let item = |name: &str| (PathBuf::from(name), ContentHash::from_bytes([1; 32]), meta.clone());
-    let root = folder.path().to_path_buf();
-    writer.write_into(root.clone(), vec![item("a.png"), item("b.png")], Some(scans.clone()));
-    assert_eq!(saved(&inbox), Ok(2));
-    let written = std::fs::read(folder.path().join("a.png")).expect("photo");
-    assert!(written.windows(10).any(|bytes| bytes == b"xmp:Rating"));
-    writer.write_into(root.clone(), vec![item("a.png"), item("gone.png")], Some(scans));
-    assert!(saved(&inbox).is_err_and(|why| why.starts_with("into the photo ")));
-    writer.write_into(root, vec![item("gone.png"), item("lost.png")], None);
-    assert!(saved(&inbox).is_err_and(|why| why.starts_with("into 2 photos, such as ")));
 }
 
 #[test]

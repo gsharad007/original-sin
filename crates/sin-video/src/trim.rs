@@ -13,12 +13,17 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::Duration;
 
+use sin_catalog::{Making, Original};
+use sin_core::ContentHash;
 use sin_engine::Cancel;
 
 use sin_imaging::video::{ffmpeg, input, quiet};
 
 /// What a trim stopped by the user says.
 pub const STOPPED: &str = "stopped";
+
+/// What a trimmed video says it is.
+pub const WHAT: &str = "trimmed video";
 
 /// How a video is cut.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,6 +50,31 @@ pub fn trimmed_name(path: &Path) -> PathBuf {
         .map(|name| path.with_file_name(name))
         .find(|candidate| !candidate.exists())
         .unwrap_or_else(|| path.with_file_name(format!("{stem} (trimmed){extension}")))
+}
+
+/// How the part of the video at `path` between `span`'s seconds is cut out.
+#[must_use]
+pub fn making(
+    path: &Path,
+    content: ContentHash,
+    ((from, until), cut): ((f64, f64), Cut),
+) -> Making {
+    let original = Original::whole(path, content).with("From", &from).with("Until", &until);
+    let name = CUTS.iter().find(|(_, known)| *known == cut).map_or("", |(name, _)| name);
+    Making::new(WHAT, vec![original]).with("Cut", &name)
+}
+
+const CUTS: [(&str, Cut); 2] = [("quick", Cut::Quick), ("exact", Cut::Exact)];
+
+/// Which seconds of its video a trimmed one is, and how it was cut, read
+/// back from what it says; none if it does not say so.
+#[must_use]
+pub fn from_making(making: &Making) -> Option<((f64, f64), Cut)> {
+    let second = |name| making.originals.first()?.text(name)?.parse().ok();
+    let (from, until): (f64, f64) = (second("From")?, second("Until")?);
+    let (_, cut) = CUTS.into_iter().find(|(name, _)| Some(*name) == making.text("Cut"))?;
+    let sound = from >= 0.0 && from < until && until.is_finite();
+    sound.then_some(((from, until), cut))
 }
 
 /// Writes the part of `path` from `span.0` to `span.1` seconds to `to`,

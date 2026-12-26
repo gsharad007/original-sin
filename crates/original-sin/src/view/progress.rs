@@ -21,7 +21,7 @@ fn meter(ui: &mut egui::Ui, UnderWay { progress, cancelling }: UnderWay) -> Vec<
         ui.add(ProgressBar::new(ratio(done, total)).show_percentage().animate(total == 0));
         ui.label(muted(format!("{done} of {total}")));
         let label = if cancelling { text::CANCELLING } else { text::CANCEL };
-        ui.add_enabled(!cancelling, egui::Button::new(label))
+        ui.add_enabled(!cancelling, egui::Button::new(label).min_size(egui::vec2(120.0, 0.0)))
             .clicked()
             .then_some(Msg::CancelRequested)
     })

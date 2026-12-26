@@ -92,7 +92,7 @@ fn shares_are_kept_as_json_and_two_copies_merge() {
     let trip = shares.get("Trip").expect("kept");
     assert_eq!(trip.people, ids(&["ann@example.com", "bob@example.com"]));
     assert_eq!((trip.sent["a.jpg"].id.as_str(), trip.sent["z.jpg"].id.as_str()), ("1", "8"));
-    assert_eq!((trip.folder.as_str(), trip.can_add), ("folder", true));
+    assert_eq!((trip.folder.as_str(), trip.can_add), ("folder", false));
     assert!(shares.stop("Party").is_some() && shares.get("Party").is_none());
 }
 

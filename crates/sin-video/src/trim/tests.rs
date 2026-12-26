@@ -16,6 +16,18 @@ fn trimmed_copies_get_names_nothing_has() {
 }
 
 #[test]
+fn what_was_kept_of_a_video_reads_back() {
+    let made = |span| making(Path::new("a.mp4"), ContentHash::from_bytes([1; 32]), span);
+    for kept in [((0.1 + 0.2, 7.25), Cut::Exact), ((0.0, 1.0), Cut::Quick)] {
+        assert_eq!(from_making(&made(kept)), Some(kept));
+    }
+    assert_eq!(from_making(&made(((2.0, 1.0), Cut::Quick))), None);
+    assert_eq!(from_making(&made(((2.0, 2.0), Cut::Quick))), None, "nothing of it");
+    assert_eq!(from_making(&made(((0.0, f64::INFINITY), Cut::Quick))), None);
+    assert_eq!(from_making(&Making::new(WHAT, Vec::new())), None);
+}
+
+#[test]
 fn quick_cuts_start_on_a_key_picture_and_exact_ones_where_asked() {
     let folder = tempfile::tempdir().expect("folder");
     let Some(path) = clip(folder.path(), false) else { return };

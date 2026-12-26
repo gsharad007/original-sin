@@ -37,7 +37,8 @@ fn the_library_chosen_last_time_opens_as_the_window_does() {
 fn the_import_tab_looks_for_devices() {
     let mut app = App::default();
     assert!(matches!(&app.step(Msg::Tab(Tab::Import))[..], [Cmd::DetectDevices]));
-    assert!(matches!(&app.step(Msg::DetectDevices)[..], [Cmd::DetectDevices]));
+    assert!(matches!(&app.step(Msg::DetectDevices)[..], [Cmd::DetectDevices]) && app.looking);
+    assert!(app.step(Msg::Devices(Vec::new())).is_empty() && !app.looking);
     let place = sin_devices::Place::Folder("/media/cam/DCIM".into());
     let device = Device { name: "Camera".into(), place };
     drop(app.step(Msg::Devices(vec![device.clone()])));
@@ -53,6 +54,26 @@ fn a_chosen_source_becomes_the_import_folder() {
 }
 
 #[test]
+fn choosing_a_source_starts_comparing_it_with_the_library() {
+    let mut app = with_library("/lib");
+    let commands = app.step(Msg::UseSource("/media/cam/DCIM".into()));
+    assert!(matches!(&commands[..], [Cmd::Merge(merge::Cmd::Scan(_))]), "{commands:?}");
+    assert!(matches!(app.merge.screen, merge::Screen::Scanning(_)));
+}
+
+#[test]
+fn the_new_photos_are_shown_alone_after_an_import() {
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg"]);
+    absolving(&mut app, "/t");
+    drop(app.step(Msg::Merge(merge::Msg::Absolved(vec![]))));
+    app.tab = Tab::Import;
+    drop(app.step(Msg::Merge(merge::Msg::ShowNew)));
+    assert_eq!(app.tab, Tab::Library);
+    assert_eq!(app.library.collection, sin_catalog::Collection::Paths(Vec::new()));
+}
+
+#[test]
 fn a_finished_import_reloads_the_open_library() {
     let mut app = with_library("/lib");
     app.library = library(&["a.jpg"]);
@@ -64,6 +85,28 @@ fn a_finished_import_reloads_the_open_library() {
     assert!(commands.iter().any(|c| matches!(c, Cmd::Library(library::Cmd::Open { .. }))));
     assert!(!app.library.tasks.is_running(Kind::Import));
     assert_eq!(app.library.notice.as_deref(), Some("Imported 0 files."));
+}
+
+#[test]
+fn what_an_import_brought_is_kept_before_the_library_is_read_again() {
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg"]);
+    absolving(&mut app, "/t");
+    app.track_imports();
+    if let Screen::Absolving(absolving) = &mut app.merge.screen {
+        absolving.request.library = "/lib".into();
+        let extras = sin_core::Extras { favorite: true, ..Default::default() };
+        absolving.gains = [("a.jpg".into(), extras)].into();
+    }
+    let commands = app.step(Msg::Merge(merge::Msg::Absolved(vec![])));
+    let place = |wanted: fn(&library::Cmd) -> bool| {
+        commands.iter().position(|c| matches!(c, Cmd::Library(command) if wanted(command)))
+    };
+    let kept = place(|c| matches!(c, library::Cmd::KeepGains { .. })).expect("kept");
+    assert!(place(|c| matches!(c, library::Cmd::Open { .. })).is_some_and(|read| kept < read));
+    assert!(app.library.catalog.entries()[0].meta.favorite);
+    let told = "Imported 0 files. Added 1 favourite.";
+    assert_eq!(app.library.notice.as_deref(), Some(told));
 }
 
 #[test]
@@ -158,6 +201,7 @@ fn absolving(app: &mut App, takeout: &str) {
         library: "/lib".into(),
         takeout: takeout.into(),
         layout: request.layout,
+        by_hand: false,
         depth: request.depth,
     };
     app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
@@ -167,6 +211,13 @@ fn absolving(app: &mut App, takeout: &str) {
 fn imported(app: &mut App, takeout: &str, outcomes: Vec<sin_engine::Outcome>) -> Vec<Cmd> {
     absolving(app, takeout);
     app.step(Msg::Merge(merge::Msg::Absolved(outcomes)))
+}
+
+/// Four photos copied from the phone into `/stage`.
+fn staged(app: &mut App) {
+    let staged =
+        sin_devices::portable::Staged { folder: "/stage".into(), copied: 4, ..Default::default() };
+    drop(app.step(phone::Msg::Copied(Ok(staged)).into()));
 }
 
 #[test]
@@ -179,15 +230,68 @@ fn a_phone_is_copied_from_then_imported_and_its_copies_dropped() {
     assert_eq!(shown, Some((1, 4)), "shown in the status line");
     let stop = app.step(tasks::Msg::Stop(Kind::Phone).into());
     assert!(matches!(&stop[..], [Cmd::Phone(phone::Cmd::Cancel)]));
-    let staged =
-        sin_devices::portable::Staged { folder: "/stage".into(), copied: 4, ..Default::default() };
-    drop(app.step(phone::Msg::Copied(Ok(staged)).into()));
+    staged(&mut app);
     assert_eq!(app.library.notice.as_deref(), Some("Copied 4 files from Pixel 8."));
     assert_eq!(app.merge.setup_snapshot().takeout, Some("/stage".into()));
     let done = imported(&mut app, "/stage", vec![]);
     assert!(
         done.iter().any(|c| matches!(c, Cmd::Phone(phone::Cmd::Forget(f)) if f.ends_with("stage")))
     );
+}
+
+#[test]
+fn what_phones_sent_is_imported_and_its_copies_dropped() {
+    let mut app = App::default();
+    drop(app.step(home::Msg::Gathered(Ok("/sent/1".into())).into()));
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/sent/1".into()));
+    let done = imported(&mut app, "/sent/1", vec![]);
+    let forgets = |c: &Cmd| matches!(c, Cmd::Phone(phone::Cmd::Forget(f)) if f.ends_with("1"));
+    assert!(done.iter().any(forgets));
+    drop(app.step(home::Msg::Gathered(Ok("/sent/2".into())).into()));
+    let next = matches!(app.merge.screen, Screen::Scanning(_));
+    assert!(next, "a finished import gives way to the next");
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/sent/2".into()));
+}
+
+#[test]
+fn an_import_under_way_is_not_swapped_for_what_phones_sent() {
+    let mut app = App::default();
+    drop(app.step(home::Msg::Waiting(2).into()));
+    absolving(&mut app, "/first");
+    app.home.asking = true;
+    let commands = app.step(home::Msg::Import.into());
+    assert!(!commands.iter().any(|command| matches!(command, Cmd::Home(_))));
+    assert_eq!(app.library.notice.as_deref(), Some("Finish or cancel this import first."));
+    assert!(!app.home.asking && app.tab == Tab::Import);
+    assert_eq!(app.merge.setup_snapshot().takeout, Some("/first".into()));
+}
+
+/// Whether the phone's copies are dropped once an import ends that left
+/// these actions, and this many files unread.
+fn dropped_after(actions: Vec<sin_core::Action>, unread: usize) -> bool {
+    let mut app = App::default();
+    drop(app.step(phone::Msg::Copy("Pixel 8".into(), pixel()).into()));
+    staged(&mut app);
+    absolving(&mut app, "/stage");
+    if let Screen::Absolving(absolving) = &mut app.merge.screen {
+        (absolving.actions, absolving.unread) = (actions, unread);
+    }
+    let done = app.step(Msg::Merge(merge::Msg::Absolved(vec![])));
+    done.iter().any(|c| matches!(c, Cmd::Phone(phone::Cmd::Forget(_))))
+}
+
+#[test]
+fn a_phones_copies_stay_while_one_waits_for_a_choice_or_could_not_be_read() {
+    let owned =
+        sin_core::Action::Skip { path: "a.jpg".into(), why: sin_core::SkipReason::KeptOriginal };
+    let waiting = sin_core::Action::Decide {
+        path: "b.jpg".into(),
+        doubt: sin_core::Doubt::Burst,
+        candidates: Vec::new(),
+    };
+    assert!(dropped_after(vec![owned.clone()], 0));
+    assert!(!dropped_after(vec![owned.clone(), waiting], 0));
+    assert!(!dropped_after(vec![owned], 1));
 }
 
 #[test]
@@ -245,9 +349,15 @@ fn an_upload_takes_the_drive_sign_in_or_says_to_set_it_up() {
 fn choosing_a_library_from_the_library_tab_opens_it() {
     let mut app = App::default();
     let commands = app.step(merge::Msg::Picked(Side::Library, "/pics".into()).into());
-    assert!(matches!(&commands[..], [Cmd::Library(library::Cmd::Open { .. })]));
+    let looks = |command: &Cmd| matches!(command, Cmd::Merge(merge::Cmd::LookAt(_)));
+    assert!(
+        matches!(&commands[..], [look, Cmd::Library(library::Cmd::Open { .. })] if looks(look))
+    );
     app.tab = Tab::Import;
-    assert!(app.step(merge::Msg::Picked(Side::Library, "/other".into()).into()).is_empty());
+    let commands = app.step(merge::Msg::Picked(Side::Library, "/other".into()).into());
+    assert!(matches!(&commands[..], [look] if looks(look)), "only looked at");
+    let commands = app.step(Msg::Tab(Tab::Import));
+    assert!(commands.iter().any(looks), "looked at again, as its folders may have changed");
 }
 
 #[test]
@@ -267,4 +377,36 @@ fn updating_shared_albums_takes_the_drive_sign_in_or_says_to_set_it_up() {
     };
     assert_eq!(updating.signing.client.id, "client");
     assert!(app.library.tasks.is_running(Kind::Family));
+}
+
+#[test]
+fn what_an_import_brought_is_backed_up_at_once_if_the_user_wants_that() {
+    use crate::app::library::backup::Place;
+    let outcome = || sin_engine::Outcome {
+        job: sin_core::CopyJob {
+            from: "a.jpg".into(),
+            to: "2024/a.jpg".into(),
+            content: sin_core::ContentHash::from_bytes([1; 32]),
+            bytes: 1,
+            stamp: None,
+            taken: None,
+            clock: None,
+            place: None,
+            caption: None,
+        },
+        result: Ok(sin_engine::Copied { details_kept: false }),
+    };
+    let backs_up = |app: &mut App, outcomes| {
+        let done = imported(app, "/takeout", outcomes);
+        done.iter().any(|c| matches!(c, Cmd::Library(library::Cmd::Backup { .. })))
+    };
+    let mut app = App { library: library::testing::library(&["b.jpg"]), ..App::default() };
+    app.library.backups.add("/lib".into(), Place { folder: "/disk".into(), last: None });
+    assert!(!backs_up(&mut app, vec![outcome()]), "not asked for");
+    app.library.backups.after_import = true;
+    assert!(!backs_up(&mut app, vec![]), "nothing came in");
+    assert!(backs_up(&mut app, vec![outcome()]));
+    app.library.tasks.finish(Kind::Backup);
+    app.library.root = None;
+    assert!(backs_up(&mut app, vec![outcome()]), "though the library is not open");
 }

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use sin_catalog::shares::{Sent, Share};
+use sin_catalog::shares::{Grant, Sent, Share};
 use sin_output::export::{ExportItem, ExportOptions, Format};
 
 use super::*;
@@ -82,7 +82,7 @@ fn trip(root: &Path, folder: &str) -> Updating {
     let mut share =
         Share::new(["ann@example.com", "bob@example.com"].map(String::from).into(), true);
     share.folder = folder.to_owned();
-    share.told.insert("ann@example.com".into());
+    share.granted("ann@example.com", Grant { id: "A".into(), can_add: true });
     share.sent.insert("b.jpg".into(), Sent { id: "OLD".into(), look: "look b".into() });
     let photos = vec![a_photo()];
     let options = ExportOptions {
@@ -91,7 +91,7 @@ fn trip(root: &Path, folder: &str) -> Updating {
         format: Format::Png,
         watermark: None,
     };
-    let albums = vec![Outgoing { name: "Trip".into(), share, photos }];
+    let albums = vec![Outgoing { name: "Trip".into(), share, photos, away: BTreeSet::new() }];
     Updating { root: root.to_path_buf(), albums, options, signing: signed_in() }
 }
 
@@ -154,13 +154,36 @@ fn what_drive_refuses_is_told_and_the_rest_still_done() {
 }
 
 #[test]
-fn the_shared_albums_record_is_saved_in_the_library() {
-    let root = tempfile::tempdir().expect("temp");
-    let mut shares = sin_catalog::Shares::default();
-    shares.set("Trip", Share::new(BTreeSet::from(["ann@example.com".to_owned()]), false));
-    let mut shell = shell();
-    let save = library::Cmd::SaveShares { root: root.path().into(), shares: shares.clone() };
-    shell.run(Cmd::Library(save), &egui::Context::default());
-    assert_eq!(super::saved_result(&shell), Ok(0));
-    assert_eq!(sin_library::load_shares(root.path()), shares);
+fn copies_of_photos_not_in_sight_are_neither_binned_nor_forgotten() {
+    let web = drive();
+    let (root, mut shell) = shell_over(web.clone());
+    let mut job = trip(root.path(), "F1");
+    job.albums[0].away = ["b.jpg", "never sent.jpg"].map(String::from).into();
+    let (_, done) = updated(&mut shell, job);
+    let [update] = &done.expect("updated")[..] else { panic!("one album") };
+    assert_eq!((update.sent, update.removed), (1, 0));
+    assert_eq!(update.share.sent.keys().collect::<Vec<_>>(), ["a.jpg", "b.jpg"]);
+    assert!(!binned(&web));
 }
+
+#[test]
+fn a_photo_whose_new_copy_cannot_be_sent_keeps_its_old_one() {
+    let web = drive();
+    let (root, mut shell) = shell_over(web.clone());
+    std::fs::remove_file(root.path().join("a.jpg")).expect("gone");
+    let mut job = trip(root.path(), "F1");
+    let old = Sent { id: "OLD".into(), look: "look before".into() };
+    job.albums[0].share.sent = [("a.jpg".to_owned(), old.clone())].into();
+    let update = updated(&mut shell, job).1.expect("updated").remove(0);
+    assert_eq!((update.sent, update.removed, update.failed.len()), (0, 0, 1));
+    assert_eq!(update.share.sent["a.jpg"], old, "to be replaced next time");
+    assert!(!binned(&web));
+}
+
+/// Whether Drive was asked to bin the old copy.
+fn binned(web: &Script) -> bool {
+    web.1.lock().expect("lock").iter().any(|url| url.contains("files/OLD?"))
+}
+
+mod people;
+mod records;

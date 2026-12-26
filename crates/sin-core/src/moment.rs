@@ -12,6 +12,41 @@ pub struct LocalSecond(i64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UtcSecond(i64);
 
+/// How far into its second a photo was taken, in thousandths.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Fraction(u16);
+
+impl Fraction {
+    /// The fraction written in Exif's digits after the point (`5` is half a
+    /// second); none if the text is not digits.
+    #[must_use]
+    pub fn parse_exif(text: &str) -> Option<Self> {
+        let digits = text.trim_end_matches('\0').trim();
+        let is_number = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+        let thousandths: String = digits.chars().chain("00".chars()).take(3).collect();
+        is_number.then(|| thousandths.parse().ok()).flatten().map(Self)
+    }
+
+    /// The fraction of this many thousandths.
+    #[must_use]
+    pub const fn from_thousandths(thousandths: u16) -> Self {
+        Self(thousandths)
+    }
+
+    /// The thousandths of a second.
+    #[must_use]
+    pub const fn thousandths(self) -> u16 {
+        self.0
+    }
+
+    /// Whether two photos of one second could be one shot: true unless both
+    /// say when in it they were taken and differ.
+    #[must_use]
+    pub fn is_compatible(lhs: Option<Self>, rhs: Option<Self>) -> bool {
+        lhs.zip(rhs).is_none_or(|(lhs, rhs)| lhs == rhs)
+    }
+}
+
 impl LocalSecond {
     /// The time written in Exif's `YYYY:MM:DD HH:MM:SS`; none if the text is
     /// not one.

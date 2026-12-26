@@ -67,3 +67,4 @@ commits	commit:	Bring back the parser	what the change is doing
 pr	env:PR_TITLE	Adding the parser	PR body above
 pr	env:PR_TITLE	Fixed the parser	what the change is doing
 deviations	.github/dependabot.yml	version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    schedule: { interval: weekly }\n    ignore:\n      - dependency-name: left-pad\n	dependabot-ignore:left-pad has no record
+mutants	sh:	echo sin-core >> quality/mutants.txt && mkdir fake && printf '#!/bin/sh\nfor out; do :; done\nmkdir -p "$out/mutants.out"\necho a > "$out/mutants.out/missed.txt"\nexit 3\n' > fake/cargo && chmod +x fake/cargo && echo "PATH=$PWD/fake:$PATH" >> "$PWD.env"	the tests missed the mutants

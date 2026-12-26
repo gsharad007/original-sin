@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use sin_catalog::{Edit, Face, Tag, when};
 use sin_core::Place;
 
-use super::history::Step;
+use super::history::{Last, Step};
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 
@@ -19,6 +19,8 @@ pub enum Field {
     Person,
     Album,
     Caption,
+    /// What is remarked of the photo, which copies do not carry.
+    Note,
     SearchName,
     Latitude,
     Longitude,
@@ -31,7 +33,11 @@ pub enum Field {
     ShareTitle,
     Creator,
     Copyright,
-    /// The name to save the creator and copyright under.
+    /// The caption a template gives, which each photo fills in.
+    Wording,
+    /// The keywords a template gives.
+    Keywords,
+    /// The name to save the creator, copyright, caption and keywords under.
     RightsName,
 }
 
@@ -44,31 +50,33 @@ pub enum Msg {
     DeleteAlbum(String),
     ForgetSearch(String),
     Saved(Result<usize, String>),
+    /// What could not be saved before is saved now.
+    SavedAfterAll,
     Undo,
     Redo,
+    /// Makes the last change again, to the photos chosen now.
+    Repeat,
 }
+
+/// What a date is typed as.
+const WHENS: &str = "a time, a date such as June 1987 or 1980s, or a shift such as +2h or -1d 30m.";
 
 impl Library {
     pub(super) fn edit(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
-            Msg::Apply(edit) => {
-                let before = self.catalog.apply(&self.reach(&edit), &edit);
-                self.remember(Step::metas(before))
-            }
+            Msg::Apply(edit) => self.change(vec![edit]),
             Msg::Draft(field, text) => {
                 *self.draft_mut(field) = text;
                 Vec::new()
             }
             Msg::Commit(field) => self.commit(field),
             Msg::LeaveAlbum(name) => self.leave_album(&name),
-            Msg::DeleteAlbum(name) => self.change_albums(|albums| albums.delete(&name)),
+            Msg::DeleteAlbum(name) => self.delete_album(&name),
             Msg::ForgetSearch(name) => self.change_albums(|albums| albums.forget_search(&name)),
-            Msg::Saved(result) => {
-                self.saved(result);
-                Vec::new()
-            }
             Msg::Undo => self.undo(),
             Msg::Redo => self.redo(),
+            Msg::Repeat => self.repeat(),
+            saved => self.no_command(|library| library.saved(saved)),
         }
     }
 
@@ -83,12 +91,13 @@ impl Library {
     }
 
     fn commit(&mut self, field: Field) -> Vec<Cmd> {
-        let text = self.draft_mut(field).trim().to_owned();
+        let text = self.typed_into(field);
         match field {
             Field::Tag | Field::Person | Field::Caption => self.commit_to_photos(field, text),
             Field::Latitude | Field::Longitude => self.place_from_drafts(),
             Field::Shift | Field::Taken => self.fix_dates(field, &text),
             Field::Creator | Field::Copyright => self.commit_rights(field, text),
+            Field::Note => self.change(vec![Edit::Note(Some(text))]),
             _ if text.is_empty() => Vec::new(),
             _ => self.commit_name(field, &text),
         }
@@ -99,6 +108,8 @@ impl Library {
     fn commit_to_photos(&mut self, field: Field, text: String) -> Vec<Cmd> {
         match field {
             Field::Tag => self.edits_then_clear(field, &tag_edits(&text)),
+            // WHY: the field commits whenever it is left, also by someone who only read it
+            Field::Caption if text == self.own_caption() => Vec::new(),
             Field::Caption => {
                 let caption = Some(text).filter(|t| !t.is_empty());
                 self.edit(Msg::Apply(Edit::Caption(caption)))
@@ -109,6 +120,12 @@ impl Library {
                 self.edits_then_clear(field, &[Edit::AddPerson(Face { name: text, area })])
             }
         }
+    }
+
+    /// The caption of the photo in focus, which the field shows.
+    fn own_caption(&self) -> &str {
+        let entry = self.current().and_then(|at| self.catalog.get(at));
+        entry.and_then(sin_catalog::Entry::caption).unwrap_or_default().trim()
     }
 
     /// An album joined, a search saved or creator and copyright saved,
@@ -123,17 +140,15 @@ impl Library {
     }
 
     /// Moves the chosen photos' times by a typed shift, or sets them to a
-    /// typed time.
+    /// typed time, or to a date known only roughly.
     fn fix_dates(&mut self, field: Field, text: &str) -> Vec<Cmd> {
         let targets = self.with_partners(self.targets(), false);
         let before = match field {
             Field::Shift => when::parse_shift(text).map(|s| self.catalog.shift_dates(&targets, s)),
-            _ => when::parse(text).map(|t| self.catalog.apply(&targets, &Edit::Taken(Some(t)))),
+            _ => when::said(text).map(|t| self.catalog.apply(&targets, &Edit::Taken(Some(t)))),
         };
         let Some(before) = before else {
-            self.notice = Some(format!(
-                "\u{201c}{text}\u{201d} is not a time or a shift like +2h or -1d 30m."
-            ));
+            self.notice = Some(format!("\u{201c}{text}\u{201d} is not {WHENS}"));
             return Vec::new();
         };
         self.draft_mut(field).clear();
@@ -142,7 +157,22 @@ impl Library {
 
     fn edits_then_clear(&mut self, field: Field, edits: &[Edit]) -> Vec<Cmd> {
         self.draft_mut(field).clear();
-        self.apply_all(edits)
+        self.change(edits.to_vec())
+    }
+
+    /// A change the user made, kept to be made again.
+    pub(super) fn change(&mut self, edits: Vec<Edit>) -> Vec<Cmd> {
+        let commands = self.apply_all(&edits);
+        self.history.last = Some(Last::Edits(edits));
+        commands
+    }
+
+    fn repeat(&mut self) -> Vec<Cmd> {
+        match self.history.last.clone() {
+            Some(Last::Edits(edits)) => self.apply_all(&edits),
+            Some(Last::Album(name)) => self.join_album(&name),
+            None => Vec::new(),
+        }
     }
 
     /// Applies the edits to the chosen photos as one step to undo.
@@ -150,6 +180,15 @@ impl Library {
         let before =
             edits.iter().flat_map(|edit| self.catalog.apply(&self.reach(edit), edit)).collect();
         self.remember(Step::metas(before))
+    }
+
+    /// Whether every photo an edit applies to is a favourite.
+    pub fn are_favourites(&self) -> bool {
+        let is = |at: &usize| self.catalog.get(*at).is_some_and(|photo| photo.meta.favorite);
+        if self.viewer.is_some() || self.selected.is_empty() {
+            return self.current().as_ref().is_some_and(is);
+        }
+        self.selected.iter().all(is)
     }
 
     fn place_from_drafts(&mut self) -> Vec<Cmd> {
@@ -167,24 +206,33 @@ impl Library {
 
     fn join_album(&mut self, name: &str) -> Vec<Cmd> {
         self.draft_mut(Field::Album).clear();
+        self.history.last = Some(Last::Album(name.to_owned()));
         let paths = self.target_paths();
-        self.change_albums(|albums| {
-            albums.add(name, paths.iter().map(PathBuf::as_path));
-        })
+        self.change_albums(|albums| albums.add(name, paths.iter().map(PathBuf::as_path)))
     }
 
     fn save_search(&mut self, name: &str) -> Vec<Cmd> {
         self.draft_mut(Field::SearchName).clear();
-        let query = self.query.clone();
-        self.change_albums(|albums| {
-            albums.save_search(name, &query);
-        })
+        let query = self.search_text().to_owned();
+        self.change_albums(|albums| albums.save_search(name, &query))
     }
 
-    fn change_albums(&mut self, change: impl FnOnce(&mut sin_catalog::Albums)) -> Vec<Cmd> {
+    pub(super) fn change_albums<T>(
+        &mut self,
+        change: impl FnOnce(&mut sin_catalog::Albums) -> T,
+    ) -> Vec<Cmd> {
         let before = self.catalog.albums.clone();
         change(&mut self.catalog.albums);
-        self.remember(Step::albums(before))
+        let shares = self.unshare_since(&before);
+        self.remember(Step::albums(before, shares))
+    }
+
+    /// Deletes an album, which is then no longer shared either.
+    fn delete_album(&mut self, name: &str) -> Vec<Cmd> {
+        if self.shares.get(name).is_some() {
+            self.notice = Some(super::family::no_longer_kept(name));
+        }
+        self.change_albums(|albums| albums.delete(name))
     }
 
     pub(crate) fn target_paths(&self) -> Vec<PathBuf> {
@@ -193,19 +241,21 @@ impl Library {
         entries.map(|entry| entry.path().to_path_buf()).collect()
     }
 
-    fn saved(&mut self, result: Result<usize, String>) {
-        match result {
-            Ok(count) => self.tasks.advance(Kind::Save, count),
-            Err(why) => {
+    /// What the saving of changes tells of how it goes.
+    fn saved(&mut self, msg: Msg) {
+        match msg {
+            Msg::Saved(Ok(count)) => self.tasks.advance(Kind::Save, count),
+            Msg::Saved(Err(why)) => {
                 self.tasks.finish(Kind::Save);
                 self.notice = Some(format!("Could not save: {why}"));
             }
+            _ => self.notice = Some("What could not be saved before is saved now.".to_owned()),
         }
     }
 }
 
 /// Tags typed as `beach, Places/France`.
-fn tag_edits(text: &str) -> Vec<Edit> {
+pub(super) fn tag_edits(text: &str) -> Vec<Edit> {
     text.split([',', ';']).filter_map(Tag::parse).map(Edit::AddTag).collect()
 }
 
@@ -241,6 +291,10 @@ mod tests {
         );
         drop(library.edit(Msg::Saved(Ok(2))));
         assert!(!library.tasks.is_running(Kind::Save));
+        drop(library.edit(Msg::Saved(Err("a.jpg: full".into()))));
+        assert_eq!(library.notice.as_deref(), Some("Could not save: a.jpg: full"));
+        drop(library.edit(Msg::SavedAfterAll));
+        assert!(library.notice.as_deref().is_some_and(|told| told.ends_with("is saved now.")));
     }
 
     #[test]
@@ -255,6 +309,20 @@ mod tests {
         assert!(meta.has_person("Ada"));
         assert_eq!(meta.caption.as_deref(), Some("At the sea"));
         assert_eq!(typed(&mut library, Field::Person, "  "), Vec::<Cmd>::new());
+    }
+
+    #[test]
+    fn leaving_the_caption_unchanged_leaves_every_caption() {
+        let mut library = library(&["a.jpg", "b.jpg"]);
+        library.selected = [0, 1].into();
+        library.focus = Some(0);
+        drop(library.catalog.replace_meta(1, sin_catalog::Meta::default()));
+        drop(library.catalog.apply(&[1], &Edit::Caption(Some("Dawn".into()))));
+        library.sync_drafts();
+        assert_eq!(library.edit(Msg::Commit(Field::Caption)), Vec::<Cmd>::new());
+        assert_eq!(library.catalog.entries()[1].caption(), Some("Dawn"));
+        assert_eq!(written(&typed(&mut library, Field::Caption, "Dusk")), 2, "typed, for both");
+        assert_eq!(written(&typed(&mut library, Field::Caption, "")), 2, "cleared, for both");
     }
 
     #[test]

@@ -51,9 +51,12 @@ fn trimming_saves_the_marked_part_in_the_background() {
     drop(library.video(Msg::Cut(Cut::Exact)));
     drop(library.video(Msg::Mark(End::Start, 2.0)));
     let commands = library.video(Msg::Trim(10.0));
+    let clip = library.catalog.entries().iter().find(|entry| entry.path() == "clip.mp4");
+    let content = clip.expect("the clip").facts.content;
     let wanted = Trimming {
         root: "/lib".into(),
         path: "clip.mp4".into(),
+        content,
         span: (2.0, 10.0),
         cut: Cut::Exact,
     };

@@ -1,9 +1,8 @@
-//! Faces on screen: the groups of unnamed look-alikes down the left, the
-//! bar that names the group on show, and boxes round faces in the viewer
+//! Faces on screen: naming the group of look-alikes on show, and boxes round faces in the viewer
 //! and on the group's thumbnails.
 
 use eframe::egui::{
-    self, Align2, Button, Color32, FontId, Frame, Margin, Painter, Pos2, Rect, Stroke, StrokeKind,
+    self, Align2, Button, Color32, FontId, Painter, Pos2, Rect, Sense, Stroke, StrokeKind,
     TextEdit, Vec2,
 };
 use sin_catalog::{Area, Develop};
@@ -11,59 +10,25 @@ use sin_catalog::{Area, Develop};
 use super::crop;
 use crate::app::Msg;
 use crate::app::library::{Library, faces};
-use crate::theme;
+use crate::view::reach;
 use sin_cast::NearestFrom;
-use sin_sight::faces::Group;
 
 const UNNAMED: Color32 = Color32::from_rgb(250, 204, 21);
 const NAMED: Color32 = Color32::from_rgb(240, 240, 240);
 
-/// The groups of unnamed faces that look alike, each a row to show.
-pub(super) fn sidebar(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let groups = &library.faces.groups;
-    let Some(header) = super::sidebar::titled("Unnamed faces", groups.len()) else {
-        return Vec::new();
-    };
-    let body = |ui: &mut egui::Ui| {
-        let rows = groups.iter().enumerate();
-        rows.filter_map(|(at, group)| group_row(library, ui, at, group)).collect::<Vec<Msg>>()
-    };
-    header.show(ui, body).body_returned.unwrap_or_default()
-}
-
-fn group_row(library: &Library, ui: &mut egui::Ui, at: usize, group: &Group) -> Option<Msg> {
-    let count = group.faces.len();
-    let label = group.guess.as_ref().map_or_else(
-        || format!("Person {}   {count}", at + 1),
-        |guess| format!("{guess}?   {count}"),
-    );
-    let row = ui.selectable_label(library.faces.chosen == Some(at), label);
-    row.clicked().then(|| faces::Msg::Choose(at).into())
-}
-
-/// Above the thumbnails of a group: who they are, with the guess offered.
-pub(super) fn banner(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+/// While a group is on show: who they are, with the guess offered.
+pub(super) fn naming(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let Some(group) = library.faces.chosen_group() else { return Vec::new() };
-    let frame = Frame::new().fill(theme::CARD).inner_margin(Margin::same(8)).corner_radius(6);
-    let inner = frame.show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(how_many(group.faces.len()));
-            let mut picked = Vec::new();
-            if let Some(guess) = &group.guess {
-                let yes = ui.button(format!("They are {guess}"));
-                picked.extend(yes.clicked().then(|| faces::Msg::Name(guess.clone()).into()));
-            }
-            picked.extend(name_field(&library.faces.draft, ui));
-            picked.extend(not_them(library, ui));
-            picked
-        })
-        .inner
-    });
-    ui.add_space(6.0);
-    inner.inner
+    let mut picked = name_field(&library.faces.draft, ui);
+    picked.extend(not_them(library, ui));
+    if let Some(guess) = &group.guess {
+        let yes = ui.button(format!("They are {guess}")).clicked();
+        picked.extend(yes.then(|| faces::Msg::Name(guess.clone()).into()));
+    }
+    picked
 }
 
-fn how_many(faces: usize) -> String {
+pub(super) fn how_many(faces: usize) -> String {
     match faces {
         1 => "One face left in this group.".to_owned(),
         count => format!("{count} faces that look like one person."),
@@ -81,11 +46,11 @@ pub(super) fn not_them(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
     button.clicked().then(|| faces::Msg::NotThem.into())
 }
 
+const ASK: &str = "Who is this?";
+
 fn name_field(draft: &str, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut text = draft.to_owned();
-    let question = ui.label("Who is this?");
-    let field = TextEdit::singleline(&mut text).hint_text("Their name").desired_width(180.0);
-    let typed = ui.add(field).labelled_by(question.id);
+    let typed = ui.add(TextEdit::singleline(&mut text).hint_text(ASK).desired_width(110.0));
     let entered = typed.lost_focus() && super::consume_enter(ui);
     let button = ui.add_enabled(!text.trim().is_empty(), Button::new("Name them"));
     let mut picked: Vec<Msg> =
@@ -143,13 +108,17 @@ pub(super) fn outlines(
         let chosen = library.faces.picked.is_some_and(|picked| picked == area);
         let over = hover.is_some_and(|p| rect.contains(p));
         outline(&painter, rect, name, (chosen, over));
-        let clicked =
-            response.clicked() && response.interact_pointer_pos().is_some_and(|p| rect.contains(p));
-        if clicked && name.is_none() {
+        if name.is_none() && pressed(ui, (rect, area)) {
             picked = Some(faces::Msg::Pick((!chosen).then_some(area)).into());
         }
     }
     picked
+}
+
+/// Whether an unnamed face was clicked, by the pointer or by its letters.
+fn pressed(ui: &egui::Ui, (rect, area): (Rect, Area)) -> bool {
+    reach::late(ui, rect);
+    ui.interact(rect, ui.scope_id().with((area.x, area.y)), Sense::click()).clicked()
 }
 
 fn outline(painter: &Painter, rect: Rect, name: Option<&str>, (chosen, over): (bool, bool)) {
@@ -158,7 +127,7 @@ fn outline(painter: &Painter, rect: Rect, name: Option<&str>, (chosen, over): (b
     painter.rect_stroke(rect, 4.0, Stroke::new(width, color), StrokeKind::Outside);
     let label = match (name, chosen) {
         (Some(name), _) => Some(name.to_owned()),
-        (None, true) => Some("Type their name under People".to_owned()),
+        (None, true) => Some("Type their name under Info".to_owned()),
         (None, false) => over.then(|| "Click to name".to_owned()),
     };
     if let Some(label) = label {

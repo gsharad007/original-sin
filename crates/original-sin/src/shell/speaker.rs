@@ -4,7 +4,7 @@
 //! sound comes in through a queue a reader thread fills; the stream's own
 //! thread empties it and counts what it played, which is the clock the
 //! pictures follow. Anything but 32- or 16-bit sound, or no speaker, and
-//! videos play silent.
+//! videos play silent, as does a video whose speaker is unplugged.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -14,9 +14,13 @@ use std::thread;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SampleFormat, SizedSample};
+use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample};
 use sin_cast::SaturatingFrom;
 use sin_video::play::Sound;
+
+/// Problems a device gets over.
+const PASSING: [ErrorKind; 4] =
+    [ErrorKind::DeviceBusy, ErrorKind::DeviceChanged, ErrorKind::RealtimeDenied, ErrorKind::Xrun];
 
 /// What the reader and the speaker share.
 #[derive(Default)]
@@ -30,6 +34,8 @@ pub(crate) struct Shared {
     muted: AtomicBool,
     /// The reader came to the end of the sound.
     ended: AtomicBool,
+    /// The device is gone, so nothing more is played.
+    lost: AtomicBool,
 }
 
 impl Shared {
@@ -65,6 +71,18 @@ impl Shared {
 
     pub(crate) fn queued(&self) -> usize {
         self.lock().len()
+    }
+
+    /// Notes what went wrong with the device; most of it means that the
+    /// device is gone.
+    fn note(&self, problem: ErrorKind) {
+        if !PASSING.contains(&problem) {
+            self.lost.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub(crate) fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::SeqCst)
     }
 
     /// The sound has all been read and played.
@@ -149,6 +167,12 @@ impl Speaker {
         Self { _stream: None, rate, channels, shared: Arc::new(Shared::default()) }
     }
 
+    /// Unplugs a test's speaker.
+    #[cfg(test)]
+    pub(crate) fn unplug(&self) {
+        self.shared.note(ErrorKind::DeviceNotAvailable);
+    }
+
     /// Starts reading the video's sound from `from` seconds in, for the
     /// playing numbered `generation`.
     pub(crate) fn feed(&self, path: PathBuf, from: f64, generation: u64) {
@@ -166,8 +190,10 @@ fn stream<T: SizedSample + FromSample<f32>>(
     config: &cpal::StreamConfig,
     shared: Arc<Shared>,
 ) -> Option<cpal::Stream> {
+    let failing = Arc::clone(&shared);
     let fill = move |out: &mut [T], _: &cpal::OutputCallbackInfo| shared.fill(out);
-    device.build_output_stream::<T, _, _>(*config, fill, |_| {}, None).ok()
+    let fail = move |problem: cpal::Error| failing.note(problem.kind());
+    device.build_output_stream::<T, _, _>(*config, fill, fail, None).ok()
 }
 
 #[cfg(test)]
@@ -210,16 +236,21 @@ mod tests {
         assert_eq!((shared.played(), shared.queued(), shared.drained()), (0, 0, false));
     }
 
+    #[test]
+    fn only_a_device_that_is_gone_counts_as_lost() {
+        let shared = Shared::default();
+        shared.note(ErrorKind::Xrun);
+        shared.note(ErrorKind::DeviceChanged);
+        assert!(!shared.is_lost(), "a crackle or another route plays on");
+        shared.note(ErrorKind::DeviceNotAvailable);
+        assert!(shared.is_lost());
+    }
+
     /// A two-second tone made by the real ffmpeg, when this machine has one.
     fn tone(folder: &Path) -> Option<PathBuf> {
-        let program = sin_imaging::video::ffmpeg()?;
         let clip = folder.join("tone.mp4");
-        std::process::Command::new(program)
-            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2"])
-            .arg(&clip)
-            .status()
-            .is_ok_and(|status| status.success())
-            .then_some(clip)
+        let made = sin_fixtures::filmed(&["-f", "lavfi", "-i", "sine=duration=2"], &clip);
+        made.expect("filmed").then_some(clip)
     }
 
     /// The real ffmpeg, when this machine has one, feeds a clip's sound

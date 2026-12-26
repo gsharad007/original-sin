@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use sin_core::{LocalSecond, Place, Said};
+use sin_core::{Extras, Place, Said};
 
 use crate::develop::{Adjust, Develop};
+use crate::when::When;
 use sin_cast::SaturatingFrom;
 
 /// Stars, from none to five.
@@ -182,6 +183,20 @@ impl Tag {
             || self.0.strip_prefix(other.as_str()).is_some_and(|rest| rest.starts_with('/'))
     }
 
+    /// This keyword with `from`, which it is or is nested in, called `to`;
+    /// none if it is neither.
+    #[must_use]
+    pub fn renamed(&self, from: &Self, to: &Self) -> Option<Self> {
+        let rest = self.0.strip_prefix(from.as_str()).filter(|_| self.is_within(from))?;
+        Some(Self(format!("{to}{rest}")))
+    }
+
+    /// The keyword's name, and each it is nested in: `Places/France` and
+    /// `Places`.
+    pub(crate) fn and_outer(&self) -> impl Iterator<Item = &str> {
+        std::iter::successors(Some(self.as_str()), |name| Some(name.rsplit_once('/')?.0))
+    }
+
     /// The keyword this one is nested in, if any.
     #[must_use]
     pub fn parent(&self) -> Option<Self> {
@@ -263,13 +278,16 @@ pub struct Meta {
     /// The people named on it.
     pub people: Vec<Face>,
     /// When the photo was taken, set by the user to fix a wrong camera clock.
-    pub taken: Option<LocalSecond>,
+    pub taken: Option<When>,
     /// Edits shown and exported but never written into the file.
     pub develop: Develop,
     /// Who made the photo, as `dc:creator`.
     pub creator: Option<String>,
     /// The copyright notice, as `dc:rights`.
     pub copyright: Option<String>,
+    /// What is remarked of the photo between those who work on it, which
+    /// copies do not carry, as `photoshop:Instructions`.
+    pub note: Option<String>,
 }
 
 impl Meta {
@@ -289,6 +307,45 @@ impl Meta {
             older.people.iter().filter(|face| !self.has_person(&face.name)).cloned().collect();
         self.people.extend(more);
         self
+    }
+
+    /// This with what is said of a copy of the photo: the most stars, the
+    /// tags and people of both, and what was not said here.
+    #[must_use]
+    pub fn richer_by(&self, copy: &Self) -> Self {
+        Self {
+            rating: self.rating.max(copy.rating),
+            favorite: self.favorite || copy.favorite,
+            label: self.label.or(copy.label),
+            place: self.place.or(copy.place),
+            taken: self.taken.or(copy.taken),
+            ..self.with_words_of(copy)
+        }
+    }
+
+    /// This with the tags, people and words of both, where both have words
+    /// this one's.
+    fn with_words_of(&self, copy: &Self) -> Self {
+        Self {
+            caption: either(self.caption.as_ref(), copy.caption.as_ref()),
+            creator: either(self.creator.as_ref(), copy.creator.as_ref()),
+            copyright: either(self.copyright.as_ref(), copy.copyright.as_ref()),
+            note: either(self.note.as_ref(), copy.note.as_ref()),
+            ..self.clone().merged(copy)
+        }
+    }
+
+    /// Takes in what a Takeout says of the photo: a favourite becomes one,
+    /// people not yet named are, and it gets the date, place or caption it
+    /// has none of. Nothing is taken off.
+    pub fn gain(&mut self, extras: &Extras) {
+        self.favorite |= extras.favorite;
+        let new = extras.people.iter().filter(|name| !self.has_person(name));
+        let new: Vec<Face> = new.map(|name| Face { name: name.clone(), area: None }).collect();
+        self.people.extend(new);
+        self.taken = self.taken.take().or_else(|| extras.taken.map(When::At));
+        self.place = self.place.or(extras.place);
+        self.caption = self.caption.take().or_else(|| extras.caption.clone());
     }
 
     /// The names of the people on it.
@@ -340,7 +397,8 @@ pub enum Edit {
     AddTag(Tag),
     /// Takes off this keyword and those nested in it.
     RemoveTag(Tag),
-    /// Sets the caption, trimmed, or takes it off.
+    /// Sets the caption, trimmed, or takes it off. A catalog fills in the
+    /// photo's own details where it says `{place}` and the like.
     Caption(Option<String>),
     /// Sets where the photo was taken, or takes it off.
     Place(Option<Place>),
@@ -351,13 +409,15 @@ pub enum Edit {
     /// Takes off every face named this, in any case.
     RemovePerson(String),
     /// Sets when the photo was taken, or goes back to the camera's time.
-    Taken(Option<LocalSecond>),
+    Taken(Option<When>),
     /// Changes the edits.
     Develop(Adjust),
     /// Sets who made the photo, trimmed, or takes it off.
     Creator(Option<String>),
     /// Sets the copyright notice, trimmed, or takes it off.
     Copyright(Option<String>),
+    /// Sets the note, trimmed, or takes it off.
+    Note(Option<String>),
 }
 
 impl Edit {
@@ -384,7 +444,7 @@ impl Edit {
         }
     }
 
-    /// The tags, caption, people, creator and copyright.
+    /// The tags, caption, people, creator, copyright and note.
     fn apply_words(&self, meta: &mut Meta) {
         match self {
             Self::AddTag(tag) => drop(meta.tags.insert(tag.clone())),
@@ -394,6 +454,7 @@ impl Edit {
             Self::RemovePerson(name) => meta.people.retain(|f| !f.name.eq_ignore_ascii_case(name)),
             Self::Creator(creator) => meta.creator = tidy(creator.as_deref()),
             Self::Copyright(copyright) => meta.copyright = tidy(copyright.as_deref()),
+            Self::Note(note) => meta.note = tidy(note.as_deref()),
             _ => {}
         }
     }
@@ -405,6 +466,11 @@ impl Edit {
         self.apply(&mut changed);
         changed
     }
+}
+
+/// The first of two texts, or the second if there is none.
+fn either(mine: Option<&String>, other: Option<&String>) -> Option<String> {
+    mine.or(other).cloned()
 }
 
 fn add_person(meta: &mut Meta, face: &Face) {

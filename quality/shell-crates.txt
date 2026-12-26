@@ -15,3 +15,4 @@ sin-sight
 sin-output
 sin-stitch
 sin-video
+sin-serve

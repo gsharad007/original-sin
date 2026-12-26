@@ -2,9 +2,12 @@ use std::collections::BTreeSet;
 
 use sin_core::Place;
 
-use super::{DC, DIGIKAM, EXIF, LR, MWG_RS, RDF, SIN, ST_AREA, TIFF, XML, XMP, coordinate};
+use super::{
+    DC, DIGIKAM, EXIF, LR, MWG_RS, PHOTOSHOP, RDF, SIN, ST_AREA, TIFF, XML, XMP, coordinate,
+};
 use crate::develop::lightroom::{self, CRS};
 use crate::meta::{Area, Face, Flag, Label, Meta, Rating, Rotation, Tag, tidy};
+use crate::when::When;
 use crate::xml::{Document, Element};
 
 /// A value of one property in one `rdf:Description`.
@@ -32,8 +35,7 @@ impl Value<'_> {
 }
 
 fn list_items(element: &Element) -> Vec<String> {
-    let container = element.elements().find(|e| is_container(e));
-    container.map_or_else(
+    container_of(element).map_or_else(
         || vec![element.text()].into_iter().filter(|t| !t.trim().is_empty()).collect(),
         |container| {
             container.elements().filter(|li| li.name.is(RDF, "li")).map(Element::text).collect()
@@ -41,14 +43,14 @@ fn list_items(element: &Element) -> Vec<String> {
     )
 }
 
-fn is_container(element: &Element) -> bool {
-    ["Bag", "Seq", "Alt"].iter().any(|kind| element.name.is(RDF, kind))
+/// The bag, sequence or choice an element holds its items in.
+pub(super) fn container_of(element: &Element) -> Option<&Element> {
+    let is_container = |e: &&Element| ["Bag", "Seq", "Alt"].iter().any(|kind| e.name.is(RDF, kind));
+    element.elements().find(is_container)
 }
 
 fn alt_text(element: &Element) -> String {
-    let Some(container) = element.elements().find(|e| is_container(e)) else {
-        return element.text();
-    };
+    let Some(container) = container_of(element) else { return element.text() };
     let items: Vec<&Element> = container.elements().filter(|li| li.name.is(RDF, "li")).collect();
     let default = items.iter().find(|li| li.attr(XML, "lang").as_deref() == Some("x-default"));
     default.or_else(|| items.first()).map(|li| li.text()).unwrap_or_default()
@@ -89,6 +91,8 @@ pub(super) struct Found {
     longitude: Option<f64>,
     altitude: Option<f64>,
     below_sea: bool,
+    /// The days it was taken on, where Exif's time cannot say them.
+    roughly: Option<When>,
     /// Lightroom's edit settings, by name.
     pub(super) lightroom: Vec<(String, String)>,
     /// Whether the packet holds this app's own recipe, which Lightroom's
@@ -102,6 +106,7 @@ impl Found {
         match (ns, name.local.as_str()) {
             (XMP, local) => self.basic(local, value),
             (DC, local) => self.dublin_core(local, value),
+            (PHOTOSHOP, "Instructions") => self.meta.note = tidy(Some(&value.text())),
             (LR, "hierarchicalSubject") | (DIGIKAM, "TagsList") => self.nested(value),
             (MWG_RS, "Regions") => self.regions(value),
             (SIN, _) => self.ours(&name.local, value),
@@ -164,6 +169,7 @@ impl Found {
                 self.meta.rotation = degrees.unwrap_or_default();
             }
             "People" => value.items().iter().for_each(|name| self.person(name, None)),
+            "Taken" => self.roughly = crate::when::said(&text),
             "Recipe" => self.own_recipe = true,
             _ => self.own_recipe |= crate::develop::take(&mut self.meta.develop, local, &text),
         }
@@ -179,18 +185,7 @@ impl Found {
     pub(super) fn regions(&mut self, value: &Value<'_>) {
         let Value::Node(regions) = value else { return };
         for region in regions.descendants().into_iter().filter(|e| e.name.is(RDF, "li")) {
-            self.region(region);
-        }
-    }
-
-    pub(super) fn region(&mut self, region: &Element) {
-        let fields = fields(region);
-        let text_of =
-            |local: &str| fields.iter().find(|(n, _)| n.is(MWG_RS, local)).map(|(_, v)| v.text());
-        let is_face = text_of("Type").is_none_or(|kind| kind.eq_ignore_ascii_case("face"));
-        let area = fields.iter().find(|(n, _)| n.is(MWG_RS, "Area")).and_then(|(_, v)| area_of(v));
-        if let Some(name) = text_of("Name").filter(|_| is_face) {
-            self.person(&name, area);
+            self.meta.people.extend(named_face(region));
         }
     }
 
@@ -200,7 +195,7 @@ impl Found {
             "GPSLongitude" => self.longitude = coordinate(text),
             "GPSAltitude" => self.altitude = rational(text),
             "GPSAltitudeRef" => self.below_sea = text.trim() == "1",
-            "DateTimeOriginal" => self.meta.taken = crate::when::parse(text),
+            "DateTimeOriginal" => self.meta.taken = crate::when::said(text),
             _ => {}
         }
     }
@@ -221,10 +216,21 @@ impl Found {
             .latitude
             .zip(self.longitude)
             .and_then(|(lat, lon)| Place::try_new(lat, lon, altitude));
+        let moment = self.meta.taken.filter(|when| when.moment().is_some());
+        self.meta.taken = moment.or(self.roughly).or(self.meta.taken);
         let theirs = (!self.own_recipe).then(|| lightroom::recipe(&self.lightroom)).flatten();
         self.meta.develop = theirs.unwrap_or(self.meta.develop);
         self.meta
     }
+}
+
+/// The face a region names, if it is of a face and has a name.
+pub(super) fn named_face(region: &Element) -> Option<Face> {
+    let fields = fields(region);
+    let field = |local: &str| fields.iter().find(|(n, _)| n.is(MWG_RS, local)).map(|(_, v)| v);
+    let is_face = field("Type").is_none_or(|kind| kind.text().eq_ignore_ascii_case("face"));
+    let name = field("Name").filter(|_| is_face)?.text().trim().to_owned();
+    (!name.is_empty()).then(|| Face { name, area: field("Area").and_then(area_of) })
 }
 
 fn area_of(value: &Value<'_>) -> Option<Area> {

@@ -100,7 +100,7 @@ impl Library {
 
     /// The description the search box holds, with Describe on.
     pub fn describing(&self) -> Option<String> {
-        let words = Query::parse(&self.query).words();
+        let words = Query::parse(self.search_text()).words();
         (self.by_description && !words.is_empty()).then_some(words)
     }
 

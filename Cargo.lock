@@ -1922,6 +1922,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
+name = "fs4"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
+dependencies = [
+ "rustix 1.1.6",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3701,6 +3711,7 @@ dependencies = [
  "sin-imaging",
  "sin-library",
  "sin-output",
+ "sin-serve",
  "sin-sight",
  "sin-stitch",
  "sin-text",
@@ -4168,6 +4179,12 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quick-error"
@@ -4984,10 +5001,12 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "csv",
+ "fs4",
  "image",
  "imagesize",
  "jiff",
  "kamadak-exif",
+ "memchr",
  "postcard",
  "proptest",
  "rayon",
@@ -4997,6 +5016,8 @@ dependencies = [
  "sin-catalog",
  "sin-core",
  "sin-engine",
+ "sin-fixtures",
+ "sin-raw",
  "tempfile",
  "thiserror 2.0.21",
  "walkdir",
@@ -5008,6 +5029,7 @@ name = "sin-faces"
 version = "0.1.0"
 dependencies = [
  "image",
+ "rayon",
  "sin-cast",
  "sin-fixtures",
  "sin-model",
@@ -5066,6 +5088,7 @@ dependencies = [
  "kamadak-exif",
  "proptest",
  "rayon",
+ "serde_json",
  "sin-catalog",
  "sin-core",
  "sin-engine",
@@ -5099,16 +5122,15 @@ dependencies = [
  "flate2",
  "image",
  "kamadak-exif",
+ "md-5",
  "pdf-writer",
  "proptest",
  "rayon",
- "sin-avif",
  "sin-cast",
  "sin-catalog",
  "sin-core",
  "sin-engine",
  "sin-imaging",
- "sin-library",
  "skrifa",
  "tempfile",
 ]
@@ -5120,6 +5142,25 @@ dependencies = [
  "image",
  "rayon",
  "sin-cast",
+]
+
+[[package]]
+name = "sin-serve"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "getrandom 0.4.4",
+ "image",
+ "qrcodegen",
+ "serde",
+ "serde_json",
+ "sin-catalog",
+ "sin-cloud",
+ "sin-core",
+ "sin-imaging",
+ "sin-output",
+ "tempfile",
+ "time",
 ]
 
 [[package]]

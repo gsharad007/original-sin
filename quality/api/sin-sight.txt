@@ -5,7 +5,7 @@ pub sin_sight::faces::Candidate::apart: bool
 pub sin_sight::faces::Candidate::area: sin_catalog::meta::Area
 pub sin_sight::faces::Candidate::name: core::option::Option<alloc::string::String>
 pub sin_sight::faces::Candidate::photo: std::path::PathBuf
-pub sin_sight::faces::Candidate::signature: sin_faces::recognise::Signature
+pub sin_sight::faces::Candidate::signature: sin_faces::signature::Signature
 impl core::clone::Clone for sin_sight::faces::Candidate
 pub fn sin_sight::faces::Candidate::clone(&self) -> Self
 impl core::cmp::Eq for sin_sight::faces::Candidate
@@ -64,7 +64,7 @@ impl core::marker::StructuralPartialEq for sin_sight::faces::Searched
 pub struct sin_sight::faces::Spotted
 pub sin_sight::faces::Spotted::apart: bool
 pub sin_sight::faces::Spotted::area: sin_catalog::meta::Area
-pub sin_sight::faces::Spotted::signature: core::option::Option<sin_faces::recognise::Signature>
+pub sin_sight::faces::Spotted::signature: core::option::Option<sin_faces::signature::Signature>
 impl core::clone::Clone for sin_sight::faces::Spotted
 pub fn sin_sight::faces::Spotted::clone(&self) -> Self
 impl core::cmp::Eq for sin_sight::faces::Spotted
@@ -83,6 +83,8 @@ pub fn sin_sight::looks::Looks::extend(&mut self, impl core::iter::traits::colle
 pub fn sin_sight::looks::Looks::get(&self, sin_core::hash::ContentHash) -> core::option::Option<sin_core::hash::VisualHash>
 pub fn sin_sight::looks::Looks::is_empty(&self) -> bool
 pub fn sin_sight::looks::Looks::len(&self) -> usize
+pub const fn sin_sight::looks::Looks::pictures(&self) -> &std::collections::hash::map::HashMap<sin_core::hash::ContentHash, sin_core::hash::ContentHash>
+pub fn sin_sight::looks::Looks::see_pictures(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_core::hash::ContentHash)>)
 impl core::clone::Clone for sin_sight::looks::Looks
 pub fn sin_sight::looks::Looks::clone(&self) -> Self
 impl core::cmp::Eq for sin_sight::looks::Looks
@@ -98,13 +100,14 @@ pub const sin_sight::looks::Looks::FILE: &'static str
 pub fn sin_sight::looks::Looks::read(&str) -> Self
 pub fn sin_sight::looks::Looks::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub fn sin_sight::looks::analyse(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], core::option::Option<&std::path::Path>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_core::hash::VisualHash)>, sin_engine::cancel::Cancelled>
+pub fn sin_sight::looks::pictures(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], &sin_engine::cancel::Cancel) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_core::hash::ContentHash)>, sin_engine::cancel::Cancelled>
 pub mod sin_sight::points
 pub struct sin_sight::points::Point
 impl sin_sight::points::Point
 pub fn sin_sight::points::Point::alike(&self, &Self) -> f32
 pub fn sin_sight::points::Point::labels(&self) -> impl core::iter::traits::iterator::Iterator<Item = &'static str> + use<>
 pub fn sin_sight::points::Point::likeness(&self, &[f32]) -> f32
-pub fn sin_sight::points::Point::near_duplicate(&self, &Self) -> bool
+pub fn sin_sight::points::Point::near_duplicate(&self, &Self, f32) -> bool
 pub fn sin_sight::points::Point::new(&[f32]) -> Self
 impl core::clone::Clone for sin_sight::points::Point
 pub fn sin_sight::points::Point::clone(&self) -> Self

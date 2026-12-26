@@ -9,11 +9,11 @@ use std::fs;
 use std::path::Path;
 
 use sin_core::Verdict;
-use sin_engine::{Cancel, absolve, read_takeout_file};
+use sin_engine::read_takeout_file;
 
 mod support;
 use support::{
-    World, jobs_of, jpeg, landed_on_its_day, original, put, quiet, roots, run_quick, sidecar,
+    World, copied, jobs_of, jpeg, landed_on_its_day, original, put, roots, run_quick, sidecar,
     world, zip_of,
 };
 
@@ -70,7 +70,7 @@ fn files_are_copied_straight_out_of_the_zip_and_stamped_from_its_sidecar() {
     let fixture = archived();
     let roots = roots(fixture.library.path(), fixture.takeout.path());
     let jobs = jobs_of(run_quick(&roots));
-    let outcomes = absolve(&roots, &jobs, &Cancel::default(), &quiet);
+    let outcomes = copied(&roots, &jobs);
     assert!(outcomes.iter().all(|o| o.result.is_ok()), "{outcomes:?}");
     landed_on_its_day(fixture.library.path());
     assert_eq!(files_in(fixture.takeout.path()), ["takeout-001.zip"]);
@@ -96,7 +96,7 @@ fn a_single_zip_file_can_be_the_takeout() {
     let found = run_quick(&roots(fixture.library.path(), &zip));
     assert_eq!(verdict_of(&found, "C.jpg"), Verdict::Import);
     let roots = roots(fixture.library.path(), &zip);
-    let outcomes = absolve(&roots, &jobs_of(found), &Cancel::default(), &quiet);
+    let outcomes = copied(&roots, &jobs_of(found));
     assert!(outcomes.iter().all(|o| o.result.is_ok()), "{outcomes:?}");
 }
 

@@ -20,6 +20,7 @@ env:
   BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event_name == 'push' && github.ref_name != github.event.repository.default_branch && format('origin/{0}', github.event.repository.default_branch) || github.event.forced && '0000000000000000000000000000000000000000000000000000000000000000' || github.event.before || 'HEAD' }}
 jobs:
   pr:
+    name: linux-pr
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -32,6 +33,7 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
   fast:
+    name: linux-fast
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -66,6 +68,7 @@ jobs:
       - run: scripts/check/deviations.sh
       - run: scripts/check/pins.sh
   full:
+    name: linux-full
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 360
@@ -114,22 +117,60 @@ jobs:
       - run: scripts/check/miri.sh
       - run: scripts/check/loom.sh
       - run: scripts/check/lean.sh
-      # WHY: only what this push changed; a branch's whole diff from main has too many mutants for one job
-      - run: scripts/check/mutants.sh --diff "$PUSHED"
-        env:
-          PUSHED: ${{ github.event_name == 'push' && !github.event.forced && github.event.before || '0000000000000000000000000000000000000000000000000000000000000000' }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure() && hashFiles('target/mutants/mutants.out/missed.txt') != ''
-        with: { name: mutants-diff, path: target/mutants/mutants.out, retention-days: 7 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && hashFiles('fuzz/artifacts/**') != ''
         with: { name: fuzz-crashes, path: fuzz/artifacts, retention-days: 7 }
+  mutants:
+    name: linux-mutants-${{ matrix.part }}
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read
+    # WHY: sccache keeps compiled crates in the Actions cache, so branches reuse them where rust-cache only saves on main
+    env: { RUSTC_WRAPPER: sccache, SCCACHE_GHA_ENABLED: "true" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: scripts/setup-rust.sh
+      - run: scripts/system-deps.sh
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with: { version: "v0.22.0" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with: { tool: "cargo-mutants@27.1.0" }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-models
+          key: test-models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
+      # WHY: a push cancels the run of the one before, so this takes in all since the last that passed; a branch's whole diff from main has too many mutants
+      - run: scripts/last-passed.sh "$PUSHED"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSHED: ${{ !github.event.forced && github.event.before || '0000000000000000000000000000000000000000000000000000000000000000' }}
+      - run: scripts/check/mutants.sh --shard "$PART/4" --diff "$SINCE"
+        env: { PART: "${{ matrix.part }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && hashFiles('target/mutants/mutants.out/missed.txt') != ''
+        with: { name: "mutants-diff-${{ matrix.part }}", path: target/mutants/mutants.out, retention-days: 7 }
   windows:
+    name: ${{ matrix.runner }}
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2022, windows-2025]
+        # WHY: releases are built on windows-2022, so each push tests there; the weekly run tests the newer one too
+        runner: ${{ fromJSON(github.event_name == 'push' && '["windows-2022"]' || '["windows-2022", "windows-2025"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     defaults:
@@ -146,6 +187,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+      - run: scripts/system-deps.sh --tests
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with: { tool: "cargo-nextest@0.9.154" }
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -156,8 +198,28 @@ jobs:
       - run: scripts/test-photos.sh
         env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
       - run: scripts/check/clippy.sh
+      # WHY: linking the whole app anew into each test program took over an hour here; the job below tests the profile as shipped
       - run: scripts/check/test.sh
+        env: { CARGO_PROFILE_RELEASE_LTO: "off" }
+  shipped:
+    name: windows-2022-shipped
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/system-deps.sh
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with: { tool: "cargo-auditable@0.7.8,cargo-cyclonedx@0.5.10,cargo-nextest@0.9.154" }
+      # WHY: the very build a release makes, so that what only it breaks is found before a merge
+      - run: scripts/build-release.sh manual windows .exe
+      - run: scripts/test-shipped.sh
   deep:
+    name: linux-deep
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
     timeout-minutes: 360

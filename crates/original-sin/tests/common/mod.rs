@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use original_sin::model::{Model, Msg, Side};
-use sin_core::{ContentHash, Dimensions, Facts, LocalSecond, MediaKind};
+use original_sin::model::{Model, Msg, ScanEnd, Side};
+use sin_core::{ContentHash, Dimensions, Facts, LocalSecond, MediaKind, VisualHash};
 use sin_engine::Scan;
 
 fn photo(path: &str, label: u8, taken: Option<&str>) -> Facts {
@@ -9,6 +9,7 @@ fn photo(path: &str, label: u8, taken: Option<&str>) -> Facts {
         bytes: 1000,
         local: taken.and_then(LocalSecond::parse_exif),
         shape: Dimensions::try_new(4000, 3000),
+        visual: taken.map(|_| VisualHash::from_bits(0)),
         ..Facts::bare(PathBuf::from(path), MediaKind::Photo, ContentHash::from_bytes([label; 32]))
     }
 }
@@ -24,7 +25,13 @@ pub(crate) fn richer_scan(count: u8) -> Scan {
         .map(|n| photo(&format!("t/r{n}.jpg"), 100 + n, Some(&format!("2024:03:15 10:20:{n:02}"))))
         .collect();
     let judgements = sin_core::judge(&library, &takeout);
-    Scan { library, takeout, judgements, unreadable: vec![] }
+    Scan {
+        library,
+        takeout,
+        judgements,
+        unreadable: vec![],
+        keepsakes: sin_core::Keepsakes::default(),
+    }
 }
 
 pub(crate) fn scan_with(import: u8, covered: u8, doubtful: u8) -> Scan {
@@ -41,7 +48,23 @@ pub(crate) fn scan_with(import: u8, covered: u8, doubtful: u8) -> Scan {
         );
     }
     let judgements = sin_core::judge(&library, &takeout);
-    Scan { library, takeout, judgements, unreadable: vec![] }
+    Scan {
+        library,
+        takeout,
+        judgements,
+        unreadable: vec![],
+        keepsakes: sin_core::Keepsakes::default(),
+    }
+}
+
+/// A scan of photos the library already has, the Takeout saying that each
+/// is a favourite in the album Paris.
+pub(crate) fn telling_scan(covered: u8) -> Scan {
+    let mut scan = scan_with(0, covered, 0);
+    let extras = sin_core::Extras::new(true, [], ["Paris"]);
+    scan.keepsakes.brought =
+        scan.takeout.iter().map(|facts| (facts.path.clone(), extras.clone())).collect();
+    scan
 }
 
 /// The merge with both folders chosen.
@@ -49,5 +72,13 @@ pub(crate) fn chosen() -> Model {
     let mut model = Model::default();
     drop(model.step(Msg::Picked(Side::Library, "/photos".into())));
     drop(model.step(Msg::Picked(Side::Takeout, "/takeout".into())));
+    model
+}
+
+/// What this scan found, before anything is chosen.
+pub(crate) fn found(scan: Scan) -> Model {
+    let mut model = chosen();
+    drop(model.step(Msg::StartScan));
+    drop(model.step(Msg::ScanEnded(ScanEnd::Done(Box::new(scan)))));
     model
 }

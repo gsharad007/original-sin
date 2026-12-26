@@ -18,10 +18,19 @@ mod ask;
 
 mod settle;
 
+/// What a yes does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// Moves, renames or bins files.
+    Files(Job),
+    /// Rejects the spare copies.
+    Spares,
+}
+
 /// A job waiting for a yes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ask {
-    pub job: Job,
+    pub job: Asked,
     pub question: String,
     pub detail: &'static str,
     /// The button that says yes.
@@ -157,8 +166,11 @@ impl Library {
             self.organising.renaming = None;
             Job::Relocate(moves.collect())
         } else {
-            let Some(ask) = self.organising.ask.take() else { return Vec::new() };
-            ask.job
+            match self.organising.ask.take().map(|ask| ask.job) {
+                Some(Asked::Files(job)) => job,
+                Some(Asked::Spares) => return self.reject_spares(),
+                None => return Vec::new(),
+            }
         };
         let renaming = matches!(&job, Job::Relocate(moves) if moves.iter().all(same_folder));
         self.start_job(job, if renaming { "Renamed" } else { "Moved" })
@@ -194,7 +206,7 @@ impl Library {
 type Said = (&'static str, &'static str);
 
 /// A photo's path, with which virtual copy of it, or 0 for the photo.
-type Identity = (PathBuf, u16);
+pub(super) type Identity = (PathBuf, u16);
 
 /// "Moved 3 photos." with the first failure, if any.
 fn report((verb, tail): Said, done: usize, failed: &[(PathBuf, String)]) -> String {

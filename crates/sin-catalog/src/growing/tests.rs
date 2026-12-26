@@ -1,7 +1,7 @@
 use sin_core::MediaKind;
 
 use super::*;
-use crate::meta::Face;
+use crate::meta::{Face, Flag};
 use crate::quality::Quality;
 use crate::testing::taken_at;
 
@@ -61,6 +61,19 @@ fn copies_videos_rejected_undated_unmarked_and_tiny_faces_are_left_out() {
 }
 
 #[test]
+fn old_prints_dated_to_the_year_are_all_kept_where_it_starts() {
+    let print = |said| {
+        let mut print = photo(MAY, "Ana", 0.3);
+        print.meta.taken = crate::when::said(said);
+        print
+    };
+    let entries = vec![photo(MAY, "Ana", 0.3), print("1987"), print("1987"), print("1980s")];
+    let grown = photos(&entries, "Ana");
+    assert_eq!(ats(&grown), [1, 2, 0], "but not those of a whole decade");
+    assert_eq!(grown[0].when(), "1987");
+}
+
+#[test]
 fn past_the_most_days_are_taken_evenly_from_first_to_last() {
     let entries: Vec<Entry> = (0..1_000).map(|n| photo(MAY + n * DAY, "Ana", 0.2)).collect();
     let grown = photos(&entries, "Ana");
@@ -68,7 +81,7 @@ fn past_the_most_days_are_taken_evenly_from_first_to_last() {
     assert_eq!((grown[0].at, grown[MOST - 1].at), (0, 999), "the first and last day stay");
     let gaps: Vec<usize> = grown.windows(2).map(|pair| pair[1].at - pair[0].at).collect();
     assert!(gaps.iter().all(|&gap| (1..=2).contains(&gap)), "{gaps:?}");
-    let few: Vec<Grown> = (0..3).map(|at| Grown { at, face: grown[0].face, taken: 0 }).collect();
+    let few: Vec<Grown> = (0..3).map(|at| Grown { at, ..grown[0] }).collect();
     assert_eq!(ats(&evenly(few.clone(), 1)), [0]);
     assert_eq!(ats(&evenly(few, 2)), [0, 2]);
 }

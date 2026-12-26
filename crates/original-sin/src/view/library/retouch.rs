@@ -1,24 +1,32 @@
-//! The edit panel beside the viewer, laid out like Picasa's: basic fixes
-//! first, then light, colour and detail, with colour by hue, the lens
-//! corrections, the curve and the effects tucked away below. Sliders show their effect while they move and save
-//! when let go; nothing is written into the photo.
+//! The edit panel beside the viewer: a tab for each kind of edit, and below
+//! them what is done with all the edits at once. Every tool has its place
+//! and is dim while there is nothing for it to do. Sliders show their
+//! effect while they move and save when let go; nothing is written into
+//! the photo.
 
 mod curve;
+mod dial;
 mod effects;
+mod hands;
 mod local;
 mod presets;
 mod tools;
 
-use std::ops::RangeInclusive;
-
-use eframe::egui::{self, Button, CollapsingHeader, ComboBox, RichText, ScrollArea, Slider};
+use eframe::egui::{self, Button};
 use sin_catalog::develop::{Adjust, Develop, Finish, MOST_TILT};
 
+use dial::{Dial, tuned};
+
+use super::fixed::{line, pane, tabs};
 use super::muted;
 use crate::app::Msg;
-use crate::app::library::retouch::{self as edit, Aspect, Brush};
-use crate::app::library::{Library, viewer};
+use crate::app::library::retouch::{self as edit, Brush};
+use crate::app::library::{Kit, Library, looks, viewer};
+use crate::view::{keys, reach};
 use sin_cast::SaturatingFrom;
+
+/// The height kept for what is done with all the edits at once.
+const FOOT: f32 = 84.0;
 
 fn send(msg: edit::Msg) -> Msg {
     msg.into()
@@ -28,168 +36,71 @@ fn adjust(change: Adjust) -> Msg {
     send(edit::Msg::Adjust(change))
 }
 
-/// The Info and Edit tabs at the top of the viewer's side panel.
-pub(super) fn tabs(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
-    let open = library.retouch.open;
-    ui.horizontal(|ui| {
-        let info = ui.selectable_label(!open, "Info").clicked() && open;
-        let edit = ui.selectable_label(open, "Edit").on_hover_text("E").clicked() && !open;
-        ui.separator();
-        (info || edit).then(|| send(edit::Msg::Panel(!open)))
-    })
-    .inner
-}
-
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let Some(entry) = library.current().and_then(|at| library.catalog.get(at)) else {
         return Vec::new();
     };
-    if entry.is_video() {
-        ui.label(muted("Videos are not edited here."));
-        return Vec::new();
-    }
+    let video = entry.is_video();
     let recipe = library.retouch.draft.clone().unwrap_or_else(|| entry.meta.develop.clone());
-    let mut picked = Vec::new();
-    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        picked.extend(basics(library, &recipe, ui));
-        picked.extend(light(&recipe, ui));
-        picked.extend(colour(library, &recipe, ui));
-        picked.extend(detail(&recipe, ui));
-        picked.extend(curve::show(&recipe, ui));
-        picked.extend(local::show(library, &recipe, ui));
-        picked.extend(effects::show(library, &recipe, ui));
-        picked.extend(footer(library, &recipe, ui));
+    let says = if video { "Videos are not edited here." } else { "The photo file never changes." };
+    line(ui, ui.available_width(), muted(says));
+    ui.add_enabled_ui(!video, |ui| panel(library, &recipe, ui)).inner
+}
+
+fn panel(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
+    let kit = library.looks.kit;
+    let all = Kit::ALL.iter().map(|&tab| (tab, tab.name(), true));
+    let tab = ui.scope(|ui| tabs(ui, 3, all, kit)).inner;
+    let mut picked: Vec<Msg> = tab.map(|tab| looks::Msg::Kit(tab).into()).into_iter().collect();
+    let room = (ui.available_height() - FOOT).max(60.0);
+    let edits = pane(kit.name()).max_height(room);
+    let space = ui.available_rect_before_wrap();
+    reach::late(ui, space.with_max_y(space.top() + room));
+    let shown = edits.show(ui, |ui| {
+        let picked = edited(library, recipe, ui);
+        reach::follow(ui);
+        picked
     });
+    picked.extend(shown.inner);
+    picked.extend(footer(library, recipe, ui));
     picked
 }
 
-fn section(
-    title: &str,
-    ui: &mut egui::Ui,
-    body: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
-) -> Vec<Msg> {
-    folding(title, true, ui, body)
-}
-
-/// A section that starts folded away.
-fn tucked(
-    title: &str,
-    ui: &mut egui::Ui,
-    body: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
-) -> Vec<Msg> {
-    folding(title, false, ui, body)
-}
-
-fn folding(
-    title: &str,
-    open: bool,
-    ui: &mut egui::Ui,
-    body: impl FnOnce(&mut egui::Ui) -> Vec<Msg>,
-) -> Vec<Msg> {
-    CollapsingHeader::new(RichText::new(title).strong())
-        .default_open(open)
-        .show(ui, body)
-        .body_returned
-        .unwrap_or_default()
+/// The edits of the tab open.
+fn edited(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
+    match library.looks.kit {
+        Kit::Fix => basics(library, recipe, ui),
+        Kit::Colour => colour(library, recipe, ui),
+        Kit::Hues => tools::hues(recipe, ui),
+        Kit::Detail => detail(recipe, ui),
+        Kit::Lens => tools::lens(recipe, ui),
+        Kit::Curve => curve::show(recipe, ui),
+        Kit::Areas => local::show(library, recipe, ui),
+        Kit::Effects => effects::show(library, recipe, ui),
+        Kit::Presets => presets::show(library, recipe, ui),
+    }
 }
 
 fn basics(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    section("Basic fixes", ui, |ui| {
-        let mut picked = match library.retouch.brush {
-            Some(Brush::Crop) => cropping(library, ui),
-            Some(Brush::RedEye) => red_eye(library, recipe, ui),
-            Some(brush @ (Brush::Heal | Brush::Clone)) => mending(library, recipe, brush, ui),
-            Some(Brush::Focal | Brush::Radial | Brush::Graduated | Brush::Neutral) | None => {
-                brushes(recipe, ui)
-            }
-        };
-        picked.extend(straighten(recipe, ui));
-        picked.extend(automatic(recipe, ui));
-        picked
-    })
-}
-
-fn brushes(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal_wrapped(|ui| {
-        let crop = ui.button("\u{2702} Crop\u{2026}").on_hover_text("Drag a box on the photo");
-        let eyes = ui
-            .button("\u{1f441} Red-eye\u{2026}")
-            .on_hover_text("Fixes the red eyes it finds; click any others");
-        let heal =
-            ui.button("\u{271a} Heal\u{2026}").on_hover_text("Click each blemish to hide it");
-        let clone =
-            ui.button("\u{2398} Clone\u{2026}").on_hover_text("Cover a spot with another part");
-        let mut picked = Vec::new();
-        let chosen = [(crop, Brush::Crop), (eyes, Brush::RedEye), (heal, Brush::Heal)];
-        for (button, brush) in chosen.into_iter().chain([(clone, Brush::Clone)]) {
-            picked.extend(button.clicked().then(|| send(edit::Msg::Brush(Some(brush)))));
-        }
-        if recipe.crop.is_some() && ui.button("Remove crop").clicked() {
-            picked.push(adjust(Adjust::Crop(None)));
-        }
-        picked
-    })
-    .inner
-}
-
-fn cropping(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label(muted("Drag on the photo: inside moves the box, edges resize it."));
-    let mut picked = Vec::new();
-    ComboBox::new("crop-aspect", "Shape").selected_text(library.retouch.aspect.name()).show_ui(
-        ui,
-        |ui| {
-            for aspect in Aspect::ALL {
-                if ui.selectable_label(library.retouch.aspect == aspect, aspect.name()).clicked() {
-                    picked.push(send(edit::Msg::Aspect(aspect)));
-                }
-            }
-        },
-    );
-    ui.horizontal(|ui| {
-        picked.extend(ui.button("Apply crop").clicked().then(|| send(edit::Msg::ApplyCrop)));
-        picked.extend(ui.button("Cancel").clicked().then(|| send(edit::Msg::Brush(None))));
-    });
+    let mut picked = hands::show(library, recipe, ui);
+    picked.extend(straighten(recipe, ui));
+    picked.extend(automatic(recipe, ui));
+    ui.separator();
+    picked.extend(light(recipe, ui));
     picked
 }
 
-/// What to do with a spot brush, and a slider for its size.
-fn spot_size(library: &Library, hint: &str, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label(muted(hint));
-    let mut size = library.retouch.spot;
-    let sized = ui.add(Slider::new(&mut size, 1..=10).text("Size")).changed();
-    sized.then(|| send(edit::Msg::SpotSize(size))).into_iter().collect()
-}
-
-fn red_eye(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    let hint = "Red eyes found are fixed at once. Click the centre of any other red pupil.";
-    let mut picked = spot_size(library, hint, ui);
-    ui.horizontal_wrapped(|ui| {
-        let find = ui.button("Find red eyes").on_hover_text("Look for red pupils again");
-        picked.extend(find.clicked().then(|| send(edit::Msg::FindRedEyes)));
-        let fixes = recipe.red_eye.len();
-        let clear = ui.add_enabled(fixes > 0, Button::new(format!("Undo all ({fixes})")));
-        picked.extend(clear.clicked().then(|| adjust(Adjust::ClearRedEye)));
-        picked.extend(ui.button("Done").clicked().then(|| send(edit::Msg::Brush(None))));
-    });
-    picked
-}
-
-fn mending(library: &Library, recipe: &Develop, brush: Brush, ui: &mut egui::Ui) -> Vec<Msg> {
-    let hint = match (brush, library.retouch.source) {
-        (Brush::Heal, _) => "Click each blemish; the best match nearby covers it.",
-        (_, None) => "Click the part of the photo to copy from.",
-        (_, Some(_)) => "Now click the spot to cover with it.",
-    };
-    let mut picked = spot_size(library, hint, ui);
-    ui.horizontal_wrapped(|ui| {
-        let made = recipe.patches.len();
-        let last = ui.add_enabled(made > 0, Button::new("Undo last"));
-        picked.extend(last.clicked().then(|| adjust(Adjust::UndoPatch)));
-        let all = ui.add_enabled(made > 0, Button::new(format!("Undo all patches ({made})")));
-        picked.extend(all.clicked().then(|| adjust(Adjust::ClearPatches)));
-        picked.extend(ui.button("Done").clicked().then(|| send(edit::Msg::Brush(None))));
-    });
-    picked
+/// A button that takes up a brush, lit while it is in hand, and puts it
+/// down again.
+fn brush_button(
+    library: &Library,
+    (label, hover, brush): (&str, &str, Brush),
+    ui: &mut egui::Ui,
+) -> Option<Msg> {
+    let held = library.retouch.brush == Some(brush);
+    let button = Button::selectable(held, label).frame_when_inactive(true);
+    let clicked = ui.add(button).on_hover_text(hover).clicked();
+    clicked.then(|| send(edit::Msg::Brush((!held).then_some(brush))))
 }
 
 fn straighten(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -221,15 +132,13 @@ fn automatic(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn light(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    section("Light", ui, |ui| {
-        let mut picked = amount(ui, "Exposure", recipe.exposure, Adjust::Exposure);
-        picked.extend(amount(ui, "Contrast", recipe.contrast, Adjust::Contrast));
-        picked.extend(amount(ui, "Shadows", recipe.shadows, Adjust::Shadows));
-        picked.extend(amount(ui, "Midtones", recipe.midtones, Adjust::Midtones));
-        picked.extend(amount(ui, "Highlights", recipe.highlights, Adjust::Highlights));
-        picked.extend(levels(recipe, ui));
-        picked
-    })
+    let mut picked = amount(ui, "Exposure", recipe.exposure, Adjust::Exposure);
+    picked.extend(amount(ui, "Contrast", recipe.contrast, Adjust::Contrast));
+    picked.extend(amount(ui, "Shadows", recipe.shadows, Adjust::Shadows));
+    picked.extend(amount(ui, "Midtones", recipe.midtones, Adjust::Midtones));
+    picked.extend(amount(ui, "Highlights", recipe.highlights, Adjust::Highlights));
+    picked.extend(levels(recipe, ui));
+    picked
 }
 
 fn levels(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -249,81 +158,74 @@ fn level(value: f64) -> u8 {
 }
 
 fn colour(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    section("Colour", ui, |ui| {
-        let mut picked = tools::white_balance(library, recipe, ui);
-        picked.extend(amount(ui, "Saturation", recipe.saturation, Adjust::Saturation));
-        picked.extend(amount(ui, "Warmth", recipe.warmth, Adjust::Warmth));
-        ui.horizontal_wrapped(|ui| {
-            let clicked: Vec<Finish> = Finish::ALL
-                .into_iter()
-                .filter(|&finish| ui.radio(recipe.finish == finish, finish.name()).clicked())
-                .collect();
-            picked.extend(clicked.into_iter().map(|finish| adjust(Adjust::Finish(finish))));
-        });
-        picked.extend(tools::hues(recipe, ui));
-        picked
-    })
-}
-
-/// Detail, and below it the lens corrections tucked away.
-fn detail(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = section("Detail", ui, |ui| {
-        let dial = Dial::new("Sharpen", f64::from(recipe.sharpen), 0.0..=100.0);
-        let mut picked = tuned(ui, dial, |value| Adjust::Sharpen(level(value).min(100)));
-        picked.extend(tools::finer(recipe, ui));
-        picked
-    });
-    picked.extend(tools::lens(recipe, ui));
+    let mut picked = tools::white_balance(library, recipe, ui);
+    picked.extend(amount(ui, "Saturation", recipe.saturation, Adjust::Saturation));
+    picked.extend(amount(ui, "Warmth", recipe.warmth, Adjust::Warmth));
+    let finish = |finish: &Finish| ui.radio(recipe.finish == *finish, finish.name()).clicked();
+    picked.extend(Finish::ALL.into_iter().filter(finish).map(|f| adjust(Adjust::Finish(f))));
     picked
 }
 
+fn detail(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
+    let dial = Dial::new("Sharpen", f64::from(recipe.sharpen), 0.0..=100.0);
+    let mut picked = tuned(ui, dial, |value| Adjust::Sharpen(level(value).min(100)));
+    picked.extend(tools::finer(recipe, ui));
+    picked
+}
+
+/// What is done with all the edits at once, whatever tab is open.
 fn footer(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = presets::show(library, recipe, ui);
     ui.separator();
+    let mut picked = Vec::new();
     let button = ui.add_enabled(!recipe.is_untouched(), Button::new("Hold to see the original"));
-    let pressed = button.is_pointer_button_down_on();
+    let held = keys::is_held(ui, "hand.original");
+    let pressed = button.is_pointer_button_down_on() || (held && button.enabled());
+    let key = keys::key_of(ui, "hand.original");
+    let or = if key.is_empty() { key } else { format!("Or hold {key}. ") };
+    if let Some(card) = &library.card {
+        button.on_hover_text(format!("{or}Drawn on {card} when that is faster."));
+    }
     if pressed != library.retouch.original {
         picked.push(send(edit::Msg::Original(pressed)));
     }
     picked.extend(moving(library, recipe, ui));
     picked.extend(copies(library, ui));
-    ui.label(muted("Edits live in the sidecar; the photo file never changes.").small());
-    if let Some(card) = &library.card {
-        ui.label(muted(format!("Drawn on {card} when that is faster.")).small());
-    }
     picked
 }
 
 /// Copying edits to paste on other photos, or dropping them all.
 fn moving(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        let copy = ui.add_enabled(!recipe.is_untouched(), Button::new("Copy edits"));
-        picked.extend(copy.clicked().then(|| send(edit::Msg::Copy)));
-        let paste = ui.add_enabled(library.retouch.copied.is_some(), Button::new("Paste edits"));
-        picked.extend(paste.clicked().then(|| send(edit::Msg::Paste)));
-        let reset = ui.add_enabled(!recipe.is_untouched(), Button::new("Reset all"));
-        picked.extend(reset.clicked().then(|| adjust(Adjust::All(Develop::default()))));
-    });
-    picked
+    let edited = !recipe.is_untouched();
+    let buttons = [
+        ("Copy edits", edited, edit::Msg::Copy),
+        ("Paste edits", library.retouch.copied.is_some(), edit::Msg::Paste),
+        ("Reset all", edited, edit::Msg::Adjust(Adjust::All(Develop::default()))),
+    ];
+    able_row(ui, buttons.map(|(label, able, msg)| (label, able, send(msg))))
 }
 
 /// Another set of edits for the same file, or taking this one away.
 fn copies(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     use crate::app::library::organise::Msg as Organise;
-    ui.horizontal_wrapped(|ui| {
-        let make = ui.button("Make virtual copy").on_hover_text("Ctrl+'");
-        let mut picked: Vec<Msg> =
-            make.clicked().then(|| Organise::VirtualCopy.into()).into_iter().collect();
-        let viewed = library.current().and_then(|at| library.catalog.get(at));
-        if viewed.is_some_and(sin_catalog::Entry::is_copy)
-            && ui.button("Remove this copy\u{2026}").clicked()
-        {
-            picked.push(Organise::Trash.into());
-        }
-        picked
-    })
-    .inner
+    let viewed = library.current().and_then(|at| library.catalog.get(at));
+    let copy = viewed.is_some_and(sin_catalog::Entry::is_copy);
+    let make = ("Make virtual copy", true, Organise::VirtualCopy.into());
+    able_row(ui, [make, ("Remove copy\u{2026}", copy, Organise::Trash.into())])
+}
+
+/// A row of buttons, each dim while it has nothing to do, and what the
+/// clicked ones send.
+fn able_row<'a>(
+    ui: &mut egui::Ui,
+    row: impl IntoIterator<Item = (&'a str, bool, Msg)>,
+) -> Vec<Msg> {
+    let shown = |ui: &mut egui::Ui| {
+        let clicked = row
+            .into_iter()
+            .filter(|(label, able, _)| ui.add_enabled(*able, Button::new(*label)).clicked());
+        clicked.map(|(.., msg)| msg).collect()
+    };
+    ui.horizontal_wrapped(shown).inner
 }
 
 /// A -100 to 100 slider.
@@ -333,53 +235,6 @@ fn amount(ui: &mut egui::Ui, label: &str, value: i8, make: fn(i8) -> Adjust) -> 
 
 fn signed(value: f64) -> i8 {
     i8::saturating_from(value.round().clamp(-100.0, 100.0))
-}
-
-/// What a slider shows: its value, range, step and where it rests.
-struct Dial<'a> {
-    label: &'a str,
-    value: f64,
-    range: RangeInclusive<f64>,
-    step: f64,
-    rest: f64,
-}
-
-impl<'a> Dial<'a> {
-    const fn new(label: &'a str, value: f64, range: RangeInclusive<f64>) -> Self {
-        let rest = 0.0_f64.clamp(*range.start(), *range.end());
-        Self { label, value, range, step: 1.0, rest }
-    }
-
-    const fn step(self, step: f64) -> Self {
-        Self { step, ..self }
-    }
-
-    const fn resting(self, rest: f64) -> Self {
-        Self { rest, ..self }
-    }
-}
-
-/// A slider that previews while dragged and saves once let go. A double
-/// click puts it back to rest.
-fn tuned(ui: &mut egui::Ui, dial: Dial<'_>, make: impl Fn(f64) -> Adjust) -> Vec<Msg> {
-    let mut moved = dial.value;
-    let decimals = usize::from(dial.step < 1.0);
-    let slider = Slider::new(&mut moved, dial.range)
-        .step_by(dial.step)
-        .fixed_decimals(decimals)
-        .text(dial.label);
-    let response = ui.add(slider);
-    let mut picked = Vec::new();
-    if response.double_clicked() {
-        return vec![adjust(make(dial.rest))];
-    }
-    if response.changed() {
-        picked.push(send(edit::Msg::Preview(make(moved))));
-    }
-    if response.drag_stopped() || (response.changed() && !response.dragged()) {
-        picked.push(adjust(make(moved)));
-    }
-    picked
 }
 
 /// The edit panel from the grid: open the photo with the panel showing.

@@ -1,0 +1,67 @@
+//! Libraries made up for tests.
+
+use sin_catalog::{Albums, Catalog, Entry, Meta};
+use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
+
+use super::*;
+use sin_cast::SaturatingFrom;
+
+pub(crate) fn entry(name: &str, when: &str) -> Entry {
+    let content = ContentHash::from_bytes(blake_like(name));
+    let facts = Facts {
+        local: LocalSecond::parse_exif(when),
+        bytes: u64::saturating_from(name.len()),
+        ..Facts::bare(PathBuf::from(name), kind_of(name), content)
+    };
+    Entry::new(facts, Meta::default())
+}
+
+/// A video by its extension, like the real scan; a photo otherwise.
+fn kind_of(name: &str) -> MediaKind {
+    let extension = std::path::Path::new(name).extension().and_then(|e| e.to_str());
+    extension.and_then(MediaKind::from_extension).unwrap_or(MediaKind::Photo)
+}
+
+fn blake_like(name: &str) -> [u8; 32] {
+    let mut bytes = [0u8; 32];
+    for (slot, byte) in bytes.iter_mut().zip(name.bytes().cycle()) {
+        *slot = byte;
+    }
+    bytes[31] = u8::try_from(name.len()).unwrap_or(0);
+    bytes
+}
+
+/// An open library of `names`, dated one day apart in 2024.
+pub(crate) fn library(names: &[&str]) -> Library {
+    let entries = names
+        .iter()
+        .enumerate()
+        .map(|(at, name)| entry(name, &format!("2024:03:{:02} 10:00:00", at + 1)))
+        .collect();
+    opened(entries)
+}
+
+/// What opening a library finds: these entries, in these folders, and
+/// nothing kept from earlier runs.
+pub(crate) fn found(entries: Vec<Entry>, folders: Vec<(PathBuf, bool)>) -> load::Found {
+    let catalog = Catalog::new(entries, Albums::default());
+    load::Found {
+        opened: sin_library::Opened { catalog, unreadable: vec![], folders },
+        ..load::Found::default()
+    }
+}
+
+/// An open library of these entries, in no album.
+pub(crate) fn opened(entries: Vec<Entry>) -> Library {
+    let mut library = Library { root: Some("/lib".into()), ..Library::default() };
+    library.adopt(Catalog::new(entries, Albums::default()), None);
+    library
+}
+
+/// An open library of `names` with the `chosen` ones selected.
+pub(crate) fn choosing(names: &[&str], chosen: &[&str]) -> Library {
+    let mut library = library(names);
+    let at = |name: &&str| library.catalog.find(std::path::Path::new(name)).expect("found");
+    library.selected = chosen.iter().map(at).collect();
+    library
+}

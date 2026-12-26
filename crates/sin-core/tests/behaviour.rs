@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use cucumber::gherkin::Step;
 use cucumber::{World, given, then, when};
 use sin_core::{
-    Action, Camera, ContentHash, Decisions, Dimensions, Doubt, Facts, Judgement, Layout,
+    Action, Camera, ContentHash, Decisions, Dimensions, Doubt, Facts, Fraction, Judgement, Layout,
     LocalSecond, MediaKind, Plan, Roots, RootsError, Tier, UtcSecond, Verdict, VisualHash,
     is_sidecar_for,
 };
@@ -62,6 +62,7 @@ fn facts(row: &Row) -> Facts {
         aliases: cell(row, "also").map(hash_of).into_iter().collect(),
         local: cell(row, "taken")
             .and_then(|text| LocalSecond::parse_exif(&text.replacen('-', ":", 2))),
+        fraction: cell(row, "fraction").and_then(Fraction::parse_exif),
         utc: cell(row, "utc_taken").map(|text| UtcSecond::from_unix(parse_unix(text))),
         shape: size.and_then(|(w, h)| Dimensions::try_new(w.parse().ok()?, h.parse().ok()?)),
         camera: cell(row, "camera").and_then(Camera::parse),
@@ -74,22 +75,18 @@ fn shown(path: &std::path::Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-fn describe(verdict: &Verdict) -> (&'static str, String) {
+fn describe(verdict: &Verdict) -> (String, String) {
     match verdict {
-        Verdict::Covered { by, tier: Tier::Exact } => ("covered exact", shown(by)),
-        Verdict::Covered { by, tier: Tier::Moment } => ("covered moment", shown(by)),
-        Verdict::Redundant { of } => ("redundant", shown(of)),
-        Verdict::Import => ("import", String::new()),
-        Verdict::Review { doubt: Doubt::Burst, candidates } => {
-            ("review burst", shown(&candidates[0]))
-        }
-        Verdict::Review { doubt: Doubt::Lookalike, candidates } => {
-            ("review lookalike", shown(&candidates[0]))
-        }
-        Verdict::Review { doubt: Doubt::Richer, candidates } => {
-            ("review richer", shown(&candidates[0]))
-        }
+        Verdict::Covered { by, tier: Tier::Exact } => ("covered exact".into(), shown(by)),
+        Verdict::Covered { by, tier: Tier::Moment } => ("covered moment".into(), shown(by)),
+        Verdict::Redundant { of } => ("redundant".into(), shown(of)),
+        Verdict::Import => ("import".into(), String::new()),
+        Verdict::Review { doubt, candidates } => (doubted(*doubt), shown(&candidates[0])),
     }
+}
+
+fn doubted(doubt: Doubt) -> String {
+    format!("review {doubt:?}").to_lowercase()
 }
 
 fn layout_named(name: &str) -> Layout {
@@ -97,6 +94,7 @@ fn layout_named(name: &str) -> Layout {
         "year-day" => Layout::YearDay,
         "year-month" => Layout::YearMonth,
         "year" => Layout::Year,
+        "day" => Layout::Day,
         other => panic!("unknown layout {other}"),
     }
 }
@@ -135,7 +133,7 @@ fn verdicts_are(scene: &mut Scene, step: &Step) {
         .judgements
         .iter()
         .map(|j| (shown(&j.takeout), describe(&j.verdict)))
-        .map(|(path, (verdict, detail))| [path, verdict.to_owned(), detail])
+        .map(|(path, (verdict, detail))| [path, verdict, detail])
         .collect();
     assert_eq!(
         actual,

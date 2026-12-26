@@ -4,10 +4,13 @@
 //! keeps what it removed, so the same step can be redone.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 
-use sin_catalog::{Albums, Area, Meta};
+use sin_catalog::{Albums, Area, Edit, Meta};
 use sin_core::ContentHash;
 
+use super::family::Shared;
+use super::reread::Change;
 use super::{Cmd, Library};
 
 /// How many steps are kept; the oldest are forgotten first.
@@ -28,22 +31,24 @@ pub(crate) struct Step {
     pub metas: Vec<(usize, Meta)>,
     pub albums: Option<Albums>,
     pub guesses: Vec<Guess>,
+    /// How albums made or deleted were shared.
+    pub shares: Vec<Shared>,
 }
 
 impl Step {
     #[must_use]
     pub(crate) const fn metas(metas: Vec<(usize, Meta)>) -> Self {
-        Self { metas, albums: None, guesses: Vec::new() }
+        Self { metas, albums: None, guesses: Vec::new(), shares: Vec::new() }
     }
 
     #[must_use]
-    pub(crate) const fn albums(albums: Albums) -> Self {
-        Self { metas: Vec::new(), albums: Some(albums), guesses: Vec::new() }
+    pub(crate) const fn albums(albums: Albums, shares: Vec<Shared>) -> Self {
+        Self { metas: Vec::new(), albums: Some(albums), guesses: Vec::new(), shares }
     }
 
     #[must_use]
     pub(crate) const fn guesses(guesses: Vec<Guess>) -> Self {
-        Self { metas: Vec::new(), albums: None, guesses }
+        Self { metas: Vec::new(), albums: None, guesses, shares: Vec::new() }
     }
 
     /// Keeps only the first state seen for each photo: the one from before
@@ -60,10 +65,18 @@ impl Step {
     }
 }
 
+/// The last change made to photos, to make to others again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Last {
+    Edits(Vec<Edit>),
+    Album(String),
+}
+
 #[derive(Debug, Default)]
 pub struct History {
     undo: Vec<Step>,
     redo: Vec<Step>,
+    pub(crate) last: Option<Last>,
 }
 
 impl History {
@@ -88,6 +101,7 @@ impl History {
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.last = None;
     }
 }
 
@@ -128,7 +142,8 @@ impl Library {
         let albums = step.albums.map(|albums| std::mem::replace(&mut self.catalog.albums, albums));
         let guesses =
             step.guesses.into_iter().filter_map(|guess| self.restore_guess(guess)).collect();
-        let inverse = Step { metas, albums, guesses };
+        let shares = step.shares.into_iter().rev().map(|shared| self.share_as(shared)).collect();
+        let inverse = Step { metas, albums, guesses, shares };
         let mut commands = self.refresh(&inverse);
         if inverse.guesses.iter().any(|guess| matches!(guess, Guess::Apart(..))) {
             commands.extend(self.regroup());
@@ -166,10 +181,12 @@ impl Library {
     fn keep_guesses(&mut self, guesses: &[Guess]) -> Vec<Cmd> {
         let mut commands = Vec::new();
         if guesses.iter().any(|guess| matches!(guess, Guess::Words(..))) {
+            self.changing([Change::Things]);
             self.see_things();
             commands.push(Cmd::SaveThings(self.things.clone()));
         }
         if guesses.iter().any(|guess| matches!(guess, Guess::Apart(..))) {
+            self.changing([Change::Faces]);
             commands.push(Cmd::SaveFaces(self.faces.index.clone()));
         }
         commands
@@ -177,34 +194,40 @@ impl Library {
 
     /// Recounts, reshows and asks for the changed sidecars to be written.
     fn persist(&mut self, step: &Step) -> Vec<Cmd> {
-        if let Some(gazetteer) = &self.gazetteer {
-            self.catalog.name_places(gazetteer);
-        }
-        self.recount();
+        let moved = step.metas.iter().filter(|(at, before)| {
+            self.catalog.get(*at).is_some_and(|entry| entry.meta.place != before.place)
+        });
+        self.name_places_of(moved.map(|&(at, _)| at).collect());
+        self.catalog.recount(&mut self.overview, &step.metas);
         self.reselect();
         self.sync_drafts();
         self.save(step)
     }
 
-    /// Writes what `step` changed: sidecars, photos if asked, and albums.
+    /// Writes what `step` changed: sidecars and albums.
     fn save(&mut self, step: &Step) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
         let entries = step.metas.iter().filter_map(|&(at, _)| self.catalog.get(at));
         let items: Vec<_> =
             entries.map(|e| (e.path().to_path_buf(), e.copy, e.meta.clone())).collect();
-        self.tasks.add(crate::app::tasks::Kind::Save, items.len());
+        self.saving(&items);
         let mut commands = Vec::new();
         if !items.is_empty() {
             commands.push(Cmd::Write { root: root.clone(), items });
         }
-        if self.write_back.in_photos() {
-            let photos: Vec<usize> = step.metas.iter().map(|&(at, _)| at).collect();
-            commands.extend(self.write_into(&photos));
-        }
-        if step.albums.is_some() {
-            commands.push(Cmd::SaveAlbums { root, albums: self.catalog.albums.clone() });
-        }
+        commands.extend(self.save_albums(step, root));
         commands
+    }
+
+    /// Writes the albums, and how they are shared, if `step` changed them.
+    fn save_albums(&mut self, step: &Step, root: PathBuf) -> Vec<Cmd> {
+        if step.albums.is_none() {
+            return Vec::new();
+        }
+        self.changing([Change::Albums]);
+        let albums = Cmd::SaveAlbums { root, albums: self.catalog.albums.clone() };
+        let shares = if step.shares.is_empty() { Vec::new() } else { self.save_shares() };
+        std::iter::once(albums).chain(shares).collect()
     }
 }
 

@@ -318,7 +318,7 @@ fn the_overview_groups_folders_tags_and_labels() {
     let tags: Vec<_> = overview.tags.iter().map(|(t, c)| (t.as_str(), *c)).collect();
     assert_eq!(tags, [("Places", 1), ("Places/France", 1)]);
     assert_eq!(overview.people, [("Ada".to_owned(), 1)]);
-    assert_eq!(overview.cameras, [("pixel".to_owned(), 1)]);
+    assert_eq!(overview.cameras, [("Pixel".to_owned(), 1)]);
     assert_eq!(overview.countries[0].towns, [("Paris".to_owned(), 1)]);
     assert_eq!(overview.albums, [("Trip".to_owned(), 1)]);
     assert_eq!(overview.searches[0].0, "Five");
@@ -385,3 +385,6 @@ fn places_are_named_from_a_gazetteer() {
 }
 
 mod alike;
+mod found;
+mod renaming;
+mod roughly;

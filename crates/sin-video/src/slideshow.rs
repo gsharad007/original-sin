@@ -9,6 +9,9 @@
 
 mod frames;
 pub mod grow;
+mod record;
+
+pub use self::record::parts;
 
 use std::borrow::Cow;
 use std::fs;
@@ -18,9 +21,11 @@ use std::process::{ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread;
 
+use sin_catalog::Making;
 use sin_engine::Cancel;
 
 use self::frames::{Card, Timing, brightness, card, card_size, layers};
+use self::record::{Shown, told, without};
 use super::trim::{STOPPED, run, wait};
 use sin_cast::SaturatingFrom;
 use sin_imaging::files::create_free;
@@ -28,6 +33,8 @@ use sin_imaging::video::{ffmpeg, input, quiet};
 use sin_output::sheet::SheetItem;
 use sin_stitch::collage::load;
 
+/// What a slideshow says it is.
+pub const WHAT: &str = "slideshow";
 /// The folder in the library slideshows are saved in.
 pub const FOLDER: &str = "Slideshows";
 /// Frames a second.
@@ -62,6 +69,17 @@ impl Size {
     const fn pixels(self) -> (u32, u32) {
         (self.width, self.height)
     }
+
+    /// The size as a video's record gives it, such as `1920x1080`.
+    fn written(self) -> String {
+        format!("{}x{}", self.width, self.height)
+    }
+
+    /// The size a video's record gives, if it is one a menu offers.
+    fn of(making: &Making) -> Option<Self> {
+        let size = making.text("Size")?;
+        Self::ALL.into_iter().find(|known| known.written() == size)
+    }
 }
 
 /// How a slideshow video is made.
@@ -85,7 +103,36 @@ impl Default for SlideshowOptions {
     }
 }
 
-/// Makes the slideshow of the photos, in order, and gives its path.
+impl SlideshowOptions {
+    /// How a slideshow of these photos is made, but for its music.
+    fn making(&self, photos: &[&SheetItem]) -> Making {
+        let originals = photos.iter().map(|item| item.original()).collect();
+        Making::new(WHAT, originals)
+            .with("Size", &self.size.written())
+            .with("Seconds", &self.seconds)
+            .with("Fade", &self.fade)
+            .with("Zoom", &self.zoom)
+    }
+
+    /// What to make of this many photos, each drawn so.
+    fn plan<'a>(&'a self, count: usize, draw: Draw<'a>) -> Plan<'a> {
+        let (size, timing) = (self.size, Timing::new(self.seconds, self.fade));
+        let (name, music) = ("Slideshow.mp4", self.music.as_deref());
+        Plan { size, timing, music, name, count, draw }
+    }
+
+    /// How a slideshow was made, but for its music, read back from what it
+    /// says; none if that is not how this version makes one.
+    #[must_use]
+    pub fn from_making(making: &Making) -> Option<Self> {
+        let seconds = making.value("Seconds").filter(|seconds| (1..=60).contains(seconds))?;
+        let (fade, zoom) = (making.value("Fade")?, making.value("Zoom")?);
+        Some(Self { size: Size::of(making)?, seconds, fade, zoom, music: None })
+    }
+}
+
+/// Makes the slideshow of the photos, in order, and gives its path. The
+/// video says how it was made.
 ///
 /// It tells how many photos are done as it goes, and one more once the
 /// music is added. Stopping it, or failing, leaves nothing behind.
@@ -119,21 +166,25 @@ fn make_with(
     watch: Watch<'_>,
 ) -> Result<PathBuf, String> {
     let (width, height) = card_size(options.size.pixels(), options.zoom);
+    let shown = Shown::default();
     let draw = |at: usize| {
-        let photo = load(root, items.get(at)?, width.max(height))?;
+        let photo = load(root, items.get(at)?, width.max(height));
         let zoom = options.zoom.then_some(at.is_multiple_of(2));
-        Some(card(&photo, options.size.pixels(), zoom))
+        shown.noted(at, photo.map(|photo| card(&photo, options.size.pixels(), zoom)))
     };
-    let plan = Plan {
-        size: options.size,
-        timing: Timing::new(options.seconds, options.fade),
-        music: options.music.as_deref(),
-        name: "Slideshow.mp4",
-        count: items.len(),
-        draw: &draw,
-    };
-    made(program, root, &plan, watch)
+    let plan = options.plan(items.len(), &draw);
+    let video = made(program, root, &plan, watch)?;
+    let shown = shown.of(items);
+    if options.zoom && shown.len() < items.len() {
+        // WHY: photos zoom in and out in turn, so one passed over turns round all that follow it
+        let shown = without(&video, &shown);
+        return make_with(program, (root, &shown), options, watch);
+    }
+    told(video, options.making(&shown), plan.music)
 }
+
+/// How the photo at a place is drawn, if it can be read.
+type Draw<'a> = &'a (dyn Fn(usize) -> Option<Card> + Sync);
 
 /// A video to make of photos shown one after another: its frame size,
 /// how long each shows, its music, the name it is saved under, how many
@@ -144,7 +195,7 @@ struct Plan<'a> {
     music: Option<&'a Path>,
     name: &'a str,
     count: usize,
-    draw: &'a (dyn Fn(usize) -> Option<Card> + Sync),
+    draw: Draw<'a>,
 }
 
 /// Makes the video in the library's Slideshows folder, under a name no
@@ -176,7 +227,9 @@ fn written(
         return encode(program, target, plan, (cancel, report)).map(drop);
     };
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let silent = target.with_file_name(format!(".{name}.partial"));
+    let folder = target.parent().unwrap_or_else(|| Path::new(""));
+    let silent =
+        create_free(folder, &format!(".{name}.partial"), &[]).map_err(|e| e.to_string())?;
     let shown = encode(program, &silent, plan, (cancel, report));
     let made = shown.and_then(|count| {
         let seconds = plan.timing.seconds * whole(count);

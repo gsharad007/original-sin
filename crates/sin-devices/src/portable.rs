@@ -40,9 +40,11 @@ impl Portable {
         self.route.join(" \u{203a} ")
     }
 
-    /// The device's name.
-    pub fn device(&self) -> &str {
-        self.route.first().map_or("", String::as_str)
+    /// The names that tell the storage the photos are on: the device's, and
+    /// its card's if it says.
+    #[must_use]
+    pub fn storage(&self) -> &[String] {
+        self.route.split_last().map_or(&[], |(_dcim, storage)| storage)
     }
 
     /// The first lines every script reads: where to start, and the way.

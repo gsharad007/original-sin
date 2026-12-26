@@ -77,3 +77,66 @@ fn photos_noticed_while_busy_are_picked_up_after() {
     assert_eq!(failed, []);
     assert_eq!(library.arriving, None);
 }
+
+/// A library with a photo of its own and two on a disk that is away.
+fn with_disk_away() -> Library {
+    let mut library = testing::choosing(&["a.jpg", "/disk/b.jpg", "/disk/c.jpg"], &["/disk/b.jpg"]);
+    library.folders = vec![("/disk".into(), false)];
+    library
+}
+
+#[test]
+fn a_disk_that_goes_and_comes_back_is_told_of_once() {
+    let mut library = library(&["a.jpg"]);
+    let mut reading = |here: bool| {
+        library.notice = None;
+        let found = testing::found(
+            vec![entry("a.jpg", "2024:01:01 00:00:00")],
+            vec![("/disk".into(), here)],
+        );
+        drop(library.on(load::Msg::Done("/lib".into(), Box::new(Ok(found))).into()));
+        library.notice.take().unwrap_or_default()
+    };
+    assert_eq!(reading(true), "");
+    assert!(reading(false).starts_with("/disk is not there"));
+    assert_eq!(reading(false), "");
+    assert_eq!(reading(true), "/disk is back.");
+}
+
+#[test]
+fn files_on_a_disk_not_plugged_in_are_not_moved_or_binned_but_can_be_marked() {
+    use crate::app::library::organise::Msg as Organise;
+    let mut library = with_disk_away();
+    for msg in [Organise::Trash, Organise::Rename] {
+        assert_eq!(library.on(msg.into()), []);
+        assert!(!library.organising.asking());
+        let said = library.notice.take();
+        assert_eq!(said.as_deref(), Some("1 photo is on a disk not plugged in, so left alone."));
+    }
+    let own = library.catalog.find(Path::new("a.jpg")).expect("own");
+    library.selected.insert(own);
+    assert_eq!(library.on(Organise::Trash.into()), []);
+    assert_eq!(
+        library.organising.ask.take().map(|ask| ask.question).as_deref(),
+        Some("Move a.jpg to the trash?")
+    );
+    let rate = sin_catalog::Edit::Favorite(true);
+    let commands = library.on(crate::app::library::edit::Msg::Apply(rate).into());
+    let written = commands.iter().map(|command| match command {
+        Cmd::Write { items, .. } => ("beside", items.len()),
+        _ => ("else", 0),
+    });
+    assert_eq!(written.collect::<Vec<_>>(), [("beside", 2)]);
+}
+
+#[test]
+fn screen_size_copies_are_made_once_asked_for() {
+    let mut library = with_disk_away();
+    let commands = library.on(load::Msg::KeepLarge(true).into());
+    assert!(
+        matches!(&commands[..], [Cmd::MakeThumbnails(making)] if making.large && making.photos.len() == 3)
+    );
+    let usage = sin_imaging::thumbs::Usage { files: 2, bytes: 9 };
+    assert_eq!(library.on(load::Msg::Large(usage).into()), []);
+    assert_eq!(library.large, Large { on: true, usage });
+}

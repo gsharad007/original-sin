@@ -27,7 +27,9 @@ sin-raw = { path = "../sin-raw" }
 zune-heic = "0.5.1"
 
 [dev-dependencies]
+sin-engine = { path = "../sin-engine", features = ["fixture"] }
 sin-fixtures = { path = "../sin-fixtures" }
+sin-raw = { path = "../sin-raw", features = ["fixture"] }
 tempfile = "3"
 
 [package.metadata.cargo-machete]

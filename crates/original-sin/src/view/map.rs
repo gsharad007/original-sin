@@ -2,22 +2,29 @@
 //! Drag to pan, scroll to zoom, click a cluster to see its photos, and
 //! right-click to place the chosen photos there.
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, TextEdit, Vec2};
-use sin_catalog::map::{Cluster, MapView, clusters};
-use sin_cloud::tiles::ATTRIBUTION;
+mod keys;
 
-use super::library::muted;
+use eframe::egui::{
+    self, Align2, Color32, FontId, Panel, Pos2, Rect, Sense, Stroke, TextEdit, Vec2,
+};
+use sin_catalog::map::{Cluster, MapView, clusters};
+use sin_cloud::tiles::{ATTRIBUTION, OPENSTREETMAP};
+
+use super::library::{bar, muted, steady_menu};
+use super::reach;
+use super::widgets::cross;
 use crate::app::{App, Msg, map};
-use crate::gallery::{Gallery, Key};
-use crate::theme;
+use crate::gallery::{Gallery, Key as Picture};
+use crate::{text, theme};
 use sin_cast::NearestFrom;
 
 const CELL: f64 = 56.0;
 
 pub(crate) fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = bar(app, ui);
+    let mut picked = bar(Panel::top("map-heading"), ui, |ui| heading(app, ui));
+    reach::photos(ui);
     let area = ui.available_rect_before_wrap();
-    let response = ui.allocate_rect(area, Sense::click_and_drag());
+    let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
     let size = (f64::from(area.width()), f64::from(area.height()));
     if !app.map.fitted && app.library.is_open() {
         picked.push(map::Msg::Fit(size).into());
@@ -27,6 +34,7 @@ pub(crate) fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> 
     draw(&ui.painter_at(area), gallery, (area, view), &groups);
     picked.extend(gestures(&response, ui, (area, view), &groups));
     picked.extend(place_menu(app, &response, (area, view)));
+    picked.extend(keys::pressed(ui, area, &groups));
     picked
 }
 
@@ -40,6 +48,8 @@ fn draw(
     for group in groups {
         draw_cluster(painter, area, group);
     }
+    // WHY: the keys and the button above work where the cross is
+    cross(painter, (area.center(), 7.0), Stroke::new(1.5, theme::ACCENT));
     painter.text(
         area.right_bottom() - Vec2::new(6.0, 4.0),
         Align2::RIGHT_BOTTOM,
@@ -49,54 +59,78 @@ fn draw(
     );
 }
 
+const NONE_PLACED: &str = "None of these photos has a place yet. Choose some in the library, then \
+                        right-click the map where they were taken.";
+
+/// How many of the shown photos have a place, or what gives them one.
 fn placed(app: &App) -> String {
-    let placed = app
-        .library
-        .shown
-        .iter()
-        .filter_map(|&at| app.library.catalog.get(at))
-        .filter(|e| e.place().is_some())
-        .count();
-    format!("{placed} of the {} shown photos have a place", app.library.shown.len())
+    let shown = app.library.shown.iter().filter_map(|&at| app.library.catalog.get(at));
+    let placed = shown.filter(|entry| entry.place().is_some()).count();
+    if placed == 0 {
+        return NONE_PLACED.to_owned();
+    }
+    let all = text::photos(app.library.shown.len());
+    format!("{} of {all} on the map", text::count(placed))
 }
 
-fn bar(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.horizontal(|ui| {
-        ui.label(muted(placed(app)));
-        let width = (ui.available_width() - 120.0).max(120.0);
-        let mut server = app.map.server.clone();
-        let typed = ui.add(
-            TextEdit::singleline(&mut server)
-                .hint_text(sin_cloud::tiles::OPENSTREETMAP)
-                .desired_width(width),
-        );
-        let mut picked: Vec<Msg> =
-            typed.lost_focus().then(|| map::Msg::Server(server).into()).into_iter().collect();
-        let size = ui.ctx().content_rect().size();
-        picked.extend(
-            ui.button("Fit photos")
-                .clicked()
-                .then(|| map::Msg::Fit((f64::from(size.x), f64::from(size.y))).into()),
-        );
+fn heading(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+    let row = |ui: &mut egui::Ui| {
+        let picked = map_buttons(app, ui);
+        let words = egui::Label::new(muted(placed(app))).truncate();
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(words));
         picked
-    })
-    .inner
+    };
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), row).inner
+}
+
+/// Room for any count, so that the words beside it stay put.
+const PLACE: f32 = 210.0;
+
+fn map_buttons(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+    let source = steady_menu(ui, "Map source", |ui| source(app, ui)).flatten();
+    let Vec2 { x, y } = ui.ctx().content_rect().size();
+    let fit = ui.button("Fit photos").clicked();
+    let fit = fit.then(|| map::Msg::Fit((f64::from(x), f64::from(y))).into());
+    source.into_iter().chain(fit).chain(place_button(app, ui)).collect()
+}
+
+/// Places the chosen photos where the cross in the middle is.
+fn place_button(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
+    let chosen = app.library.targets().len();
+    let label = format!("Place {} in the middle", text::photos(chosen));
+    let place = egui::Button::new(label).min_size(egui::vec2(PLACE, 0.0));
+    let place = ui.add_enabled(chosen > 0, place).on_hover_text("Or right-click the map").clicked();
+    let MapView { latitude, longitude, .. } = app.map.view;
+    place.then(|| map::Msg::PlaceChosen(latitude, longitude).into())
+}
+
+/// The address the map's pictures come from, used once it is all typed.
+fn source(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
+    let id = egui::Id::unique("map-source");
+    let kept: Option<String> = ui.data(|data| data.get_temp(id));
+    let mut server = kept.unwrap_or_else(|| app.map.server.clone());
+    ui.label(muted("Where the map's pictures come from"));
+    ui.add(TextEdit::singleline(&mut server).hint_text(OPENSTREETMAP).desired_width(360.0));
+    let used = ui.button("Use this").clicked();
+    ui.data_mut(|data| data.insert_temp(id, server.clone()));
+    if used {
+        ui.close();
+    }
+    used.then(|| map::Msg::Server(server).into())
 }
 
 fn screen(area: Rect, x: f64, y: f64) -> Pos2 {
-    area.min + Vec2::new(narrow(x), narrow(y))
-}
-
-fn narrow(value: f64) -> f32 {
-    f32::nearest_from(value)
+    area.min + Vec2::new(f32::nearest_from(x), f32::nearest_from(y))
 }
 
 fn draw_tiles(painter: &egui::Painter, gallery: &Gallery, view: MapView, area: Rect) {
     let size = (f64::from(area.width()), f64::from(area.height()));
     for spot in view.tiles(size) {
-        let rect =
-            Rect::from_min_size(screen(area, spot.left, spot.top), Vec2::splat(narrow(spot.size)));
-        match gallery.get(&Key::Tile(spot.key)) {
+        let rect = Rect::from_min_size(
+            screen(area, spot.left, spot.top),
+            Vec2::splat(f32::nearest_from(spot.size)),
+        );
+        match gallery.get(&Picture::Tile(spot.key)) {
             Some(texture) => {
                 let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
                 painter.image(texture.id(), rect, uv, Color32::WHITE);
@@ -121,8 +155,10 @@ fn groups(app: &App, view: MapView, size: (f64, f64)) -> Vec<Cluster> {
 fn draw_cluster(painter: &egui::Painter, area: Rect, cluster: &Cluster) {
     let centre = screen(area, cluster.x, cluster.y);
     let count = cluster.members.len();
-    let radius =
-        4.0f32.mul_add(narrow(f64::from(u32::try_from(count).unwrap_or(u32::MAX)).log10()), 10.0);
+    let radius = 4.0f32.mul_add(
+        f32::nearest_from(f64::from(u32::try_from(count).unwrap_or(u32::MAX)).log10()),
+        10.0,
+    );
     painter.circle(
         centre,
         radius,
@@ -163,13 +199,19 @@ fn gestures(
     picked
 }
 
+/// The menu of a right click, which places the chosen photos where the
+/// click fell, wherever the pointer goes from there to the menu.
 fn place_menu(app: &App, response: &egui::Response, (area, view): (Rect, MapView)) -> Vec<Msg> {
     let chosen = app.library.targets().len();
     let size = (f64::from(area.width()), f64::from(area.height()));
-    let spot =
-        response.ctx.input(|input| input.pointer.latest_pos()).unwrap_or_else(|| area.center());
-    let target =
-        view.from_screen((f64::from(spot.x - area.min.x), f64::from(spot.y - area.min.y)), size);
+    let at = |spot: Pos2| {
+        view.from_screen((f64::from(spot.x - area.min.x), f64::from(spot.y - area.min.y)), size)
+    };
+    if let Some(spot) = response.interact_pointer_pos().filter(|_| response.secondary_clicked()) {
+        response.ctx.data_mut(|data| data.insert_temp(response.id, at(spot)));
+    }
+    let clicked = response.ctx.data(|data| data.get_temp::<(f64, f64)>(response.id));
+    let target = clicked.unwrap_or_else(|| at(area.center()));
     let mut picked = Vec::new();
     response.context_menu(|ui| {
         let label = format!("Place {chosen} chosen photos here");

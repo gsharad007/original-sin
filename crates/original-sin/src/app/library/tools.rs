@@ -110,7 +110,8 @@ impl Library {
         match msg {
             Msg::Picasa(import) if self.tasks.is_running(Kind::Picasa) => self.took_picasa(&import),
             Msg::Looks(found) if self.tasks.is_running(Kind::LookAlikes) => {
-                self.no_command(|library| library.took_looks(found))
+                self.took_looks(found);
+                self.read_pictures().into_iter().collect()
             }
             Msg::Places(found) => self.no_command(|library| library.took_places(found)),
             Msg::Finished(kind, notice) => {
@@ -188,8 +189,8 @@ impl Library {
                 self.start(Kind::Export, items.len(), Cmd::Export { root, items, options })
             }
             Purpose::ContactSheet => {
-                let items = self.sheet_items(&batch);
-                self.start(Kind::Sheet, items.len(), Cmd::Sheet { root, items, folder })
+                let (items, again) = (self.sheet_items(&batch), None);
+                self.start(Kind::Sheet, items.len(), Cmd::Sheet { root, items, folder, again })
             }
             Purpose::Pdf => self.make_pages(super::print::Destination::Folder(folder)),
             Purpose::Backup => self.back_up_to(folder),
@@ -214,7 +215,8 @@ impl Library {
         }
         let photos: std::collections::BTreeSet<usize> = changed.iter().map(|(at, _)| *at).collect();
         self.notice = Some(picasa_notice(import, photos.len()));
-        self.remember(Step { metas: changed, albums: Some(albums), guesses: Vec::new() })
+        let shares = self.unshare_since(&albums);
+        self.remember(Step { metas: changed, ..Step::albums(albums, shares) })
     }
 
     fn find_look_alikes(&mut self, root: PathBuf) -> Vec<Cmd> {
@@ -224,11 +226,30 @@ impl Library {
             .map(|e| (e.path().to_path_buf(), e.facts.content))
             .collect();
         if photos.is_empty() {
-            self.collection = Collection::Duplicates;
-            self.reselect();
+            self.show_look_alikes();
             return Vec::new();
         }
         self.start(Kind::LookAlikes, photos.len(), Cmd::Analyse { root, photos })
+    }
+
+    /// Shows the copies and look-alikes; not in the middle of finding
+    /// everything, which is to leave the screen alone.
+    fn show_look_alikes(&mut self) -> bool {
+        let asked = self.lined_up.is_empty();
+        if asked {
+            self.collection = Collection::Duplicates;
+            self.reselect();
+        }
+        asked
+    }
+
+    fn look_alikes_found(&self) -> String {
+        let found = format!("{} photos are copies or look-alikes.", self.shown.len());
+        if self.points.is_empty() {
+            format!("{found} Learn to search by description to find scenes shot twice too.")
+        } else {
+            found
+        }
     }
 
     fn took_looks(&mut self, found: Result<Looks, String>) {
@@ -237,14 +258,9 @@ impl Library {
             Ok(found) => {
                 let map: HashMap<_, _> = found.into_iter().collect();
                 self.catalog.learn_looks(&map);
-                self.collection = Collection::Duplicates;
-                self.reselect();
-                let found = format!("{} photos are copies or look-alikes.", self.shown.len());
-                self.notice = Some(if self.points.is_empty() {
-                    format!("{found} Learn to search by description to find scenes shot twice too.")
-                } else {
-                    found
-                });
+                if self.show_look_alikes() {
+                    self.notice = Some(self.look_alikes_found());
+                }
             }
             Err(why) => self.notice = Some(why),
         }

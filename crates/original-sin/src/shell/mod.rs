@@ -2,12 +2,16 @@
 //! pictures, and feeds the results back to the pure app as messages.
 
 mod clock;
+mod dialogs;
 mod drive;
+mod frame;
+mod home;
 mod library;
 mod loader;
 mod merge;
 mod phone;
 mod player;
+mod restore;
 mod speaker;
 mod system;
 mod updates;
@@ -22,11 +26,11 @@ use std::thread;
 use eframe::egui;
 use sin_engine::Cancel;
 
-use crate::app::library::colours;
+use crate::app::library::load;
 use crate::app::tasks::{self, Kind};
 use crate::app::{App, Cmd, Msg};
 use crate::gallery::Gallery;
-use crate::{settings, theme, view};
+use crate::{settings, theme};
 use library::Kept;
 
 /// Sends a message back to the app and wakes the window.
@@ -58,11 +62,19 @@ impl Post {
 /// holds, and progress for the status line.
 fn thumbnails_told(post: Post) -> loader::Tell {
     Arc::new(move |told| match told {
-        loader::Told::Usage(usage) => post.send(crate::app::library::load::Msg::Cache(usage)),
+        loader::Told::Usage(usage) => post.send(load::Msg::Cache(usage)),
+        loader::Told::Large(usage) => post.send(load::Msg::Large(usage)),
         loader::Told::Progress(done, total) => {
             post.send(tasks::Msg::Progress(Kind::Thumbnails, done, total));
         }
     })
+}
+
+/// Whether the work takes the library as it is on disk, and so waits until
+/// every save is there.
+const fn takes_it_as_saved(command: &crate::app::library::Cmd) -> bool {
+    use crate::app::library::Cmd as Library;
+    matches!(command, Library::Open { .. } | Library::Backup { .. })
 }
 
 pub(crate) fn detach(job: impl FnOnce() + Send + 'static) {
@@ -72,6 +84,11 @@ pub(crate) fn detach(job: impl FnOnce() + Send + 'static) {
 /// Where thumbnails, scans, tiles and place names are kept between runs.
 pub(crate) fn cache_folder() -> Option<PathBuf> {
     eframe::storage_dir(crate::text::TITLE)
+}
+
+/// Where the scans of the photos are kept between runs.
+pub(crate) fn scans() -> Option<PathBuf> {
+    cache_folder().map(|cache| sin_library::scans(&cache))
 }
 
 /// The network: the real one, except in tests, which never reach it.
@@ -92,10 +109,15 @@ pub struct Shell {
     /// The way to stop each kind of library work last started.
     stops: HashMap<Kind, Cancel>,
     phone_stop: Cancel,
+    home: home::Home,
+    restore_stop: Cancel,
     drive_stop: Arc<AtomicBool>,
     web: Arc<dyn sin_cloud::http::Transport>,
     writer: library::Writer,
     gallery: Gallery,
+    /// The library's added folders, and whether each was there, when the
+    /// pictures in the gallery were asked for.
+    folders: Vec<(PathBuf, bool)>,
     loader: loader::Loader,
     /// Reads descriptions to search by, on a worker of its own.
     describer: Sender<Option<String>>,
@@ -124,16 +146,17 @@ impl Shell {
     }
 
     /// Looks for a graphics card to draw edits with, as `SIN_GPU` allows.
-    fn find_card(&self, ctx: &egui::Context) {
+    fn find_card(&mut self, ctx: &egui::Context) {
         let post = self.post(ctx);
         let setting = std::env::var("SIN_GPU").ok();
-        let found = move |name| post.send(crate::app::library::load::Msg::Card(name));
+        let found = move |name| post.send(load::Msg::Card(name));
         self.loader.find_card(setting, found);
     }
 
     #[expect(clippy::too_many_lines, reason = "one line per field")]
     fn with_app(mut app: App, ctx: &egui::Context) -> Self {
         app.library.today = system::today();
+        app.pictures = system::pictures();
         let (outbox, inbox) = channel();
         let web = network();
         let post = Post { outbox: outbox.clone(), ctx: ctx.clone() };
@@ -145,12 +168,15 @@ impl Shell {
             merge_cancel: Cancel::default(),
             stops: HashMap::new(),
             phone_stop: Cancel::default(),
+            home: home::Home::default(),
+            restore_stop: Cancel::default(),
             drive_stop: Arc::new(AtomicBool::new(false)),
             web,
             writer: library::Writer::start(post.clone()),
             describer: library::describing::reader(post, library::describing::in_cache),
             watcher: None,
             gallery: Gallery::default(),
+            folders: Vec::new(),
             loader,
             player: player::Player::new(speaker::Speaker::open),
         }
@@ -176,6 +202,10 @@ impl Shell {
                 drive::run(command, post, &self.drive_stop, Arc::clone(&self.web));
             }
             Cmd::Phone(command) => phone::run(command, post, &mut self.phone_stop),
+            Cmd::Home(command) => self.home.run(command, (post, &self.app)),
+            Cmd::Restore(command) => {
+                restore::run(command, post, (&mut self.restore_stop, &self.writer));
+            }
             Cmd::Updates(command) => updates::run(command, post, Arc::clone(&self.web)),
             Cmd::DetectDevices => {
                 detach(move || post.send(Msg::Devices(sin_devices::detect())));
@@ -185,16 +215,10 @@ impl Shell {
 
     fn run_library(&mut self, command: crate::app::library::Cmd, post: Post) {
         use crate::app::library::Cmd as Library;
+        let Some(command) = self.save(command) else { return };
         match command {
-            command @ (Library::Write { .. }
-            | Library::SaveAlbums { .. }
-            | Library::SaveShares { .. }
-            | Library::WriteInto { .. }
-            | Library::SaveThings(_)
-            | Library::SaveFaces(_)
-            | Library::Organise { .. }) => self.save(command),
-            Library::MakeThumbnails { root, photos, limit } => {
-                self.loader.make_ahead(root, photos, limit, thumbnails_told(post));
+            Library::MakeThumbnails(making) => {
+                self.loader.make_ahead(making, thumbnails_told(post));
             }
             Library::Stop(kind) => self.stop(kind, &post),
             command @ (Library::Play { .. }
@@ -207,13 +231,18 @@ impl Shell {
     }
 
     /// Starts library work on its own thread, which the stop button for its
-    /// kind can stop.
+    /// kind can stop. A library is read and backed up once every save is on
+    /// disk.
     fn detach_library(&mut self, command: crate::app::library::Cmd, post: Post) {
         let stop = Cancel::default();
-        if let Some(kind) = command.kind() {
-            self.stops.insert(kind, stop.clone());
+        self.stops.extend(command.kind().map(|kind| (kind, stop.clone())));
+        let web = Arc::clone(&self.web);
+        if takes_it_as_saved(&command) {
+            let with = (post, stop, web);
+            self.writer.then(move |unsaved| library::run_once_saved(command, unsaved, with));
+        } else {
+            library::run(command, post, stop, web);
         }
-        library::run(command, post, stop, Arc::clone(&self.web));
     }
 
     /// Plays, pauses, seeks and mutes the video in the viewer.
@@ -228,25 +257,25 @@ impl Shell {
         }
     }
 
-    /// Hands work to the threads that keep running beside the app: reading
-    /// descriptions and watching the library's folders.
     /// Hands writes to files to the writer thread, which does them in turn.
-    fn save(&self, command: crate::app::library::Cmd) {
+    fn save(&self, command: crate::app::library::Cmd) -> Option<crate::app::library::Cmd> {
         use crate::app::library::Cmd as Library;
         match command {
-            Library::Write { root, items } => self.writer.write(root, items),
+            Library::Write { root, items } => self.writer.write((root, scans()), items),
             Library::SaveAlbums { root, albums } => self.writer.albums(root, albums),
             Library::SaveShares { root, shares } => self.writer.shares(root, shares),
-            Library::WriteInto { root, items } => {
-                self.writer.write_into(root, items, cache_folder().map(|c| sin_library::scans(&c)));
-            }
+            Library::KeepUpdates { root, updates } => self.writer.updates(root, updates),
+            Library::KeepGains { root, gains } => self.writer.gains(root, gains),
             Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
             Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
             Library::Organise { root, job } => self.writer.organise(root, job),
-            _ => {}
+            other => return Some(other),
         }
+        None
     }
 
+    /// Hands work to the threads that keep running beside the app: reading
+    /// descriptions and watching the library's folders.
     fn keep_up(&mut self, command: crate::app::library::Cmd, post: Post) {
         use crate::app::library::Cmd as Library;
         match command {
@@ -269,38 +298,13 @@ impl Shell {
             stop.request();
         }
     }
-
-    fn frame(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        while let Ok(msg) = self.inbox.try_recv() {
-            self.apply(msg, &ctx);
-        }
-        self.loader.deliver(&mut self.gallery, &ctx);
-        self.player.keep(self.app.library.video_in_view().as_deref());
-        self.player.tick(&ctx, &mut self.gallery);
-        for msg in view::app::show(&self.app, &self.gallery, ui) {
-            self.apply(msg, &ctx);
-        }
-        let root = self.app.library.root.clone();
-        self.loader.request(self.gallery.take_wanted(), root.as_deref());
-        self.keep_pictures(&ctx);
-    }
-
-    /// Forgets the pictures that no longer look as asked: map tiles from
-    /// another server, photos in other colours.
-    fn keep_pictures(&mut self, ctx: &egui::Context) {
-        if self.loader.set_server(&self.app.map.server) {
-            self.gallery.forget_tiles();
-        }
-        match self.loader.set_colours(&self.app.library.screen) {
-            Some(Ok(())) => self.gallery.forget_photos(),
-            Some(Err(why)) => self.apply(colours::Msg::Unusable(why).into(), ctx),
-            None => {}
-        }
-    }
 }
 
 impl eframe::App for Shell {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.take(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.frame(ui);
     }

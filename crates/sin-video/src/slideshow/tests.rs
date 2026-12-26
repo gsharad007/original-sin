@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use image::{Rgba, RgbaImage};
-use sin_catalog::{Develop, Rotation};
+use sin_catalog::{Develop, Original, Rotation};
 use sin_core::ContentHash;
 
 use super::frames::{self, Layer};
@@ -151,6 +151,11 @@ fn frames_mix_the_photos_fading_into_each_other() {
     assert_eq!(dark.len(), 64 * 48 * 3);
 }
 
+/// How the video says it was made.
+pub(super) fn said_by(video: &Path) -> Making {
+    sin_catalog::xmp::making_in(&fs::read(video).expect("read")).expect("how it was made")
+}
+
 #[test]
 fn a_slideshow_shows_each_photo_in_turn_and_passes_over_unreadable_ones() {
     let folder = tempfile::tempdir().expect("folder");
@@ -170,6 +175,8 @@ fn a_slideshow_shows_each_photo_in_turn_and_passes_over_unreadable_ones() {
         assert!(near(*picture.get_pixel(32, 24), colour), "{at}: {:?}", picture.get_pixel(32, 24));
     }
     assert_eq!(*heard.lock().expect("lock"), [1, 3, 4]);
+    let shown = [&items[0], &items[2], &items[3]];
+    assert_eq!(said_by(&made), options.making(&shown), "without the one passed over");
     let again =
         make_with(&program, (folder.path(), &items), &options, (&Cancel::default(), &nothing));
     assert_eq!(again, Ok(folder.path().join("Slideshows/Slideshow (2).mp4")));
@@ -178,16 +185,15 @@ fn a_slideshow_shows_each_photo_in_turn_and_passes_over_unreadable_ones() {
 #[test]
 fn music_plays_again_under_the_photos_and_fades_out_at_the_end() {
     let folder = tempfile::tempdir().expect("folder");
-    let Some(program) = ffmpeg() else { return };
     let music = folder.path().join("tune.wav");
-    let made_music = Command::new(program)
-        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=2"])
-        .arg(&music)
-        .status();
-    assert!(made_music.is_ok_and(|status| status.success()));
+    let hum = ["-f", "lavfi", "-i", "sine=frequency=440:duration=2"];
+    if !sin_fixtures::filmed(&hum, &music).expect("filmed") {
+        return;
+    }
     let items = library(folder.path(), &[Some([200, 0, 0]), Some([0, 0, 200])]);
     let heard = Mutex::new(Vec::new());
     let report = |done: usize| heard.lock().expect("lock").push(done);
+    let tune = sin_engine::hash_of(&fs::read(&music).expect("read"));
     let options = SlideshowOptions { music: Some(music), zoom: true, ..tiny(3) };
     let made = make(folder.path(), &items, &options, &Cancel::default(), &report).expect("made");
     let clip = probe(&made).expect("a video");
@@ -195,8 +201,48 @@ fn music_plays_again_under_the_photos_and_fades_out_at_the_end() {
     let (looped, ending) = (loudness(&made, 4.0), loudness(&made, 5.5));
     assert!(looped > 1000.0 && ending < looped / 2.0, "{looped} then {ending}");
     assert_eq!(*heard.lock().expect("lock"), [1, 2, 3]);
+    let said = said_by(&made);
+    let (photos, last) = parts(&said);
+    let last = last.map(|last| (last.name.as_str(), last.content));
+    assert_eq!((photos.len(), last), (2, Some(("tune.wav", tune))));
     let left: Vec<_> = fs::read_dir(made.parent().expect("folder")).expect("list").collect();
     assert_eq!(left.len(), 1, "no file without sound is left");
+}
+
+#[test]
+fn a_zooming_slideshow_that_passes_a_photo_over_is_made_as_the_rest_alone() {
+    let colours = [None, Some([200, 0, 0]), Some([0, 200, 0])];
+    let Some((folder, items)) = with_ffmpeg(&colours) else { return };
+    let ramp = RgbaImage::from_fn(80, 60, |x, y| Rgba([byte_of(x * 3), byte_of(y * 4), 0, 255]));
+    ramp.save(folder.path().join(&items[1].relative)).expect("one that shows how it zooms");
+    let options = SlideshowOptions { zoom: true, ..tiny(1) };
+    let of = |items| {
+        let made = make(folder.path(), items, &options, &Cancel::default(), &nothing);
+        fs::read(made.expect("made")).expect("read")
+    };
+    assert!(of(&items) == of(&items[1..]), "to the byte");
+    let left = fs::read_dir(folder.path().join(FOLDER)).expect("list").count();
+    assert_eq!(left, 2, "the one that passed it over is gone");
+}
+
+#[test]
+fn a_video_without_music_was_made_from_photos_alone() {
+    let content = ContentHash::from_bytes([1; 32]);
+    let photos = ["a.jpg", "b.jpg"].map(|name| Original::whole(Path::new(name), content));
+    let making = Making::new("slideshow", photos.to_vec());
+    assert_eq!(parts(&making), (&photos[..], None));
+}
+
+#[test]
+fn every_choice_reads_back_but_for_the_music() {
+    for (size, seconds) in Size::ALL.into_iter().zip(SECONDS) {
+        let options =
+            SlideshowOptions { size, seconds, fade: seconds > 3, zoom: seconds < 6, music: None };
+        assert_eq!(SlideshowOptions::from_making(&options.making(&[])), Some(options));
+    }
+    assert_eq!(SlideshowOptions::from_making(&tiny(3).making(&[])), None, "no size offered");
+    let endless = SlideshowOptions { seconds: 4_000_000_000, ..SlideshowOptions::default() };
+    assert_eq!(SlideshowOptions::from_making(&endless.making(&[])), None);
 }
 
 #[test]

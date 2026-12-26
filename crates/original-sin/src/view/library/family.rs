@@ -1,9 +1,9 @@
 //! The dialog for sharing an album with family: their email addresses, and
 //! whether they may add photos of their own.
 
-use eframe::egui::{self, RichText, TextEdit};
+use eframe::egui::{self, Id, RichText, TextEdit};
 
-use super::{button_row, dialog_over, muted};
+use super::{button_row, dialog_over, is_fresh, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::family::{Asking, Msg as Family};
@@ -12,7 +12,10 @@ use crate::app::library::family::{Asking, Msg as Family};
 const ADDRESSES: &str = "Their email addresses, separated by commas";
 
 pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
-    let Some(album) = library.sharing.album.as_deref() else { return Vec::new() };
+    let Some(album) = library.sharing.album.as_deref() else {
+        ui.data_mut(|data| data.remove::<()>(fresh()));
+        return Vec::new();
+    };
     let ends = (None, Family::Close.into());
     dialog_over((ui, "family"), ends, |ui| dialog(album, &library.sharing, ui))
 }
@@ -45,8 +48,17 @@ fn people(asking: &Asking, ui: &mut egui::Ui) -> Vec<Msg> {
     let label = ui.label(ADDRESSES);
     let mut people = asking.people.clone();
     let written = TextEdit::multiline(&mut people).desired_rows(2).hint_text("ann@example.com");
-    let changed = ui.add(written.desired_width(f32::INFINITY)).labelled_by(label.id).changed();
-    changed.then(|| Family::People(people).into()).into_iter().collect()
+    let typed = ui.add(written.desired_width(f32::INFINITY)).labelled_by(label.id);
+    if is_fresh(ui, fresh()) {
+        typed.request_focus();
+    }
+    typed.changed().then(|| Family::People(people).into()).into_iter().collect()
+}
+
+/// Where the dialog notes that it has taken the keyboard, so it does so
+/// once each time it opens.
+fn fresh() -> Id {
+    Id::unique("family-sharing-fresh")
 }
 
 fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {

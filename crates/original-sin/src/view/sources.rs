@@ -4,11 +4,12 @@
 use eframe::egui::{self, CollapsingHeader, RichText, TextEdit};
 use sin_cloud::drive::RemoteFile;
 
+use super::library::fixed::line;
 use super::library::muted;
 use super::widgets::card;
 use crate::app::drive::{Drive, Msg as DriveMsg, Stage};
 use crate::app::phone::{self, Phone};
-use crate::app::{App, Msg};
+use crate::app::{App, Msg, home};
 use crate::text;
 use crate::theme;
 use sin_devices::{Device, Place};
@@ -16,24 +17,41 @@ use sin_devices::{Device, Place};
 pub(crate) fn show(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
     card(ui, None, |ui| {
+        ui.set_min_width(ui.available_width());
         ui.label(RichText::new("Phones and cameras").strong());
         ui.horizontal_wrapped(|ui| {
-            for device in &app.devices {
-                let chip =
-                    ui.button(format!("\u{1f4f7}  {}", device.name)).on_hover_text(device.shown());
-                picked.extend(chip.clicked().then(|| chosen(device)));
-            }
-            if app.devices.is_empty() {
-                ui.label(muted(
-                    "Plug in a phone (as a USB drive or file transfer), a camera or a card reader.",
-                ));
-            }
             picked.extend(ui.button("Look again").clicked().then_some(Msg::DetectDevices));
+            let send = ui.button("Send from a phone\u{2026}").on_hover_text(SEND);
+            picked.extend(send.clicked().then(|| home::Msg::Ask.into()));
+            picked.extend(app.devices.iter().filter_map(|device| chip(device, ui)));
+            if app.devices.is_empty() {
+                ui.label(muted(none_found(app.looking)));
+            }
         });
-        copying(&app.phone, ui);
-        CollapsingHeader::new("Google Drive").show(ui, |ui| picked.extend(drive(&app.drive, ui)));
+        line(ui, ui.available_width(), copying(&app.phone));
     });
     picked
+}
+
+const LOOKING: &str = "Looking for phones and cameras\u{2026}";
+const PLUG_IN: &str =
+    "Plug in a phone (as a USB drive or file transfer), a camera or a card reader.";
+const SEND: &str = "Over your home network, from the phone's own browser: nothing to install.";
+
+const fn none_found(looking: bool) -> &'static str {
+    if looking { LOOKING } else { PLUG_IN }
+}
+
+/// Google Drive, below the rest of the page, which opening it leaves in
+/// place.
+pub(crate) fn online(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
+    let header = CollapsingHeader::new("Google Drive");
+    header.show(ui, |ui| self::drive(drive, ui)).body_returned.unwrap_or_default()
+}
+
+fn chip(device: &Device, ui: &mut egui::Ui) -> Option<Msg> {
+    let chip = ui.button(format!("\u{1f4f7}  {}", device.name)).on_hover_text(device.shown());
+    chip.clicked().then(|| chosen(device))
 }
 
 /// Choosing a device: a mounted one is imported from straight away; one
@@ -46,25 +64,22 @@ fn chosen(device: &Device) -> Msg {
 }
 
 /// How copying from a phone or camera is going, or how it went.
-fn copying(phone: &Phone, ui: &mut egui::Ui) {
+fn copying(phone: &Phone) -> RichText {
     match &phone.stage {
-        phone::Stage::Idle => {}
-        phone::Stage::Copying { device, done, total } => {
-            ui.label(format!(
-                "Copying {} of {} from {device}\u{2026}",
-                text::count(*done),
-                text::count(*total)
-            ));
-        }
+        phone::Stage::Idle => RichText::default(),
+        phone::Stage::Copying { device, done, total } => RichText::new(format!(
+            "Copying {} of {} from {device}\u{2026}",
+            text::count(*done),
+            text::count(*total)
+        )),
         phone::Stage::Done { staged, .. } => {
-            ui.label(phone::told(&phone.stage).unwrap_or_default());
-            for failure in staged.failed.iter().take(5) {
-                ui.label(RichText::new(failure).color(theme::DANGER));
-            }
+            let told = phone::told(&phone.stage).unwrap_or_default();
+            let failed = staged.failed.iter().take(5).map(String::as_str);
+            let said = std::iter::once(told.as_str()).chain(failed).collect::<Vec<_>>().join("  ");
+            let said = RichText::new(said);
+            if staged.failed.is_empty() { said } else { said.color(theme::DANGER) }
         }
-        phone::Stage::Failed(why) => {
-            ui.label(RichText::new(why).color(theme::DANGER));
-        }
+        phone::Stage::Failed(why) => RichText::new(why).color(theme::DANGER),
     }
 }
 
@@ -152,10 +167,9 @@ fn describe(stage: &Stage) -> String {
         Stage::Downloading { done, total, failed } => {
             format!("Downloading {done} of {total} ({failed} failed)")
         }
-        Stage::Done { saved, already, failed } => format!(
-            "Downloaded {saved}, {already} were already here, {} failed. Ready to scan below.",
-            failed.len()
-        ),
+        Stage::Done { saved, already, failed } => {
+            format!("Downloaded {saved}, {already} were already here, {} failed.", failed.len())
+        }
     }
 }
 

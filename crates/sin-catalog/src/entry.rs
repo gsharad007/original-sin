@@ -3,8 +3,9 @@ use std::path::Path;
 use sin_core::{Facts, MediaKind, Place};
 use time::Date;
 
-use crate::meta::Meta;
+use crate::meta::{Flag, Meta};
 use crate::quality::Quality;
+use crate::when::{Days, When, iso_text};
 
 /// The town and country a photo was taken in.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -73,6 +74,12 @@ impl Entry {
         Self { meta, copy, ..self.clone() }
     }
 
+    /// Whether the user rejected it.
+    #[must_use]
+    pub fn is_rejected(&self) -> bool {
+        self.meta.flag == Flag::Rejected
+    }
+
     /// Whether this is a virtual copy rather than the photo itself.
     #[must_use]
     pub const fn is_copy(&self) -> bool {
@@ -99,37 +106,66 @@ impl Entry {
         self.facts.path.parent().unwrap_or_else(|| Path::new(""))
     }
 
-    /// When the photo was taken by its own clock: the user's correction if
-    /// there is one, else the camera's.
+    /// When the photo was taken by its own clock: what the user said of it,
+    /// if anything, else the camera's time.
+    #[must_use]
+    pub fn when(&self) -> Option<When> {
+        self.meta.taken.or_else(|| self.facts.local.map(When::At))
+    }
+
+    /// The moment the photo was taken by its own clock, if it is known.
     #[must_use]
     pub fn local(&self) -> Option<sin_core::LocalSecond> {
-        self.meta.taken.or(self.facts.local)
+        self.when().and_then(When::moment)
+    }
+
+    /// When it was taken, where the user knows only roughly.
+    #[must_use]
+    pub fn roughly(&self) -> Option<When> {
+        self.meta.taken.filter(|when| when.moment().is_none())
     }
 
     /// Seconds when the photo was taken: by its own clock where known, else
     /// by the universal time its metadata gave; never the file's date.
     pub fn taken(&self) -> Option<i64> {
-        self.local()
-            .map(sin_core::LocalSecond::unix)
-            .or_else(|| self.facts.utc.map(sin_core::UtcSecond::unix))
+        let utc = || self.facts.utc.filter(|_| self.meta.taken.is_none());
+        let local = self.local().map(sin_core::LocalSecond::unix);
+        local.or_else(|| utc().map(sin_core::UtcSecond::unix))
     }
 
-    /// The day it was taken: the user's correction if any, else as the file
-    /// says.
+    /// The day it was taken, if that is known: the user's correction if
+    /// any, else as the file says.
+    #[must_use]
     pub fn date(&self) -> Option<Date> {
-        self.meta.taken.and_then(sin_core::LocalSecond::date).or_else(|| self.facts.calendar_date())
+        self.days().filter(|(from, to)| from == to).map(|(day, _)| day)
+    }
+
+    /// The first and the last of the days it may have been taken on, the
+    /// same one where the day is known.
+    pub fn days(&self) -> Option<Days> {
+        let said = self.meta.taken.and_then(When::days);
+        said.or_else(|| self.facts.calendar_date().map(|day| (day, day)))
     }
 
     /// The day it was taken, as `YYYY-MM-DD`.
     #[must_use]
     pub fn iso_date(&self) -> Option<String> {
-        self.date().map(|d| format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day()))
+        self.date().map(iso_text)
     }
 
-    /// Seconds used to order the timeline; the camera's wall clock when known.
+    /// The day it was taken as `YYYY-MM-DD`, or what is known of it, such as
+    /// `June 1987`.
+    #[must_use]
+    pub fn when_text(&self) -> Option<String> {
+        self.roughly().map(|when| when.to_string()).or_else(|| self.iso_date())
+    }
+
+    /// Seconds used to order the timeline; the camera's wall clock when known,
+    /// and the first it may have been where the day is not.
+    #[must_use]
     pub fn moment(&self) -> Option<i64> {
-        self.local()
-            .map(sin_core::LocalSecond::unix)
+        self.when()
+            .map(|when| when.start().unix())
             .or_else(|| self.facts.stamp().map(sin_core::UtcSecond::unix))
     }
 
@@ -145,9 +181,27 @@ impl Entry {
         self.meta.caption.as_deref().or(self.facts.caption.as_deref())
     }
 
-    /// The camera that took it.
+    /// The camera that took it, in lower case.
     pub fn camera(&self) -> Option<&str> {
         self.facts.camera.as_ref().map(sin_core::Camera::as_str)
+    }
+
+    /// The camera that took it, as the camera spells its name.
+    #[must_use]
+    pub fn camera_name(&self) -> Option<&str> {
+        self.facts.camera.as_ref().map(sin_core::Camera::name)
+    }
+
+    /// Whether the camera of this name took it, in any case.
+    #[must_use]
+    pub fn is_taken_with(&self, name: &str) -> bool {
+        self.facts.camera.as_ref().is_some_and(|camera| camera.is_named(name))
+    }
+
+    /// The lens that took it.
+    #[must_use]
+    pub fn lens(&self) -> Option<&str> {
+        self.facts.shot.as_deref()?.lens.as_deref()
     }
 
     /// Whether it is a video.
@@ -160,10 +214,12 @@ impl Entry {
     pub fn haystack(&self) -> String {
         let mut words = vec![self.facts.path.to_string_lossy().into_owned()];
         words.extend(self.caption().map(str::to_owned));
+        words.extend(self.meta.note.clone());
         words.extend(self.meta.tags.iter().map(ToString::to_string));
         words.extend(self.meta.people.iter().map(|f| f.name.clone()));
         words.extend(self.place_name.as_ref().map(PlaceName::label));
         words.extend(self.camera().map(str::to_owned));
+        words.extend(self.lens().map(str::to_owned));
         words.extend(self.things.iter().cloned());
         words.extend(self.writing.iter().cloned());
         words.join("\n").to_lowercase()

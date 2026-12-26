@@ -1,7 +1,10 @@
+mod again;
+
 use std::f64::consts::PI;
 use std::path::PathBuf;
 
 use image::Rgb;
+use sin_catalog::Rotation;
 
 use super::*;
 use sin_output::made::Origin;
@@ -154,18 +157,23 @@ fn each_print_is_saved_beside_the_scan_keeping_what_it_says() {
     let root = tempfile::tempdir().expect("root");
     let two =
         [laid((300.0, 260.0), (400.0, 300.0), 5.0), laid((850.0, 600.0), (380.0, 420.0), 0.0)];
-    image::DynamicImage::ImageRgb16(scan((1_200, 900), &two))
-        .save(root.path().join("scan.png"))
-        .expect("saved");
-    let origin = Origin { relative: "scan.png".into(), ..Origin::default() };
-    let source = Source { origin, ..Source::default() };
+    let source = again::saved_scan(root.path(), scan((1_200, 900), &two));
     let saved = split(root.path(), &source).expect("split");
     let paths: Vec<PathBuf> = saved.iter().map(|facts| facts.path.clone()).collect();
     assert_eq!(paths, [PathBuf::from("scan (print 1).jpg"), PathBuf::from("scan (print 2).jpg")]);
+    for facts in &saved {
+        again::makes_the_same(root.path(), &source, facts);
+    }
     let shape = saved[1].shape.map(|shape| (shape.width(), shape.height()));
     let (width, height) = shape.expect("a size");
     assert!(width.abs_diff(380) <= 8 && height.abs_diff(420) <= 8, "{width}x{height}");
-    assert!(image::open(root.path().join("scan (print 1).jpg")).is_ok());
+    let first = std::fs::read(root.path().join("scan (print 1).jpg")).expect("read");
+    assert!(image::load_from_memory(&first).is_ok());
+    let making = sin_catalog::xmp::making_in(&first).expect("how it was made");
+    assert_eq!((making.what.as_str(), making.originals), ("print 1", vec![source.original()]));
+    let angle = making.settings.iter().find(|(name, _)| name == "Angle").map(|(_, angle)| angle);
+    let angle: f64 = angle.and_then(|angle| angle.parse().ok()).expect("an angle");
+    assert!((angle.abs().to_degrees() - 5.0).abs() < 0.5, "{angle}");
     let missing =
         Source { origin: Origin { relative: "gone.png".into(), ..Origin::default() }, ..source };
     assert_eq!(split(root.path(), &missing).err().as_deref(), Some("gone.png could not be read."));

@@ -1,6 +1,7 @@
 //! File names for exported copies: `{date}_{name}`, `Trip-{seq}` and so on.
 
 use crate::entry::Entry;
+use crate::when::When;
 
 /// The words a naming pattern may hold, each replaced by the photo's own.
 pub const TOKENS: [&str; 6] = ["{name}", "{date}", "{time}", "{seq}", "{camera}", "{rating}"];
@@ -22,11 +23,17 @@ fn safe(text: &str) -> String {
 fn clock(entry: &Entry) -> String {
     entry
         .moment()
+        .filter(|_| entry.roughly().is_none())
         .map(|seconds| {
             let day = seconds.rem_euclid(86_400);
             format!("{:02}{:02}{:02}", day / 3600, day % 3600 / 60, day % 60)
         })
         .unwrap_or_default()
+}
+
+fn date(entry: &Entry) -> String {
+    let roughly = entry.roughly().and_then(When::short);
+    roughly.or_else(|| entry.iso_date()).unwrap_or_else(|| "undated".to_owned())
 }
 
 /// The export file name for `entry`, numbered `sequence` within its batch.
@@ -39,10 +46,10 @@ pub fn file_name(template: &str, entry: &Entry, sequence: usize, extension: &str
     let stem = if entry.is_copy() { format!("{stem} (copy {})", entry.copy) } else { stem };
     let filled = template
         .replace("{name}", &stem)
-        .replace("{date}", &entry.iso_date().unwrap_or_else(|| "undated".to_owned()))
+        .replace("{date}", &date(entry))
         .replace("{time}", &clock(entry))
         .replace("{seq}", &format!("{sequence:04}"))
-        .replace("{camera}", entry.camera().unwrap_or("camera"))
+        .replace("{camera}", entry.camera_name().unwrap_or("camera"))
         .replace("{rating}", &entry.meta.rating.stars().to_string());
     let filled = safe(&filled);
     let filled = if filled.is_empty() { safe(&stem) } else { filled };
@@ -81,6 +88,15 @@ mod tests {
             file_name("Trip-{seq} {camera} {rating}", &entry, 12, "png"),
             "Trip-0012 camera 0.png"
         );
+    }
+
+    #[test]
+    fn a_date_known_only_roughly_names_no_more_than_that() {
+        let mut entry = entry(Some("2024:03:15 09:08:07"));
+        entry.meta.taken = crate::when::said("June 1987");
+        assert_eq!(file_name("{date} {time}{name}", &entry, 1, "jpg"), "1987-06 IMG_7.jpg");
+        entry.meta.taken = crate::when::said("1980s");
+        assert_eq!(file_name("{date} {name}", &entry, 1, "jpg"), "1980-1989 IMG_7.jpg");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Camera settings and a histogram, like `FastStone`'s and Lightroom's info
-//! panels. Read from the file only while the section is open.
+//! panels. Read from the file only while their tab is open.
 
-use eframe::egui::{self, Color32, Grid, Pos2, Rect, Sense, Shape, Stroke, vec2};
+use eframe::egui::{self, Color32, Grid, Label, Pos2, Rect, Sense, Shape, Stroke, vec2};
 use sin_catalog::Entry;
 use sin_imaging::picture::Histogram;
 
@@ -13,15 +13,6 @@ use sin_cast::NearestFrom;
 const HEIGHT: f32 = 70.0;
 
 pub(super) fn show(library: &Library, at: usize, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
-    let header = egui::CollapsingHeader::new("Camera details").id_salt("camera-details");
-    header.show(ui, |ui| body(library, at, entry, ui)).body_returned.unwrap_or_default()
-}
-
-fn body(library: &Library, at: usize, entry: &Entry, ui: &mut egui::Ui) -> Vec<Msg> {
-    if entry.is_video() {
-        ui.label(muted("Videos have no camera details here."));
-        return Vec::new();
-    }
     let Some(details) = library.current_details() else {
         ui.label(muted("Reading\u{2026}"));
         return vec![tools::Msg::WantDetails(at).into()];
@@ -29,18 +20,43 @@ fn body(library: &Library, at: usize, entry: &Entry, ui: &mut egui::Ui) -> Vec<M
     if let Some(histogram) = &details.histogram {
         paint(histogram, ui);
     }
-    fields(&details.fields, ui);
+    let known = library.is_away(entry.path()).then(|| known(entry));
+    fields(known.as_ref().unwrap_or(&details.fields), ui);
     Vec::new()
+}
+
+/// What the library knows of how the photo was taken without reading it.
+fn known(entry: &Entry) -> Vec<(String, String)> {
+    let known = KNOWN.iter().filter_map(|(label, of)| Some(((*label).to_owned(), of(entry)?)));
+    known.collect()
+}
+
+/// What a photo's own detail is, if the library knows it.
+type Known = (&'static str, fn(&Entry) -> Option<String>);
+
+const KNOWN: [Known; 7] = [
+    ("Pixels", |entry| entry.facts.shape.map(|s| format!("{} \u{d7} {}", s.width(), s.height()))),
+    ("Camera", |entry| entry.camera_name().map(str::to_owned)),
+    ("Lens", |entry| entry.lens().map(str::to_owned)),
+    ("Exposure", |entry| entry.facts.shot.as_deref()?.exposure.map(seconds)),
+    ("Aperture", |entry| entry.facts.shot.as_deref()?.aperture.map(|f| format!("f/{f}"))),
+    ("ISO", |entry| entry.facts.shot.as_deref()?.iso.map(|iso| iso.to_string())),
+    ("Focal length", |entry| entry.facts.shot.as_deref()?.focal.map(|mm| format!("{mm} mm"))),
+];
+
+/// An exposure as cameras show it: 1/250 s, or 2.5 s.
+fn seconds(time: f64) -> String {
+    if time < 0.4 { format!("1/{:.0} s", 1.0 / time) } else { format!("{time:.1} s") }
 }
 
 fn fields(fields: &[(String, String)], ui: &mut egui::Ui) {
     if fields.is_empty() {
-        ui.label(muted("This file keeps no camera details."));
+        ui.label(muted("This file says nothing of how it was taken or made."));
     }
     Grid::new("camera-fields").num_columns(2).striped(true).show(ui, |ui| {
         for (label, value) in fields {
             ui.label(muted(label.as_str()));
-            ui.label(value.as_str());
+            ui.add(Label::new(value.as_str()).wrap());
             ui.end_row();
         }
     });
