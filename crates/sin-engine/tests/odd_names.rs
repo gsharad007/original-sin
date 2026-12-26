@@ -9,7 +9,7 @@ use support::{World, copied, jobs_of, jpeg, roots, run_quick, sidecar, world, zi
 
 const PHOTOS: &str = "Takeout/Google Photos";
 const NAMES: [(&str, &str); 4] =
-    [("Rome.", "a.jpg"), ("Oslo ", "b.jpg"), ("Why?", "c: d.jpg"), ("con", "nul.jpg")];
+    [("Rome.", "a.jpg"), ("Oslo ", "b.jpg"), ("D: Why?", "c: d.jpg"), ("con", "nul.jpg")];
 
 /// Two zips of an export: the albums' files in one, their photos in the
 /// other.

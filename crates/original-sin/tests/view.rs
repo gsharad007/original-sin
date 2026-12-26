@@ -5,7 +5,7 @@ mod common;
 use common::{chosen, found};
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use original_sin::model::{
     Bucket, Filter, Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen, Seen,
 };
@@ -427,6 +427,7 @@ fn the_choices_for_a_list_fit_the_smallest_window_and_leave_out_edited_versions(
     }
     harness.get_by_label("Leave out edited").click();
     harness.run();
+    assert!(harness.get_by_label("Leave out edited").accesskit_node().is_disabled());
     let Screen::Findings(findings) = &harness.state().screen else { panic!("still there") };
     assert_eq!((findings.tally.edited, findings.jobs().len()), (0, 1));
 }

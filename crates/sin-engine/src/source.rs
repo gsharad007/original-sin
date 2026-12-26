@@ -17,15 +17,14 @@ pub(crate) fn is_zip(path: &Path) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"))
 }
 
-pub(crate) fn entry_name(inner: &Path) -> String {
-    inner
-        .components()
-        .filter_map(|part| match part {
-            Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("/")
+/// The name in a zip of the file these parts of a path lead to. They are never
+/// put together as a path, as Windows takes one such as `c: d.jpg` for a drive.
+pub(crate) fn entry_name<'a>(parts: impl Iterator<Item = Component<'a>>) -> String {
+    let names = parts.filter_map(|part| match part {
+        Component::Normal(name) => Some(name.to_string_lossy()),
+        _ => None,
+    });
+    names.collect::<Vec<_>>().join("/")
 }
 
 /// A name within a zip with `/` between its parts, however it was written;
@@ -61,15 +60,17 @@ fn index_of(archive: &Archive, name: &str) -> Option<usize> {
 
 pub(crate) fn locate(root: &Path, relative: &Path) -> Located {
     if root.is_file() && is_zip(root) {
-        return Located::Entry { archive: root.to_path_buf(), name: entry_name(relative) };
+        return Located::Entry {
+            archive: root.to_path_buf(),
+            name: entry_name(relative.components()),
+        };
     }
     let mut walked = PathBuf::new();
     let mut parts = relative.components();
     while let Some(part) = parts.next() {
         walked.push(part);
         if is_zip(&walked) && root.join(&walked).is_file() {
-            let inner: PathBuf = parts.collect();
-            return Located::Entry { archive: root.join(&walked), name: entry_name(&inner) };
+            return Located::Entry { archive: root.join(&walked), name: entry_name(parts) };
         }
     }
     Located::File(root.join(relative))
@@ -130,7 +131,7 @@ mod tests {
 
         #[test]
         fn entry_names_never_escape_or_use_backslashes(parts in prop::collection::vec("[a-zA-Z0-9 _.-]{0,8}", 0..6)) {
-            let name = entry_name(&parts.iter().collect::<PathBuf>());
+            let name = entry_name(parts.iter().collect::<PathBuf>().components());
             prop_assert!(!name.starts_with('/') && !name.contains('\\'));
             prop_assert!(!name.split('/').any(|part| part == ".."));
         }

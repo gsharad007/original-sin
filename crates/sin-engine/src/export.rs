@@ -5,6 +5,7 @@
 //! folders of the same names too, which are not the same folders.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use sin_core::sidecar_names;
@@ -17,10 +18,12 @@ use crate::source::is_zip;
 pub(crate) fn whole(folder: &Path) -> PathBuf {
     let part = |part: Component<'_>| {
         let name = part.as_os_str();
-        let stamped = name.to_str().and_then(export_name).map(PathBuf::from);
+        let stamped = name.to_str().and_then(export_name).map(OsString::from);
         stamped.or_else(|| (!is_zip(Path::new(name))).then(|| name.into()))
     };
-    folder.components().filter_map(part).collect()
+    let parts: Vec<OsString> = folder.components().filter_map(part).collect();
+    // WHY: put together at once, as Windows takes a part such as `c: d` for a drive by itself
+    parts.join(OsStr::new("/")).into()
 }
 
 /// `takeout-20250429T152021Z` of `takeout-20250429T152021Z-001.zip`: when
