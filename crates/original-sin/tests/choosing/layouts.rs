@@ -57,3 +57,16 @@ fn picking_another_folder_takes_back_why_the_last_scan_failed() {
         assert_eq!(model.setup_snapshot().problem, None);
     }
 }
+
+#[test]
+fn a_zip_that_is_one_of_several_says_so_until_another_is_picked() {
+    let mut model = chosen();
+    let count = model.step(Msg::Picked(Side::Takeout, "/a-1.zip".into()));
+    assert!(matches!(&count[..], [Cmd::CountParts(zip)] if zip == Path::new("/a-1.zip")));
+    drop(model.step(Msg::PartsCounted("/b-1.zip".into(), 9)));
+    assert_eq!(model.setup_snapshot().parts, 0, "that was another");
+    drop(model.step(Msg::PartsCounted("/a-1.zip".into(), 3)));
+    assert_eq!(model.setup_snapshot().parts, 3);
+    drop(model.step(Msg::Picked(Side::Takeout, "/takeout".into())));
+    assert_eq!(model.setup_snapshot().parts, 0);
+}

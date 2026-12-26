@@ -32,6 +32,20 @@ fn export_name(part: &str) -> Option<String> {
     (is_whole && is_stamp(stamp)).then(|| format!("takeout-{stamp}"))
 }
 
+/// How many zips beside this one, itself among them, hold parts of its
+/// export; one if its name says nothing of others.
+#[must_use]
+pub fn zips_of_export(zip: &Path) -> usize {
+    let export = |path: &Path| {
+        let name = path.file_name()?.to_str()?;
+        export_name(name).filter(|_| is_zip(path))
+    };
+    let Some(mine) = export(zip) else { return 1 };
+    let beside = zip.parent().and_then(|folder| std::fs::read_dir(folder).ok());
+    let beside = beside.into_iter().flatten().filter_map(Result::ok);
+    beside.filter(|entry| export(&entry.path()).as_ref() == Some(&mine)).count().max(1)
+}
+
 /// Whether it is a time such as `20250429t152021z`.
 fn is_stamp(text: &str) -> bool {
     text.bytes().enumerate().all(|(at, byte)| match at {
@@ -114,6 +128,24 @@ mod tests {
         ] {
             assert_eq!(whole(plain), Path::new(plain), "no export's name");
         }
+    }
+
+    #[test]
+    fn the_zips_of_one_export_are_counted() {
+        let folder = tempfile::tempdir().expect("temp");
+        let names = [
+            "takeout-20250429T152021Z-001.zip",
+            "takeout-20250429T152021Z-002.zip",
+            "takeout-20250430T152021Z-001.zip",
+            "takeout-20250429T152021Z-003.txt",
+            "photos.zip",
+        ];
+        for name in names {
+            std::fs::write(folder.path().join(name), b"").expect("write");
+        }
+        let counted = names.map(|name| zips_of_export(&folder.path().join(name)));
+        assert_eq!(counted, [2, 2, 1, 1, 1]);
+        assert_eq!(zips_of_export(&folder.path().join("no/takeout-20250429T152021Z-1.zip")), 1);
     }
 
     #[test]

@@ -44,8 +44,9 @@ mod written;
 
 pub use absolve::{Copied, CopyError, Keep, Outcome, absolve};
 pub use cancel::{Cancel, Cancelled};
-pub use choices::{Chosen, keep_choices, kept_choices};
+pub use choices::{Chosen, compared_with, keep_choices, kept_choices};
 pub use clocks::clock_here;
+pub use export::zips_of_export;
 pub use gps::place_fields;
 pub use index::{Index, held_now, index, remembered, scan_file};
 pub use pixels::picture_hash;

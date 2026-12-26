@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use super::groups::is_clip_of;
 use super::{CopyJob, Item};
 use crate::facts::{Facts, MediaKind};
 use crate::layout::Layout;
@@ -21,25 +22,44 @@ impl Naming {
         facts: &HashMap<&OsStr, &Facts>,
     ) {
         for item in items {
-            item.copy = facts.get(item.path.as_os_str()).map(|facts| self.job(facts));
+            item.copy = facts.get(item.path.as_os_str()).map(|facts| job(facts, self.place(facts)));
         }
     }
 
-    fn job(&mut self, facts: &Facts) -> CopyJob {
+    /// Names the copy of a file that may stand in for another: the same for
+    /// the same bytes, and one of its own for a clip.
+    pub(super) fn name_stand_in(
+        &mut self,
+        (items, facts): (&mut [Item], &HashMap<&OsStr, &Facts>),
+        (at, judged): (usize, usize),
+    ) {
+        let first = items.get(judged).cloned();
+        let Some((item, first)) = items.get_mut(at).zip(first) else { return };
+        let same = first.copy.filter(|_| !is_clip_of(item, &first.path)).map(|copy| copy.to);
+        let told = facts.get(item.path.as_os_str());
+        item.copy = told.map(|facts| job(facts, same.unwrap_or_else(|| self.place(facts))));
+    }
+
+    /// Where a copy of the file goes, by a name no other has.
+    pub(super) fn place(&mut self, facts: &Facts) -> PathBuf {
         let wanted = self.layout.folder(facts.calendar_date()).join(playable(facts.path()));
         let to = unique_destination(wanted, |name| self.taken.contains(name));
         self.taken.insert(name_key(&to));
-        CopyJob {
-            from: facts.path.clone(),
-            to,
-            stamp: facts.stamp(),
-            taken: facts.utc,
-            clock: facts.local,
-            content: facts.content,
-            bytes: facts.bytes,
-            place: facts.place,
-            caption: facts.caption.clone(),
-        }
+        to
+    }
+}
+
+pub(super) fn job(facts: &Facts, to: PathBuf) -> CopyJob {
+    CopyJob {
+        from: facts.path.clone(),
+        to,
+        stamp: facts.stamp(),
+        taken: facts.utc,
+        clock: facts.local,
+        content: facts.content,
+        bytes: facts.bytes,
+        place: facts.place,
+        caption: facts.caption.clone(),
     }
 }
 

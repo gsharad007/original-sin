@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use sin_core::{Action, Doubt, Judgement, MediaKind, Tier, Verdict};
+use sin_core::{Action, Doubt, Judgement, MediaKind, SkipReason, Tier, Verdict};
 
 use crate::model::{Bucket, Stance};
 
@@ -18,7 +18,7 @@ pub(super) fn describe(judgement: &Judgement, action: &Action) -> Row {
 const fn label(bucket: Bucket, stance: Stance) -> &'static str {
     match (bucket, stance) {
         (Bucket::ToImport, Stance::LeftOut) => "Left out",
-        (Bucket::ToImport, _) => "Import",
+        (Bucket::ToImport, _) | (Bucket::Duplicate, Stance::WillImport) => "Import",
         (Bucket::AlreadyHave, _) => "Have it",
         (Bucket::Duplicate, _) => "Duplicate",
         (Bucket::NeedsReview, stance) => decided(stance),
@@ -40,13 +40,21 @@ fn detail(judgement: &Judgement, action: &Action) -> String {
             let how = if *tier == Tier::Exact { "identical" } else { "same shot" };
             format!("{} ({how})", by.display())
         }
-        (Verdict::Redundant { of }, _) if is_clip_of(judgement, of) => {
-            format!("the clip that {} holds", of.display())
+        (Verdict::Redundant { .. } | Verdict::Import, Action::Copy(job)) => {
+            format!("to {}", job.to.display())
         }
-        (Verdict::Redundant { of }, _) => format!("same file as {}", of.display()),
+        (_, Action::Skip { why: SkipReason::Redundant { of }, .. }) => stood_for(judgement, of),
         (Verdict::Review { doubt, candidates }, _) => doubt_text(*doubt, candidates.len()),
-        (Verdict::Import, Action::Copy(job)) => format!("to {}", job.to.display()),
-        (Verdict::Import, _) => String::new(),
+        (Verdict::Import | Verdict::Redundant { .. }, _) => String::new(),
+    }
+}
+
+/// What is said of a file that another in the import stands for.
+fn stood_for(judgement: &Judgement, by: &Path) -> String {
+    if is_clip_of(judgement, by) {
+        format!("the clip that {} holds", by.display())
+    } else {
+        format!("same file as {}", by.display())
     }
 }
 
@@ -71,12 +79,10 @@ fn doubt_text(doubt: Doubt, candidates: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use sin_core::SkipReason;
-
     use super::*;
 
     /// What is said of a file that another in the import stands for.
-    fn stood_for(path: &str, by: &str) -> String {
+    fn said_of(path: &str, by: &str) -> String {
         let judgement =
             Judgement { takeout: path.into(), verdict: Verdict::Redundant { of: by.into() } };
         let why = SkipReason::Redundant { of: by.into() };
@@ -85,9 +91,9 @@ mod tests {
 
     #[test]
     fn a_clip_is_told_from_a_file_that_is_there_twice() {
-        assert_eq!(stood_for("a.MP", "a.MP.jpg"), "the clip that a.MP.jpg holds");
-        assert_eq!(stood_for("b/a.jpg", "a.jpg"), "same file as a.jpg");
-        assert_eq!(stood_for("b/a.mp4", "a.mp4"), "same file as a.mp4");
+        assert_eq!(said_of("a.MP", "a.MP.jpg"), "the clip that a.MP.jpg holds");
+        assert_eq!(said_of("b/a.jpg", "a.jpg"), "same file as a.jpg");
+        assert_eq!(said_of("b/a.mp4", "a.mp4"), "same file as a.mp4");
     }
 
     #[test]

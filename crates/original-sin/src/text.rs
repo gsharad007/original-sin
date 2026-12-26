@@ -30,6 +30,7 @@ pub(crate) const YOUR_ORIGINAL: &str = "Your original";
 pub(crate) const BETTER_ONE: &str = "The better version, also in this import";
 pub(crate) const FROM_TAKEOUT: &str = "The new copy";
 pub(crate) const ALL_SETTLED: &str = "All decided.";
+pub(crate) const NONE_LISTED: &str = "Nothing left to decide in this list.";
 pub(crate) const NO_PREVIEW: &str = "No preview for this format";
 pub(crate) const EXPORT: &str = "Save a report\u{2026}";
 pub(crate) const NOTHING_DELETED: &str =
@@ -119,6 +120,11 @@ pub(crate) const fn phase_name(phase: Phase) -> &'static str {
         Phase::Looking => "Comparing how photos look",
         Phase::Copying => "Copying",
     }
+}
+
+/// That a zip is only a part of what it was made with.
+pub(crate) fn part_of(zips: usize) -> String {
+    format!("This is one of {} zips of its export. Choose their folder to bring all.", count(zips))
 }
 
 #[cfg(test)]

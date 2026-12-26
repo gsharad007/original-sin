@@ -3,20 +3,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::{Choice, Judgement, Verdict};
-use sin_engine::Chosen;
+use sin_core::{Action, Choice, ContentHash, Facts, Verdict};
+use sin_engine::{Chosen, compared_with};
 
 use super::query::is_richer;
 use super::{Findings, keep};
 use crate::model::command::Cmd;
 use crate::model::message::Msg;
 use crate::model::{Bucket, Filter, Screen};
-
-/// Whether there is anything to choose: a file the library holds already,
-/// or one that another stands for, is never copied.
-const fn is_open(judgement: &Judgement) -> bool {
-    matches!(judgement.verdict, Verdict::Import | Verdict::Review { .. })
-}
 
 impl Findings {
     pub(super) fn chosen(self, msg: &Msg) -> Self {
@@ -31,22 +25,59 @@ impl Findings {
     /// The findings, with their choices kept for when the same two are
     /// merged again.
     pub(super) fn kept(self) -> (Screen, Vec<Cmd>) {
-        let holds = |path: &Path| self.takeout_facts(path).map(|facts| facts.content);
-        let choices = self.decisions.iter().filter_map(|(path, &choice)| {
-            Some(Chosen { path: path.clone(), content: holds(path)?, choice })
-        });
+        let choices = self.decisions.iter().filter_map(|(path, &choice)| self.made(path, choice));
         let kept = Cmd::KeepChoices { request: self.request.clone(), choices: choices.collect() };
         let (next, weigh) = self.weigh();
         (keep(next).0, std::iter::once(kept).chain(weigh).collect())
     }
 
+    /// A choice made, with what it was made of.
+    fn made(&self, path: &Path, choice: Choice) -> Option<Chosen> {
+        let content = self.takeout_facts(path)?.content;
+        let judgement = self.scan.judgements.get(self.position(path)?)?;
+        let beside = compared_with(judgement).iter().filter_map(|other| self.content_of(other));
+        Some(Chosen { path: path.to_path_buf(), content, choice, beside: beside.collect() })
+    }
+
+    fn content_of(&self, path: &Path) -> Option<ContentHash> {
+        let facts = self.library_facts(path).or_else(|| self.takeout_facts(path));
+        facts.map(|facts| facts.content)
+    }
+
     fn decide_selected(self, choice: Choice) -> Self {
-        let picked = self.selected.as_deref().and_then(|path| self.position(path));
-        let open = picked.and_then(|at| self.scan.judgements.get(at)).filter(|j| is_open(j));
-        let Some(path) = open.map(|judgement| judgement.takeout.clone()) else { return self };
-        let next = self.with_choices(vec![path.clone()], choice);
+        let picked = self.selected.clone().and_then(|path| Some((self.position(&path)?, path)));
+        let Some((at, path)) = picked.filter(|(at, _)| self.plan.is_open(*at)) else { return self };
+        let chosen = self.spread((at, choice), &|_| true);
+        let next = self.with_choices(&chosen, choice);
         let selected = next.after(&path);
         Self { selected, ..next }
+    }
+
+    /// The files a choice for one is for. Leaving out a new photo leaves
+    /// out its clip, and the copies of it that are meant too, or another
+    /// would only take its place.
+    fn spread(
+        &self,
+        (at, choice): (usize, Choice),
+        is_meant: &dyn Fn(usize) -> bool,
+    ) -> Vec<usize> {
+        let is_copied = matches!(self.actions.get(at), Some(Action::Copy(_)));
+        if choice == Choice::ImportTakeout || !is_copied || self.is_in_doubt(at) {
+            return vec![at];
+        }
+        let is_too =
+            |other: &usize| *other == at || is_meant(*other) || self.is_clip_of(*other, at);
+        self.plan.tied(at).into_iter().filter(is_too).collect()
+    }
+
+    fn is_in_doubt(&self, at: usize) -> bool {
+        let judgement = self.scan.judgements.get(at);
+        judgement.is_some_and(|judgement| matches!(judgement.verdict, Verdict::Review { .. }))
+    }
+
+    fn is_clip_of(&self, at: usize, photo: usize) -> bool {
+        let is_photo = |at: usize| self.scan.takeout.get(at).is_some_and(Facts::is_photo);
+        is_photo(photo) && !is_photo(at)
     }
 
     /// The file to choose for next: another in doubt, or in a list of all
@@ -61,42 +92,36 @@ impl Findings {
     }
 
     fn decide_all(self, choice: Choice) -> Self {
-        let pending = self.pending().map(|judgement| judgement.takeout.clone()).collect();
-        Self { selected: None, ..self }.with_choices(pending, choice)
+        let pending: Vec<usize> = self.pending().map(|(at, _)| at).collect();
+        Self { selected: None, ..self }.with_choices(&pending, choice)
     }
 
+    /// Chooses for the files listed. A copy of one that the words find too,
+    /// though a list of one kind does not show it, is left out with it.
     fn decide_listed(self, choice: Choice) -> Self {
-        let listed = self.open_listed().map(|judgement| judgement.takeout.clone()).collect();
-        self.with_choices(listed, choice)
+        let is_found = self.shelves.words.holding(&self.narrow);
+        let open = self.visible.iter().filter(|&&at| self.plan.is_open(at));
+        let chosen: Vec<usize> =
+            open.flat_map(|&at| self.spread((at, choice), &is_found)).collect();
+        drop(is_found);
+        self.with_choices(&chosen, choice)
     }
 
-    /// The files listed that the user can choose for.
-    fn open_listed(&self) -> impl Iterator<Item = &Judgement> {
-        let listed = self.visible.iter().filter_map(|&at| self.scan.judgements.get(at));
-        listed.filter(|judgement| is_open(judgement))
-    }
-
-    fn with_choices(mut self, files: Vec<PathBuf>, choice: Choice) -> Self {
-        for file in files {
-            self.decide(file, choice);
+    fn with_choices(mut self, files: &[usize], choice: Choice) -> Self {
+        let paths = files.iter().filter_map(|&at| self.scan.judgements.get(at));
+        self.decisions.extend(paths.map(|judgement| (judgement.takeout.clone(), choice)));
+        let actions = Arc::make_mut(&mut self.actions);
+        for at in files.iter().flat_map(|&at| self.plan.tied(at)) {
+            let new = self.plan.action(at, &self.decisions);
+            actions.get_mut(at).zip(new).into_iter().for_each(|(old, new)| *old = new);
         }
         self.counted()
     }
 
-    fn decide(&mut self, file: PathBuf, choice: Choice) {
-        let at = self.position(&file);
-        self.decisions.insert(file, choice);
-        let actions = Arc::make_mut(&mut self.actions);
-        let action = at.and_then(|at| actions.get_mut(at).zip(self.plan.action(at, Some(choice))));
-        if let Some((old, new)) = action {
-            *old = new;
-        }
-    }
-
     fn import_all_richer(self) -> Self {
-        let richer = self.pending().filter(|judgement| is_richer(judgement));
-        let richer = richer.map(|judgement| judgement.takeout.clone()).collect();
-        let next = self.with_choices(richer, Choice::ImportTakeout);
+        let richer = self.pending().filter(|(_, judgement)| is_richer(judgement));
+        let richer: Vec<usize> = richer.map(|(at, _)| at).collect();
+        let next = self.with_choices(&richer, Choice::ImportTakeout);
         let selected = next.next_pending(None);
         Self { selected, ..next }
     }

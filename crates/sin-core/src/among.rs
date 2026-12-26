@@ -23,7 +23,7 @@ pub fn judge_among(takeout: &[Facts], judgements: Vec<Judgement>) -> Vec<Judgeme
         candidates: vec![best.to_path_buf()],
     };
     let judged = with(judgements, &|judgements| poorer(&meetings(takeout, judgements)), doubted);
-    let held = |judgements: &[Judgement]| clips_held(&new_files(takeout, judgements));
+    let held = |judgements: &[Judgement]| clips_held(takeout, judgements);
     with(judged, &held, |of| Verdict::Redundant { of: of.to_path_buf() })
 }
 
@@ -43,9 +43,13 @@ fn with<'a>(
     judged
 }
 
-/// The clips that a photo among these holds, with the photo.
-fn clips_held<'a>(new: &[&'a Facts]) -> BTreeMap<&'a Path, &'a Path> {
-    let holders = new.iter().filter_map(|facts| Some((facts.clip?, facts.path())));
+/// The new clips that a photo to import holds, or else one in doubt, with
+/// the photo.
+fn clips_held<'a>(takeout: &'a [Facts], judgements: &[Judgement]) -> BTreeMap<&'a Path, &'a Path> {
+    let new = new_files(takeout, judgements);
+    let doubted = files(takeout, judgements, |v| matches!(v, Verdict::Review { .. }));
+    let holders = doubted.iter().chain(&new);
+    let holders = holders.filter_map(|facts| Some((facts.clip?, facts.path())));
     let holders: HashMap<ContentHash, &Path> = holders.collect();
     let held = new.iter().filter_map(|facts| Some((facts.path(), *holders.get(&facts.content)?)));
     held.collect()
@@ -59,9 +63,18 @@ pub fn met_again(takeout: &[Facts], judgements: &[Judgement]) -> BTreeSet<PathBu
 }
 
 fn new_files<'a>(takeout: &'a [Facts], judgements: &[Judgement]) -> Vec<&'a Facts> {
-    let new = judgements.iter().filter(|judgement| judgement.verdict == Verdict::Import);
-    let new: BTreeSet<&Path> = new.map(|judgement| judgement.takeout.as_path()).collect();
-    takeout.iter().filter(|facts| new.contains(facts.path())).collect()
+    files(takeout, judgements, |verdict| *verdict == Verdict::Import)
+}
+
+/// The files of which the verdict is one of these.
+fn files<'a>(
+    takeout: &'a [Facts],
+    judgements: &[Judgement],
+    is_wanted: impl Fn(&Verdict) -> bool,
+) -> Vec<&'a Facts> {
+    let wanted = judgements.iter().filter(|judgement| is_wanted(&judgement.verdict));
+    let wanted: BTreeSet<&Path> = wanted.map(|judgement| judgement.takeout.as_path()).collect();
+    takeout.iter().filter(|facts| wanted.contains(facts.path())).collect()
 }
 
 /// When a photo was taken, or a video started, and whether it was edited:

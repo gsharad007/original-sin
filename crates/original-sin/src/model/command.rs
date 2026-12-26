@@ -45,6 +45,8 @@ pub enum Cmd {
     },
     /// Looks at which folders the library has, and what its disk has free.
     LookAt(PathBuf),
+    /// Counts the zips of the export that this one is of.
+    CountParts(PathBuf),
     /// Keeps the choices made, for when the same two are merged again.
     KeepChoices {
         /// What is merged.

@@ -122,11 +122,12 @@ fn home<'a>(judgement: &'a Judgement, action: &'a Action) -> Option<&'a Path> {
     home.filter(|home| is_browsed(home))
 }
 
-/// The photo the user kept rather than the Takeout's, if there is only one
-/// it could be and the two show the same.
+/// The photo the user kept rather than the Takeout's, if the two were taken
+/// at one moment and show the same. One that only looks like it may be
+/// another photo.
 fn original(judgement: &Judgement) -> Option<&Path> {
     match &judgement.verdict {
-        Verdict::Review { doubt: Doubt::Richer | Doubt::Lookalike, candidates } => {
+        Verdict::Review { doubt: Doubt::Richer, candidates } => {
             candidates.first().filter(|_| candidates.len() == 1).map(PathBuf::as_path)
         }
         _ => None,

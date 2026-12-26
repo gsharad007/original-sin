@@ -103,13 +103,19 @@ fn options(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn footer(setup: &Setup, ui: &mut egui::Ui) -> Option<Msg> {
-    let problem =
-        setup.problem.clone().or_else(|| setup.overlaps().then(|| text::OVERLAP.to_owned()));
     let ready = setup.request().is_some();
     let scan = primary(ui, text::SCAN, ready).clicked().then_some(Msg::StartScan);
-    let problem = problem.map(|problem| format!("Problem: {problem}")).unwrap_or_default();
-    line(ui, ui.available_width(), RichText::new(problem).color(theme::DANGER));
+    line(ui, ui.available_width(), remark(setup));
     scan
+}
+
+/// What is wrong with what was chosen, or else that more could be.
+fn remark(setup: &Setup) -> RichText {
+    let overlap = || setup.overlaps().then(|| text::OVERLAP.to_owned());
+    let problem = setup.problem.clone().or_else(overlap);
+    let problem = problem.map(|why| RichText::new(format!("Problem: {why}")).color(theme::DANGER));
+    let part = || (setup.parts > 1).then(|| muted(text::part_of(setup.parts)));
+    problem.or_else(part).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -39,6 +39,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
 
 fn start(command: Cmd, post: Post, cancel: &mut Cancel) {
     match command {
+        Cmd::CountParts(zip) => detach(move || count_parts(zip, &post)),
         Cmd::Scan(request) => {
             afresh(cancel, move |cancel| scan_in_background(&request, cancel, &post));
         }
@@ -70,6 +71,11 @@ fn load_preview(request: &ScanRequest, path: PathBuf, post: &Post) {
     post.send(Msg::PreviewReady(path, bytes));
 }
 
+fn count_parts(zip: PathBuf, post: &Post) {
+    let parts = sin_engine::zips_of_export(&zip);
+    post.send(Msg::PartsCounted(zip, parts));
+}
+
 fn seen(library: &Path) -> Seen {
     let (layout, free) = (sin_engine::followed_layout(library), sin_engine::free_space(library));
     Seen { library: library.to_path_buf(), layout, free }
@@ -88,7 +94,7 @@ fn keep_choices(scans: Option<PathBuf>, request: &ScanRequest, choices: &[Chosen
 
 fn choices_before(scans: Option<PathBuf>, request: &ScanRequest, scan: &Scan) -> Decisions {
     let merged = (request.library.as_path(), request.takeout.as_path());
-    let kept = |scans: PathBuf| sin_engine::kept_choices(&scans, merged, &scan.takeout);
+    let kept = |scans: PathBuf| sin_engine::kept_choices(&scans, merged, scan);
     scans.map(kept).unwrap_or_default()
 }
 
@@ -411,13 +417,24 @@ mod tests {
     }
 
     #[test]
+    fn the_zips_of_an_export_are_counted_when_one_is_chosen() {
+        let rig = rig();
+        let zip = rig.takeout.path().join("takeout-20250429T152021Z-001.zip");
+        std::fs::write(&zip, b"").expect("write");
+        std::fs::write(zip.with_file_name("takeout-20250429T152021Z-002.zip"), b"").expect("write");
+        run(Cmd::CountParts(zip.clone()), rig.post.clone(), &mut Cancel::default());
+        let told = rig.messages().next().expect("told");
+        assert!(matches!(told, Msg::PartsCounted(path, 2) if path == zip));
+    }
+
+    #[test]
     fn choices_kept_are_found_again_and_their_gains_told() {
         let rig = rig();
         rig.photo("a.png", 1);
         let scan = rig.scanned();
         let facts = &scan.takeout[0];
         let (path, choice) = (facts.path.clone(), sin_core::Choice::KeepOriginal);
-        let left = [Chosen { path: path.clone(), content: facts.content, choice }];
+        let left = [Chosen { path: path.clone(), content: facts.content, choice, beside: vec![] }];
         let scans = tempfile::tempdir().expect("temp");
         let folder = || Some(scans.path().to_path_buf());
         assert!(choices_before(folder(), &rig.request(), &scan).is_empty());

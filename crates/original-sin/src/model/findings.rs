@@ -106,7 +106,17 @@ impl Findings {
 
     fn filtered(self, filter: Filter) -> Self {
         let visible = self.listed(filter);
-        Self { filter, visible, ..self }
+        Self { filter, visible, ..self }.picking_listed()
+    }
+
+    /// Picks no file that the list does not show, as keys choose for the
+    /// one picked; when reviewing, the first in doubt in its place.
+    fn picking_listed(self) -> Self {
+        let listed = self.selected.clone().filter(|path| self.row_of(path).is_some());
+        let is_reviewing = self.filter == Filter::Only(Bucket::NeedsReview);
+        let first = || self.next_pending(None).filter(|_| is_reviewing);
+        let selected = listed.or_else(first);
+        Self { selected, ..self }
     }
 
     pub(super) fn on(self, msg: Msg) -> (Screen, Vec<Cmd>) {
@@ -172,13 +182,11 @@ impl Findings {
         }
     }
 
+    /// Lists files of one kind; those in doubt from the first to decide.
     fn show(self, filter: Filter) -> Self {
-        let selected = if filter == Filter::Only(Bucket::NeedsReview) {
-            self.next_pending(None)
-        } else {
-            self.selected.clone()
-        };
-        Self { selected, ..self.filtered(filter) }
+        let is_review = filter == Filter::Only(Bucket::NeedsReview);
+        let selected = self.selected.clone().filter(|_| !is_review);
+        Self { selected, ..self }.filtered(filter)
     }
 
     fn preview_ready(self, path: &Path, bytes: Option<Arc<[u8]>>) -> Self {

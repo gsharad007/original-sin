@@ -31,7 +31,7 @@ fetched() {
   shift 4
   mkdir -p "$folder"
   if ! (cd "$folder" && echo "$sha  $name" | sha256sum --check --status 2> /dev/null); then
-    curl --fail --location --retry 5 --retry-all-errors --silent --show-error "$@" \
+    curl --fail --location --retry 8 --retry-all-errors --silent --show-error "$@" \
       --output "$folder/$name" "$url"
     (cd "$folder" && echo "$sha  $name" | sha256sum --check)
   fi

@@ -8,8 +8,12 @@ use crate::moment::{LocalSecond, UtcSecond};
 use crate::place::Place;
 use crate::verdict::{Doubt, Judgement, Tier, Verdict};
 
+mod groups;
+mod item;
 mod names;
 
+use groups::Groups;
+use item::Item;
 use names::{Naming, name_key};
 
 /// What the user chose for a file in doubt, or for a new one.
@@ -95,14 +99,9 @@ pub enum Action {
 
 /// The copies, skips and questions that follow from a scan.
 #[derive(Clone, Debug)]
-pub struct Plan(Vec<Item>);
-
-/// A judged file, with the copy to make of it if one is wanted.
-#[derive(Clone, Debug)]
-struct Item {
-    path: PathBuf,
-    verdict: Verdict,
-    copy: Option<CopyJob>,
+pub struct Plan {
+    items: Vec<Item>,
+    groups: Groups,
 }
 
 impl Plan {
@@ -125,7 +124,11 @@ impl Plan {
         let mut items: Vec<Item> = judgements.into_iter().map(Item::of).collect();
         naming.name(items.iter_mut().filter(|item| item.verdict == Verdict::Import), &facts);
         naming.name(items.iter_mut().filter(|item| item.is_in_doubt()), &facts);
-        Self(items)
+        let groups = Groups::of(&items);
+        for pair in groups.stand_ins(&items) {
+            naming.name_stand_in((&mut items, &facts), pair);
+        }
+        Self { items, groups }
     }
 
     /// What to do with each judged file, given the user's choices: a file in
@@ -133,44 +136,33 @@ impl Plan {
     /// names no other file in their folder has.
     #[must_use]
     pub fn actions(&self, decisions: &Decisions) -> Vec<Action> {
-        self.0.iter().map(|item| item.action(decisions.get(&item.path).copied())).collect()
+        (0..self.items.len()).filter_map(|at| self.action(at, decisions)).collect()
     }
 
-    /// What to do with the judged file at a place, given the user's choice
-    /// for it.
+    /// What to do with the judged file at a place, given the user's choices.
     #[must_use]
-    pub fn action(&self, at: usize, choice: Option<Choice>) -> Option<Action> {
-        Some(self.0.get(at)?.action(choice))
-    }
-}
-
-impl Item {
-    fn of(judgement: Judgement) -> Self {
-        Self { path: judgement.takeout, verdict: judgement.verdict, copy: None }
-    }
-
-    const fn is_in_doubt(&self) -> bool {
-        matches!(self.verdict, Verdict::Review { .. })
-    }
-
-    fn action(&self, choice: Option<Choice>) -> Action {
-        let skip = |why| Action::Skip { path: self.path.clone(), why };
-        match (&self.verdict, choice) {
-            (Verdict::Covered { by, tier }, _) => {
-                skip(SkipReason::Covered { by: by.clone(), tier: *tier })
-            }
-            (Verdict::Redundant { of }, _) => skip(SkipReason::Redundant { of: of.clone() }),
-            (Verdict::Import, Some(Choice::KeepOriginal)) => skip(SkipReason::LeftOut),
-            (Verdict::Review { .. }, Some(Choice::KeepOriginal)) => skip(SkipReason::KeptOriginal),
-            (Verdict::Review { doubt, candidates }, None) => {
-                self.undecided(*doubt, candidates.clone())
-            }
-            _ => self.copy.clone().map_or_else(|| skip(SkipReason::LeftOut), Action::Copy),
+    pub fn action(&self, at: usize, decisions: &Decisions) -> Option<Action> {
+        let item = self.items.get(at)?;
+        let choice = decisions.get(&item.path).copied();
+        match self.groups.instead((&self.items, decisions), at) {
+            None => Some(item.action(choice)),
+            Some(instead) if instead == at => item.copy.clone().map(Action::Copy),
+            Some(instead) => Some(item.stood_for(&self.items.get(instead)?.path)),
         }
     }
 
-    fn undecided(&self, doubt: Doubt, candidates: Vec<PathBuf>) -> Action {
-        Action::Decide { path: self.path.clone(), doubt, candidates }
+    /// The files that a choice for the one at a place may tell on: itself,
+    /// those with the same bytes, and the clips it holds.
+    #[must_use]
+    pub fn tied(&self, at: usize) -> Vec<usize> {
+        self.groups.tied(at)
+    }
+
+    /// Whether the user can choose for the file at a place: one the library
+    /// holds, or one that is a photo in doubt over again, is never copied.
+    #[must_use]
+    pub fn is_open(&self, at: usize) -> bool {
+        self.items.get(at).is_some_and(|item| item.copy.is_some())
     }
 }
 

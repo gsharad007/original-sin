@@ -46,7 +46,9 @@ fn queue(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn booth(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let Some(path) = findings.selected.clone() else {
-        ui.label(RichText::new(text::ALL_SETTLED).heading());
+        let is_settled = findings.tally.undecided == 0;
+        let says = if is_settled { text::ALL_SETTLED } else { text::NONE_LISTED };
+        ui.label(RichText::new(says).heading());
         return bulk(findings, ui);
     };
     let mut messages = shortcuts(findings, &path, ui);

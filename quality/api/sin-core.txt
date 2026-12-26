@@ -401,11 +401,13 @@ impl core::fmt::Debug for sin_core::Place
 pub fn sin_core::Place::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_core::Place
 impl core::marker::StructuralPartialEq for sin_core::Place
-pub struct sin_core::Plan(_)
+pub struct sin_core::Plan
 impl sin_core::Plan
-pub fn sin_core::Plan::action(&self, usize, core::option::Option<sin_core::Choice>) -> core::option::Option<sin_core::Action>
+pub fn sin_core::Plan::action(&self, usize, &sin_core::Decisions) -> core::option::Option<sin_core::Action>
 pub fn sin_core::Plan::actions(&self, &sin_core::Decisions) -> alloc::vec::Vec<sin_core::Action>
+pub fn sin_core::Plan::is_open(&self, usize) -> bool
 pub fn sin_core::Plan::new(&[sin_core::Facts], &[sin_core::Facts], alloc::vec::Vec<sin_core::Judgement>, sin_core::Layout) -> Self
+pub fn sin_core::Plan::tied(&self, usize) -> alloc::vec::Vec<usize>
 impl core::clone::Clone for sin_core::Plan
 pub fn sin_core::Plan::clone(&self) -> Self
 impl core::fmt::Debug for sin_core::Plan

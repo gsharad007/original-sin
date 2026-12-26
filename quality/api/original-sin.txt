@@ -26,6 +26,7 @@ pub original_sin::model::Cmd::Absolve
 pub original_sin::model::Cmd::Absolve::jobs: alloc::vec::Vec<sin_core::plan::CopyJob>
 pub original_sin::model::Cmd::Absolve::request: original_sin::model::ScanRequest
 pub original_sin::model::Cmd::Cancel
+pub original_sin::model::Cmd::CountParts(std::path::PathBuf)
 pub original_sin::model::Cmd::KeepChoices
 pub original_sin::model::Cmd::KeepChoices::choices: alloc::vec::Vec<sin_engine::choices::Chosen>
 pub original_sin::model::Cmd::KeepChoices::request: original_sin::model::ScanRequest
@@ -89,6 +90,7 @@ pub original_sin::model::Msg::ImportAllRicher
 pub original_sin::model::Msg::LibrarySeen(original_sin::model::Seen)
 pub original_sin::model::Msg::Narrow(alloc::string::String)
 pub original_sin::model::Msg::OpenLibrary
+pub original_sin::model::Msg::PartsCounted(std::path::PathBuf, usize)
 pub original_sin::model::Msg::Picked(original_sin::model::Side, std::path::PathBuf)
 pub original_sin::model::Msg::PreviewReady(std::path::PathBuf, core::option::Option<alloc::rcs::arc::Arc<[u8]>>)
 pub original_sin::model::Msg::Progress(sin_engine::progress::Progress)
@@ -279,6 +281,7 @@ pub original_sin::model::Setup::by_hand: bool
 pub original_sin::model::Setup::depth: sin_engine::scan::Thoroughness
 pub original_sin::model::Setup::layout: sin_core::layout::Layout
 pub original_sin::model::Setup::library: core::option::Option<std::path::PathBuf>
+pub original_sin::model::Setup::parts: usize
 pub original_sin::model::Setup::problem: core::option::Option<alloc::string::String>
 pub original_sin::model::Setup::takeout: core::option::Option<std::path::PathBuf>
 impl original_sin::model::Setup

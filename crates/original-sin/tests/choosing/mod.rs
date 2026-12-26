@@ -1,5 +1,6 @@
 //! Choosing what an import brings, and where it goes.
 mod layouts;
+mod repeated;
 mod room;
 mod weighing;
 
@@ -153,4 +154,35 @@ fn choosing_for_all_in_doubt_picks_the_next_still_to_decide() {
     assert_eq!(picked(&model), Some(Path::new("t/d1.jpg")));
     drop(model.step(Msg::DecideAll(Choice::KeepOriginal)));
     assert_eq!(picked(&model), None, "none is left");
+}
+
+#[test]
+fn keys_never_choose_for_a_file_that_is_not_listed() {
+    let mut model = found(scan_with(2, 0, 3));
+    select(&mut model, "t/i0.jpg");
+    drop(model.step(Msg::Narrow("t/i".into())));
+    assert_eq!(picked(&model), Some(Path::new("t/i0.jpg")));
+    drop(model.step(Msg::Narrow("t/i1".into())));
+    assert_eq!(picked(&model), None);
+    drop(model.step(Msg::Decide(Choice::KeepOriginal)));
+    assert!(findings(&model).decisions.is_empty());
+    drop(model.step(Msg::Narrow(String::new())));
+    drop(model.step(Msg::Show(Filter::Only(Bucket::NeedsReview))));
+    drop(model.step(Msg::Narrow("t/d1".into())));
+    assert_eq!(picked(&model), Some(Path::new("t/d1.jpg")), "reviewing goes on in the list");
+    drop(model.step(Msg::Decide(Choice::KeepOriginal)));
+    assert_eq!(picked(&model), None, "others in doubt are not listed");
+}
+
+#[test]
+fn what_a_doubt_was_compared_with_is_kept_with_the_choice() {
+    let mut scan = scan_with(0, 1, 1);
+    let (mine, poorer) = (scan.library[0].clone(), scan.takeout[1].path.clone());
+    let candidates = vec![mine.path.clone()];
+    scan.judgements[1].verdict = Verdict::Review { doubt: Doubt::Richer, candidates };
+    let mut model = found(scan);
+    drop(model.step(Msg::Select(poorer)));
+    let kept = model.step(Msg::Decide(Choice::KeepOriginal));
+    let Some(Cmd::KeepChoices { choices, .. }) = kept.first() else { panic!("kept") };
+    assert_eq!(choices[0].beside, [mine.content]);
 }

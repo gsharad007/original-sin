@@ -372,3 +372,40 @@ fn a_doubt_decided_says_so_and_what_became_of_it() {
     assert!(settled(&mut harness).is_some());
     harness.get_by_label(DECIDED);
 }
+
+#[test]
+fn choosing_one_zip_of_several_says_that_there_are_more() {
+    let mut model = chosen();
+    drop(model.step(Msg::PartsCounted("/takeout".into(), 1)));
+    let mut harness = harness(model);
+    assert!(harness.query_by_label_contains("one of").is_none());
+    drop(harness.state_mut().step(Msg::PartsCounted("/takeout".into(), 23)));
+    harness.run();
+    harness.get_by_label("This is one of 23 zips of its export. Choose their folder to bring all.");
+}
+
+#[test]
+fn a_copy_that_takes_the_place_of_one_left_out_says_where_it_goes() {
+    let mut scan = common::scan_with(2, 0, 0);
+    scan.judgements[1].verdict = sin_core::Verdict::Redundant { of: "t/i0.jpg".into() };
+    let mut harness = harness(found(scan));
+    harness.get_by_label("same file as t/i0.jpg");
+    drop(harness.state_mut().step(Msg::Narrow("i0".into())));
+    drop(harness.state_mut().step(Msg::DecideListed(Choice::KeepOriginal)));
+    drop(harness.state_mut().step(Msg::Narrow("i1".into())));
+    harness.run();
+    assert!(harness.query_by_label_contains("same file").is_none());
+    assert!(harness.query_all_by_label_contains("i0.jpg").next().is_some(), "by the same name");
+}
+
+#[test]
+fn a_list_with_nothing_left_to_decide_does_not_say_that_all_is_decided() {
+    let mut harness = harness(judged(0, 0, 2));
+    drop(harness.state_mut().step(Msg::Show(Filter::Only(Bucket::NeedsReview))));
+    drop(harness.state_mut().step(Msg::Narrow("nowhere".into())));
+    harness.run();
+    harness.get_by_label("Nothing left to decide in this list.");
+    drop(harness.state_mut().step(Msg::DecideAll(Choice::KeepOriginal)));
+    harness.run();
+    harness.get_by_label("All decided.");
+}

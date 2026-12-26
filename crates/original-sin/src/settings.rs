@@ -27,8 +27,9 @@ pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
         library: get("library").map(PathBuf::from),
         takeout: get("takeout").map(PathBuf::from),
         layout: layout.unwrap_or_default(),
-        by_hand: get(LAYOUT_BY_HAND).is_some(),
+        by_hand: get(LAYOUT_BY_HAND).as_deref() == Some("yes"),
         depth,
+        parts: 0,
         problem: None,
     }
 }
@@ -38,10 +39,10 @@ pub(crate) fn pairs(setup: &Setup) -> Vec<(&'static str, String)> {
         .into_iter()
         .filter_map(|(key, path)| Some((key, path.as_ref()?.to_string_lossy().into_owned())));
     let depth = if setup.depth == Thoroughness::Deep { "deep" } else { "quick" };
-    paths
-        .chain([("layout", layout_key(setup.layout).to_owned()), ("depth", depth.to_owned())])
-        .chain(setup.by_hand.then(|| (LAYOUT_BY_HAND, "yes".to_owned())))
-        .collect()
+    let by_hand = if setup.by_hand { "yes" } else { "no" };
+    let layout = layout_key(setup.layout);
+    let chosen = [("layout", layout), ("depth", depth), (LAYOUT_BY_HAND, by_hand)];
+    paths.chain(chosen.map(|(key, value)| (key, value.to_owned()))).collect()
 }
 
 const LAYOUT_BY_HAND: &str = "layout-by-hand";
@@ -181,6 +182,16 @@ mod tests {
     use crate::app::library::backup::Place;
 
     #[test]
+    fn a_layout_followed_again_is_no_longer_by_hand() {
+        let mut storage = std::collections::BTreeMap::new();
+        for by_hand in [true, false] {
+            storage.extend(pairs(&Setup { by_hand, ..Setup::new() }));
+            let get = |key: &str| storage.get(key).cloned();
+            assert_eq!(restore(get).by_hand, by_hand);
+        }
+    }
+
+    #[test]
     fn settings_survive_a_round_trip() {
         let setup = Setup {
             library: Some("/photos".into()),
@@ -188,6 +199,7 @@ mod tests {
             layout: Layout::YearMonth,
             by_hand: true,
             depth: Thoroughness::Deep,
+            parts: 0,
             problem: None,
         };
         let stored: BTreeMap<_, _> = pairs(&setup).into_iter().collect();

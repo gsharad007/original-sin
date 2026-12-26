@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use crate::source::Opener;
 
 mod partial;
 
-use partial::{partial_name, publish, restore_time, write_stream};
+use partial::{clear_left_behind, partial_name, publish, restore_time, write_stream};
 
 /// Why one file could not be copied into the library.
 #[derive(Debug, thiserror::Error)]
@@ -59,9 +60,8 @@ pub type Keep<'a> = &'a dyn Fn(&CopyJob, &Facts) -> io::Result<bool>;
 /// Each copy gets its name only once it is whole, so that nothing half made
 /// is left when the work is cut off; what was not kept beside it by then
 /// another import still brings.
-/// It reports progress and stops when asked, or when the disk is full. A photo an earlier version
-/// wrote into, as `known` tells, is known by its first hash and holds other
-/// bytes.
+/// It reports progress and stops when asked, or when the disk is full. A
+/// photo an earlier version wrote into is known by its first hash.
 pub fn absolve(
     roots: &Roots,
     (jobs, known, keep): (&[CopyJob], &Rewritten, Keep<'_>),
@@ -70,6 +70,7 @@ pub fn absolve(
 ) -> Vec<Outcome> {
     let mut opener = Opener::default();
     let copying = Copying { library: roots.library(), takeout: roots.takeout(), known, keep };
+    copying.clear(jobs);
     let mut outcomes: Vec<Outcome> = Vec::new();
     for (job, done) in jobs.iter().zip(1..).take_while(|_| !cancel.is_requested()) {
         let result = copying.copy_one(job, &mut opener);
@@ -101,18 +102,33 @@ struct Copying<'a> {
 }
 
 impl Copying<'_> {
+    /// Clears the folders copied to of what a crash left there.
+    fn clear(&self, jobs: &[CopyJob]) {
+        let folders: BTreeSet<&Path> = jobs.iter().filter_map(|job| job.to.parent()).collect();
+        for folder in folders {
+            clear_left_behind(&self.library.path().join(folder));
+        }
+    }
+
     fn copy_one(&self, job: &CopyJob, opener: &mut Opener) -> Result<Copied, CopyError> {
+        let target = self.free_place(job)?;
+        let partial = partial_name(&target);
+        drop(fs::remove_file(&partial));
+        let copied = self.make((job, &target), &partial, opener);
+        drop(fs::remove_file(&partial));
+        copied
+    }
+
+    /// Where the copy goes, in a folder that is there, and where nothing is.
+    fn free_place(&self, job: &CopyJob) -> io::Result<PathBuf> {
         let target = self.library.path().join(&job.to);
         if let Some(folder) = target.parent() {
             fs::create_dir_all(folder)?;
         }
         if fs::symlink_metadata(&target).is_ok() {
-            return Err(io::Error::from(io::ErrorKind::AlreadyExists).into());
+            return Err(io::ErrorKind::AlreadyExists.into());
         }
-        let partial = partial_name(&target);
-        let copied = self.make((job, &target), &partial, opener);
-        drop(fs::remove_file(&partial));
-        copied
+        Ok(target)
     }
 
     /// Writes the copy as `partial`, checks it and gives it its name, then

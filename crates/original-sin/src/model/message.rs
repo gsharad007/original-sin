@@ -44,6 +44,8 @@ pub enum Msg {
     ChooseDepth(Thoroughness),
     /// The library was looked at.
     LibrarySeen(Seen),
+    /// The zips of the export that this one is of were counted.
+    PartsCounted(PathBuf, usize),
     /// The user asked to scan.
     StartScan,
     /// The work has got this far.

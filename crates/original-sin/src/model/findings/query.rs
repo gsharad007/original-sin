@@ -34,17 +34,16 @@ impl Findings {
             .collect()
     }
 
-    /// The next file in doubt after `after`, round to the start; the first
-    /// when none is given.
+    /// The next file listed that is in doubt after `after`, round to the
+    /// start; the first when none is given.
     #[must_use]
     pub fn next_pending(&self, after: Option<&Path>) -> Option<PathBuf> {
-        let count = self.actions.len();
-        let start = after.and_then(|path| self.position(path)).map_or(0, |index| index + 1);
-        (0..count)
-            .map(|offset| (start + offset) % count)
-            .find(|&index| matches!(self.actions.get(index), Some(Action::Decide { .. })))
-            .and_then(|index| self.scan.judgements.get(index))
-            .map(|judgement| judgement.takeout.clone())
+        let after = after.and_then(|path| self.position(path));
+        let start = after.map_or(0, |after| self.visible.partition_point(|&at| at <= after));
+        let (before, below) = self.visible.split_at_checked(start)?;
+        let is_open = |at: &&usize| matches!(self.actions.get(**at), Some(Action::Decide { .. }));
+        let next = below.iter().chain(before).find(is_open)?;
+        self.scan.judgements.get(*next).map(|judgement| judgement.takeout.clone())
     }
 
     /// Where the Takeout file at `path` is among the judgements, which are
@@ -90,13 +89,14 @@ impl Findings {
     /// How many files in doubt are better copies of a library photo.
     #[must_use]
     pub fn richer_pending(&self) -> usize {
-        self.pending().filter(|judgement| is_richer(judgement)).count()
+        self.pending().filter(|(_, judgement)| is_richer(judgement)).count()
     }
 
-    /// The judgements still for the user to decide.
-    pub(super) fn pending(&self) -> impl Iterator<Item = &Judgement> {
-        let both = self.scan.judgements.iter().zip(self.actions.iter());
-        both.filter(|(_, action)| matches!(action, Action::Decide { .. })).map(|(j, _)| j)
+    /// The judgements still for the user to decide, and where each is.
+    pub(super) fn pending(&self) -> impl Iterator<Item = (usize, &Judgement)> {
+        let both = self.scan.judgements.iter().zip(self.actions.iter()).enumerate();
+        both.filter(|(_, (_, action))| matches!(action, Action::Decide { .. }))
+            .map(|(at, (judgement, _))| (at, judgement))
     }
 }
 

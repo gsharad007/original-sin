@@ -1,4 +1,5 @@
 use std::ffi::OsStr;
+use std::path::Path;
 
 use super::*;
 use crate::facts::MediaKind;
@@ -66,9 +67,9 @@ fn one_file_is_planned_as_it_is_among_all() {
     let plan = Plan::new(&[], &[file("a.jpg", 1)], vec![judgement], Layout::Day);
     for choice in [None, Some(Choice::ImportTakeout), Some(Choice::KeepOriginal)] {
         let decisions = choice.map(|choice| ("a.jpg".into(), choice)).into_iter().collect();
-        assert_eq!(plan.action(0, choice), plan.actions(&decisions).pop());
+        assert_eq!(plan.action(0, &decisions), plan.actions(&decisions).pop());
     }
-    assert_eq!(plan.action(1, None), None);
+    assert_eq!(plan.action(1, &Decisions::new()), None);
 }
 
 #[test]
@@ -84,4 +85,74 @@ fn a_clip_gets_a_name_that_programs_know() {
     let new = ["PXL.MP", "PXL.mp~2", "PXL.mp4"].map(|path| (path, Verdict::Import));
     let named = planned(&new, &Decisions::new());
     assert_eq!(names(&named), [Some("PXL.MP.mp4"), Some("PXL.mp~2.mp4"), Some("PXL.mp4")]);
+}
+
+fn same_as(first: &str) -> Verdict {
+    Verdict::Redundant { of: first.into() }
+}
+
+fn left_out(paths: &[&str]) -> Decisions {
+    paths.iter().map(|path| (path.into(), Choice::KeepOriginal)).collect()
+}
+
+fn skipped_for(path: &str, of: &str) -> Action {
+    Action::Skip { path: path.into(), why: SkipReason::Redundant { of: of.into() } }
+}
+
+#[test]
+fn another_copy_of_a_file_left_out_takes_its_place_and_name() {
+    let files = [
+        ("ann/x.jpg", Verdict::Import),
+        ("ben/x_y.jpg", same_as("ann/x.jpg")),
+        ("cat/x.jpg", same_as("ann/x.jpg")),
+    ];
+    let planned = |left: &[&str]| planned(&files, &left_out(left));
+    assert_eq!(names(&planned(&[])), [Some("x.jpg"), None, None]);
+    let actions = planned(&["ann/x.jpg"]);
+    assert_eq!(names(&actions), [None, Some("x.jpg"), None]);
+    assert!(matches!(&actions[1], Action::Copy(job) if job.from == Path::new("ben/x_y.jpg")));
+    assert_eq!(actions[2], skipped_for("cat/x.jpg", "ben/x_y.jpg"));
+    let all = planned(&["ann/x.jpg", "ben/x_y.jpg", "cat/x.jpg"]);
+    assert_eq!(names(&all), [None, None, None]);
+    assert_eq!(all[1], skipped_for("ben/x_y.jpg", "ann/x.jpg"));
+}
+
+#[test]
+fn a_clip_is_copied_only_when_no_photo_that_holds_it_is() {
+    for photo in [Verdict::Import, doubted()] {
+        let files = [
+            ("a.jpg", photo),
+            ("a.mp", same_as("a.jpg")),
+            ("b/a.mp", same_as("a.mp")),
+            ("c.mp", Verdict::Import),
+        ];
+        let undecided = planned(&files, &Decisions::new());
+        assert_eq!(undecided[1], skipped_for("a.mp", "a.jpg"));
+        assert_eq!(undecided[2], skipped_for("b/a.mp", "a.jpg"));
+        let kept = planned(&files, &left_out(&["a.jpg"]));
+        assert_eq!(names(&kept), [None, Some("a.mp.mp4"), None, Some("c.mp.mp4")]);
+        let neither = planned(&files, &left_out(&["a.jpg", "a.mp"]));
+        assert_eq!(names(&neither), [None, None, Some("a.mp_1.mp4"), Some("c.mp.mp4")]);
+    }
+}
+
+#[test]
+fn only_what_may_be_copied_is_open_and_choices_tell_on_what_is_tied() {
+    let covered = Verdict::Covered { by: "mine.jpg".into(), tier: Tier::Exact };
+    let files = [
+        ("new.jpg", Verdict::Import),
+        ("new2.jpg", same_as("new.jpg")),
+        ("doubt.jpg", doubted()),
+        ("doubt2.jpg", same_as("doubt.jpg")),
+        ("mine.jpg", covered),
+        ("mine2.jpg", same_as("mine.jpg")),
+        ("mine.mp4", same_as("mine.jpg")),
+    ];
+    let takeout: Vec<Facts> = files.iter().map(|(path, _)| file(path, 1)).collect();
+    let judged = files.map(|(path, verdict)| Judgement { takeout: path.into(), verdict });
+    let plan = Plan::new(&[], &takeout, judged.into(), Layout::Day);
+    let open: Vec<usize> = (0..8).filter(|&at| plan.is_open(at)).collect();
+    assert_eq!(open, [0, 1, 2]);
+    assert_eq!((plan.tied(1), plan.tied(0)), (vec![0, 1], vec![0, 1]));
+    assert_eq!(plan.tied(6), [4, 5, 6]);
 }

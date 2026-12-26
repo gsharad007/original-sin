@@ -1,0 +1,56 @@
+//! Choices for photos that the import holds more than once.
+
+use super::*;
+
+/// A new photo in one account, again in another, with its clip.
+fn repeated() -> Model {
+    let mut scan = scan_with(3, 0, 0);
+    let names = ["ann/a.jpg", "ben/a.jpg", "ann/a.mp"];
+    for ((facts, judgement), name) in scan.takeout.iter_mut().zip(&mut scan.judgements).zip(names) {
+        facts.path = name.into();
+        judgement.takeout = name.into();
+        if name != "ann/a.jpg" {
+            judgement.verdict = Verdict::Redundant { of: "ann/a.jpg".into() };
+        }
+    }
+    scan.takeout[2].kind = sin_core::MediaKind::Video;
+    found(scan)
+}
+
+/// Where the copies to make come from.
+fn copied(model: &Model) -> Vec<PathBuf> {
+    findings(model).jobs().into_iter().map(|job| job.from).collect()
+}
+
+/// What is still copied once all listed of these words and kind is left
+/// out.
+fn left(words: &str, kind: Bucket) -> Vec<PathBuf> {
+    let mut model = repeated();
+    drop(model.step(Msg::Narrow(words.into())));
+    drop(model.step(Msg::Show(Filter::Only(kind))));
+    drop(model.step(Msg::DecideListed(Choice::KeepOriginal)));
+    copied(&model)
+}
+
+#[test]
+fn a_photo_left_out_is_left_out_with_its_copies_and_its_clip() {
+    let mut model = repeated();
+    select(&mut model, "ann/a.jpg");
+    drop(model.step(Msg::Decide(Choice::KeepOriginal)));
+    assert_eq!(copied(&model).len(), 0);
+    select(&mut model, "ben/a.jpg");
+    drop(model.step(Msg::Decide(Choice::ImportTakeout)));
+    assert_eq!(copied(&model), [PathBuf::from("ben/a.jpg")]);
+}
+
+#[test]
+fn an_account_left_out_leaves_its_photos_to_the_other_account() {
+    assert_eq!(left("ann/", Bucket::ToImport), [PathBuf::from("ben/a.jpg")]);
+    let none = left("", Bucket::ToImport);
+    assert_eq!(none.len(), 0, "the copy that this list does not show is meant too");
+}
+
+#[test]
+fn duplicates_left_out_leave_the_photo_itself() {
+    assert_eq!(left("", Bucket::Duplicate), [PathBuf::from("ann/a.jpg")]);
+}

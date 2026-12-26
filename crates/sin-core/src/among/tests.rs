@@ -93,7 +93,8 @@ fn a_clip_goes_with_the_photo_that_holds_it_and_is_kept_without_one() {
     assert!(matches!(judged(&[moving], &both[..1])[..], [Verdict::Covered { .. }]));
     let still = [photo("mine.jpg", 2, 4000)];
     let verdicts = judged(&still, &both);
-    assert_eq!(verdicts[0], Verdict::Import, "the photo may yet be left out");
+    let of = "a.MP.jpg".into();
+    assert_eq!(verdicts[0], Verdict::Redundant { of }, "the photo in doubt decides for it");
     let richer = Verdict::Review { doubt: Doubt::Richer, candidates: vec!["mine.jpg".into()] };
     assert_eq!(verdicts[1], richer, "it moves, and the one there does not");
 }

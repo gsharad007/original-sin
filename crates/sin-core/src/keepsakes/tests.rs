@@ -107,8 +107,8 @@ fn an_original_kept_gains_only_when_it_is_surely_the_same_photo() {
         !gains(&[("t.jpg", Extras::new(true, [], []))], &[], &[all]).is_empty()
     };
     assert!(gained(kept(Doubt::Richer, &["a.jpg"])));
-    assert!(gained(kept(Doubt::Lookalike, &["a.jpg"])));
-    assert!(!gained(kept(Doubt::Lookalike, &["a.jpg", "b.jpg"])));
+    assert!(!gained(kept(Doubt::Richer, &["a.jpg", "b.jpg"])));
+    assert!(!gained(kept(Doubt::Lookalike, &["a.jpg"])), "looks alone prove nothing");
     assert!(!gained(kept(Doubt::Burst, &["a.jpg"])));
 }
 
