@@ -15,6 +15,9 @@ use super::system::open_path;
 use super::{Post, cache_folder, detach};
 use crate::model::{Cmd, Msg, ScanEnd, ScanRequest, Seen, Side, gains_of};
 
+/// The name a report has unless the user gives it another.
+const REPORT: &str = "original-sin-report.csv";
+
 pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
     match command {
         Cmd::PickFolder(side) => detach(move || picked(side, pick_folder(), &post)),
@@ -22,11 +25,13 @@ pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
         Cmd::LoadPreview { request, path } => detach(move || load_preview(&request, path, &post)),
         Cmd::Cancel => cancel.request(),
         Cmd::SaveReport { actions, outcomes, unreadable } => {
-            detach(move || save_report((&actions, &unreadable), &outcomes));
+            detach(move || {
+                save_report(save_file(REPORT), (&actions, &unreadable), &outcomes);
+            });
         }
         Cmd::LookAt(library) => detach(move || post.send(Msg::LibrarySeen(seen(&library)))),
         Cmd::Weigh(scan, actions) => detach(move || weigh(&scan, &actions, &post)),
-        Cmd::KeepChoices { request, choices } => keep_choices(&request, &choices),
+        Cmd::KeepChoices { request, choices } => keep_choices(scans_folder(), &request, &choices),
         Cmd::OpenFolder(path) => detach(move || open_path(&path)),
         long => start(long, post, cancel),
     }
@@ -75,16 +80,16 @@ fn weigh(scan: &Scan, actions: &[Action], post: &Post) {
 }
 
 /// Written at once, in the order they were made: they are small.
-fn keep_choices(request: &ScanRequest, choices: &[Chosen]) {
+fn keep_choices(scans: Option<PathBuf>, request: &ScanRequest, choices: &[Chosen]) {
     let merged = (request.library.as_path(), request.takeout.as_path());
     // WHY: choices that cannot be kept still count for this import
-    let _kept = scans_folder().map(|scans| sin_engine::keep_choices(&scans, merged, choices));
+    let _kept = scans.map(|scans| sin_engine::keep_choices(&scans, merged, choices));
 }
 
-fn choices_before(request: &ScanRequest, scan: &Scan) -> Decisions {
+fn choices_before(scans: Option<PathBuf>, request: &ScanRequest, scan: &Scan) -> Decisions {
     let merged = (request.library.as_path(), request.takeout.as_path());
     let kept = |scans: PathBuf| sin_engine::kept_choices(&scans, merged, &scan.takeout);
-    scans_folder().map(kept).unwrap_or_default()
+    scans.map(kept).unwrap_or_default()
 }
 
 fn scans_folder() -> Option<PathBuf> {
@@ -104,7 +109,7 @@ fn scan_in_background(request: &ScanRequest, cancel: &Cancel, post: &Post) {
             .map_or(ScanEnd::Cancelled, |scan| ScanEnd::Done(Box::new(scan))),
     };
     let before = if let ScanEnd::Done(scan) = &end {
-        choices_before(request, scan)
+        choices_before(scans_folder(), request, scan)
     } else {
         Decisions::new()
     };
@@ -148,8 +153,8 @@ fn absolve_in_background(
     clippy::print_stderr,
     reason = "the report is saved after the merge has ended, with no screen left to say it failed"
 )]
-fn save_report(found: (&[Action], &[Unreadable]), outcomes: &[Outcome]) {
-    let Some(path) = save_file("original-sin-report.csv") else { return };
+fn save_report(path: Option<PathBuf>, found: (&[Action], &[Unreadable]), outcomes: &[Outcome]) {
+    let Some(path) = path else { return };
     if let Err(error) = write_report_file(&path, found, outcomes) {
         eprintln!("could not write {}: {error}", path.display());
     }
@@ -225,6 +230,12 @@ mod tests {
                 .expect("scan end")
         }
 
+        fn scanned(&self) -> Box<Scan> {
+            run(Cmd::Scan(self.request()), self.post.clone(), &mut Cancel::default());
+            let ScanEnd::Done(scan) = self.next_end() else { panic!("scan should finish") };
+            scan
+        }
+
         fn next_absolved(&self) -> Vec<Outcome> {
             self.messages()
                 .find_map(|msg| if let Msg::Absolved(done) = msg { Some(done) } else { None })
@@ -280,8 +291,7 @@ mod tests {
             std::fs::write(rig.library.path().join("a.nef"), raw).expect("write");
             let jpeg = dated_jpeg(&picture_of(160, darkens_right));
             std::fs::write(rig.takeout.path().join("a.jpg"), jpeg).expect("write");
-            run(Cmd::Scan(rig.request()), rig.post.clone(), &mut Cancel::default());
-            let ScanEnd::Done(scan) = rig.next_end() else { panic!("scan should finish") };
+            let scan = rig.scanned();
             let verdict = &scan.judgements[0].verdict;
             let is_covered = matches!(verdict, Verdict::Covered { tier: Tier::Moment, .. });
             let is_asked = matches!(verdict, Verdict::Review { doubt: Doubt::Burst, .. });
@@ -317,8 +327,7 @@ mod tests {
         std::fs::write(rig.takeout.path().join("a.png.json"), br#"{"favorited":true}"#)
             .expect("write");
         for known in [false, true] {
-            run(Cmd::Scan(rig.request()), rig.post.clone(), &mut Cancel::default());
-            let ScanEnd::Done(scan) = rig.next_end() else { panic!("scan should finish") };
+            let scan = rig.scanned();
             let findings = crate::model::Findings::new(*scan, rig.request());
             assert_eq!(findings.gains.is_empty(), known);
             sin_library::takeout::keep(rig.library.path(), &findings.gains).expect("kept");
@@ -390,6 +399,43 @@ mod tests {
     #[test]
     fn the_cache_lives_in_a_scans_folder() {
         assert!(scans_folder().is_none_or(|folder| folder.ends_with("scans")));
+    }
+
+    #[test]
+    fn a_folder_picked_is_told_of_and_none_picked_is_not() {
+        let rig = rig();
+        picked(Side::Takeout, None, &rig.post);
+        picked(Side::Library, Some("/photos".into()), &rig.post);
+        let told = rig.messages().next().expect("told");
+        assert!(matches!(told, Msg::Picked(Side::Library, path) if path == Path::new("/photos")));
+    }
+
+    #[test]
+    fn choices_kept_are_found_again_and_their_gains_told() {
+        let rig = rig();
+        rig.photo("a.png", 1);
+        let scan = rig.scanned();
+        let facts = &scan.takeout[0];
+        let (path, choice) = (facts.path.clone(), sin_core::Choice::KeepOriginal);
+        let left = [Chosen { path: path.clone(), content: facts.content, choice }];
+        let scans = tempfile::tempdir().expect("temp");
+        let folder = || Some(scans.path().to_path_buf());
+        assert!(choices_before(folder(), &rig.request(), &scan).is_empty());
+        keep_choices(folder(), &rig.request(), &left);
+        let before = choices_before(folder(), &rig.request(), &scan);
+        assert_eq!(before, Decisions::from([(path, choice)]));
+        run(Cmd::Weigh(Arc::new(*scan), Arc::default()), rig.post.clone(), &mut Cancel::default());
+        assert!(rig.messages().any(|msg| matches!(msg, Msg::Weighed(_))));
+    }
+
+    #[test]
+    fn a_report_is_saved_only_once_a_place_is_chosen() {
+        let folder = tempfile::tempdir().expect("temp");
+        let file = folder.path().join("report.csv");
+        save_report(None, (&[], &[]), &[]);
+        assert!(!file.exists());
+        save_report(Some(file.clone()), (&[], &[]), &[]);
+        assert!(file.exists());
     }
 
     #[test]

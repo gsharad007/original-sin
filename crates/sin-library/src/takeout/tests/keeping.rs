@@ -83,7 +83,8 @@ fn details_a_photo_there_has_already_are_never_brought() {
 
 #[test]
 fn a_photo_only_put_in_an_album_gets_no_sidecar() {
-    let root = library(&["a.jpg", "b.jpg"]);
+    let root = library(&["b.jpg"]);
+    put(root.path(), "a.jpg", &captioned("2024:03:15 10:20:30", "Tower"));
     let gains = [("a.jpg", Extras::new(false, [], ["Rome"])), ("b.jpg", Extras::new(true, [], []))];
     let gains = gains.map(|(photo, extras)| (PathBuf::from(photo), extras)).into();
     keep(root.path(), &gains).expect("kept");

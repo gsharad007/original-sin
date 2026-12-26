@@ -30,15 +30,35 @@ fn a_disk_that_does_not_say_what_it_has_free_is_tried() {
 #[test]
 fn a_report_names_the_files_that_could_not_be_read() {
     let mut scan = scan_with(1, 0, 0);
-    scan.unreadable.push(Unreadable::new("/photos/e.jpg", &"it is empty"));
+    let empty = |path| Unreadable::new(path, &"it is empty");
+    scan.unreadable.extend(["/photos/e.jpg", "/takeout/e.jpg"].map(empty));
     let mut model = found(scan);
     let unread = |commands: &[Cmd]| match commands {
         [Cmd::SaveReport { unreadable, .. }] => unreadable.len(),
         _ => 0,
     };
-    assert_eq!(unread(&model.step(Msg::ExportReport)), 1);
+    assert_eq!(unread(&model.step(Msg::ExportReport)), 2);
     drop(model.step(Msg::AskCommit));
     drop(model.step(Msg::Commit));
     drop(model.step(Msg::Absolved(vec![])));
-    assert_eq!(unread(&model.step(Msg::ExportReport)), 1, "after copying too");
+    assert_eq!(unread(&model.step(Msg::ExportReport)), 2, "after copying too");
+    let Screen::Finished(finished) = &model.screen else { panic!("done") };
+    assert_eq!(finished.unread, 1, "only the import's own are of this copying");
+}
+
+#[test]
+fn nothing_is_asked_when_there_is_nothing_to_copy_or_add() {
+    let mut model = found(scan_with(0, 2, 0));
+    assert!(model.step(Msg::AskCommit).is_empty());
+    assert_eq!(findings(&model).commit, Commit::Idle);
+}
+
+#[test]
+fn a_copy_not_wanted_after_all_is_not_made() {
+    let mut model = found(scan_with(1, 0, 0));
+    drop(model.step(Msg::AskCommit));
+    assert_eq!(findings(&model).commit, Commit::Confirming);
+    drop(model.step(Msg::DropCommit));
+    assert_eq!(findings(&model).commit, Commit::Idle);
+    assert!(model.step(Msg::Commit).is_empty());
 }

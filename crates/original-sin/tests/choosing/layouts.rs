@@ -45,3 +45,15 @@ fn folders_first_seen_while_scanning_are_followed_too() {
     };
     assert_eq!((copies_to(false), copies_to(true)), (Layout::Day, Layout::YearDay));
 }
+
+#[test]
+fn picking_another_folder_takes_back_why_the_last_scan_failed() {
+    for side in [Side::Library, Side::Takeout] {
+        let mut model = chosen();
+        drop(model.step(Msg::StartScan));
+        drop(model.step(Msg::ScanEnded(ScanEnd::Failed("it is gone".into()))));
+        assert_eq!(model.setup_snapshot().problem.as_deref(), Some("it is gone"));
+        drop(model.step(Msg::Picked(side, "/elsewhere".into())));
+        assert_eq!(model.setup_snapshot().problem, None);
+    }
+}
