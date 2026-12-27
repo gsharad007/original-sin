@@ -217,6 +217,9 @@ jobs:
         with: { tool: "cargo-auditable@0.7.8,cargo-cyclonedx@0.5.10,cargo-nextest@0.9.154" }
       # WHY: the very build a release makes, so that what only it breaks is found before a merge
       - run: scripts/build-release.sh manual windows .exe
+      # WHY: prepared, but not part of a release until it is chosen over the other installer
+      - run: scripts/velopack.sh 0.0.1 target/release/original-sin.exe
+      - run: scripts/test-installers.sh
       - run: scripts/test-shipped.sh
   deep:
     name: linux-deep

@@ -5,14 +5,11 @@
 //! the hash it was published with. Only the models come down; no photo
 //! goes up.
 
-use std::fmt::Write as _;
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
-
-use crate::http::{Failure, Request, Transport};
+use crate::checked;
+use crate::http::{Failure, Transport};
 
 /// SFace (Apache-2.0) from the OpenCV model zoo, pinned to one commit.
 pub const FACE_MODEL: &str = "https://media.githubusercontent.com/media/opencv/opencv_zoo/\
@@ -203,57 +200,9 @@ impl Published<'_> {
             return Ok(file);
         }
         let file = self.file(cache);
-        let folder = file.parent().ok_or_else(|| Failure::Io("no folder for the model".into()))?;
-        fs::create_dir_all(folder)?;
-        let partial = file.with_extension("partial");
-        let result = self.download(transport, &partial).and_then(|()| {
-            fs::rename(&partial, &file)?;
-            Ok(file)
-        });
-        if result.is_err() {
-            drop(fs::remove_file(&partial));
-        }
-        result
-    }
-
-    fn download(&self, transport: &dyn Transport, partial: &Path) -> Result<(), Failure> {
-        let mut sink = Hashing { file: File::create(partial)?, sha: Sha256::new() };
-        let bytes = transport.stream(&Request::get(self.url), &mut sink)?;
-        sink.file.sync_all()?;
-        let sha = hex(&sink.sha.finalize());
-        if bytes != self.bytes || sha != self.sha256 {
-            return Err(Failure::Format(format!(
-                "the downloaded model is not the published one ({bytes} bytes, sha256 {sha})"
-            )));
-        }
-        Ok(())
-    }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .try_fold(String::with_capacity(2 * bytes.len()), |mut hex, byte| {
-            write!(hex, "{byte:02x}").map(|()| hex)
-        })
-        .unwrap_or_default()
-}
-
-/// Writes to the file and hashes what passes through.
-struct Hashing {
-    file: File,
-    sha: Sha256,
-}
-
-impl Write for Hashing {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let written = self.file.write(bytes)?;
-        self.sha.update(bytes.get(..written).unwrap_or_default());
-        Ok(written)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
+        let published =
+            checked::Published { url: self.url, bytes: self.bytes, sha256: self.sha256 };
+        checked::save(transport, published, &file).map(|()| file)
     }
 }
 
@@ -269,7 +218,7 @@ mod tests {
     }
 
     fn sha_of(text: &str) -> String {
-        hex(&Sha256::digest(text.as_bytes()))
+        checked::sum(text.as_bytes())
     }
 
     #[test]

@@ -1,0 +1,23 @@
+[package]
+name = "sin-update"
+description = "Installs a newer version in place, where the Velopack installer put this one"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde_json = "1"
+sin-cloud = { path = "../sin-cloud" }
+sin-core = { path = "../sin-core" }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

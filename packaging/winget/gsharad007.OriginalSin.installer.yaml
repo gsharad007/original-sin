@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: gsharad007.OriginalSin
+PackageVersion: "@VERSION@"
+Platform:
+  - Windows.Desktop
+MinimumOSVersion: 10.0.17763.0
+InstallerType: inno
+UpgradeBehavior: install
+ProductCode: "{5C1B6C4E-1C7B-4F3E-9D8A-2E6F0A7B9C31}_is1"
+FileExtensions:
+  - arw
+  - avif
+  - bmp
+  - cr2
+  - cr3
+  - dng
+  - gif
+  - heic
+  - heif
+  - hif
+  - jpeg
+  - jpg
+  - nef
+  - nrw
+  - orf
+  - pef
+  - png
+  - raf
+  - rw2
+  - rwl
+  - sr2
+  - srf
+  - srw
+  - tif
+  - tiff
+  - webp
+  - x3f
+Installers:
+  - Architecture: x64
+    Scope: user
+    InstallerUrl: https://github.com/gsharad007/original-sin/releases/download/v@VERSION@/original-sin-@VERSION@-windows-x86_64-setup.exe
+    InstallerSha256: "@SHA256@"
+    InstallerSwitches:
+      Custom: /CURRENTUSER
+  - Architecture: x64
+    Scope: machine
+    ElevationRequirement: elevatesSelf
+    InstallerUrl: https://github.com/gsharad007/original-sin/releases/download/v@VERSION@/original-sin-@VERSION@-windows-x86_64-setup.exe
+    InstallerSha256: "@SHA256@"
+    InstallerSwitches:
+      Custom: /ALLUSERS
+ManifestType: installer
+ManifestVersion: 1.28.0

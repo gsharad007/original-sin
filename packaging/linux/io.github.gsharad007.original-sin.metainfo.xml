@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+    <id>io.github.gsharad007.original-sin</id>
+    <metadata_license>CC0-1.0</metadata_license>
+    <project_license>LicenseRef-proprietary=https://github.com/gsharad007/original-sin/blob/main/LICENSE</project_license>
+    <name>Original Sin</name>
+    <summary>Keep photos and videos without changing an original</summary>
+    <developer id="io.github.gsharad007">
+        <name>gsharad007</name>
+    </developer>
+    <description>
+        <p>Browse, rate, tag, map and edit a whole library of photos and videos. The files you took are never written to: edits and details are kept beside them.</p>
+        <ul>
+            <li>Import from phones, cameras, memory cards, Google Drive and Google Takeout, adding only what the library lacks</li>
+            <li>Search by place, date, camera, person or what a photo shows, all worked out on your own computer</li>
+            <li>Develop raw files, compare copies and pick the best of a burst</li>
+            <li>Back up to several disks, and bring a library back from one</li>
+            <li>Do everything from the keyboard</li>
+        </ul>
+    </description>
+    <launchable type="desktop-id">io.github.gsharad007.original-sin.desktop</launchable>
+    <url type="homepage">https://github.com/gsharad007/original-sin</url>
+    <url type="bugtracker">https://github.com/gsharad007/original-sin/issues</url>
+    <url type="vcs-browser">https://github.com/gsharad007/original-sin</url>
+    <screenshots>
+        <screenshot type="default">
+            <caption>The library, with a photo's details beside it</caption>
+            <image>https://raw.githubusercontent.com/gsharad007/original-sin/main/packaging/linux/screenshots/library.png</image>
+        </screenshot>
+        <screenshot>
+            <caption>Editing a photo; the original stays as it is</caption>
+            <image>https://raw.githubusercontent.com/gsharad007/original-sin/main/packaging/linux/screenshots/viewer.png</image>
+        </screenshot>
+    </screenshots>
+    <branding>
+        <color type="primary" scheme_preference="light">#f3d9d4</color>
+        <color type="primary" scheme_preference="dark">#4a1f1a</color>
+    </branding>
+    <content_rating type="oars-1.1"/>
+    <requires>
+        <display_length compare="ge">860</display_length>
+    </requires>
+    <supports>
+        <control>pointing</control>
+        <control>keyboard</control>
+    </supports>
+    <releases>
+        <release version="0.1.0" date="2026-12-27"/>
+    </releases>
+</component>

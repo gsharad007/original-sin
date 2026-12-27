@@ -16,3 +16,4 @@ sin-output
 sin-stitch
 sin-video
 sin-serve
+sin-update

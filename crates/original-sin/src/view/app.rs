@@ -3,11 +3,13 @@
 
 use eframe::egui::{self, Align, CentralPanel, Frame, Layout, Margin, Panel, RichText};
 
+mod newer;
+
 use super::library::fixed::pane;
 use super::library::{bar, muted};
 use super::reach;
 use crate::app::library::Status;
-use crate::app::{App, Msg, Tab, updates};
+use crate::app::{App, Msg, Tab};
 use crate::gallery::Gallery;
 use crate::model::{self as merge, Screen};
 use crate::{text, theme};
@@ -72,7 +74,7 @@ fn status(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let row = |ui: &mut egui::Ui| {
         let mut picked = super::tasks::work(&app.library, ui);
         let ends = |ui: &mut egui::Ui| {
-            picked.extend(newer(app, ui));
+            picked.extend(newer::button(&app.updates, ui));
             picked.extend(place(app, ui));
             let rest = Layout::left_to_right(Align::Center);
             picked.extend(ui.with_layout(rest, |ui| super::tasks::notice(&app.library, ui)).inner);
@@ -99,11 +101,7 @@ fn about(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let title = ui.add(egui::Label::new(name).sense(egui::Sense::click()));
     let shown = egui::Popup::menu(&title).show(|ui| {
         let mut picked = home(app, ui);
-        ui.label(format!("Version {}", updates::VERSION));
-        let mut check = app.updates.check;
-        let changed = ui.checkbox(&mut check, "Tell me when a newer version is out").changed();
-        ui.label(muted("Asks GitHub once as the app opens. Nothing is installed by itself."));
-        picked.extend(changed.then(|| updates::Msg::Check(check).into()));
+        picked.extend(newer::setting(&app.updates, ui));
         picked
     });
     shown.map(|shown| shown.inner).unwrap_or_default()
@@ -121,14 +119,6 @@ fn home(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
         return Vec::new();
     }
     [merge::Msg::Restart, merge::Msg::Browse(merge::Side::Library)].map(Msg::Merge).into()
-}
-
-/// A newer version, when one is out: a button that opens its download page.
-fn newer(app: &App, ui: &mut egui::Ui) -> Option<Msg> {
-    let release = app.updates.newer.as_ref()?;
-    let label = RichText::new(format!("Version {} is out", release.version)).color(theme::ACCENT);
-    let button = ui.button(label).on_hover_text("Opens its download page");
-    button.clicked().then(|| updates::Msg::Open.into())
 }
 
 /// The way out of a visit: back to the library, or choosing one when

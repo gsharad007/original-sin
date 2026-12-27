@@ -1,4 +1,16 @@
 pub mod sin_cloud
+pub mod sin_cloud::checked
+pub struct sin_cloud::checked::Published<'a>
+pub sin_cloud::checked::Published::bytes: u64
+pub sin_cloud::checked::Published::sha256: &'a str
+pub sin_cloud::checked::Published::url: &'a str
+impl<'a> core::clone::Clone for sin_cloud::checked::Published<'a>
+pub fn sin_cloud::checked::Published<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for sin_cloud::checked::Published<'a>
+pub fn sin_cloud::checked::Published<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for sin_cloud::checked::Published<'a>
+pub fn sin_cloud::checked::save(&dyn sin_cloud::http::Transport, sin_cloud::checked::Published<'_>, &std::path::Path) -> core::result::Result<(), sin_cloud::http::Failure>
+pub fn sin_cloud::checked::sum(&[u8]) -> alloc::string::String
 pub mod sin_cloud::drive
 pub mod sin_cloud::drive::share
 pub struct sin_cloud::drive::share::Permission

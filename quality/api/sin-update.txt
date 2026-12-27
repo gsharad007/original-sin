@@ -1,0 +1,43 @@
+pub mod sin_update
+pub struct sin_update::Closed
+impl core::fmt::Debug for sin_update::Closed
+pub fn sin_update::Closed::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_update::Entry
+pub sin_update::Entry::key: alloc::string::String
+pub sin_update::Entry::name: alloc::string::String
+pub sin_update::Entry::text: alloc::string::String
+impl core::clone::Clone for sin_update::Entry
+pub fn sin_update::Entry::clone(&self) -> Self
+impl core::cmp::Eq for sin_update::Entry
+impl core::cmp::Ord for sin_update::Entry
+pub fn sin_update::Entry::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_update::Entry
+pub fn sin_update::Entry::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_update::Entry
+pub fn sin_update::Entry::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_update::Entry
+pub fn sin_update::Entry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_update::Entry
+pub struct sin_update::Installed
+impl sin_update::Installed
+pub fn sin_update::Installed::fetch(&self, &dyn sin_cloud::http::Transport, &sin_cloud::releases::Release) -> core::result::Result<(), sin_cloud::http::Failure>
+pub fn sin_update::Installed::find() -> core::option::Option<Self>
+pub fn sin_update::Installed::install_after(&self, &str) -> core::io::error::Result<bool>
+impl core::clone::Clone for sin_update::Installed
+pub fn sin_update::Installed::clone(&self) -> Self
+impl core::cmp::Eq for sin_update::Installed
+impl core::cmp::PartialEq for sin_update::Installed
+pub fn sin_update::Installed::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_update::Installed
+pub fn sin_update::Installed::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_update::Installed
+pub struct sin_update::Window(_)
+impl sin_update::Window
+pub fn sin_update::Window::close(self) -> core::option::Option<sin_update::Closed>
+pub fn sin_update::Window::open(&std::path::Path) -> core::io::error::Result<Self>
+impl core::fmt::Debug for sin_update::Window
+pub fn sin_update::Window::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn sin_update::begin(impl core::iter::traits::collect::IntoIterator<Item = std::ffi::os_str::OsString>) -> bool
+pub fn sin_update::entries(&str) -> alloc::vec::Vec<sin_update::Entry>
+pub fn sin_update::finish(core::option::Option<sin_update::Window>, core::option::Option<&sin_update::Installed>, &str) -> bool
+pub fn sin_update::folders() -> [alloc::string::String; 3]

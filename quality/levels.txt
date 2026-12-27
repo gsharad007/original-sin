@@ -22,3 +22,4 @@ sin-output L0
 sin-stitch L0
 sin-video L0
 sin-serve L0
+sin-update L0

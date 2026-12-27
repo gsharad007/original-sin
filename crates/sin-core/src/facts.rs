@@ -55,6 +55,11 @@ impl MediaKind {
         extension.strip_prefix("mp").is_some_and(|rest| rest.is_empty() || numbered(rest))
     }
 
+    /// The extensions of every kind of photo, those of raw files last.
+    pub fn photo_extensions() -> impl Iterator<Item = &'static str> {
+        Self::PHOTOS.iter().chain(Self::RAWS).copied()
+    }
+
     /// Whether a file is a camera's raw file, by its extension.
     #[must_use]
     pub fn is_raw(path: &Path) -> bool {

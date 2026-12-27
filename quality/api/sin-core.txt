@@ -70,6 +70,7 @@ impl sin_core::MediaKind
 pub fn sin_core::MediaKind::from_extension(&str) -> core::option::Option<Self>
 pub fn sin_core::MediaKind::is_clip(&str) -> bool
 pub fn sin_core::MediaKind::is_raw(&std::path::Path) -> bool
+pub fn sin_core::MediaKind::photo_extensions() -> impl core::iter::traits::iterator::Iterator<Item = &'static str>
 impl core::clone::Clone for sin_core::MediaKind
 pub fn sin_core::MediaKind::clone(&self) -> Self
 impl core::cmp::Eq for sin_core::MediaKind

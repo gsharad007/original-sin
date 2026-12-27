@@ -157,6 +157,8 @@ impl Shell {
     fn with_app(mut app: App, ctx: &egui::Context) -> Self {
         app.library.today = system::today();
         app.pictures = system::pictures();
+        let is_flatpak = std::env::var_os("FLATPAK_ID").is_some();
+        app.updates.way = updates::way_of(is_flatpak, sin_update::Installed::find().is_some());
         let (outbox, inbox) = channel();
         let web = network();
         let post = Post { outbox: outbox.clone(), ctx: ctx.clone() };

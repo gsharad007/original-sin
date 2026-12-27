@@ -1,0 +1,4 @@
+#!/bin/sh
+# usage: original-sin-flatpak [photo or folder] (starts the app inside Flatpak, with the desktop's own wastebasket and settings rather than ones only it sees)
+export XDG_DATA_HOME="${HOST_XDG_DATA_HOME:-$HOME/.local/share}"
+exec original-sin "$@"

@@ -1,19 +1,35 @@
-//! Asking GitHub for the newest release, and opening its page.
+//! Asking GitHub for the newest release, and installing it or opening its
+//! page.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use sin_cloud::http::Transport;
+use sin_update::Installed;
 
 use super::system::open_path;
 use super::{Post, detach};
-use crate::app::updates::{Cmd, Msg, REPO};
+use crate::app::updates::{Cmd, Msg, REPO, Way};
+
+/// What brings newer versions to this copy of the app.
+pub(super) const fn way_of(is_flatpak: bool, is_velopack: bool) -> Way {
+    match (is_flatpak, is_velopack) {
+        (true, _) => Way::Store,
+        (false, true) => Way::InPlace,
+        (false, false) => Way::Page,
+    }
+}
 
 pub(super) fn run(command: Cmd, post: Post, web: Arc<dyn Transport>) {
     match command {
         Cmd::Ask => detach(move || {
             let release = sin_cloud::releases::latest(web.as_ref(), REPO).ok();
             post.send(Msg::Heard(release));
+        }),
+        Cmd::Fetch(release) => detach(move || {
+            let app = Installed::find();
+            let is_whole = app.is_some_and(|app| app.fetch(web.as_ref(), &release).is_ok());
+            post.send(Msg::Fetched(is_whole));
         }),
         Cmd::OpenPage(page) => detach(move || open_path(Path::new(&page))),
     }
@@ -32,6 +48,25 @@ mod tests {
             crate::app::Msg::Updates(Msg::Heard(release)) => Some(release),
             _ => None,
         })
+    }
+
+    #[test]
+    fn a_copy_of_the_app_is_kept_up_to_date_by_what_installed_it() {
+        assert_eq!(way_of(false, false), Way::Page);
+        assert_eq!(way_of(false, true), Way::InPlace);
+        assert_eq!([way_of(true, false), way_of(true, true)], [Way::Store; 2]);
+    }
+
+    #[test]
+    fn a_copy_that_cannot_install_a_version_says_so() {
+        let (post, inbox) = post();
+        let release = Release { version: "9.0.0".into(), page: String::new() };
+        run(Cmd::Fetch(release), post, Canned::new(Err(Failure::Network("offline".into()))));
+        let fetched = wait_for(&inbox, |msg| match msg {
+            crate::app::Msg::Updates(Msg::Fetched(whole)) => Some(whole),
+            _ => None,
+        });
+        assert!(!fetched);
     }
 
     #[test]

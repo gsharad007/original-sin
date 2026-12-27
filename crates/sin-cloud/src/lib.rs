@@ -4,6 +4,7 @@
 //! tested without a network.
 #![forbid(unsafe_code)]
 
+pub mod checked;
 mod clock;
 pub mod drive;
 pub mod http;
