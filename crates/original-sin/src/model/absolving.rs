@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use sin_core::{Action, Gains};
-use sin_engine::{Outcome, Unreadable};
+use sin_engine::{Outcome, Scan};
 
 use super::Screen;
 use super::command::{Cmd, ScanRequest};
@@ -16,8 +18,8 @@ pub struct Absolving {
     pub actions: Vec<Action>,
     /// How many Takeout files the scan could not read.
     pub unread: usize,
-    /// Every file the scan could not read, the library's too.
-    pub unreadable: Vec<Unreadable>,
+    /// What the scan found.
+    pub scan: Arc<Scan>,
     /// The albums, people and favourites to add once all is copied.
     pub gains: Gains,
     /// How far the copying has got, and whether the user has asked it to
@@ -28,12 +30,12 @@ pub struct Absolving {
 impl Absolving {
     /// The copying of this plan, just started.
     #[must_use]
-    pub const fn new(request: ScanRequest, actions: Vec<Action>) -> Self {
+    pub fn new(request: ScanRequest, actions: Vec<Action>) -> Self {
         Self {
             request,
             actions,
             unread: 0,
-            unreadable: Vec::new(),
+            scan: Arc::default(),
             gains: Gains::new(),
             under_way: UnderWay::STARTED,
         }
@@ -48,7 +50,6 @@ impl Absolving {
 
     fn finished(self, outcomes: Vec<Outcome>) -> Finished {
         let finished = Finished::new(self.request, self.actions, outcomes);
-        Finished { unread: self.unread, unreadable: self.unreadable, ..finished }
-            .gaining(self.gains)
+        Finished { unread: self.unread, scan: self.scan, ..finished }.gaining(self.gains)
     }
 }

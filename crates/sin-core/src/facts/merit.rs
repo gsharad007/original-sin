@@ -25,6 +25,18 @@ impl Merit {
     const ALL: [Self; 5] =
         [Self::Whole, Self::Moves, Self::MorePixels, Self::FromCamera, Self::LessCompressed];
 
+    /// The merit in a few words.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Whole => "not cut short",
+            Self::Moves => "with its video",
+            Self::MorePixels => "more pixels",
+            Self::FromCamera => "camera's details",
+            Self::LessCompressed => "less compressed",
+        }
+    }
+
     fn is_had(self, one: &Facts, other: &Facts) -> bool {
         let pixels = |facts: &Facts| facts.shape.map(crate::shape::Dimensions::pixels);
         let both = || pixels(one).zip(pixels(other));
@@ -90,6 +102,14 @@ mod tests {
             assert_eq!(better.merits_over(worse), [merit]);
             assert_eq!(worse.merits_over(better), [], "{merit:?}");
         }
+    }
+
+    #[test]
+    fn each_merit_has_words_of_its_own() {
+        let words: std::collections::BTreeSet<_> =
+            Merit::ALL.into_iter().map(Merit::words).collect();
+        assert_eq!(words.len(), Merit::ALL.len());
+        assert_eq!(Merit::MorePixels.words(), "more pixels");
     }
 
     #[test]

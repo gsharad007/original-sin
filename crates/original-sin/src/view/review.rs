@@ -120,7 +120,7 @@ fn notes(incoming: &Facts, original: &Facts, sharpness: Option<[u16; 2]>) -> [St
 fn known_of(one: &Facts, other: &Facts) -> impl Iterator<Item = &'static str> {
     let thrown = one.is_trashed().then_some("thrown away");
     let edited = (one.is_edited() && !other.is_edited()).then_some("edited");
-    let merits = one.merits_over(other).into_iter().map(text::merit);
+    let merits = one.merits_over(other).into_iter().map(sin_core::Merit::words);
     thrown.into_iter().chain(merits).chain(edited)
 }
 

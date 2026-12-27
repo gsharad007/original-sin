@@ -21,6 +21,9 @@ pub enum Doubt {
     Poorer,
     /// The library holds it only in a phone's bin.
     BinnedHere,
+    /// The library holds it only where it does not show it: in a hidden
+    /// folder or a zip.
+    TuckedAway,
     /// It is in the bin of Google Photos, or of the phone the Takeout came
     /// from, and the library does not hold it.
     BinnedThere,

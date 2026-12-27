@@ -175,3 +175,18 @@ fn boxes_are_trimmed_to_the_picture() {
     assert_eq!(area, Area { x: 2500, y: 2500, w: 5000, h: 5000 });
     assert!(area_of(&found([200.0, 0.0, 10.0, 10.0]), (100, 100)).is_none());
 }
+
+#[test]
+fn faces_that_could_not_be_told_apart_are_looked_at_again() {
+    let face =
+        |side: f32| Found { rect: [10.0, 10.0, side, side], marks: [[0.0; 2]; 5], score: 1.0 };
+    let (large, small) = (face(SMALLEST_TO_RECOGNISE), face(SMALLEST_TO_RECOGNISE - 1.0));
+    let told = |_: &Found| Some(signature(1.0));
+    let failed = |_: &Found| None;
+    let search = |faces: &[Found], describe| searched(faces, (400, 400), describe);
+    assert!(search(&[large, small], Some(&told)).recognised, "too small to be told apart");
+    let missed = search(&[large, small], Some(&failed));
+    assert!(!missed.recognised && missed.faces.len() == 2, "the faces themselves are kept");
+    assert!(search(&[small], Some(&failed)).recognised);
+    assert!(!search(&[large], None).recognised);
+}

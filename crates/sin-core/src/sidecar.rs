@@ -20,6 +20,26 @@ pub fn sidecar_names(media: &str) -> impl Iterator<Item = String> + use<'_> {
     whole.chain(cut)
 }
 
+/// Every name the sidecar may have when what was sent to Google had a name
+/// without an ending: the media file named `media` was given one, and its
+/// sidecar was not. Another file beside it may have the same.
+pub fn untitled_sidecar_names(media: &str) -> impl Iterator<Item = String> + use<'_> {
+    let stems = bases(media).filter_map(|(base, number)| Some((stem(&base)?, number)));
+    stems.flat_map(|(stem, number)| numbered(whole_stems(&stem), number))
+}
+
+/// What a media file was called before it was given an ending, a number or
+/// the mark of an edited one, and that number.
+#[must_use]
+pub fn untitled(media: &str) -> Option<(String, &str)> {
+    let (base, number) = bases(media).last()?;
+    Some((stem(&base)?, number))
+}
+
+fn stem(name: &str) -> Option<String> {
+    name.rsplit_once('.').map(|(stem, _)| stem.to_owned())
+}
+
 fn numbered(stems: Vec<String>, number: &str) -> impl Iterator<Item = String> + use<'_> {
     stems.into_iter().map(move |stem| format!("{stem}{number}.json"))
 }
@@ -32,8 +52,16 @@ fn bases(media: &str) -> impl Iterator<Item = (String, &str)> {
         without_edited(media).map(|base| (base, "")),
         renumbered(media),
         renumbered(media).and_then(|(base, number)| Some((without_edited(&base)?, number))),
+        numbered_then_edited(media),
     ];
     bases.into_iter().flatten()
+}
+
+fn numbered_then_edited(media: &str) -> Option<(String, &str)> {
+    let base = without_edited(media)?;
+    let (base, number) = renumbered(&base)?;
+    let at = media.rfind(number)?;
+    Some((base, media.get(at..at + number.len())?))
 }
 
 /// What a sidecar's name may be before its number: the media file's name,
@@ -107,12 +135,36 @@ mod tests {
     }
 
     #[test]
+    fn an_edited_one_with_a_number_has_the_sidecar_of_that_number() {
+        for media in ["a(2).jpg", "a(2)-edited.jpg", "a-edited(2).jpg"] {
+            assert!(is_sidecar_for(media, "a.jpg.supplemental-metadata(2).json"), "{media}");
+            assert!(!is_sidecar_for(media, "a.jpg.supplemental-metadata.json"), "{media}");
+        }
+    }
+
+    #[test]
     fn a_whole_name_goes_before_a_cut_one() {
         let long = format!("{}.jpg", "0".repeat(44));
         let (whole, short) = (format!("{long}.supp.json"), cut(&long, 46));
         assert_eq!(first(&long, &[&short, &whole]), Some(whole.as_str()));
         assert_eq!(first(&long, &[&short]), Some(short.as_str()));
         assert_eq!(first(&long, &[&cut(&long, 45)]), None);
+    }
+
+    #[test]
+    fn a_name_sent_without_an_ending_has_a_sidecar_without_it() {
+        let is_one = |media: &str, json: &str| untitled_sidecar_names(media).any(|n| n == json);
+        for (media, json) in [
+            ("Mobile Upload.jpg", "Mobile Upload.supplemental-metadata.json"),
+            ("Mobile Upload.jpg", "Mobile Upload.json"),
+            ("Mobile Upload(2).jpg", "Mobile Upload.supplemental-metadata(2).json"),
+            ("Mobile Upload(2)-edited.jpg", "Mobile Upload.supplemental-metadata(2).json"),
+        ] {
+            assert!(is_one(media, json) && !is_sidecar_for(media, json), "{media}");
+        }
+        assert!(!is_one("Mobile Upload(2).jpg", "Mobile Upload.json"), "that is of the first");
+        assert_eq!(untitled("a(2)-edited.jpg"), Some(("a".to_owned(), "(2)")));
+        assert_eq!((untitled("a.b.jpg"), untitled("a")), (Some(("a.b".to_owned(), "")), None));
     }
 
     #[test]

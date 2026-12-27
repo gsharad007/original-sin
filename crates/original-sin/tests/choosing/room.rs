@@ -34,7 +34,7 @@ fn a_report_names_the_files_that_could_not_be_read() {
     scan.unreadable.extend(["/photos/e.jpg", "/takeout/e.jpg"].map(empty));
     let mut model = found(scan);
     let unread = |commands: &[Cmd]| match commands {
-        [Cmd::SaveReport { unreadable, .. }] => unreadable.len(),
+        [Cmd::SaveReport { scan, .. }] => scan.unreadable.len(),
         _ => 0,
     };
     assert_eq!(unread(&model.step(Msg::ExportReport)), 2);

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use sin_core::{Action, Roots};
 use sin_engine::{
     Cancel, Cancelled, Chosen, Kept, Outcome, Progress, RootsFailure, Scan, ScanOptions,
-    Unreadable, choose_roots,
+    choose_roots,
 };
 use sin_imaging::picture;
 
@@ -25,9 +25,10 @@ pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
         Cmd::PickZip => detach(move || picked(Side::Takeout, pick_zip(), &post)),
         Cmd::LoadPreview { request, path } => detach(move || load_preview(&request, path, &post)),
         Cmd::Cancel => cancel.request(),
-        Cmd::SaveReport { actions, outcomes, unreadable } => {
+        Cmd::SaveReport { actions, outcomes, scan } => {
             detach(move || {
-                save_report(save_file(REPORT), (&actions, &unreadable), &outcomes);
+                let outcomes = outcomes.as_deref().map(Vec::as_slice);
+                save_report(save_file(REPORT), (&scan, &actions), outcomes);
             });
         }
         Cmd::LookAt(library) => detach(move || post.send(Msg::LibrarySeen(seen(&library)))),
@@ -192,7 +193,7 @@ fn absolve_in_background(
     clippy::print_stderr,
     reason = "the report is saved after the merge has ended, with no screen left to say it failed"
 )]
-fn save_report(path: Option<PathBuf>, found: (&[Action], &[Unreadable]), outcomes: &[Outcome]) {
+fn save_report(path: Option<PathBuf>, found: (&Scan, &[Action]), outcomes: Option<&[Outcome]>) {
     let Some(path) = path else { return };
     if let Err(error) = write_report_file(&path, found, outcomes) {
         eprintln!("could not write {}: {error}", path.display());
@@ -201,8 +202,8 @@ fn save_report(path: Option<PathBuf>, found: (&[Action], &[Unreadable]), outcome
 
 fn write_report_file(
     path: &Path,
-    found: (&[Action], &[Unreadable]),
-    outcomes: &[Outcome],
+    found: (&Scan, &[Action]),
+    outcomes: Option<&[Outcome]>,
 ) -> Result<(), csv::Error> {
     File::create(path)
         .map_err(csv::Error::from)
@@ -479,9 +480,9 @@ mod tests {
     fn a_report_is_saved_only_once_a_place_is_chosen() {
         let folder = tempfile::tempdir().expect("temp");
         let file = folder.path().join("report.csv");
-        save_report(None, (&[], &[]), &[]);
+        save_report(None, (&Scan::default(), &[]), None);
         assert!(!file.exists());
-        save_report(Some(file.clone()), (&[], &[]), &[]);
+        save_report(Some(file.clone()), (&Scan::default(), &[]), None);
         assert!(file.exists());
     }
 
@@ -489,10 +490,9 @@ mod tests {
     fn a_report_is_written_where_asked_and_a_bad_path_is_an_error() {
         let folder = TempDir::new().expect("temp");
         let file = folder.path().join("report.csv");
-        write_report_file(&file, (&[], &[]), &[]).expect("written");
+        write_report_file(&file, (&Scan::default(), &[]), None).expect("written");
         assert!(std::fs::read_to_string(&file).expect("read").starts_with("takeout,action"));
-        assert!(
-            write_report_file(&folder.path().join("no/such/dir.csv"), (&[], &[]), &[]).is_err()
-        );
+        let nowhere = folder.path().join("no/such/dir.csv");
+        assert!(write_report_file(&nowhere, (&Scan::default(), &[]), None).is_err());
     }
 }

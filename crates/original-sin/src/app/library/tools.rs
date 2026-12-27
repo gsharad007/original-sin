@@ -83,6 +83,8 @@ pub enum Msg {
     Places(Result<Gazetteer, String>),
     /// Work of this kind finished, with what to tell the user.
     Finished(Kind, String),
+    /// Why what was found could not be kept for next time.
+    Unkept(String),
     WantDetails(usize),
     Details(Box<super::Details>),
 }
@@ -117,6 +119,7 @@ impl Library {
             Msg::Finished(kind, notice) => {
                 self.no_command(|library| library.finish_job(kind, notice))
             }
+            Msg::Unkept(why) => self.no_command(|library| library.tell_unkept(&why)),
             Msg::Details(found) => self.no_command(|library| library.took_details(*found)),
             _ => Vec::new(),
         }
@@ -162,6 +165,13 @@ impl Library {
         }
         self.tasks.start(kind, total);
         vec![command]
+    }
+
+    /// Adds to what was said of the work that it will be done again.
+    fn tell_unkept(&mut self, why: &str) {
+        let said = self.notice.take().map(|said| said + " ").unwrap_or_default();
+        let unkept = format!("It could not be kept for next time, so it will be done again: {why}");
+        self.notice = Some(said + &unkept);
     }
 
     fn finish_job(&mut self, kind: Kind, notice: String) {

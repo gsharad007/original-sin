@@ -161,7 +161,7 @@ pub fn sin_sight::quality::Qualities::read(&str) -> Self
 pub fn sin_sight::quality::Qualities::text(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub const sin_sight::quality::SHARPNESS_SIDE: u32
 pub fn sin_sight::quality::judge(&std::path::Path, &[(std::path::PathBuf, sin_core::hash::ContentHash)], &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize, usize) + core::marker::Sync)) -> core::result::Result<alloc::vec::Vec<(sin_core::hash::ContentHash, sin_catalog::quality::Quality)>, alloc::string::String>
-pub fn sin_sight::quality::quality(&sin_faces::detect::Detector, &image::images::dynimage::DynamicImage) -> sin_catalog::quality::Quality
+pub fn sin_sight::quality::quality(&sin_faces::detect::Detector, &image::images::dynimage::DynamicImage) -> core::option::Option<sin_catalog::quality::Quality>
 pub fn sin_sight::quality::sharpness(&image::images::buffer::GrayImage) -> u16
 pub mod sin_sight::red_eye
 pub fn sin_sight::red_eye::find_red_eyes(&std::path::Path, &std::path::Path, u8) -> core::result::Result<alloc::vec::Vec<sin_catalog::develop::Spot>, alloc::string::String>

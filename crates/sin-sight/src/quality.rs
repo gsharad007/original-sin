@@ -108,18 +108,19 @@ pub fn judge(
     crate::faces::detected((root, photos, JUDGING_SIDE), (cancel, report), (stopped, quality))
 }
 
-/// How sharp one photo is and how many faces in it have their eyes shut.
+/// How sharp one photo is and how many faces in it have their eyes shut;
+/// none if it could not be searched for faces.
 #[must_use]
-pub fn quality(detector: &Detector, picture: &DynamicImage) -> Quality {
+pub fn quality(detector: &Detector, picture: &DynamicImage) -> Option<Quality> {
     let colour = picture.to_rgb8();
-    let found = detector.find(&colour).unwrap_or_default();
+    let found = detector.find(&colour).ok()?;
     let eyes: Vec<bool> = found.iter().filter_map(|face| eyes_open(&colour, face)).collect();
     let count = |faces: usize| u8::try_from(faces).unwrap_or(u8::MAX);
-    Quality {
+    Some(Quality {
         sharpness: sharpness(&picture.to_luma8()),
         faces: count(eyes.len()),
         eyes_closed: count(eyes.iter().filter(|open| !**open).count()),
-    }
+    })
 }
 
 /// How much fine detail the sharpest parts of the picture hold.

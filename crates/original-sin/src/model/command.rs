@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sin_core::{Action, CopyJob, Layout, Roots};
-use sin_engine::{Chosen, Outcome, Parts, Scan, Thoroughness, Unreadable};
+use sin_engine::{Chosen, Outcome, Parts, Scan, Thoroughness};
 
 /// One of the merge's two folders.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,10 +133,10 @@ pub enum Cmd {
     SaveReport {
         /// What was planned for each Takeout file.
         actions: Vec<Action>,
-        /// What became of each copy; empty before copying.
-        outcomes: Arc<Vec<Outcome>>,
-        /// The files that could not be read, and why.
-        unreadable: Vec<Unreadable>,
+        /// What became of each copy; none if copying was never started.
+        outcomes: Option<Arc<Vec<Outcome>>>,
+        /// What the scan found.
+        scan: Arc<Scan>,
     },
     /// Opens a folder in the system's file manager.
     OpenFolder(PathBuf),

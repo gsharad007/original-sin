@@ -124,9 +124,9 @@ fn nested_roots_are_refused() {
 fn report_lists_every_action_as_csv() {
     let fixture = fixture();
     let found = run(&fixture);
-    let plan = Plan::new(&found.library, &found.takeout, found.judgements, Layout::YearDay);
+    let plan = Plan::new(&found.library, &found.takeout, found.judgements.clone(), Layout::YearDay);
     let mut out = Vec::new();
-    write_report(&mut out, (&plan.actions(&Decisions::new()), &[]), &[]).unwrap();
+    write_report(&mut out, (&found, &plan.actions(&Decisions::new())), None).unwrap();
     let text = String::from_utf8(out).unwrap();
     assert_eq!(text.lines().count(), 4);
     assert!(text.contains("copy") && text.contains("original exists (identical bytes)"));

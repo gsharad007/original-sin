@@ -54,8 +54,8 @@ pub original_sin::model::Cmd::PickFolder(original_sin::model::Side)
 pub original_sin::model::Cmd::PickZip
 pub original_sin::model::Cmd::SaveReport
 pub original_sin::model::Cmd::SaveReport::actions: alloc::vec::Vec<sin_core::plan::Action>
-pub original_sin::model::Cmd::SaveReport::outcomes: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>
-pub original_sin::model::Cmd::SaveReport::unreadable: alloc::vec::Vec<sin_engine::unreadable::Unreadable>
+pub original_sin::model::Cmd::SaveReport::outcomes: core::option::Option<alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>>
+pub original_sin::model::Cmd::SaveReport::scan: alloc::rcs::arc::Arc<sin_engine::scan::Scan>
 pub original_sin::model::Cmd::Scan(original_sin::model::ScanRequest)
 pub original_sin::model::Cmd::Weigh(alloc::rcs::arc::Arc<sin_engine::scan::Scan>, alloc::rcs::arc::Arc<alloc::vec::Vec<sin_core::plan::Action>>)
 impl core::fmt::Debug for original_sin::model::Cmd
@@ -183,11 +183,11 @@ pub struct original_sin::model::Absolving
 pub original_sin::model::Absolving::actions: alloc::vec::Vec<sin_core::plan::Action>
 pub original_sin::model::Absolving::gains: sin_core::keepsakes::Gains
 pub original_sin::model::Absolving::request: original_sin::model::ScanRequest
+pub original_sin::model::Absolving::scan: alloc::rcs::arc::Arc<sin_engine::scan::Scan>
 pub original_sin::model::Absolving::under_way: original_sin::model::UnderWay
 pub original_sin::model::Absolving::unread: usize
-pub original_sin::model::Absolving::unreadable: alloc::vec::Vec<sin_engine::unreadable::Unreadable>
 impl original_sin::model::Absolving
-pub const fn original_sin::model::Absolving::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>) -> Self
+pub fn original_sin::model::Absolving::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>) -> Self
 impl core::fmt::Debug for original_sin::model::Absolving
 pub fn original_sin::model::Absolving::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct original_sin::model::Brings
@@ -250,8 +250,8 @@ pub original_sin::model::Finished::actions: alloc::vec::Vec<sin_core::plan::Acti
 pub original_sin::model::Finished::gains: sin_core::keepsakes::Gains
 pub original_sin::model::Finished::outcomes: alloc::rcs::arc::Arc<alloc::vec::Vec<sin_engine::absolve::Outcome>>
 pub original_sin::model::Finished::request: original_sin::model::ScanRequest
+pub original_sin::model::Finished::scan: alloc::rcs::arc::Arc<sin_engine::scan::Scan>
 pub original_sin::model::Finished::unread: usize
-pub original_sin::model::Finished::unreadable: alloc::vec::Vec<sin_engine::unreadable::Unreadable>
 impl original_sin::model::Finished
 pub fn original_sin::model::Finished::all_in(&self) -> bool
 pub fn original_sin::model::Finished::new(original_sin::model::ScanRequest, alloc::vec::Vec<sin_core::plan::Action>, alloc::vec::Vec<sin_engine::absolve::Outcome>) -> Self

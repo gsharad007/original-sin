@@ -145,3 +145,13 @@ fn opening_and_showing_files() {
         [Cmd::OpenPath("/lib/day/a.jpg".into())]
     );
 }
+
+#[test]
+fn what_could_not_be_kept_is_said_beside_what_was_found() {
+    let mut library = library(&["a.jpg"]);
+    library.notice = Some("Found 2 faces.".to_owned());
+    drop(run(&mut library, Msg::Unkept("the disk is full".to_owned())));
+    let said = library.notice.take().unwrap_or_default();
+    assert!(said.starts_with("Found 2 faces. It could not be kept"), "{said}");
+    assert!(said.ends_with(": the disk is full"), "{said}");
+}

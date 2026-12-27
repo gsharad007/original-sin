@@ -1,10 +1,12 @@
 //! What the files in a Takeout say of albums, people and favourites.
 
+use std::path::Path;
+
 use serde::Deserialize;
 use serde::de::IgnoredAny;
-use sin_core::{Extras, UtcSecond};
+use sin_core::{Extras, Google, MediaKind, UtcSecond, untitled};
 
-use crate::sidecar::Stamp;
+use crate::sidecar::{self, Stamp};
 
 /// The parts of a photo's file that say who is on it and tell it from
 /// others. Read apart from the rest, so that one odd value there loses no
@@ -55,7 +57,7 @@ struct RawTitle {
 /// it from others.
 pub(crate) type Shot = (String, UtcSecond);
 
-/// What a photo's file says of it besides when and where it was taken.
+/// What a photo's file says of it besides when it was taken.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Told {
     pub shot: Option<Shot>,
@@ -91,14 +93,43 @@ fn is_year(title: &str) -> bool {
         .any(|year| year.len() == 4 && year.bytes().all(|digit| digit.is_ascii_digit()))
 }
 
-/// What the photo's file says of it besides when and where it was taken.
+/// What the photo's file says of it besides when it was taken.
 pub(crate) fn told(json: &str) -> Told {
     let raw: RawTold = serde_json::from_str(json).unwrap_or_default();
     let names = raw.people.iter().map(|person| person.name.trim()).filter(|name| !name.is_empty());
+    let Google { place, caption, .. } = sidecar::parse(json);
     Told {
         shot: raw.title.zip(raw.taken.and_then(Stamp::second)),
-        extras: Extras::new(raw.favorited, names, []),
+        extras: Extras { place, caption, ..Extras::new(raw.favorited, names, []) },
     }
+}
+
+/// The longest name Google gives whole: a longer one is cut.
+const WHOLE: usize = 40;
+
+/// Whether the file is of a photo that was called as `media` is, but for
+/// the ending: only then may a name that says no ending be about it.
+pub(crate) fn tells_of(json: &str, media: &Path) -> bool {
+    let media = &media.file_name().unwrap_or_default().to_string_lossy();
+    let (Some((title, _)), Some((name, _))) = (told(json).shot, untitled(media)) else {
+        return false;
+    };
+    let (title, given) = parted(&title);
+    let is_its = given.is_none() || given == parted(media).1;
+    let (title, name) = (letters(title), letters(&name));
+    is_its && (title == name || (name.chars().count() >= WHOLE && title.starts_with(&name)))
+}
+
+/// A name without the ending of a photo or video, and that ending.
+fn parted(name: &str) -> (&str, Option<String>) {
+    let parts = name.rsplit_once('.').map(|(stem, ending)| (stem, ending.to_lowercase()));
+    let known = parts.filter(|(_, ending)| MediaKind::from_extension(ending).is_some());
+    known.map_or((name, None), |(stem, ending)| (stem, Some(ending)))
+}
+
+/// The letters and digits alone, as Google replaces others in names.
+fn letters(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
 /// What a file that is beside no photo is about, if an album or a photo. One

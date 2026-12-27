@@ -92,5 +92,5 @@ fn judging_can_be_stopped() {
     assert!(judge(root.path(), &photos, &cancel, &|_, _| {}).is_err());
     let blank = DynamicImage::ImageRgb8(RgbImage::from_pixel(64, 64, Rgb([90, 90, 90])));
     let detector = Detector::new().expect("model");
-    assert_eq!(quality(&detector, &blank), Quality::default());
+    assert_eq!(quality(&detector, &blank), Some(Quality::default()));
 }

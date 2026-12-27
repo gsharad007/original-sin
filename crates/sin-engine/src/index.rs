@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use sin_core::{Facts, UtcSecond};
+use sin_core::{Facts, UtcSecond, is_tucked_away};
 
 use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
@@ -13,7 +13,6 @@ use crate::listing::{Item, these};
 use crate::progress::{Phase, Progress, Report};
 use crate::read::{Reuse, Side, Source};
 use crate::scan::Listed;
-use crate::source::is_zip;
 use crate::unreadable::Unreadable;
 
 /// What reading one folder found.
@@ -38,14 +37,8 @@ pub struct Memory<'a> {
     pub again: bool,
 }
 
-/// Zips, hidden folders (`.picasaoriginals`, `.thumbnails`) and NAS thumbnail
-/// folders hold copies, not photos to browse.
 fn is_browsable(item: &Item) -> bool {
-    let hidden = item.relative.parent().into_iter().flat_map(Path::components).any(|part| {
-        let name = part.as_os_str().to_string_lossy();
-        name.starts_with('.') || name == "@eaDir" || name.eq_ignore_ascii_case("$RECYCLE.BIN")
-    });
-    !hidden && !item.relative.ancestors().skip(1).any(is_zip)
+    !is_tucked_away(&item.relative)
 }
 
 /// Every photo and video under `root`, with what its bytes say. Zips and

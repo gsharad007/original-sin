@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
-use sin_core::sidecar_names;
+use sin_core::{sidecar_names, untitled_sidecar_names};
 
 use crate::source::is_zip;
 
@@ -166,8 +166,18 @@ impl Sidecars {
 
     /// The file about the photo of this name in this folder.
     pub(crate) fn about(&self, folder: &Path, name: &str) -> Option<&Path> {
+        self.first(folder, sidecar_names(name))
+    }
+
+    /// The file that is about it if what was sent had a name without an
+    /// ending.
+    pub(crate) fn about_untitled(&self, folder: &Path, name: &str) -> Option<&Path> {
+        self.first(folder, untitled_sidecar_names(name))
+    }
+
+    fn first(&self, folder: &Path, mut names: impl Iterator<Item = String>) -> Option<&Path> {
         let files = self.0.get(folder)?;
-        sidecar_names(name).find_map(|name| files.get(&name)?.first()).map(PathBuf::as_path)
+        names.find_map(|name| files.get(&name)?.first()).map(PathBuf::as_path)
     }
 
     /// Every file, with its folder in the whole export.

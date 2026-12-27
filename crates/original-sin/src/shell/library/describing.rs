@@ -40,13 +40,15 @@ pub(super) fn look_with(
     let found = seer.and_then(|seer| {
         sin_sight::points::find_points(&root, &photos, (&seer, cache), cancel, &report)
     });
+    let mut saved = None;
     let learnt = found.map(|found| {
         let mut known = cache.map(Points::load).unwrap_or_default();
         known.extend(found);
-        drop(cache.map(|cache| known.save(cache)));
+        saved = cache.map(|cache| known.save(cache));
         known
     });
     post.send(Msg::Learnt(learnt));
+    super::tell_unkept(saved, post);
 }
 
 /// The picture half of the model, downloaded once into the cache.

@@ -62,6 +62,13 @@ impl Drop for Part {
     }
 }
 
+/// What a file holds.
+pub(super) fn held_by(path: &Path) -> io::Result<ContentHash> {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update_reader(File::open(path)?)?;
+    Ok(ContentHash::from_bytes(*hasher.finalize().as_bytes()))
+}
+
 /// The moment this many milliseconds after 1970, if there is one.
 fn moment(milliseconds: u64) -> Option<SystemTime> {
     UNIX_EPOCH.checked_add(Duration::from_millis(milliseconds))

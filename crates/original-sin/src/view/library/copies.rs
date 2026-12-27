@@ -53,7 +53,7 @@ fn why_best(library: &Library, run: &[usize]) -> Option<String> {
 }
 
 fn better_by(best: &Entry, other: &Entry) -> Vec<&'static str> {
-    let merits = best.facts.merits_over(&other.facts).into_iter().map(text::merit);
+    let merits = best.facts.merits_over(&other.facts).into_iter().map(sin_core::Merit::words);
     let judged = best.quality.zip(other.quality);
     let is_sharper = judged.is_some_and(|(best, other)| {
         text::is_sharper(best.sharpness.into(), other.sharpness.into())

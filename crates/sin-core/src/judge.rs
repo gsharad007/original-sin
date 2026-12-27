@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::alike::Alike;
-use crate::facts::Facts;
+use crate::facts::{Facts, is_tucked_away};
 use crate::hash::ContentHash;
 use crate::moment::{LocalSecond, UtcSecond};
 use crate::verdict::{Doubt, Judgement, Verdict};
@@ -21,15 +21,16 @@ type Verdicts<'a> = BTreeMap<&'a Path, Verdict>;
 /// review.
 ///
 /// Only a file whose bytes the library holds is covered. One it holds only
-/// in a phone's bin is not, and one that is in a bin itself is not imported
-/// unasked.
+/// in a phone's bin, a hidden folder or a zip is not, and one that is in a
+/// bin itself is not imported unasked.
 #[must_use]
 pub fn judge(library: &[Facts], takeout: &[Facts]) -> Vec<Judgement> {
     let (reps, mut verdicts) = collapse_copies(takeout);
-    let (binned, library): (Vec<_>, Vec<_>) =
-        library.iter().partition(|facts| facts.name_before_trash().is_some());
+    let (aside, library): (Vec<_>, Vec<_>) = library
+        .iter()
+        .partition(|facts| facts.name_before_trash().is_some() || is_tucked_away(facts.path()));
     let claimants = by_moment(reps.iter().copied().filter(|facts| !facts.is_trashed()));
-    let rest = Held::of((&library, &binned)).settle(reps, &mut verdicts);
+    let rest = Held::of((&library, &aside)).settle(reps, &mut verdicts);
     let library_moments = by_moment(library.iter().copied());
     let recordings = by_second(&library);
     let looks = Alike::new(library.iter().filter_map(|facts| Some((facts.visual?, *facts))));

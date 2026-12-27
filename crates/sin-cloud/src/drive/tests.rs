@@ -1,6 +1,8 @@
 use super::*;
 use crate::testing::{Script, session};
 
+mod here;
+
 const HELLO_MD5: &str = "5d41402abc4b2a76b9719d911017c592";
 
 fn remote(id: &str, relative: &str, md5: Option<&str>) -> RemoteFile {
@@ -126,18 +128,6 @@ fn corrupt_downloads_leave_nothing_behind() {
     let outcomes = fetched(&script, &files, (folder.path(), false));
     assert!(matches!(&outcomes[0], Fetched::Failed(_, why) if why.contains("checksum")));
     assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 0);
-}
-
-#[test]
-fn files_already_here_are_skipped() {
-    let folder = tempfile::tempdir().expect("temp");
-    fs::write(folder.path().join("a.jpg"), b"hello").expect("seed");
-    fs::write(folder.path().join("n.jpg"), b"hello").expect("seed");
-    let script = Script::new(&[]);
-    let files = [remote("a", "a.jpg", Some(HELLO_MD5)), remote("n", "n.jpg", None)];
-    let outcomes = fetched(&script, &files, (folder.path(), false));
-    assert!(outcomes.iter().all(|o| matches!(o, Fetched::AlreadyHere(_))));
-    assert_eq!(script.sent(), Vec::<Request>::new());
 }
 
 #[test]

@@ -162,6 +162,21 @@ fn half_copied_files_are_copied_again_and_failures_are_listed() {
 }
 
 #[test]
+fn a_file_of_the_right_size_that_never_all_arrived_is_copied_again() {
+    let phone = phone_with(&[("a.jpg", "whole"), ("b.jpg", "bb")]);
+    let cache = tempfile::tempdir().expect("temp");
+    let into = cache.path().join("Pixel 8");
+    fs::create_dir_all(&into).expect("mkdir");
+    fs::write(into.join("a.jpg"), "\0\0\0\0\0").expect("only its room is taken");
+    let fake = Fake { phone: phone.path().into(), ..Fake::default() };
+    let done = staged(&fake, &into);
+    assert_eq!((done.copied, done.kept), (2, 0));
+    assert_eq!(fs::read_to_string(into.join("a.jpg")).expect("copied"), "whole");
+    assert_eq!(forget(&into).expect("forgot"), 2);
+    assert!(!arrivals(&into).exists(), "nothing waits any more");
+}
+
+#[test]
 fn a_device_that_goes_away_part_way_keeps_what_arrived() {
     let phone = phone_with(&[("a.jpg", "a"), ("b.jpg", "b"), ("c.jpg", "c")]);
     let fake = Fake { phone: phone.path().into(), break_after: Some(1), ..Fake::default() };

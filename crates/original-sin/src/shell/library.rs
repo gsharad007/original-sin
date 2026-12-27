@@ -182,12 +182,22 @@ fn judge_into(
     post: &Post,
 ) {
     let report = post.progress(Kind::Judging);
+    let mut saved = None;
     let judged = sin_sight::quality::judge(&root, &photos, cancel, &report).map(|judged| {
         known.extend(judged);
-        drop(cache.map(|cache| known.save(cache)));
+        saved = cache.map(|cache| known.save(cache));
         known
     });
     post.send(judging::Msg::Done(judged));
+    tell_unkept(saved, post);
+}
+
+/// Says so if what was found could not be kept in the cache, as the same work
+/// is then done again next time.
+fn tell_unkept(saved: Option<std::io::Result<()>>, post: &Post) {
+    if let Some(Err(why)) = saved {
+        post.send(tools::Msg::Unkept(why.to_string()));
+    }
 }
 
 fn picasa(root: &Path, post: &Post) {
@@ -268,24 +278,27 @@ fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post
     let cache = cache_folder();
     let report = post.progress(Kind::LookAlikes);
     let found = sin_sight::looks::analyse(root, photos, cache.as_deref(), cancel, &report);
-    if let (Ok(found), Some(cache)) = (&found, &cache) {
-        let mut known = Looks::load(cache);
-        known.extend(found.iter().copied());
-        drop(known.save(cache));
-    }
+    let learnt = found.as_ref().ok().map(|found| found.iter().copied());
+    let saved = learnt.and_then(|new| remember(cache, |known| known.extend(new)));
     post.send(tools::Msg::Looks(found.map_err(|_| "Stopped comparing.".to_owned())));
+    tell_unkept(saved, post);
+}
+
+/// Adds to what the cache knows of how photos look.
+fn remember(cache: Option<PathBuf>, learn: impl FnOnce(&mut Looks)) -> Option<std::io::Result<()>> {
+    let cache = cache?;
+    let mut known = Looks::load(&cache);
+    learn(&mut known);
+    Some(known.save(&cache))
 }
 
 /// Reads whether photos hold one picture, and keeps what it found.
 fn read_pictures(reading: &alikes::Reading, cancel: &Cancel, post: &Post) {
     let found = sin_sight::looks::pictures(&reading.root, &reading.photos, cancel);
     let found = found.unwrap_or_default();
-    if let Some(cache) = cache_folder() {
-        let mut known = Looks::load(&cache);
-        known.see_pictures(found.iter().copied());
-        drop(known.save(&cache));
-    }
+    let saved = remember(cache_folder(), |known| known.see_pictures(found.iter().copied()));
     post.send(alikes::Msg::Pictures(found));
+    tell_unkept(saved, post);
 }
 
 /// Camera settings from the file, what it was made from, and a histogram
@@ -352,14 +365,14 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
         .collect();
     let report = post.progress(Kind::Faces);
     let found = sin_sight::faces::find_faces(&root, &wanted, recognizer.as_ref(), cancel, &report);
+    let mut saved = None;
     let found = found.map(|found| {
         known.extend(found);
-        if let Some(cache) = &cache {
-            drop(known.save(cache));
-        }
+        saved = cache.as_deref().map(|cache| known.save(cache));
         Search { index: known, note }
     });
     post.send(faces::Msg::Found(found));
+    tell_unkept(saved, post);
 }
 
 fn group_faces(asked: u64, faces: &[Candidate], post: &Post) {
@@ -394,14 +407,14 @@ fn name_things(
     let found = namer.and_then(|namer| {
         sin_sight::things::find_things(&root, &photos, (&namer, cache), cancel, &report)
     });
+    let mut saved = None;
     let found = found.map(|found| {
         known.extend(found);
-        if let Some(cache) = cache {
-            drop(known.save(cache));
-        }
+        saved = cache.map(|cache| known.save(cache));
         known
     });
     post.send(things::Msg::Found(found));
+    tell_unkept(saved, post);
 }
 
 /// The photo namer, its model downloaded once into the cache.

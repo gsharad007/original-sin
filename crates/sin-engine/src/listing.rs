@@ -1,6 +1,8 @@
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-use sin_core::{MediaKind, UtcSecond};
+use sin_core::{MediaKind, UtcSecond, untitled};
 use walkdir::{DirEntry, WalkDir};
 
 use crate::clock::Changed;
@@ -25,7 +27,12 @@ pub(crate) struct Listing {
     pub media: Vec<Item>,
     pub sidecars: Sidecars,
     pub unreadable: Vec<Unreadable>,
+    namesakes: Namesakes,
 }
+
+/// The endings of the files that have no sidecar by their whole name, by
+/// their folder and name without an ending.
+type Namesakes = OnceLock<HashMap<PathBuf, BTreeSet<String>>>;
 
 pub(crate) fn list(root: &Path) -> Listing {
     if root.is_file() {
@@ -116,11 +123,39 @@ impl Listing {
         self.sidecars.about(&item.folder, &name).map(Path::to_path_buf)
     }
 
+    /// The file that is about this one if both were named without an ending,
+    /// and no file of another ending beside it may as well be meant.
+    pub(crate) fn untitled_sidecar_of(&self, item: &Item) -> Option<PathBuf> {
+        let name = item.relative.file_name()?.to_string_lossy();
+        let file = self.sidecars.about_untitled(&item.folder, &name)?;
+        let namesakes = self.namesakes.get_or_init(|| self.namesakes());
+        let endings = namesakes.get(&untitled_place(item)?)?;
+        (endings.len() == 1).then(|| file.to_path_buf())
+    }
+
+    fn namesakes(&self) -> HashMap<PathBuf, BTreeSet<String>> {
+        let mut found = HashMap::<_, BTreeSet<_>>::new();
+        for item in self.media.iter().filter(|item| self.sidecar_of(item).is_none()) {
+            let ending = item.relative.extension().unwrap_or_default().to_ascii_lowercase();
+            let place = untitled_place(item);
+            let endings = place.map(|place| found.entry(place).or_default());
+            endings.map(|endings| endings.insert(ending.to_string_lossy().into_owned()));
+        }
+        found
+    }
+
     /// The photos and videos that hold nothing, each told of as unreadable.
     pub(crate) fn empty(&self, root: &Path) -> Vec<Unreadable> {
         let empty = self.media.iter().filter(|item| item.bytes == 0);
         empty.map(|item| Unreadable::new(root.join(&item.relative), &"it is empty")).collect()
     }
+}
+
+/// The folder and name of a file without its ending.
+fn untitled_place(item: &Item) -> Option<PathBuf> {
+    let name = item.relative.file_name()?.to_string_lossy();
+    let (stem, number) = untitled(&name)?;
+    Some(item.folder.join(format!("{stem}{number}")))
 }
 
 /// Whether a zip's file is in the folder where a Mac puts what is only its

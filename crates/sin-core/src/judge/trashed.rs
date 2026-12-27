@@ -11,20 +11,20 @@ use crate::verdict::{Doubt, Verdict};
 
 type Files<'a> = BTreeMap<ContentHash, &'a Facts>;
 
-/// The photos of a library in use, and those in a phone's bin, by all they
-/// hold.
+/// The photos of a library in use, and those in a phone's bin or tucked
+/// away, by all they hold.
 pub(super) struct Held<'a> {
     pub kept: Files<'a>,
-    pub binned: Files<'a>,
+    pub aside: Files<'a>,
 }
 
 impl<'a> Held<'a> {
-    pub(super) fn of((kept, binned): (&[&'a Facts], &[&'a Facts])) -> Self {
-        Self { kept: by_content(kept), binned: by_content(binned) }
+    pub(super) fn of((kept, aside): (&[&'a Facts], &[&'a Facts])) -> Self {
+        Self { kept: by_content(kept), aside: by_content(aside) }
     }
 
     /// The verdicts on the Takeout's files that the library holds, if only
-    /// in a bin, and the files left.
+    /// in a bin or tucked away, and the files left.
     pub(super) fn settle<'t>(
         &self,
         files: Vec<&'t Facts>,
@@ -41,15 +41,20 @@ impl<'a> Held<'a> {
     }
 
     fn verdict(&self, facts: &Facts) -> Option<Verdict> {
-        let by = |held: &Files<'_>| Some(held.get(&facts.content)?.path.clone());
-        match (by(&self.kept), by(&self.binned), facts.is_trashed()) {
-            (Some(by), ..) | (None, Some(by), true) => Some(Verdict::Covered { by }),
-            (None, Some(by), false) => {
-                Some(Verdict::Review { doubt: Doubt::BinnedHere, candidates: vec![by] })
-            }
-            (None, None, _) => None,
+        let (kept, aside) = (self.kept.get(&facts.content), self.aside.get(&facts.content));
+        let by = kept.or_else(|| aside.filter(|_| facts.is_trashed()));
+        if let Some(by) = by {
+            return Some(Verdict::Covered { by: by.path.clone() });
         }
+        aside.map(|by| only_aside(by))
     }
+}
+
+/// The verdict on a file the library holds only where it does not show it.
+fn only_aside(by: &Facts) -> Verdict {
+    let is_binned = by.name_before_trash().is_some();
+    let doubt = if is_binned { Doubt::BinnedHere } else { Doubt::TuckedAway };
+    Verdict::Review { doubt, candidates: vec![by.path.clone()] }
 }
 
 /// The verdict on a file in a bin that would else have got this one, with
@@ -125,6 +130,19 @@ mod tests {
         assert_eq!(judged(&both, &[good]), [covered("2025/b.jpg")]);
         let alike = shot(photo("Photos from 2025/a.jpg", 2));
         assert_eq!(judged(&[shot(photo(HERE, 1))], &[alike]), [Verdict::Import]);
+    }
+
+    #[test]
+    fn a_photo_the_library_holds_but_does_not_show_is_offered() {
+        for aside in [".picasaoriginals/a.jpg", "old.zip/a.jpg", ".original-sin/replaced/a.jpg"] {
+            let (only, theirs) = ([photo(aside, 1)], photo("a.jpg", 1));
+            assert_eq!(judged(&only, from_ref(&theirs)), [review(Doubt::TuckedAway, &[aside])]);
+            assert_eq!(judged(&only, &[binned(theirs.clone())]), [covered(aside)]);
+            let both = [photo(aside, 1), photo("2025/b.jpg", 1)];
+            assert_eq!(judged(&both, &[theirs]), [covered("2025/b.jpg")]);
+            let alike = judged(&[shot(photo(aside, 1))], &[shot(photo("a.jpg", 2))]);
+            assert_eq!(alike, [Verdict::Import]);
+        }
     }
 
     #[test]

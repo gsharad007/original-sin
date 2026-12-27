@@ -67,3 +67,28 @@ fn years_notes_and_nameless_albums_are_no_albums() {
         assert_eq!(beside(other, true), None);
     }
 }
+
+#[test]
+fn a_file_named_without_an_ending_is_about_a_photo_only_if_its_title_says_so() {
+    let says = |title: &str, media: &str| {
+        tells_of(&format!(r#"{{"title":"{title}",{TAKEN}}}"#), Path::new(media))
+    };
+    assert!(says("Mobile Upload", "Mobile Upload.jpg") && says("A & B", "a _ b(1).jpg"));
+    assert!(says("Mobile Upload.JPG", "Mobile Upload.jpg") && says("v1.2", "v1.2.jpg"));
+    assert!(!says("Mobile Upload.png", "Mobile Upload.jpg"));
+    assert!(!says("Mobile Upload 2", "Mobile Upload.jpg"));
+    let (cut, short) = ("x".repeat(40), "x".repeat(39));
+    assert!(says(&format!("{cut}y"), &format!("{cut}.jpg")));
+    assert!(!says(&format!("{short}y"), &format!("{short}.jpg")));
+    assert!(
+        !tells_of(r#"{"title":"Mobile Upload"}"#, Path::new("Mobile Upload.jpg")),
+        "of an album"
+    );
+}
+
+#[test]
+fn a_caption_and_a_place_are_told_too() {
+    let place = r#""geoData":{"latitude":10.5,"longitude":20.5}"#;
+    let extras = told(&format!(r#"{{"title":"a",{TAKEN},"description":"Hi ",{place}}}"#)).extras;
+    assert_eq!((extras.caption.as_deref(), extras.place.is_some()), (Some("Hi"), true));
+}

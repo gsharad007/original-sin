@@ -172,3 +172,14 @@ fn a_name_held_for_a_photo_about_to_move_there_is_no_photo_yet() {
     take(&inbox.folder, &away).expect("moved");
     assert_eq!((names(&away), names(&inbox.folder)), (vec!["a.jpg".into()], vec!["b.jpg".into()]));
 }
+
+#[test]
+fn a_photo_that_waits_since_before_is_not_taken_again() {
+    let (_folder, inbox) = inbox();
+    drop(send(&inbox, "a.jpg", b"one"));
+    let again = Inbox::new(inbox.folder.clone());
+    assert_eq!(send(&again, "b.jpg", b"one").expect("taken"), Taken::Known);
+    assert_eq!(send(&again, "b.jpg", b"two").expect("taken"), Taken::Waiting, "of its size");
+    fs::remove_file(inbox.folder.join("a.jpg")).expect("gone");
+    assert_eq!(send(&again, "c.jpg", b"one").expect("taken"), Taken::Waiting, "sent again");
+}

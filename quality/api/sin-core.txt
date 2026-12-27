@@ -56,6 +56,7 @@ pub sin_core::Doubt::Poorer
 pub sin_core::Doubt::Recording
 pub sin_core::Doubt::Richer
 pub sin_core::Doubt::Same
+pub sin_core::Doubt::TuckedAway
 impl core::clone::Clone for sin_core::Doubt
 pub fn sin_core::Doubt::clone(&self) -> Self
 impl core::cmp::Eq for sin_core::Doubt
@@ -108,6 +109,8 @@ pub sin_core::Merit::LessCompressed
 pub sin_core::Merit::MorePixels
 pub sin_core::Merit::Moves
 pub sin_core::Merit::Whole
+impl sin_core::Merit
+pub const fn sin_core::Merit::words(self) -> &'static str
 impl core::clone::Clone for sin_core::Merit
 pub fn sin_core::Merit::clone(&self) -> Self
 impl core::cmp::Eq for sin_core::Merit
@@ -578,10 +581,13 @@ impl core::marker::Copy for sin_core::VisualHash
 impl core::marker::StructuralPartialEq for sin_core::VisualHash
 pub fn sin_core::is_clip_of(&std::path::Path, &std::path::Path) -> bool
 pub fn sin_core::is_sidecar_for(&str, &str) -> bool
+pub fn sin_core::is_tucked_away(&std::path::Path) -> bool
 pub fn sin_core::judge(&[sin_core::Facts], &[sin_core::Facts]) -> alloc::vec::Vec<sin_core::Judgement>
 pub fn sin_core::judge_among(&[sin_core::Facts], alloc::vec::Vec<sin_core::Judgement>) -> alloc::vec::Vec<sin_core::Judgement>
 pub fn sin_core::met_again(&[sin_core::Facts], &[sin_core::Judgement]) -> alloc::collections::btree::set::BTreeSet<std::path::PathBuf>
 pub fn sin_core::only_trashed(&[sin_core::Facts]) -> alloc::collections::btree::set::BTreeSet<&std::path::Path>
 pub fn sin_core::sidecar_names(&str) -> impl core::iter::traits::iterator::Iterator<Item = alloc::string::String> + use<'_>
+pub fn sin_core::untitled(&str) -> core::option::Option<(alloc::string::String, &str)>
+pub fn sin_core::untitled_sidecar_names(&str) -> impl core::iter::traits::iterator::Iterator<Item = alloc::string::String> + use<'_>
 pub type sin_core::Decisions = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Choice>
 pub type sin_core::Gains = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Extras>

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sin_core::{Action, Gains};
-use sin_engine::{Outcome, Unreadable};
+use sin_engine::{Outcome, Scan};
 
 use super::Screen;
 use super::brings::Brings;
@@ -40,8 +40,8 @@ pub struct Finished {
     pub actions: Vec<Action>,
     /// How many Takeout files the scan could not read.
     pub unread: usize,
-    /// Every file the scan could not read, the library's too.
-    pub unreadable: Vec<Unreadable>,
+    /// What the scan found.
+    pub scan: Arc<Scan>,
     /// What became of each copy.
     pub outcomes: Arc<Vec<Outcome>>,
     /// The albums, people and favourites to add to the library's photos.
@@ -54,7 +54,7 @@ impl Finished {
     pub fn new(request: ScanRequest, actions: Vec<Action>, outcomes: Vec<Outcome>) -> Self {
         let gains = Gains::new();
         let outcomes = Arc::new(outcomes);
-        Self { request, actions, unread: 0, unreadable: Vec::new(), outcomes, gains }
+        Self { request, actions, unread: 0, scan: Arc::default(), outcomes, gains }
     }
 
     /// With what of `gains` belongs to photos that made it into the library.
@@ -114,8 +114,8 @@ impl Finished {
             Msg::ExportReport => {
                 let report = Cmd::SaveReport {
                     actions: self.actions.clone(),
-                    outcomes: Arc::clone(&self.outcomes),
-                    unreadable: self.unreadable.clone(),
+                    outcomes: Some(Arc::clone(&self.outcomes)),
+                    scan: Arc::clone(&self.scan),
                 };
                 (Screen::Finished(self), vec![report])
             }

@@ -255,15 +255,15 @@ impl Findings {
         let jobs = this.jobs();
         let command = Cmd::Absolve { request: this.request.clone(), jobs };
         let unread = this.unread();
-        let (gains, unreadable) = (this.gains_wanted(), this.scan.unreadable.clone());
+        let (gains, scan) = (this.gains_wanted(), this.scan);
         let absolving = Absolving::new(this.request, Arc::unwrap_or_clone(this.actions));
-        let absolving = Absolving { unread, unreadable, gains, ..absolving };
+        let absolving = Absolving { unread, scan, gains, ..absolving };
         (Screen::Absolving(absolving), vec![command])
     }
 
     fn export(self) -> (Screen, Vec<Cmd>) {
-        let (actions, unreadable) = (self.actions.to_vec(), self.scan.unreadable.clone());
-        let command = Cmd::SaveReport { actions, outcomes: Arc::new(vec![]), unreadable };
+        let (actions, scan) = (self.actions.to_vec(), Arc::clone(&self.scan));
+        let command = Cmd::SaveReport { actions, outcomes: None, scan };
         (Screen::Findings(Box::new(self)), vec![command])
     }
 }

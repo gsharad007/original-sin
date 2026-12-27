@@ -4,7 +4,7 @@ use sin_engine::{Phase, Thoroughness};
 use crate::model::Brings;
 
 mod importing;
-pub(crate) use importing::{date_source, is_sharper, merit, parts, reading};
+pub(crate) use importing::{date_source, is_sharper, parts, reading};
 
 pub(crate) const TITLE: &str = "Original Sin";
 pub(crate) const LIBRARY_TITLE: &str = "Your library";

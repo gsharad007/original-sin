@@ -51,7 +51,7 @@ impl ScanOptions {
 }
 
 /// What a scan found.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Scan {
     /// The facts of each file in the library.
     pub library: Vec<Facts>,

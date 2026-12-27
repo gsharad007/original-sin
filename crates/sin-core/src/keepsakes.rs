@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::facts::before_trash;
+use crate::facts::{before_trash, is_tucked_away};
 use crate::plan::{Action, CopyJob, SkipReason};
 use crate::verdict::{Doubt, Judgement, Verdict};
 
@@ -142,17 +142,11 @@ fn original(judgement: &Judgement) -> Option<&Path> {
     }
 }
 
-/// Whether the library shows the photo among the rest: those in zips and
-/// hidden folders only save copying them again, and one in a phone's bin is
-/// not in use.
+/// Whether the library shows the photo among the rest: one tucked away or in
+/// a phone's bin is not in use.
 fn is_browsed(home: &Path) -> bool {
-    let is_shown = |folder: &OsStr| {
-        let name = folder.to_string_lossy().to_lowercase();
-        let is_zip = Path::new(&name).extension() == Some(OsStr::new("zip"));
-        !name.starts_with('.') && name != "@eadir" && !is_zip
-    };
     let is_trashed = home.file_name().and_then(OsStr::to_str).and_then(before_trash).is_some();
-    !is_trashed && home.parent().is_none_or(|parent| parent.iter().all(is_shown))
+    !is_trashed && !is_tucked_away(home)
 }
 
 #[cfg(test)]

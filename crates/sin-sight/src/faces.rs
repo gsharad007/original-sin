@@ -179,38 +179,54 @@ pub fn find_faces(
 }
 
 /// What `look` makes of each photo the detector is given, scaled so its
-/// longer side is `side`; photos that cannot be read are left out.
+/// longer side is `side`; photos that cannot be read, or of which it makes
+/// nothing, are left out.
 ///
 /// # Errors
 ///
 /// Fails when the face model cannot be loaded, or with `stopped` when the
 /// work is stopped.
-pub(crate) fn detected<T: Send, F: Fn(&Detector, &DynamicImage) -> T + Sync>(
+pub(crate) fn detected<T: Send, F: Fn(&Detector, &DynamicImage) -> Option<T> + Sync>(
     (root, photos, side): (&Path, &[(PathBuf, ContentHash)], u32),
     (cancel, report): (&Cancel, &(dyn Fn(usize, usize) + Sync)),
     (stopped, look): (&str, F),
 ) -> Result<Vec<(ContentHash, T)>, String> {
     let detector = Detector::new().map_err(|error| error.to_string())?;
     each_photo(photos, (cancel, report), |relative, _| {
-        base(root, relative, side).map(|picture| look(&detector, &picture))
+        base(root, relative, side).and_then(|picture| look(&detector, &picture))
     })
     .map_err(|Cancelled| stopped.to_owned())
 }
 
-fn search(detector: &Detector, recognizer: Option<&Recognizer>, picture: &RgbImage) -> Searched {
-    let found = detector.find(picture).unwrap_or_default();
-    let faces = found
+/// The faces in the picture; none if it could not be searched, so that a
+/// later search tries it again.
+fn search(
+    detector: &Detector,
+    recognizer: Option<&Recognizer>,
+    picture: &RgbImage,
+) -> Option<Searched> {
+    let found = detector.find(picture).ok()?;
+    let described = |face: &Found| recognizer?.describe(picture, face).ok();
+    Some(searched(&found, picture.dimensions(), recognizer.is_some().then_some(&described)))
+}
+
+/// Tells a face from others, if it can.
+type Describe<'a> = &'a dyn Fn(&Found) -> Option<Signature>;
+
+/// The faces found, each as `describe` tells it from others. If it cannot
+/// say of one large enough, they count as not told apart yet.
+fn searched(found: &[Found], size: (u32, u32), describe: Option<Describe<'_>>) -> Searched {
+    let is_big = |face: &&Found| face.rect[2].min(face.rect[3]) >= SMALLEST_TO_RECOGNISE;
+    let signature = |face| describe.filter(|_| is_big(&face)).and_then(|describe| describe(face));
+    let faces: Vec<_> = found
         .iter()
-        .filter_map(|face| {
-            let area = area_of(face, picture.dimensions())?;
-            let big_enough = face.rect[2].min(face.rect[3]) >= SMALLEST_TO_RECOGNISE;
-            let signature = recognizer
-                .filter(|_| big_enough)
-                .and_then(|recognizer| recognizer.describe(picture, face).ok());
-            Some(Spotted { area, signature, apart: false })
-        })
+        .filter_map(|face| Some((area_of(face, size)?, is_big(&face), signature(face))))
         .collect();
-    Searched { recognised: recognizer.is_some(), faces }
+    let recognised =
+        describe.is_some() && faces.iter().all(|(_, big, told)| !big || told.is_some());
+    let spotted =
+        faces.into_iter().map(|(area, _, signature)| Spotted { area, signature, apart: false });
+    Searched { recognised, faces: spotted.collect() }
 }
 
 /// The face's box as an area of the picture, trimmed to its edges.

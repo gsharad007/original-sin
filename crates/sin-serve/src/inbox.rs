@@ -63,6 +63,9 @@ impl From<io::Error> for Refused {
 
 pub(crate) struct Inbox {
     folder: PathBuf,
+    /// What waited already when it was opened, with the size of each. Only
+    /// one of the size of a photo sent is read, to see whether it is that.
+    before: Vec<(u64, PathBuf)>,
     /// What waits, by its contents.
     waiting: Mutex<HashMap<ContentHash, PathBuf>>,
 }
@@ -74,7 +77,9 @@ impl Inbox {
         for part in parts.filter(|part| is_given_up(part)) {
             drop(fs::remove_file(part));
         }
-        Self { folder, waiting: Mutex::default() }
+        let sized = |path: PathBuf| Some((fs::metadata(&path).ok()?.len(), path));
+        let before = whole(&folder).filter_map(sized).collect();
+        Self { folder, before, waiting: Mutex::default() }
     }
 
     /// Takes in what is sent, unless `known` says it is in the library or
@@ -86,9 +91,9 @@ impl Inbox {
     ) -> Result<Taken, Refused> {
         let name =
             name(sent.name).filter(|_| (1..=MOST).contains(&sent.length)).ok_or(Refused::Unfit)?;
-        let mut part = self.part()?;
+        let (mut part, length) = (self.part()?, sent.length);
         let content = part.write(sent)?;
-        let is_known = known(content) || self.waits(content);
+        let is_known = known(content) || self.waits(content) || self.waited(length, content);
         let taken = if is_known { Taken::Known } else { self.keep((part, content), &name)? };
         Ok(taken)
     }
@@ -103,6 +108,12 @@ impl Inbox {
     fn waits(&self, content: ContentHash) -> bool {
         let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         waiting.get(&content).is_some_and(|path| path.exists())
+    }
+
+    /// Whether it waited already when the inbox was opened.
+    fn waited(&self, length: u64, content: ContentHash) -> bool {
+        let mut alike = self.before.iter().filter(|(size, _)| *size == length);
+        alike.any(|(_, path)| part::held_by(path).is_ok_and(|held| held == content))
     }
 
     /// Gives a file that has all arrived its own name.

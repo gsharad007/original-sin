@@ -1,6 +1,6 @@
 //! What is said of an import and of the versions it compares.
 
-use sin_core::{Dated, Merit};
+use sin_core::Dated;
 use sin_engine::{Parts, Reuse};
 
 use super::count;
@@ -52,17 +52,6 @@ pub(crate) const fn date_source(dated: Dated) -> &'static str {
 /// Whether one is clearly sharper than the other: by a quarter.
 pub(crate) const fn is_sharper(sharp: u32, other: u32) -> bool {
     sharp > other.saturating_add(other / 4)
-}
-
-/// What one version of a photo has over another.
-pub(crate) const fn merit(merit: Merit) -> &'static str {
-    match merit {
-        Merit::Whole => "not cut short",
-        Merit::Moves => "with its video",
-        Merit::MorePixels => "more pixels",
-        Merit::FromCamera => "camera's details",
-        Merit::LessCompressed => "less compressed",
-    }
 }
 
 #[cfg(test)]

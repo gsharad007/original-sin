@@ -66,12 +66,22 @@ fn doubt_text(doubt: Doubt, candidates: usize) -> String {
         Doubt::Burst => format!("same moment as {candidates} of your photos"),
         Doubt::Lookalike => format!("looks like {candidates} of your photos"),
         Doubt::Recording => format!("started with {candidates} of your videos"),
-        Doubt::Same => "the same photo as yours, saved another way".to_owned(),
-        Doubt::BinnedHere => "you have it only in your phone's bin".to_owned(),
         Doubt::BinnedThere if candidates == 0 => "thrown away, and not in your library".to_owned(),
         Doubt::BinnedThere => format!("thrown away, but may be {candidates} of your photos"),
-        Doubt::Poorer => "a better version of it is in this import".to_owned(),
-        Doubt::Richer => "higher quality than your original".to_owned(),
+        Doubt::Same | Doubt::BinnedHere | Doubt::TuckedAway | Doubt::Poorer | Doubt::Richer => {
+            doubt_of_one(doubt).to_owned()
+        }
+    }
+}
+
+/// The doubt over a file that is beside one other.
+const fn doubt_of_one(doubt: Doubt) -> &'static str {
+    match doubt {
+        Doubt::BinnedHere => "you have it only in your phone's bin",
+        Doubt::TuckedAway => "you have it only in a hidden folder or a zip",
+        Doubt::Poorer => "a better version of it is in this import",
+        Doubt::Richer => "higher quality than your original",
+        _ => "the same photo as yours, saved another way",
     }
 }
 

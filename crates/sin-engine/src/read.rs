@@ -147,9 +147,15 @@ impl Source<'_> {
 
     /// The file about this one, and what it says.
     fn beside(&self, opener: &mut Opener, item: &Item) -> Option<(PathBuf, String)> {
-        let file = self.listing.sidecar_of(item)?;
-        let text = opener.read_all(self.root, &file).ok()?;
-        Some((file, String::from_utf8_lossy(&text).into_owned()))
+        let mut read = |file: PathBuf| {
+            let text = opener.read_all(self.root, &file).ok()?;
+            Some((file, String::from_utf8_lossy(&text).into_owned()))
+        };
+        if let Some(file) = self.listing.sidecar_of(item) {
+            return read(file);
+        }
+        let found = self.listing.untitled_sidecar_of(item).and_then(read);
+        found.filter(|(_, text)| beside::tells_of(text, &item.relative))
     }
 }
 

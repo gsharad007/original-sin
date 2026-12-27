@@ -12,10 +12,12 @@ use crate::shot::Shot;
 mod alike;
 mod google;
 mod merit;
+mod tucked;
 
 pub(crate) use google::before_trash;
 pub use google::{Dated, Google};
 pub use merit::Merit;
+pub use tucked::is_tucked_away;
 
 /// Whether a file is a photo or a video.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

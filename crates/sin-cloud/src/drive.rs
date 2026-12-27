@@ -298,22 +298,21 @@ impl<'t> Drive<'t> {
 
     fn download_one(&mut self, file: &RemoteFile, (into, stop): (&Path, &AtomicBool)) -> Fetched {
         let target = into.join(&file.relative);
-        match already_here(&target, file) {
-            Ok(true) => return Fetched::AlreadyHere(target),
-            Ok(false) => {}
-            Err(e) => return Fetched::Failed(target, e.to_string()),
-        }
-        match self.save(file, (&target, stop)) {
-            Ok(saved) => Fetched::Saved(saved),
-            Err(failure) => Fetched::Failed(target, failure.to_string()),
-        }
+        let fetched = match file.md5.as_ref().map_or(Ok(None), |md5| held(&target, md5)) {
+            Ok(None) => self.save(file, (&target, stop)),
+            Ok(Some(here)) => Ok(Fetched::AlreadyHere(here)),
+            Err(error) => Err(error.into()),
+        };
+        fetched.unwrap_or_else(|failure| Fetched::Failed(target, failure.to_string()))
     }
 
+    /// Fetches the file, unless it turns out to be one that is there: Drive
+    /// does not say of every file what it holds.
     fn save(
         &mut self,
         file: &RemoteFile,
         (target, stop): (&Path, &AtomicBool),
-    ) -> Result<PathBuf, Failure> {
+    ) -> Result<Fetched, Failure> {
         let folder = target.parent().unwrap_or(target);
         fs::create_dir_all(folder)?;
         let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -321,8 +320,11 @@ impl<'t> Drive<'t> {
         let url = format!("{FILES}/{}?alt=media&supportsAllDrives=true", encode(&file.id));
         let mut sink = Hashing { file: File::create(&partial)?, md5: Md5::new(), bytes: 0, stop };
         let written = self.stream_into(&url, &mut sink).and_then(|()| sink.finish(file));
-        let placed = written.and_then(|()| place(&partial, folder, &name));
-        if placed.is_err() {
+        let placed = written.and_then(|md5| {
+            let place = || place(&partial, target).map(Fetched::Saved);
+            held(target, &md5)?.map_or_else(place, |here| Ok(Fetched::AlreadyHere(here)))
+        });
+        if !matches!(placed, Ok(Fetched::Saved(_))) {
             drop(fs::remove_file(&partial));
         }
         placed
@@ -343,17 +345,26 @@ impl<'t> Drive<'t> {
     }
 }
 
-fn already_here(target: &Path, file: &RemoteFile) -> io::Result<bool> {
-    if !target.is_file() {
-        return Ok(false);
+/// The file of this content under the name, or one of those a file gets
+/// where the name is taken.
+fn held(target: &Path, md5: &str) -> io::Result<Option<PathBuf>> {
+    for path in names(target).take_while(|path| path.exists()) {
+        if path.is_file() && md5_of(&path)? == md5 {
+            return Ok(Some(path));
+        }
     }
-    if file.size.is_some_and(|size| fs::metadata(target).map(|m| m.len()).ok() != Some(size)) {
-        return Ok(false);
-    }
-    match &file.md5 {
-        Some(expected) => Ok(&md5_of(target)? == expected),
-        None => Ok(file.size.is_some()),
-    }
+    Ok(None)
+}
+
+/// The name, and those to try after it: `a.jpg`, `a (2).jpg` and so on.
+fn names(target: &Path) -> impl Iterator<Item = PathBuf> {
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((&name, ""));
+    let dot = if extension.is_empty() { "" } else { "." };
+    let (stem, ending) = (stem.to_owned(), format!("{dot}{extension}"));
+    let folder = target.parent().unwrap_or(target).to_path_buf();
+    let numbered = move |n: u32| folder.join(format!("{stem} ({n}){ending}"));
+    std::iter::once(target.to_path_buf()).chain((2..=u32::MAX).map(numbered))
 }
 
 fn md5_of(path: &Path) -> io::Result<String> {
@@ -371,13 +382,9 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Renames the finished download to a name nothing else holds.
-fn place(partial: &Path, folder: &Path, name: &str) -> Result<PathBuf, Failure> {
-    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
-    let dot = if extension.is_empty() { "" } else { "." };
-    let free = std::iter::once(folder.join(name))
-        .chain((2..=u32::MAX).map(|n| folder.join(format!("{stem} ({n}){dot}{extension}"))))
-        .find(|candidate| !candidate.exists())
-        .ok_or_else(|| Failure::Io("no free name".into()))?;
+fn place(partial: &Path, target: &Path) -> Result<PathBuf, Failure> {
+    let free = names(target).find(|candidate| !candidate.exists());
+    let free = free.ok_or_else(|| Failure::Io("no free name".into()))?;
     fs::rename(partial, &free)?;
     Ok(free)
 }
@@ -407,7 +414,8 @@ impl Write for Hashing<'_> {
 }
 
 impl Hashing<'_> {
-    fn finish(self, expected: &RemoteFile) -> Result<(), Failure> {
+    /// Checks that all arrived, and gives its MD5.
+    fn finish(self, expected: &RemoteFile) -> Result<String, Failure> {
         if expected.size.is_some_and(|size| size != self.bytes) {
             return Err(Failure::Format(format!(
                 "got {} bytes, Drive said {}",
@@ -423,7 +431,7 @@ impl Hashing<'_> {
         if let Some(modified) = expected.modified {
             self.file.set_modified(modified)?;
         }
-        Ok(())
+        Ok(got)
     }
 }
 
