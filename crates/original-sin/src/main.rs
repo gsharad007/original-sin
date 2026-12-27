@@ -53,6 +53,7 @@ fn main() -> eframe::Result {
     if sin_update::begin(std::env::args_os().skip(1)) {
         return Ok(());
     }
+    sin_update::offer_again();
     if !original_sin::cpu::guard(original_sin::cpu::check(), alert) {
         std::process::exit(1);
     }

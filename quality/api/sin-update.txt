@@ -41,3 +41,4 @@ pub fn sin_update::begin(impl core::iter::traits::collect::IntoIterator<Item = s
 pub fn sin_update::entries(&str) -> alloc::vec::Vec<sin_update::Entry>
 pub fn sin_update::finish(core::option::Option<sin_update::Window>, core::option::Option<&sin_update::Installed>, &str) -> bool
 pub fn sin_update::folders() -> [alloc::string::String; 3]
+pub const fn sin_update::offer_again()

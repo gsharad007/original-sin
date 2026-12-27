@@ -15,5 +15,5 @@ cp README.md "$folder/"
 cp LICENSE "$folder/LICENSE.txt"
 "$tool/vpk" "[win]" pack --packId OriginalSin --packVersion "$version" --packDir "$folder" --mainExe original-sin.exe \
   --packTitle "Original Sin" --packAuthors gsharad007 --icon packaging/icon/original-sin.ico \
-  --runtime win-x64 --shortcuts StartMenuRoot --channel win --delta None --outputDir dist/velopack
+  --runtime win-x64 --shortcuts StartMenu --channel win --delta None --outputDir dist/velopack
 rm -rf "$folder"

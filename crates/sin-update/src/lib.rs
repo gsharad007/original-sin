@@ -25,6 +25,7 @@ use sin_cloud::http::{Failure, Request, Transport};
 use sin_cloud::releases::{Release, is_newer};
 
 pub use opening::{Entry, entries, folders};
+pub use registry::offer_again;
 pub use window::{Closed, Window};
 
 /// What the app is called among Velopack's packages.

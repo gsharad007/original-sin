@@ -2,6 +2,8 @@
 //! Default apps list it, and no file type is taken over. The Inno Setup
 //! installer writes the same.
 
+use std::path::Path;
+
 use sin_core::MediaKind;
 
 /// What the app's kind of file is called in the registry.
@@ -41,6 +43,34 @@ pub fn folders() -> [String; 3] {
 pub fn entries(program: &str) -> Vec<Entry> {
     let alone = opening(program).into_iter().chain(listing());
     alone.chain(MediaKind::photo_extensions().flat_map(offered)).collect()
+}
+
+/// Which copy of the app the registry has open photos, as both installers
+/// may have put one on the computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "only Windows has a registry"))]
+pub(crate) enum Holder {
+    /// None, or one that is gone.
+    Nobody,
+    Own,
+    Another,
+}
+
+/// Where the registry keeps the command that opens a photo.
+#[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "only Windows has a registry"))]
+pub(crate) fn command_key() -> String {
+    let [kind, ..] = folders();
+    format!(r"{kind}\shell\open\command")
+}
+
+/// Whose `command` opens photos, to the copy of the app at `program`.
+#[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "only Windows has a registry"))]
+pub(crate) fn holder(command: Option<&str>, program: &str) -> Holder {
+    match command.and_then(|command| command.split('"').nth(1)) {
+        Some(held) if held.eq_ignore_ascii_case(program) => Holder::Own,
+        Some(held) if Path::new(held).is_file() => Holder::Another,
+        _ => Holder::Nobody,
+    }
 }
 
 /// How the app at `program` opens a photo.
@@ -124,6 +154,23 @@ mod tests {
         let missing: Vec<_> = ours.symmetric_difference(&inno).collect();
         assert!(missing.is_empty(), "only one of them writes {missing:#?}");
         assert!(ours.len() > 60, "{}", ours.len());
+    }
+
+    #[test]
+    fn a_copy_that_is_still_there_keeps_opening_photos() {
+        let folder = tempfile::tempdir().expect("temp");
+        let program = |name: &str| folder.path().join(name).display().to_string();
+        let [own, other] = ["Own.exe", "other.exe"].map(program);
+        let command = |of: &str| {
+            let written = entries(of).into_iter().find(|entry| entry.key == command_key());
+            written.expect("a command").text
+        };
+        assert_eq!(holder(None, &own), Holder::Nobody);
+        assert_eq!(holder(Some("rubbish"), &own), Holder::Nobody);
+        assert_eq!(holder(Some(&command(&other)), &own), Holder::Nobody, "it is gone");
+        std::fs::write(&other, "").expect("installed");
+        assert_eq!(holder(Some(&command(&other)), &own), Holder::Another);
+        assert_eq!(holder(Some(&command(&own)), &own.to_uppercase()), Holder::Own);
     }
 
     #[test]
