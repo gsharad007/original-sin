@@ -180,15 +180,14 @@ const NOT_THERE: &str = "the folder is not there: plug its disk in to back it up
 #[must_use]
 pub fn place_of(backup: &Path, folder: &Path) -> PathBuf {
     let parts = folder.components().filter_map(|part| match part {
-        Component::Prefix(prefix) => Some(letters(&prefix.as_os_str().to_string_lossy()).into()),
+        Component::Prefix(prefix) => {
+            let name = prefix.as_os_str().to_string_lossy();
+            Some(name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().into())
+        }
         Component::Normal(name) => Some(name.to_os_string()),
         _ => None,
     });
     parts.fold(backup.join(OTHER_FOLDERS), |path, part| path.join(part))
-}
-
-fn letters(name: &str) -> String {
-    name.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// Refuses a backup folder that is missing, or that is inside the library

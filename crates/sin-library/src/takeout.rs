@@ -71,14 +71,13 @@ fn met(judgement: &Judgement) -> impl Iterator<Item = &Path> {
 
 fn said_of(root: &Path, facts: &Facts, albums: &Albums) -> Extras {
     let meta = read_meta_or(root, facts.path(), facts.said.as_deref());
-    let extras = Extras::new(meta.favorite, meta.names(), albums.albums_of(facts.path()));
     Extras {
         taken: meta.taken.and(TOLD).or(facts.local),
         place: meta.place.or(facts.place),
-        caption: meta.caption,
+        caption: meta.caption.clone(),
         // WHY: a photo picked or rejected is decided on already
         is_trashed: meta.flag != Flag::Unflagged,
-        ..extras
+        ..Extras::new(meta.favorite, meta.names(), albums.albums_of(facts.path()))
     }
 }
 

@@ -67,6 +67,8 @@ fn one_nothing_else_holds_says_so() {
     let at = catalog.find(Path::new(BIN)).expect("there");
     assert!(catalog.still_kept(at).is_none());
     let all: Vec<usize> = (0..catalog.len()).collect();
+    let in_use: Vec<usize> = all.iter().copied().filter(|other| *other != at).collect();
+    assert_eq!(catalog.kept_nowhere_else(&in_use), [0_usize; 0]);
     assert_eq!(catalog.kept_nowhere_else(&all), [at], "the other is in use itself");
 }
 

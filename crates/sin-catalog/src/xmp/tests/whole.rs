@@ -12,3 +12,12 @@ fn only_a_whole_packet_of_this_kind_is_one() {
         assert!(!is_packet(not), "{not}");
     }
 }
+
+#[test]
+fn what_only_names_the_packet_is_no_property_of_it() {
+    let text = "<rdf:Description xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#' \
+        xmlns:x='urn:x' rdf:about='' x:Rating='4'/>";
+    let document = crate::xml::parse(text).expect("read");
+    let found = crate::xmp::found::fields(document.root().expect("an element"));
+    assert_eq!(found.iter().map(|(name, _)| name.local.as_str()).collect::<Vec<_>>(), ["Rating"]);
+}
