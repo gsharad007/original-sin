@@ -43,7 +43,7 @@ fn a_reading_that_missed_it_loses_nothing_and_is_done_again() {
     drop(library.gained("/lib".into(), gains(&["a.jpg"])));
     let after = read(&mut library, &["a.jpg"]);
     assert!(has_gained(&library, "a.jpg"));
-    assert!(after.contains(&Cmd::Open { root: "/lib".into() }));
+    assert!(after.contains(&Cmd::Open { root: "/lib".into(), again: false }));
 }
 
 #[test]

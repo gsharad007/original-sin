@@ -4,16 +4,17 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::Action;
+use sin_core::{Action, Roots};
 use sin_engine::{
-    Cancel, Cancelled, Chosen, Kept, Outcome, Progress, Scan, ScanOptions, Unreadable, choose_roots,
+    Cancel, Cancelled, Chosen, Kept, Outcome, Progress, RootsFailure, Scan, ScanOptions,
+    Unreadable, choose_roots,
 };
 use sin_imaging::picture;
 
 use super::dialogs::{pick_folder, pick_zip, save_file};
 use super::system::open_path;
 use super::{Post, cache_folder, detach};
-use crate::model::{Cmd, Msg, ScanEnd, ScanRequest, Seen, Side, gains_of};
+use crate::model::{Beside, Cmd, Msg, ScanEnd, ScanRequest, Seen, Side, gains_of};
 
 /// The name a report has unless the user gives it another.
 const REPORT: &str = "original-sin-report.csv";
@@ -40,6 +41,9 @@ pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
 fn start(command: Cmd, post: Post, cancel: &mut Cancel) {
     match command {
         Cmd::CountParts(zip) => detach(move || count_parts(zip, &post)),
+        Cmd::Measure { request, path, other } => {
+            detach(move || measure(&request, (path, &other), &post));
+        }
         Cmd::Scan(request) => {
             afresh(cancel, move |cancel| scan_in_background(&request, cancel, &post));
         }
@@ -63,16 +67,43 @@ fn picked(side: Side, path: Option<PathBuf>, post: &Post) {
     }
 }
 
+fn roots_of(request: &ScanRequest) -> Result<Roots, RootsFailure> {
+    choose_roots(&request.library, request.source())
+}
+
 fn load_preview(request: &ScanRequest, path: PathBuf, post: &Post) {
-    let bytes = choose_roots(&request.library, &request.takeout)
+    let bytes = roots_of(request)
         .ok()
         .and_then(|roots| sin_engine::read_takeout_file(&roots, &path).ok())
         .map(Arc::<[u8]>::from);
     post.send(Msg::PreviewReady(path, bytes));
 }
 
+fn measure(request: &ScanRequest, (path, other): (PathBuf, &Beside), post: &Post) {
+    if let Some(both) = measured(request, &path, other) {
+        post.send(Msg::Measured(path, both));
+    }
+}
+
+/// How sharp a file in doubt is and the photo beside it, if both can be
+/// opened.
+fn measured(request: &ScanRequest, path: &Path, other: &Beside) -> Option<[u16; 2]> {
+    let roots = roots_of(request).ok()?;
+    let taken = |path: &Path| sin_engine::read_takeout_file(&roots, path).ok();
+    let beside = match other {
+        Beside::Takeout(other) => (taken(other)?, other),
+        Beside::Library(other) => (std::fs::read(request.library.join(other)).ok()?, other),
+    };
+    Some([sharpness(&taken(path)?, path)?, sharpness(&beside.0, beside.1)?])
+}
+
+fn sharpness(bytes: &[u8], path: &Path) -> Option<u16> {
+    let picture = picture::decode_at(bytes, path, sin_sight::quality::SHARPNESS_SIDE)?;
+    Some(sin_sight::quality::sharpness(&picture.to_luma8()))
+}
+
 fn count_parts(zip: PathBuf, post: &Post) {
-    let parts = sin_engine::zips_of_export(&zip);
+    let parts = sin_engine::parts_of_export(&zip);
     post.send(Msg::PartsCounted(zip, parts));
 }
 
@@ -87,13 +118,13 @@ fn weigh(scan: &Scan, actions: &[Action], post: &Post) {
 
 /// Written at once, in the order they were made: they are small.
 fn keep_choices(scans: Option<PathBuf>, request: &ScanRequest, choices: &[Chosen]) {
-    let merged = (request.library.as_path(), request.takeout.as_path());
+    let merged = (request.library.as_path(), request.source());
     // WHY: choices that cannot be kept still count for this import
     let _kept = scans.map(|scans| sin_engine::keep_choices(&scans, merged, choices));
 }
 
 fn choices_before(scans: Option<PathBuf>, request: &ScanRequest, scan: &Scan) -> Kept {
-    let merged = (request.library.as_path(), request.takeout.as_path());
+    let merged = (request.library.as_path(), request.source());
     let kept = |scans: PathBuf| sin_engine::kept_choices(&scans, merged, scan);
     scans.map(kept).unwrap_or_default()
 }
@@ -109,7 +140,7 @@ fn progress_to(post: &Post) -> impl Fn(Progress) + Sync {
 
 fn scan_in_background(request: &ScanRequest, cancel: &Cancel, post: &Post) {
     post.send(Msg::LibrarySeen(seen(&request.library)));
-    let end = match choose_roots(&request.library, &request.takeout) {
+    let end = match roots_of(request) {
         Err(failure) => ScanEnd::Failed(failure.to_string()),
         Ok(roots) => compared(request, &roots, (cancel, post))
             .map_or(ScanEnd::Cancelled, |scan| ScanEnd::Done(Box::new(scan))),
@@ -133,6 +164,8 @@ fn compared(
         depth: request.depth,
         cache_folder: scans_folder(),
         decode: |bytes, path| picture::decode_at(bytes, path, picture::THUMB_SIDE),
+        again: request.again,
+        only: request.only().to_vec(),
     };
     let mut scan = sin_engine::scan(roots, &options, cancel, &progress_to(post))?;
     scan.keepsakes.known = sin_library::takeout::known(&request.library, &scan);
@@ -149,7 +182,7 @@ fn absolve_in_background(
     let keep: sin_engine::Keep<'_> =
         &|job, copy| sin_library::takeout::keep_details(&request.library, job, copy);
     let copies = (jobs, &known, keep);
-    let outcomes = choose_roots(&request.library, &request.takeout)
+    let outcomes = roots_of(request)
         .map(|roots| sin_engine::absolve(&roots, copies, cancel, &progress_to(post)))
         .unwrap_or_default();
     post.send(Msg::Absolved(outcomes));
@@ -182,8 +215,8 @@ mod tests {
     use std::time::Duration;
 
     use image::{ImageFormat, Rgb, RgbImage};
-    use sin_core::{CopyJob, Doubt, Layout, Plan, Tier, Verdict};
-    use sin_engine::{Phase, Scan, Thoroughness};
+    use sin_core::{CopyJob, Doubt, Layout, Plan, Verdict};
+    use sin_engine::{Phase, Scan};
     use tempfile::TempDir;
 
     use super::*;
@@ -209,13 +242,8 @@ mod tests {
 
     impl Rig {
         fn request(&self) -> ScanRequest {
-            ScanRequest {
-                library: self.library.path().to_path_buf(),
-                takeout: self.takeout.path().to_path_buf(),
-                layout: Layout::YearDay,
-                by_hand: false,
-                depth: Thoroughness::Quick,
-            }
+            let folder = |temp: &TempDir| temp.path().to_path_buf();
+            ScanRequest::new(folder(&self.library), folder(&self.takeout))
         }
 
         fn photo(&self, name: &str, shade: u8) {
@@ -299,7 +327,7 @@ mod tests {
             std::fs::write(rig.takeout.path().join("a.jpg"), jpeg).expect("write");
             let scan = rig.scanned();
             let verdict = &scan.judgements[0].verdict;
-            let is_covered = matches!(verdict, Verdict::Covered { tier: Tier::Moment, .. });
+            let is_covered = matches!(verdict, Verdict::Review { doubt: Doubt::Same, .. });
             let is_asked = matches!(verdict, Verdict::Review { doubt: Doubt::Burst, .. });
             assert_eq!((is_covered, is_asked), (is_same, !is_same), "{verdict:?}");
         }
@@ -424,7 +452,9 @@ mod tests {
         std::fs::write(zip.with_file_name("takeout-20250429T152021Z-002.zip"), b"").expect("write");
         run(Cmd::CountParts(zip.clone()), rig.post.clone(), &mut Cancel::default());
         let told = rig.messages().next().expect("told");
-        assert!(matches!(told, Msg::PartsCounted(path, 2) if path == zip));
+        assert!(
+            matches!(told, Msg::PartsCounted(path, parts) if path == zip && parts.zips.len() == 2)
+        );
     }
 
     #[test]

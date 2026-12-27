@@ -57,6 +57,7 @@ impl<'a> core::marker::Copy for sin_backup::Plan<'a>
 pub struct sin_backup::Summary
 pub sin_backup::Summary::added: usize
 pub sin_backup::Summary::failed: alloc::vec::Vec<(std::path::PathBuf, alloc::string::String)>
+pub sin_backup::Summary::lost: bool
 pub sin_backup::Summary::replaced: usize
 pub sin_backup::Summary::stopped: bool
 pub sin_backup::Summary::unchanged: usize

@@ -25,7 +25,7 @@ fn a_folder_is_chosen_added_and_read_with_the_rest() {
     let picked = library.on(tools::Msg::Picked(Purpose::AddFolder, "/disk".into()).into());
     assert_eq!(picked, [Cmd::AddFolder { root: "/lib".into(), folder: "/disk".into() }]);
     let added = library.folders(Msg::Changed(Ok(vec!["/disk".into()])));
-    assert_eq!(added, [Cmd::Open { root: "/lib".into() }]);
+    assert_eq!(added, [Cmd::Open { root: "/lib".into(), again: false }]);
     let commands = read(&mut library, &["a.jpg", "/disk/b.jpg"], &["/disk"]);
     let all = [PathBuf::from("/lib"), PathBuf::from("/disk")];
     assert_eq!(watches(&commands).map(Vec::as_slice), Some(&all[..]));
@@ -50,7 +50,7 @@ fn a_folder_is_taken_out_or_says_why_not() {
 fn photos_that_come_and_go_are_read_and_counted() {
     let mut library = library(&["a.jpg"]);
     library.notice = None;
-    assert_eq!(library.folders(Msg::Noticed), [Cmd::Open { root: "/lib".into() }]);
+    assert_eq!(library.folders(Msg::Noticed), [Cmd::Open { root: "/lib".into(), again: false }]);
     drop(read(&mut library, &["a.jpg", "b.jpg", "c.jpg"], &[]));
     assert_eq!(library.notice.as_deref(), Some("2 photos arrived in the library's folders."));
     for after in ["one left", "nothing changed since"] {
@@ -71,7 +71,10 @@ fn photos_noticed_while_busy_are_picked_up_after() {
     assert_eq!(library.folders(Msg::Noticed), [], "already reading");
     assert!(library.noticed);
     let commands = read(&mut library, &["a.jpg"], &[]);
-    assert!(commands.contains(&Cmd::Open { root: "/lib".into() }), "read again at once");
+    assert!(
+        commands.contains(&Cmd::Open { root: "/lib".into(), again: false }),
+        "read again at once"
+    );
     assert!(!library.noticed && library.arriving == Some(1));
     let failed = library.on(load::Msg::Done("/lib".into(), Box::new(Err("gone".into()))).into());
     assert_eq!(failed, []);

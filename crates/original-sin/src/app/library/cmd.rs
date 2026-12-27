@@ -16,8 +16,16 @@ use crate::app::tasks::Kind;
 #[derive(Debug, PartialEq)]
 #[must_use]
 pub enum Cmd {
+    /// Read a library, and if asked every file of it again, changed or not.
     Open {
         root: PathBuf,
+        again: bool,
+    },
+    /// Read again, once every save is on disk, what these sidecars and
+    /// records say that were written.
+    Retell {
+        root: PathBuf,
+        files: Vec<PathBuf>,
     },
     /// Write each photo's sidecar, or a virtual copy's by its number.
     Write {

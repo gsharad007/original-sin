@@ -20,6 +20,8 @@ fn found(library: &[Facts], takeout: &[Facts]) -> Scan {
         judgements: Vec::new(),
         unreadable: Vec::new(),
         keepsakes: sin_core::Keepsakes::default(),
+        reuse: crate::Reuse::default(),
+        unkept: None,
     }
 }
 

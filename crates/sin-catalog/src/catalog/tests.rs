@@ -388,3 +388,4 @@ mod alike;
 mod found;
 mod renaming;
 mod roughly;
+mod trashed;

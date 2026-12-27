@@ -24,6 +24,10 @@ pub(crate) fn richer_scan(count: u8) -> Scan {
     let takeout: Vec<Facts> = (0..count)
         .map(|n| photo(&format!("t/r{n}.jpg"), 100 + n, Some(&format!("2024:03:15 10:20:{n:02}"))))
         .collect();
+    judged(library, takeout)
+}
+
+fn judged(library: Vec<Facts>, takeout: Vec<Facts>) -> Scan {
     let judgements = sin_core::judge(&library, &takeout);
     Scan {
         library,
@@ -31,6 +35,8 @@ pub(crate) fn richer_scan(count: u8) -> Scan {
         judgements,
         unreadable: vec![],
         keepsakes: sin_core::Keepsakes::default(),
+        reuse: sin_engine::Reuse::default(),
+        unkept: None,
     }
 }
 
@@ -47,14 +53,13 @@ pub(crate) fn scan_with(import: u8, covered: u8, doubtful: u8) -> Scan {
                 .map(|n| photo(&format!("t/d{n}.jpg"), 10 + n, Some("2024:03:15 10:20:30"))),
         );
     }
-    let judgements = sin_core::judge(&library, &takeout);
-    Scan {
-        library,
-        takeout,
-        judgements,
-        unreadable: vec![],
-        keepsakes: sin_core::Keepsakes::default(),
-    }
+    judged(library, takeout)
+}
+
+/// The parts of an export: its first `count` zips, and those missing.
+pub(crate) fn parts(count: usize, missing: Vec<u32>) -> sin_engine::Parts {
+    let zips = (1..=count).map(|n| format!("/a-{n}.zip").into()).collect();
+    sin_engine::Parts { zips, missing }
 }
 
 /// A scan of photos the library already has, the Takeout saying that each

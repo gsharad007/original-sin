@@ -170,7 +170,7 @@ fn item_of(job: &CopyJob) -> Item {
         kind: MediaKind::from_extension(extension).unwrap_or(MediaKind::Photo),
         folder: job.to.parent().map(PathBuf::from).unwrap_or_default(),
         bytes: job.bytes,
-        modified: job.stamp,
+        modified: job.stamp.map(crate::clock::Changed::from_second),
         crc: 0,
     }
 }

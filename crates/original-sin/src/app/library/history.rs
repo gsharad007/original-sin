@@ -79,6 +79,14 @@ pub struct History {
     pub(crate) last: Option<Last>,
 }
 
+impl Step {
+    fn follow(&mut self, place: &impl Fn(usize) -> Option<usize>, has_same_albums: bool) {
+        self.metas.retain_mut(|(at, _)| place(*at).map(|now| *at = now).is_some());
+        self.albums = self.albums.take().filter(|_| has_same_albums);
+        self.shares.retain(|_| has_same_albums);
+    }
+}
+
 impl History {
     fn record(&mut self, step: Step) {
         self.undo.push(step);
@@ -86,6 +94,17 @@ impl History {
             self.undo.remove(0);
         }
         self.redo.clear();
+    }
+
+    /// Moves every step on to where its photos are now, as `place` says, and
+    /// drops what cannot be put back: changes to photos it has no place for
+    /// and, unless they are the same, to albums.
+    pub(crate) fn follow(&mut self, place: impl Fn(usize) -> Option<usize>, has_same_albums: bool) {
+        for step in self.undo.iter_mut().chain(&mut self.redo) {
+            step.follow(&place, has_same_albums);
+        }
+        self.undo.retain(|step| !step.is_empty());
+        self.redo.retain(|step| !step.is_empty());
     }
 
     #[must_use]

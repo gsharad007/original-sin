@@ -3,11 +3,19 @@ use std::fs;
 use sin_core::{Facts, LocalSecond};
 
 use super::super::tests::{item, known};
-use super::super::{Cache, key_of, record_of};
+use super::super::{Cache, Item, record_of};
 use super::*;
+
+mod mixed;
 
 /// Longer than any Live Photo's video.
 const LONG: u64 = LiveId::MOST_VIDEO_BYTES + 1;
+
+/// The key of a file as older versions kept it, to the second.
+fn key_then(item: &Item) -> Key {
+    let modified = item.modified.map(|changed| changed.second().unix());
+    Key { modified, ..super::super::key_of(item) }
+}
 
 /// The cache as `version` stored these records.
 fn stored_by<R: Serialize>(version: u32, entries: Vec<(Key, R)>, file: &Path) -> Cache {
@@ -30,7 +38,7 @@ fn a_version_three_scan_keeps_only_its_long_videos() {
         utc: Some(7),
     };
     let names = [("a.jpg", LONG), ("clip.mp4", LONG), ("live.mov", 3 << 20)];
-    let entries = Vec::from(names.map(|(name, bytes)| (key_of(&item(name, bytes)), record())));
+    let entries = Vec::from(names.map(|(name, bytes)| (key_then(&item(name, bytes)), record())));
     let cache = stored_by(3, entries, &folder.path().join("three"));
     let video = cache.lookup(&item("clip.mp4", LONG)).expect("kept");
     let when = (Some(LocalSecond::from_unix(9)), Some(UtcSecond::from_unix(7)));
@@ -50,7 +58,7 @@ fn seven(facts: &Facts) -> RecordSeven {
 #[test]
 fn a_version_seven_scan_keeps_all_but_the_looks() {
     let folder = tempfile::tempdir().expect("temp");
-    let entries = vec![(key_of(&item("a.jpg", 1)), seven(&known("a.jpg")))];
+    let entries = vec![(key_then(&item("a.jpg", 1)), seven(&known("a.jpg")))];
     let cache = stored_by(7, entries, &folder.path().join("seven"));
     let found = cache.lookup(&item("a.jpg", 1)).expect("kept");
     assert_eq!((found.visual, found.fraction), (None, None));
@@ -62,7 +70,8 @@ fn a_version_six_scan_reads_photos_without_a_date_again() {
     let folder = tempfile::tempdir().expect("temp");
     let (dated, mut undated) = (seven(&known("a.jpg")), seven(&known("b.jpg")));
     undated.basics = Basics { local: None, utc: None, ..undated.basics };
-    let entries = vec![(key_of(&item("a.jpg", 1)), dated), (key_of(&item("b.jpg", 2)), undated)];
+    let entries =
+        vec![(key_then(&item("a.jpg", 1)), dated), (key_then(&item("b.jpg", 2)), undated)];
     let cache = stored_by(6, entries, &folder.path().join("six"));
     assert!(cache.lookup(&item("a.jpg", 1)).is_some());
     assert!(cache.lookup(&item("b.jpg", 2)).is_none());
@@ -87,7 +96,7 @@ fn a_version_four_scan_forgets_the_clocks_it_guessed() {
     let here = crate::video::offset_then(utc, &jiff::tz::TimeZone::system()).expect("an offset");
     let entries = || {
         let names = [("guessed.mp4", here), ("iphone.mov", here + 1800), ("a.jpg", here)];
-        Vec::from(names.map(|(name, ahead)| (key_of(&item(name, LONG)), video_five(ahead))))
+        Vec::from(names.map(|(name, ahead)| (key_then(&item(name, LONG)), video_five(ahead))))
     };
     let four = stored_by(4, entries(), &folder.path().join("four"));
     assert_eq!(four.lookup(&item("guessed.mp4", LONG)).expect("kept").local, None);
@@ -113,13 +122,16 @@ fn read_again<R: Serialize>(
     fs::write(library.path().join(name), photo).expect("photo");
     let index = || {
         let cancel = crate::Cancel::default();
-        let found = crate::index(library.path(), Some(cache.path()), &cancel, &|_| {});
+        let memory = crate::Memory { folder: Some(cache.path()), again: false };
+        let found = crate::index(library.path(), memory, &cancel, &|_| {});
         found.expect("index").facts.remove(0)
     };
     let first = index();
     let file = super::super::file_for(cache.path(), library.path());
     let entries: Vec<(Key, Record)> = entries_of(&fs::read(&file).expect("scan")).expect("entries");
-    let older = entries.into_iter().map(|(key, _)| (key, kept(first.clone()))).collect();
+    let second =
+        |key: Key| Key { modified: key.modified.map(|n| n.div_euclid(1_000_000_000)), ..key };
+    let older = entries.into_iter().map(|(key, _)| (second(key), kept(first.clone()))).collect();
     let photo = item(name, 1);
     assert!(stored_by(version, older, &file).lacks_details(&photo));
     let second = index();
@@ -158,4 +170,20 @@ fn a_version_nine_scan_is_kept_and_what_raw_files_say_read() {
     });
     assert!(first.local.is_some() && second.local == first.local);
     assert_eq!(second.content, KEPT, "the photo is not hashed again");
+}
+
+#[test]
+fn a_version_twelve_scan_is_kept_with_the_looks_of_its_photos() {
+    let folder = tempfile::tempdir().expect("temp");
+    let entries = vec![(key_then(&item("a.jpg", 1)), record_of(&known("a.jpg")))];
+    let cache = stored_by(12, entries, &folder.path().join("twelve"));
+    let photo = item("a.jpg", 1);
+    assert_eq!(cache.lookup(&photo).expect("kept").visual, known("a.jpg").visual);
+    assert!(!cache.lacks_details(&photo) && cache.is_mixed());
+    let [(found, facts)] = &cache.items()[..] else { panic!("one is kept") };
+    let second = photo.modified.map(super::super::Changed::second);
+    assert_eq!(
+        (found.modified.map(super::super::Changed::second), facts.modified),
+        (second, second)
+    );
 }

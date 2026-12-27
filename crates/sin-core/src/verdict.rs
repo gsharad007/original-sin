@@ -1,15 +1,5 @@
 use std::path::PathBuf;
 
-/// How surely a library photo is a Takeout file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tier {
-    /// The bytes are the same.
-    Exact,
-    /// It was taken at the same moment, in a compatible shape, by a
-    /// compatible camera, and looks the same.
-    Moment,
-}
-
 /// Why a Takeout file needs the user's choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Doubt {
@@ -17,6 +7,9 @@ pub enum Doubt {
     /// there are several, or several Takeout files for the one, or the two
     /// do not look alike or could not be looked at.
     Burst,
+    /// It is one shot with a library photo: taken at the same moment, by a
+    /// compatible camera, looking the same and no better.
+    Same,
     /// Its picture looks like one or more library photos.
     Lookalike,
     /// It is a video started at the same second as one or more of the
@@ -26,18 +19,21 @@ pub enum Doubt {
     Richer,
     /// The Takeout holds a better version of it, which is imported.
     Poorer,
+    /// The library holds it only in a phone's bin.
+    BinnedHere,
+    /// It is in the bin of Google Photos, or of the phone the Takeout came
+    /// from, and the library does not hold it.
+    BinnedThere,
 }
 
 /// What to do with one Takeout file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use]
 pub enum Verdict {
-    /// The library already holds it: skip it.
+    /// The library already holds the same bytes: skip it.
     Covered {
-        /// The library photo that holds it.
+        /// The library photo that holds them.
         by: PathBuf,
-        /// How surely.
-        tier: Tier,
     },
     /// Another Takeout file has the same bytes, or is the motion photo that
     /// holds this clip, and that one is judged instead.

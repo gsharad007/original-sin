@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use eframe::egui::load::{SizeHint, TexturePoll};
 use eframe::egui::{self, Panel, RichText, ScrollArea, TextureOptions};
-use sin_core::{Choice, Facts, Verdict};
+use sin_core::{Choice, Facts};
 
 use super::describe::describe;
 use super::keys::{here, with_key};
@@ -27,7 +27,7 @@ fn queue(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     ScrollArea::vertical().show_rows(ui, 26.0, findings.visible.len(), |ui, range| {
         let shown = findings.visible.get(range).unwrap_or_default();
         for (judgement, action) in shown.iter().filter_map(|&index| findings.row(index)) {
-            let row = describe(judgement, action);
+            let row = describe(judgement, action, findings.told(&judgement.takeout));
             let name = judgement
                 .takeout
                 .file_name()
@@ -69,28 +69,21 @@ fn next(findings: &Findings, path: &Path) -> Option<Msg> {
     findings.next_pending(Some(path)).map(Msg::Select)
 }
 
-fn candidate_of(findings: &Findings, path: &Path) -> Option<PathBuf> {
-    let judgement = findings.position(path).and_then(|at| findings.scan.judgements.get(at));
-    judgement.and_then(|judgement| match &judgement.verdict {
-        Verdict::Review { candidates, .. } => candidates.first().cloned(),
-        _ => None,
-    })
-}
-
 fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
-    let original = candidate_of(findings, path);
+    let original = findings.compared_with(path);
     let original = original.as_deref().and_then(|other| compared(findings, path, other));
     let incoming = findings.takeout_facts(path);
+    let both = incoming.zip(original.as_ref().map(|(facts, _)| *facts));
     let notes =
-        incoming.zip(original.as_ref().map(|(facts, _)| *facts)).map(|(a, b)| quality_notes(a, b));
+        both.map(|(new, old)| notes(new, old, findings.looks.sharpness)).unwrap_or_default();
     let is_poorer = findings.better_than(path).is_some();
     let title = if is_poorer { text::BETTER_ONE } else { text::YOUR_ORIGINAL };
     let height = (ui.available_height() - RESERVED_BELOW_IMAGES).max(120.0);
     ui.columns_const(|[left, right]| {
-        let (mine, theirs) = notes.unzip();
-        let taken = incoming.map(|facts| (facts, Picture::Takeout(&findings.preview, path)));
-        side(left, title, original, mine.flatten(), height);
-        side(right, text::FROM_TAKEOUT, taken, theirs.flatten(), height);
+        let [theirs, mine] = notes;
+        let taken = incoming.map(|facts| (facts, Picture::Takeout(&findings.looks.preview, path)));
+        side(left, title, original, &mine, height);
+        side(right, text::FROM_TAKEOUT, taken, &theirs, height);
     });
     Vec::new()
 }
@@ -103,23 +96,32 @@ fn compared<'a>(
     other: &'a Path,
 ) -> Option<(&'a Facts, Picture<'a>)> {
     if findings.better_than(path).is_some() {
-        return Some((findings.takeout_facts(other)?, Picture::Takeout(&findings.beside, other)));
+        return Some((
+            findings.takeout_facts(other)?,
+            Picture::Takeout(&findings.looks.beside, other),
+        ));
     }
     let facts = findings.library_facts(other)?;
     Some((facts, Picture::File(findings.request.library.join(facts.path()))))
 }
 
-fn quality_notes(
-    incoming: &Facts,
-    original: &Facts,
-) -> (Option<&'static str>, Option<&'static str>) {
-    if incoming.richer_than(original) {
-        (None, Some(text::TAKEOUT_RICHER))
-    } else if original.richer_than(incoming) {
-        (Some(text::ORIGINAL_RICHER), None)
-    } else {
-        (None, None)
-    }
+/// What the new copy has over the original, and what the original has over
+/// it, or that it was thrown away.
+fn notes(incoming: &Facts, original: &Facts, sharpness: Option<[u16; 2]>) -> [String; 2] {
+    let [new, old] = sharpness.unwrap_or_default();
+    let over = |one: &Facts, other: &Facts, (sharp, less): (u16, u16)| {
+        let sharper = text::is_sharper(sharp.into(), less.into()).then_some("sharper");
+        known_of(one, other).chain(sharper).collect::<Vec<_>>().join(", ")
+    };
+    [over(incoming, original, (new, old)), over(original, incoming, (old, new))]
+}
+
+/// What is known of one photo beside another without looking at them.
+fn known_of(one: &Facts, other: &Facts) -> impl Iterator<Item = &'static str> {
+    let thrown = one.is_trashed().then_some("thrown away");
+    let edited = (one.is_edited() && !other.is_edited()).then_some("edited");
+    let merits = one.merits_over(other).into_iter().map(text::merit);
+    thrown.into_iter().chain(merits).chain(edited)
 }
 
 enum Picture<'a> {
@@ -131,7 +133,7 @@ fn side(
     ui: &mut egui::Ui,
     title: &str,
     shown: Option<(&Facts, Picture<'_>)>,
-    note: Option<&str>,
+    note: &str,
     height: f32,
 ) {
     card(ui, None, |ui| {
@@ -147,12 +149,14 @@ fn side(
         });
         path_label(ui, facts.path());
         line(ui, ui.available_width(), muted(facts_line(facts)));
-        cell(ui, ui.available_width(), |ui| {
-            if let Some(note) = note {
-                badge(ui, note, theme::ACCENT);
-            }
-        });
+        cell(ui, ui.available_width(), |ui| noted(ui, note));
     });
+}
+
+fn noted(ui: &mut egui::Ui, note: &str) {
+    if !note.is_empty() {
+        badge(ui, note, theme::ACCENT);
+    }
 }
 
 fn takeout_preview(ui: &mut egui::Ui, preview: &Preview, path: &Path, height: f32) {
@@ -205,13 +209,12 @@ fn file_preview(ui: &mut egui::Ui, full: &Path, height: f32) {
 
 fn facts_line(facts: &Facts) -> String {
     let size = facts.shape.map(|s| format!("{} x {}", s.width(), s.height()));
-    let taken = facts.local.map(|t| t.to_string());
+    let source = text::date_source(facts.dated());
+    let taken = facts.local.or_else(|| facts.stamp().and_then(sin_engine::clock_here));
+    let taken = taken.map(|taken| format!("{taken} ({source})"));
     let camera = facts.camera.as_ref().map(|c| c.name().to_owned());
-    [size, Some(text::human_bytes(facts.bytes)), taken, camera]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("  |  ")
+    let known = [size, Some(text::human_bytes(facts.bytes)), taken, camera].into_iter().flatten();
+    known.collect::<Vec<_>>().join("  |  ")
 }
 
 fn choices(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -238,11 +241,14 @@ fn stance_of(findings: &Findings, path: &Path) -> Option<Stance> {
 fn bulk(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
     let (undecided, richer) = (findings.tally.undecided > 0, findings.richer_pending());
+    let same = findings.same_pending();
     let label = format!("{} ({richer})", text::IMPORT_RICHER);
+    let kept = format!("{} ({same})", text::KEEP_SAME);
     let buttons = [
         (text::KEEP_ALL, undecided, Msg::DecideAll(Choice::KeepOriginal)),
         (text::IMPORT_ALL, undecided, Msg::DecideAll(Choice::ImportTakeout)),
         (label.as_str(), richer > 0, Msg::ImportAllRicher),
+        (kept.as_str(), same > 0, Msg::KeepAllSame),
     ];
     let row = |ui: &mut egui::Ui| {
         let clicked = buttons
@@ -251,4 +257,32 @@ fn bulk(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
         clicked.map(|(.., msg)| msg).collect()
     };
     ui.horizontal_wrapped(row).inner
+}
+
+#[cfg(test)]
+mod tests {
+    use sin_core::{ContentHash, Dimensions, MediaKind};
+
+    use super::*;
+
+    fn shot(path: &str, width: u32) -> Facts {
+        let content = ContentHash::from_bytes([1; 32]);
+        let shape = Dimensions::try_new(width, 100);
+        Facts { shape, bytes: 1000, ..Facts::bare(path.into(), MediaKind::Photo, content) }
+    }
+
+    #[test]
+    fn each_side_says_what_it_has_over_the_other_and_whether_it_was_thrown_away() {
+        let (large, small) = (shot("t/a.jpg", 200), shot("lib/.trashed-1744119046-a.jpg", 100));
+        assert_eq!(notes(&large, &small, None), ["more pixels", "thrown away"]);
+        let measured = notes(&small, &large, Some([500, 10]));
+        assert_eq!(measured, ["thrown away, sharper", "more pixels"]);
+    }
+
+    #[test]
+    fn an_edited_version_says_so_only_beside_one_that_is_not() {
+        let (edited, plain) = (shot("t/a-edited.jpg", 100), shot("t/a.jpg", 100));
+        assert_eq!(notes(&edited, &plain, None), ["edited", ""]);
+        assert_eq!(notes(&edited, &edited, None), ["", ""]);
+    }
 }

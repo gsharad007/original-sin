@@ -65,7 +65,7 @@ pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
         let unsettled = facts.iter().enumerate().filter(|(_, f)| is_unsettled(f));
         unsettled
             .filter_map(|(at, fact)| {
-                let utc = fact.utc?;
+                let utc = fact.taken_utc()?;
                 let near = clocks.near(utc.unix(), fact.camera.as_ref());
                 Some((at, near.or_else(|| offset_then(utc, zone))? + utc.unix()))
             })
@@ -91,14 +91,14 @@ fn clock_in(utc: UtcSecond, zone: &TimeZone) -> Option<LocalSecond> {
     Some(LocalSecond::from_unix(utc.unix() + offset))
 }
 
-const fn is_unsettled(fact: &Facts) -> bool {
-    fact.utc.is_some() && (fact.local.is_none() || fact.clock_guessed)
+fn is_unsettled(fact: &Facts) -> bool {
+    fact.taken_utc().is_some() && (fact.local.is_none() || fact.clock_guessed)
 }
 
 /// A file whose clock and universal time are both known, its offset
 /// rounded to the quarter hour; none past the widest offset.
 fn known(fact: &Facts) -> Option<Known> {
-    let (local, utc) = (fact.local?.unix(), fact.utc?.unix());
+    let (local, utc) = (fact.local?.unix(), fact.taken_utc()?.unix());
     let offset = (local - utc + QUARTER / 2).div_euclid(QUARTER) * QUARTER;
     (!fact.clock_guessed && offset.abs() <= WIDEST).then_some((utc, offset))
 }

@@ -5,10 +5,14 @@ use sin_engine::Scan;
 
 use super::Findings;
 use crate::model::Filter;
+use crate::text;
+
+/// What a file in Google's bin is found by.
+const BINNED: &str = "in google's bin";
 
 /// What each Takeout file can be found by, in small letters: its folders
-/// and name, its day, its camera, its albums, and whether it is a photo or
-/// a video.
+/// and name, its day and what that rests on, its camera, its albums, and
+/// whether it is a photo or a video and in Google's bin.
 #[derive(Debug)]
 pub(super) struct Words(Vec<String>);
 
@@ -33,8 +37,11 @@ fn words_of(facts: &Facts, scan: &Scan) -> String {
     let day = facts.calendar_date().map(|date| date.to_string()).unwrap_or_default();
     let camera = facts.camera.as_ref().map_or("", |camera| camera.name());
     let extras = scan.keepsakes.brought.get(facts.path());
+    let binned = if extras.is_some_and(|extras| extras.is_trashed) { BINNED } else { "" };
+    let dated = text::date_source(facts.dated());
     let albums = extras.into_iter().flat_map(|extras| &extras.albums).map(String::as_str);
-    let words: Vec<&str> = [&path, day.as_str(), camera, kind].into_iter().chain(albums).collect();
+    let words: Vec<&str> =
+        [&path, day.as_str(), camera, kind, binned, dated].into_iter().chain(albums).collect();
     words.join("\n").to_lowercase()
 }
 

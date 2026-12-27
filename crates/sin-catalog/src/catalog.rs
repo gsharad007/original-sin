@@ -21,6 +21,8 @@ mod learn;
 mod overview;
 pub use overview::{Country, Overview, Year};
 
+mod thrown;
+
 mod alike;
 mod copies;
 mod select;
@@ -65,6 +67,8 @@ pub enum Collection {
     Picked,
     /// Photos flagged as rejects.
     Rejected,
+    /// Photos a phone threw away, but whose files are still here.
+    Trashed,
     /// Photos taken in this year.
     Year(i32),
     /// Photos taken in this year and month, from 1 to 12.
@@ -250,6 +254,7 @@ impl Catalog {
             return None;
         }
         let at = self.by_path.remove(from)?;
+        let was_trashed = self.get(at).is_some_and(Entry::is_trashed);
         self.albums.relocate(from, &to);
         let copies = self.copies.remove(from).unwrap_or_default();
         for &at in copies.iter().chain([&at]) {
@@ -258,6 +263,9 @@ impl Catalog {
         self.copies.insert(to.clone(), copies);
         self.by_path.insert(to, at);
         self.found.stacks.take();
+        if self.get(at).is_some_and(Entry::is_trashed) != was_trashed {
+            self.forget_found();
+        }
         Some(at)
     }
 
@@ -319,13 +327,11 @@ impl Catalog {
     pub fn remove(&mut self, paths: &[PathBuf]) -> Vec<(Entry, Vec<String>)> {
         let gone: HashSet<&PathBuf> = paths.iter().collect();
         let removed = self.take_out(|e| gone.contains(&e.facts.path));
-        removed
-            .into_iter()
-            .map(|entry| {
-                let albums = self.albums.forget(entry.path());
-                (entry, albums)
-            })
-            .collect()
+        let with_albums = |entry: Entry| {
+            let albums = self.albums.forget(entry.path());
+            (entry, albums)
+        };
+        removed.into_iter().map(with_albums).collect()
     }
 
     /// Puts back photos [`Self::remove`] took out, in their albums again.

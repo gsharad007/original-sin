@@ -6,7 +6,7 @@ use crate::hash::ContentHash;
 use crate::layout::Layout;
 use crate::moment::{LocalSecond, UtcSecond};
 use crate::place::Place;
-use crate::verdict::{Doubt, Judgement, Tier, Verdict};
+use crate::verdict::{Doubt, Judgement, Verdict};
 
 mod groups;
 mod item;
@@ -57,12 +57,10 @@ pub struct CopyJob {
 /// Why a Takeout file is not copied.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SkipReason {
-    /// The library already holds it.
+    /// The library already holds the same bytes.
     Covered {
         /// The library photo that holds it.
         by: PathBuf,
-        /// How surely.
-        tier: Tier,
     },
     /// Another Takeout file has the same bytes and stands for it.
     Redundant {

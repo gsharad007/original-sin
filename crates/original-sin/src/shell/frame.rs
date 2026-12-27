@@ -24,10 +24,21 @@ impl Shell {
         for msg in view::app::show(&self.app, &self.gallery, ui) {
             self.apply(msg, &ctx);
         }
+        self.look_around(&ctx);
         let root = self.app.library.root.clone();
         self.loader.request(self.gallery.take_wanted(), root.as_deref());
         self.follow_disks();
         self.keep_pictures(&ctx);
+    }
+
+    /// Has the library looked over once the window is come back to: most
+    /// changes by other programs were made while it was away.
+    pub(super) fn look_around(&self, ctx: &egui::Context) {
+        let is_back = ctx.input(|input| input.events.contains(&egui::Event::WindowFocused(true)));
+        if let Some(watcher) = self.watcher.as_ref().filter(|_| is_back) {
+            // WHY: a watcher that ended is started afresh with the next library
+            let _sent = watcher.send(());
+        }
     }
 
     /// Forgets the pictures that no longer look as asked: map tiles from

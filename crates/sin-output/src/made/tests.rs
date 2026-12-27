@@ -148,7 +148,9 @@ fn a_second_merge_takes_a_new_name_and_a_missing_origin_still_saves() {
 #[test]
 fn a_scan_finds_in_the_file_what_the_library_was_told() {
     let (root, told) = made("HDR", Format::Tiff);
-    let index = sin_engine::index(root.path(), None, &Cancel::default(), &|_| {}).expect("index");
+    let index =
+        sin_engine::index(root.path(), sin_engine::Memory::default(), &Cancel::default(), &|_| {})
+            .expect("index");
     let found = index.facts.iter().find(|facts| facts.path == told.path).expect("scanned");
     assert_eq!(
         (found.local, found.camera.clone(), found.shape),

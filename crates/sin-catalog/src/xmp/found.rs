@@ -59,11 +59,8 @@ fn alt_text(element: &Element) -> String {
 /// Every property of a description or struct: attributes and child elements.
 pub(super) fn fields(element: &Element) -> Vec<(&crate::xml::Name, Value<'_>)> {
     let nested = element.elements().find(|e| e.name.is(RDF, "Description"));
-    let own = element
-        .attrs
-        .iter()
-        .filter(|a| !a.is_declaration() && a.name.ns.as_deref() != Some(RDF))
-        .map(|a| (&a.name, Value::Text(a.value())));
+    let is_own = |a: &&crate::xml::Attr| !a.is_declaration() && a.name.ns.as_deref() != Some(RDF);
+    let own = element.attrs.iter().filter(is_own).map(|a| (&a.name, Value::Text(a.value())));
     let children = element.elements().filter(|e| !e.name.is(RDF, "Description"));
     let mut found: Vec<_> = own.chain(children.map(|e| (&e.name, Value::Node(e)))).collect();
     found.extend(nested.map(fields).unwrap_or_default());
@@ -236,12 +233,8 @@ pub(super) fn named_face(region: &Element) -> Option<Face> {
 fn area_of(value: &Value<'_>) -> Option<Area> {
     let Value::Node(element) = value else { return None };
     let fields = fields(element);
-    let number = |local: &str| {
-        fields
-            .iter()
-            .find(|(n, _)| n.is(ST_AREA, local))
-            .and_then(|(_, v)| v.text().trim().parse().ok())
-    };
+    let found = |local: &str| fields.iter().find(|(n, _)| n.is(ST_AREA, local));
+    let number = |local: &str| found(local).and_then(|(_, v)| v.text().trim().parse().ok());
     Area::from_fractions(number("x")?, number("y")?, number("w")?, number("h")?)
 }
 

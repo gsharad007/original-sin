@@ -40,7 +40,7 @@ def ids (xs : List Nat) : String := "+".intercalate (xs.map toString)
 
 def encodeVerdict : Verdict -> String
   | .coveredExact n => s!"x{n}"
-  | .coveredMoment n => s!"m{n}"
+  | .same n => s!"m{n}"
   | .richer n => s!"h{n}"
   | .redundant n => s!"r{n}"
   | .import_ => "i"

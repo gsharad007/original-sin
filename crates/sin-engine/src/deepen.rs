@@ -132,7 +132,8 @@ fn unseen_of<'a>(files: &'a mut [Facts], chosen: &BTreeSet<PathBuf>) -> Vec<&'a 
 /// photos.
 fn same_moment(judgements: &[Judgement]) -> Chosen {
     judgements.iter().fold(Chosen::default(), |mut chosen, judgement| {
-        if let Verdict::Review { doubt: Doubt::Burst, candidates } = &judgement.verdict
+        if let Verdict::Review { doubt, candidates } = &judgement.verdict
+            && matches!(doubt, Doubt::Burst | Doubt::BinnedThere)
             && let [only] = candidates.as_slice()
         {
             chosen.library.insert(only.clone());

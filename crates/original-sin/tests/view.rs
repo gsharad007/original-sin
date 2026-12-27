@@ -10,8 +10,8 @@ use original_sin::model::{
     Bucket, Filter, Findings, Finished, Model, Msg, ScanEnd, ScanRequest, Screen, Seen,
 };
 use original_sin::view::view;
-use sin_core::{Action, Choice, ContentHash, CopyJob, Layout};
-use sin_engine::{Copied, CopyError, Outcome, Thoroughness};
+use sin_core::{Action, Choice, ContentHash, CopyJob};
+use sin_engine::{Copied, CopyError, Outcome};
 
 fn harness(model: Model) -> Harness<'static, Model> {
     Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(
@@ -138,7 +138,7 @@ fn a_higher_quality_takeout_copy_is_flagged_and_can_be_imported_in_bulk() {
     harness.run_steps(2);
     settle(&mut harness);
     harness.run();
-    harness.get_by_label("Higher quality than your original");
+    harness.get_by_label("more pixels");
     harness.get_by_label("Import those of higher quality (2)").click();
     let findings = settled(&mut harness).expect("findings");
     assert_eq!(findings.tally.undecided, 0);
@@ -168,13 +168,7 @@ fn failed(name: &str, reason: &str) -> Outcome {
 }
 
 fn done(planned: usize, outcomes: Vec<Outcome>) -> Model {
-    let request = ScanRequest {
-        library: "/photos".into(),
-        takeout: "/takeout".into(),
-        layout: Layout::YearDay,
-        by_hand: false,
-        depth: Thoroughness::Quick,
-    };
+    let request = ScanRequest::new("/photos".into(), "/takeout".into());
     let actions = (0..planned).map(|n| Action::Copy(job(&format!("p{n}.jpg")))).collect();
     Model::new(Screen::Finished(Finished::new(request, actions, outcomes)))
 }
@@ -376,12 +370,22 @@ fn a_doubt_decided_says_so_and_what_became_of_it() {
 #[test]
 fn choosing_one_zip_of_several_says_that_there_are_more() {
     let mut model = chosen();
-    drop(model.step(Msg::PartsCounted("/takeout".into(), 1)));
+    drop(model.step(Msg::Picked(original_sin::model::Side::Takeout, "/exports/a-1.zip".into())));
+    drop(model.step(Msg::PartsCounted("/exports/a-1.zip".into(), common::parts(1, vec![]))));
     let mut harness = harness(model);
-    assert!(harness.query_by_label_contains("one of").is_none());
-    drop(harness.state_mut().step(Msg::PartsCounted("/takeout".into(), 23)));
+    assert!(harness.query_by_label_contains("compared together").is_none());
+    drop(
+        harness
+            .state_mut()
+            .step(Msg::PartsCounted("/exports/a-1.zip".into(), common::parts(23, vec![4]))),
+    );
     harness.run();
-    harness.get_by_label("This is one of 23 zips of its export. Choose their folder to bring all.");
+    harness.get_by_label(
+        "All 23 zips of this export are compared together. Zip 4 is not in the folder.",
+    );
+    harness.get_by_label("All zips of the export together").click();
+    harness.run();
+    harness.get_by_label_contains("Only this one of the export's 23 zips");
 }
 
 #[test]

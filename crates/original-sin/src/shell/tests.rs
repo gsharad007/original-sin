@@ -393,6 +393,21 @@ fn folders_are_added_taken_out_and_watched_in_the_background() {
     assert!(shell.watcher.is_some());
 }
 
+#[test]
+fn coming_back_to_the_window_has_the_library_looked_over() {
+    let mut shell = shell();
+    let (watcher, asked) = channel();
+    shell.watcher = Some(watcher);
+    let look = |events: Vec<egui::Event>| {
+        let input = egui::RawInput { events, ..egui::RawInput::default() };
+        let mut output = egui::Context::default().run_ui(input, |ui| shell.look_around(ui.ctx()));
+        output.textures_delta.clear();
+        asked.try_recv().is_ok()
+    };
+    assert!(!look(vec![]) && !look(vec![egui::Event::WindowFocused(false)]));
+    assert!(look(vec![egui::Event::WindowFocused(true)]));
+}
+
 /// Runs a library command and waits for the message that says it ended.
 fn ran(shell: &mut Shell, command: library::Cmd, ended: fn(&library::Msg) -> bool) {
     shell.run(Cmd::Library(command), &egui::Context::default());

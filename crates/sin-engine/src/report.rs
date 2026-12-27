@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use sin_core::{Action, CopyJob, Doubt, SkipReason, Tier, is_clip_of};
+use sin_core::{Action, CopyJob, Doubt, SkipReason, is_clip_of};
 
 use crate::absolve::Outcome;
 use crate::unreadable::Unreadable;
@@ -81,18 +81,13 @@ fn copied_text(details_kept: bool) -> String {
 
 fn skip_reason(path: &Path, why: &SkipReason) -> (&'static str, String) {
     match why {
-        SkipReason::Covered { by, .. } if is_clip_of(path, by) => {
+        SkipReason::Covered { by } if is_clip_of(path, by) => {
             ("clip held by an existing motion photo", shown(by))
         }
         SkipReason::Redundant { of } if is_clip_of(path, of) => {
             ("clip held by a motion photo in the Takeout", shown(of))
         }
-        SkipReason::Covered { by, tier: Tier::Exact } => {
-            ("original exists (identical bytes)", shown(by))
-        }
-        SkipReason::Covered { by, tier: Tier::Moment } => {
-            ("original exists (same shot)", shown(by))
-        }
+        SkipReason::Covered { by } => ("original exists (identical bytes)", shown(by)),
         SkipReason::Redundant { of } => ("duplicate inside Takeout", shown(of)),
         SkipReason::LeftOut => ("left out by the reviewer", String::new()),
         SkipReason::KeptOriginal => ("reviewer kept the original", String::new()),
@@ -102,6 +97,9 @@ fn skip_reason(path: &Path, why: &SkipReason) -> (&'static str, String) {
 const fn doubt_name(doubt: Doubt) -> &'static str {
     match doubt {
         Doubt::Burst => "taken at the same moment as an existing photo",
+        Doubt::Same => "same shot as an existing photo, but not the same file",
+        Doubt::BinnedHere => "the library holds it only in a phone's bin",
+        Doubt::BinnedThere => "it is in the bin of Google Photos",
         Doubt::Lookalike => "looks like an existing photo",
         Doubt::Recording => "started recording at the same second as an existing video",
         Doubt::Poorer => "a better version of it is in the Takeout",

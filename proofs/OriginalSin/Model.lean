@@ -14,7 +14,7 @@ structure Item where
 
 inductive Verdict where
   | coveredExact (by_ : Nat)
-  | coveredMoment (by_ : Nat)
+  | same (by_ : Nat)
   | richer (by_ : Nat)
   | redundant (of_ : Nat)
   | import_
@@ -81,7 +81,7 @@ def judgeOne (library takeout : List Item) (t : Item) : Verdict :=
         | cs => .lookalike (cs.map (fun x => x.id))
       | [o] =>
         if (claimants takeout).countP (shotAlike o) == 1 && looksLike t o then
-          (if richer t o then .richer o.id else .coveredMoment o.id)
+          (if richer t o then .richer o.id else .same o.id)
         else .burst [o.id]
       | os => .burst (os.map (fun x => x.id))
 
@@ -97,12 +97,12 @@ inductive Action where
 def actionOf (library takeout : List Item) (decision : Nat -> Option Bool) (t : Item) : Action :=
   match judgeOne library takeout t with
   | .import_ => .copy t.id
-  | .burst _ | .lookalike _ | .richer _ =>
+  | .burst _ | .lookalike _ | .richer _ | .same _ =>
     match decision t.id with
     | some true => .copy t.id
     | some false => .skip t.id
     | none => .decide t.id
-  | .coveredExact _ | .coveredMoment _ | .redundant _ => .skip t.id
+  | .coveredExact _ | .redundant _ => .skip t.id
 
 def imported (library takeout : List Item) : List Item :=
   takeout.filter fun t => judgeOne library takeout t == .import_

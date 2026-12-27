@@ -24,7 +24,7 @@ fn a_place_forgotten_while_backups_wait_leaves_only_its_own_out() {
     let due = |library: &Path, folder: &str| Due {
         library: library.into(),
         folder: folder.into(),
-        deep: false,
+        deep: true,
     };
     assert_eq!(left, [due(lib, "/two"), due(other, "/one")]);
 }

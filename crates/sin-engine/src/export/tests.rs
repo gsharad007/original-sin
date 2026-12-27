@@ -50,7 +50,7 @@ fn exports_of_other_times_or_folders_do_not() {
 }
 
 #[test]
-fn the_zips_of_one_export_are_counted() {
+fn the_zips_of_one_export_are_found() {
     let folder = tempfile::tempdir().expect("temp");
     let names = [
         "takeout-20250429T152021Z-001.zip",
@@ -62,9 +62,41 @@ fn the_zips_of_one_export_are_counted() {
     for name in names {
         std::fs::write(folder.path().join(name), b"").expect("write");
     }
-    let counted = names.map(|name| zips_of_export(&folder.path().join(name)));
-    assert_eq!(counted, [2, 2, 1, 1, 1]);
-    assert_eq!(zips_of_export(&folder.path().join("no/takeout-20250429T152021Z-1.zip")), 1);
+    let parts = |name: &str| parts_of_export(&folder.path().join(name));
+    let alone = |name: &str| Parts { zips: vec![name.into()], missing: vec![] };
+    let both = Parts { zips: vec![names[0].into(), names[1].into()], missing: vec![] };
+    assert_eq!([parts(names[0]), parts(names[1])], [both.clone(), both]);
+    for name in &names[2..] {
+        assert_eq!(parts(name), alone(name));
+    }
+    let gone = "takeout-20250429T152021Z-1.zip";
+    assert_eq!(parts_of_export(&folder.path().join("no").join(gone)), alone(gone));
+}
+
+#[test]
+fn a_part_that_is_not_there_is_missed_if_a_later_one_is() {
+    let folder = tempfile::tempdir().expect("temp");
+    let missing = |parts: &[&str]| {
+        let folder = tempfile::tempdir_in(folder.path()).expect("temp");
+        let names: Vec<_> =
+            parts.iter().map(|part| format!("takeout-20250429T152021Z{part}.zip")).collect();
+        for name in &names {
+            std::fs::write(folder.path().join(name), b"").expect("write");
+        }
+        parts_of_export(&folder.path().join(&names[0])).missing
+    };
+    assert_eq!(missing(&["-001", "-002"]), [0; 0]);
+    assert_eq!(missing(&["-002", "-005", "-005 (1)"]), [1, 3, 4]);
+    assert_eq!(missing(&["-1-001", "-1-003", "-2-001"]), [2]);
+    assert_eq!(missing(&[""]), [0; 0]);
+}
+
+#[test]
+fn the_bin_is_known_by_its_name_in_a_folder_of_photos() {
+    let bin = |folder| is_bin(Path::new(folder));
+    assert!(bin("Takeout/Google Photos/Trash") && bin("Takeout/Google Fotos/Papierkorb"));
+    assert!(bin("Bin"));
+    assert!(!bin("Takeout/Drive/Trash") && !bin("Takeout/Google Photos/Bin 2") && !bin(""));
 }
 
 #[test]

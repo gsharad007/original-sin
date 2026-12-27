@@ -5,7 +5,7 @@ use eframe::egui::{self, Align, Button, Layout, RichText, Slider};
 use sin_catalog::{Collection, SortKey};
 
 use super::fixed::line;
-use super::{asking, chrome, collections, copies, faces, growing, retouch, steady_menu};
+use super::{asking, chrome, collections, copies, faces, growing, retouch, steady_menu, thrown};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::{Library, THUMB_SIZES, browse, judging, looks, sorting, viewer};
@@ -124,6 +124,7 @@ fn side_panel(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn offered(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = asking::read_as(library, ui);
     picked.extend(copies::offered(library, ui));
+    picked.extend(thrown::offered(library, ui));
     picked.extend(growing::button(library, ui));
     picked.extend(keep_best(library, ui));
     picked.extend(faces::naming(library, ui));

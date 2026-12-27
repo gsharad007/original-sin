@@ -17,6 +17,7 @@
 //! `Other folders/D/Photos`.
 #![forbid(unsafe_code)]
 
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use sin_engine::{Cancel, Unfinished, is_unfinished};
@@ -52,6 +53,10 @@ pub struct Summary {
     pub failed: Vec<(PathBuf, String)>,
     /// Whether it was stopped before the end.
     pub stopped: bool,
+    /// Whether the backup folder went away before the end, as when a network
+    /// disk drops out. What was copied by then counts, and the next backup
+    /// carries on from there.
+    pub lost: bool,
 }
 
 /// What to back up, where to, and how.
@@ -75,8 +80,8 @@ pub struct Plan<'a> {
 ///
 /// # Errors
 ///
-/// Fails with the reason when the backup folder is refused or a file cannot be copied or
-/// checked.
+/// Fails with the reason when the backup folder is refused or takes no
+/// files.
 pub fn back_up(
     plan: Plan<'_>,
     others: &[PathBuf],
@@ -88,9 +93,13 @@ pub fn back_up(
     summary.failed.extend(missing.into_iter().map(|folder| (folder, NOT_THERE.to_owned())));
     let files = all_files(&places, &mut summary);
     let rewrites = Rewrites::load(plan);
-    let unfinished = Unfinished::begun(plan.backup, &plan.backup.join(OWN_FOLDER));
+    let own = plan.backup.join(OWN_FOLDER);
+    fs::create_dir_all(&own).map_err(|why| format!("The backup folder takes no files: {why}"))?;
+    let unfinished = Unfinished::begun(plan.backup, &own);
     let all = each(files, (cancel, report), |(at, relative)| {
-        let Some((from, to)) = places.get(at) else { return };
+        // WHY: where a disk was mounted there may be an empty folder, which must not be filled
+        summary.lost |= !summary.lost && !own.is_dir();
+        let Some((from, to)) = places.get(at).filter(|_| !summary.lost) else { return };
         let place = Plan { library: from, backup: to, ..plan };
         let outcome = back_up_one(rewrites.plan(place, &relative), &relative, &unfinished);
         summary.count(shown((at, from), relative), outcome);
@@ -171,14 +180,15 @@ const NOT_THERE: &str = "the folder is not there: plug its disk in to back it up
 #[must_use]
 pub fn place_of(backup: &Path, folder: &Path) -> PathBuf {
     let parts = folder.components().filter_map(|part| match part {
-        Component::Prefix(prefix) => {
-            let name = prefix.as_os_str().to_string_lossy();
-            Some(name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().into())
-        }
+        Component::Prefix(prefix) => Some(letters(&prefix.as_os_str().to_string_lossy()).into()),
         Component::Normal(name) => Some(name.to_os_string()),
         _ => None,
     });
     parts.fold(backup.join(OTHER_FOLDERS), |path, part| path.join(part))
+}
+
+fn letters(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// Refuses a backup folder that is missing, or that is inside the library

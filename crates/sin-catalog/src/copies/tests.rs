@@ -67,6 +67,16 @@ fn each_copy_is_told_by_what_it_is_to_the_best() {
 }
 
 #[test]
+fn one_with_the_cameras_details_is_better_than_a_bigger_one_without() {
+    let plain = but(beach("b.jpg", 1), |f| (f.camera, f.bytes) = (None, 9_000_000));
+    let shot = but(beach("a.jpg", 2), |f| f.fraction = None);
+    let mut catalog = Catalog::new(vec![plain, shot], Albums::default());
+    catalog.set_likeness(Likeness::Loose);
+    let names: Vec<_> = told(&catalog).concat().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["a.jpg", "b.jpg"]);
+}
+
+#[test]
 fn how_alike_photos_must_be_is_chosen() {
     let frame = |name, content, bits| {
         but(beach(name, content), |f| {

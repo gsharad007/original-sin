@@ -134,8 +134,7 @@ fn what_cannot_be_kept_is_told_and_the_copy_stays() {
 fn a_copied_photo_counts_as_imported_on_the_next_scan() {
     let (_world, roots, _) = copied(&jpeg(120, 90, 77), NOTHING);
     let quick = run_quick(&roots);
-    let is_exact =
-        |verdict: &Verdict| matches!(verdict, Verdict::Covered { tier: sin_core::Tier::Exact, .. });
+    let is_exact = |verdict: &Verdict| matches!(verdict, Verdict::Covered { .. });
     assert!(is_exact(&quick.judgements[0].verdict));
     let options = ScanOptions::new(Thoroughness::Deep);
     let deep = scan(&roots, &options, &Cancel::default(), &quiet).unwrap();
@@ -152,10 +151,7 @@ fn a_photo_an_earlier_version_wrote_its_time_into_still_counts_as_imported() {
     let ledger = format!("{now}\t{first}\n");
     put(world.library.path(), ".original-sin/imported.tsv", ledger.as_bytes());
     let found = run_quick(&roots(world.library.path(), world.takeout.path()));
-    assert!(matches!(
-        found.judgements[0].verdict,
-        Verdict::Covered { tier: sin_core::Tier::Exact, .. }
-    ));
+    assert!(matches!(found.judgements[0].verdict, Verdict::Covered { .. }));
 }
 
 #[test]

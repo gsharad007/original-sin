@@ -48,6 +48,27 @@ fn every_file_is_copied_with_its_time_and_only_once() {
 }
 
 #[test]
+fn a_backup_whose_disk_drops_out_says_so_and_carries_on_once_it_is_back() {
+    let (top, library, backup) = places();
+    let away = top.path().join("away");
+    let plan = Plan { library: &library, backup: &backup, stamp: "now", deep: true, scans: None };
+    let drops = |done: usize, _: usize| {
+        if done == 1 {
+            fs::rename(&backup, &away).expect("unplugged");
+            fs::create_dir(&backup).expect("where it was mounted");
+        }
+    };
+    let first = back_up(plan, &[], &Cancel::default(), &drops).expect("begun");
+    assert_eq!((first.added, first.lost, first.failed), (1, true, vec![]));
+    assert_eq!(fs::read_dir(&backup).expect("there").count(), 0, "nothing is put in its place");
+    fs::remove_dir(&backup).expect("empty");
+    fs::rename(&away, &backup).expect("plugged in");
+    let second = run(&library, &backup, true);
+    assert_eq!((second.added, second.unchanged, second.lost), (2, 1, false));
+    assert_eq!(fs::read(backup.join("2024/a.jpg")).expect("copy"), b"photo a");
+}
+
+#[test]
 fn what_cannot_be_listed_is_told() {
     let (top, library, _) = places();
     assert_eq!(library_files(&library).1, []);

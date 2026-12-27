@@ -46,7 +46,13 @@ pub(crate) fn library(names: &[&str]) -> Library {
 pub(crate) fn found(entries: Vec<Entry>, folders: Vec<(PathBuf, bool)>) -> load::Found {
     let catalog = Catalog::new(entries, Albums::default());
     load::Found {
-        opened: sin_library::Opened { catalog, unreadable: vec![], folders },
+        opened: sin_library::Opened {
+            catalog,
+            unreadable: vec![],
+            folders,
+            reuse: sin_engine::Reuse::default(),
+            unkept: None,
+        },
         ..load::Found::default()
     }
 }

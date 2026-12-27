@@ -80,6 +80,13 @@ impl Entry {
         self.meta.flag == Flag::Rejected
     }
 
+    /// Whether a phone threw it away, as its name says: it is shown among
+    /// what was thrown away and nowhere else.
+    #[must_use]
+    pub fn is_trashed(&self) -> bool {
+        self.facts.is_trashed()
+    }
+
     /// Whether this is a virtual copy rather than the photo itself.
     #[must_use]
     pub const fn is_copy(&self) -> bool {
@@ -175,10 +182,10 @@ impl Entry {
         self.meta.place.or(self.facts.place)
     }
 
-    /// Its caption: the user's if any, else the file's.
+    /// Its caption, if it was given one.
     #[must_use]
     pub fn caption(&self) -> Option<&str> {
-        self.meta.caption.as_deref().or(self.facts.caption.as_deref())
+        self.meta.caption.as_deref()
     }
 
     /// The camera that took it, in lower case.
@@ -238,7 +245,6 @@ mod tests {
     fn entry() -> Entry {
         let facts = Facts {
             camera: Camera::parse("Pixel 8"),
-            caption: Some("from google".into()),
             place: Place::try_new(1.0, 1.0, None),
             modified: Some(UtcSecond::from_unix(86_400)),
             ..Facts::bare(
@@ -253,7 +259,7 @@ mod tests {
     #[test]
     fn an_entry_falls_back_from_its_own_metadata_to_the_file() {
         let mut entry = entry();
-        assert_eq!(entry.caption(), Some("from google"));
+        assert_eq!(entry.caption(), None);
         assert_eq!(entry.place(), Place::try_new(1.0, 1.0, None));
         entry.meta.caption = Some("mine".into());
         entry.meta.place = Place::try_new(2.0, 2.0, None);
@@ -291,10 +297,11 @@ mod tests {
     #[test]
     fn the_haystack_holds_every_searchable_word() {
         let mut entry = entry();
+        entry.meta.caption = Some("At the Lake".into());
         entry.meta.tags.extend(Tag::parse("Sea/Waves"));
         entry.place_name = Some(PlaceName { city: "Nice".into(), country: "France".into() });
         let hay = entry.haystack();
-        for word in ["beach.jpg", "sea/waves", "nice, france", "pixel 8", "from google"] {
+        for word in ["beach.jpg", "sea/waves", "nice, france", "pixel 8", "at the lake"] {
             assert!(hay.contains(word), "{word}");
         }
         assert_eq!(

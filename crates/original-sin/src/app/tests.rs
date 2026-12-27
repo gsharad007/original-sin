@@ -16,7 +16,7 @@ fn the_library_tab_opens_the_chosen_library_once() {
     let mut app = with_library("/photos");
     let commands = app.step(Msg::Tab(Tab::Library));
     assert!(
-        matches!(&commands[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("photos"))
+        matches!(&commands[..], [Cmd::Library(library::Cmd::Open { root, .. })] if root.ends_with("photos"))
     );
     assert!(app.step(Msg::Tab(Tab::Map)).is_empty());
     assert_eq!(app.tab, Tab::Map);
@@ -164,7 +164,7 @@ fn a_photo_elsewhere_is_looked_at_without_becoming_the_library() {
     let mut app = with_library("/lib");
     let commands = app.step(Msg::OpenPath("/elsewhere/b.jpg".into(), false));
     assert!(
-        matches!(&commands[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("elsewhere"))
+        matches!(&commands[..], [Cmd::Library(library::Cmd::Open { root, .. })] if root.ends_with("elsewhere"))
     );
     app.library = library(&["a.jpg", "b.jpg"]);
     app.library.root = Some("/elsewhere".into());
@@ -175,7 +175,7 @@ fn a_photo_elsewhere_is_looked_at_without_becoming_the_library() {
     assert!(saved.iter().any(|(key, value)| *key == "library" && value.ends_with("lib")));
     let back = app.step(Msg::LeaveVisit);
     assert!(
-        matches!(&back[..], [Cmd::Library(library::Cmd::Open { root })] if root.ends_with("lib"))
+        matches!(&back[..], [Cmd::Library(library::Cmd::Open { root, .. })] if root.ends_with("lib"))
     );
     assert!(app.visiting.is_none());
 }
@@ -196,14 +196,7 @@ fn pixel() -> sin_devices::portable::Portable {
 
 /// The app copying an import from `takeout` into `/lib`.
 fn absolving(app: &mut App, takeout: &str) {
-    let request = app.merge.setup_snapshot();
-    let request = crate::model::ScanRequest {
-        library: "/lib".into(),
-        takeout: takeout.into(),
-        layout: request.layout,
-        by_hand: false,
-        depth: request.depth,
-    };
+    let request = crate::model::ScanRequest::new("/lib".into(), takeout.into());
     app.merge = merge::Model::new(Screen::Absolving(crate::model::Absolving::new(request, vec![])));
 }
 
@@ -358,6 +351,18 @@ fn choosing_a_library_from_the_library_tab_opens_it() {
     assert!(matches!(&commands[..], [look] if looks(look)), "only looked at");
     let commands = app.step(Msg::Tab(Tab::Import));
     assert!(commands.iter().any(looks), "looked at again, as its folders may have changed");
+}
+
+#[test]
+fn a_zip_chosen_on_an_earlier_day_is_looked_for_with_its_others() {
+    let counts = |takeout: &str| {
+        let mut app = App::default();
+        let setup = Setup { takeout: Some(takeout.into()), ..Setup::default() };
+        app.merge.screen = Screen::Setup(setup);
+        let is_count = |command: &Cmd| matches!(command, Cmd::Merge(merge::Cmd::CountParts(zip)) if zip == Path::new(takeout));
+        app.step(Msg::Tab(Tab::Import)).iter().filter(|command| is_count(command)).count()
+    };
+    assert_eq!((counts("/exports/a-001.zip"), counts("/exports")), (1, 0));
 }
 
 #[test]

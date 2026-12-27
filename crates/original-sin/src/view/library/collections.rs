@@ -48,11 +48,12 @@ fn happening(overview: &Overview, collection: &Collection) -> Option<String> {
 }
 
 /// The collections there is one of, with their names.
-const FIXED: [(&str, Collection); 11] = [
+const FIXED: [(&str, Collection); 12] = [
     ("All photos", Collection::All),
     ("Favourites", Collection::Favorites),
     ("Picked", Collection::Picked),
     ("Rejected", Collection::Rejected),
+    ("Thrown away", Collection::Trashed),
     ("No date", Collection::Undated),
     ("Untagged", Collection::Untagged),
     ("No place", Collection::Unplaced),
@@ -104,7 +105,7 @@ fn counted(
 /// The collections there is one of, but for those that are empty or only
 /// there once looked for.
 fn one_of_each(o: &Overview) -> impl Iterator<Item = Named> {
-    let said = [o.total, o.favorites, o.picked, o.rejected];
+    let said = [o.total, o.favorites, o.picked, o.rejected, o.trashed];
     let lacking = [o.undated, o.untagged, o.unplaced];
     let judged = [o.blurry, o.closed_eyes, o.in_bursts];
     let counts = said.into_iter().chain(lacking).chain(judged);

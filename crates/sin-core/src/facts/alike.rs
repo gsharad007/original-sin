@@ -68,8 +68,8 @@ impl Facts {
     pub fn recorded_alike(&self, other: &Self) -> bool {
         !self.is_photo()
             && !other.is_photo()
-            && self.utc.is_some()
-            && self.utc == other.utc
+            && self.taken_utc().is_some()
+            && self.taken_utc() == other.taken_utc()
             && Camera::is_compatible(self.camera.as_ref(), other.camera.as_ref())
     }
 

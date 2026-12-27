@@ -259,13 +259,16 @@ fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
     create_new(to, &fs::read(from)?)
 }
 
+mod moved;
+pub use moved::remember;
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::RefCell;
 
     use super::*;
 
-    fn library(files: &[&str]) -> tempfile::TempDir {
+    pub(super) fn library(files: &[&str]) -> tempfile::TempDir {
         let root = tempfile::tempdir().expect("temp");
         for file in files {
             let path = root.path().join(file);

@@ -147,9 +147,8 @@ fn levels(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked =
         tuned(ui, dark, |value| Adjust::Levels(level(value).min(white.saturating_sub(1)), white));
     let light = Dial::new("White point", f64::from(white), 1.0..=255.0).resting(255.0);
-    picked.extend(tuned(ui, light, |value| {
-        Adjust::Levels(black, level(value).max(black.saturating_add(1)))
-    }));
+    let raised = |value| Adjust::Levels(black, level(value).max(black.saturating_add(1)));
+    picked.extend(tuned(ui, light, raised));
     picked
 }
 

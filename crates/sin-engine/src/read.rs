@@ -2,11 +2,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rayon::prelude::*;
-use sin_core::{ContentHash, Facts};
+use sin_core::{ContentHash, Facts, Google};
 
 use crate::beside;
 use crate::cache::Cache;
 use crate::cancel::{Cancel, Cancelled};
+use crate::clock::Changed;
+use crate::export::is_bin;
 use crate::keepsakes::Note;
 use crate::listing::{Item, Listing};
 use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs, start_of};
@@ -15,17 +17,26 @@ use crate::sidecar;
 use crate::source::Opener;
 use crate::unreadable::Unreadable;
 
+mod kept;
+mod reuse;
+
+use kept::{completed, unmixed, untold};
+use reuse::How;
+pub use reuse::Reuse;
+
 pub(crate) struct Read {
     pub facts: Vec<Facts>,
     /// What the files beside a Takeout's photos say of them.
     pub notes: Vec<Note>,
     pub unreadable: Vec<Unreadable>,
+    pub reuse: Reuse,
 }
 
 impl Read {
     fn take(&mut self, result: Result<Known, Unreadable>) {
         match result {
-            Ok((facts, note)) => {
+            Ok(Known { facts, note, how }) => {
+                self.reuse.take(&facts, how);
                 self.facts.push(facts);
                 self.notes.extend(note);
             }
@@ -46,6 +57,8 @@ pub(crate) struct Source<'a> {
     pub root: &'a Path,
     pub listing: &'a Listing,
     pub cache: &'a Cache,
+    /// Whether to read every file again, known or not.
+    pub again: bool,
 }
 
 impl Source<'_> {
@@ -78,14 +91,27 @@ impl Source<'_> {
         }
         Ok(self
             .facts_of(opener, item)
-            .map(|facts| self.finish((opener, item), facts))
+            .map(|(facts, how)| self.finish((opener, item), (facts, how)))
             .map_err(|error| Unreadable::new(self.root.join(&item.relative), &error)))
     }
 
-    fn facts_of(&self, opener: &mut Opener, item: &Item) -> std::io::Result<Facts> {
-        if let Some(cached) = self.cache.lookup(item) {
-            return Ok(self.with_details(opener, item, cached));
+    /// The facts of a file, from an earlier scan if it is as it was then.
+    fn facts_of(&self, opener: &mut Opener, item: &Item) -> std::io::Result<(Facts, How)> {
+        let kept = self.cache.lookup(item);
+        if let Some(kept) = kept.as_ref().filter(|_| !self.again) {
+            return Ok((self.with_details(opener, item, kept.clone()), How::Kept));
         }
+        let found = self.read_whole(opener, item)?;
+        Ok(match kept {
+            Some(kept) if kept.content == found.content => {
+                (Facts { visual: kept.visual, ..found }, How::Read)
+            }
+            Some(_) => (found, How::Altered),
+            None => (found, How::Read),
+        })
+    }
+
+    fn read_whole(&self, opener: &mut Opener, item: &Item) -> std::io::Result<Facts> {
         let (content, kept, moov) = opener.read_with(self.root, &item.relative, |reader| {
             hash_keep_and_sniff(reader, keeps_in_memory(item), sniffs(item))
         })?;
@@ -95,7 +121,10 @@ impl Source<'_> {
     /// What was kept of a photo with what an older version did not read of
     /// it, read from the photo now.
     fn with_details(&self, opener: &mut Opener, item: &Item, kept: Facts) -> Facts {
-        if !self.cache.lacks_details(item) {
+        let is_mixed = self.side == Side::Takeout && self.cache.is_mixed();
+        let kept = if is_mixed { unmixed(kept) } else { kept };
+        let is_read_again = self.cache.lacks_details(item) || (is_mixed && kept.is_photo());
+        if !is_read_again {
             return kept;
         }
         let start = opener.read_with(self.root, &item.relative, start_of);
@@ -105,15 +134,15 @@ impl Source<'_> {
         completed(kept, found)
     }
 
-    fn finish(&self, (opener, item): (&mut Opener, &Item), facts: Facts) -> Known {
+    fn finish(&self, (opener, item): (&mut Opener, &Item), (facts, how): (Facts, How)) -> Known {
         if self.side == Side::Library {
-            return (facts, None);
+            return Known { facts, note: None, how };
         }
-        let Some((file, text)) = self.beside(opener, item) else {
-            return (dated(facts, item, None), None);
-        };
-        let note = noted(item, facts.content, (file, &text));
-        (dated(facts, item, Some(&text)), Some(note))
+        let beside = self.beside(opener, item);
+        let content = facts.content;
+        let facts = told(facts, item, beside.as_ref().map(|(_, text)| text.as_str()));
+        let note = beside.map(|(file, text)| noted(item, content, (file, &text)));
+        Known { facts: if self.cache.is_mixed() { untold(facts) } else { facts }, note, how }
     }
 
     /// The file about this one, and what it says.
@@ -129,62 +158,31 @@ fn noted(item: &Item, content: ContentHash, (file, text): (PathBuf, &str)) -> No
     Note { photo, folder, content, file, told: beside::told(text) }
 }
 
-/// What was kept of a photo, with what is found in it now where nothing
-/// was known.
-fn completed(kept: Facts, found: Facts) -> Facts {
-    Facts {
-        local: kept.local.or(found.local),
-        fraction: kept.fraction.or(found.fraction),
-        utc: kept.utc.or(found.utc),
-        shape: found.shape.or(kept.shape),
-        camera: found.camera.or(kept.camera),
-        place: kept.place.or(found.place),
-        said: kept.said.or(found.said),
-        shot: found.shot,
-        clip: found.clip,
-        cut_short: found.cut_short,
-        ..kept
-    }
-}
-
-/// The facts of a Takeout file with what the file beside it says.
-fn dated(facts: Facts, item: &Item, beside: Option<&str>) -> Facts {
-    let found = beside.map(sidecar::parse).unwrap_or_default();
-    Facts {
-        utc: found.taken.or(facts.utc),
-        place: found.place,
-        caption: found.caption,
-        modified: item.modified,
-        ..facts
-    }
+/// The facts of a Takeout file with what the file beside it says. With none,
+/// one in the folder of the bin is in the bin.
+fn told(facts: Facts, item: &Item, beside: Option<&str>) -> Facts {
+    let is_trashed = beside.is_none() && is_bin(&item.folder);
+    let binned = || Google { is_trashed, ..Google::default() };
+    let google = beside.map_or_else(binned, sidecar::parse);
+    let google = (google != Google::default()).then(|| Box::new(google));
+    Facts { google, modified: item.modified.map(Changed::second), ..facts }
 }
 
 /// What was read of a file, and what the file beside it says.
-type Known = (Facts, Option<Note>);
+struct Known {
+    facts: Facts,
+    note: Option<Note>,
+    how: How,
+}
 
 /// The files read and those that could not be, with each video that gave
 /// only universal time put on a clock.
 fn sorted(results: Vec<Result<Known, Unreadable>>) -> Read {
-    let mut read = Read { facts: vec![], notes: vec![], unreadable: vec![] };
+    let mut read =
+        Read { facts: vec![], notes: vec![], unreadable: vec![], reuse: Reuse::default() };
     for result in results {
         read.take(result);
     }
     crate::clocks::settle(&mut read.facts, &jiff::tz::TimeZone::system());
     read
-}
-
-#[cfg(test)]
-mod tests {
-    use sin_core::{ContentHash, MediaKind};
-
-    use super::*;
-
-    #[test]
-    fn what_was_kept_of_a_photo_is_completed_with_what_is_found_now() {
-        let bare =
-            || Facts::bare("a.jpg".into(), MediaKind::Photo, ContentHash::from_bytes([1; 32]));
-        let clip = Some(ContentHash::from_bytes([2; 32]));
-        let all = completed(bare(), Facts { clip, cut_short: true, ..bare() });
-        assert_eq!((all.clip, all.cut_short), (clip, true));
-    }
 }

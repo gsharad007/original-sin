@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sin_backup::{OWN_FOLDER, Summary};
+use sin_backup::Summary;
 
 use super::tools::Purpose;
 use super::{Cmd, Library};
@@ -15,13 +15,11 @@ use crate::app::tasks::Kind;
 use crate::text;
 
 mod places;
+mod telling;
 pub(crate) use places::{Backups, Place};
 
 use places::Due;
-
-const ALL_READ: &str = "Every copy was read back and checked.";
-const NEW_READ: &str = "The new copies were read back and checked, those already there only by \
-                        size and time: Check every copy, in the Backup menu, reads them all.";
+pub(crate) use telling::told;
 
 /// How a backup went.
 #[derive(Debug)]
@@ -142,36 +140,6 @@ impl Library {
 
 fn folders(places: &[Place]) -> Vec<PathBuf> {
     places.iter().map(|place| place.folder.clone()).collect()
-}
-
-/// What to tell the user about a backup.
-pub(crate) fn told(report: &Report) -> String {
-    let folder = report.folder.display();
-    let summary = match &report.result {
-        Ok(summary) => summary,
-        Err(why) => return format!("Nothing was backed up to {folder}: {why}"),
-    };
-    let said = if summary.stopped {
-        let copied = files(summary.added + summary.replaced);
-        format!("Backup stopped. {copied} copied to {folder} before it did.")
-    } else {
-        let [added, replaced, unchanged] =
-            [summary.added, summary.replaced, summary.unchanged].map(text::count);
-        format!(
-            "Backed up to {folder}: {added} new, {replaced} changed, {unchanged} already \
-                there. {}",
-            if report.deep || summary.unchanged == 0 { ALL_READ } else { NEW_READ }
-        )
-    };
-    failures(&summary.failed, "backed up") + &said + &kept(summary.replaced)
-}
-
-/// Where the earlier copies of changed files went, if any changed.
-fn kept(replaced: usize) -> String {
-    if replaced == 0 {
-        return String::new();
-    }
-    format!(" The earlier copies of changed files are in {OWN_FOLDER}.")
 }
 
 pub(crate) fn files(count: usize) -> String {

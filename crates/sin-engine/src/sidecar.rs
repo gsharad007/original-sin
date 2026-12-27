@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use sin_core::{Place, UtcSecond};
+use sin_core::{Google, Place, UtcSecond};
 
 #[derive(Deserialize)]
 struct Raw {
@@ -10,6 +10,7 @@ struct Raw {
     #[serde(rename = "geoDataExif")]
     geo_exif: Option<Geo>,
     description: Option<String>,
+    trashed: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -31,23 +32,18 @@ struct Geo {
     altitude: Option<f64>,
 }
 
-#[derive(Debug, Default, PartialEq)]
-pub(crate) struct Sidecar {
-    pub taken: Option<UtcSecond>,
-    pub place: Option<Place>,
-    pub caption: Option<String>,
-}
-
-pub(crate) fn parse(json: &str) -> Sidecar {
-    let Ok(raw) = serde_json::from_str::<Raw>(json) else { return Sidecar::default() };
-    let place = [raw.geo, raw.geo_exif]
-        .into_iter()
-        .flatten()
-        .find_map(|geo| Place::try_new(geo.latitude, geo.longitude, geo.altitude));
-    Sidecar {
+/// What the file beside a photo says of it; nothing if it cannot be read.
+pub(crate) fn parse(json: &str) -> Google {
+    let Ok(raw) = serde_json::from_str::<Raw>(json) else { return Google::default() };
+    let places = [raw.geo, raw.geo_exif].into_iter().flatten();
+    let mut places =
+        places.filter_map(|geo| Place::try_new(geo.latitude, geo.longitude, geo.altitude));
+    let caption = raw.description.map(|text| text.trim().to_owned());
+    Google {
         taken: raw.taken.and_then(Stamp::second),
-        place,
-        caption: raw.description.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()),
+        place: places.next(),
+        caption: caption.filter(|text| !text.is_empty()),
+        is_trashed: raw.trashed == Some(serde_json::Value::Bool(true)),
     }
 }
 
@@ -81,6 +77,17 @@ mod tests {
             let unset = latitude == 0.0 && longitude == 0.0;
             prop_assert_eq!(found.place.is_some(), !unset);
         }
+    }
+
+    #[test]
+    fn a_photo_in_the_bin_is_said_to_be_and_an_odd_word_loses_no_date() {
+        let trashed = |value: &str| {
+            let json = format!(r#"{{"photoTakenTime":{{"timestamp":"9"}},"trashed":{value}}}"#);
+            let found = parse(&json);
+            assert_eq!(found.taken, Some(UtcSecond::from_unix(9)));
+            found.is_trashed
+        };
+        assert_eq!(["true", "false", "\"yes\"", "null"].map(trashed), [true, false, false, false]);
     }
 
     #[test]

@@ -54,6 +54,14 @@ pub(super) struct Counts<'a> {
 
 impl<'a> Counts<'a> {
     pub(super) fn take(&mut self, entry: &'a Entry) {
+        if entry.is_trashed() {
+            self.overview.trashed += 1;
+        } else {
+            self.take_kept(entry);
+        }
+    }
+
+    fn take_kept(&mut self, entry: &'a Entry) {
         let tally = |found: bool| usize::from(found);
         let o = &mut self.overview;
         o.total += 1;

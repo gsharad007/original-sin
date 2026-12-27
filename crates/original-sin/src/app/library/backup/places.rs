@@ -78,20 +78,25 @@ impl Backups {
         self.waiting.extend(due);
     }
 
+    /// The next backup to make. One never made in full compares every copy
+    /// already there too, as nothing has shown yet that they are right.
     pub(super) fn next(&mut self) -> Option<Due> {
-        self.waiting.pop_front()
+        let due = self.waiting.pop_front()?;
+        let is_new = |place: &&Place| place.folder == due.folder && place.last.is_none();
+        let is_unproven = self.of(&due.library).iter().any(|place| is_new(&place));
+        Some(Due { deep: due.deep || is_unproven, ..due })
     }
 
     /// Notes how a backup went, and tells how all since the first of them
     /// did, any that lacks something first. One the user stopped stops
     /// those after it.
     pub(super) fn note(&mut self, report: &Report, told: String) -> String {
+        let is_whole = report.result.as_ref().is_ok_and(|s| !s.lost && s.failed.is_empty());
         match &report.result {
             Ok(summary) if summary.stopped => self.waiting.clear(),
-            Ok(summary) if summary.failed.is_empty() => self.done(report),
+            _ if is_whole => self.done(report),
             _ => {}
         }
-        let is_whole = report.result.as_ref().is_ok_and(|summary| summary.failed.is_empty());
         self.said.insert(if is_whole { self.said.len() } else { 0 }, told);
         self.said.join(" ")
     }

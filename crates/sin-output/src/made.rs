@@ -228,15 +228,19 @@ fn jpeg(picture: &Deep, details: &[Field], (packet, making): Said<'_>) -> io::Re
 
 /// A JPEG segment holding the details as EXIF.
 fn exif_segment(details: &[Field]) -> io::Result<Vec<u8>> {
+    let payload = [&b"Exif\0\0"[..], &exif_of(details)?].concat();
+    let length = u16::try_from(payload.len() + 2).map_err(io::Error::other)?;
+    Ok([&[0xFF, APP1][..], &length.to_be_bytes(), &payload].concat())
+}
+
+fn exif_of(details: &[Field]) -> io::Result<Vec<u8>> {
     let mut writer = Writer::new();
     for field in details {
         writer.push_field(field);
     }
     let mut tiff = Cursor::new(Vec::new());
     writer.write(&mut tiff, false).map_err(|error| io::Error::other(error.to_string()))?;
-    let payload = [&b"Exif\0\0"[..], &tiff.into_inner()].concat();
-    let length = u16::try_from(payload.len() + 2).map_err(io::Error::other)?;
-    Ok([&[0xFF, APP1][..], &length.to_be_bytes(), &payload].concat())
+    Ok(tiff.into_inner())
 }
 
 /// A 16-bit sample at 8 bits, rounded.

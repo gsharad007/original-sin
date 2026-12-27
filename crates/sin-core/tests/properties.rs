@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use proptest::prelude::*;
 use sin_core::{
-    Action, Alike, Camera, ContentHash, Decisions, Dimensions, Facts, Layout, LocalSecond,
-    MediaKind, Place, Plan, Tier, UtcSecond, Verdict, VisualHash, is_sidecar_for, judge,
+    Action, Alike, Camera, ContentHash, Decisions, Dimensions, Doubt, Facts, Layout, LocalSecond,
+    MediaKind, Place, Plan, SkipReason, UtcSecond, Verdict, VisualHash, is_sidecar_for, judge,
 };
 
 fn arb_facts(prefix: &'static str) -> impl Strategy<Value = Facts> {
@@ -74,11 +74,22 @@ proptest! {
     }
 
     #[test]
-    fn a_moment_covers_only_a_picture_that_looks_the_same_and_is_no_richer((library, takeout) in scene()) {
+    fn the_same_shot_looks_the_same_and_is_no_richer((library, takeout) in scene()) {
         for (facts, judgement) in takeout.iter().zip(judge(&library, &takeout)) {
-            if let Verdict::Covered { by, tier: Tier::Moment } = &judgement.verdict {
-                let owner = library.iter().find(|f| &f.path == by).expect("in the library");
+            if let Verdict::Review { doubt: Doubt::Same, candidates } = &judgement.verdict {
+                let owner = library.iter().find(|f| f.path == candidates[0]).expect("in the library");
                 prop_assert!(facts.looks_like(owner) && !facts.richer_than(owner));
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_same_bytes_are_skipped_unasked((library, takeout) in scene()) {
+        let plan = Plan::new(&library, &takeout, judge(&library, &takeout), Layout::YearDay);
+        let held: BTreeSet<_> = library.iter().map(|f| f.content).collect();
+        for (facts, action) in takeout.iter().zip(plan.actions(&Decisions::new())) {
+            if let Action::Skip { why: SkipReason::Covered { .. }, .. } = action {
+                prop_assert!(held.contains(&facts.content));
             }
         }
     }

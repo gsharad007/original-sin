@@ -39,12 +39,32 @@ impl Findings {
     pub(super) fn counted(self) -> Self {
         let tally = Tally::of(&self.scan.judgements, &self.actions);
         let edited = self.needless().len();
-        Self { tally: Tally { brings: self.tally.brings, edited, ..tally }, ..self }
+        let Tally { brings, binned, .. } = self.tally;
+        Self { tally: Tally { brings, binned, edited, ..tally }, ..self }
     }
 
-    fn bringing(self, gains: Gains) -> Self {
-        let tally = Tally { brings: Brings::of(&gains), ..self.tally };
-        Self { tally, gains, ..self }
+    pub(super) fn bringing(self, gains: Gains) -> Self {
+        let all = Brings::of(&gains);
+        let rejected = if self.rejects_binned { all.rejected } else { 0 };
+        let brings = Brings { rejected, ..all };
+        Self { tally: Tally { brings, binned: all.rejected, ..self.tally }, gains, ..self }
+    }
+
+    /// With the library's photos that are in Google's bin rejected, or not.
+    pub(super) fn rejecting_binned(self, rejects_binned: bool) -> Self {
+        let gains = self.gains.clone();
+        Self { rejects_binned, ..self }.bringing(gains)
+    }
+
+    /// What is to be added: that a photo is in Google's bin only if the user
+    /// has such photos rejected.
+    pub(super) fn gains_wanted(&self) -> Gains {
+        let mut gains = self.gains.clone();
+        for extras in gains.values_mut() {
+            extras.is_trashed &= self.rejects_binned;
+        }
+        gains.retain(|_, extras| !extras.is_empty());
+        gains
     }
 
     /// With the gains of the choices now, whatever is still being worked

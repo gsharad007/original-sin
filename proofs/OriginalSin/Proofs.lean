@@ -120,7 +120,7 @@ theorem absolution_idempotent (library takeout : List Item) :
   rw [import_iff] at hcontra
   simp [hcontra.2.1] at hsome
 
-theorem coveredMoment_shape {o : Nat} (h : judgeOne library takeout t = .coveredMoment o) :
+theorem same_shape {o : Nat} (h : judgeOne library takeout t = .same o) :
     exists a, Membership.mem library a /\ a.id = o /\ owners library t = [a] /\
       isRep takeout t = true /\ exactOwner library t = none /\
       (claimants takeout).countP (shotAlike a) = 1 /\ richer t a = false /\
@@ -156,15 +156,15 @@ theorem mem_claimants {r : Item} (hm : Membership.mem takeout r) (hr : isRep tak
     Membership.mem (claimants takeout) r := by
   simp [claimants, List.mem_filter, hm, hr]
 
-theorem moment_exclusive
+theorem same_exclusive
     (hid : forall a, Membership.mem library a -> forall b, Membership.mem library b ->
       a.id = b.id -> a = b)
     {t1 t2 : Item} (m1 : Membership.mem takeout t1) (m2 : Membership.mem takeout t2) {o : Nat}
-    (v1 : judgeOne library takeout t1 = .coveredMoment o)
-    (v2 : judgeOne library takeout t2 = .coveredMoment o) : t1 = t2 := by
-  cases coveredMoment_shape v1 with
+    (v1 : judgeOne library takeout t1 = .same o)
+    (v2 : judgeOne library takeout t2 = .same o) : t1 = t2 := by
+  cases same_shape v1 with
   | intro a1 s1 =>
-  cases coveredMoment_shape v2 with
+  cases same_shape v2 with
   | intro a2 s2 =>
   have ha1 := s1.1
   have i1 := s1.2.1
@@ -191,12 +191,12 @@ theorem moment_exclusive
   simp at in1 in2
   exact in1.trans in2.symm
 
-theorem coveredMoment_sole_claimant {o : Nat} (m : Membership.mem takeout t)
-    (h : judgeOne library takeout t = .coveredMoment o) :
+theorem same_sole_claimant {o : Nat} (m : Membership.mem takeout t)
+    (h : judgeOne library takeout t = .same o) :
     exists a, Membership.mem library a /\ a.id = o /\
       forall r, Membership.mem takeout r -> isRep takeout r = true ->
         shotAlike a r = true -> r = t := by
-  cases coveredMoment_shape h with
+  cases same_shape h with
   | intro a s =>
   refine Exists.intro a (And.intro s.1 (And.intro s.2.1 ?_))
   intro r hm hr hs
@@ -219,11 +219,20 @@ theorem richer_waits_for_a_decision (decision : Nat -> Option Bool) {i : Nat}
     actionOf library takeout decision t = .decide t.id := by
   simp [actionOf, h, hd]
 
-/-- A photo is skipped for being taken at the same moment only when its
-picture looks like the one the library holds. -/
-theorem coveredMoment_looks_alike {o : Nat} (h : judgeOne library takeout t = .coveredMoment o) :
+/-- With no decision made, only a file whose bytes the library or another
+file of the Takeout holds is skipped. -/
+theorem only_the_same_bytes_are_skipped_unasked
+    (h : actionOf library takeout (fun _ => none) t = .skip t.id) :
+    (exists i, judgeOne library takeout t = .coveredExact i) \/
+      (exists i, judgeOne library takeout t = .redundant i) := by
+  unfold actionOf at h
+  split at h <;> simp_all
+
+/-- A photo is called the same as one of the library only when its picture
+looks like that one. -/
+theorem same_looks_alike {o : Nat} (h : judgeOne library takeout t = .same o) :
     exists a, Membership.mem library a /\ a.id = o /\ looksLike t a = true := by
-  cases coveredMoment_shape h with
+  cases same_shape h with
   | intro a s => exact Exists.intro a (And.intro s.1 (And.intro s.2.1 s.2.2.2.2.2.2.2))
 
 theorem richer_is_strictly_larger {i : Nat} (h : judgeOne library takeout t = .richer i) :

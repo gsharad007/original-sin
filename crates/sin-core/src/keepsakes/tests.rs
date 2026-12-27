@@ -3,7 +3,6 @@ use crate::hash::ContentHash;
 use crate::moment::LocalSecond;
 use crate::place::Place;
 use crate::plan::CopyJob;
-use crate::verdict::Tier;
 
 fn said(of: &[(&str, Extras)]) -> Gains {
     of.iter().map(|(path, extras)| (path.into(), extras.clone())).collect()
@@ -18,9 +17,9 @@ fn skipped(path: &str, why: SkipReason) -> Action {
 }
 
 fn covered(path: &str, by: &str) -> (Judgement, Action) {
-    let (by, tier) = (PathBuf::from(by), Tier::Exact);
-    let verdict = Verdict::Covered { by: by.clone(), tier };
-    (judged(path, verdict), skipped(path, SkipReason::Covered { by, tier }))
+    let by = PathBuf::from(by);
+    let verdict = Verdict::Covered { by: by.clone() };
+    (judged(path, verdict), skipped(path, SkipReason::Covered { by }))
 }
 
 fn redundant(path: &str, of: &str) -> (Judgement, Action) {
@@ -107,9 +106,25 @@ fn an_original_kept_gains_only_when_it_is_surely_the_same_photo() {
         !gains(&[("t.jpg", Extras::new(true, [], []))], &[], &[all]).is_empty()
     };
     assert!(gained(kept(Doubt::Richer, &["a.jpg"])));
+    assert!(gained(kept(Doubt::Same, &["a.jpg"])));
+    assert!(!gained(kept(Doubt::BinnedHere, &["a.jpg"])));
     assert!(!gained(kept(Doubt::Richer, &["a.jpg", "b.jpg"])));
     assert!(!gained(kept(Doubt::Lookalike, &["a.jpg"])), "looks alone prove nothing");
     assert!(!gained(kept(Doubt::Burst, &["a.jpg"])));
+}
+
+#[test]
+fn that_a_photo_is_in_a_bin_is_told_unless_it_is_known() {
+    let binned = Extras { is_trashed: true, ..Extras::default() };
+    let all = [covered("t.jpg", "a.jpg")];
+    let told = gains(&[("t.jpg", binned.clone())], &[], &all);
+    assert_eq!(told, said(&[("a.jpg", binned.clone())]));
+    let known = [("a.jpg", binned.clone())];
+    assert!(gains(&[("t.jpg", binned.clone())], &known, &all).is_empty());
+    assert!(
+        gains(&[("t.jpg", binned)], &[], &[copied("t.jpg", "a.jpg")]).is_empty(),
+        "someone wants it back"
+    );
 }
 
 #[test]
@@ -119,7 +134,8 @@ fn photos_undecided_or_out_of_sight_gain_nothing() {
     let verdict = Verdict::Review { doubt, candidates: vec!["a.jpg".into()] };
     let waiting = Action::Decide { path: "t.jpg".into(), doubt, candidates: vec!["a.jpg".into()] };
     assert!(gains(&brought, &[], &[(judged("t.jpg", verdict), waiting)]).is_empty());
-    for hidden in ["old.ZIP/a.jpg", ".picasaoriginals/a.jpg", "x/@eaDir/a.jpg"] {
+    for hidden in ["old.ZIP/a.jpg", ".picasaoriginals/a.jpg", "x/@eaDir/a.jpg", ".trashed-1-a.jpg"]
+    {
         assert!(gains(&brought, &[], &[covered("t.jpg", hidden)]).is_empty(), "{hidden}");
     }
 }

@@ -3,6 +3,9 @@ use sin_engine::{Phase, Thoroughness};
 
 use crate::model::Brings;
 
+mod importing;
+pub(crate) use importing::{date_source, is_sharper, merit, parts, reading};
+
 pub(crate) const TITLE: &str = "Original Sin";
 pub(crate) const LIBRARY_TITLE: &str = "Your library";
 pub(crate) const LIBRARY_HINT: &str =
@@ -23,8 +26,7 @@ pub(crate) const SKIP_FOR_NOW: &str = "Skip for now";
 pub(crate) const KEEP_ALL: &str = "Keep all my originals";
 pub(crate) const IMPORT_ALL: &str = "Import all of these";
 pub(crate) const IMPORT_RICHER: &str = "Import those of higher quality";
-pub(crate) const TAKEOUT_RICHER: &str = "Higher quality than your original";
-pub(crate) const ORIGINAL_RICHER: &str = "Your original is the higher quality";
+pub(crate) const KEEP_SAME: &str = "Keep mine where the new one is no better";
 pub(crate) const DETAILS_KEPT: &str = "had their capture time, place or caption kept beside them";
 pub(crate) const YOUR_ORIGINAL: &str = "Your original";
 pub(crate) const BETTER_ONE: &str = "The better version, also in this import";
@@ -55,6 +57,7 @@ pub(crate) fn brings(brings: Brings) -> Option<String> {
         some(brings.people, "person", "people"),
         some(brings.favorites, "favourite", "favourites"),
         some(brings.details, "photo's details", "photos' details"),
+        some(brings.rejected, "rejected mark", "rejected marks"),
     ];
     together(&counts.into_iter().flatten().collect::<Vec<_>>())
 }
@@ -120,11 +123,6 @@ pub(crate) const fn phase_name(phase: Phase) -> &'static str {
         Phase::Looking => "Comparing how photos look",
         Phase::Copying => "Copying",
     }
-}
-
-/// That a zip is only a part of what it was made with.
-pub(crate) fn part_of(zips: usize) -> String {
-    format!("This is one of {} zips of its export. Choose their folder to bring all.", count(zips))
 }
 
 #[cfg(test)]

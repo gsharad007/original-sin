@@ -140,7 +140,7 @@ fn a_library_whose_folder_is_gone_is_not_shown_as_an_empty_one() {
     let folder = tempfile::tempdir().expect("temp");
     let gone = folder.path().join("unplugged");
     let (post, inbox) = post();
-    open(&gone, &Cancel::default(), &post);
+    open((&gone, false), &Cancel::default(), &post);
     let why = hear(&inbox, |msg| match msg {
         Library::Load(load::Msg::Done(_, found)) => found.err(),
         _ => None,
@@ -325,11 +325,34 @@ fn the_writer_moves_photos_with_their_sidecars_in_turn() {
     let writer = Writer::start(post);
     let meta = Meta { favorite: true, ..Meta::default() };
     writer.write((root.path().into(), None), vec![("a.png".into(), 0, meta)]);
-    writer.organise(root.path().into(), Job::Relocate(vec![("a.png".into(), "trip/a.png".into())]));
+    writer.organise(
+        (root.path().into(), None),
+        Job::Relocate(vec![("a.png".into(), "trip/a.png".into())]),
+    );
     assert_eq!(organised(&inbox), [("a.png".into(), Ok(()))]);
     assert!(root.path().join("trip/a.png").is_file());
     assert!(root.path().join("trip/a.png.xmp").is_file(), "the sidecar went too");
     assert!(!root.path().join("a.png").exists());
+}
+
+#[test]
+fn a_photo_moved_is_not_read_again() {
+    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    photo(root.path(), "a.png");
+    let read = || {
+        let cached = sin_library::Cached { folder: Some(cache.path()), again: false };
+        let opened = sin_library::open(root.path(), cached, &Cancel::default(), &|_| {});
+        let reuse = opened.expect("read").reuse;
+        (reuse.read, reuse.kept)
+    };
+    assert_eq!((read(), read()), ((1, 0), (0, 1)));
+    let (post, inbox) = post();
+    let writer = Writer::start(post);
+    let moves = vec![("a.png".into(), "trip/a.png".into())];
+    let place = (root.path().into(), Some(sin_library::scans(cache.path())));
+    writer.organise(place, Job::Relocate(moves));
+    assert_eq!(organised(&inbox), [("a.png".into(), Ok(()))]);
+    assert_eq!(read(), (0, 1));
 }
 
 #[test]
@@ -340,7 +363,8 @@ fn the_writer_bins_photos_through_the_trash_it_is_given() {
     let root = tempfile::tempdir().expect("temp");
     photo(root.path(), "a.png");
     let (post, inbox) = post();
-    Writer::binning(post, refuse).organise(root.path().into(), Job::Trash(vec!["a.png".into()]));
+    Writer::binning(post, refuse)
+        .organise((root.path().into(), None), Job::Trash(vec!["a.png".into()]));
     assert_eq!(organised(&inbox), [("a.png".into(), Err("kept 1".to_owned()))]);
     assert!(root.path().join("a.png").is_file());
 }

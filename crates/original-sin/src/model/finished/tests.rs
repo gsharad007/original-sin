@@ -1,19 +1,13 @@
-use sin_core::{Extras, Layout};
+use sin_core::Extras;
 use sin_engine::fixture::job;
-use sin_engine::{Copied, CopyError, Thoroughness};
+use sin_engine::{Copied, CopyError};
 
 use super::*;
 
 /// What is left to add to two photos copied and one already there, once the
 /// copies went like this.
 fn gained(results: Vec<Result<Copied, CopyError>>) -> Vec<String> {
-    let request = ScanRequest {
-        library: "/photos".into(),
-        takeout: "/takeout".into(),
-        layout: Layout::YearDay,
-        by_hand: false,
-        depth: Thoroughness::Quick,
-    };
+    let request = ScanRequest::new("/photos".into(), "/takeout".into());
     let jobs = ["a.jpg", "b.jpg"].map(job);
     let actions = jobs.iter().cloned().map(Action::Copy).collect();
     let outcomes =

@@ -48,10 +48,8 @@ pub fn parse_shift(text: &str) -> Option<i64> {
     let (sign, body) = text
         .strip_prefix('-')
         .map_or_else(|| (1, text.strip_prefix('+').unwrap_or(text)), |body| (-1, body));
-    let mut total = 0_i64;
-    for token in body.split_whitespace() {
-        total = total.checked_add(token_seconds(token)?)?;
-    }
+    let add = |total: i64, token| total.checked_add(token_seconds(token)?);
+    let total = body.split_whitespace().try_fold(0, add)?;
     (!body.trim().is_empty()).then_some(sign * total)
 }
 

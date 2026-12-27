@@ -4,7 +4,7 @@
 //! one and the file about it in another. Exports of several accounts hold
 //! folders of the same names too, which are not the same folders.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
@@ -35,19 +35,65 @@ fn export_name(part: &str) -> Option<String> {
     (is_whole && is_stamp(stamp)).then(|| format!("takeout-{stamp}"))
 }
 
-/// How many zips beside this one, itself among them, hold parts of its
-/// export; one if its name says nothing of others.
+/// The zips an export came in, as far as they are in one folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Parts {
+    /// The names of those there.
+    pub zips: Vec<PathBuf>,
+    /// The numbers of those that are not, though a later one is.
+    pub missing: Vec<u32>,
+}
+
+/// The zips beside this one, itself among them, that hold parts of its
+/// export; only itself if its name says nothing of others.
 #[must_use]
-pub fn zips_of_export(zip: &Path) -> usize {
+pub fn parts_of_export(zip: &Path) -> Parts {
     let export = |path: &Path| {
         let name = path.file_name()?.to_str()?;
         export_name(name).filter(|_| is_zip(path))
     };
-    let Some(mine) = export(zip) else { return 1 };
+    let alone = || Parts {
+        zips: zip.file_name().map(PathBuf::from).into_iter().collect(),
+        ..Parts::default()
+    };
+    let Some(mine) = export(zip) else { return alone() };
     let beside = zip.parent().and_then(|folder| std::fs::read_dir(folder).ok());
     let beside = beside.into_iter().flatten().filter_map(Result::ok);
-    beside.filter(|entry| export(&entry.path()).as_ref() == Some(&mine)).count().max(1)
+    let parts = beside.filter(|entry| export(&entry.path()).as_ref() == Some(&mine));
+    let mut zips: Vec<PathBuf> = parts.map(|entry| entry.file_name().into()).collect();
+    if zips.is_empty() {
+        return alone();
+    }
+    zips.sort();
+    let missing = missing(&zips);
+    Parts { zips, missing }
 }
+
+/// The numbers up to the last part that no part has. Each batch of parts,
+/// as `takeout-20250429T152021Z-2-001.zip` is of the second, counts anew.
+fn missing(zips: &[PathBuf]) -> Vec<u32> {
+    let mut batches = BTreeMap::<String, BTreeSet<u32>>::new();
+    for (batch, number) in zips.iter().filter_map(|zip| numbered(zip)) {
+        batches.entry(batch).or_default().insert(number);
+    }
+    let gaps = |there: &BTreeSet<u32>| {
+        let last = there.last().copied().unwrap_or_default();
+        (1..last).filter(|number| !there.contains(number)).collect::<Vec<_>>()
+    };
+    batches.values().flat_map(gaps).collect()
+}
+
+/// The part's number, and its name without that.
+fn numbered(zip: &Path) -> Option<(String, u32)> {
+    let stem = zip.file_stem()?.to_str()?;
+    let (batch, number) = stem.rsplit_once('-')?;
+    let digits: String = number.chars().take_while(char::is_ascii_digit).collect();
+    Some((batch.to_ascii_lowercase(), digits.parse().ok().filter(|number| *number < MOST_PARTS)?))
+}
+
+/// More zips than any export comes in: a larger number in a name is none of
+/// a part.
+const MOST_PARTS: u32 = 10_000;
 
 /// Whether it is a time such as `20250429t152021z`.
 fn is_stamp(text: &str) -> bool {
@@ -86,6 +132,16 @@ const ALBUM_FILES: [&str; 7] = [
 pub(crate) fn is_albums(folder: &Path, file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     ALBUM_FILES.iter().any(|start| name.starts_with(start)) && is_of_photos(folder)
+}
+
+/// What the bin of Google Photos is called in exports.
+const BINS: [&str; 8] =
+    ["trash", "bin", "papierkorb", "corbeille", "papelera", "cestino", "prullenbak", "lixeira"];
+
+/// Whether the folder is the bin of Google Photos, as far as folders tell.
+pub(crate) fn is_bin(folder: &Path) -> bool {
+    let name = folder.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    BINS.contains(&name.as_str()) && is_of_photos(folder)
 }
 
 /// Whether a folder within a `Takeout` is one of Google Photos: the only of

@@ -29,8 +29,7 @@ pub(crate) fn restore(get: impl Fn(&str) -> Option<String>) -> Setup {
         layout: layout.unwrap_or_default(),
         by_hand: get(LAYOUT_BY_HAND).as_deref() == Some("yes"),
         depth,
-        parts: 0,
-        problem: None,
+        ..Setup::default()
     }
 }
 
@@ -199,8 +198,7 @@ mod tests {
             layout: Layout::YearMonth,
             by_hand: true,
             depth: Thoroughness::Deep,
-            parts: 0,
-            problem: None,
+            ..Setup::new()
         };
         let stored: BTreeMap<_, _> = pairs(&setup).into_iter().collect();
         assert_eq!(restore(|key| stored.get(key).cloned()), setup);

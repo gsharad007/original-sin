@@ -34,7 +34,8 @@ impl Catalog {
 
     /// How many photos are favourites, picked and rejected.
     fn marked(&self) -> [usize; 3] {
-        self.entries.iter().fold([0; 3], |[favorites, picked, rejected], Entry { meta, .. }| {
+        let kept = self.entries.iter().filter(|entry| !entry.is_trashed());
+        kept.fold([0; 3], |[favorites, picked, rejected], Entry { meta, .. }| {
             [
                 favorites + usize::from(meta.favorite),
                 picked + usize::from(meta.flag == Flag::Picked),
@@ -86,6 +87,8 @@ pub struct Overview {
     pub picked: usize,
     /// How many are flagged as rejects.
     pub rejected: usize,
+    /// How many a phone threw away, which no other count takes in.
+    pub trashed: usize,
     /// How many have no date.
     pub undated: usize,
     /// How many have no keywords.

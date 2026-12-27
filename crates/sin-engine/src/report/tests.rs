@@ -1,6 +1,6 @@
 use std::io;
 
-use sin_core::{ContentHash, Tier};
+use sin_core::ContentHash;
 
 use super::*;
 use crate::absolve::{Copied, CopyError};
@@ -90,7 +90,7 @@ fn decide(path: &str, doubt: Doubt, candidates: &[&str]) -> Action {
 fn a_clip_within_a_photo_is_not_called_identical_to_it() {
     let photo = || PathBuf::from("A.MP.jpg");
     let actions = [
-        skip("A.MP", SkipReason::Covered { by: photo(), tier: Tier::Exact }),
+        skip("A.MP", SkipReason::Covered { by: photo() }),
         skip("A.mp4", SkipReason::Redundant { of: photo() }),
     ];
     let said = table(&actions, &[]).into_iter().map(|row| row[2].clone());
@@ -104,8 +104,7 @@ fn a_clip_within_a_photo_is_not_called_identical_to_it() {
 fn skips_say_which_original_covers_them() {
     let by = || PathBuf::from("lib\\A.jpg");
     let actions = [
-        skip("1", SkipReason::Covered { by: by(), tier: Tier::Exact }),
-        skip("2", SkipReason::Covered { by: by(), tier: Tier::Moment }),
+        skip("1", SkipReason::Covered { by: by() }),
         skip("3", SkipReason::Redundant { of: by() }),
         skip("4", SkipReason::KeptOriginal),
     ];
@@ -113,7 +112,6 @@ fn skips_say_which_original_covers_them() {
         table(&actions, &[]),
         [
             row(["1", "skip", "original exists (identical bytes)", "lib/A.jpg", "", ""]),
-            row(["2", "skip", "original exists (same shot)", "lib/A.jpg", "", ""]),
             row(["3", "skip", "duplicate inside Takeout", "lib/A.jpg", "", ""]),
             row(["4", "skip", "reviewer kept the original", "", "", ""]),
         ]
@@ -132,6 +130,12 @@ fn open_questions_name_their_doubt_and_candidates() {
         asked(Doubt::Burst, &["lib\\A.jpg", "lib/B.jpg"]),
         row("taken at the same moment as an existing photo", "lib/A.jpg; lib/B.jpg")
     );
+    assert_eq!(
+        asked(Doubt::Same, &["lib/A.jpg"]),
+        row("same shot as an existing photo, but not the same file", "lib/A.jpg")
+    );
+    assert_eq!(asked(Doubt::BinnedHere, &[]).0, "the library holds it only in a phone's bin");
+    assert_eq!(asked(Doubt::BinnedThere, &[]).0, "it is in the bin of Google Photos");
     assert_eq!(asked(Doubt::Lookalike, &[]), row("looks like an existing photo", ""));
     assert_eq!(
         asked(Doubt::Richer, &[]),

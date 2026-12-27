@@ -44,9 +44,10 @@ impl Catalog {
         [Some(self.same_pictures()), looks, scenes].into_iter().flatten().flatten().collect()
     }
 
-    /// Each photo's place, but for virtual copies.
+    /// Each photo's place, but for virtual copies and what a phone threw
+    /// away.
     fn photos(&self) -> impl Iterator<Item = (usize, &Entry)> {
-        self.entries.iter().enumerate().filter(|(_, entry)| !entry.is_copy())
+        self.entries.iter().enumerate().filter(|(_, entry)| !entry.is_copy() && !entry.is_trashed())
     }
 
     /// Files with the same bytes, and those known to hold one picture.

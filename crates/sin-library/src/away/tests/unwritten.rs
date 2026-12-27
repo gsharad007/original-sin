@@ -71,7 +71,12 @@ fn what_waited_is_not_lost_when_the_first_opening_is_stopped() {
     fs::rename(desk.photo("a.jpg"), desk.photo("moved.jpg")).expect("moved");
     let scans = crate::scans(&desk.cache());
     assert_eq!(settle(&desk.root(), &[(desk.disk(), true)], Some(&scans)).gone.len(), 1);
-    let read = sin_engine::index(&desk.disk(), Some(&scans), &Cancel::default(), &|_| {});
+    let read = sin_engine::index(
+        &desk.disk(),
+        sin_engine::Memory { folder: Some(&scans), again: false },
+        &Cancel::default(),
+        &|_| {},
+    );
     assert_eq!(read.expect("read, but no further").facts.len(), 2);
     assert_eq!(named(&desk.stars()), [("b.jpg", 0), ("moved.jpg", 4)]);
 }

@@ -166,11 +166,13 @@ fn fits(cover: &Entry, partner: &Entry) -> bool {
     matches!(part(partner), Some(Part::Raw | Part::Live)) && close && agree
 }
 
-/// The files of each folder, but virtual copies, that share a `key`, where
+/// The files of each folder, but virtual copies and what a phone threw
+/// away, that share a `key`, where
 /// more than one does.
 fn groups<K: Hash + Eq>(entries: &[Entry], key: impl Fn(&Entry) -> Option<K>) -> Vec<Vec<usize>> {
     let mut groups: HashMap<(&Path, K), Vec<usize>> = HashMap::new();
-    for (at, entry) in entries.iter().enumerate().filter(|(_, entry)| !entry.is_copy()) {
+    let is_kept = |entry: &Entry| !entry.is_copy() && !entry.is_trashed();
+    for (at, entry) in entries.iter().enumerate().filter(|(_, entry)| is_kept(entry)) {
         if let Some(key) = key(entry) {
             groups.entry((entry.folder(), key)).or_default().push(at);
         }

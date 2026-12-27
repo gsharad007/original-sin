@@ -10,7 +10,7 @@ use crate::app::library::{Cmd, Field, edit, load, organise};
 /// Reads the library again and finds these photos in it, with `meanwhile`
 /// done between the asking and the answer.
 fn read_again(library: &mut Library, names: &[&str], meanwhile: impl FnOnce(&mut Library)) {
-    assert_eq!(library.load(load::Msg::Reload), [Cmd::Open { root: "/lib".into() }]);
+    assert_eq!(library.load(load::Msg::Reload), [Cmd::Open { root: "/lib".into(), again: false }]);
     meanwhile(library);
     let entries = names.iter().map(|name| entry(name, "2024:03:01 10:00:00")).collect();
     drop(library.load(load::Msg::Done("/lib".into(), Box::new(Ok(found(entries, vec![]))))));
@@ -26,7 +26,7 @@ fn of<'a>(library: &'a Library, name: &str) -> &'a Meta {
 }
 
 /// Five stars for the photos chosen.
-fn stars(library: &mut Library) {
+pub(super) fn stars(library: &mut Library) {
     let five = Edit::Rate(Rating::new(5).expect("five"));
     drop(library.edit(edit::Msg::Apply(five)));
 }
@@ -87,7 +87,7 @@ fn a_caption_half_typed_stays_and_an_untouched_field_follows_its_photo() {
     read_again(&mut library, &["a.jpg"], typing);
     assert_eq!(library.draft(Field::Caption), "At the");
     drop(library.edit(edit::Msg::Commit(Field::Caption)));
-    assert_eq!(library.load(load::Msg::Reload), [Cmd::Open { root: "/lib".into() }]);
+    assert_eq!(library.load(load::Msg::Reload), [Cmd::Open { root: "/lib".into(), again: false }]);
     let mut elsewhere = entry("a.jpg", "2024:03:01 10:00:00");
     elsewhere.meta.caption = Some("At the lake".into());
     let read = Box::new(Ok(found(vec![elsewhere], vec![])));

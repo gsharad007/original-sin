@@ -39,7 +39,7 @@ fn verdict<'a>(scan: &'a Scan, end: &str) -> &'a Verdict {
 }
 
 fn seconds(facts: &Facts) -> Option<i64> {
-    facts.utc.map(UtcSecond::unix)
+    facts.taken_utc().map(UtcSecond::unix)
 }
 
 #[test]

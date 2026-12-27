@@ -3,20 +3,18 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sin_core::{
-    Camera, ContentHash, Dimensions, Facts, Fraction, LiveId, LocalSecond, MediaKind, Place,
-    UtcSecond, VisualHash,
-};
+use sin_core::{ContentHash, Facts, MediaKind, UtcSecond};
 
+use crate::clock::Changed;
 use crate::listing::Item;
 use crate::rewritten::Rewritten;
 
 mod older;
+mod record;
 mod said;
 mod shot;
 
-use said::SaidRecord;
-use shot::ShotRecord;
+use record::{Key, Record, facts_of, item_of, key_of, record_of, text_of};
 
 /// 3 added the universal time videos give; 4 what photos say of
 /// themselves; 5 left out clocks worked out rather than read; 6 the
@@ -26,40 +24,9 @@ use shot::ShotRecord;
 /// where before only those that are plain TIFF were read, and how big its
 /// picture is rather than the small copy in it; 11 how the camera spells
 /// its name; 12 the clip a motion photo holds, and whether the picture is
-/// whole.
-const VERSION: u32 = 12;
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-struct Key {
-    path: String,
-    bytes: u64,
-    modified: Option<i64>,
-    crc: u32,
-}
-
-/// What every scan since version 3 keeps of a file, first in each record;
-/// a whole record in version 3.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct Basics {
-    content: [u8; 32],
-    local: Option<i64>,
-    shape: Option<(u32, u32)>,
-    camera: Option<String>,
-    visual: Option<u64>,
-    place: Option<(f64, f64, Option<f64>)>,
-    utc: Option<i64>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct Record {
-    basics: Basics,
-    said: Option<SaidRecord>,
-    live: Option<[u8; 16]>,
-    fraction: Option<u16>,
-    shot: Option<ShotRecord>,
-    clip: Option<[u8; 32]>,
-    cut_short: bool,
-}
+/// whole; 13 when files changed to the nanosecond, where before only the
+/// second was kept, and of a Takeout only what its files say of themselves.
+const VERSION: u32 = 13;
 
 #[derive(Serialize, Deserialize)]
 struct Stored {
@@ -70,28 +37,10 @@ struct Stored {
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
     entries: HashMap<Key, Record>,
-    /// Whether an older version kept it.
-    older: bool,
+    /// The version that kept it, if an older one.
+    older: Option<u32>,
     /// Photos an earlier version wrote into, by their hash now.
     rewritten: Rewritten,
-}
-
-fn key_of(item: &Item) -> Key {
-    Key {
-        path: item.relative.to_string_lossy().replace('\\', "/"),
-        bytes: item.bytes,
-        modified: item.modified.map(sin_core::UtcSecond::unix),
-        crc: item.crc,
-    }
-}
-
-/// The file a record was kept for; none if it is no photo or video.
-fn item_of(key: &Key) -> Option<Item> {
-    let relative: PathBuf = key.path.split('/').collect();
-    let kind = MediaKind::from_extension(relative.extension()?.to_str()?)?;
-    let folder = relative.parent().map(Path::to_path_buf).unwrap_or_default();
-    let modified = key.modified.map(UtcSecond::from_unix);
-    Some(Item { relative, kind, folder, bytes: key.bytes, modified, crc: key.crc })
 }
 
 pub(crate) fn file_for(folder: &Path, root: &Path) -> PathBuf {
@@ -104,7 +53,7 @@ impl Cache {
     pub(crate) fn load(file: Option<&Path>) -> Self {
         let bytes = file.and_then(|path| fs::read(path).ok()).unwrap_or_default();
         let version = postcard::take_from_bytes::<u32>(&bytes);
-        let older = version.as_ref().is_ok_and(|(version, _)| *version < VERSION);
+        let older = version.as_ref().ok().map(|(version, _)| *version).filter(|v| *v < VERSION);
         let entries = match version {
             Ok((VERSION, _)) => postcard::from_bytes::<Stored>(&bytes).ok().map(|s| s.entries),
             Ok((version, _)) => older::upgraded(version, &bytes),
@@ -118,7 +67,30 @@ impl Cache {
     /// Whether an older version kept a photo without all that is read of it
     /// now.
     pub(crate) fn lacks_details(&self, item: &Item) -> bool {
-        item.kind == MediaKind::Photo && self.older
+        item.kind == MediaKind::Photo && self.older.is_some_and(|version| version < 12)
+    }
+
+    /// Whether an older version kept it, which took what a Takeout says of a
+    /// file for what the file says.
+    pub(crate) const fn is_mixed(&self) -> bool {
+        self.older.is_some()
+    }
+
+    fn key(&self, item: &Item) -> Key {
+        let key = key_of(item);
+        let seconds = item.modified.map(|changed| changed.second().unix());
+        if self.older.is_some() { Key { modified: seconds, ..key } } else { key }
+    }
+
+    /// Each file kept, that is still a photo or video, with its record.
+    fn kept(&self) -> impl Iterator<Item = (Item, &Record)> {
+        let changed = |time| match self.older {
+            Some(_) => Changed::from_second(UtcSecond::from_unix(time)),
+            None => Changed::from_nanos(time),
+        };
+        self.entries.iter().filter_map(move |(key, record)| {
+            Some((item_of(key, key.modified.map(changed))?, record))
+        })
     }
 
     /// The hash a photo is known by: its first, if an earlier version wrote into it.
@@ -127,35 +99,35 @@ impl Cache {
     }
 
     pub(crate) fn lookup(&self, item: &Item) -> Option<Facts> {
-        let Record { basics, said, live, fraction, shot, clip, cut_short } =
-            self.entries.get(&key_of(item))?;
-        Some(Facts {
-            bytes: item.bytes,
-            local: basics.local.map(LocalSecond::from_unix),
-            fraction: fraction.map(Fraction::from_thousandths),
-            shape: basics.shape.and_then(|(w, h)| Dimensions::try_new(w, h)),
-            camera: basics.camera.as_deref().and_then(Camera::parse),
-            visual: basics.visual.map(VisualHash::from_bits),
-            place: basics.place.and_then(|(lat, lon, alt)| Place::try_new(lat, lon, alt)),
-            utc: basics.utc.map(UtcSecond::from_unix),
-            said: said.as_ref().map(|said| Box::new(said.said())),
-            live: live.map(LiveId::from_bytes),
-            shot: shot.as_ref().map(|shot| Box::new(shot.shot())),
-            clip: clip.map(ContentHash::from_bytes),
-            cut_short: *cut_short,
-            ..Facts::bare(item.relative.clone(), item.kind, ContentHash::from_bytes(basics.content))
-        })
+        self.entries.get(&self.key(item)).map(|record| facts_of(item, record))
     }
 
     /// Every file kept, as it was when it was read.
     pub(crate) fn items(&self) -> Vec<(Item, Facts)> {
-        let items = self.entries.keys().filter_map(item_of);
-        items
-            .filter_map(|item| {
-                let facts = self.lookup(&item)?;
-                Some((item.clone(), Facts { modified: item.modified, ..facts }))
-            })
-            .collect()
+        let known = |(item, record): (Item, &Record)| {
+            let modified = item.modified.map(Changed::second);
+            let facts = Facts { modified, ..facts_of(&item, record) };
+            (item, facts)
+        };
+        self.kept().map(known).collect()
+    }
+
+    /// Knows these files by where they are now, and says whether any was
+    /// known. One an older version kept stays so.
+    pub(crate) fn moved(&mut self, files: &[(PathBuf, PathBuf)]) -> bool {
+        let to: HashMap<String, String> =
+            files.iter().map(|(from, to)| (text_of(from), text_of(to))).collect();
+        let is_known = |key: &Key| to.contains_key(&key.path);
+        if self.older.is_some() || !self.entries.keys().any(is_known) {
+            return false;
+        }
+        let entries = std::mem::take(&mut self.entries).into_iter();
+        let renamed = entries.map(|(key, record)| match to.get(&key.path) {
+            Some(path) => (Key { path: path.clone(), ..key }, record),
+            None => (key, record),
+        });
+        self.entries = renamed.collect();
+        true
     }
 
     pub(crate) fn remembering(items: &[Item], facts: &[Facts]) -> Self {
@@ -165,32 +137,24 @@ impl Cache {
         Self { entries: facts.iter().filter_map(entry).collect(), ..Self::default() }
     }
 
+    /// With what `before` kept of the files that are none of `only` nor in
+    /// one of them; nothing to save if an older version kept that, which is
+    /// better left as it is.
+    pub(crate) fn beside(mut self, before: &Self, only: &[PathBuf]) -> Option<Self> {
+        if only.is_empty() {
+            return Some(self);
+        }
+        let is_other = |path: &str| !only.iter().any(|file| Path::new(path).starts_with(file));
+        let others = before.entries.iter().filter(|(key, _)| is_other(&key.path));
+        self.entries.extend(others.map(|(key, record)| (key.clone(), record.clone())));
+        before.older.is_none().then_some(self)
+    }
+
     pub(crate) fn save(&self, file: &Path) -> std::io::Result<()> {
         let entries = self.entries.clone().into_iter().collect();
         let stored = Stored { version: VERSION, entries };
         let bytes = postcard::to_stdvec(&stored).map_err(std::io::Error::other)?;
         crate::whole::write(file, &bytes)
-    }
-}
-
-fn record_of(facts: &Facts) -> Record {
-    let basics = Basics {
-        content: *facts.content.as_bytes(),
-        local: facts.local.filter(|_| !facts.clock_guessed).map(LocalSecond::unix),
-        shape: facts.shape.map(|s| (s.width(), s.height())),
-        camera: facts.camera.as_ref().map(|c| c.name().to_owned()),
-        visual: facts.visual.map(VisualHash::bits),
-        place: facts.place.map(|p| (p.latitude(), p.longitude(), p.altitude())),
-        utc: facts.utc.map(UtcSecond::unix),
-    };
-    Record {
-        basics,
-        said: facts.said.as_deref().map(SaidRecord::of),
-        live: facts.live.map(LiveId::to_bytes),
-        fraction: facts.fraction.map(Fraction::thousandths),
-        shot: facts.shot.as_deref().map(ShotRecord::of),
-        clip: facts.clip.map(|clip| *clip.as_bytes()),
-        cut_short: facts.cut_short,
     }
 }
 

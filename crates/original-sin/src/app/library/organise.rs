@@ -17,6 +17,7 @@ use crate::app::tasks::Kind;
 mod ask;
 
 mod settle;
+mod thrown;
 
 /// What a yes does.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,6 +81,10 @@ pub enum Msg {
     Rename,
     Template(String),
     Trash,
+    /// Put back chosen photos that a phone threw away.
+    PutBack,
+    /// Choose those on show that no photo in use is.
+    ChooseLost,
     /// Make a virtual copy of each chosen photo.
     VirtualCopy,
     Confirm,
@@ -98,12 +103,10 @@ impl Library {
                 self.ready().then_some(Cmd::PickFolder(Purpose::MoveTo)).into_iter().collect()
             }
             Msg::Rename => self.no_command(Self::open_rename),
-            Msg::Template(text) => self.no_command(|library| {
-                if let Some(renaming) = &mut library.organising.renaming {
-                    renaming.template = text;
-                }
-            }),
+            Msg::Template(text) => self.no_command(|library| library.name_by(text)),
             Msg::Trash => self.no_command(Self::ask_trash),
+            Msg::PutBack => self.no_command(Self::ask_put_back),
+            Msg::ChooseLost => self.no_command(Self::choose_lost),
             Msg::VirtualCopy => self.make_copies(),
             Msg::Confirm => self.confirm(),
             Msg::Cancel => self.no_command(|library| {
@@ -111,6 +114,12 @@ impl Library {
                 library.organising.renaming = None;
             }),
             Msg::Done(outcomes) => self.organised(&outcomes),
+        }
+    }
+
+    fn name_by(&mut self, template: String) {
+        if let Some(renaming) = &mut self.organising.renaming {
+            renaming.template = template;
         }
     }
 

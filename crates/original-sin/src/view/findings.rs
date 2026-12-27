@@ -106,7 +106,7 @@ fn header(mut header: egui_extras::TableRow<'_, '_>) {
 fn table_row(findings: &Findings, mut row: egui_extras::TableRow<'_, '_>) -> Option<Msg> {
     let index = *findings.visible.get(row.index())?;
     let (judgement, action) = findings.row(index)?;
-    let described = describe(judgement, action);
+    let described = describe(judgement, action, findings.told(&judgement.takeout));
     row.set_selected(findings.is_picked(&judgement.takeout));
     row.col(|ui| badge(ui, described.label, theme::bucket_color(described.bucket)));
     row.col(|ui| path_label(ui, &judgement.takeout));

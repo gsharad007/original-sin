@@ -63,8 +63,7 @@ fn an_edited_version_stays_when_the_original_does_not_come() {
 fn an_original_the_library_has_is_enough_and_one_without_a_time_is_none() {
     let names = ["x.jpg", "x-edited.jpg"];
     let mut scan = import(&names);
-    let tier = sin_core::Tier::Exact;
-    scan.judgements[0].verdict = Verdict::Covered { by: "mine.jpg".into(), tier };
+    scan.judgements[0].verdict = Verdict::Covered { by: "mine.jpg".into() };
     assert_eq!(findings(&found(scan)).tally.edited, 1);
     let mut scan = import(&names);
     scan.takeout.iter_mut().for_each(|facts| facts.utc = None);

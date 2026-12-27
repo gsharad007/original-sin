@@ -89,11 +89,12 @@ impl Judge<'_> {
 }
 
 /// What makes a picture the better one: the most pixels, the best shot, a
-/// date, the least squeezed.
+/// date, the camera's own details, the least squeezed.
 fn picture(entry: &Entry) -> impl Ord + use<> {
     let facts = &entry.facts;
     let shot = entry.quality.map(Quality::rank);
-    (facts.shape.map(Dimensions::pixels), shot, facts.local.is_some(), facts.bytes)
+    let details = (facts.local.is_some(), facts.is_from_camera());
+    (facts.shape.map(Dimensions::pixels), shot, details, facts.bytes)
 }
 
 /// What tells one press of the shutter from any other: the camera and the

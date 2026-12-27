@@ -1,6 +1,8 @@
+use super::telling::{ALL_READ, NEW_READ};
 use super::*;
 use crate::app::library::testing::library;
 
+mod lost;
 mod places;
 
 fn report(result: Result<Summary, String>) -> Report {
@@ -39,6 +41,10 @@ fn ended(folder: &str, result: Result<Summary, String>) -> Msg {
     Msg::Done(Box::new(Report { folder: folder.into(), ..report(result) }))
 }
 
+fn dated(library: &Library) -> Vec<bool> {
+    library.backup_places().iter().map(|place| place.last.is_some()).collect()
+}
+
 #[test]
 fn every_folder_is_backed_up_to_in_turn_and_told_of_together() {
     let mut library = twice();
@@ -50,8 +56,7 @@ fn every_folder_is_backed_up_to_in_turn_and_told_of_together() {
     let notice = library.notice.clone().unwrap_or_default();
     assert!(notice.starts_with("Nothing was backed up to /one: not plugged in"), "{notice}");
     assert!(notice.contains("Backed up to /two: 1 new"), "{notice}");
-    let dated = library.backup_places().iter().map(|place| place.last.is_some());
-    assert_eq!(dated.collect::<Vec<_>>(), [false, true]);
+    assert_eq!(dated(&library), [false, true]);
     assert_eq!(
         library.backups.newest(Path::new("/lib")).map(|one| one.folder.clone()),
         Some("/two".into())
@@ -71,24 +76,12 @@ fn a_backup_that_lacks_something_is_told_of_before_one_that_does_not() {
 }
 
 #[test]
-fn stopping_one_stops_those_after_it_and_one_may_go_alone() {
-    let mut library = twice();
-    drop(library.backup(Msg::Run { deep: false }));
-    let stopped = Summary { stopped: true, ..summary(0, 0, 0) };
-    assert_eq!(library.backup(ended("/one", Ok(stopped))), []);
-    assert_eq!(sent(&library.backup(Msg::To("/two".into(), true))), Some(("/two", true)));
-    assert_eq!(library.backup(ended("/two", Ok(summary(1, 0, 0)))), []);
-    assert_eq!(library.backup(Msg::Forget("/one".into())), []);
-    assert_eq!(named(&library), ["/two"]);
-}
-
-#[test]
 fn another_library_opened_meanwhile_is_not_backed_up_in_its_place() {
     let mut library = twice();
     drop(library.backup(Msg::Run { deep: false }));
     library.root = Some("/other".into());
     let next = library.backup(ended("/one", Ok(summary(1, 0, 0))));
-    let same = Cmd::Backup { root: "/lib".into(), to: "/two".into(), deep: false };
+    let same = Cmd::Backup { root: "/lib".into(), to: "/two".into(), deep: true };
     assert_eq!(next, [same]);
     assert_eq!(library.backup(ended("/two", Ok(summary(1, 0, 0)))), []);
 }
@@ -101,7 +94,7 @@ fn an_import_is_backed_up_at_once_only_if_the_user_wants_that() {
     drop(library.backup(Msg::AfterImport(true)));
     assert_eq!(library.back_up_after_import(Path::new("/other")), []);
     library.root = None;
-    assert_eq!(sent(&library.back_up_after_import(lib)), Some(("/one", false)), "not even open");
+    assert_eq!(sent(&library.back_up_after_import(lib)), Some(("/one", true)), "not even open");
 }
 
 #[test]
@@ -138,7 +131,7 @@ fn the_first_backup_asks_for_a_folder_and_remembers_it() {
     let asked = library.backup(Msg::Run { deep: false });
     assert_eq!(asked, [Cmd::PickFolder(Purpose::Backup)]);
     let started = library.back_up_to("/backup".into());
-    let wanted = Cmd::Backup { root: "/lib".into(), to: "/backup".into(), deep: false };
+    let wanted = Cmd::Backup { root: "/lib".into(), to: "/backup".into(), deep: true };
     assert_eq!(started, [wanted]);
     assert!(library.tasks.is_running(Kind::Backup));
     assert_eq!(named(&library), ["/backup"]);

@@ -3,7 +3,6 @@ use std::path::Path;
 
 use super::*;
 use crate::facts::MediaKind;
-use crate::verdict::Tier;
 
 fn file(path: &str, label: u8) -> Facts {
     let kind = path.rsplit('.').next().and_then(MediaKind::from_extension);
@@ -47,12 +46,12 @@ fn a_new_file_left_out_is_not_copied_and_renames_no_other() {
 
 #[test]
 fn a_file_the_library_or_another_stands_for_is_never_copied() {
-    let covered = Verdict::Covered { by: "mine.jpg".into(), tier: Tier::Exact };
+    let covered = Verdict::Covered { by: "mine.jpg".into() };
     let files = [("a.jpg", covered), ("b.jpg", Verdict::Redundant { of: "a.jpg".into() })];
     let brought = ["a.jpg", "b.jpg"].map(|path| (path.into(), Choice::ImportTakeout));
     let actions = planned(&files, &Decisions::from(brought));
     let whys = [
-        SkipReason::Covered { by: "mine.jpg".into(), tier: Tier::Exact },
+        SkipReason::Covered { by: "mine.jpg".into() },
         SkipReason::Redundant { of: "a.jpg".into() },
     ];
     let skipped = ["a.jpg", "b.jpg"].into_iter().zip(whys);
@@ -85,6 +84,14 @@ fn a_clip_gets_a_name_that_programs_know() {
     let new = ["PXL.MP", "PXL.mp~2", "PXL.mp4"].map(|path| (path, Verdict::Import));
     let named = planned(&new, &Decisions::new());
     assert_eq!(names(&named), [Some("PXL.MP.mp4"), Some("PXL.mp~2.mp4"), Some("PXL.mp4")]);
+}
+
+#[test]
+fn a_copy_gets_the_name_a_file_had_before_the_bin() {
+    let new =
+        [("d/.trashed-1744119046-PXL_1.jpg", Verdict::Import), (".trashed-x.jpg", Verdict::Import)];
+    let named = planned(&new, &Decisions::new());
+    assert_eq!(names(&named), [Some("PXL_1.jpg"), Some(".trashed-x.jpg")]);
 }
 
 fn same_as(first: &str) -> Verdict {
@@ -138,7 +145,7 @@ fn a_clip_is_copied_only_when_no_photo_that_holds_it_is() {
 
 #[test]
 fn only_what_may_be_copied_is_open_and_choices_tell_on_what_is_tied() {
-    let covered = Verdict::Covered { by: "mine.jpg".into(), tier: Tier::Exact };
+    let covered = Verdict::Covered { by: "mine.jpg".into() };
     let files = [
         ("new.jpg", Verdict::Import),
         ("new2.jpg", same_as("new.jpg")),

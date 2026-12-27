@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, Checkbox, RichText};
 use sin_core::Layout;
 use sin_engine::Thoroughness;
 
@@ -9,6 +9,13 @@ use super::widgets::{card, muted, primary};
 use crate::model::{Msg, Setup, Side};
 use crate::text;
 use crate::theme;
+
+/// What bringing every zip is good for.
+const WHOLE: &str = "Google may put a photo in one zip and its date, album or place in another. \
+    All of them are read as one, unless the library is beside them.";
+/// When reading everything again is good.
+const AGAIN: &str = "Files that have the size and time they had before are taken as they were. \
+    This reads each one afresh, which is slower.";
 
 /// Choosing where photos come from; the library too, until there is one.
 pub(super) fn show(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -99,7 +106,23 @@ fn options(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
             messages.extend(picked.clicked().then_some(Msg::ChooseDepth(depth)));
         }
     });
+    messages.extend(sweep(setup, ui));
     messages
+}
+
+/// How much is read: every zip of an export, and files known already.
+fn sweep(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
+    let is_split = setup.parts.zips.len() > 1;
+    let (mut whole, mut again) = (setup.whole, setup.again);
+    ui.horizontal(|ui| {
+        let whole_box = Checkbox::new(&mut whole, "All zips of the export together");
+        let is_whole_told = ui.add_enabled(is_split, whole_box).on_hover_text(WHOLE).changed();
+        let is_again_told = ui.checkbox(&mut again, "Read every file again").on_hover_text(AGAIN);
+        let bring = is_whole_told.then_some(Msg::BringWhole(whole));
+        let read = is_again_told.changed().then_some(Msg::ReadAgain(again));
+        bring.into_iter().chain(read).collect()
+    })
+    .inner
 }
 
 fn footer(setup: &Setup, ui: &mut egui::Ui) -> Option<Msg> {
@@ -114,7 +137,9 @@ fn remark(setup: &Setup) -> RichText {
     let overlap = || setup.overlaps().then(|| text::OVERLAP.to_owned());
     let problem = setup.problem.clone().or_else(overlap);
     let problem = problem.map(|why| RichText::new(format!("Problem: {why}")).color(theme::DANGER));
-    let part = || (setup.parts > 1).then(|| muted(text::part_of(setup.parts)));
+    let part = || {
+        (setup.parts.zips.len() > 1).then(|| muted(text::parts(&setup.parts, setup.is_together())))
+    };
     problem.or_else(part).unwrap_or_default()
 }
 

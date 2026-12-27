@@ -74,7 +74,7 @@ fn thumbnails_told(post: Post) -> loader::Tell {
 /// every save is there.
 const fn takes_it_as_saved(command: &crate::app::library::Cmd) -> bool {
     use crate::app::library::Cmd as Library;
-    matches!(command, Library::Open { .. } | Library::Backup { .. })
+    matches!(command, Library::Open { .. } | Library::Backup { .. } | Library::Retell { .. })
 }
 
 pub(crate) fn detach(job: impl FnOnce() + Send + 'static) {
@@ -270,7 +270,7 @@ impl Shell {
             Library::KeepGains { root, gains } => self.writer.gains(root, gains),
             Library::SaveThings(things) => self.writer.cache(Kept::Things(things), cache_folder()),
             Library::SaveFaces(faces) => self.writer.cache(Kept::Faces(faces), cache_folder()),
-            Library::Organise { root, job } => self.writer.organise(root, job),
+            Library::Organise { root, job } => self.writer.organise((root, scans()), job),
             other => return Some(other),
         }
         None

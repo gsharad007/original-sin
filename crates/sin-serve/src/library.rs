@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use sin_catalog::question::{self, Known};
-use sin_catalog::{Catalog, Collection, Entry, Flag, Overview, Query, Question, Sort, SortKey};
+use sin_catalog::{Catalog, Collection, Entry, Overview, Query, Question, Sort, SortKey};
 use sin_core::ContentHash;
 use time::Date;
 
@@ -86,7 +86,7 @@ impl From<Library> for Shown {
 /// Whether the devices are shown this: not what is to be thrown away, nor
 /// copies that are only other edits.
 fn is_shown(entry: &Entry) -> bool {
-    entry.meta.flag != Flag::Rejected && !entry.is_copy()
+    !entry.is_rejected() && !entry.is_trashed() && !entry.is_copy()
 }
 
 impl Shown {
@@ -135,6 +135,8 @@ impl Shown {
 
 #[cfg(test)]
 mod tests {
+    use sin_catalog::Flag;
+
     use super::*;
     use crate::tests::{library, photo};
 
@@ -149,10 +151,12 @@ mod tests {
         let mut bad = photo("bad.jpg", 9);
         bad.meta.flag = Flag::Rejected;
         let _bad = library.catalog.add(bad);
+        let _thrown = library.catalog.add(photo(".trashed-1700000000-c.jpg", 8));
         let _copy = library.catalog.add_copy(0);
         let shown = Shown::from(library);
         assert_eq!(names(&shown, &shown.choose(&Collection::All, "")), ["beach.jpg", "ada.jpg"]);
         assert!(shown.find(&Id::from(ContentHash::from_bytes([9; 32])).to_string()).is_none());
+        assert!(shown.find(&Id::from(ContentHash::from_bytes([8; 32])).to_string()).is_none());
     }
 
     #[test]

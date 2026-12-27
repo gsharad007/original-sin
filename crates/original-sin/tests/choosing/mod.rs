@@ -1,4 +1,5 @@
 //! Choosing what an import brings, and where it goes.
+mod binned;
 mod edited;
 mod layouts;
 mod repeated;
@@ -125,16 +126,20 @@ fn a_poorer_version_is_shown_with_the_better_one() {
     let mut model = found(scan);
     let asked = model.step(Msg::Show(Filter::Only(Bucket::NeedsReview)));
     let loads = |command: &Cmd| match command {
-        Cmd::LoadPreview { path, .. } => path.clone(),
-        other => panic!("only previews are read: {other:?}"),
+        Cmd::LoadPreview { path, .. } => Some(path.clone()),
+        _ => None,
     };
-    let asked: Vec<_> = asked.iter().map(loads).collect();
+    let asked: Vec<_> = asked.iter().filter_map(loads).collect();
     assert_eq!(asked, [PathBuf::from("t/i0.jpg"), "t/i1.jpg".into()]);
     drop(model.step(Msg::PreviewReady("t/i1.jpg".into(), Some(vec![1].into()))));
     drop(model.step(Msg::PreviewReady("t/other.jpg".into(), None)));
     let findings = findings(&model);
-    assert!(matches!(&findings.beside, Preview::Ready(path, _) if path == Path::new("t/i1.jpg")));
-    assert!(matches!(&findings.preview, Preview::Loading(path) if path == Path::new("t/i0.jpg")));
+    assert!(
+        matches!(&findings.looks.beside, Preview::Ready(path, _) if path == Path::new("t/i1.jpg"))
+    );
+    assert!(
+        matches!(&findings.looks.preview, Preview::Loading(path) if path == Path::new("t/i0.jpg"))
+    );
     assert_eq!(findings.better_than(Path::new("t/i1.jpg")), None);
 }
 

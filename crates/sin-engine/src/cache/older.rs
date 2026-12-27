@@ -7,7 +7,9 @@ use serde::Deserialize;
 use serde::Serialize;
 use sin_core::{LiveId, MediaKind, UtcSecond};
 
-use super::{Basics, Key, Record, SaidRecord, ShotRecord};
+use super::record::{Basics, Key, Record};
+use super::said::SaidRecord;
+use super::shot::ShotRecord;
 
 impl From<Basics> for Record {
     fn from(basics: Basics) -> Self {
@@ -106,6 +108,7 @@ pub(super) fn upgraded(version: u32, bytes: &[u8]) -> Option<Vec<(Key, Record)>>
         6 | 7 => renewed::<RecordSeven>(bytes),
         8 => renewed::<RecordEight>(bytes),
         9..=11 => renewed::<RecordEleven>(bytes),
+        12 => renewed::<Record>(bytes),
         _ => None,
     }?;
     let zone = jiff::tz::TimeZone::system();

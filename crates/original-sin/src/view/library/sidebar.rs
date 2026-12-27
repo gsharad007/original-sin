@@ -50,12 +50,13 @@ fn smart(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 type Smart = (&'static str, Option<usize>, Collection);
 
 /// By what the user said of photos, or did not.
-const fn judged(o: &Overview) -> [Smart; 7] {
+const fn judged(o: &Overview) -> [Smart; 8] {
     [
         ("All photos", Some(o.total), Collection::All),
         ("\u{2665} Favourites", Some(o.favorites), Collection::Favorites),
         ("\u{2691} Picked", Some(o.picked), Collection::Picked),
         ("\u{2716} Rejected", Some(o.rejected), Collection::Rejected),
+        ("Thrown away", Some(o.trashed), Collection::Trashed),
         ("Untagged", Some(o.untagged), Collection::Untagged),
         ("No place", Some(o.unplaced), Collection::Unplaced),
         ("No date", Some(o.undated), Collection::Undated),

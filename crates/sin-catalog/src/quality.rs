@@ -51,8 +51,8 @@ impl Quality {
 /// group in the order taken, the groups in the order of their first photo.
 pub fn bursts(entries: &[Entry]) -> Vec<Vec<usize>> {
     let mut by_camera: BTreeMap<&str, Vec<(i64, usize)>> = BTreeMap::new();
-    let shots =
-        entries.iter().enumerate().filter(|(_, entry)| !entry.is_video() && !entry.is_copy());
+    let is_shot = |entry: &Entry| !entry.is_video() && !entry.is_copy() && !entry.is_trashed();
+    let shots = entries.iter().enumerate().filter(|(_, entry)| is_shot(entry));
     for (at, entry) in shots {
         if let (Some(camera), Some(taken)) = (entry.camera(), entry.taken()) {
             by_camera.entry(camera).or_default().push((taken, at));

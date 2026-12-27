@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use sin_core::{Action, CopyJob, Doubt, Facts, Judgement, Verdict};
+use sin_core::{Action, CopyJob, Dated, Doubt, Facts, Judgement, Verdict};
 
 use super::Findings;
 
@@ -86,6 +86,32 @@ impl Findings {
         }
     }
 
+    /// The first photo the file in doubt at `path` may be, if any.
+    #[must_use]
+    pub fn compared_with(&self, path: &Path) -> Option<PathBuf> {
+        match &self.scan.judgements.get(self.position(path)?)?.verdict {
+            Verdict::Review { candidates, .. } => candidates.first().cloned(),
+            _ => None,
+        }
+    }
+
+    /// How many files in doubt are the same photo as a library's and no
+    /// better.
+    #[must_use]
+    pub fn same_pending(&self) -> usize {
+        self.pending().filter(|(_, judgement)| is_same(judgement)).count()
+    }
+
+    /// What Google and the file say of it that the list shows.
+    #[must_use]
+    pub fn told(&self, path: &Path) -> Told {
+        let brought = self.scan.keepsakes.brought.get(path);
+        Told {
+            is_binned: brought.is_some_and(|extras| extras.is_trashed),
+            dated: self.takeout_facts(path).map(Facts::dated),
+        }
+    }
+
     /// How many files in doubt are better copies of a library photo.
     #[must_use]
     pub fn richer_pending(&self) -> usize {
@@ -98,6 +124,21 @@ impl Findings {
         both.filter(|(_, (_, action))| matches!(action, Action::Decide { .. }))
             .map(|(at, (judgement, _))| (at, judgement))
     }
+}
+
+/// What is said of a Takeout file besides its verdict.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// Whether Google has it in its bin and nowhere else.
+    pub is_binned: bool,
+    /// What its date rests on, once read.
+    pub dated: Option<Dated>,
+}
+
+/// Whether the file in doubt is the same photo as a library's, and no
+/// better.
+pub(super) const fn is_same(judgement: &Judgement) -> bool {
+    matches!(judgement.verdict, Verdict::Review { doubt: Doubt::Same, .. })
 }
 
 /// Whether the file in doubt is a better copy of a library photo.

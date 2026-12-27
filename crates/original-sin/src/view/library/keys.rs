@@ -52,10 +52,8 @@ impl Laid<'_> {
     /// What a command says from the photo in focus, and which is after it.
     fn answer(self, focus: usize, taken: Taken) -> Option<(usize, browse::Msg)> {
         if taken.id == "grid.choose" {
-            return Some((
-                focus,
-                browse::Msg::Click(Click { at: focus, toggle: true, range: false }),
-            ));
+            let click = Click { at: focus, toggle: true, range: false };
+            return Some((focus, browse::Msg::Click(click)));
         }
         let (_, way) = MOVES.into_iter().find(|(id, _)| *id == taken.id)?;
         let at = self.library.neighbour(focus, self.steps(focus, way)?)?;

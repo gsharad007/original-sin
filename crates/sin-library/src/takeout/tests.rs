@@ -93,8 +93,9 @@ fn what_a_takeout_says_goes_beside_the_photos_and_never_into_them() {
     assert_eq!(copy(root.path(), takeout.path(), &actions), [true, true, true]);
     assert_eq!(bytes_below(root.path()), before, "byte for byte");
     assert_eq!(bytes_below(takeout.path()), before);
-    let catalog =
-        crate::open(root.path(), None, &Cancel::default(), &|_| {}).expect("opened").catalog;
+    let catalog = crate::open(root.path(), crate::Cached::default(), &Cancel::default(), &|_| {})
+        .expect("opened")
+        .catalog;
     let clock = sin_engine::clock_here(sin_core::UtcSecond::from_unix(1_710_000_000));
     let told: Vec<_> = catalog
         .entries()

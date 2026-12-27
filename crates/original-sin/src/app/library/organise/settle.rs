@@ -132,14 +132,11 @@ impl Library {
 
     /// Shows another photo in the viewer, or closes it when there is none.
     fn view_at(&mut self, at: Option<usize>) {
-        match at {
-            Some(at) => {
-                if let Some(viewer) = &mut self.viewer {
-                    viewer.at = at;
-                    viewer.compare.clear();
-                }
-            }
-            None => self.viewer = None,
-        }
+        let shown = self.viewer.take().zip(at);
+        self.viewer = shown.map(|(viewer, at)| crate::app::library::Viewer {
+            at,
+            compare: Vec::new(),
+            ..viewer
+        });
     }
 }

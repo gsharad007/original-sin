@@ -29,10 +29,8 @@ impl Catalog {
             let moved = entry.local()?.unix().checked_add(seconds)?;
             Some(When::At(sin_core::LocalSecond::from_unix(moved)))
         };
-        let edits = chosen
-            .iter()
-            .filter_map(|&at| Some((at, Edit::Taken(Some(shifted(self.entries.get(at)?)?)))));
-        let edits: Vec<(usize, Edit)> = edits.collect();
+        let edit = |&at: &usize| Some((at, Edit::Taken(Some(shifted(self.entries.get(at)?)?))));
+        let edits: Vec<(usize, Edit)> = chosen.iter().filter_map(edit).collect();
         edits.iter().flat_map(|(at, edit)| self.apply(&[*at], edit)).collect()
     }
 

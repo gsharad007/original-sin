@@ -10,6 +10,7 @@ use sin_engine::fixture::{text, with_exif as with_fields};
 use sin_engine::{ScanOptions, Thoroughness};
 use tempfile::TempDir;
 
+mod google;
 mod support;
 use support::{
     TAKEN, World, encode, gradient, jpeg, put, roots, run_quick, run_with, same_in_both, with_exif,
@@ -33,6 +34,10 @@ fn both_verdicts(ours: &[u8], theirs: &[u8]) -> [Verdict; 2] {
 
 const fn is_asked(verdict: &Verdict) -> bool {
     matches!(verdict, Verdict::Review { doubt: Doubt::Burst, .. })
+}
+
+const fn is_same(verdict: &Verdict) -> bool {
+    matches!(verdict, Verdict::Review { doubt: Doubt::Same, .. })
 }
 
 #[test]
@@ -62,7 +67,7 @@ fn frames_of_a_burst_are_told_apart_however_alike_they_look() {
     assert_eq!(quick, Verdict::Import);
     assert!(matches!(deep, Verdict::Review { doubt: Doubt::Lookalike, .. }), "{deep:?}");
     let same = both_verdicts(&frame(400, 300, "12"), &frame(396, 297, "120"));
-    assert!(same.iter().all(|verdict| matches!(verdict, Verdict::Covered { .. })), "{same:?}");
+    assert!(same.iter().all(is_same), "{same:?}");
 }
 
 #[test]
@@ -78,12 +83,12 @@ fn a_bigger_takeout_version_of_a_known_shot_is_offered_for_review() {
 }
 
 #[test]
-fn a_smaller_takeout_version_is_simply_covered() {
+fn a_smaller_takeout_version_is_no_better_and_still_asked_about() {
     let world = world();
     put(world.library.path(), "2024/A.jpg", &shot(1200, 900));
     put(world.takeout.path(), "Photos from 2024/A.jpg", &shot(400, 300));
     let found = run_quick(&roots(world.library.path(), world.takeout.path()));
-    assert!(matches!(found.judgements[0].verdict, Verdict::Covered { .. }));
+    assert!(is_same(&found.judgements[0].verdict));
 }
 
 fn deep(world: &World) -> sin_engine::Scan {

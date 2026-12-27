@@ -46,7 +46,7 @@ impl Grown {
 }
 
 /// The photos of `name` to watch grow, oldest first: dated photos, not
-/// copies, videos or rejected, where their face is marked; one a day, at
+/// copies, videos, rejected or thrown away by a phone, where their face is marked; one a day, at
 /// most [`MOST`].
 #[must_use]
 pub fn photos(entries: &[Entry], name: &str) -> Vec<Grown> {
@@ -54,7 +54,7 @@ pub fn photos(entries: &[Entry], name: &str) -> Vec<Grown> {
         .iter()
         .enumerate()
         .filter(|(_, entry)| !entry.is_copy() && !entry.is_video())
-        .filter(|(_, entry)| !entry.is_rejected())
+        .filter(|(_, entry)| !entry.is_rejected() && !entry.is_trashed())
         .filter_map(|(at, entry)| {
             let face = face_of(entry, name)?;
             Some((Grown { at, face, taken: taken(entry)? }, rank(entry, face)))

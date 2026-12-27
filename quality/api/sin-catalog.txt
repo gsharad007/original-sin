@@ -1396,6 +1396,7 @@ pub sin_catalog::Collection::Search(alloc::string::String)
 pub sin_catalog::Collection::Tag(sin_catalog::Tag)
 pub sin_catalog::Collection::Thing(alloc::string::String)
 pub sin_catalog::Collection::Town(alloc::string::String, alloc::string::String)
+pub sin_catalog::Collection::Trashed
 pub sin_catalog::Collection::Undated
 pub sin_catalog::Collection::Unplaced
 pub sin_catalog::Collection::Untagged
@@ -1717,6 +1718,10 @@ pub fn sin_catalog::Catalog::name_places_of(&mut self, impl core::iter::traits::
 pub fn sin_catalog::Catalog::read(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
 pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
 impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::kept_nowhere_else(&self, &[usize]) -> alloc::vec::Vec<usize>
+pub fn sin_catalog::Catalog::put_back(&self, &[usize]) -> alloc::vec::Vec<(std::path::PathBuf, std::path::PathBuf)>
+pub fn sin_catalog::Catalog::still_kept(&self, usize) -> core::option::Option<&sin_catalog::Entry>
+impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::marks(&self, &[usize]) -> alloc::vec::Vec<sin_catalog::picks::Mark>
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::overview(&self) -> sin_catalog::Overview
@@ -1836,6 +1841,7 @@ pub fn sin_catalog::Entry::haystack(&self) -> alloc::string::String
 pub const fn sin_catalog::Entry::is_copy(&self) -> bool
 pub fn sin_catalog::Entry::is_rejected(&self) -> bool
 pub fn sin_catalog::Entry::is_taken_with(&self, &str) -> bool
+pub fn sin_catalog::Entry::is_trashed(&self) -> bool
 pub fn sin_catalog::Entry::is_video(&self) -> bool
 pub fn sin_catalog::Entry::iso_date(&self) -> core::option::Option<alloc::string::String>
 pub fn sin_catalog::Entry::lens(&self) -> core::option::Option<&str>
@@ -1977,6 +1983,7 @@ pub sin_catalog::Overview::searches: alloc::vec::Vec<(alloc::string::String, all
 pub sin_catalog::Overview::tags: alloc::vec::Vec<(sin_catalog::Tag, usize)>
 pub sin_catalog::Overview::things: alloc::vec::Vec<(alloc::string::String, usize)>
 pub sin_catalog::Overview::total: usize
+pub sin_catalog::Overview::trashed: usize
 pub sin_catalog::Overview::trips: alloc::vec::Vec<sin_catalog::trips::Trip>
 pub sin_catalog::Overview::undated: usize
 pub sin_catalog::Overview::unplaced: usize

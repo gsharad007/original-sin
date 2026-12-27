@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use crate::facts::before_trash;
 use crate::plan::{Action, CopyJob, SkipReason};
 use crate::verdict::{Doubt, Judgement, Verdict};
 
@@ -72,7 +73,8 @@ fn by_name(gains: &Gains) -> HashMap<&OsStr, &Extras> {
     gains.iter().map(|(path, extras)| (path.as_os_str(), extras)).collect()
 }
 
-/// What each copy to make already brings along, by where it goes.
+/// What each copy to make already brings along, by where it goes. One in a
+/// bin is copied because someone wants it back, so that is not said of it.
 fn copies(actions: &[Action]) -> HashMap<&OsStr, Extras> {
     let jobs = actions.iter().filter_map(|action| match action {
         Action::Copy(job) => Some((job.to.as_os_str(), carried(job))),
@@ -83,7 +85,13 @@ fn copies(actions: &[Action]) -> HashMap<&OsStr, Extras> {
 
 fn carried(job: &CopyJob) -> Extras {
     let CopyJob { clock, place, caption, .. } = job;
-    Extras { taken: *clock, place: *place, caption: caption.clone(), ..Extras::default() }
+    Extras {
+        taken: *clock,
+        place: *place,
+        caption: caption.clone(),
+        is_trashed: true,
+        ..Extras::default()
+    }
 }
 
 /// The library photo each Takeout file is, or becomes.
@@ -127,22 +135,24 @@ fn home<'a>(judgement: &'a Judgement, action: &'a Action) -> Option<&'a Path> {
 /// another photo.
 fn original(judgement: &Judgement) -> Option<&Path> {
     match &judgement.verdict {
-        Verdict::Review { doubt: Doubt::Richer, candidates } => {
+        Verdict::Review { doubt: Doubt::Richer | Doubt::Same, candidates } => {
             candidates.first().filter(|_| candidates.len() == 1).map(PathBuf::as_path)
         }
         _ => None,
     }
 }
 
-/// Whether the library shows the photo: those in zips and hidden folders
-/// only save copying them again.
+/// Whether the library shows the photo among the rest: those in zips and
+/// hidden folders only save copying them again, and one in a phone's bin is
+/// not in use.
 fn is_browsed(home: &Path) -> bool {
     let is_shown = |folder: &OsStr| {
         let name = folder.to_string_lossy().to_lowercase();
         let is_zip = Path::new(&name).extension() == Some(OsStr::new("zip"));
         !name.starts_with('.') && name != "@eadir" && !is_zip
     };
-    home.parent().is_none_or(|parent| parent.iter().all(is_shown))
+    let is_trashed = home.file_name().and_then(OsStr::to_str).and_then(before_trash).is_some();
+    !is_trashed && home.parent().is_none_or(|parent| parent.iter().all(is_shown))
 }
 
 #[cfg(test)]

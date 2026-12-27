@@ -15,7 +15,7 @@ use cucumber::gherkin::Step;
 use cucumber::{World, given, then, when};
 use sin_core::{
     Action, Camera, ContentHash, Decisions, Dimensions, Doubt, Facts, Fraction, Judgement, Layout,
-    LocalSecond, MediaKind, Plan, Roots, RootsError, Tier, UtcSecond, Verdict, VisualHash,
+    LocalSecond, MediaKind, Plan, Roots, RootsError, UtcSecond, Verdict, VisualHash,
     is_sidecar_for,
 };
 use time::PrimitiveDateTime;
@@ -77,8 +77,7 @@ fn shown(path: &std::path::Path) -> String {
 
 fn describe(verdict: &Verdict) -> (String, String) {
     match verdict {
-        Verdict::Covered { by, tier: Tier::Exact } => ("covered exact".into(), shown(by)),
-        Verdict::Covered { by, tier: Tier::Moment } => ("covered moment".into(), shown(by)),
+        Verdict::Covered { by } => ("covered".into(), shown(by)),
         Verdict::Redundant { of } => ("redundant".into(), shown(of)),
         Verdict::Import => ("import".into(), String::new()),
         Verdict::Review { doubt, candidates } => (doubted(*doubt), shown(&candidates[0])),

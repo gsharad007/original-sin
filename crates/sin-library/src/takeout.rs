@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
-use sin_catalog::{Albums, When};
+use sin_catalog::{Albums, Flag, When};
 use sin_core::{CopyJob, Extras, Facts, Gains, Judgement, LocalSecond, Verdict};
 use sin_engine::Scan;
 
@@ -76,6 +76,8 @@ fn said_of(root: &Path, facts: &Facts, albums: &Albums) -> Extras {
         taken: meta.taken.and(TOLD).or(facts.local),
         place: meta.place.or(facts.place),
         caption: meta.caption,
+        // WHY: a photo picked or rejected is decided on already
+        is_trashed: meta.flag != Flag::Unflagged,
         ..extras
     }
 }
@@ -96,7 +98,7 @@ pub fn keep(root: &Path, gains: &Gains) -> Result<(), String> {
 
 /// Whether anything is said for the photo's own sidecar.
 fn has_words(extras: &Extras) -> bool {
-    extras.favorite || !extras.people.is_empty() || extras.has_details()
+    extras.favorite || extras.is_trashed || !extras.people.is_empty() || extras.has_details()
 }
 
 /// Which photos could not be told of, if any.

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sin_core::{Choice, Gains, Layout};
-use sin_engine::{Kept, Outcome, Progress, Scan, Thoroughness};
+use sin_engine::{Kept, Outcome, Parts, Progress, Scan, Thoroughness};
 
 use super::bucket::Filter;
 use super::command::Side;
@@ -44,8 +44,12 @@ pub enum Msg {
     ChooseDepth(Thoroughness),
     /// The library was looked at.
     LibrarySeen(Seen),
-    /// The zips of the export that this one is of were counted.
-    PartsCounted(PathBuf, usize),
+    /// The user chose whether to bring all zips of an export, or one.
+    BringWhole(bool),
+    /// The user chose whether to read every file again.
+    ReadAgain(bool),
+    /// The zips of the export that this one is of were found.
+    PartsCounted(PathBuf, Parts),
     /// The user asked to scan.
     StartScan,
     /// The work has got this far.
@@ -62,6 +66,15 @@ pub enum Msg {
     PreviewReady(PathBuf, Option<Arc<[u8]>>),
     /// The user chose to import every file in doubt that is a better copy.
     ImportAllRicher,
+    /// The user chose to keep the original of every file in doubt that is
+    /// the same photo and no better.
+    KeepAllSame,
+    /// The user chose whether to reject the library's photos that are in
+    /// Google's bin.
+    RejectBinned(bool),
+    /// How sharp the file picked is and the one it is compared with, once
+    /// measured.
+    Measured(PathBuf, [u16; 2]),
     /// The user chose for the picked file.
     Decide(Choice),
     /// The user chose for every file still in doubt.

@@ -72,7 +72,8 @@ fn library(root: &Path) -> Result<(), Box<dyn Error>> {
 /// The library opened on a computer that never saw it.
 fn opened(root: &Path) -> Result<Catalog, Box<dyn Error>> {
     let cache = tempfile::tempdir()?;
-    let opened = sin_library::open(root, Some(cache.path()), &Cancel::default(), &|_| {})?;
+    let cached = sin_library::Cached { folder: Some(cache.path()), again: false };
+    let opened = sin_library::open(root, cached, &Cancel::default(), &|_| {})?;
     assert!(opened.unreadable.is_empty(), "{:?}", opened.unreadable);
     Ok(opened.catalog)
 }

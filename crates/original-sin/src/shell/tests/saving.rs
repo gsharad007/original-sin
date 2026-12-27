@@ -1,5 +1,7 @@
 //! Saves and readings of a library in turn.
 
+use std::path::Path;
+
 use super::*;
 
 /// A folder with 300 photos, and a shell that was just told to keep each
@@ -24,7 +26,7 @@ fn saving() -> (tempfile::TempDir, Shell) {
 #[test]
 fn a_library_is_read_once_what_was_said_before_is_on_disk() {
     let (folder, mut shell) = saving();
-    let open = library::Cmd::Open { root: folder.path().into() };
+    let open = library::Cmd::Open { root: folder.path().into(), again: false };
     shell.run(Cmd::Library(open), &egui::Context::default());
     let found = hear(&shell.inbox, |msg| match msg {
         library::Msg::Load(library::load::Msg::Done(_, found)) => Some(*found),
@@ -73,4 +75,23 @@ fn a_backup_says_what_it_lacks_as_it_could_not_be_saved() {
     std::fs::remove_dir(&sidecar).expect("out of the way");
     assert_eq!(backed_up(&folder, &mut shell).failed, []);
     assert!(sidecar.is_file());
+}
+
+/// What the shell tells of these files of the library.
+fn retold(shell: &mut Shell, root: &Path, files: Vec<PathBuf>) -> sin_library::Retold {
+    let retell = library::Cmd::Retell { root: root.into(), files };
+    shell.run(Cmd::Library(retell), &egui::Context::default());
+    hear(&shell.inbox, |msg| match msg {
+        library::Msg::Folders(library::folders::Msg::Retold(_, _, told)) => Some(*told),
+        _ => None,
+    })
+}
+
+#[test]
+fn what_sidecars_say_is_read_once_what_was_said_before_is_on_disk() {
+    let (folder, mut shell) = saving();
+    let sidecar = folder.path().join("299.jpg.xmp");
+    let told = retold(&mut shell, folder.path(), vec![sidecar]);
+    let [(photo, 0, meta)] = &told.photos[..] else { panic!("one photo: {told:?}") };
+    assert!(photo == Path::new("299.jpg") && meta.favorite, "{told:?}");
 }

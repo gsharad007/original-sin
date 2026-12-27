@@ -191,11 +191,22 @@ impl App {
         self.tab = tab;
         match tab {
             Tab::Import => {
-                let look = self.library_root().map(|root| Cmd::Merge(merge::Cmd::LookAt(root)));
-                self.look_for_devices().into_iter().chain(look).collect()
+                let looks = self.looks_before_import();
+                self.look_for_devices().into_iter().chain(looks).collect()
             }
             Tab::Library | Tab::Map => self.open_library(),
         }
+    }
+
+    /// What may have changed since the last import: the library's folders
+    /// and the zips beside the one chosen, which may be from an earlier day.
+    fn looks_before_import(&self) -> Vec<Cmd> {
+        let look = self.library_root().map(merge::Cmd::LookAt);
+        let count = match &self.merge.screen {
+            merge::Screen::Setup(setup) => setup.count_parts(),
+            _ => None,
+        };
+        look.into_iter().chain(count).map(Cmd::Merge).collect()
     }
 
     /// Opens a photo, or a folder, as when one is double-clicked. A photo in

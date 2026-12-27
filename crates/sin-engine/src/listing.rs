@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use sin_core::{MediaKind, UtcSecond};
 use walkdir::{DirEntry, WalkDir};
 
+use crate::clock::Changed;
 use crate::export::{Sidecars, whole};
 use crate::source::is_zip;
 use crate::unreadable::Unreadable;
@@ -15,7 +16,7 @@ pub(crate) struct Item {
     /// Its folder in the whole export, as [`whole`] gives it.
     pub folder: PathBuf,
     pub bytes: u64,
-    pub modified: Option<UtcSecond>,
+    pub modified: Option<Changed>,
     pub crc: u32,
 }
 
@@ -66,13 +67,11 @@ impl Listing {
         }
         let metadata = entry.metadata().ok();
         let bytes = metadata.as_ref().map_or(0, std::fs::Metadata::len);
-        let modified = metadata
-            .and_then(|found| found.modified().ok())
-            .map(|stamp| UtcSecond::from_unix(crate::clock::unix_seconds(stamp)));
+        let modified = metadata.and_then(|found| found.modified().ok()).map(Changed::of);
         self.sort_out(relative, (bytes, modified, 0));
     }
 
-    fn sort_out(&mut self, relative: &Path, (bytes, modified, crc): (u64, Option<UtcSecond>, u32)) {
+    fn sort_out(&mut self, relative: &Path, (bytes, modified, crc): (u64, Option<Changed>, u32)) {
         let folder = whole(folder_of(relative));
         let extension = relative.extension().and_then(|e| e.to_str()).unwrap_or_default();
         let relative = relative.to_path_buf();
@@ -109,7 +108,7 @@ impl Listing {
             let time = (at.hour(), at.minute(), at.second());
             UtcSecond::from_civil(i32::from(at.year()), at.month(), at.day(), time)
         });
-        self.sort_out(relative, (entry.size(), modified, entry.crc32()));
+        self.sort_out(relative, (entry.size(), modified.map(Changed::from_second), entry.crc32()));
     }
 
     pub(crate) fn sidecar_of(&self, item: &Item) -> Option<PathBuf> {

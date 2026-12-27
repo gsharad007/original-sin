@@ -23,7 +23,7 @@ use sin_imaging::kept::Kept;
 const JUDGING_SIDE: u32 = 1600;
 /// Sharpness is measured at this size, so a photo's own size does not
 /// change it, and a photo that looks sharp on a screen is sharp.
-const SHARPNESS_SIDE: u32 = 1024;
+pub const SHARPNESS_SIDE: u32 = 1024;
 /// The picture is split into this many parts across and down, and the
 /// sharpness is that of the sharpest parts.
 const PARTS: u32 = 8;

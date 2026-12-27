@@ -28,12 +28,34 @@ impl core::fmt::Debug for sin_core::Choice
 pub fn sin_core::Choice::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_core::Choice
 impl core::marker::StructuralPartialEq for sin_core::Choice
+pub enum sin_core::Dated
+pub sin_core::Dated::Changed
+pub sin_core::Dated::Google
+pub sin_core::Dated::Itself
+pub sin_core::Dated::Unknown
+pub sin_core::Dated::Zone
+impl core::clone::Clone for sin_core::Dated
+pub fn sin_core::Dated::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Dated
+impl core::cmp::Ord for sin_core::Dated
+pub fn sin_core::Dated::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::Dated
+pub fn sin_core::Dated::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::Dated
+pub fn sin_core::Dated::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::Dated
+pub fn sin_core::Dated::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Dated
+impl core::marker::StructuralPartialEq for sin_core::Dated
 pub enum sin_core::Doubt
+pub sin_core::Doubt::BinnedHere
+pub sin_core::Doubt::BinnedThere
 pub sin_core::Doubt::Burst
 pub sin_core::Doubt::Lookalike
 pub sin_core::Doubt::Poorer
 pub sin_core::Doubt::Recording
 pub sin_core::Doubt::Richer
+pub sin_core::Doubt::Same
 impl core::clone::Clone for sin_core::Doubt
 pub fn sin_core::Doubt::clone(&self) -> Self
 impl core::cmp::Eq for sin_core::Doubt
@@ -80,6 +102,25 @@ impl core::fmt::Debug for sin_core::MediaKind
 pub fn sin_core::MediaKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_core::MediaKind
 impl core::marker::StructuralPartialEq for sin_core::MediaKind
+pub enum sin_core::Merit
+pub sin_core::Merit::FromCamera
+pub sin_core::Merit::LessCompressed
+pub sin_core::Merit::MorePixels
+pub sin_core::Merit::Moves
+pub sin_core::Merit::Whole
+impl core::clone::Clone for sin_core::Merit
+pub fn sin_core::Merit::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Merit
+impl core::cmp::Ord for sin_core::Merit
+pub fn sin_core::Merit::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for sin_core::Merit
+pub fn sin_core::Merit::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for sin_core::Merit
+pub fn sin_core::Merit::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for sin_core::Merit
+pub fn sin_core::Merit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Merit
+impl core::marker::StructuralPartialEq for sin_core::Merit
 pub enum sin_core::RootsError
 pub sin_core::RootsError::Overlap
 impl core::cmp::Eq for sin_core::RootsError
@@ -94,7 +135,6 @@ impl core::marker::StructuralPartialEq for sin_core::RootsError
 pub enum sin_core::SkipReason
 pub sin_core::SkipReason::Covered
 pub sin_core::SkipReason::Covered::by: std::path::PathBuf
-pub sin_core::SkipReason::Covered::tier: sin_core::Tier
 pub sin_core::SkipReason::KeptOriginal
 pub sin_core::SkipReason::LeftOut
 pub sin_core::SkipReason::Redundant
@@ -107,22 +147,9 @@ pub fn sin_core::SkipReason::eq(&self, &Self) -> bool
 impl core::fmt::Debug for sin_core::SkipReason
 pub fn sin_core::SkipReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_core::SkipReason
-pub enum sin_core::Tier
-pub sin_core::Tier::Exact
-pub sin_core::Tier::Moment
-impl core::clone::Clone for sin_core::Tier
-pub fn sin_core::Tier::clone(&self) -> Self
-impl core::cmp::Eq for sin_core::Tier
-impl core::cmp::PartialEq for sin_core::Tier
-pub fn sin_core::Tier::eq(&self, &Self) -> bool
-impl core::fmt::Debug for sin_core::Tier
-pub fn sin_core::Tier::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for sin_core::Tier
-impl core::marker::StructuralPartialEq for sin_core::Tier
 pub enum sin_core::Verdict
 pub sin_core::Verdict::Covered
 pub sin_core::Verdict::Covered::by: std::path::PathBuf
-pub sin_core::Verdict::Covered::tier: sin_core::Tier
 pub sin_core::Verdict::Import
 pub sin_core::Verdict::Redundant
 pub sin_core::Verdict::Redundant::of: std::path::PathBuf
@@ -233,6 +260,7 @@ pub struct sin_core::Extras
 pub sin_core::Extras::albums: alloc::collections::btree::set::BTreeSet<alloc::string::String>
 pub sin_core::Extras::caption: core::option::Option<alloc::string::String>
 pub sin_core::Extras::favorite: bool
+pub sin_core::Extras::is_trashed: bool
 pub sin_core::Extras::people: alloc::collections::btree::set::BTreeSet<alloc::string::String>
 pub sin_core::Extras::place: core::option::Option<sin_core::Place>
 pub sin_core::Extras::taken: core::option::Option<sin_core::LocalSecond>
@@ -256,12 +284,12 @@ pub struct sin_core::Facts
 pub sin_core::Facts::aliases: alloc::vec::Vec<sin_core::ContentHash>
 pub sin_core::Facts::bytes: u64
 pub sin_core::Facts::camera: core::option::Option<sin_core::Camera>
-pub sin_core::Facts::caption: core::option::Option<alloc::string::String>
 pub sin_core::Facts::clip: core::option::Option<sin_core::ContentHash>
 pub sin_core::Facts::clock_guessed: bool
 pub sin_core::Facts::content: sin_core::ContentHash
 pub sin_core::Facts::cut_short: bool
 pub sin_core::Facts::fraction: core::option::Option<sin_core::Fraction>
+pub sin_core::Facts::google: core::option::Option<alloc::boxed::Box<sin_core::Google>>
 pub sin_core::Facts::kind: sin_core::MediaKind
 pub sin_core::Facts::live: core::option::Option<sin_core::LiveId>
 pub sin_core::Facts::local: core::option::Option<sin_core::LocalSecond>
@@ -281,12 +309,20 @@ pub fn sin_core::Facts::moment(&self) -> core::option::Option<sin_core::LocalSec
 pub fn sin_core::Facts::path(&self) -> &std::path::Path
 pub fn sin_core::Facts::stamp(&self) -> core::option::Option<sin_core::UtcSecond>
 impl sin_core::Facts
+pub fn sin_core::Facts::dated(&self) -> sin_core::Dated
+pub fn sin_core::Facts::is_trashed(&self) -> bool
+pub fn sin_core::Facts::name_before_trash(&self) -> core::option::Option<&str>
+pub fn sin_core::Facts::taken_utc(&self) -> core::option::Option<sin_core::UtcSecond>
+impl sin_core::Facts
 pub fn sin_core::Facts::has_compatible_shape(&self, &Self) -> bool
 pub fn sin_core::Facts::is_edited(&self) -> bool
 pub fn sin_core::Facts::looks_like(&self, &Self) -> bool
 pub fn sin_core::Facts::recorded_alike(&self, &Self) -> bool
 pub fn sin_core::Facts::richer_than(&self, &Self) -> bool
 pub fn sin_core::Facts::shot_alike(&self, &Self) -> bool
+impl sin_core::Facts
+pub const fn sin_core::Facts::is_from_camera(&self) -> bool
+pub fn sin_core::Facts::merits_over(&self, &Self) -> alloc::vec::Vec<sin_core::Merit>
 impl core::clone::Clone for sin_core::Facts
 pub fn sin_core::Facts::clone(&self) -> Self
 impl core::fmt::Debug for sin_core::Facts
@@ -312,6 +348,21 @@ impl core::hash::Hash for sin_core::Fraction
 pub fn sin_core::Fraction::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for sin_core::Fraction
 impl core::marker::StructuralPartialEq for sin_core::Fraction
+pub struct sin_core::Google
+pub sin_core::Google::caption: core::option::Option<alloc::string::String>
+pub sin_core::Google::is_trashed: bool
+pub sin_core::Google::place: core::option::Option<sin_core::Place>
+pub sin_core::Google::taken: core::option::Option<sin_core::UtcSecond>
+impl core::clone::Clone for sin_core::Google
+pub fn sin_core::Google::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Google
+impl core::cmp::PartialEq for sin_core::Google
+pub fn sin_core::Google::eq(&self, &Self) -> bool
+impl core::default::Default for sin_core::Google
+pub fn sin_core::Google::default() -> Self
+impl core::fmt::Debug for sin_core::Google
+pub fn sin_core::Google::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Google
 pub struct sin_core::Judgement
 pub sin_core::Judgement::takeout: std::path::PathBuf
 pub sin_core::Judgement::verdict: sin_core::Verdict
@@ -530,6 +581,7 @@ pub fn sin_core::is_sidecar_for(&str, &str) -> bool
 pub fn sin_core::judge(&[sin_core::Facts], &[sin_core::Facts]) -> alloc::vec::Vec<sin_core::Judgement>
 pub fn sin_core::judge_among(&[sin_core::Facts], alloc::vec::Vec<sin_core::Judgement>) -> alloc::vec::Vec<sin_core::Judgement>
 pub fn sin_core::met_again(&[sin_core::Facts], &[sin_core::Judgement]) -> alloc::collections::btree::set::BTreeSet<std::path::PathBuf>
+pub fn sin_core::only_trashed(&[sin_core::Facts]) -> alloc::collections::btree::set::BTreeSet<&std::path::Path>
 pub fn sin_core::sidecar_names(&str) -> impl core::iter::traits::iterator::Iterator<Item = alloc::string::String> + use<'_>
 pub type sin_core::Decisions = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Choice>
 pub type sin_core::Gains = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Extras>

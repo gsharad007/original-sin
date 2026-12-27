@@ -13,6 +13,8 @@ pub struct Brings {
     pub favorites: usize,
     /// Photos given a date, a place or a caption they had none of.
     pub details: usize,
+    /// Photos rejected, as they are in Google's bin.
+    pub rejected: usize,
 }
 
 impl Brings {
@@ -23,7 +25,8 @@ impl Brings {
         let people: BTreeSet<&String> = gains.values().flat_map(|e| &e.people).collect();
         let favorites = gains.values().filter(|extras| extras.favorite).count();
         let details = gains.values().filter(|extras| extras.has_details()).count();
-        Self { albums: albums.len(), people: people.len(), favorites, details }
+        let rejected = gains.values().filter(|extras| extras.is_trashed).count();
+        Self { albums: albums.len(), people: people.len(), favorites, details, rejected }
     }
 
     /// Whether anything is added.

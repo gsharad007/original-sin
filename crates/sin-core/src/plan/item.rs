@@ -25,9 +25,7 @@ impl Item {
     pub(super) fn action(&self, choice: Option<Choice>) -> Action {
         let skip = |why| Action::Skip { path: self.path.clone(), why };
         match (&self.verdict, choice) {
-            (Verdict::Covered { by, tier }, _) => {
-                skip(SkipReason::Covered { by: by.clone(), tier: *tier })
-            }
+            (Verdict::Covered { by }, _) => skip(SkipReason::Covered { by: by.clone() }),
             (Verdict::Redundant { of }, _) => skip(SkipReason::Redundant { of: of.clone() }),
             (Verdict::Import, Some(Choice::KeepOriginal)) => skip(SkipReason::LeftOut),
             (Verdict::Review { .. }, Some(Choice::KeepOriginal)) => skip(SkipReason::KeptOriginal),

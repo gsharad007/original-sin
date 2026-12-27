@@ -337,9 +337,13 @@ impl Meta {
 
     /// Takes in what a Takeout says of the photo: a favourite becomes one,
     /// people not yet named are, and it gets the date, place or caption it
-    /// has none of. Nothing is taken off.
+    /// has none of. Nothing is taken off. One in Google's bin is rejected,
+    /// unless it was picked.
     pub fn gain(&mut self, extras: &Extras) {
         self.favorite |= extras.favorite;
+        if extras.is_trashed && self.flag == Flag::Unflagged {
+            self.flag = Flag::Rejected;
+        }
         let new = extras.people.iter().filter(|name| !self.has_person(name));
         let new: Vec<Face> = new.map(|name| Face { name: name.clone(), area: None }).collect();
         self.people.extend(new);

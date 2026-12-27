@@ -96,9 +96,7 @@ impl Library {
     fn close_viewer(&mut self) {
         self.retouch.leave_photo();
         self.faces.picked = None;
-        if self.sorting.as_ref().is_some_and(|sorting| sorting.done() == 0) {
-            self.sorting = None;
-        }
+        self.sorting = self.sorting.take().filter(|sorting| sorting.done() > 0);
         if let Some(viewer) = self.viewer.take() {
             let at = self.shown_for(viewer.at);
             self.come_back_to(at);
@@ -120,9 +118,7 @@ impl Library {
         if partner != at && self.catalog.stacks().members(at).contains(&partner) {
             self.retouch.leave_photo();
             self.faces.picked = None;
-            if let Some(viewer) = &mut self.viewer {
-                *viewer = Viewer::new(partner);
-            }
+            self.viewer = Some(Viewer::new(partner));
             self.sync_drafts();
         }
     }

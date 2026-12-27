@@ -181,3 +181,16 @@ fn what_a_takeout_says_is_added_and_takes_nothing_off() {
     meta.gain(&Extras::default());
     assert_eq!(meta, before, "what it has stays");
 }
+
+#[test]
+fn a_photo_in_googles_bin_is_rejected_unless_the_user_said_otherwise() {
+    let binned = Extras { is_trashed: true, ..Extras::default() };
+    let after = |flag: Flag, extras: &Extras| {
+        let mut meta = Meta { flag, ..Meta::default() };
+        meta.gain(extras);
+        meta.flag
+    };
+    assert_eq!(after(Flag::Unflagged, &binned), Flag::Rejected);
+    assert_eq!(after(Flag::Picked, &binned), Flag::Picked);
+    assert_eq!(after(Flag::Unflagged, &Extras::default()), Flag::Unflagged);
+}

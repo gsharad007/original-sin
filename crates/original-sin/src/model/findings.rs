@@ -7,11 +7,12 @@ use sin_engine::Scan;
 use super::Screen;
 use super::absolving::Absolving;
 use super::bucket::{Bucket, Filter};
-use super::command::{Cmd, ScanRequest};
+use super::command::{Beside, Cmd, ScanRequest};
 use super::message::Msg;
-use super::preview::{Preview, is_previewable};
+use super::preview::{Looks, Preview, is_previewable};
 use super::setup::Setup;
 use super::tally::Tally;
+pub use query::Told;
 use shelf::Shelves;
 use weighing::Weighing;
 pub use weighing::gains_of;
@@ -50,6 +51,9 @@ pub struct Findings {
     /// or go to those already in the library.
     pub gains: Gains,
     weighing: Weighing,
+    /// Whether the library's photos that are in Google's bin are to be
+    /// rejected.
+    pub rejects_binned: bool,
     /// Which files the list shows.
     pub filter: Filter,
     /// The words the files listed must all be of.
@@ -62,11 +66,8 @@ pub struct Findings {
     pub selected: Option<PathBuf>,
     /// Whether the user is being asked to confirm the copying.
     pub commit: Commit,
-    /// The picked file's preview.
-    pub preview: Preview,
-    /// The preview of the better version of it in the Takeout, if that is
-    /// what it is compared with.
-    pub beside: Preview,
+    /// What is shown of the picked file.
+    pub looks: Looks,
     plan: Plan,
     shelves: Shelves,
 }
@@ -89,14 +90,14 @@ impl Findings {
             tally: Tally::default(),
             gains: Gains::new(),
             weighing: Weighing::Done,
+            rejects_binned: false,
             filter: Filter::Everything,
             narrow: String::new(),
             free: None,
             visible: Vec::new(),
             selected: None,
             commit: Commit::Idle,
-            preview: Preview::Nothing,
-            beside: Preview::Nothing,
+            looks: Looks::default(),
             plan,
         }
     }
@@ -137,9 +138,11 @@ impl Findings {
         let another = self.selected.clone().filter(|path| Some(path.as_path()) != before);
         let Some(path) = another else { return (self, vec![]) };
         let (beside, better) = self.asked_for(self.better_than(&path));
+        let measured = self.compared_pictures(&path);
         let (preview, mut wanted) = self.asked_for(Some(path));
         wanted.extend(better);
-        (Self { preview, beside, ..self }, wanted)
+        wanted.extend(measured);
+        (Self { looks: Looks { preview, beside, sharpness: None }, ..self }, wanted)
     }
 
     /// The preview of a Takeout file still to be read, and what reads it.
@@ -149,6 +152,15 @@ impl Findings {
         };
         let wanted = Cmd::LoadPreview { request: self.request.clone(), path: path.clone() };
         (Preview::Loading(path), vec![wanted])
+    }
+
+    /// What measures how sharp a file in doubt is and the first photo it may
+    /// be; nothing for one compared with none.
+    fn compared_pictures(&self, path: &Path) -> Option<Cmd> {
+        let other = self.compared_with(path)?;
+        let is_taken = self.better_than(path).is_some();
+        let other = if is_taken { Beside::Takeout(other) } else { Beside::Library(other) };
+        Some(Cmd::Measure { request: self.request.clone(), path: path.to_path_buf(), other })
     }
 
     fn step(self, msg: Msg) -> (Screen, Vec<Cmd>) {
@@ -163,6 +175,7 @@ impl Findings {
             | Msg::DecideAll(_)
             | Msg::DecideListed(_)
             | Msg::ImportAllRicher
+            | Msg::KeepAllSame
             | Msg::LeaveOutEdited => self.chosen(&msg).kept(),
             Msg::Weighed(gains) => self.gained(gains),
             other => keep(self.review(other)),
@@ -180,8 +193,19 @@ impl Findings {
             Msg::LibrarySeen(seen) if seen.library == self.request.library => {
                 Self { free: seen.free, ..self }
             }
-            Msg::PreviewReady(path, bytes) => self.preview_ready(&path, bytes),
+            Msg::RejectBinned(rejects) => self.rejecting_binned(rejects),
             Msg::DropCommit => Self { commit: Commit::Idle, ..self },
+            other => self.looked(other),
+        }
+    }
+
+    /// The findings with more to show of the file picked.
+    fn looked(self, msg: Msg) -> Self {
+        match msg {
+            Msg::PreviewReady(path, bytes) => self.preview_ready(&path, bytes),
+            Msg::Measured(path, sharpness) if self.is_picked(&path) => {
+                Self { looks: Looks { sharpness: Some(sharpness), ..self.looks }, ..self }
+            }
             _ => self,
         }
     }
@@ -199,9 +223,9 @@ impl Findings {
             |bytes| Preview::Ready(path.to_path_buf(), bytes),
         );
         if self.is_picked(path) {
-            Self { preview: ready, ..self }
-        } else if self.beside.is_for(path) {
-            Self { beside: ready, ..self }
+            Self { looks: Looks { preview: ready, ..self.looks }, ..self }
+        } else if self.looks.beside.is_for(path) {
+            Self { looks: Looks { beside: ready, ..self.looks }, ..self }
         } else {
             self
         }
@@ -222,7 +246,7 @@ impl Findings {
 
     /// How many files of the Takeout could not be read.
     fn unread(&self) -> usize {
-        let takeout = &self.request.takeout;
+        let takeout = self.request.source();
         self.scan.unreadable.iter().filter(|file| file.path.starts_with(takeout)).count()
     }
 
@@ -231,7 +255,7 @@ impl Findings {
         let jobs = this.jobs();
         let command = Cmd::Absolve { request: this.request.clone(), jobs };
         let unread = this.unread();
-        let (gains, unreadable) = (this.gains, this.scan.unreadable.clone());
+        let (gains, unreadable) = (this.gains_wanted(), this.scan.unreadable.clone());
         let absolving = Absolving::new(this.request, Arc::unwrap_or_clone(this.actions));
         let absolving = Absolving { unread, unreadable, gains, ..absolving };
         (Screen::Absolving(absolving), vec![command])

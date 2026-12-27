@@ -44,15 +44,13 @@ fn photo_details(bytes: &[u8]) -> Vec<(String, String)> {
 
 fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
     let Some(exif) = sin_engine::exif_in(bytes) else { return Vec::new() };
-    SHOWN
-        .iter()
-        .filter_map(|(label, tag)| {
-            let field = exif.get_field(*tag, In::PRIMARY)?;
-            let shown = field.display_value().with_unit(&exif).to_string();
-            let shown = shown.trim_matches('"').trim().to_owned();
-            (!shown.is_empty()).then(|| ((*label).to_owned(), shown))
-        })
-        .collect()
+    let told = |(label, tag): &(&str, Tag)| {
+        let field = exif.get_field(*tag, In::PRIMARY)?;
+        let shown = field.display_value().with_unit(&exif).to_string();
+        let shown = shown.trim_matches('"').trim().to_owned();
+        (!shown.is_empty()).then(|| ((*label).to_owned(), shown))
+    };
+    SHOWN.iter().filter_map(told).collect()
 }
 
 #[cfg(test)]

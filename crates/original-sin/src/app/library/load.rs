@@ -9,12 +9,14 @@ use sin_library::Opened;
 
 use super::folders::Large;
 use super::things::Words;
-use super::{Cmd, Library, Making, Status};
+use super::{Cmd, Library, Making, Status, reread};
 use crate::app::tasks::Kind;
 
 #[derive(Debug, Default)]
 pub struct Found {
     pub opened: Opened,
+    /// Whether every file was read again, as the user asked.
+    pub again: bool,
     pub gazetteer: Option<Gazetteer>,
     /// The faces found in earlier searches, from the cache.
     pub faces: sin_sight::faces::Faces,
@@ -37,6 +39,8 @@ pub struct Found {
 pub enum Msg {
     Open(PathBuf),
     Reload,
+    /// Read every file of the library again, changed or not.
+    Rehash,
     Progress(Progress),
     /// What reading the library in this folder found.
     Done(PathBuf, Box<Result<Found, String>>),
@@ -57,6 +61,7 @@ impl Library {
         match msg {
             Msg::Open(root) => self.open(root),
             Msg::Reload => self.root.clone().map(|root| self.open(root)).unwrap_or_default(),
+            Msg::Rehash => self.root.clone().map(|root| self.read(root, true)).unwrap_or_default(),
             Msg::Progress(progress) => {
                 self.tasks.progress(Kind::Open, progress.done, progress.total);
                 Vec::new()
@@ -89,6 +94,12 @@ impl Library {
     /// Opens a library, or reads the open one again while it stays on
     /// screen.
     pub(super) fn open(&mut self, root: PathBuf) -> Vec<Cmd> {
+        self.read(root, false)
+    }
+
+    /// Reads a library, and if asked every file of it `again`, to find any
+    /// that changed without its time showing it.
+    fn read(&mut self, root: PathBuf, again: bool) -> Vec<Cmd> {
         let same = self.root.as_ref() == Some(&root);
         if same && self.tasks.is_running(Kind::Open) {
             return Vec::new();
@@ -104,14 +115,19 @@ impl Library {
         }
         self.changed.clear();
         self.tasks.start(Kind::Open, 0);
-        commands.push(Cmd::Open { root });
+        commands.push(Cmd::Open { root, again });
         commands
     }
 
     fn finish(&mut self, found: Result<Found, String>) -> Vec<Cmd> {
         self.tasks.finish(Kind::Open);
         match found {
-            Ok(found) => self.take_in(found),
+            Ok(found) => {
+                let said = reread::told(&found);
+                let commands = self.take_in(found);
+                self.notice = said.or_else(|| self.notice.take());
+                commands
+            }
             Err(why) if self.is_open() => {
                 self.arriving = None;
                 self.notice = Some(format!("Could not read the library again: {why}"));
@@ -195,17 +211,15 @@ impl Library {
         self.tell_found(&mut catalog);
         catalog.set_likeness(self.alikes.likeness);
         let chosen = self.chosen();
+        self.keep_steps(&catalog);
+        let viewing = self.viewing();
         self.catalog = catalog;
         self.gazetteer = gazetteer.or_else(|| self.gazetteer.take());
         self.status = Status::Open;
-        self.viewer = None;
         self.sorting = None;
         // WHY: the dialog holds places in the catalog, which a new catalog moves
         self.growing.close();
-        self.history.clear();
-        self.details = None;
-        self.retouch.leave_photo();
-        self.faces.picked = None;
+        self.view_again(viewing);
         self.choose_again(&chosen);
         self.pick_again();
         self.recount();
@@ -253,7 +267,10 @@ mod tests {
     #[test]
     fn opening_shows_progress_then_the_photos() {
         let mut library = Library::default();
-        assert_eq!(library.load(Msg::Open("/lib".into())), [Cmd::Open { root: "/lib".into() }]);
+        assert_eq!(
+            library.load(Msg::Open("/lib".into())),
+            [Cmd::Open { root: "/lib".into(), again: false }]
+        );
         assert_eq!(library.load(Msg::Open("/lib".into())), Vec::<Cmd>::new());
         let progress = Progress { phase: Phase::Listing, done: 2, total: 5 };
         drop(library.load(Msg::Progress(progress)));
@@ -304,14 +321,31 @@ mod tests {
         drop(library.load(Msg::Open("/lib".into())));
         drop(library.load(Msg::Done("/lib".into(), Box::new(Err("gone".into())))));
         assert_eq!(library.status, Status::Failed("gone".into()));
-        assert_eq!(library.load(Msg::Reload), [Cmd::Open { root: "/lib".into() }]);
+        assert_eq!(library.load(Msg::Reload), [Cmd::Open { root: "/lib".into(), again: false }]);
+    }
+
+    #[test]
+    fn every_file_is_read_again_when_asked_and_what_came_of_it_is_said() {
+        let mut library = library(&["a.jpg"]);
+        assert_eq!(Library::default().load(Msg::Rehash), []);
+        assert_eq!(library.load(Msg::Rehash), [Cmd::Open { root: "/lib".into(), again: true }]);
+        assert_eq!(library.load(Msg::Rehash), [], "one is under way");
+        let mut read = testing::found(vec![entry("a.jpg", "")], vec![]);
+        read.again = true;
+        drop(library.load(Msg::Done("/lib".into(), Box::new(Ok(read)))));
+        let said = "Read 0 files again. All hold what they held before.";
+        assert_eq!(library.notice.as_deref(), Some(said));
+        library.notice = None;
+        drop(library.load(Msg::Reload));
+        drop(library.load(Msg::Done("/lib".into(), found(&["a.jpg"]))));
+        assert_eq!(library.notice, None, "nobody asked");
     }
 
     #[test]
     fn reading_again_keeps_the_photos_on_show_and_what_was_said() {
         let mut library = library(&["a.jpg"]);
         library.notice = Some("Imported 1 file.".into());
-        assert_eq!(library.load(Msg::Reload), [Cmd::Open { root: "/lib".into() }]);
+        assert_eq!(library.load(Msg::Reload), [Cmd::Open { root: "/lib".into(), again: false }]);
         assert!(library.is_open() && library.tasks.is_running(Kind::Open));
         drop(library.load(Msg::Done("/lib".into(), found(&["a.jpg", "b.jpg"]))));
         assert_eq!((library.shown.len(), library.notice.as_deref()), (2, Some("Imported 1 file.")));
@@ -328,7 +362,7 @@ mod tests {
         library.tasks.start(Kind::Faces, 1);
         library.tasks.start(Kind::Export, 1);
         let commands = library.load(Msg::Open("/other".into()));
-        let open = Cmd::Open { root: "/other".into() };
+        let open = Cmd::Open { root: "/other".into(), again: false };
         assert_eq!(commands, [Cmd::Stop(Kind::Open), Cmd::Stop(Kind::Faces), open]);
         drop(library.load(Msg::Done("/lib".into(), found(&["old.jpg"]))));
         assert!(!library.is_open(), "the last library's photos are not taken");

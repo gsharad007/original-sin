@@ -87,7 +87,7 @@ fn a_made_video_is_told_and_the_library_read_again() {
     let root = library.root.clone().expect("a library");
     let path = root.join("Slideshows").join("Ana growing up.mp4");
     let commands = library.grow(Msg::Made(Ok(path)));
-    assert!(matches!(&commands[..], [Cmd::Open { root: read }] if *read == root));
+    assert!(matches!(&commands[..], [Cmd::Open { root: read, .. }] if *read == root));
     let told = Path::new("Slideshows").join("Ana growing up.mp4").display().to_string();
     assert_eq!(library.notice, Some(format!("Saved the video as {told}.")));
     assert!(library.tasks.get(Kind::Grow).is_none());

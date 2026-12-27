@@ -37,6 +37,7 @@ mod searching;
 mod sidebar;
 mod sorting;
 mod strip;
+mod thrown;
 mod tile;
 pub(crate) mod toolbar;
 mod video;

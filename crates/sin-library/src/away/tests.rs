@@ -46,7 +46,9 @@ impl Desk {
     }
 
     fn open(&self) -> Opened {
-        crate::open(&self.root(), Some(&self.cache()), &Cancel::default(), &|_| {}).expect("opened")
+        let cache = self.cache();
+        let cached = crate::Cached { folder: Some(&cache), again: false };
+        crate::open(&self.root(), cached, &Cancel::default(), &|_| {}).expect("opened")
     }
 
     fn write(&self, name: &str, copy: u16, meta: &Meta) -> Vec<String> {

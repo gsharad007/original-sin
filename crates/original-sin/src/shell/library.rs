@@ -40,7 +40,7 @@ const SAMPLE_REACH: u32 = 3;
 
 pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transport>) {
     match command {
-        Cmd::Open { root } => detach(move || open(&root, &cancel, &post)),
+        Cmd::Open { root, again } => detach(move || open((&root, again), &cancel, &post)),
         Cmd::Export { root, items, options } => {
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
@@ -138,9 +138,9 @@ pub(super) fn stamp() -> String {
 
 /// Opens the library, unless its folder is gone, which would otherwise
 /// look like a library with nothing in it.
-fn open(root: &Path, cancel: &Cancel, post: &Post) {
+fn open((root, again): (&Path, bool), cancel: &Cancel, post: &Post) {
     if root.is_dir() {
-        return read(root, cancel, post);
+        return read((root, again), cancel, post);
     }
     let gone = format!("{} is not there. If it is on another disk, plug that in.", root.display());
     post.send(load::Msg::Done(root.to_path_buf(), Box::new(Err(gone))));
@@ -148,13 +148,15 @@ fn open(root: &Path, cancel: &Cancel, post: &Post) {
 
 /// Merges what a sync service kept of files two computers changed at once,
 /// then reads the library.
-fn read(root: &Path, cancel: &Cancel, post: &Post) {
+fn read((root, again): (&Path, bool), cancel: &Cancel, post: &Post) {
     let cache = cache_folder();
     let merged = sin_library::conflicts::merge_conflicts(root, &organise::system_trash);
     let report = |progress| post.send(load::Msg::Progress(progress));
-    let found = sin_library::open(root, cache.as_deref(), cancel, &report)
+    let cached = sin_library::Cached { folder: cache.as_deref(), again };
+    let found = sin_library::open(root, cached, cancel, &report)
         .map(|opened| Found {
             opened,
+            again,
             merged,
             shares: sin_library::load_shares(root),
             gazetteer: cache.as_deref().and_then(sin_cloud::places::load),

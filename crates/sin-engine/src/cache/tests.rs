@@ -1,5 +1,9 @@
-use sin_core::{MediaKind, Person, Said, Shot};
+use sin_core::{
+    Camera, Dimensions, Fraction, LiveId, LocalSecond, MediaKind, Person, Place, Said, Shot,
+    VisualHash,
+};
 
+use super::record::Basics;
 use super::*;
 
 pub(super) fn item(name: &str, bytes: u64) -> Item {
@@ -8,7 +12,7 @@ pub(super) fn item(name: &str, bytes: u64) -> Item {
         kind: MediaKind::Photo,
         folder: PathBuf::new(),
         bytes,
-        modified: Some(sin_core::UtcSecond::from_unix(1_700_000_000)),
+        modified: Some(Changed::from_nanos(1_700_000_000_250_000_000)),
         crc: 9,
     }
 }
@@ -75,6 +79,9 @@ fn a_changed_file_is_not_a_hit() {
     let cache = Cache::load(Some(&saved(folder.path())));
     assert!(cache.lookup(&item("a.jpg", 4322)).is_none());
     assert!(cache.lookup(&item("b.jpg", 4321)).is_none());
+    let soon = Changed::from_nanos(1_700_000_000_250_000_001);
+    let soon = Item { modified: Some(soon), ..item("a.jpg", 4321) };
+    assert!(cache.lookup(&soon).is_none(), "changed within the same second");
     let touched = Item { modified: None, ..item("a.jpg", 4321) };
     assert!(cache.lookup(&touched).is_none());
     let recompressed = Item { crc: 10, ..item("a.jpg", 4321) };
@@ -143,6 +150,41 @@ fn remembering_only_keeps_files_that_were_listed() {
     let cache = Cache::remembering(&[item("a.jpg", 1)], &[known("a.jpg"), known("ghost.jpg")]);
     assert!(cache.lookup(&item("a.jpg", 1)).is_some());
     assert!(cache.lookup(&item("ghost.jpg", 1)).is_none());
+}
+
+#[test]
+fn a_file_moved_by_the_app_is_known_where_it_is_now() {
+    let folder = tempfile::tempdir().expect("temp");
+    let mut cache = Cache::load(Some(&saved(folder.path())));
+    let to = |from: &str, to: &str| (PathBuf::from(from), PathBuf::from(to));
+    assert!(!cache.moved(&[to("other.jpg", "b.jpg")]), "none of these was known");
+    assert!(cache.moved(&[to("a.jpg", "2024/b.jpg"), to("b.jpg", "a.jpg")]));
+    assert!(cache.lookup(&item("a.jpg", 4321)).is_none());
+    let found = cache.lookup(&item("2024/b.jpg", 4321)).expect("hit");
+    assert_eq!(found.content, known("a.jpg").content);
+}
+
+#[test]
+fn a_part_read_alone_forgets_none_of_the_others() {
+    let folder = tempfile::tempdir().expect("temp");
+    let names = ["1.zip/a.jpg", "2.zip/a.jpg", "12.zip/a.jpg"];
+    let all = Cache::remembering(
+        &names.map(|name| item(name, 1)),
+        &names.map(|name| Facts { bytes: 1, ..known(name) }),
+    );
+    let part = || Cache::remembering(&[item("1.zip/b.jpg", 1)], &[known("1.zip/b.jpg")]);
+    let holds = |cache: &Cache| {
+        ["1.zip/b.jpg", names[0], names[1], names[2]]
+            .map(|name| cache.lookup(&item(name, 1)).is_some())
+    };
+    let only = [PathBuf::from("1.zip")];
+    let both = part().beside(&all, &only).expect("to save");
+    assert_eq!(holds(&both), [true, false, true, true]);
+    let whole = part().beside(&all, &[]).expect("to save");
+    assert_eq!(holds(&whole), [true, false, false, false]);
+    let older = Cache { older: Some(12), ..Cache::load(Some(&saved(folder.path()))) };
+    assert!(part().beside(&older, &only).is_none(), "left as it is");
+    assert!(part().beside(&older, &[]).is_some());
 }
 
 #[test]

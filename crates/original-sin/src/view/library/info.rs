@@ -6,7 +6,7 @@ use eframe::egui::{self, RichText, TextEdit};
 use sin_catalog::{Edit, Entry, Tag};
 
 use super::fixed::{line, pane, slot, tabs};
-use super::{about, field_at, muted};
+use super::{about, field_at, muted, thrown};
 use crate::app::Msg;
 use crate::app::library::{About, Field, Library, Tool, edit, looks, tools};
 use crate::text;
@@ -26,7 +26,7 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
         ui.label(muted("Choose a photo to see and change its details."));
         return Vec::new();
     };
-    let mut picked: Vec<Msg> = facts(entry, ui).into_iter().collect();
+    let mut picked: Vec<Msg> = facts(library, (at, entry), ui).into_iter().collect();
     ui.separator();
     picked.extend(words(library, entry, ui));
     ui.separator();
@@ -38,14 +38,16 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
-/// Five lines: name, time, size, place and folder.
-fn facts(entry: &Entry, ui: &mut egui::Ui) -> Option<Msg> {
+/// Five lines: name, time, size, place and folder. One thrown away says so
+/// in place of its place.
+fn facts(library: &Library, (at, entry): (usize, &Entry), ui: &mut egui::Ui) -> Option<Msg> {
     ui.spacing_mut().item_spacing.y = 0.0;
     let width = ui.available_width();
     line(ui, width, RichText::new(entry.name()).strong());
     line(ui, width, muted(when(entry)));
     line(ui, width, muted(size_line(entry)));
-    line(ui, width, muted(whereabouts(entry)));
+    let whereabouts_said = thrown::said(library, at, entry).unwrap_or_else(|| whereabouts(entry));
+    line(ui, width, muted(whereabouts_said));
     let link = folder(entry, ui);
     ui.spacing_mut().item_spacing.y = 4.0;
     link

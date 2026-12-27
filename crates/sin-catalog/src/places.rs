@@ -77,10 +77,9 @@ impl Gazetteer {
         let here = (place.latitude(), place.longitude());
         let (row, column) = cell_of(here.0, here.1);
         let nearby = (-1..=1).flat_map(|dr| (-1..=1).map(move |dc| (row + dr, column + dc)));
-        nearby
-            .filter_map(|cell| self.cells.get(&cell))
-            .flatten()
-            .filter_map(|&at| self.towns.get(at))
+        let found = nearby.filter_map(|cell| self.cells.get(&cell)).flatten();
+        let towns = found.filter_map(|&at| self.towns.get(at));
+        towns
             .map(|town| (town, distance_km(here, (town.latitude, town.longitude))))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }

@@ -67,9 +67,8 @@ impl Reader {
             Token::Open(negated) => self.bracket(negated),
             Token::Close => None,
         };
-        if let Some(rule) = rule {
-            found.take(rule);
-        }
+        let Some(rule) = rule else { return };
+        found.take(rule);
     }
 
     fn bracket(&mut self, negated: bool) -> Option<Rule> {
@@ -115,10 +114,8 @@ fn keyed(body: &str) -> Option<Rule> {
     if value.is_empty() {
         return None;
     }
-    said(key, value)
-        .or_else(|| marked(key, value))
-        .map(Rule::One)
-        .or_else(|| day::asked(key, value))
+    let one = said(key, value).or_else(|| marked(key, value));
+    one.map(Rule::One).or_else(|| day::asked(key, value))
 }
 
 /// Words said of the photo, or whose relatives are on it.

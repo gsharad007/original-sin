@@ -69,6 +69,25 @@ fn an_album_that_only_lists_a_photo_finds_it_in_its_year() {
 }
 
 #[test]
+fn a_photo_google_has_in_its_bin_says_so_unless_another_copy_is_in_use() {
+    let binned = sidecar(1_710_000_000, r#","trashed":true"#);
+    let photo = |shade| jpeg(40, 30, shade);
+    let (a, b, c) = (photo(1), photo(2), photo(3));
+    let told = told(&[
+        ("Google Photos/Trash/A.jpg", &a),
+        ("Google Photos/Trash/A.jpg.json", binned.as_bytes()),
+        ("Google Photos/Trash/B.jpg", &b),
+        ("Google Photos/Photos from 2024/C.jpg", &c),
+        ("Google Photos/Photos from 2024/C.jpg.json", binned.as_bytes()),
+        ("Google Photos/Paris/C.jpg", &c),
+    ]);
+    let is_binned = |name| of(&told, name).is_some_and(|extras| extras.is_trashed);
+    assert!(is_binned("Google Photos/Trash/A.jpg"));
+    assert!(is_binned("Google Photos/Trash/B.jpg"), "by its folder, as nothing is beside it");
+    assert!(!is_binned("Google Photos/Photos from 2024/C.jpg"));
+}
+
+#[test]
 fn an_album_split_between_zips_is_one_album() {
     let world = world();
     let zip = |name: &str, entries: &[(&str, &[u8])]| {

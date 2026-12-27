@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sin_core::{Action, Choice, ContentHash, Facts, Verdict};
+use sin_core::{Action, Choice, ContentHash, Facts, Judgement, Verdict};
 use sin_engine::{Chosen, compared_with};
 
-use super::query::is_richer;
+use super::query::{is_richer, is_same};
 use super::{Findings, keep};
 use crate::model::command::Cmd;
 use crate::model::message::Msg;
@@ -20,7 +20,8 @@ impl Findings {
             Msg::DecideAll(choice) => self.decide_all(*choice),
             Msg::DecideListed(choice) => self.decide_listed(*choice),
             Msg::LeaveOutEdited => self.leave_out_edited(),
-            _ => self.import_all_richer(),
+            Msg::KeepAllSame => self.decide_those(is_same, Choice::KeepOriginal),
+            _ => self.decide_those(is_richer, Choice::ImportTakeout),
         }
     }
 
@@ -138,10 +139,11 @@ impl Findings {
         self
     }
 
-    fn import_all_richer(self) -> Self {
-        let richer = self.pending().filter(|(_, judgement)| is_richer(judgement));
-        let richer: Vec<usize> = richer.map(|(at, _)| at).collect();
-        let next = self.with_choices(&richer, Choice::ImportTakeout);
+    /// Chooses for the files in doubt that are of one kind.
+    fn decide_those(self, are: fn(&Judgement) -> bool, choice: Choice) -> Self {
+        let those = self.pending().filter(|(_, judgement)| are(judgement));
+        let those: Vec<usize> = those.map(|(at, _)| at).collect();
+        let next = self.with_choices(&those, choice);
         let selected = next.next_pending(None);
         Self { selected, ..next }
     }

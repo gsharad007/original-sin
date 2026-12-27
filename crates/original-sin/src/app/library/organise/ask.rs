@@ -58,7 +58,8 @@ impl Library {
         if photos.is_empty() {
             return self.ask_forget(&copies);
         }
-        let question = format!("Move {} to the trash?", self.counted(&photos));
+        let question =
+            format!("Move {} to the trash?{}", self.counted(&photos), self.lost_with(&photos));
         let job = Job::Trash(self.paths(&photos));
         self.organising.ask =
             Some(Ask { job: Asked::Files(job), question, detail: TRASH, action: "Move to trash" });

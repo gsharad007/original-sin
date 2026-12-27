@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use eframe::egui;
-use sin_catalog::{Collection, Kin, Likeness};
+use sin_catalog::{Collection, Entry, Kin, Likeness};
 
 use super::steady_menu;
 use crate::app::Msg;
@@ -37,7 +37,30 @@ fn said_over(library: &Library, run: &[usize]) -> String {
     }
     let kin = library.catalog.copies().least(run).map_or("On its own", group_name);
     let said = format!("{kin} \u{b7} {}", text::photos(run.len()));
-    said + &spare(library, run).unwrap_or_default()
+    said + &spare(library, run).unwrap_or_default() + &why_best(library, run).unwrap_or_default()
+}
+
+/// What the best of these has over all of the others.
+fn why_best(library: &Library, run: &[usize]) -> Option<String> {
+    let of = |&at: &usize| library.catalog.get(at);
+    let (best, others): (Vec<usize>, Vec<usize>) =
+        run.iter().partition(|at| library.best_shots.contains(at));
+    let best = best.first().and_then(of)?;
+    let mut over = others.iter().filter_map(of).map(|other| better_by(best, other));
+    let mut reasons = over.next()?;
+    over.for_each(|also| reasons.retain(|reason| also.contains(reason)));
+    (!reasons.is_empty()).then(|| format!(" \u{b7} Best: {}", reasons.join(", ")))
+}
+
+fn better_by(best: &Entry, other: &Entry) -> Vec<&'static str> {
+    let merits = best.facts.merits_over(&other.facts).into_iter().map(text::merit);
+    let judged = best.quality.zip(other.quality);
+    let is_sharper = judged.is_some_and(|(best, other)| {
+        text::is_sharper(best.sharpness.into(), other.sharpness.into())
+    });
+    let has_open_eyes = judged.is_some_and(|(best, other)| best.eyes_closed < other.eyes_closed);
+    let sharper = is_sharper.then_some("sharper");
+    merits.chain(sharper).chain(has_open_eyes.then_some("eyes open")).collect()
 }
 
 /// How many of these are spare copies, and the room they take.
@@ -137,6 +160,33 @@ mod tests {
         library.shown = vec![0];
         let alone = runs(&library).expect("in groups");
         assert!(alone.iter().any(|(count, _)| *count == 1), "{alone:?}");
+    }
+
+    #[test]
+    fn a_group_says_what_the_best_has_over_all_of_the_others() {
+        let shot = |name: &str, (sharpness, eyes_closed, bytes): (u16, u8, u64)| {
+            let mut entry = entry(name, "2024:03:01 10:00:00");
+            entry.facts.shape = sin_core::Dimensions::try_new(100, 100);
+            entry.facts.bytes = bytes;
+            (entry, sin_catalog::Quality { sharpness, faces: 1, eyes_closed })
+        };
+        let why = |others: [(u16, u8, u64); 2]| {
+            let [b, c] = others;
+            let photos = vec![shot("a.jpg", (100, 0, 2000)), shot("b.jpg", b), shot("c.jpg", c)];
+            let (photos, qualities): (Vec<_>, Vec<_>) = photos.into_iter().unzip();
+            let told: HashMap<ContentHash, sin_catalog::Quality> =
+                photos.iter().map(|photo| photo.facts.content).zip(qualities).collect();
+            let mut library = opened(photos);
+            library.catalog.judge(|content| told.get(&content).copied());
+            library.best_shots =
+                library.catalog.find(std::path::Path::new("a.jpg")).into_iter().collect();
+            why_best(&library, &library.shown)
+        };
+        let all = " \u{b7} Best: less compressed, sharper, eyes open";
+        assert_eq!(why([(50, 1, 1000), (60, 1, 1000)]).as_deref(), Some(all));
+        let one = " \u{b7} Best: sharper";
+        assert_eq!(why([(50, 0, 2000), (60, 1, 1000)]).as_deref(), Some(one));
+        assert_eq!(why([(100, 0, 2000), (60, 1, 1000)]), None, "one is as good");
     }
 
     #[test]

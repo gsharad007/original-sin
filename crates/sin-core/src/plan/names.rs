@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use super::groups::is_clip_of;
 use super::portable::portable;
 use super::{CopyJob, Item};
-use crate::facts::{Facts, MediaKind};
+use crate::facts::{Facts, MediaKind, before_trash};
 use crate::layout::Layout;
 
 /// Gives copies names that no other file has.
@@ -51,23 +51,27 @@ impl Naming {
 }
 
 pub(super) fn job(facts: &Facts, to: PathBuf) -> CopyJob {
+    let google = facts.google.as_deref();
     CopyJob {
         from: facts.path.clone(),
         to,
         stamp: facts.stamp(),
-        taken: facts.utc,
+        taken: facts.taken_utc(),
         clock: facts.local,
         content: facts.content,
         bytes: facts.bytes,
-        place: facts.place,
-        caption: facts.caption.clone(),
+        place: google.and_then(|google| google.place),
+        caption: google.and_then(|google| google.caption.clone()),
     }
 }
 
-/// The file's name as every system allows it, with one that programs know
-/// after that of a motion photo's clip.
+/// The file's name as every system allows it, as it was before a phone put it
+/// in its bin, with one that programs know after that of a motion photo's
+/// clip.
 fn playable(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    let name = path.file_name().unwrap_or_default();
+    let before = name.to_str().and_then(before_trash).map(OsStr::new);
+    let mut name = before.unwrap_or(name).to_os_string();
     let extension = path.extension().and_then(|extension| extension.to_str());
     name.push(if extension.is_some_and(MediaKind::is_clip) { ".mp4" } else { "" });
     portable(name).into()

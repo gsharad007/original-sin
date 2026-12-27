@@ -1,6 +1,6 @@
 mod unsaved;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
 
@@ -16,7 +16,7 @@ pub(in crate::shell) use unsaved::Unsaved;
 
 enum Write {
     Save(Save),
-    Files(PathBuf, Job),
+    Files(Place, Job),
     /// Work to start once everything before it is on disk, but for what
     /// cannot be saved.
     Then(Start),
@@ -102,8 +102,8 @@ impl Writer {
         self.give(Write::Save(Save::Gains(root, gains)));
     }
 
-    pub(in crate::shell) fn organise(&self, root: PathBuf, job: Job) {
-        self.give(Write::Files(root, job));
+    pub(in crate::shell) fn organise(&self, place: Place, job: Job) {
+        self.give(Write::Files(place, job));
     }
 
     /// Writes what is said of photos beside them.
@@ -139,7 +139,7 @@ fn write_all(inbox: Receiver<Write>, with: (&Post, Binner)) {
 /// Does one write the writer was given, and says how it went.
 fn write(job: Write, unsaved: &mut Unsaved, with: (&Post, Binner)) {
     match job {
-        Write::Files(root, job) => organise((&root, &job), unsaved, with),
+        Write::Files(place, job) => organise((&place, &job), unsaved, with),
         Write::Then(start) => start_after(start, unsaved),
         Write::Save(job) => with.0.send(edit::Msg::Saved(unsaved.save(job))),
     }
@@ -152,9 +152,15 @@ fn tell_saved(is_all: bool, post: &Post) {
     }
 }
 
-fn organise((root, job): (&Path, &Job), unsaved: &mut Unsaved, (post, bin): (&Post, Binner)) {
+fn organise(
+    ((root, scans), job): (&Place, &Job),
+    unsaved: &mut Unsaved,
+    (post, bin): (&Post, Binner),
+) {
     unsaved.retry();
     let outcomes = organise::carry_out(root, job, &bin);
+    // WHY: files not known by their new places are only read again
+    let _known = scans.as_ref().map(|scans| organise::remember((root, scans), job, &outcomes));
     unsaved.follow(root, job, &outcomes);
     post.send(organising::Msg::Done(outcomes));
 }

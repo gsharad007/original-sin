@@ -13,9 +13,9 @@ use sin_engine::Unreadable;
 
 use sin_imaging::files::replace;
 
-const FOLDER: &str = ".original-sin";
-const ALBUMS: &str = "albums.json";
-const SHARES: &str = "shared.json";
+pub(crate) const FOLDER: &str = ".original-sin";
+pub(crate) const ALBUMS: &str = "albums.json";
+pub(crate) const SHARES: &str = "shared.json";
 
 /// What a file about to be written over holds, or nothing if it is not
 /// there. Any other failure is an error: taken as nothing, all the file
@@ -211,6 +211,18 @@ pub fn albums_file(root: &Path) -> PathBuf {
 #[must_use]
 pub fn load_albums(root: &Path) -> Albums {
     record(&albums_file(root), Albums::read).unwrap_or_default()
+}
+
+/// The library's albums, if the file is there and can be read.
+pub(crate) fn fresh_albums(root: &Path) -> Option<Albums> {
+    let file = albums_file(root);
+    record(&file, Albums::read).ok().filter(|_| file.is_file())
+}
+
+/// How albums are shared, if the file is there and can be read.
+pub(crate) fn fresh_shares(root: &Path) -> Option<Shares> {
+    let file = shares_file(root);
+    record(&file, Shares::read).ok().filter(|_| file.is_file())
 }
 
 /// Writes the albums into the library's albums file.

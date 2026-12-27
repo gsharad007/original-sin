@@ -65,12 +65,14 @@ impl Catalog {
         members: &HashSet<usize>,
     ) -> bool {
         match collection {
+            Collection::Trashed => entry.is_trashed(),
+            Collection::Paths(_) => members.contains(&at),
+            _ if entry.is_trashed() => false,
             Collection::All | Collection::Search(_) => true,
             Collection::Folder(folder) => entry.folder().starts_with(folder),
-            Collection::Album(_)
-            | Collection::Paths(_)
-            | Collection::Duplicates
-            | Collection::Bursts => members.contains(&at),
+            Collection::Album(_) | Collection::Duplicates | Collection::Bursts => {
+                members.contains(&at)
+            }
             Collection::Blurry => entry.quality.is_some_and(Quality::is_blurry),
             Collection::ClosedEyes => entry.quality.is_some_and(Quality::has_closed_eyes),
             other => Self::belongs_by_date(entry, other)

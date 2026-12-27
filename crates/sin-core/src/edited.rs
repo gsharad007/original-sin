@@ -47,14 +47,15 @@ impl Edited {
 type Shots<'a> = HashMap<(String, Option<UtcSecond>), Vec<(usize, &'a Facts)>>;
 
 fn same_shot(edited: &Facts, shots: &Shots<'_>) -> Vec<usize> {
-    let same = shots.get(&shot(edited)).filter(|_| edited.utc.is_some()).into_iter().flatten();
+    let same =
+        shots.get(&shot(edited)).filter(|_| edited.taken_utc().is_some()).into_iter().flatten();
     same.filter(|(_, plain)| is_version_of(edited, plain)).map(|(at, _)| *at).collect()
 }
 
 /// The name of the original and when it was taken, which both versions share.
 fn shot(facts: &Facts) -> (String, Option<UtcSecond>) {
     let stem = facts.path().file_stem().unwrap_or_default().to_string_lossy();
-    (stem.replace(MARK, "").to_lowercase(), facts.utc)
+    (stem.replace(MARK, "").to_lowercase(), facts.taken_utc())
 }
 
 /// Whether the two are of one kind and look alike, as far as is known.

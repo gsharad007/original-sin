@@ -9,6 +9,8 @@
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
+use sin_library::Retold;
+
 use super::tools::Purpose;
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
@@ -40,8 +42,13 @@ pub enum Msg {
     Remove(PathBuf),
     /// The folders were changed, or why they could not be.
     Changed(Result<Vec<PathBuf>, String>),
-    /// Photos arrived in, or left, the library's folders.
+    /// Photos arrived in, or left, the library's folders, or were written
+    /// over.
     Noticed,
+    /// These sidecars or records of the library were written.
+    Written(Vec<PathBuf>),
+    /// What those of the library in this folder say now.
+    Retold(PathBuf, Vec<PathBuf>, Box<Retold>),
 }
 
 impl Library {
@@ -53,6 +60,9 @@ impl Library {
             Msg::Changed(Ok(_)) => self.open(root),
             Msg::Changed(Err(why)) => self.no_command(|library| library.notice = Some(why)),
             Msg::Noticed => self.pick_up(root),
+            Msg::Written(files) => Self::retell(root, files),
+            Msg::Retold(of, files, told) if of == root => self.retold(root, (files, *told)),
+            Msg::Retold(..) => Vec::new(),
         }
     }
 
@@ -63,7 +73,7 @@ impl Library {
 
     /// Reads the library again to take in photos that came or went, now
     /// or, if other work is in the way, once reading it next finishes.
-    fn pick_up(&mut self, root: PathBuf) -> Vec<Cmd> {
+    pub(super) fn pick_up(&mut self, root: PathBuf) -> Vec<Cmd> {
         let busy = self.tasks.is_running(Kind::Open) || self.tasks.clash(Kind::Open).is_some();
         if !self.is_open() || busy {
             self.noticed = true;

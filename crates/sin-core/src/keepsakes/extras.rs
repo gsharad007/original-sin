@@ -20,6 +20,8 @@ pub struct Extras {
     pub place: Option<Place>,
     /// Its caption.
     pub caption: Option<String>,
+    /// Whether someone put it in the bin where this comes from.
+    pub is_trashed: bool,
 }
 
 impl Extras {
@@ -54,6 +56,7 @@ impl Extras {
     /// Takes in what else is said of the photo.
     pub fn join(&mut self, other: Self) {
         self.favorite |= other.favorite;
+        self.is_trashed |= other.is_trashed;
         self.people.extend(other.people);
         self.albums.extend(other.albums);
         self.taken = self.taken.or(other.taken);
@@ -72,6 +75,7 @@ impl Extras {
             taken: self.taken.filter(|_| known.taken.is_none()),
             place: self.place.filter(|_| known.place.is_none()),
             caption: self.caption.clone().filter(|_| known.caption.is_none()),
+            is_trashed: self.is_trashed && !known.is_trashed,
         }
     }
 }

@@ -223,12 +223,8 @@ impl Builder {
         if prefix == "xml" {
             return Some("http://www.w3.org/XML/1998/namespace".to_owned());
         }
-        self.scopes
-            .iter()
-            .rev()
-            .flat_map(|scope| scope.iter().rev())
-            .find(|(bound, _)| bound == prefix)
-            .map(|(_, uri)| uri.clone())
+        let mut nearest = self.scopes.iter().rev().flat_map(|scope| scope.iter().rev());
+        nearest.find(|(bound, _)| bound == prefix).map(|(_, uri)| uri.clone())
     }
 
     fn start(&mut self, tag: &BytesStart<'_>) -> Option<Element> {

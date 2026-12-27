@@ -46,6 +46,7 @@ impl core::fmt::Debug for sin_library::organise::Job
 pub fn sin_library::organise::Job::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::organise::Job
 pub fn sin_library::organise::carry_out(&std::path::Path, &sin_library::organise::Job, sin_library::organise::Bin<'_>) -> alloc::vec::Vec<sin_library::organise::Outcome>
+pub fn sin_library::organise::remember((&std::path::Path, &std::path::Path), &sin_library::organise::Job, &[sin_library::organise::Outcome]) -> core::io::error::Result<()>
 pub fn sin_library::organise::system_trash(&[std::path::PathBuf]) -> core::result::Result<(), alloc::string::String>
 pub type sin_library::organise::Bin<'a> = &'a dyn core::ops::function::Fn(&[std::path::PathBuf]) -> core::result::Result<(), alloc::string::String>
 pub type sin_library::organise::Outcome = (std::path::PathBuf, core::result::Result<(), alloc::string::String>)
@@ -54,17 +55,43 @@ pub fn sin_library::takeout::keep(&std::path::Path, &sin_core::keepsakes::Gains)
 pub fn sin_library::takeout::keep_details(&std::path::Path, &sin_core::plan::CopyJob, &sin_core::facts::Facts) -> core::io::error::Result<bool>
 pub fn sin_library::takeout::known(&std::path::Path, &sin_engine::scan::Scan) -> sin_core::keepsakes::Gains
 pub mod sin_library::watch
+pub struct sin_library::watch::News
+pub sin_library::watch::News::photos: bool
+pub sin_library::watch::News::sidecars: alloc::vec::Vec<std::path::PathBuf>
+impl core::clone::Clone for sin_library::watch::News
+pub fn sin_library::watch::News::clone(&self) -> Self
+impl core::cmp::Eq for sin_library::watch::News
+impl core::cmp::PartialEq for sin_library::watch::News
+pub fn sin_library::watch::News::eq(&self, &Self) -> bool
+impl core::default::Default for sin_library::watch::News
+pub fn sin_library::watch::News::default() -> Self
+impl core::fmt::Debug for sin_library::watch::News
+pub fn sin_library::watch::News::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_library::watch::News
 pub struct sin_library::watch::Watch
 impl sin_library::watch::Watch
-pub fn sin_library::watch::Watch::look(&mut self) -> bool
+pub fn sin_library::watch::Watch::look(&mut self) -> sin_library::watch::News
+pub fn sin_library::watch::Watch::look_everywhere(&mut self) -> sin_library::watch::News
 pub fn sin_library::watch::Watch::new(&[std::path::PathBuf]) -> Self
 impl core::default::Default for sin_library::watch::Watch
 pub fn sin_library::watch::Watch::default() -> Self
 impl core::fmt::Debug for sin_library::watch::Watch
 pub fn sin_library::watch::Watch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_library::Cached<'a>
+pub sin_library::Cached::again: bool
+pub sin_library::Cached::folder: core::option::Option<&'a std::path::Path>
+impl<'a> core::clone::Clone for sin_library::Cached<'a>
+pub fn sin_library::Cached<'a>::clone(&self) -> Self
+impl<'a> core::default::Default for sin_library::Cached<'a>
+pub fn sin_library::Cached<'a>::default() -> Self
+impl<'a> core::fmt::Debug for sin_library::Cached<'a>
+pub fn sin_library::Cached<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for sin_library::Cached<'a>
 pub struct sin_library::Opened
 pub sin_library::Opened::catalog: sin_catalog::catalog::Catalog
 pub sin_library::Opened::folders: alloc::vec::Vec<(std::path::PathBuf, bool)>
+pub sin_library::Opened::reuse: sin_engine::read::reuse::Reuse
+pub sin_library::Opened::unkept: core::option::Option<alloc::string::String>
 pub sin_library::Opened::unreadable: alloc::vec::Vec<sin_engine::unreadable::Unreadable>
 impl core::default::Default for sin_library::Opened
 pub fn sin_library::Opened::default() -> Self
@@ -84,6 +111,20 @@ pub fn sin_library::PicasaImport::default() -> Self
 impl core::fmt::Debug for sin_library::PicasaImport
 pub fn sin_library::PicasaImport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_library::PicasaImport
+pub struct sin_library::Retold
+pub sin_library::Retold::albums: core::option::Option<sin_catalog::albums::Albums>
+pub sin_library::Retold::photos: alloc::vec::Vec<(std::path::PathBuf, u16, sin_catalog::meta::Meta)>
+pub sin_library::Retold::shares: core::option::Option<sin_catalog::shares::Shares>
+impl core::clone::Clone for sin_library::Retold
+pub fn sin_library::Retold::clone(&self) -> Self
+impl core::cmp::Eq for sin_library::Retold
+impl core::cmp::PartialEq for sin_library::Retold
+pub fn sin_library::Retold::eq(&self, &Self) -> bool
+impl core::default::Default for sin_library::Retold
+pub fn sin_library::Retold::default() -> Self
+impl core::fmt::Debug for sin_library::Retold
+pub fn sin_library::Retold::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_library::Retold
 pub struct sin_library::Told
 pub sin_library::Told::making: sin_catalog::making::Making
 pub sin_library::Told::said: core::option::Option<alloc::string::String>
@@ -101,11 +142,12 @@ pub fn sin_library::default_contacts() -> core::option::Option<std::path::PathBu
 pub fn sin_library::details(&std::path::Path, &std::path::Path) -> alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
 pub fn sin_library::load_albums(&std::path::Path) -> sin_catalog::albums::Albums
 pub fn sin_library::load_shares(&std::path::Path) -> sin_catalog::shares::Shares
-pub fn sin_library::open(&std::path::Path, core::option::Option<&std::path::Path>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(sin_engine::progress::Progress) + core::marker::Sync)) -> core::result::Result<sin_library::Opened, sin_engine::cancel::Cancelled>
+pub fn sin_library::open(&std::path::Path, sin_library::Cached<'_>, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(sin_engine::progress::Progress) + core::marker::Sync)) -> core::result::Result<sin_library::Opened, sin_engine::cancel::Cancelled>
 pub fn sin_library::read_meta(&std::path::Path, &std::path::Path) -> sin_catalog::meta::Meta
 pub fn sin_library::read_meta_of(&std::path::Path, &std::path::Path, u16) -> sin_catalog::meta::Meta
 pub fn sin_library::read_meta_or(&std::path::Path, &std::path::Path, core::option::Option<&sin_core::said::Said>) -> sin_catalog::meta::Meta
 pub fn sin_library::read_picasa(&std::path::Path, core::option::Option<&std::path::Path>) -> sin_library::PicasaImport
+pub fn sin_library::retold(&std::path::Path, &[std::path::PathBuf]) -> sin_library::Retold
 pub fn sin_library::save_albums(&std::path::Path, &sin_catalog::albums::Albums) -> core::io::error::Result<()>
 pub fn sin_library::save_shares(&std::path::Path, &sin_catalog::shares::Shares) -> core::io::error::Result<()>
 pub fn sin_library::scans(&std::path::Path) -> std::path::PathBuf

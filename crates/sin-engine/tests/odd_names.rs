@@ -37,7 +37,7 @@ fn every_photo_and_album_is_found_whatever_its_name() {
     let found = run_quick(&roots);
     assert_eq!(found.takeout.len(), NAMES.len());
     for (facts, brought) in found.takeout.iter().map(|f| (f, &found.keepsakes.brought[f.path()])) {
-        assert!(facts.utc.is_some(), "its own file is found: {facts:?}");
+        assert!(facts.taken_utc().is_some(), "its own file is found: {facts:?}");
         let folder = facts.path().parent().and_then(Path::file_name);
         let folder = folder.map(|name| name.to_string_lossy().trim().to_owned());
         assert_eq!(brought.albums.iter().cloned().collect::<Vec<_>>(), [folder.expect("folder")]);

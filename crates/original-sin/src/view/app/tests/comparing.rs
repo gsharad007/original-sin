@@ -21,6 +21,8 @@ fn compared(alike: bool) -> Harness<'static, State> {
         judgements,
         unreadable: vec![],
         keepsakes: sin_core::Keepsakes::default(),
+        reuse: sin_engine::Reuse::default(),
+        unkept: None,
     };
     let mut app = App { tab: Tab::Import, ..App::default() };
     let picked = [(Side::Library, "/photos"), (Side::Takeout, "/takeout")];

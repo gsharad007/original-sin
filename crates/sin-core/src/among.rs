@@ -92,7 +92,7 @@ fn meetings<'a>(takeout: &'a [Facts], judgements: &[Judgement]) -> Vec<Vec<&'a F
 }
 
 fn meeting(facts: &Facts) -> Option<(Meeting, &Facts)> {
-    let second = facts.utc.filter(|_| !facts.is_photo());
+    let second = facts.taken_utc().filter(|_| !facts.is_photo());
     let is_known = facts.moment().is_some() || second.is_some();
     is_known.then(|| ((facts.moment(), second, facts.is_edited()), facts))
 }

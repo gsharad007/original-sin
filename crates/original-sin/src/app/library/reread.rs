@@ -3,7 +3,9 @@
 //! have missed, and the photos chosen, which are at other places in the
 //! new catalog.
 
+mod following;
 mod gained;
+mod outside;
 
 use std::path::PathBuf;
 
@@ -13,6 +15,7 @@ use super::Library;
 use super::load::Found;
 use super::organise::{Identity, Renaming};
 use crate::app::tasks::Kind;
+pub(super) use outside::told;
 
 /// Something the user changed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -123,17 +123,24 @@ pub(crate) const PLACING: [Command; 2] = [
 ];
 
 /// Keeping the library itself.
-pub(crate) const KEEPING: [Command; 4] = [
+pub(crate) const KEEPING: [Command; 5] = [
     say(("library.home", "Phones at home\u{2026}"), &[], |_| home::Msg::Ask.into()).hint(HOME),
     say(("library.restore", "Restore from a backup\u{2026}"), &[], |_| restore::Msg::Open.into())
         .hint(RESTORE),
     say(("library.reload", "Reload library"), &[], |_| load::Msg::Reload.into()),
+    say(("library.rehash", "Read every file again"), &[], |_| load::Msg::Rehash.into())
+        .hint(REHASH),
     say(("library.picasa", "Import Picasa stars, tags and albums"), &[], |_| run(Tool::Picasa)),
 ];
 
 const HOME: Hint = Says(
     "Lets the phones and computers on your home network look through the library in their browsers, \
         and send you photos. It is off until you turn it on, and needs a code.",
+);
+const REHASH: Hint = Says(
+    "Reads every photo and video whole, as if for the first time, and says which hold something \
+        else than before. Changes are found by themselves: this is for files that changed without \
+        their size or time showing it.",
 );
 const RESTORE: Hint = Says(
     "Compares a backup with the library and brings back what is missing or damaged, or the whole \

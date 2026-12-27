@@ -274,7 +274,7 @@ fn preview_ready(scene: &mut Scene) {
     let findings = findings(scene);
     let path = findings.selected.clone().expect("selection");
     assert!(
-        matches!(&findings.preview, original_sin::model::Preview::Ready(of, _) if *of == path),
+        matches!(&findings.looks.preview, original_sin::model::Preview::Ready(of, _) if *of == path),
         "the preview shown is of the selected photo"
     );
 }

@@ -9,7 +9,7 @@ use sin_engine::Cancel;
 
 use super::writer::Unsaved;
 use super::{run, stamp};
-use crate::app::library::{Cmd, backup};
+use crate::app::library::{Cmd, backup, folders};
 use crate::app::tasks::Kind;
 use crate::shell::{Post, detach, scans};
 
@@ -25,8 +25,23 @@ pub(in crate::shell) fn run_once_saved(
             let left = unsaved.left_in(&root);
             detach(move || backup((root, to, deep), left, (&cancel, &post)));
         }
+        Cmd::Retell { root, files } => {
+            let left = unsaved.left_in(&root);
+            detach(move || retell((root, files), &left, &post));
+        }
         other => run(other, post, cancel, web),
     }
+}
+
+/// Tells what sidecars and records say now, but for what is still to be
+/// saved, which those on disk do not have yet.
+fn retell((root, files): (PathBuf, Vec<PathBuf>), left: &[(PathBuf, String)], post: &Post) {
+    let mut told = sin_library::retold(&root, &files);
+    told.photos.retain(|(photo, ..)| !left.iter().any(|(unsaved, _)| unsaved == photo));
+    if left.iter().any(|(unsaved, _)| !root.join(unsaved).is_file()) {
+        (told.albums, told.shares) = (None, None);
+    }
+    post.send(folders::Msg::Retold(root, files, Box::new(told)));
 }
 
 fn lacking(summary: Summary, left: Vec<(PathBuf, String)>) -> Summary {

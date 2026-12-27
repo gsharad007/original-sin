@@ -10,6 +10,12 @@ use crate::shape::Dimensions;
 use crate::shot::Shot;
 
 mod alike;
+mod google;
+mod merit;
+
+pub(crate) use google::before_trash;
+pub use google::{Dated, Google};
+pub use merit::Merit;
 
 /// Whether a file is a photo or a video.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +89,7 @@ pub struct Facts {
     pub local: Option<LocalSecond>,
     /// How far into that second, which tells the frames of a burst apart.
     pub fraction: Option<Fraction>,
-    /// When it was taken, in universal time.
+    /// When it was taken, in universal time, as the file says.
     pub utc: Option<UtcSecond>,
     /// When the file was last changed.
     pub modified: Option<UtcSecond>,
@@ -93,10 +99,10 @@ pub struct Facts {
     pub camera: Option<Camera>,
     /// The hash of its picture, for finding resized and recompressed copies.
     pub visual: Option<VisualHash>,
-    /// Where it was taken.
+    /// Where it was taken, as the file says.
     pub place: Option<Place>,
-    /// The caption its sidecar gives.
-    pub caption: Option<String>,
+    /// What the file beside it in a Takeout says of it.
+    pub google: Option<Box<Google>>,
     /// The hashes of the files it was copied from, as the import ledger keeps
     /// them, when stamping it changed its bytes.
     pub aliases: Vec<ContentHash>,
@@ -130,7 +136,7 @@ impl Facts {
         camera: None,
         visual: None,
         place: None,
-        caption: None,
+        google: None,
         aliases: Vec::new(),
         said: None,
         clock_guessed: false,
@@ -169,7 +175,7 @@ impl Facts {
     /// The universal time the file was taken, or else last changed.
     #[must_use]
     pub fn stamp(&self) -> Option<UtcSecond> {
-        self.utc.or(self.modified)
+        self.taken_utc().or(self.modified)
     }
 
     /// The day the file was taken, by the local clock if known, else by its

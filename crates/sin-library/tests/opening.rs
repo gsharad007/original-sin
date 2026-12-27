@@ -14,6 +14,11 @@ use sin_imaging::picture::encode_jpeg;
 use sin_library::{open, save_albums, write_meta, write_meta_of};
 use sin_sight::looks::Looks;
 
+fn opened(root: &Path, cache: &Path) -> sin_library::Opened {
+    let cached = sin_library::Cached { folder: Some(cache), again: false };
+    open(root, cached, &Cancel::default(), &|_| {}).unwrap()
+}
+
 fn photo(root: &Path, relative: &str) {
     let path = root.join(relative);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -30,7 +35,7 @@ fn an_opened_library_carries_sidecars_albums_and_looks() {
     let mut albums = sin_catalog::Albums::default();
     albums.add("Best", [Path::new("2024/b.jpg")]);
     save_albums(root.path(), &albums).unwrap();
-    let opened = open(root.path(), Some(cache.path()), &Cancel::default(), &|_| {}).unwrap();
+    let opened = opened(root.path(), cache.path());
     let catalog = opened.catalog;
     assert_eq!(catalog.len(), 2);
     let five = catalog.select(&Collection::All, &Query::parse("rating:5"), Sort::default());
@@ -61,7 +66,7 @@ fn what_photos_say_of_themselves_counts_until_they_have_sidecars() {
     saying(root.path(), "b.jpg");
     write_meta(root.path(), Path::new("b.jpg"), &Meta::default()).unwrap();
     for _ in 0..2 {
-        let opened = open(root.path(), Some(cache.path()), &Cancel::default(), &|_| {}).unwrap();
+        let opened = opened(root.path(), cache.path());
         let catalog = opened.catalog;
         let four = catalog.select(&Collection::All, &Query::parse("rating:4"), Sort::default());
         let names: Vec<String> = four.iter().map(|&at| catalog.entries()[at].name()).collect();
@@ -73,12 +78,12 @@ fn what_photos_say_of_themselves_counts_until_they_have_sidecars() {
 fn remembered_looks_are_attached_on_open() {
     let (root, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     photo(root.path(), "a.jpg");
-    let first = open(root.path(), Some(cache.path()), &Cancel::default(), &|_| {}).unwrap();
+    let first = opened(root.path(), cache.path());
     let content = first.catalog.entries()[0].facts.content;
     let mut looks = Looks::default();
     looks.extend([(content, sin_core::VisualHash::from_bits(42))]);
     looks.save(cache.path()).unwrap();
-    let second = open(root.path(), Some(cache.path()), &Cancel::default(), &|_| {}).unwrap();
+    let second = opened(root.path(), cache.path());
     assert_eq!(second.catalog.entries()[0].facts.visual.map(sin_core::VisualHash::bits), Some(42));
 }
 
@@ -88,7 +93,7 @@ fn a_cancelled_open_stops() {
     photo(root.path(), "a.jpg");
     let cancel = Cancel::default();
     cancel.request();
-    assert!(open(root.path(), None, &cancel, &|_| {}).is_err());
+    assert!(open(root.path(), sin_library::Cached::default(), &cancel, &|_| {}).is_err());
 }
 
 #[test]
@@ -105,7 +110,7 @@ fn photos_in_added_folders_are_opened_by_their_full_path() {
     let unplugged = tempfile::tempdir().unwrap();
     sin_library::folders::add(root.path(), unplugged.path()).unwrap();
     drop(unplugged);
-    let opened = open(root.path(), Some(cache.path()), &Cancel::default(), &|_| {}).unwrap();
+    let opened = opened(root.path(), cache.path());
     let there: Vec<bool> = opened.folders.iter().map(|(_, there)| *there).collect();
     assert_eq!(there, [true, false], "a folder not there is still the library's");
     let paths: Vec<_> = opened.catalog.entries().iter().map(|e| e.path().to_path_buf()).collect();
@@ -126,7 +131,8 @@ fn virtual_copies_come_back_from_their_sidecars_after_their_photo() {
     write_meta_of(root.path(), &elsewhere, 1, &rated).unwrap();
     fs::write(root.path().join("2024/gone.jpg.copy1.xmp"), "").unwrap();
     sin_library::folders::add(root.path(), other.path()).unwrap();
-    let opened = open(root.path(), None, &Cancel::default(), &|_| {}).unwrap();
+    let opened =
+        open(root.path(), sin_library::Cached::default(), &Cancel::default(), &|_| {}).unwrap();
     let found: Vec<(String, u8)> =
         opened.catalog.entries().iter().map(|e| (e.name(), e.meta.rating.stars())).collect();
     let a = [("a.jpg".into(), 0), ("a.jpg (copy 1)".into(), 0), ("a.jpg (copy 3)".into(), 2)];

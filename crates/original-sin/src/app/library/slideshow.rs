@@ -140,7 +140,7 @@ mod tests {
         let root = library.root.clone().expect("a library");
         let path = root.join("Slideshows").join("Slideshow.mp4");
         let commands = library.slideshow(Msg::Made(Ok(path)));
-        assert!(matches!(&commands[..], [Cmd::Open { root: read }] if *read == root));
+        assert!(matches!(&commands[..], [Cmd::Open { root: read, .. }] if *read == root));
         let told = Path::new("Slideshows").join("Slideshow.mp4").display().to_string();
         assert_eq!(library.notice, Some(format!("Saved the slideshow as {told}.")));
         assert!(library.tasks.get(Kind::Slideshow).is_none());

@@ -105,6 +105,8 @@ impl core::marker::Copy for sin_engine::Copied
 impl core::marker::StructuralPartialEq for sin_engine::Copied
 pub struct sin_engine::Index
 pub sin_engine::Index::facts: alloc::vec::Vec<sin_core::facts::Facts>
+pub sin_engine::Index::reuse: sin_engine::Reuse
+pub sin_engine::Index::unkept: core::option::Option<alloc::string::String>
 pub sin_engine::Index::unreadable: alloc::vec::Vec<sin_engine::Unreadable>
 impl core::default::Default for sin_engine::Index
 pub fn sin_engine::Index::default() -> Self
@@ -123,6 +125,16 @@ pub fn sin_engine::Kept::default() -> Self
 impl core::fmt::Debug for sin_engine::Kept
 pub fn sin_engine::Kept::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_engine::Kept
+pub struct sin_engine::Memory<'a>
+pub sin_engine::Memory::again: bool
+pub sin_engine::Memory::folder: core::option::Option<&'a std::path::Path>
+impl<'a> core::clone::Clone for sin_engine::Memory<'a>
+pub fn sin_engine::Memory<'a>::clone(&self) -> Self
+impl<'a> core::default::Default for sin_engine::Memory<'a>
+pub fn sin_engine::Memory<'a>::default() -> Self
+impl<'a> core::fmt::Debug for sin_engine::Memory<'a>
+pub fn sin_engine::Memory<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for sin_engine::Memory<'a>
 pub struct sin_engine::Outcome
 pub sin_engine::Outcome::job: sin_core::plan::CopyJob
 pub sin_engine::Outcome::result: core::result::Result<sin_engine::Copied, sin_engine::CopyError>
@@ -130,6 +142,19 @@ impl sin_engine::Outcome
 pub fn sin_engine::Outcome::is_out_of_room(&self) -> bool
 impl core::fmt::Debug for sin_engine::Outcome
 pub fn sin_engine::Outcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_engine::Parts
+pub sin_engine::Parts::missing: alloc::vec::Vec<u32>
+pub sin_engine::Parts::zips: alloc::vec::Vec<std::path::PathBuf>
+impl core::clone::Clone for sin_engine::Parts
+pub fn sin_engine::Parts::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Parts
+impl core::cmp::PartialEq for sin_engine::Parts
+pub fn sin_engine::Parts::eq(&self, &Self) -> bool
+impl core::default::Default for sin_engine::Parts
+pub fn sin_engine::Parts::default() -> Self
+impl core::fmt::Debug for sin_engine::Parts
+pub fn sin_engine::Parts::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_engine::Parts
 pub struct sin_engine::Progress
 pub sin_engine::Progress::done: usize
 pub sin_engine::Progress::phase: sin_engine::Phase
@@ -143,6 +168,23 @@ impl core::fmt::Debug for sin_engine::Progress
 pub fn sin_engine::Progress::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_engine::Progress
 impl core::marker::StructuralPartialEq for sin_engine::Progress
+pub struct sin_engine::Reuse
+pub sin_engine::Reuse::altered: alloc::vec::Vec<std::path::PathBuf>
+pub sin_engine::Reuse::kept: usize
+pub sin_engine::Reuse::read: usize
+impl sin_engine::Reuse
+pub fn sin_engine::Reuse::with(self, Self) -> Self
+pub fn sin_engine::Reuse::within(self, &std::path::Path) -> Self
+impl core::clone::Clone for sin_engine::Reuse
+pub fn sin_engine::Reuse::clone(&self) -> Self
+impl core::cmp::Eq for sin_engine::Reuse
+impl core::cmp::PartialEq for sin_engine::Reuse
+pub fn sin_engine::Reuse::eq(&self, &Self) -> bool
+impl core::default::Default for sin_engine::Reuse
+pub fn sin_engine::Reuse::default() -> Self
+impl core::fmt::Debug for sin_engine::Reuse
+pub fn sin_engine::Reuse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_engine::Reuse
 pub struct sin_engine::Rewritten
 impl sin_engine::Rewritten
 pub fn sin_engine::Rewritten::first(&self, sin_core::hash::ContentHash) -> sin_core::hash::ContentHash
@@ -161,14 +203,18 @@ pub struct sin_engine::Scan
 pub sin_engine::Scan::judgements: alloc::vec::Vec<sin_core::verdict::Judgement>
 pub sin_engine::Scan::keepsakes: sin_core::keepsakes::Keepsakes
 pub sin_engine::Scan::library: alloc::vec::Vec<sin_core::facts::Facts>
+pub sin_engine::Scan::reuse: sin_engine::Reuse
 pub sin_engine::Scan::takeout: alloc::vec::Vec<sin_core::facts::Facts>
+pub sin_engine::Scan::unkept: core::option::Option<alloc::string::String>
 pub sin_engine::Scan::unreadable: alloc::vec::Vec<sin_engine::Unreadable>
 impl core::fmt::Debug for sin_engine::Scan
 pub fn sin_engine::Scan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct sin_engine::ScanOptions
+pub sin_engine::ScanOptions::again: bool
 pub sin_engine::ScanOptions::cache_folder: core::option::Option<std::path::PathBuf>
 pub sin_engine::ScanOptions::decode: sin_engine::Decode
 pub sin_engine::ScanOptions::depth: sin_engine::Thoroughness
+pub sin_engine::ScanOptions::only: alloc::vec::Vec<std::path::PathBuf>
 impl sin_engine::ScanOptions
 pub const fn sin_engine::ScanOptions::new(sin_engine::Thoroughness) -> Self
 impl core::clone::Clone for sin_engine::ScanOptions
@@ -223,10 +269,12 @@ pub fn sin_engine::followed_layout(&std::path::Path) -> core::option::Option<sin
 pub fn sin_engine::free_space(&std::path::Path) -> core::option::Option<u64>
 pub fn sin_engine::hash_of(&[u8]) -> sin_core::hash::ContentHash
 pub fn sin_engine::held_now(&std::path::Path, &std::path::Path, &[std::path::PathBuf]) -> alloc::vec::Vec<sin_core::facts::Facts>
-pub fn sin_engine::index(&std::path::Path, core::option::Option<&std::path::Path>, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Index, sin_engine::Cancelled>
+pub fn sin_engine::index(&std::path::Path, sin_engine::Memory<'_>, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Index, sin_engine::Cancelled>
 pub fn sin_engine::is_unfinished(&std::path::Path) -> bool
 pub fn sin_engine::keep_choices(&std::path::Path, (&std::path::Path, &std::path::Path), &[sin_engine::Chosen]) -> core::io::error::Result<()>
 pub fn sin_engine::kept_choices(&std::path::Path, (&std::path::Path, &std::path::Path), &sin_engine::Scan) -> sin_engine::Kept
+pub fn sin_engine::moved(&std::path::Path, &std::path::Path, &[(std::path::PathBuf, std::path::PathBuf)]) -> core::io::error::Result<()>
+pub fn sin_engine::parts_of_export(&std::path::Path) -> sin_engine::Parts
 pub fn sin_engine::picture_hash(&[u8]) -> core::option::Option<sin_core::hash::ContentHash>
 pub fn sin_engine::place_fields(sin_core::place::Place) -> alloc::vec::Vec<exif::tiff::Field>
 pub fn sin_engine::publish(&std::path::Path, &std::path::Path) -> core::io::error::Result<()>
@@ -237,6 +285,5 @@ pub fn sin_engine::scan(&sin_core::roots::Roots, &sin_engine::ScanOptions, &sin_
 pub fn sin_engine::scan_file(&std::path::Path, &std::path::Path) -> std::path::PathBuf
 pub fn sin_engine::visual_hash_of(&image::images::dynimage::DynamicImage) -> sin_core::hash::VisualHash
 pub fn sin_engine::write_report(impl core::io::write::Write, (&[sin_core::plan::Action], &[sin_engine::Unreadable]), &[sin_engine::Outcome]) -> csv::error::Result<()>
-pub fn sin_engine::zips_of_export(&std::path::Path) -> usize
 pub type sin_engine::Decode = fn(&[u8], &std::path::Path) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub type sin_engine::Keep<'a> = &'a dyn core::ops::function::Fn(&sin_core::plan::CopyJob, &sin_core::facts::Facts) -> core::io::error::Result<bool>

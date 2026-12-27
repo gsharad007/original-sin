@@ -15,7 +15,9 @@ use firsts::{clip_and_tune, exports, growing_up, originals, pictures, slideshow_
 
 /// The library as it is on the disk now.
 fn library(root: &Path) -> crate::app::library::Library {
-    let found = sin_library::open(root, None, &Cancel::default(), &|_| {}).expect("opened");
+    let found =
+        sin_library::open(root, sin_library::Cached::default(), &Cancel::default(), &|_| {})
+            .expect("opened");
     let mut library = opened(found.catalog.entries().to_vec());
     library.root = Some(root.into());
     library
