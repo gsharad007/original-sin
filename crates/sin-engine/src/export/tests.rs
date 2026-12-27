@@ -106,3 +106,10 @@ fn a_folders_export_is_the_nearest_above_it() {
     assert_eq!(export("takeout-20250429t152021z/Photos"), Path::new("takeout-20250429t152021z"));
     assert_eq!(export("Photos/Paris"), Path::new(""));
 }
+
+#[test]
+fn a_number_larger_than_any_export_has_parts_is_none_of_a_part() {
+    let numbered = |name: &str| numbered(Path::new(name)).map(|(_, number)| number);
+    assert_eq!(numbered("takeout-20250429T152021Z-9999.zip"), Some(9999));
+    assert_eq!(numbered("takeout-20250429T152021Z-10000.zip"), None);
+}

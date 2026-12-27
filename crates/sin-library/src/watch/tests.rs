@@ -1,6 +1,7 @@
 use std::slice;
 use std::time::Duration;
 
+use super::seen::{RACY, is_said};
 use super::*;
 use crate::sidecar::ALBUMS;
 
@@ -74,17 +75,6 @@ fn a_folder_not_there_yet_is_watched_for() {
     assert!(noticed(&mut watch), "unplugged");
 }
 
-#[test]
-fn a_folder_listed_long_after_it_changed_is_trusted() {
-    let then = sin_imaging::clock::now() - Duration::from_secs(60);
-    let seen =
-        Seen { modified: Some(then), listed: Some(sin_imaging::clock::now()), ..Seen::default() };
-    assert!(!seen.stale(Some(then)));
-    assert!(seen.stale(Some(sin_imaging::clock::now())));
-    let racy = Seen { listed: Some(then), ..seen };
-    assert!(racy.stale(Some(then)), "changed as it was listed");
-}
-
 /// Every sidecar told of in a few looks, each every time it was.
 fn sidecars(watch: &mut Watch) -> Vec<PathBuf> {
     (0..4).flat_map(|_| watch.look().sidecars).collect()
@@ -153,4 +143,58 @@ fn every_folder_has_its_turn_and_all_are_looked_at_at_once_when_asked() {
     let mut watch = Watch::new(&[top]);
     write_into(&folders[2].join("p.jpg"), b"q");
     assert!(!watch.look_everywhere().photos && watch.look_everywhere().photos);
+}
+
+#[test]
+fn a_folder_is_listed_with_what_matters_in_it() {
+    let root = tempfile::tempdir().expect("temp");
+    let files = ["a.jpg", "b.mp4", "a.jpg.xmp", "notes.txt", "trip/c.jpg", ".hidden/d.jpg"];
+    for file in files.into_iter().chain(["@eaDir/e.jpg", "$Recycle.Bin/f.jpg"]) {
+        put(&root.path().join(file), b"x");
+    }
+    let seen = list(root.path());
+    assert!(seen.photos.keys().eq(["a.jpg", "b.mp4"]) && seen.sidecars.keys().eq(["a.jpg.xmp"]));
+    assert_eq!((seen.files(), seen.folders), (3, [root.path().join("trip")].into()));
+    let modified = fs::metadata(root.path()).and_then(|facts| facts.modified()).ok();
+    assert!(seen.modified == modified && seen.listed >= modified);
+}
+
+#[test]
+fn only_sidecars_and_the_records_of_albums_say_something() {
+    let said = ["a.xmp", ALBUMS, crate::sidecar::SHARES].map(|name| is_said(name.as_ref()));
+    assert_eq!((said, is_said("other.json".as_ref())), ([true; 3], false));
+}
+
+#[test]
+fn a_folder_is_listed_again_when_its_time_moved_or_is_too_fresh_to_trust() {
+    let then = sin_imaging::clock::now();
+    let listed_after =
+        |gap| Seen { modified: Some(then), listed: Some(then + gap), ..Seen::default() };
+    assert!(!listed_after(RACY).stale(Some(then)));
+    assert!(listed_after(Duration::from_millis(2_999)).stale(Some(then)));
+    assert!(listed_after(RACY).stale(Some(then + RACY)));
+}
+
+#[test]
+fn the_folders_whose_time_moved_are_known() {
+    let (root, mut watch) = library();
+    let folder = root.path().join("2024");
+    let is_at = |path: &Path| fs::metadata(path).and_then(|facts| facts.modified()).ok();
+    for (path, seen) in &mut watch.folders {
+        seen.modified = is_at(path);
+        seen.listed = seen.modified.map(|at| at + RACY);
+    }
+    assert_eq!(watch.stale(), BTreeSet::new());
+    watch.folders.entry(folder.clone()).or_default().modified = None;
+    assert_eq!(watch.stale(), [folder].into());
+}
+
+#[test]
+fn a_look_compares_its_share_of_files_and_no_more() {
+    let photos = |count: usize| (0..count).map(|at| (format!("{at}.jpg").into(), Mark::default()));
+    let seen = |count| Seen { photos: photos(count).collect(), ..Seen::default() };
+    let folders = [("a", SHARE - 1), ("b", 1), ("c", 1)].map(|(name, n)| (name.into(), seen(n)));
+    let mut watch = Watch { folders: folders.into(), ..Watch::default() };
+    assert_eq!(watch.next_in_turn(), [Path::new("a"), Path::new("b")]);
+    assert_eq!(watch.next_in_turn(), [Path::new("c"), Path::new("a")]);
 }

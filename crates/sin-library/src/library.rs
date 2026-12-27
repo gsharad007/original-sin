@@ -174,6 +174,5 @@ fn take_in(index: &mut Index, more: Index, folder: &Path) {
     index.unkept = index.unkept.take().or(more.unkept);
     let placed = |facts: Facts| Facts { path: folder.join(&facts.path), ..facts };
     index.facts.extend(more.facts.into_iter().map(placed));
-    let unread = |file: Unreadable| Unreadable { path: folder.join(&file.path), ..file };
-    index.unreadable.extend(more.unreadable.into_iter().map(unread));
+    index.unreadable.extend(more.unreadable);
 }

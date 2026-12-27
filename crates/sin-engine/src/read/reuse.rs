@@ -48,3 +48,20 @@ pub(super) enum How {
     /// By reading it, and an earlier scan of it says otherwise.
     Altered,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_known_of_an_added_folder_keeps_its_counts_under_its_full_path() {
+        let of = |kept, read, file: &str| Reuse { kept, read, altered: vec![file.into()] };
+        let within = of(3, 2, "a.jpg").within(Path::new("disk"));
+        assert_eq!(
+            within,
+            Reuse { altered: vec![Path::new("disk").join("a.jpg")], ..of(3, 2, "") }
+        );
+        let both = of(1, 4, "b.jpg").with(within);
+        assert_eq!((both.kept, both.read, both.altered.len()), (4, 6, 2));
+    }
+}

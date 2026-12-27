@@ -120,6 +120,7 @@ mod tests {
         assert_eq!(told(&root, "a.jpg.copy2.xmp"), [("a.jpg".into(), 2, true)]);
         assert_eq!(told(&root, "a.jpg.copy3.xmp"), [], "there is none");
         assert_eq!(told(&root, "gone.jpg.xmp"), []);
+        assert_eq!(told(&root, "a.jpg.txt"), [], "no sidecar");
         fs::remove_file(root.path().join("a.jpg.xmp")).expect("removed");
         assert_eq!(told(&root, "a.jpg.xmp"), [("a.jpg".into(), 0, false)], "nothing is said now");
     }
@@ -154,7 +155,14 @@ mod tests {
         let files = [albums_file(root.path()), shares_file(root.path())];
         let told = retold(root.path(), &files);
         assert_eq!((told.albums, told.shares), (Some(albums), None), "nothing is shared");
+        let mut shares = Shares::default();
+        shares.set(
+            "Trip",
+            sin_catalog::shares::Share::new(["ann@example.com".to_owned()].into(), true),
+        );
+        crate::save_shares(root.path(), &shares).expect("saved");
         fs::write(&files[0], "{half").expect("write");
-        assert_eq!(retold(root.path(), &files), Retold::default());
+        let told = retold(root.path(), &files);
+        assert_eq!((told.albums, told.shares), (None, Some(shares)));
     }
 }

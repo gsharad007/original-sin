@@ -95,3 +95,22 @@ fn a_photo_only_put_in_an_album_gets_no_sidecar() {
     };
     assert_eq!((beside("a.jpg"), beside("b.jpg")), (1, 2));
 }
+
+#[test]
+fn a_photo_picked_or_rejected_is_decided_on_already() {
+    let root = library(&["a.jpg"]);
+    let mut facts = Facts::bare(
+        "a.jpg".into(),
+        sin_core::MediaKind::Photo,
+        sin_core::ContentHash::from_bytes([1; 32]),
+    );
+    facts.bytes = 5;
+    for (flag, is_decided) in
+        [(Flag::Unflagged, false), (Flag::Picked, true), (Flag::Rejected, true)]
+    {
+        let meta = Meta { flag, ..Meta::default() };
+        write_meta(root.path(), Path::new("a.jpg"), &meta).expect("write");
+        let said = said_of(root.path(), &facts, &Albums::default());
+        assert_eq!(said.is_trashed, is_decided, "{flag:?}");
+    }
+}

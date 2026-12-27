@@ -161,3 +161,10 @@ fn a_scan_finds_in_the_file_what_the_library_was_told() {
     assert!((place.longitude() - wanted.longitude()).abs() < 1e-4, "{place:?}");
     assert_eq!(found.said.as_deref().map(|said| said.tags.clone()), Some(vec!["mountains".into()]));
 }
+
+#[test]
+fn the_details_are_a_segment_that_gives_its_own_length() {
+    let segment = exif_segment(&camera()).expect("segment");
+    let [0xFF, 0xE1, high, low, payload @ ..] = &segment[..] else { panic!("a marker") };
+    assert_eq!(usize::from(u16::from_be_bytes([*high, *low])), payload.len() + 2);
+}

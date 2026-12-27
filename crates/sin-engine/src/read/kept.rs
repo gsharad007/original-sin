@@ -37,7 +37,7 @@ pub(super) fn untold(facts: Facts) -> Facts {
 
 #[cfg(test)]
 mod tests {
-    use sin_core::{ContentHash, MediaKind};
+    use sin_core::{ContentHash, Dimensions, Fraction, MediaKind, Place, Said, UtcSecond};
 
     use super::*;
 
@@ -48,5 +48,26 @@ mod tests {
         let clip = Some(ContentHash::from_bytes([2; 32]));
         let all = completed(bare(), Facts { clip, cut_short: true, ..bare() });
         assert_eq!((all.clip, all.cut_short), (clip, true));
+    }
+    #[test]
+    fn what_is_found_fills_in_what_was_not_known_and_what_was_known_stays() {
+        let bare =
+            || Facts::bare("a.jpg".into(), MediaKind::Photo, ContentHash::from_bytes([1; 32]));
+        let of = |at: u8| Facts {
+            fraction: Some(Fraction::from_thousandths(at.into())),
+            utc: Some(UtcSecond::from_unix(at.into())),
+            shape: Dimensions::try_new(at.into(), 1),
+            place: Place::try_new(at.into(), 1.0, None),
+            said: Some(Box::new(Said { stars: at, ..Said::default() })),
+            ..bare()
+        };
+        let known = |facts: Facts| {
+            (facts.fraction, facts.utc, facts.shape, facts.place, facts.said.map(|said| said.stars))
+        };
+        assert_eq!(known(completed(bare(), of(2))), known(of(2)));
+        assert_eq!(known(completed(of(1), bare())), known(of(1)));
+        let (kept, found) = (known(of(1)), known(of(2)));
+        let both = (kept.0, kept.1, found.2, kept.3, kept.4);
+        assert_eq!(known(completed(of(1), of(2))), both, "only the size is taken anew");
     }
 }
