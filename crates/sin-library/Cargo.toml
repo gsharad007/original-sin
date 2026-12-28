@@ -19,7 +19,7 @@ sin-imaging = { path = "../sin-imaging" }
 sin-sight = { path = "../sin-sight" }
 sin-engine = { path = "../sin-engine" }
 trash = "5.4"
-walkdir = "2"
+walkdir = "3"
 
 [dev-dependencies]
 proptest = "1"
