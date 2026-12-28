@@ -305,4 +305,18 @@ mod tests {
         library.history.clear();
         assert!(!library.history.can_redo());
     }
+
+    #[test]
+    fn steps_stay_for_as_long_as_their_photos_have_a_place() {
+        let mut library = library(&["a.jpg"]);
+        for caption in ["one", "two"] {
+            drop(library.edit(Msg::Apply(Edit::Caption(Some(caption.into())))));
+        }
+        drop(library.undo());
+        let left = |library: &Library| (library.history.can_undo(), library.history.can_redo());
+        library.history.follow(Some, false);
+        assert_eq!(left(&library), (true, true));
+        library.history.follow(|_| None, true);
+        assert_eq!(left(&library), (false, false));
+    }
 }

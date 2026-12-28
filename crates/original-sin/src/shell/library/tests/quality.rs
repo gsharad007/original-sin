@@ -68,3 +68,32 @@ fn a_cache_that_cannot_be_written_is_told_after_what_was_found() {
     });
     assert_ne!(why, "");
 }
+
+#[test]
+fn how_photos_look_is_added_to_what_the_cache_knows() {
+    let cache = tempfile::tempdir().expect("cache");
+    let content = ContentHash::from_bytes([1; 32]);
+    let saved =
+        remember(Some(cache.path().into()), |known| known.see_pictures([(content, content)]));
+    assert!(saved.is_some_and(|saved| saved.is_ok()));
+    assert_ne!(Looks::load(cache.path()), Looks::default());
+    assert!(remember(None, |_| ()).is_none());
+    let blocked = cache.path().join("a file");
+    std::fs::write(&blocked, "in the way").expect("file");
+    assert!(remember(Some(blocked), |_| ()).is_some_and(|saved| saved.is_err()));
+}
+
+#[test]
+fn the_picture_of_each_photo_is_told() {
+    let root = tempfile::tempdir().expect("root");
+    std::fs::write(root.path().join("a.jpg"), "a photo").expect("photo");
+    let content = ContentHash::from_bytes([16; 32]);
+    let photos = vec![(PathBuf::from("a.jpg"), content)];
+    let (post, inbox) = post();
+    run_here(Cmd::ReadPictures(alikes::Reading { root: root.path().into(), photos }), post);
+    let found = hear(&inbox, |msg| match msg {
+        Library::Alikes(alikes::Msg::Pictures(found)) => Some(found),
+        _ => None,
+    });
+    assert_eq!(found, [(content, content)]);
+}

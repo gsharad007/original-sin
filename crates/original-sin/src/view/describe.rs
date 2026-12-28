@@ -128,6 +128,18 @@ mod tests {
     }
 
     #[test]
+    fn each_doubt_has_words_of_its_own() {
+        let thrown = |candidates| doubt_text(Doubt::BinnedThere, candidates);
+        assert_eq!(thrown(0), "thrown away, and not in your library");
+        assert_eq!(thrown(2), "thrown away, but may be 2 of your photos");
+        let of_one =
+            [Doubt::Same, Doubt::BinnedHere, Doubt::TuckedAway, Doubt::Poorer, Doubt::Richer];
+        let said: std::collections::BTreeSet<_> = of_one.into_iter().map(doubt_of_one).collect();
+        assert_eq!(said.len(), of_one.len());
+        assert_eq!(doubt_text(Doubt::Richer, 1), "higher quality than your original");
+    }
+
+    #[test]
     fn a_doubt_says_what_was_made_of_it() {
         let said = [Stance::Pending, Stance::WillImport, Stance::KeepsOriginal]
             .map(|stance| label(Bucket::NeedsReview, stance));

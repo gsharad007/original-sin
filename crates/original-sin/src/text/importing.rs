@@ -74,6 +74,14 @@ mod tests {
     }
 
     #[test]
+    fn each_source_of_a_date_has_words_of_its_own() {
+        let sources = [Dated::Itself, Dated::Zone, Dated::Google, Dated::Changed, Dated::Unknown];
+        let said: std::collections::BTreeSet<_> = sources.into_iter().map(date_source).collect();
+        assert_eq!(said.len(), sources.len());
+        assert_eq!(date_source(Dated::Google), "date from Google");
+    }
+
+    #[test]
     fn what_was_read_is_told_with_what_changed_unseen() {
         let reuse = |altered| Reuse { kept: 1200, read: 3, altered };
         assert_eq!(reading(&reuse(vec![])), "3 read, 1,200 unchanged since last time");

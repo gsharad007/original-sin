@@ -1,9 +1,8 @@
-use sin_catalog::{Albums, Catalog};
 use sin_core::{Place, UtcSecond};
 
 use super::*;
 use crate::app::library::Field;
-use crate::app::library::testing::{entry, library};
+use crate::app::library::testing::{entry, library, opened};
 use crate::app::library::tools::Msg;
 
 /// A phone's timeline: in Barcelona, two hours ahead of universal time,
@@ -40,26 +39,43 @@ fn with_no_clock_typed_photos_are_put_on_the_clocks_the_history_recorded() {
     assert_eq!(library.notice.as_deref(), Some("Placed 1 photo from the track."));
 }
 
+/// Checks that the track places nothing with a clock typed that is five
+/// hours behind.
+fn assert_not_placed_by_clock(library: &mut Library) {
+    *library.draft_mut(Field::Clock) = "-5".into();
+    assert_eq!(geotag(library, timeline()), Vec::<Cmd>::new());
+    assert_eq!(library.catalog.entries()[0].meta.place, None);
+}
+
 #[test]
 fn a_clock_typed_wins_over_what_the_history_recorded() {
     let mut library = library(&["a.jpg"]);
-    *library.draft_mut(Field::Clock) = "-5".into();
-    assert_eq!(geotag(&mut library, timeline()), Vec::<Cmd>::new());
-    assert_eq!(library.catalog.entries()[0].meta.place, None);
+    assert_not_placed_by_clock(&mut library);
     assert_eq!(
         library.notice.as_deref(),
         Some("Placed 0 photos from the track. 1 were taken where it does not reach.")
     );
 }
 
+/// A library of one photo that knows its universal time, taken when its own
+/// clock said `taken`.
+fn knowing_utc(taken: &str) -> Library {
+    let mut photo = entry("a.jpg", taken);
+    photo.facts.utc = Some(UtcSecond::from_unix(1_709_280_000));
+    opened(vec![photo])
+}
+
 #[test]
 fn a_photo_that_knows_its_universal_time_is_placed_by_it() {
-    let mut photo = entry("a.jpg", "2024:03:01 23:30:00");
-    photo.facts.utc = Some(UtcSecond::from_unix(1_709_280_000));
-    let mut library = Library { root: Some("/lib".into()), ..Library::default() };
-    library.adopt(Catalog::new(vec![photo], Albums::default()), None);
+    let mut library = knowing_utc("2024:03:01 23:30:00");
     drop(geotag(&mut library, timeline()));
     assert_eq!(library.catalog.entries()[0].meta.place, Some(barcelona()));
+}
+
+#[test]
+fn a_clock_typed_wins_over_the_universal_time_of_a_photo() {
+    let mut library = knowing_utc("2024:03:01 10:00:00");
+    assert_not_placed_by_clock(&mut library);
 }
 
 #[test]

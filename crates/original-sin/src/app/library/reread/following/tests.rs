@@ -2,6 +2,7 @@ use std::path::Path;
 
 use sin_catalog::{Edit, Rating};
 
+use super::super::tests::trip;
 use super::*;
 use crate::app::library::retouch::Msg as Retouch;
 use crate::app::library::testing::{entry, found, library};
@@ -89,5 +90,17 @@ fn what_another_program_said_since_is_not_undone() {
         entry.meta.caption = Some("Elsewhere".into());
     }
     read(&mut library, entries);
+    assert!(!library.history.can_undo());
+}
+
+#[test]
+fn a_change_to_albums_can_be_undone_while_they_are_as_they_were() {
+    let mut library = library(&["a.jpg"]);
+    trip(&mut library);
+    let mut read = library.catalog.clone();
+    library.keep_steps(&read);
+    assert!(library.history.can_undo());
+    read.albums.add("Elsewhere", [Path::new("a.jpg")]);
+    library.keep_steps(&read);
     assert!(!library.history.can_undo());
 }

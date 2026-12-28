@@ -25,6 +25,12 @@ fn of<'a>(library: &'a Library, name: &str) -> &'a Meta {
     &library.catalog.get(at).expect("a photo").meta
 }
 
+/// The photos chosen put in an album called Trip.
+pub(super) fn trip(library: &mut Library) {
+    drop(library.edit(edit::Msg::Draft(Field::Album, "Trip".into())));
+    drop(library.edit(edit::Msg::Commit(Field::Album)));
+}
+
 /// Five stars for the photos chosen.
 pub(super) fn stars(library: &mut Library) {
     let five = Edit::Rate(Rating::new(5).expect("five"));
@@ -65,8 +71,7 @@ fn what_is_said_while_the_library_is_read_stays_said() {
         library.selected = library.catalog.find(Path::new("b.jpg")).into_iter().collect();
         stars(library);
         drop(library.organise(organise::Msg::VirtualCopy));
-        drop(library.edit(edit::Msg::Draft(Field::Album, "Trip".into())));
-        drop(library.edit(edit::Msg::Commit(Field::Album)));
+        trip(library);
         library.shares.set("Trip", Share::default());
         library.changing([Change::Shares]);
     });

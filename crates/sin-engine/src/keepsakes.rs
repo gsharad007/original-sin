@@ -47,19 +47,16 @@ pub(crate) fn gather(root: &Path, listing: &Listing, read: &Read) -> Gains {
     joined(own.chain(listed(&loose, &titles, &shots(&read.notes))))
 }
 
-/// When and where each photo was taken, its caption and whether it is in a
-/// bin, as the file beside it says.
+/// When each photo was taken and whether it is in a bin, as the file beside
+/// it says.
 fn details(read: &Read) -> impl Iterator<Item = (&Path, Extras)> {
     let noted: BTreeSet<&Path> = read.notes.iter().map(|note| note.photo.as_path()).collect();
     let trashed = only_trashed(&read.facts);
     let told = read.facts.iter();
     let told = told.filter(move |facts| facts.is_trashed() || noted.contains(facts.path()));
     told.map(move |facts| {
-        let google = facts.google.as_deref().cloned().unwrap_or_default();
         let is_trashed = trashed.contains(facts.path());
-        let (taken, place, caption) = (facts.local, google.place, google.caption);
-        let extras = Extras { taken, place, caption, is_trashed, ..Extras::default() };
-        (facts.path(), extras)
+        (facts.path(), Extras { taken: facts.local, is_trashed, ..Extras::default() })
     })
 }
 

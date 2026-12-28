@@ -58,16 +58,21 @@ fn a_backup_has_all_that_was_said_before_it_began() {
     assert_eq!(summary.failed, []);
 }
 
+/// Has the shell save that these photos are favourites.
+fn favour(shell: &mut Shell, root: &Path, names: &[&str]) {
+    let meta = sin_catalog::Meta { favorite: true, ..Default::default() };
+    let items = names.iter().map(|name| (name.into(), 0, meta.clone())).collect();
+    let write = library::Cmd::Write { root: root.into(), items };
+    shell.run(Cmd::Library(write), &egui::Context::default());
+}
+
 #[test]
 fn a_backup_says_what_it_lacks_as_it_could_not_be_saved() {
     let (folder, mut shell) = saving();
     let (sidecar, photo) = (folder.path().join("late.jpg.xmp"), folder.path().join("late.jpg"));
     std::fs::write(&photo, "late").expect("a photo");
     std::fs::create_dir(&sidecar).expect("in the way");
-    let meta = sin_catalog::Meta { favorite: true, ..Default::default() };
-    let items = vec![("late.jpg".into(), 0, meta)];
-    let write = library::Cmd::Write { root: folder.path().into(), items };
-    shell.run(Cmd::Library(write), &egui::Context::default());
+    favour(&mut shell, folder.path(), &["late.jpg"]);
     let lacking = backed_up(&folder, &mut shell).failed;
     assert!(
         matches!(&lacking[..], [(at, why)] if at.ends_with("late.jpg") && why.contains("saved"))
@@ -85,6 +90,27 @@ fn retold(shell: &mut Shell, root: &Path, files: Vec<PathBuf>) -> sin_library::R
         library::Msg::Folders(library::folders::Msg::Retold(_, _, told)) => Some(*told),
         _ => None,
     })
+}
+
+#[test]
+fn what_is_still_to_be_saved_is_not_told_as_it_was() {
+    let (folder, mut shell) = saving();
+    let names = ["waits.jpg", "other.jpg"].map(|name| folder.path().join(name));
+    let sidecars = names.each_ref().map(|photo| photo.with_extension("jpg.xmp"));
+    for photo in &names {
+        std::fs::write(photo, "a photo").expect("a photo");
+    }
+    std::fs::create_dir(&sidecars[0]).expect("in the way");
+    favour(&mut shell, folder.path(), &["waits.jpg", "other.jpg"]);
+    let mut albums = sin_catalog::Albums::default();
+    albums.add("Sea", [Path::new("other.jpg")]);
+    sin_library::save_albums(folder.path(), &albums).expect("saved");
+    let [waits, other] = sidecars;
+    let files = vec![waits, other, sin_library::albums_file(folder.path())];
+    let told = retold(&mut shell, folder.path(), files);
+    assert_eq!(told.albums, Some(albums), "none of them waits for a photo that is gone");
+    let photos: Vec<_> = told.photos.iter().map(|(photo, ..)| photo.as_path()).collect();
+    assert_eq!(photos, [Path::new("other.jpg")]);
 }
 
 #[test]

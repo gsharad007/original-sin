@@ -212,6 +212,8 @@ fn write_report_file(
 
 #[cfg(test)]
 mod tests {
+    mod measuring;
+
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
 

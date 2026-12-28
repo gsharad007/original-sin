@@ -1,6 +1,8 @@
 //! What the merge's screens show, drawn headless.
 
 mod common;
+#[path = "view/reviewing.rs"]
+mod reviewing;
 
 use common::{chosen, found};
 

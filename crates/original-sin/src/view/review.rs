@@ -285,4 +285,14 @@ mod tests {
         assert_eq!(notes(&edited, &plain, None), ["edited", ""]);
         assert_eq!(notes(&edited, &edited, None), ["", ""]);
     }
+
+    #[test]
+    fn a_file_is_told_of_by_its_size_date_and_camera() {
+        let camera = sin_core::Camera::parse("Pixel 7");
+        let local = sin_core::LocalSecond::parse_exif("2024:03:15 10:20:30");
+        let said = facts_line(&Facts { camera, local, ..shot("a.jpg", 200) });
+        for part in ["200 x 100  |  ", "2024-03-15 10:20:30", "  |  Pixel 7"] {
+            assert!(said.contains(part), "{said}");
+        }
+    }
 }

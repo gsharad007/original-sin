@@ -2,6 +2,7 @@
 
 use sin_core::Gains;
 
+use super::room::copying;
 use super::*;
 
 /// Two new files, the second in Google's bin, and gains for a photo of the
@@ -25,6 +26,7 @@ fn a_photo_in_googles_bin_is_rejected_only_if_the_user_wants_that() {
     let (mut model, gains) = binned();
     drop(model.step(Msg::DecideAll(Choice::KeepOriginal)));
     drop(model.step(Msg::Weighed(gains)));
+    drop(model.step(Msg::DecideAll(Choice::ImportTakeout)));
     let tally = |model: &Model| {
         let tally = findings(model).tally;
         (tally.binned, tally.brings.rejected)
@@ -34,6 +36,17 @@ fn a_photo_in_googles_bin_is_rejected_only_if_the_user_wants_that() {
     let after = tally(&model);
     assert_eq!((before.0, after.0), (1, 1), "how many there are is told either way");
     assert_eq!(before.1 + after.1, 1);
+}
+
+#[test]
+fn copying_rejects_what_is_in_googles_bin_only_if_the_user_wants_that() {
+    for rejects in [false, true] {
+        let (mut model, gains) = binned();
+        drop(model.step(Msg::DecideAll(Choice::KeepOriginal)));
+        drop(model.step(Msg::Weighed(gains.clone())));
+        drop(model.step(Msg::RejectBinned(rejects)));
+        assert_eq!(copying(&mut model).gains, if rejects { gains } else { Gains::new() });
+    }
 }
 
 #[test]
@@ -67,7 +80,8 @@ fn how_sharp_two_files_are_is_measured_for_the_one_picked() {
         |c: &Cmd| matches!(c, Cmd::Measure { path, .. } if path == Path::new("t/d0.jpg"));
     assert!(asked.iter().any(is_measured), "{asked:?}");
     drop(model.step(Msg::Measured("t/d0.jpg".into(), [9, 4])));
-    assert_eq!(findings(&model).looks.sharpness, Some([9, 4]));
+    drop(model.step(Msg::Measured("t/other.jpg".into(), [1, 2])));
+    assert_eq!(findings(&model).looks.sharpness, Some([9, 4]), "that of another is not shown");
 }
 
 #[test]

@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// The copying under way once the user said yes to it.
+pub(super) fn copying(model: &mut Model) -> &original_sin::model::Absolving {
+    drop(model.step(Msg::AskCommit));
+    drop(model.step(Msg::Commit));
+    let Screen::Absolving(absolving) = &model.screen else { panic!("copying") };
+    absolving
+}
+
 #[test]
 fn copying_starts_only_when_the_disk_has_room() {
     let mut model = found(scan_with(2, 0, 0));
@@ -61,4 +69,10 @@ fn a_copy_not_wanted_after_all_is_not_made() {
     drop(model.step(Msg::DropCommit));
     assert_eq!(findings(&model).commit, Commit::Idle);
     assert!(model.step(Msg::Commit).is_empty());
+}
+
+#[test]
+fn an_import_read_whole_has_no_files_unread() {
+    let mut model = found(scan_with(1, 0, 0));
+    assert_eq!(copying(&mut model).unread, 0);
 }

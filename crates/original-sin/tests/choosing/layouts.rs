@@ -84,3 +84,12 @@ fn starting_over_keeps_what_was_chosen_before() {
     assert!(matches!(model.screen, Screen::Setup(_)));
     assert_eq!(format!("{:?}", model.setup_snapshot()), before);
 }
+
+#[test]
+fn how_photos_are_told_is_as_last_chosen() {
+    let mut model = chosen();
+    for depth in [sin_engine::Thoroughness::Quick, sin_engine::Thoroughness::Deep] {
+        drop(model.step(Msg::ChooseDepth(depth)));
+        assert_eq!(model.setup_snapshot().depth, depth);
+    }
+}

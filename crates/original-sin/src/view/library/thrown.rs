@@ -35,8 +35,30 @@ pub(super) fn said(library: &Library, at: usize, entry: &Entry) -> Option<String
 
 #[cfg(test)]
 mod tests {
+    use egui_kittest::kittest::Queryable;
+
     use super::*;
     use crate::app::library::testing::{entry, opened};
+
+    #[test]
+    fn what_is_offered_for_those_thrown_away_is_asked_for_by_a_click() {
+        let mut library = opened(vec![entry(".trashed-1700000000-b.jpg", "")]);
+        library.collection = Collection::Trashed;
+        for (label, wanted) in
+            [(LOST, organise::Msg::ChooseLost), (PUT_BACK, organise::Msg::PutBack)]
+        {
+            let draw =
+                |ui: &mut egui::Ui, asked: &mut Vec<Msg>| asked.extend(offered(&library, ui));
+            let mut harness = egui_kittest::Harness::new_ui_state(draw, Vec::new());
+            harness.get_by_label(label).click();
+            harness.run();
+            let [Msg::Library(crate::app::library::Msg::Organise(asked))] = &harness.state()[..]
+            else {
+                panic!("{label}")
+            };
+            assert_eq!(*asked, wanted);
+        }
+    }
 
     #[test]
     fn a_thrown_away_photo_says_whether_it_is_kept_elsewhere() {
