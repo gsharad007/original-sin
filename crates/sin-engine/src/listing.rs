@@ -46,7 +46,7 @@ pub(crate) fn these(root: &Path, files: &[PathBuf]) -> Listing {
     listed(root, files.iter().flat_map(|file| WalkDir::new(root.join(file)).max_depth(0)))
 }
 
-fn listed(root: &Path, entries: impl Iterator<Item = walkdir::Result<DirEntry>>) -> Listing {
+fn listed(root: &Path, entries: impl Iterator<Item = Result<DirEntry, walkdir::Error>>) -> Listing {
     entries.fold(Listing::default(), |mut found, entry| {
         found.add(root, entry);
         found
@@ -54,7 +54,7 @@ fn listed(root: &Path, entries: impl Iterator<Item = walkdir::Result<DirEntry>>)
 }
 
 impl Listing {
-    fn add(&mut self, root: &Path, entry: walkdir::Result<DirEntry>) {
+    fn add(&mut self, root: &Path, entry: Result<DirEntry, walkdir::Error>) {
         match entry {
             Ok(entry) if entry.file_type().is_file() => self.take(root, &entry),
             Ok(_) => {}
@@ -73,7 +73,7 @@ impl Listing {
             return;
         }
         let metadata = entry.metadata().ok();
-        let bytes = metadata.as_ref().map_or(0, std::fs::Metadata::len);
+        let bytes = metadata.as_ref().map_or(0, walkdir::Metadata::len);
         let modified = metadata.and_then(|found| found.modified().ok()).map(Changed::of);
         self.sort_out(relative, (bytes, modified, 0));
     }
