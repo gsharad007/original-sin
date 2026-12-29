@@ -8,7 +8,7 @@ use sin_catalog::{Area, Collection};
 use sin_faces::Signature;
 use sin_sight::faces::{Group, Searched, Spotted};
 
-use super::{State, harness, idle_app, press, press_tool};
+use super::{State, asked_library, harness, idle_app, press, press_tool};
 use crate::app::library as lib;
 use crate::gallery::Key as Picture;
 
@@ -60,8 +60,7 @@ fn named(harness: &Harness<'static, State>, name: &str) -> usize {
 fn faces_are_found_from_the_tools_menu() {
     let mut harness = with_faces();
     press_tool(&mut harness, "Find and group faces");
-    let sent = &harness.state().sent;
-    assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::FindFaces(_)))));
+    asked_library(&harness, |c| matches!(c, lib::Cmd::FindFaces(_)));
 }
 
 #[test]

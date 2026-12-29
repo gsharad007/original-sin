@@ -53,8 +53,13 @@ pub(super) fn row<T: Copy + PartialEq>(
     .inner
 }
 
+/// The sizes a video can be made at, by name.
+pub(super) fn sizes() -> Vec<(String, Size)> {
+    Size::ALL.iter().map(|s| (s.name.to_owned(), *s)).collect()
+}
+
 fn settings(options: &SlideshowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
-    let sizes: Vec<(String, Size)> = Size::ALL.iter().map(|s| (s.name.to_owned(), *s)).collect();
+    let sizes = sizes();
     let paces: Vec<(String, u32)> = SECONDS.iter().map(|&s| (format!("{s} s"), s)).collect();
     let mut picked: Vec<Msg> = [
         row(ui, "Size", (&sizes, options.size)).map(|size| Slideshow::Size(size).into()),

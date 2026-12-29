@@ -5,7 +5,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::{Flag, Quality};
 
-use super::{App, app_of, harness, idle_app, library_app, press, tool_opened};
+use super::{App, app_of, asked_library, harness, idle_app, library_app, press, tool_opened};
 use crate::app::library::{self as lib, testing::entry};
 
 /// Each photo's content, with what judging found of it.
@@ -24,8 +24,7 @@ fn judge(app: &mut App, found: &[(&str, Quality)]) {
 fn judging_starts_from_the_tools_menu() {
     let app = idle_app();
     let harness = tool_opened(app, "Find blurry photos, shut eyes and bursts");
-    let sent = &harness.state().sent;
-    assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::Judge(_)))));
+    asked_library(&harness, |c| matches!(c, lib::Cmd::Judge(_)));
 }
 
 #[test]

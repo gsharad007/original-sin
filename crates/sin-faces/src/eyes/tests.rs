@@ -4,15 +4,25 @@ use super::*;
 use crate::testing::{faces, flat_face, picture};
 use sin_cast::{NearestFrom, SaturatingFrom};
 
+/// The right and left eye of a face, and how far apart they are.
+fn eyes_and_span(face: &Found) -> ([[f32; 2]; 2], f32) {
+    let [right, left] = [face.marks[0], face.marks[1]];
+    ([right, left], (left[0] - right[0]).hypot(left[1] - right[1]))
+}
+
+/// Paints one eye shut with the skin of the cheek under it.
+fn shut_eye(picture: &mut RgbImage, [x, y]: [f32; 2], span: f32) {
+    let skin = *picture.get_pixel(pixel(x), pixel(span.mul_add(0.3, y)));
+    paint(picture, [x, y], span, skin);
+}
+
 /// The picture with each face's eyes painted shut: skin from the cheek
 /// over the eye, and a thin dark curve of lashes along it.
 fn shut(mut picture: RgbImage, faces: &[Found]) -> RgbImage {
     for face in faces {
-        let [right, left] = [face.marks[0], face.marks[1]];
-        let span = (left[0] - right[0]).hypot(left[1] - right[1]);
-        for [x, y] in [right, left] {
-            let skin = *picture.get_pixel(pixel(x), pixel(span.mul_add(0.3, y)));
-            paint(&mut picture, [x, y], span, skin);
+        let (eyes, span) = eyes_and_span(face);
+        for eye in eyes {
+            shut_eye(&mut picture, eye, span);
         }
     }
     picture
@@ -66,11 +76,9 @@ fn eyes_painted_shut_look_shut() {
 fn one_eye_shut_is_a_wink_not_a_blink() {
     let Some(picture) = picture("astronaut.jpg") else { return };
     let face = faces(&picture)[0];
-    let mut winking = picture.clone();
-    let [right, left] = [face.marks[0], face.marks[1]];
-    let span = (left[0] - right[0]).hypot(left[1] - right[1]);
-    let skin = *picture.get_pixel(pixel(right[0]), pixel(span.mul_add(0.3, right[1])));
-    paint(&mut winking, right, span, skin);
+    let mut winking = picture;
+    let ([right, _], span) = eyes_and_span(&face);
+    shut_eye(&mut winking, right, span);
     assert_eq!(eyes_open(&winking, &face), Some(true));
 }
 

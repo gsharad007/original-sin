@@ -288,7 +288,7 @@ where
     let (x0, y0) = (pixel_count(x.floor() + 1.0) - 1, pixel_count(y.floor() + 1.0) - 1);
     let (x1, y1) = ((x0 + 1).min(last_x), (y0 + 1).min(last_y));
     let at = |column, row| pixels.get_pixel(column, row).0.map(Level::level);
-    mixed([[at(x0, y0), at(x1, y0)], [at(x0, y1), at(x1, y1)]], (x.fract(), y.fract()))
+    mixed(corners(at, (x0, y0), (x1, y1)), (x.fract(), y.fract()))
 }
 
 /// The last column and row of a picture of `size`, and the point held
@@ -296,6 +296,16 @@ where
 fn held((width, height): (u32, u32), (x, y): (f64, f64)) -> ((u32, u32), (f64, f64)) {
     let last = (width - 1, height - 1);
     (last, (x.clamp(0.0, f64::from(last.0)), y.clamp(0.0, f64::from(last.1))))
+}
+
+/// The colours at the four corners between two columns and two rows.
+#[inline]
+fn corners<P: Copy>(
+    at: impl Fn(P, P) -> [f64; 4],
+    (x0, y0): (P, P),
+    (x1, y1): (P, P),
+) -> [[[f64; 4]; 2]; 2] {
+    [[at(x0, y0), at(x1, y0)], [at(x0, y1), at(x1, y1)]]
 }
 
 /// The four colours round a point, upper pair then lower, blended by how
@@ -318,7 +328,7 @@ fn blended(pixels: &Deep, x: f64, y: f64) -> [u16; 4] {
     let at = |column: usize, row: usize| {
         all.get(row * width + column).copied().unwrap_or_default().map(f64::from)
     };
-    mixed([[at(x0, y0), at(x1, y0)], [at(x0, y1), at(x1, y1)]], (x.fract(), y.fract())).map(clamped)
+    mixed(corners(at, (x0, y0), (x1, y1)), (x.fract(), y.fract())).map(clamped)
 }
 
 /// A value on the 16-bit scale, clamped and rounded.

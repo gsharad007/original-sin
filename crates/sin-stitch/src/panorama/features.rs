@@ -10,6 +10,7 @@
 use rayon::prelude::*;
 
 use super::lens::Lens;
+use crate::merge::align::NEIGHBOURS;
 use crate::pyramid::Plane;
 use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_output::made::Deep;
@@ -206,8 +207,8 @@ fn peak(strength: &Plane, usable: &[bool], (column, row): (i64, i64)) -> Option<
         .filter(|&(x, y)| usable.get(index(x, y)) == Some(&true))
         .map(|(x, y)| (strength.at(x, y), (x, y)))
         .max_by(|a, b| a.0.total_cmp(&b.0))?;
-    let around = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
-    let highest = around.iter().all(|(dx, dy)| strength.at(x + dx, y + dy) < value);
+    let around = NEIGHBOURS.iter().skip(1).map(|&(dx, dy)| (i64::from(dx), i64::from(dy)));
+    let highest = around.into_iter().all(|(dx, dy)| strength.at(x + dx, y + dy) < value);
     let offset = |before: f32, after: f32| {
         let curve = 2.0f32.mul_add(-value, before + after);
         if curve < 0.0 {
