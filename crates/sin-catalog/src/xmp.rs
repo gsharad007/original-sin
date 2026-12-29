@@ -3,12 +3,19 @@
 use crate::meta::Meta;
 use crate::xml;
 
+mod extended;
+pub use extended::PART;
+
+mod making;
+pub use making::{continued, making, making_in, telling, told_in, untold};
+
 mod said;
 
 pub use said::said;
 
+mod regions;
 mod write;
-pub use write::{for_copy, write};
+pub use write::{for_copy, is_packet, write};
 
 mod found;
 use found::{Found, Value, descriptions, fields};
@@ -24,10 +31,11 @@ const EXIF: &str = "http://ns.adobe.com/exif/1.0/";
 const MWG_RS: &str = "http://www.metadataworkinggroup.com/schemas/regions/";
 const ST_AREA: &str = "http://ns.adobe.com/xmp/sType/Area#";
 const SIN: &str = "https://github.com/gsharad007/original-sin/ns/1.0/";
+const PHOTOSHOP: &str = "http://ns.adobe.com/photoshop/1.0/";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
 
-const MANAGED: [(&str, &str); 21] = [
+const MANAGED: [(&str, &str); 23] = [
     (XMP, "Rating"),
     (XMP, "Label"),
     (XMP_RIGHTS, "Marked"),
@@ -35,6 +43,7 @@ const MANAGED: [(&str, &str); 21] = [
     (DC, "description"),
     (DC, "creator"),
     (DC, "rights"),
+    (PHOTOSHOP, "Instructions"),
     (LR, "hierarchicalSubject"),
     (DIGIKAM, "TagsList"),
     (EXIF, "GPSLatitude"),
@@ -49,12 +58,14 @@ const MANAGED: [(&str, &str); 21] = [
     (SIN, "Rotation"),
     (SIN, "People"),
     (SIN, "Recipe"),
+    (SIN, "Taken"),
 ];
 
-const PREFIXES: [(&str, &str); 10] = [
+const PREFIXES: [(&str, &str); 11] = [
     ("xmp", XMP),
     ("xmpRights", XMP_RIGHTS),
     ("dc", DC),
+    ("photoshop", PHOTOSHOP),
     ("lr", LR),
     ("digiKam", DIGIKAM),
     ("exif", EXIF),
@@ -106,10 +117,28 @@ pub fn read(text: &str) -> Meta {
 /// TIFF's, raw file's, HEIC's or WebP's.
 #[must_use]
 pub fn embedded(bytes: &[u8]) -> Option<&str> {
+    let (packet, _) = first_packet(bytes)?;
+    std::str::from_utf8(packet).ok()
+}
+
+/// Every XMP packet embedded in a photo, in the order they lie. One may
+/// belong to another picture inside it, such as an HDR gain map.
+pub fn packets(bytes: &[u8]) -> impl Iterator<Item = &str> {
+    let mut rest = bytes;
+    let next = move || {
+        let (packet, after) = first_packet(rest)?;
+        rest = after;
+        Some(packet)
+    };
+    std::iter::from_fn(next).filter_map(|packet| std::str::from_utf8(packet).ok())
+}
+
+/// The first packet, and the bytes after it.
+fn first_packet(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     const END: &[u8] = b"</x:xmpmeta>";
     let start = memchr::memmem::find(bytes, b"<x:xmpmeta")?;
     let end = start + memchr::memmem::find(bytes.get(start..)?, END)? + END.len();
-    std::str::from_utf8(bytes.get(start..end)?).ok()
+    Some((bytes.get(start..end)?, bytes.get(end..)?))
 }
 
 #[cfg(test)]

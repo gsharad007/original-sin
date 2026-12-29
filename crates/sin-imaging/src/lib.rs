@@ -11,6 +11,7 @@ pub mod files;
 pub mod heif;
 pub mod kept;
 pub mod picture;
+pub mod previews;
 pub mod scale;
 pub mod thumbs;
 pub mod video;

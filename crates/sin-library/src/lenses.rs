@@ -8,7 +8,6 @@
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use exif::{Exif, In, Tag, Value};
@@ -127,7 +126,7 @@ pub fn profile_for(root: &Path, relative: &Path, lenses: &Lenses) -> Result<Foun
 #[must_use]
 pub fn shot(root: &Path, relative: &Path) -> Option<Shot> {
     let bytes = fs::read(root.join(relative)).ok()?;
-    let exif = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)).ok()?;
+    let exif = sin_engine::exif_in(&bytes)?;
     let text = |tag| text(&exif, tag);
     let focal = number(&exif, Tag::FocalLength).unwrap_or(0.0);
     let full_frame = number(&exif, Tag::FocalLengthIn35mmFilm);

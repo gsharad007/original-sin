@@ -3,9 +3,9 @@
 
 use std::path::PathBuf;
 
-use sin_catalog::{Entry, Meta};
 use sin_core::Facts;
 use sin_output::made::Source;
+use sin_stitch::prints::Print;
 
 use super::{Cmd, Library, plural};
 use crate::app::tasks::Kind;
@@ -25,10 +25,13 @@ pub struct Split {
 }
 
 /// The scans to split.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Splitting {
     pub root: PathBuf,
     pub items: Vec<Source>,
+    /// The one print to cut out again, by its number and where it lay;
+    /// every one there is otherwise.
+    pub print: Option<(usize, Print)>,
 }
 
 /// One scan, relative to the library, and the prints saved from it.
@@ -67,7 +70,7 @@ impl Library {
             return Vec::new();
         }
         let total = items.len();
-        self.start(Kind::Split, total, Cmd::Split(Splitting { root, items }))
+        self.start(Kind::Split, total, Cmd::Split(Splitting { root, items, print: None }))
     }
 
     /// The photos the work applies to, in the order shown; never videos.
@@ -85,7 +88,7 @@ impl Library {
                 Ok(prints) if prints.is_empty() => bare.push(scan.display().to_string()),
                 Ok(prints) => {
                     split += 1;
-                    added.extend(prints.into_iter().filter_map(|facts| self.add_print(facts)));
+                    added.extend(prints.into_iter().filter_map(|facts| self.add_file(facts)));
                 }
                 Err(why) => failed.push(why),
             }
@@ -95,11 +98,6 @@ impl Library {
         self.selected = added.iter().copied().filter(|at| self.shown.contains(at)).collect();
         self.focus = self.selected.first().copied().or(self.focus);
         self.notice = Some(told(added.len(), split, &bare, &failed));
-    }
-
-    fn add_print(&mut self, facts: Facts) -> Option<usize> {
-        let meta = facts.said.as_deref().map(Meta::told).unwrap_or_default();
-        self.catalog.add(Entry::new(facts, meta))
     }
 }
 

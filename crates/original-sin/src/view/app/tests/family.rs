@@ -4,11 +4,12 @@
 use std::collections::BTreeSet;
 
 use eframe::egui::accesskit::Role;
+use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::shares::Share;
 
-use super::{State, asked_for, harness, library_app, press};
+use super::{State, asked_for, harness, library_app, press, press_tool};
 use crate::app::Cmd;
 use crate::app::library::Cmd as LibraryCmd;
 
@@ -19,6 +20,19 @@ fn sent_shares(harness: &Harness<'static, State>) -> Option<BTreeSet<String>> {
         }
         _ => None,
     })
+}
+
+/// Presses the keys that pick, reject, rate and bin the chosen photos.
+fn shortcuts(harness: &Harness<'static, State>) {
+    for key in [Key::P, Key::X, Key::Num5, Key::Delete] {
+        harness.key_press(key);
+    }
+}
+
+/// What is said about each photo.
+fn metas(harness: &Harness<'static, State>) -> Vec<sin_catalog::Meta> {
+    let entries = harness.state().app.library.catalog.entries().iter();
+    entries.map(|entry| entry.meta.clone()).collect()
 }
 
 /// Writes in the addresses field.
@@ -35,6 +49,7 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
     let mut app = library_app();
     app.drive.client.id = "client".into();
     let mut harness = harness(app);
+    press(&mut harness, "Albums");
     harness.get_by_label("Trip   1").click_secondary();
     harness.run();
     press(&mut harness, "Share with family\u{2026}");
@@ -42,7 +57,8 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
     harness.get_by_label("They may add photos of their own").click();
     harness.run();
     write(&mut harness, "ann@example.com");
-    press(&mut harness, "Share");
+    harness.get_all_by_label("Share").last().expect("in the dialog").click();
+    harness.run();
     let ann = BTreeSet::from(["ann@example.com".to_owned()]);
     assert_eq!(sent_shares(&harness), Some(ann));
     let updating =
@@ -52,17 +68,37 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
 }
 
 #[test]
+fn typing_in_the_open_dialog_writes_addresses_and_leaves_the_photos() {
+    let mut harness = harness(library_app());
+    press(&mut harness, "Albums");
+    harness.get_by_label("Trip   1").click_secondary();
+    harness.run();
+    press(&mut harness, "Share with family\u{2026}");
+    let before = metas(&harness);
+    harness.event(egui::Event::Text("px5@example.com".into()));
+    shortcuts(&harness);
+    harness.run();
+    assert_eq!(harness.state().app.library.sharing.people, "px5@example.com");
+    harness.get_by_label("Share \u{201c}Trip\u{201d} with family").click();
+    harness.run();
+    shortcuts(&harness);
+    harness.run();
+    assert_eq!(metas(&harness), before);
+    assert!(harness.state().app.library.organising.ask.is_none());
+}
+
+#[test]
 fn a_shared_album_says_so_and_can_stop_being_kept_shared() {
     let mut app = library_app();
     let people = BTreeSet::from(["ann@example.com".to_owned()]);
     app.library.shares.set("Trip", Share::new(people, false));
     let mut harness = harness(app);
-    harness.get_by_label("Trip   1   shared").click_secondary();
+    press(&mut harness, "Albums");
+    harness.get_by_label("Trip (shared)   1").click_secondary();
     harness.run();
     press(&mut harness, "Stop keeping it shared");
     assert!(harness.state().app.library.shares.is_empty());
-    press(&mut harness, "Tools");
-    press(&mut harness, "Update shared albums");
+    press_tool(&mut harness, "Update shared albums");
     let notice = harness.state().app.library.notice.clone();
     assert_eq!(notice.as_deref(), Some("No albums are shared yet."));
 }
@@ -70,6 +106,7 @@ fn a_shared_album_says_so_and_can_stop_being_kept_shared() {
 #[test]
 fn the_dialog_can_be_left_without_sharing() {
     let mut harness = harness(library_app());
+    press(&mut harness, "Albums");
     harness.get_by_label("Trip   1").click_secondary();
     harness.run();
     press(&mut harness, "Share with family\u{2026}");

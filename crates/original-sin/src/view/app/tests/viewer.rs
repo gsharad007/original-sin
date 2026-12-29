@@ -16,20 +16,16 @@ fn the_viewer_compares_up_to_four_photos() {
 }
 
 #[test]
-fn the_toolbar_fits_beside_the_info_panel() {
+fn the_heading_is_one_row_within_the_window() {
     let mut harness = focused_on_a();
     for _ in 0..5 {
         harness.run();
     }
-    let edge = harness.get_all_by_label("Resize panel").map(|n| n.rect().min.x).fold(0.0, f32::max);
-    assert!(edge > 800.0, "the info panel grew to start at {edge}");
-    for control in ["Tools", "Save search", "\u{2b07}"] {
-        assert!(harness.get_by_label(control).rect().max.x <= edge, "{control} is hidden");
+    let row = ["\u{2630}", "\u{2728} Highlights", "Edit"];
+    for control in row {
+        assert!(harness.get_by_label(control).rect().max.x <= 1280.0, "{control} is hidden");
     }
-    for role in [Role::ComboBox, Role::Slider] {
-        assert!(harness.get_by_role(role).rect().max.x <= edge, "{role:?} is hidden");
-    }
-    let rows = ["Tools", "\u{2b07}"].map(|control| harness.get_by_label(control).rect().center().y);
+    let rows = row.map(|control| harness.get_by_label(control).rect().center().y);
     assert!((rows[0] - rows[1]).abs() < 4.0, "the toolbar is one row: {rows:?}");
 }
 
@@ -44,8 +40,8 @@ fn the_viewer_steps_zooms_and_compares() {
     harness.get_by_label("100%").click();
     harness.run();
     harness.key_press(Key::Plus);
-    harness.key_press(Key::ArrowRight);
     harness.key_press(Key::Space);
+    harness.key_press(Key::ArrowRight);
     harness.run();
     assert!(harness.state().app.library.viewer.as_ref().is_some_and(|v| v.slideshow.is_some()));
     harness.get_by_label("\u{2b05} Back").click();

@@ -129,10 +129,9 @@ impl Found {
             return;
         }
         let at = position.timestamp.as_deref().and_then(Moment::parse);
-        let place =
-            position.lat_lng.as_deref().and_then(coordinates).and_then(|p| {
-                Place::try_new(p.latitude(), p.longitude(), position.altitude_meters)
-            });
+        let altitude = position.altitude_meters;
+        let raised = |p: Place| Place::try_new(p.latitude(), p.longitude(), altitude);
+        let place = position.lat_lng.as_deref().and_then(coordinates).and_then(raised);
         self.point(at, place);
     }
 }

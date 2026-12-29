@@ -6,13 +6,15 @@ use std::fs;
 use std::sync::Mutex;
 
 use sin_cast::SaturatingFrom;
-use sin_engine::{Cancel, Phase, Progress, ScanOptions, Thoroughness, absolve, choose_roots, scan};
+use sin_engine::{
+    Cancel, Phase, Progress, Rewritten, ScanOptions, Thoroughness, absolve, choose_roots, scan,
+};
 use tempfile::TempDir;
 
 mod support;
 use support::{
-    TAKEN, World, encode, gradient, jobs_of, jpeg, put, quiet, roots, run_quick, same_in_both,
-    with_exif, world,
+    NOTHING, TAKEN, World, encode, gradient, jobs_of, jpeg, put, quiet, roots, run_quick,
+    same_in_both, with_exif, world,
 };
 
 fn seen(log: &Mutex<Vec<Progress>>, phase: Phase) -> (BTreeSet<usize>, BTreeSet<usize>) {
@@ -66,7 +68,9 @@ fn copying_counts_up_from_one() {
     let roots = roots(world.library.path(), world.takeout.path());
     let log = Mutex::new(Vec::new());
     let jobs = jobs_of(run_quick(&roots));
-    let outcomes = absolve(&roots, &jobs, &Cancel::default(), &|p| log.lock().unwrap().push(p));
+    let tell = |progress| log.lock().unwrap().push(progress);
+    let outcomes =
+        absolve(&roots, (&jobs, &Rewritten::default(), NOTHING), &Cancel::default(), &tell);
     assert_eq!(outcomes.len(), 2);
     assert_eq!(seen(&log, Phase::Copying), ((1..=2).collect(), BTreeSet::from([2])));
 }
@@ -115,8 +119,10 @@ fn a_second_scan_through_the_cache_matches_the_first() {
     let cache = TempDir::new().unwrap();
     put(world.library.path(), "A.jpg", &with_exif(&jpeg(400, 300, 10), TAKEN));
     put(world.takeout.path(), "B.jpg", &encode(&gradient(200, 100)));
-    let options =
-        ScanOptions { depth: Thoroughness::Deep, cache_folder: Some(cache.path().to_path_buf()) };
+    let options = ScanOptions {
+        cache_folder: Some(cache.path().into()),
+        ..ScanOptions::new(Thoroughness::Deep)
+    };
     let roots = choose_roots(world.library.path(), world.takeout.path()).unwrap();
     let first = scan(&roots, &options, &Cancel::default(), &quiet).unwrap();
     let second = scan(&roots, &options, &Cancel::default(), &quiet).unwrap();
@@ -125,7 +131,15 @@ fn a_second_scan_through_the_cache_matches_the_first() {
             .iter()
             .chain(&s.takeout)
             .map(|f| {
-                (f.path.clone(), f.content, f.bytes, f.local, f.shape, f.camera.clone(), f.visual)
+                (
+                    f.path.clone(),
+                    f.content,
+                    f.bytes,
+                    (f.local, f.fraction),
+                    f.shape,
+                    f.camera.clone(),
+                    f.visual,
+                )
             })
             .collect::<Vec<_>>()
     };

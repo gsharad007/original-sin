@@ -1,17 +1,76 @@
 //! Reading one library folder on its own, for browsing.
 #![expect(clippy::unwrap_used, reason = "a test stops at the first broken expectation")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
-use sin_engine::{Cancel, index, visual_hash_of};
+use sin_engine::{Cancel, Memory, held_now, index, moved, visual_hash_of};
 use tempfile::TempDir;
 
 mod support;
-use support::{TAKEN, gradient, jpeg, put, quiet, with_exif, with_gps, with_offset, zip_of};
+mod videos;
+use support::{TAKEN, gradient, jpeg, put, quiet, with_exif, with_gps, zip_of};
 
-fn indexed(root: &Path, cache: Option<&Path>) -> sin_engine::Index {
-    index(root, cache, &Cancel::default(), &quiet).unwrap()
+fn indexed(root: &Path, folder: Option<&Path>) -> sin_engine::Index {
+    index(root, Memory { folder, again: false }, &Cancel::default(), &quiet).unwrap()
+}
+
+/// Puts these bytes in a file and says it was last changed `nanos` after a
+/// second.
+fn changed(file: &Path, bytes: &[u8], nanos: u64) {
+    std::fs::write(file, bytes).unwrap();
+    let time =
+        std::time::UNIX_EPOCH + std::time::Duration::from_nanos(nanos + 1_700_000_000_000_000_000);
+    std::fs::File::options().write(true).open(file).unwrap().set_modified(time).unwrap();
+}
+
+#[test]
+fn a_file_changed_within_a_second_is_read_and_one_changed_unseen_is_found_by_reading_all() {
+    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let file = library.path().join("a.jpg");
+    let photo = |shade: u8| [&jpeg(8, 8, 1)[..], &[shade]].concat();
+    let read = |again| {
+        let memory = Memory { folder: Some(cache.path()), again };
+        let mut found = index(library.path(), memory, &Cancel::default(), &quiet).unwrap();
+        let reuse = found.reuse;
+        (found.facts.remove(0).content, (reuse.kept, reuse.read, reuse.altered.len()))
+    };
+    changed(&file, &photo(1), 100);
+    let (first, reuse) = read(false);
+    assert_eq!(reuse, (0, 1, 0));
+    assert_eq!(read(false), (first, (1, 0, 0)));
+    changed(&file, &photo(2), 200);
+    let (second, reuse) = read(false);
+    assert!(second != first && reuse == (0, 1, 0));
+    changed(&file, &photo(3), 200);
+    assert_eq!(read(false), (second, (1, 0, 0)), "its size and time say it is the same");
+    let (third, reuse) = read(true);
+    assert!(third != second && reuse == (0, 1, 1), "{reuse:?}");
+    assert_eq!(read(true), (third, (0, 1, 0)));
+}
+
+#[test]
+fn a_file_the_app_moved_is_not_read_again() {
+    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    put(library.path(), "a.jpg", &jpeg(8, 8, 1));
+    let first = indexed(library.path(), Some(cache.path()));
+    let (from, to) = (PathBuf::from("a.jpg"), PathBuf::from("b.jpg"));
+    std::fs::rename(library.path().join(&from), library.path().join(&to)).unwrap();
+    moved(library.path(), cache.path(), &[(from, to)]).unwrap();
+    let second = indexed(library.path(), Some(cache.path()));
+    assert_eq!((second.reuse.kept, second.reuse.read), (1, 0));
+    assert_eq!(second.facts[0].content, first.facts[0].content);
+}
+
+#[test]
+fn a_scan_that_cannot_be_kept_says_why() {
+    let (library, folder) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    put(library.path(), "a.jpg", &jpeg(8, 8, 1));
+    let file = folder.path().join("a file");
+    std::fs::write(&file, b"").unwrap();
+    let found = indexed(library.path(), Some(&file));
+    assert!(found.facts.len() == 1 && found.unkept.is_some());
+    assert_eq!(indexed(library.path(), Some(folder.path())).unkept, None);
 }
 
 #[test]
@@ -41,6 +100,22 @@ fn places_survive_the_cache() {
 }
 
 #[test]
+fn what_a_few_photos_hold_now_is_read_without_the_rest() {
+    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    for (name, shade) in [("a.jpg", 10), ("trip/b.jpg", 20), ("c.jpg", 30)] {
+        put(library.path(), name, &jpeg(16, 8, shade));
+    }
+    let before = indexed(library.path(), Some(cache.path())).facts;
+    put(library.path(), "trip/b.jpg", &jpeg(24, 8, 90));
+    let asked = ["a.jpg", "trip/b.jpg", "gone.jpg"].map(PathBuf::from);
+    let now = held_now(library.path(), cache.path(), &asked);
+    let paths: Vec<_> = now.iter().map(|fact| &fact.path).collect();
+    assert_eq!(paths, [&asked[0], &asked[1]]);
+    let was = |path| before.iter().find(|fact| &fact.path == path).unwrap().content;
+    assert!(now[0].content == was(&asked[0]) && now[1].content != was(&asked[1]));
+}
+
+#[test]
 fn zips_and_hidden_folders_in_a_library_are_not_browsed() {
     let library = TempDir::new().unwrap();
     put(library.path(), "loose.jpg", &jpeg(8, 8, 1));
@@ -58,7 +133,7 @@ fn a_cancelled_index_stops() {
     put(library.path(), "a.jpg", &jpeg(8, 8, 1));
     let cancel = Cancel::default();
     cancel.request();
-    assert!(index(library.path(), None, &cancel, &quiet).is_err());
+    assert!(index(library.path(), Memory::default(), &cancel, &quiet).is_err());
 }
 
 #[test]
@@ -66,92 +141,4 @@ fn the_public_visual_hash_matches_a_resized_copy() {
     let big = DynamicImage::ImageRgb8(gradient(320, 240));
     let small = big.thumbnail(80, 60);
     assert!(visual_hash_of(&big).looks_like(visual_hash_of(&small)));
-}
-
-fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
-    let size = u32::try_from(body.len() + 8).unwrap();
-    [&size.to_be_bytes()[..], kind, body].concat()
-}
-
-/// A MOV file as an iPhone lays it out: the pictures, then the `moov` box
-/// with Apple's keys for when, where and on what.
-fn iphone_video() -> Vec<u8> {
-    let pairs = [
-        ("com.apple.quicktime.creationdate", "2023-05-14T10:20:30-0700"),
-        ("com.apple.quicktime.location.ISO6709", "+37.7858-122.4064/"),
-        ("com.apple.quicktime.model", "iPhone 14 Pro"),
-        ("com.apple.quicktime.content.identifier", "8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F"),
-    ];
-    let count = u32::try_from(pairs.len()).unwrap().to_be_bytes();
-    let names: Vec<u8> = pairs.iter().flat_map(|(n, _)| boxed(b"mdta", n.as_bytes())).collect();
-    let items: Vec<u8> = (1u32..)
-        .zip(&pairs)
-        .flat_map(|(index, (_, value))| {
-            let data = [&[0, 0, 0, 1, 0, 0, 0, 0][..], value.as_bytes()].concat();
-            boxed(&index.to_be_bytes(), &boxed(b"data", &data))
-        })
-        .collect();
-    let keys = boxed(b"keys", &[&[0u8; 4][..], &count, &names].concat());
-    let meta = boxed(b"meta", &[keys, boxed(b"ilst", &items)].concat());
-    let ftyp = boxed(b"ftyp", b"qt  \0\0\0\0qt  ");
-    [ftyp, boxed(b"mdat", &vec![7u8; 300_000]), boxed(b"moov", &meta)].concat()
-}
-
-#[test]
-fn a_video_gives_its_own_time_place_and_camera_and_keeps_them_in_the_cache() {
-    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
-    put(library.path(), "IMG_0001.MOV", &iphone_video());
-    for _ in 0..2 {
-        let found = indexed(library.path(), Some(cache.path()));
-        let video = &found.facts[0];
-        let shown = video.local.map(|local| local.to_string());
-        assert_eq!(shown.as_deref(), Some("2023-05-14 10:20:30"));
-        assert_eq!(video.utc.map(sin_core::UtcSecond::unix), Some(1_684_084_830));
-        let place = video.place.expect("place");
-        assert!((place.latitude() - 37.7858).abs() < 1e-6, "{}", place.latitude());
-        assert_eq!(video.camera.as_ref().map(sin_core::Camera::as_str), Some("iphone 14 pro"));
-        let live = video.live.map(|id| id.to_string());
-        assert_eq!(live.as_deref(), Some("8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F"));
-    }
-}
-
-/// An MP4 file as Android phones write one: universal time in `mvhd` and
-/// the phone's model, nothing of its clock.
-fn android_video(unix: i64) -> Vec<u8> {
-    let made = u32::try_from(unix + 2_082_844_800).unwrap().to_be_bytes();
-    let mvhd = boxed(b"mvhd", &[&[0u8; 4][..], &made, &made, &[0, 0, 3, 232, 0, 0, 0, 9]].concat());
-    let model = boxed(b"\xa9mod", &[&[0, 7, 0x15, 0xc7][..], b"Pixel 8"].concat());
-    let ftyp = boxed(b"ftyp", b"isom\0\0\x02\0");
-    [ftyp, boxed(b"moov", &[mvhd, boxed(b"udta", &model)].concat())].concat()
-}
-
-#[test]
-fn a_video_giving_only_universal_time_is_put_on_the_clock_of_the_photos_beside_it() {
-    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
-    put(library.path(), "PXL_1.jpg", &with_offset(&jpeg(16, 8, 10), TAKEN, "+09:00"));
-    let tokyo = sin_core::LocalSecond::parse_exif(TAKEN).unwrap().unix() - 9 * 3600;
-    put(library.path(), "PXL_2.mp4", &android_video(tokyo + 600));
-    for _ in 0..2 {
-        let found = indexed(library.path(), Some(cache.path()));
-        let video = found.facts.iter().find(|f| f.path.ends_with("PXL_2.mp4")).expect("video");
-        let shown = video.local.map(|local| local.to_string());
-        assert_eq!(shown.as_deref(), Some("2024-03-15 10:30:30"), "ten minutes after the photo");
-        assert!(video.clock_guessed);
-    }
-}
-
-/// A Live Photo whose halves are named apart: the HEIC is the library's
-/// own small test picture given, by `ExifTool`, an Apple maker note holding
-/// a content identifier; the video carries the same one.
-#[test]
-fn a_live_photos_halves_carry_one_identifier_through_the_index_and_its_cache() {
-    let (library, cache) = (TempDir::new().unwrap(), TempDir::new().unwrap());
-    put(library.path(), "IMG_0001.HEIC", include_bytes!("fixtures/live.heic"));
-    put(library.path(), "IMG_0001 (2).MOV", &iphone_video());
-    for _ in 0..2 {
-        let found = indexed(library.path(), Some(cache.path()));
-        let ids: Vec<_> = found.facts.iter().map(|facts| facts.live).collect();
-        assert_eq!(ids.len(), 2);
-        assert!(ids[0].is_some() && ids[0] == ids[1], "{ids:?}");
-    }
 }

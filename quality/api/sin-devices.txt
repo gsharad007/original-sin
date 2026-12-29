@@ -17,9 +17,9 @@ impl core::marker::Copy for sin_devices::portable::Script
 impl core::marker::StructuralPartialEq for sin_devices::portable::Script
 pub struct sin_devices::portable::Portable
 impl sin_devices::portable::Portable
-pub fn sin_devices::portable::Portable::device(&self) -> &str
 pub const fn sin_devices::portable::Portable::new(core::option::Option<std::path::PathBuf>, alloc::vec::Vec<alloc::string::String>) -> Self
 pub fn sin_devices::portable::Portable::shown(&self) -> alloc::string::String
+pub fn sin_devices::portable::Portable::storage(&self) -> &[alloc::string::String]
 impl core::clone::Clone for sin_devices::portable::Portable
 pub fn sin_devices::portable::Portable::clone(&self) -> Self
 impl core::cmp::Eq for sin_devices::portable::Portable

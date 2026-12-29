@@ -3,9 +3,7 @@
 //! the marked part as a trimmed copy. Space plays and pauses, I and O mark
 //! the start and end of the part to keep, and M turns the sound off and on.
 
-use eframe::egui::{
-    self, Button, Color32, Key, Modifiers, Pos2, Rect, RichText, Slider, Stroke, UiBuilder, Vec2,
-};
+use eframe::egui::{self, Button, Color32, Pos2, Rect, RichText, Slider, Stroke, UiBuilder, Vec2};
 use sin_video::trim::Cut;
 
 use super::muted;
@@ -14,6 +12,7 @@ use crate::app::library::Library;
 use crate::app::library::tools::{self, Tool};
 use crate::app::library::video::{End, Msg as Video};
 use crate::gallery::{Gallery, Showing};
+use crate::view::keys;
 use sin_cast::NearestFrom;
 
 /// Where the controls sit, at the foot of the picture.
@@ -39,7 +38,7 @@ pub(super) fn controls(
     let mut bar = ui.new_child(UiBuilder::new().max_rect(strip.shrink(6.0)));
     let mut picked = playing_row(library, showing, &mut bar);
     picked.extend(trimming_row(library, showing, &mut bar));
-    picked.extend(keys(library, showing, ui));
+    picked.extend(by_keys(library, showing, ui));
     picked
 }
 
@@ -49,13 +48,12 @@ fn start(pane: Rect, ui: &mut egui::Ui) -> Vec<Msg> {
     let at = Rect::from_center_size(pane.center(), Vec2::new(150.0, 52.0));
     let mut picked: Vec<Msg> = ui
         .put(at, button)
-        .on_hover_text("Space")
+        .on_hover_text(keys::key_of(ui, "video.play"))
         .clicked()
         .then(|| Video::Play(0.0).into())
         .into_iter()
         .collect();
-    let space = !ui.ctx().egui_wants_keyboard_input()
-        && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Space));
+    let space = keys::here(ui, "video.play");
     picked.extend(space.then(|| Video::Play(0.0).into()));
     picked
 }
@@ -76,27 +74,32 @@ fn cannot_play(problem: &str, pane: Rect, ui: &mut egui::Ui) -> Vec<Msg> {
         .collect()
 }
 
+/// A button that a key presses too, as its hint says.
+fn pressed(ui: &mut egui::Ui, button: Button<'_>, (hint, id): (&str, &str)) -> bool {
+    let hint = keys::with_key(ui, hint, id);
+    ui.add(button).on_hover_text(hint).clicked()
+}
+
 /// Play or pause, the bar, the time and the sound.
 fn playing_row(library: &Library, showing: &Showing, ui: &mut egui::Ui) -> Vec<Msg> {
+    let muted = library.video.muted;
     ui.horizontal(|ui| {
-        let mut picked = Vec::new();
-        let (label, msg) = if showing.playing {
-            ("\u{23f8}", Video::Pause)
-        } else {
-            ("\u{25b6}", Video::Play(showing.at))
-        };
-        picked.extend(
-            ui.button(label).on_hover_text("Play or pause (Space)").clicked().then(|| msg.into()),
-        );
+        let sign = Button::new(if showing.playing { "\u{23f8}" } else { "\u{25b6}" });
+        let play = pressed(ui, sign, ("Play or pause", "video.play")).then(|| toggled(showing));
+        let mute = Button::selectable(muted, "Mute");
+        let mute = pressed(ui, mute, ("Sound off or on", "video.mute"));
+        let mute = mute.then_some(Video::Mute(!muted));
         let time = format!("{} / {}", clock(showing.at, false), clock(showing.duration, false));
-        let mute =
-            ui.selectable_label(library.video.muted, "Mute").on_hover_text("Sound off or on (M)");
-        picked.extend(mute.clicked().then(|| Video::Mute(!library.video.muted).into()));
         ui.label(RichText::new(time).monospace().color(Color32::WHITE));
-        picked.extend(seek_bar(library, showing, ui));
-        picked
+        let sought = seek_bar(library, showing, ui);
+        play.into_iter().chain(mute).map(Msg::from).chain(sought).collect()
     })
     .inner
+}
+
+/// Pausing a video that plays, and playing one that does not.
+const fn toggled(showing: &Showing) -> Video {
+    if showing.playing { Video::Pause } else { Video::Play(showing.at) }
 }
 
 /// The bar to seek on, with the part to keep shaded. The video moves when
@@ -137,15 +140,19 @@ fn shade(marks: (Option<f64>, Option<f64>), duration: f64, bar: Rect, ui: &egui:
     }
 }
 
+const ENDS: [(End, &str, (&str, &str)); 2] = [
+    (End::Start, "[ Start", ("The part to keep starts here", "video.start")),
+    (End::End, "End ]", ("The part to keep ends here", "video.end")),
+];
+
 /// Marking the part to keep and saving it.
 fn trimming_row(library: &Library, showing: &Showing, ui: &mut egui::Ui) -> Vec<Msg> {
     let marks = library.marks();
     ui.horizontal(|ui| {
-        let mut picked = Vec::new();
-        let start = ui.button("[ Start").on_hover_text("The part to keep starts here (I)");
-        picked.extend(start.clicked().then(|| Video::Mark(End::Start, showing.at).into()));
-        let end = ui.button("End ]").on_hover_text("The part to keep ends here (O)");
-        picked.extend(end.clicked().then(|| Video::Mark(End::End, showing.at).into()));
+        let ends = ENDS.into_iter();
+        let marked = ends.filter(|(_, name, hint)| pressed(ui, Button::new(*name), *hint));
+        let mut picked: Vec<Msg> =
+            marked.map(|(end, ..)| Video::Mark(end, showing.at).into()).collect();
         if marks == (None, None) {
             ui.label(muted("Mark a part to keep it as a new video"));
         } else {
@@ -185,22 +192,15 @@ fn cut(cut: Cut, ui: &mut egui::Ui) -> Option<Msg> {
     changed.then(|| Video::Cut(if exact { Cut::Exact } else { Cut::Quick }).into())
 }
 
-/// Space, I, O and M, unless a text field has the keys.
-fn keys(library: &Library, showing: &Showing, ui: &egui::Ui) -> Vec<Msg> {
-    if ui.ctx().egui_wants_keyboard_input() {
-        return Vec::new();
-    }
-    let toggle = if showing.playing { Video::Pause } else { Video::Play(showing.at) };
-    let keys = [
-        (Key::Space, toggle),
-        (Key::I, Video::Mark(End::Start, showing.at)),
-        (Key::O, Video::Mark(End::End, showing.at)),
-        (Key::M, Video::Mute(!library.video.muted)),
+/// Playing, the part to keep and the sound, by keys.
+fn by_keys(library: &Library, showing: &Showing, ui: &egui::Ui) -> Vec<Msg> {
+    let answers = [
+        ("video.play", toggled(showing)),
+        ("video.start", Video::Mark(End::Start, showing.at)),
+        ("video.end", Video::Mark(End::End, showing.at)),
+        ("video.mute", Video::Mute(!library.video.muted)),
     ];
-    keys.into_iter()
-        .filter(|(key, _)| ui.input_mut(|input| input.consume_key(Modifiers::NONE, *key)))
-        .map(|(_, msg)| msg.into())
-        .collect()
+    keys::answered(ui, answers)
 }
 
 /// `1:05`, or `1:05.3` with tenths; hours when there are any.

@@ -1,4 +1,6 @@
 pub mod sin_fixtures
 pub const sin_fixtures::FOLDER: &str
+pub const sin_fixtures::REQUIRED: &str
+pub fn sin_fixtures::filmed(&[&str], &std::path::Path) -> core::io::error::Result<bool>
 pub fn sin_fixtures::photo(&str) -> core::option::Option<std::path::PathBuf>
 pub fn sin_fixtures::stand_in(&std::path::Path, &str, &str) -> core::io::error::Result<std::path::PathBuf>

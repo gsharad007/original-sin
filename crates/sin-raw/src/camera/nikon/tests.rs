@@ -2,9 +2,7 @@ use super::*;
 use crate::camera::tests::read_with;
 use crate::fixture::{CameraFile, Value, sensor_tags};
 use crate::ljpeg::tests::extra_bits;
-use crate::scene::{LONG, WIDE, jpeg_miss, readings};
-
-const RGGB: [[u8; 2]; 2] = [[0, 1], [1, 2]];
+use crate::scene::{BAYER, LONG, WIDE, jpeg_miss, readings};
 
 /// Each value's code and its length in one of Nikon's tables, made as
 /// Huffman codes are, shortest first.
@@ -85,7 +83,7 @@ fn lossless_meta() -> Vec<u8> {
 /// A NEF of the made-up scene, 12 bits from a black of 150, packed by
 /// Nikon's lossless scheme.
 fn nef() -> CameraFile {
-    let samples = readings(RGGB, (150.0, 4095.0), 0);
+    let samples = readings(BAYER, (150.0, 4095.0), 0);
     let long = |v: usize| u32::try_from(v).expect("small");
     CameraFile {
         big: true,
@@ -107,7 +105,7 @@ fn camera(file: &CameraFile) -> Option<Camera> {
 #[test]
 fn a_lossless_nef_gives_back_every_reading_and_matches_its_jpeg() {
     let camera = camera(&nef()).expect("read");
-    assert_eq!(camera.readings.samples, readings(RGGB, (150.0, 4095.0), 0));
+    assert_eq!(camera.readings.samples, readings(BAYER, (150.0, 4095.0), 0));
     assert_eq!(camera.black, ([150.0; 3], true), "the note's black is at fourteen bits");
     assert_eq!(camera.bits, 12);
     let miss = jpeg_miss(&nef().bytes());
@@ -116,7 +114,7 @@ fn a_lossless_nef_gives_back_every_reading_and_matches_its_jpeg() {
 
 #[test]
 fn a_nef_stored_as_it_is_reads_two_bytes_a_reading() {
-    let samples = readings(RGGB, (0.0, 4095.0), 0);
+    let samples = readings(BAYER, (0.0, 4095.0), 0);
     let mut file = nef();
     file.data = samples.iter().flat_map(|v| v.to_be_bytes()).collect();
     file.raw.push((259, Value::Shorts(vec![1])));
@@ -124,7 +122,7 @@ fn a_nef_stored_as_it_is_reads_two_bytes_a_reading() {
     file.note.retain(|(tag, _)| *tag != BLACK);
     let camera = camera(&file).expect("read");
     assert_eq!(camera.readings.samples, samples);
-    assert_eq!(camera.black, ([0.0; 3], false), "no black in the note, so a guess");
+    assert_eq!(camera.black, ([0.0; 3], true), "the camera took black off already");
 }
 
 #[test]

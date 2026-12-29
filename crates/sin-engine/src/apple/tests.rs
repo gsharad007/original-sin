@@ -38,7 +38,7 @@ fn an_iphones_maker_note_gives_its_live_photo_identifier() {
     assert!(id.is_some());
     assert_eq!(content_identifier(&note(ID, true)), id);
     assert_eq!(content_identifier(&note(ID, false)), id, "little-endian");
-    let exif = crate::probe::read_exif(&jpeg_with(&note(ID, true))).expect("exif");
+    let exif = crate::probe::exif_in(&jpeg_with(&note(ID, true))).expect("exif");
     assert_eq!(live_id(&exif), id, "through the Exif of a JPEG");
 }
 
@@ -58,6 +58,6 @@ fn other_notes_and_broken_ones_give_nothing() {
     far[entry + 8..entry + 12].copy_from_slice(&u32::MAX.to_be_bytes());
     assert_eq!(content_identifier(&far), None, "pointing past the end");
     assert_eq!(content_identifier(&note("not a uuid", true)), None);
-    let exif = crate::probe::read_exif(&jpeg_with(b"Canon")).expect("exif");
+    let exif = crate::probe::exif_in(&jpeg_with(b"Canon")).expect("exif");
     assert_eq!(live_id(&exif), None);
 }

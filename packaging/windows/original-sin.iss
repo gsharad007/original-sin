@@ -7,7 +7,7 @@
 ; Original Sin", and the app appears in Settings > Default apps, but it
 ; never takes over a file type by itself: Windows leaves that choice to the
 ; user. The file types are the photos the app reads (sin-core's
-; MediaKind::PHOTOS).
+; MediaKind::photo_extensions); a test of sin-update compares the two.
 
 #ifndef AppVersion
     #define AppVersion "0.0.0"
@@ -138,6 +138,27 @@ Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueTy
 Root: HKA; Subkey: "Software\Classes\.raf\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".raf"; ValueData: ""
 Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".raf"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\Classes\.nrw\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".nrw"; ValueData: ""
+Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".nrw"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\Classes\.srf\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".srf"; ValueData: ""
+Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".srf"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\Classes\.sr2\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".sr2"; ValueData: ""
+Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".sr2"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\Classes\.rwl\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".rwl"; ValueData: ""
+Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".rwl"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\Classes\.pef\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".pef"; ValueData: ""
+Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pef"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\Classes\.srw\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".srw"; ValueData: ""
+Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".srw"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\Classes\.x3f\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".x3f"; ValueData: ""
+Root: HKA; Subkey: "Software\OriginalSin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".x3f"; ValueData: "{#ProgId}"
 ; The folder menu, when chosen.
 Root: HKA; Subkey: "Software\Classes\Directory\shell\OriginalSin"; ValueType: string; ValueName: ""; ValueData: "Browse with {#AppName}"; Flags: uninsdeletekey; Tasks: foldermenu
 Root: HKA; Subkey: "Software\Classes\Directory\shell\OriginalSin"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#AppExe},0"; Tasks: foldermenu

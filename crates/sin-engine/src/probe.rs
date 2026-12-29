@@ -1,21 +1,20 @@
 use std::io::{self, Cursor, Read};
 
 use exif::{In, Tag, Value};
-use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, Place, UtcSecond};
+use sin_core::{
+    Camera, ContentHash, Dimensions, Facts, Fraction, LocalSecond, MediaKind, Place, UtcSecond,
+};
 
 use crate::listing::Item;
+use crate::motion;
 use crate::video::{self, Sniffer};
 use sin_cast::SaturatingFrom;
 
 const MAX_PHOTO_BYTES: u64 = 268_435_456;
 const CHUNK_BYTES: usize = 262_144;
-
-pub(crate) fn hash_and_keep(
-    reader: &mut dyn Read,
-    keep: bool,
-) -> io::Result<(ContentHash, Option<Vec<u8>>)> {
-    hash_keep_and_sniff(reader, keep, false).map(|(content, kept, _)| (content, kept))
-}
+/// How much of a photo is read for its details, which JPEG and TIFF keep at
+/// the start.
+const START_BYTES: u64 = 524_288;
 
 /// A file's hash, its bytes when kept, and a video's `moov` box when found.
 pub(crate) type Hashed = (ContentHash, Option<Vec<u8>>, Option<Vec<u8>>);
@@ -50,6 +49,18 @@ pub(crate) fn keeps_in_memory(item: &Item) -> bool {
     item.kind == sin_core::MediaKind::Photo && item.bytes <= MAX_PHOTO_BYTES
 }
 
+/// As much of a photo as its details take: all of it for the kinds that
+/// may keep them anywhere, and for those that hold a clip.
+pub(crate) fn start_of(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader.take(START_BYTES).read_to_end(&mut bytes)?;
+    let early = [&[0xFF, 0xD8][..], b"II*\0", b"MM\0*"];
+    if !early.iter().any(|start| bytes.starts_with(start)) || motion::promises_clip(&bytes) {
+        reader.take(MAX_PHOTO_BYTES).read_to_end(&mut bytes)?;
+    }
+    Ok(bytes)
+}
+
 /// Whether to look in the file for what a video says of itself.
 pub(crate) fn sniffs(item: &Item) -> bool {
     item.kind == sin_core::MediaKind::Video
@@ -61,26 +72,45 @@ pub(crate) fn describe(
     bytes: Option<&[u8]>,
     moov: Option<&[u8]>,
 ) -> Facts {
-    let exif = bytes.and_then(read_exif);
+    let exif = bytes.and_then(exif_in);
     let length = bytes.map_or(item.bytes, |kept| u64::saturating_from(kept.len()));
     let video = moov.map(video::said).unwrap_or_default();
-    let local = exif.as_ref().and_then(taken);
-    let universal = exif.as_ref().zip(local).and_then(|(exif, local)| universal(exif, local));
+    let (local, universal) = exif.as_ref().map(times).unwrap_or_default();
+    let whole = bytes.filter(|_| length >= item.bytes);
     Facts {
         bytes: length,
         local: local.or(video.local),
+        fraction: exif.as_ref().and_then(fraction),
         utc: video.utc.or(universal),
-        shape: bytes.and_then(dimensions),
+        shape: bytes.and_then(|bytes| dimensions(item, bytes)),
         camera: exif.as_ref().and_then(camera).or(video.camera),
         place: exif.as_ref().and_then(place).or(video.place),
         live: exif.as_ref().and_then(crate::apple::live_id).or(video.live),
         said: bytes.and_then(|bytes| crate::said::said(bytes, exif.as_ref())),
+        shot: exif.as_ref().and_then(crate::shot::shot),
+        clip: whole.and_then(motion::clip),
+        cut_short: whole.is_some_and(motion::is_cut_short),
         ..Facts::bare(item.relative.clone(), item.kind, content)
     }
 }
 
+/// When a photo was taken, by its own clock and in universal time.
+fn times(exif: &exif::Exif) -> (Option<LocalSecond>, Option<UtcSecond>) {
+    let local = taken(exif);
+    (local, local.and_then(|local| universal(exif, local)))
+}
+
 fn taken(exif: &exif::Exif) -> Option<LocalSecond> {
     ascii(exif, Tag::DateTimeOriginal).and_then(|text| LocalSecond::parse_exif(&text))
+}
+
+fn fraction(exif: &exif::Exif) -> Option<Fraction> {
+    ascii(exif, Tag::SubSecTimeOriginal).and_then(|text| Fraction::parse_exif(&text))
+}
+
+/// How far into its second the photo in `bytes` says it was taken.
+pub(crate) fn fraction_in(bytes: &[u8]) -> Option<Fraction> {
+    exif_in(bytes).as_ref().and_then(fraction)
 }
 
 /// The universal time of a photo whose Exif says its clock's offset, as
@@ -106,27 +136,34 @@ fn camera(exif: &exif::Exif) -> Option<Camera> {
     ascii(exif, Tag::Model).and_then(|model| Camera::parse(&model))
 }
 
-pub(crate) fn has_readable_exif(bytes: &[u8]) -> bool {
-    read_exif(bytes).is_some()
+/// How big the picture is. The one a raw file starts with is often only a
+/// small copy.
+fn dimensions(item: &Item, bytes: &[u8]) -> Option<Dimensions> {
+    let raw = MediaKind::is_raw(&item.relative).then(|| sin_raw::size(bytes)).flatten();
+    let (width, height) = raw.or_else(|| {
+        let size = imagesize::blob_size(bytes).ok()?;
+        Some((u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?))
+    })?;
+    Dimensions::try_new(width, height)
 }
 
-pub(crate) fn has_any_exif(bytes: &[u8]) -> bool {
-    read_exif(bytes).is_some_and(|exif| exif.fields().next().is_some())
-}
-
-fn dimensions(bytes: &[u8]) -> Option<Dimensions> {
-    let size = imagesize::blob_size(bytes).ok()?;
-    Dimensions::try_new(u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?)
-}
-
-/// A photo's EXIF. A JPEG's is looked for in its header only: the library
-/// would otherwise read a JPEG without EXIF to its end.
-pub(crate) fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
-    let reader = exif::Reader::new();
-    match crate::jpeg::header(bytes) {
-        Some(header) => reader.read_raw(crate::jpeg::exif(header)?.to_vec()).ok(),
-        None => reader.read_from_container(&mut Cursor::new(bytes)).ok(),
-    }
+/// A photo's EXIF, with what can be read of it when some of it is broken:
+/// many programs leave a stray value behind, which harms nothing else.
+///
+/// A JPEG's is looked for in its header only: a JPEG without EXIF would
+/// otherwise be read to its end.
+#[must_use]
+pub fn exif_in(bytes: &[u8]) -> Option<exif::Exif> {
+    let mut reader = exif::Reader::new();
+    reader.continue_on_error(true);
+    let read = match crate::jpeg::header(bytes) {
+        Some(header) => reader.read_raw(crate::jpeg::exif(header)?.to_vec()),
+        None => sin_raw::details(bytes).map_or_else(
+            || reader.read_from_container(&mut Cursor::new(bytes)),
+            |tiff| reader.read_raw(tiff),
+        ),
+    };
+    read.or_else(|error| error.distill_partial_result(|_| {})).ok()
 }
 
 fn place(exif: &exif::Exif) -> Option<Place> {
@@ -142,7 +179,7 @@ fn place(exif: &exif::Exif) -> Option<Place> {
     Place::try_new(latitude, longitude, altitude)
 }
 
-fn rationals(exif: &exif::Exif, tag: Tag) -> Option<&[exif::Rational]> {
+pub(crate) fn rationals(exif: &exif::Exif, tag: Tag) -> Option<&[exif::Rational]> {
     match &exif.get_field(tag, In::PRIMARY)?.value {
         Value::Rational(parts) => Some(parts),
         _ => None,
@@ -158,7 +195,7 @@ fn degrees(exif: &exif::Exif, tag: Tag, reference: Tag, negative: u8) -> Option<
     (!parts.is_empty()).then_some(if flipped { -value } else { value })
 }
 
-fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
+pub(crate) fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
     match &exif.get_field(tag, In::PRIMARY)?.value {
         Value::Ascii(parts) => {
             parts.first().map(|bytes| String::from_utf8_lossy(bytes).into_owned())
@@ -194,6 +231,34 @@ mod tests {
     }
 
     #[test]
+    fn only_a_photo_that_may_say_more_later_is_read_past_its_start() {
+        let read = |start: &[u8]| {
+            let rest = vec![0; usize::try_from(START_BYTES).expect("small")];
+            let file = [start, &rest].concat();
+            (start_of(&mut file.as_slice()).expect("read").len(), file.len())
+        };
+        let still = crate::fixture::with_app1(&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2], b"a still");
+        let start = usize::try_from(START_BYTES).expect("small");
+        assert_eq!(read(&still).0, start);
+        assert_eq!(read(b"II*\0").0, start);
+        let moving = crate::fixture::with_app1(&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2], b"MotionPhoto");
+        for file in [&moving[..], b"\x89PNG"] {
+            let (read, all) = read(file);
+            assert_eq!(read, all);
+        }
+    }
+
+    #[test]
+    fn a_photo_read_in_full_says_whether_it_was_cut_short() {
+        let cut = [0xFF, 0xD8, 0xFF, 0xDA, 0, 2];
+        let content = ContentHash::from_bytes([1; 32]);
+        let is_cut =
+            |size| describe(&item(MediaKind::Photo, size), content, Some(&cut), None).cut_short;
+        assert!(is_cut(6));
+        assert!(!is_cut(7), "the rest of it was not read");
+    }
+
+    #[test]
     fn videos_are_never_kept_in_memory() {
         assert!(!keeps_in_memory(&item(MediaKind::Video, 10)));
     }
@@ -201,10 +266,10 @@ mod tests {
     #[test]
     fn hashing_keeps_the_bytes_only_when_asked() {
         let data = vec![7u8; CHUNK_BYTES * 2 + 5];
-        let (hash, kept) = hash_and_keep(&mut data.as_slice(), true).expect("read");
+        let (hash, kept, _) = hash_keep_and_sniff(&mut data.as_slice(), true, false).expect("read");
         assert_eq!(kept.as_deref(), Some(data.as_slice()));
         assert_eq!(hash, ContentHash::from_bytes(*blake3::hash(&data).as_bytes()));
-        assert_eq!(hash_and_keep(&mut data.as_slice(), false).expect("read").1, None);
+        assert_eq!(hash_keep_and_sniff(&mut data.as_slice(), false, false).expect("read").1, None);
     }
 
     #[test]
@@ -239,6 +304,26 @@ mod tests {
         assert_eq!(utc_of(&[(Tag::OffsetTimeOriginal, "+09:00")]), None, "no time");
     }
 
+    /// Details whose second part ends in a stray value where the next
+    /// part's place belongs, as a widely used Python library writes them.
+    fn with_a_stray_value(taken: &str) -> Vec<u8> {
+        let first = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x87\x69\0\x04\0\0\0\x01\0\0\0\x1a\0\0\0\0";
+        let second = b"\0\x01\x90\x03\0\x02\0\0\0\x14\0\0\0\x2c\x32\x30\x32\x34";
+        let payload = [&first[..], second, taken.as_bytes(), b"\0"].concat();
+        crate::fixture::with_app1(&[0xFF, 0xD8, 0xFF, 0xD9], &payload)
+    }
+
+    #[test]
+    fn a_stray_value_in_a_photos_details_loses_nothing_else() {
+        let taken = "2024:03:15 10:20:30";
+        let bytes = with_a_stray_value(taken);
+        let strict = exif::Reader::new().read_from_container(&mut Cursor::new(&bytes));
+        assert!(strict.is_err(), "not every part can be read");
+        let content = ContentHash::from_bytes([3; 32]);
+        let facts = describe(&item(MediaKind::Photo, 1), content, Some(&bytes), None);
+        assert_eq!(facts.local, LocalSecond::parse_exif(taken));
+    }
+
     #[test]
     fn offsets_are_read_only_when_they_could_be_real() {
         assert_eq!(offset_seconds("+09:00"), Some(9 * 3600));
@@ -256,6 +341,24 @@ mod tests {
         let content = ContentHash::from_bytes([4; 32]);
         let facts = describe(&item(MediaKind::Photo, 1), content, Some(&bytes), None);
         assert_eq!(facts.live, sin_core::LiveId::parse(ID));
+    }
+
+    #[test]
+    fn a_raw_file_gives_its_date_and_how_big_its_picture_is() {
+        let describe = |name: &str, bytes: &[u8]| {
+            let item = Item { relative: PathBuf::from(name), ..item(MediaKind::Photo, 1) };
+            describe(&item, ContentHash::from_bytes([5; 32]), Some(bytes), None)
+        };
+        let taken = "2024:05:06 07:08:09";
+        let jpeg = saying(&[(Tag::DateTimeOriginal, taken), (Tag::Model, "OM-1")]);
+        let tiff = crate::jpeg::exif(&jpeg).expect("details");
+        let olympus = describe("a.orf", &[b"MMOR", tiff.get(4..).expect("the rest")].concat());
+        assert_eq!(olympus.local, LocalSecond::parse_exif(taken));
+        assert_eq!(olympus.camera, Camera::parse("OM-1"));
+        let dng = sin_raw::fixture::Dng::bayer(8, 6, sin_raw::fixture::RGGB, &[0; 48]).bytes();
+        let size = |facts: Facts| facts.shape.map(|shape| (shape.width(), shape.height()));
+        assert_eq!(size(describe("a.dng", &dng)), Some((8, 6)));
+        assert_eq!(size(describe("a.tif", &dng)), None, "only a raw file's sensor counts");
     }
 
     #[test]

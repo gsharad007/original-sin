@@ -1,10 +1,9 @@
-//! Camera settings and the histogram of the photo in the info panel, read
-//! from its file only when asked for.
+//! Camera settings and the histogram of the photo in the info panel, and
+//! what it was made from, read from its file only when asked for.
 
 use std::path::PathBuf;
 
 use sin_catalog::Develop;
-use sin_core::MediaKind;
 use sin_imaging::picture::Histogram;
 
 use super::{Cmd, Library};
@@ -19,11 +18,9 @@ pub struct Details {
 }
 
 impl Library {
-    /// Asks for the details of a photo once; videos are not read.
+    /// Asks for the details of a photo or video once.
     pub(super) fn want_details(&mut self, at: usize) -> Vec<Cmd> {
-        let Some(entry) = self.catalog.get(at).filter(|e| e.facts.kind == MediaKind::Photo) else {
-            return Vec::new();
-        };
+        let Some(entry) = self.catalog.get(at) else { return Vec::new() };
         let wanted = (entry.path().to_path_buf(), entry.meta.develop.clone());
         let known =
             self.details.as_ref().is_some_and(|d| (&d.path, &d.develop) == (&wanted.0, &wanted.1));

@@ -1,6 +1,8 @@
 use super::*;
 use crate::testing::{Script, session};
 
+mod here;
+
 const HELLO_MD5: &str = "5d41402abc4b2a76b9719d911017c592";
 
 fn remote(id: &str, relative: &str, md5: Option<&str>) -> RemoteFile {
@@ -129,18 +131,6 @@ fn corrupt_downloads_leave_nothing_behind() {
 }
 
 #[test]
-fn files_already_here_are_skipped() {
-    let folder = tempfile::tempdir().expect("temp");
-    fs::write(folder.path().join("a.jpg"), b"hello").expect("seed");
-    fs::write(folder.path().join("n.jpg"), b"hello").expect("seed");
-    let script = Script::new(&[]);
-    let files = [remote("a", "a.jpg", Some(HELLO_MD5)), remote("n", "n.jpg", None)];
-    let outcomes = fetched(&script, &files, (folder.path(), false));
-    assert!(outcomes.iter().all(|o| matches!(o, Fetched::AlreadyHere(_))));
-    assert_eq!(script.sent(), Vec::<Request>::new());
-}
-
-#[test]
 fn short_downloads_and_stops_are_reported() {
     let folder = tempfile::tempdir().expect("temp");
     let script = Script::new(&[("files/s", "hel"), ("files/gone", "!404")]);
@@ -150,6 +140,34 @@ fn short_downloads_and_stops_are_reported() {
     assert!(matches!(&outcomes[1], Fetched::Failed(_, why) if why.contains("404")));
     let stopped = fetched(&script, &files, (folder.path(), true));
     assert_eq!(stopped, Vec::<Fetched>::new());
+}
+
+/// A network whose user presses Stop while the first file is on its way.
+struct StoppedHalfway<'a>(&'a AtomicBool);
+
+impl Transport for StoppedHalfway<'_> {
+    fn fetch(&self, _: &Request) -> Result<Vec<u8>, Failure> {
+        Err(Failure::Network("only files are asked for".into()))
+    }
+
+    fn stream(&self, _: &Request, sink: &mut dyn Write) -> Result<u64, Failure> {
+        sink.write_all(b"he")?;
+        self.0.store(true, Ordering::Relaxed);
+        sink.write_all(b"llo")?;
+        Ok(5)
+    }
+}
+
+#[test]
+fn stopping_gives_up_the_file_on_its_way() {
+    let folder = tempfile::tempdir().expect("temp");
+    let stop = AtomicBool::new(false);
+    let files = [remote("a", "a.jpg", None), remote("b", "b.jpg", None)];
+    let web = StoppedHalfway(&stop);
+    let outcomes =
+        Drive::new(&web, session()).download(&files, folder.path(), &stop, &|_, _| panic!("told"));
+    assert_eq!(outcomes, Vec::<Fetched>::new());
+    assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 0, "no half file is left");
 }
 
 #[test]

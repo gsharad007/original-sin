@@ -176,3 +176,18 @@ fn a_copy_of_the_records_that_cannot_be_read_leaves_both_as_they_are() {
     assert_eq!(trip, Some(1), "the readable record is unchanged");
     assert!(copy.is_file(), "the copy stays to be merged by hand");
 }
+
+#[test]
+fn a_damaged_sidecar_is_never_merged_away() {
+    for (copy_is_damaged, ago) in [(true, 5), (false, 5), (true, 50), (false, 50)] {
+        let root = tempfile::tempdir().expect("temp");
+        let names = ["a.jpg.xmp", "a.jpg (conflicted copy).xmp"].map(|name| root.path().join(name));
+        sidecar(&names[0], 3, "Rome", 20);
+        sidecar(&names[1], 4, "Oslo", ago);
+        fs::write(&names[usize::from(copy_is_damaged)], b"<x:xmpmeta><cut").expect("damaged");
+        let before = names.each_ref().map(|name| fs::read(name).expect("read"));
+        let outcome = merge_one(&names[1], &names[0], &|_| panic!("nothing is binned"));
+        assert!(outcome.is_err_and(|why| why.contains("both are left as they are")));
+        assert_eq!(names.each_ref().map(|name| fs::read(name).expect("read")), before);
+    }
+}

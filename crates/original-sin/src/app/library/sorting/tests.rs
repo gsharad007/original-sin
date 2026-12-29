@@ -129,7 +129,8 @@ fn binned_photos_go_to_the_trash_only_when_asked_and_still_rejected() {
     assert!(library.sorting.is_none());
     let ask = library.organising.ask.clone().expect("asked");
     assert_eq!(ask.question, "Move a.jpg to the trash?");
-    assert_eq!(ask.job, Job::Trash(vec![PathBuf::from("a.jpg")]));
+    let bin = Job::Trash(vec![PathBuf::from("a.jpg")]);
+    assert_eq!(ask.job, organise::Asked::Files(bin));
 }
 
 #[test]

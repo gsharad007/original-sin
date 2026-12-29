@@ -1,6 +1,7 @@
 use super::*;
 use crate::fixture::{Dng, RGGB, Tiff, Value};
 use crate::ljpeg::tests::{Coding, PLAIN, encode};
+use crate::scene::BAYER;
 use crate::tiff::directories;
 
 fn sensor(dng: &Dng) -> Option<Sensor> {
@@ -23,7 +24,7 @@ fn samples_become_light_between_black_and_white() {
     let dng = levels(Dng::bayer(4, 1, RGGB, &[1000, 5000, 3000, 0]), 1000, 5000);
     let sensor = sensor(&dng).expect("reads");
     assert_eq!((sensor.width, sensor.height), (4, 1));
-    assert_eq!(sensor.layout, Layout::Bayer([[0, 1], [1, 2]]));
+    assert_eq!(sensor.layout, Layout::Filtered(BAYER));
     assert_eq!(sensor.light, [0.0, 1.0, 0.5, 0.0]);
 }
 
@@ -150,9 +151,9 @@ fn what_is_not_read_here_is_refused() {
     let raw = |tag: u16, value: Value| good.clone().with(tag, value, false);
     let refused = [
         raw(COMPRESSION, Value::Shorts(vec![8])),
-        raw(CFA_REPEAT, Value::Shorts(vec![3, 3])),
-        raw(CFA_PATTERN, Value::Bytes(vec![0, 1, 3, 2])),
-        raw(CFA_PATTERN, Value::Bytes(vec![0, 1])),
+        raw(33421, Value::Shorts(vec![3, 3])),
+        raw(33422, Value::Bytes(vec![0, 1, 3, 2])),
+        raw(33422, Value::Bytes(vec![0, 1])),
         raw(BITS, Value::Shorts(vec![20])),
         raw(SAMPLES, Value::Shorts(vec![2])),
         raw(WIDTH, Value::Longs(vec![0])),
@@ -201,16 +202,15 @@ fn the_sensor_directory_is_the_full_size_one() {
 #[test]
 fn readings_are_cut_with_their_filter_and_turned_into_light() {
     let samples: Vec<u16> = (0..24).collect();
-    let readings = Readings::new((6, 4), [[0, 1], [1, 2]], samples).expect("readings");
-    assert!(Readings::new((6, 4), [[0, 1], [1, 3]], vec![0; 24]).is_none(), "no fourth colour");
-    assert!(Readings::new((6, 4), [[0, 1], [1, 2]], vec![0; 23]).is_none());
+    let readings = Readings::new((6, 4), BAYER, samples).expect("readings");
+    assert!(Readings::new((6, 4), BAYER, vec![0; 23]).is_none());
     let cut = readings.clone().cropped((1, 1), (4, 2)).expect("inside");
-    assert_eq!(cut.pattern, [[2, 1], [1, 0]]);
+    assert_eq!(cut.pattern, Pattern::Bayer([[2, 1], [1, 0]]));
     assert_eq!(cut.samples, vec![7, 8, 9, 10, 13, 14, 15, 16]);
     assert!(readings.clone().cropped((4, 0), (4, 2)).is_none(), "past the edge");
     assert_eq!(readings.clone().cropped((0, 0), (6, 4)), Some(readings.clone()));
     let sensor = readings.sensor([2.0, 0.0, 22.0], 22.0);
-    assert_eq!(sensor.layout, Layout::Bayer([[0, 1], [1, 2]]));
+    assert_eq!(sensor.layout, Layout::Filtered(BAYER));
     assert_eq!(&sensor.light[..3], &[0.0, 1.0 / 22.0, 0.0], "red below its black is nought");
     assert_eq!(sensor.light[1 + 6], 0.0, "blue is all black here");
 }
@@ -220,8 +220,7 @@ fn the_sensor_is_full_where_readings_pile_up_at_the_top() {
     let ramp = |top: u16| -> Vec<u16> {
         (0..200_000_u32).map(|i| u16::try_from(i % u32::from(top)).unwrap_or(0)).collect()
     };
-    let readings =
-        |samples| Readings::new((400, 500), [[0, 1], [1, 2]], samples).expect("readings");
+    let readings = |samples| Readings::new((400, 500), BAYER, samples).expect("readings");
     assert_eq!(readings(ramp(3000)).white(12), 4095.0, "an even spread is no pile");
     let mut clipped = ramp(3000);
     clipped[..4000].fill(3500);

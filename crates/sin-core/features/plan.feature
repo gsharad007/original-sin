@@ -29,6 +29,7 @@ Feature: Absolution plans never destroy anything
       | year-day   | 2024/2024-04-01/B.jpg |
       | year-month | 2024/2024-04/B.jpg    |
       | year       | 2024/B.jpg            |
+      | day        | 2024-04-01/B.jpg      |
 
   Scenario: Undated photos land in a holding folder
     Given the Takeout holds

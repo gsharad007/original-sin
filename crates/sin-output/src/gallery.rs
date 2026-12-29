@@ -1,9 +1,11 @@
 //! A web gallery: a new folder holding a page of the chosen photos.
 //!
 //! The page shows them as a grid of thumbnails, each opening large with its
-//! caption, the arrow keys or a swipe moving between them. It needs no
-//! server and no internet, so it can be opened from the folder, copied to a
-//! stick or put on any web host. Originals are only read.
+//! caption, the arrow keys or a swipe moving between them. Whoever looks can
+//! pick photos and remark on them; the page keeps that in their browser and
+//! makes a text of it to send back. It needs no server and no internet, so it
+//! can be opened from the folder, copied to a stick or put on any web host.
+//! Originals are only read.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -11,10 +13,13 @@ use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
 
-use sin_catalog::{Develop, Rotation};
+use sin_catalog::picks::Mark;
+use sin_catalog::{Develop, Making, Rotation};
 use sin_engine::Cancel;
 
 use crate::embed::embed;
+use crate::export::Format;
+use crate::record;
 use crate::watermark::{Watermark, stamp};
 use sin_imaging::develop::developed;
 use sin_imaging::kept::each_counted;
@@ -33,6 +38,8 @@ const STOPPED: &str = "stopped";
 pub struct GalleryItem {
     /// The photo, relative to the library.
     pub relative: PathBuf,
+    /// What picks sent back from the page call it.
+    pub mark: Mark,
     /// How it is turned.
     pub rotation: Rotation,
     /// Its edits.
@@ -41,7 +48,8 @@ pub struct GalleryItem {
     pub caption: String,
     /// When it was taken, as the page shows it.
     pub when: String,
-    /// An XMP packet for the large photo to carry, if any.
+    /// An XMP packet for the large photo to carry besides how it was made,
+    /// if any.
     pub xmp: Option<String>,
 }
 
@@ -142,13 +150,26 @@ fn picture(
     if let Some(watermark) = &options.watermark {
         stamp(&mut large, watermark);
     }
-    let large = DynamicImage::ImageRgba8(large);
+    let original = record::original(&item.relative, &bytes, (item.rotation, &item.develop));
+    let how = (Format::Jpeg { quality: QUALITY }, Some(options.side), options.watermark.as_ref());
+    written(&DynamicImage::ImageRgba8(large), item, record::copy(original, how), (folder, number))
+}
+
+/// The photo as shown written large and as a thumbnail, each saying how it
+/// was made.
+fn written(
+    large: &DynamicImage,
+    item: &GalleryItem,
+    making: Making,
+    (folder, number): (&Path, usize),
+) -> Result<Made, String> {
     let name = format!("{number:04}.jpg");
     let write = |part: &str, bytes: Vec<u8>| {
         fs::write(folder.join(part).join(&name), bytes).map_err(|e| e.to_string())
     };
-    write("photos", embed(encode_jpeg(&large, QUALITY), item.xmp.as_deref()))?;
-    write("thumbs", encode_jpeg(&fitted(large.clone(), THUMB_SIDE), QUALITY))?;
+    write("photos", embed(&encode_jpeg(large, QUALITY), item.xmp.as_deref(), &making)?)?;
+    let small = encode_jpeg(&fitted(large.clone(), THUMB_SIDE), QUALITY);
+    write("thumbs", embed(&small, None, &making.with("Thumbnail", &THUMB_SIDE))?)?;
     Ok(Made { name, width: large.width(), height: large.height() })
 }
 
@@ -195,8 +216,9 @@ fn figure(item: &GalleryItem, made: &Made) -> String {
     let shape = f64::from(made.width) / f64::from(made.height.max(1));
     let (caption, when) = (escape(&item.caption), escape(&item.when));
     format!(
-        r#"<a class="photo" href="photos/{name}" data-caption="{caption}" data-when="{when}" style="flex: {grow:.0} 1 {basis:.0}px; aspect-ratio: {w} / {h}"><img src="thumbs/{name}" alt="{caption}" loading="lazy"></a>"#,
+        r#"<a class="photo" href="photos/{name}" data-id="{mark}" data-caption="{caption}" data-when="{when}" style="flex: {grow:.0} 1 {basis:.0}px; aspect-ratio: {w} / {h}"><img src="thumbs/{name}" alt="{caption}" loading="lazy"></a>"#,
         name = made.name,
+        mark = item.mark,
         grow = shape * 100.0,
         basis = shape * 220.0,
         w = made.width,

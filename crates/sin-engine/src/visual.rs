@@ -2,6 +2,11 @@ use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder, ImageReader};
 use sin_core::VisualHash;
 use std::io::Cursor;
+use std::path::Path;
+
+/// Opens the picture in a file's bytes, turned upright; the path says what
+/// kind of file it is.
+pub type Decode = fn(&[u8], &Path) -> Option<DynamicImage>;
 
 const COLUMNS: u32 = 9;
 const ROWS: u32 = 8;
@@ -19,7 +24,8 @@ pub fn decoded(decoder: impl ImageDecoder) -> Option<DynamicImage> {
     DynamicImage::from_decoder(decoder).ok()
 }
 
-pub(crate) fn visual_hash(bytes: &[u8]) -> Option<VisualHash> {
+/// The picture in a file of an everyday kind, turned upright.
+pub(crate) fn plain(bytes: &[u8], _: &Path) -> Option<DynamicImage> {
     let mut stream =
         ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
     let orientation = stream.orientation().ok();
@@ -27,7 +33,7 @@ pub(crate) fn visual_hash(bytes: &[u8]) -> Option<VisualHash> {
     if let Some(orientation) = orientation {
         decoded.apply_orientation(orientation);
     }
-    Some(visual_hash_of(&decoded))
+    Some(decoded)
 }
 
 /// The 64-bit difference hash of an already decoded and oriented picture.
@@ -49,6 +55,10 @@ mod tests {
     use image::{ImageFormat, Rgb, RgbImage};
 
     use super::*;
+
+    fn visual_hash(bytes: &[u8]) -> Option<VisualHash> {
+        plain(bytes, Path::new("a.png")).as_ref().map(visual_hash_of)
+    }
 
     fn png_of(shade: impl Fn(u32) -> u8) -> Vec<u8> {
         let image = RgbImage::from_fn(90, 80, |x, _| Rgb([shade(x); 3]));

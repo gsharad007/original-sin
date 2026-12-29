@@ -2,12 +2,9 @@
 //! photos worth comparing for near-duplicates: a scene shot again.
 
 use std::collections::HashMap;
+use std::hash::Hash;
 
-use sin_core::{ContentHash, VisualHash};
-
-/// Splits 64 bits into more chunks than the look-alike distance allows, so two
-/// hashes that are close must agree on at least one whole chunk.
-const CHUNKS: u32 = VisualHash::LOOKALIKE_MAX_DISTANCE + 1;
+use sin_core::{Alike, VisualHash};
 
 /// How long after a photo, at most, one taken of the same scene again is
 /// looked for.
@@ -54,22 +51,22 @@ impl Groups {
     }
 }
 
-const fn chunk(bits: u64, index: u32) -> u64 {
-    let width = 64 / CHUNKS + 1;
-    (bits >> (index * width)) & ((1 << width) - 1)
+/// Joins the places of equal items, and gives the first place of each.
+fn join_equal<T: Copy + Eq + Hash>(
+    groups: &mut Groups,
+    items: impl Iterator<Item = T>,
+) -> HashMap<T, usize> {
+    let mut first = HashMap::new();
+    for (at, item) in items.enumerate() {
+        groups.join(*first.entry(item).or_insert(at), at);
+    }
+    first
 }
 
-/// Groups ids whose content hashes are equal.
-pub(crate) fn identical(items: &[(usize, ContentHash)]) -> Vec<Vec<usize>> {
+/// Groups ids whose items, such as content hashes, are equal.
+pub(crate) fn identical<T: Copy + Eq + Hash>(items: &[(usize, T)]) -> Vec<Vec<usize>> {
     let mut groups = Groups::new(items.len());
-    let mut first: HashMap<ContentHash, usize> = HashMap::new();
-    for (at, (_, hash)) in items.iter().enumerate() {
-        if let Some(&seen) = first.get(hash) {
-            groups.join(seen, at);
-        } else {
-            first.insert(*hash, at);
-        }
-    }
+    join_equal(&mut groups, items.iter().map(|&(_, item)| item));
     groups.into_sets(&items.iter().map(|(id, _)| *id).collect::<Vec<_>>())
 }
 
@@ -98,24 +95,18 @@ pub(crate) fn paired(
     groups.into_sets(&(0..size).collect::<Vec<_>>())
 }
 
-/// Groups ids whose visual hashes are within the look-alike distance.
-pub(crate) fn alike(items: &[(usize, VisualHash)]) -> Vec<Vec<usize>> {
+/// Each member of each set with the next, which links the whole set.
+pub(crate) fn linked(sets: &[Vec<usize>]) -> impl Iterator<Item = (usize, usize)> {
+    sets.iter().flat_map(|set| set.iter().copied().zip(set.iter().copied().skip(1)))
+}
+
+/// Groups ids whose visual hashes differ in at most `distance` bits.
+pub(crate) fn alike(distance: u32, items: &[(usize, VisualHash)]) -> Vec<Vec<usize>> {
     let mut groups = Groups::new(items.len());
-    let mut buckets: HashMap<(u32, u64), Vec<usize>> = HashMap::new();
-    for (at, (_, hash)) in items.iter().enumerate() {
-        for index in 0..CHUNKS {
-            buckets.entry((index, chunk(hash.bits(), index))).or_default().push(at);
-        }
-    }
-    for members in buckets.values() {
-        for (i, &a) in members.iter().enumerate() {
-            let later = members.iter().skip(i + 1);
-            let alike =
-                |b: usize| items.get(a).zip(items.get(b)).is_some_and(|(x, y)| x.1.looks_like(y.1));
-            for &b in later.filter(|&&b| alike(b)) {
-                groups.join(a, b);
-            }
-        }
+    let looks = join_equal(&mut groups, items.iter().map(|&(_, look)| look));
+    let filed = Alike::within(distance, looks.iter().map(|(&look, &at)| (look, at)));
+    for (&look, &at) in &looks {
+        filed.like(look).for_each(|other| groups.join(at, other));
     }
     groups.into_sets(&items.iter().map(|(id, _)| *id).collect::<Vec<_>>())
 }
@@ -123,6 +114,8 @@ pub(crate) fn alike(items: &[(usize, VisualHash)]) -> Vec<Vec<usize>> {
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
+
+    use sin_core::ContentHash;
 
     use super::*;
 
@@ -155,14 +148,15 @@ mod tests {
             (3, VisualHash::from_bits(!base)),
             (4, VisualHash::from_bits(base ^ 0b111_1111)),
         ];
-        assert_eq!(alike(&items), [vec![1, 2, 4]]);
+        assert_eq!(alike(6, &items), [vec![1, 2, 4]]);
+        assert_eq!(alike(5, &items), [vec![2, 4]]);
     }
 
     proptest! {
         #[test]
         fn bucketing_finds_every_close_pair(a in any::<u64>(), flips in proptest::collection::btree_set(0u32..64, 0..=6)) {
             let b = flips.iter().fold(a, |bits, flip| bits ^ (1 << flip));
-            let groups = alike(&[(0, VisualHash::from_bits(a)), (1, VisualHash::from_bits(b))]);
+            let groups = alike(6, &[(0, VisualHash::from_bits(a)), (1, VisualHash::from_bits(b))]);
             prop_assert_eq!(groups, vec![vec![0, 1]]);
         }
     }

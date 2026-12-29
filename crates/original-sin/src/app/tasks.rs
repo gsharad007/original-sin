@@ -33,6 +33,7 @@ pub enum Kind {
     Drive,
     Phone,
     Backup,
+    Restore,
     Gallery,
     Upload,
     Family,
@@ -54,7 +55,8 @@ impl Kind {
         }
     }
 
-    /// Whether the work reads, saves, brings in or backs up the library.
+    /// Whether the work reads, saves, brings in, backs up or restores the
+    /// library.
     const fn keeps_the_library(self) -> bool {
         matches!(
             self,
@@ -67,6 +69,7 @@ impl Kind {
                 | Self::Drive
                 | Self::Phone
                 | Self::Backup
+                | Self::Restore
         )
     }
 
@@ -86,7 +89,7 @@ impl Kind {
     }
 
     /// The names of work that reads, saves and brings in the library;
-    /// backing up is the last of them.
+    /// restoring from a backup is the last of them.
     const fn keeping_name(self) -> &'static str {
         match self {
             Self::Open => "Reading the library",
@@ -97,7 +100,8 @@ impl Kind {
             Self::Import => "Importing",
             Self::Drive => "Downloading from Google Drive",
             Self::Phone => "Copying from a phone or camera",
-            _ => "Backing up the library",
+            Self::Backup => "Backing up the library",
+            _ => "Restoring from a backup",
         }
     }
 
@@ -164,6 +168,7 @@ impl Kind {
                     | Self::Judging
                     | Self::Learn
                     | Self::Backup
+                    | Self::Restore
                     | Self::Upload
                     | Self::Family
                     | Self::Trim
@@ -191,6 +196,10 @@ impl Kind {
     const fn clashes_with(self, other: Self) -> bool {
         matches!((self, other), (Self::Organise, o) if o.reads_files())
             || matches!((self, other), (s, Self::Organise) if s.reads_files())
+            || matches!(
+                (self, other),
+                (Self::Backup, Self::Restore) | (Self::Restore, Self::Backup)
+            )
     }
 
     /// Whether the work's answer only makes sense for the library it was
@@ -398,6 +407,7 @@ mod tests {
             Kind::Drive,
             Kind::Phone,
             Kind::Backup,
+            Kind::Restore,
             Kind::Gallery,
             Kind::Upload,
             Kind::Family,

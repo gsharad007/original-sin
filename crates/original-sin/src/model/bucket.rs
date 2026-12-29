@@ -1,4 +1,4 @@
-use sin_core::{Action, Judgement, Verdict};
+use sin_core::{Action, Judgement, SkipReason, Verdict};
 
 /// What the scan found a Takeout file to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,8 +57,10 @@ pub enum Stance {
     Pending,
     /// It will be copied.
     WillImport,
-    /// It will be left out.
+    /// It will be left out for the original.
     KeepsOriginal,
+    /// It is new, and will be left out.
+    LeftOut,
 }
 
 impl Stance {
@@ -68,6 +70,7 @@ impl Stance {
         match action {
             Action::Decide { .. } => Self::Pending,
             Action::Copy(_) => Self::WillImport,
+            Action::Skip { why: SkipReason::LeftOut, .. } => Self::LeftOut,
             Action::Skip { .. } => Self::KeepsOriginal,
         }
     }

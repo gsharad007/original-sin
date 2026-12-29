@@ -8,7 +8,7 @@ use sin_catalog::{Area, Collection};
 use sin_faces::Signature;
 use sin_sight::faces::{Group, Searched, Spotted};
 
-use super::{State, harness, idle_app, press};
+use super::{State, harness, idle_app, press, press_tool};
 use crate::app::library as lib;
 use crate::gallery::Key as Picture;
 
@@ -35,6 +35,22 @@ fn with_faces() -> Harness<'static, State> {
     harness(app)
 }
 
+/// The library with that group on show.
+fn showing_ada() -> Harness<'static, State> {
+    let mut harness = with_faces();
+    harness.get_all_by_label("Faces").last().expect("the tab").click();
+    harness.run();
+    press(&mut harness, "Ada?   2");
+    harness
+}
+
+/// The field that names the group on show.
+fn who<'a>(harness: &'a Harness<'static, State>) -> egui_kittest::Node<'a> {
+    let mut fields = harness.get_all_by_role(Role::TextInput);
+    let named = fields.find(|field| field.rect().min.y > 28.0 && field.rect().max.y < 60.0);
+    named.expect("in the row above the grid")
+}
+
 fn named(harness: &Harness<'static, State>, name: &str) -> usize {
     let entries = harness.state().app.library.catalog.entries();
     entries.iter().filter(|entry| entry.meta.people.iter().any(|f| f.name == name)).count()
@@ -43,22 +59,19 @@ fn named(harness: &Harness<'static, State>, name: &str) -> usize {
 #[test]
 fn faces_are_found_from_the_tools_menu() {
     let mut harness = with_faces();
-    press(&mut harness, "Tools");
-    press(&mut harness, "Find and group faces");
+    press_tool(&mut harness, "Find and group faces");
     let sent = &harness.state().sent;
     assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::FindFaces(_)))));
 }
 
 #[test]
 fn a_group_is_named_from_the_bar_above_it() {
-    let mut harness = with_faces();
-    press(&mut harness, "Unnamed faces (1)");
-    press(&mut harness, "Ada?   2");
+    let mut harness = showing_ada();
     harness.get_by_label("2 faces that look like one person.");
     assert_eq!(harness.state().app.library.shown.len(), 2);
-    harness.get_by_role_and_label(Role::TextInput, "Who is this?").click();
+    who(&harness).click();
     harness.run();
-    harness.get_by_role_and_label(Role::TextInput, "Who is this?").type_text("Bo");
+    who(&harness).type_text("Bo");
     harness.run();
     harness.key_press(Key::Enter);
     harness.run();
@@ -69,9 +82,7 @@ fn a_group_is_named_from_the_bar_above_it() {
 
 #[test]
 fn the_guess_names_the_group_in_one_click() {
-    let mut harness = with_faces();
-    press(&mut harness, "Unnamed faces (1)");
-    press(&mut harness, "Ada?   2");
+    let mut harness = showing_ada();
     press(&mut harness, "They are Ada");
     assert_eq!(named(&harness, "Ada"), 2);
 }
@@ -93,16 +104,23 @@ fn viewing_b() -> Harness<'static, State> {
 #[test]
 fn the_viewer_outlines_faces_and_a_click_picks_one() {
     let mut harness = viewing_b();
-    press(&mut harness, "Faces");
+    harness.get_all_by_label("Faces").next().expect("in the heading").click();
+    harness.run();
     assert!(harness.state().app.library.faces.boxes);
-    let panel = harness.get_by_label("Info").rect().min.x;
-    let middle = egui::pos2(panel / 2.0, 445.0);
+    let middle = egui::pos2(606.0, 360.0);
     harness.hover_at(middle);
     harness.run();
     harness.drag_at(middle);
     harness.drop_at(middle);
     harness.run();
     assert_eq!(harness.state().app.library.faces.picked, Some(FACE));
+    super::reach::strike(&mut harness, &[Key::Semicolon]);
+    let name = crate::view::reach::letters_at(&harness.ctx, middle).expect("letters");
+    for letter in name.to_uppercase().chars() {
+        let key = Key::from_name(&letter.to_string()).expect("key");
+        super::reach::strike(&mut harness, &[key]);
+    }
+    assert_eq!(harness.state().app.library.faces.picked, None, "let go by its letters");
     harness.key_press(Key::N);
     harness.run();
     assert!(!harness.state().app.library.faces.boxes);
@@ -119,9 +137,7 @@ fn left_and_saved(harness: &Harness<'static, State>) -> (usize, bool) {
 
 #[test]
 fn a_wrong_face_is_taken_out_of_the_group_from_the_bar() {
-    let mut harness = with_faces();
-    press(&mut harness, "Unnamed faces (1)");
-    press(&mut harness, "Ada?   2");
+    let mut harness = showing_ada();
     harness.get_by_role_and_label(Role::Button, "a.jpg").click();
     harness.run();
     press(&mut harness, "Not this person");
@@ -131,9 +147,7 @@ fn a_wrong_face_is_taken_out_of_the_group_from_the_bar() {
 
 #[test]
 fn a_wrong_face_is_taken_out_of_the_group_from_its_menu() {
-    let mut harness = with_faces();
-    press(&mut harness, "Unnamed faces (1)");
-    press(&mut harness, "Ada?   2");
+    let mut harness = showing_ada();
     harness.get_by_role_and_label(Role::Button, "b.jpg").click_secondary();
     harness.run();
     let menu = harness.get_all_by_label("Not this person").last().expect("in the menu");

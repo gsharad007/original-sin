@@ -166,13 +166,11 @@ fn iso_6709_points_in_degrees_minutes_and_seconds() {
 /// 17:20:30 universal time on 14 May 2023 in San Francisco.
 fn ffmpeg_clip(folder: &std::path::Path) -> Option<Vec<u8>> {
     let clip = folder.join("clip.mp4");
-    let made = std::process::Command::new("ffmpeg")
-        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=32x32"])
-        .args(["-metadata", "creation_time=2023-05-14T17:20:30Z"])
-        .args(["-metadata", "location=+37.7858-122.4064/", "-pix_fmt", "yuv420p"])
-        .arg(&clip)
-        .status()
-        .is_ok_and(|status| status.success());
+    let picture = ["-f", "lavfi", "-i", "testsrc=duration=1:size=32x32", "-pix_fmt", "yuv420p"];
+    let time = ["-metadata", "creation_time=2023-05-14T17:20:30Z"];
+    let place = ["-metadata", "location=+37.7858-122.4064/"];
+    let arguments = [&picture[..], &time, &place].concat();
+    let made = sin_fixtures::filmed(&arguments, &clip).expect("filmed");
     made.then(|| std::fs::read(&clip).expect("clip"))
 }
 
@@ -208,14 +206,10 @@ fn a_real_mov_from_ffmpeg_gives_its_live_photo_identifier() {
     let folder = tempfile::tempdir().expect("folder");
     let clip = folder.path().join("live.mov");
     let id = "8E7D0E6C-1B7E-4C8B-9E2A-1A2B3C4D5E6F";
-    let made = std::process::Command::new("ffmpeg")
-        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=32x32"])
-        .args(["-movflags", "use_metadata_tags", "-pix_fmt", "yuv420p"])
-        .args(["-metadata", &format!("com.apple.quicktime.content.identifier={id}")])
-        .arg(&clip)
-        .status()
-        .is_ok_and(|status| status.success());
-    if !made {
+    let picture = ["-f", "lavfi", "-i", "testsrc=duration=1:size=32x32", "-pix_fmt", "yuv420p"];
+    let said_by_apple = format!("com.apple.quicktime.content.identifier={id}");
+    let keys = ["-movflags", "use_metadata_tags", "-metadata", &said_by_apple];
+    if !sin_fixtures::filmed(&[&picture[..], &keys].concat(), &clip).expect("filmed") {
         return;
     }
     let bytes = std::fs::read(&clip).expect("clip");

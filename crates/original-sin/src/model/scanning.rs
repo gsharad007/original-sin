@@ -1,7 +1,7 @@
 use super::Screen;
 use super::command::{Cmd, ScanRequest};
 use super::findings::Findings;
-use super::message::{Msg, ScanEnd};
+use super::message::{Msg, ScanEnd, Seen};
 use super::setup::Setup;
 use super::under_way::UnderWay;
 
@@ -24,6 +24,10 @@ impl Scanning {
     pub(super) fn on(mut self, msg: Msg) -> (Screen, Vec<Cmd>) {
         match self.under_way.take(msg) {
             Err(Msg::ScanEnded(end)) => self.end(end),
+            Err(Msg::LibrarySeen(Seen { layout: Some(layout), .. })) if !self.request.by_hand => {
+                self.request.layout = layout;
+                (Screen::Scanning(self), vec![])
+            }
             taken => (Screen::Scanning(self), taken.unwrap_or_default()),
         }
     }

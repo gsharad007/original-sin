@@ -116,7 +116,8 @@ fn devices_are_named_and_a_device_with_two_cards_shows_both() {
     assert_eq!(names, ["Pixel 8", "Canon \u{2013} SD", "Canon \u{2013} CF"]);
     assert_eq!(found[0].1, pixel());
     assert_eq!(pixel().shown(), "Pixel 8 \u{203a} Internal shared storage \u{203a} DCIM");
-    assert_eq!((pixel().device(), Portable::new(None, Vec::new()).device()), ("Pixel 8", ""));
+    assert_eq!(pixel().storage(), &pixel().route[..pixel().route.len() - 1]);
+    assert_eq!(Portable::new(None, Vec::new()).storage().len(), 0);
     assert_eq!(find(&Broken, None), Vec::<(String, Portable)>::new());
 }
 
@@ -158,6 +159,21 @@ fn half_copied_files_are_copied_again_and_failures_are_listed() {
     );
     let gone = stage(&Broken, &pixel(), other.path(), &Cancel::default(), &|_, _| {});
     assert_eq!(gone, Err("PowerShell is missing.".to_owned()));
+}
+
+#[test]
+fn a_file_of_the_right_size_that_never_all_arrived_is_copied_again() {
+    let phone = phone_with(&[("a.jpg", "whole"), ("b.jpg", "bb")]);
+    let cache = tempfile::tempdir().expect("temp");
+    let into = cache.path().join("Pixel 8");
+    fs::create_dir_all(&into).expect("mkdir");
+    fs::write(into.join("a.jpg"), "\0\0\0\0\0").expect("only its room is taken");
+    let fake = Fake { phone: phone.path().into(), ..Fake::default() };
+    let done = staged(&fake, &into);
+    assert_eq!((done.copied, done.kept), (2, 0));
+    assert_eq!(fs::read_to_string(into.join("a.jpg")).expect("copied"), "whole");
+    assert_eq!(forget(&into).expect("forgot"), 2);
+    assert!(!arrivals(&into).exists(), "nothing waits any more");
 }
 
 #[test]

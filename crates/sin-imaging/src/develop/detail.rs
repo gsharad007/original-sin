@@ -350,14 +350,11 @@ impl Guide<'_> {
     /// The guide filtered along its own edges, which needs no more means.
     fn smoothed(&self, eps: f32) -> Vec<f32> {
         let means = self.mean.par_iter().zip(&self.variance);
-        self.finished(
-            means
-                .map(|(&mg, &variance)| {
-                    let slope = variance / (variance + eps);
-                    (slope, slope.mul_add(-mg, mg))
-                })
-                .unzip(),
-        )
+        let line = |(&mg, &variance): (&f32, &f32)| {
+            let slope = variance / (variance + eps);
+            (slope, slope.mul_add(-mg, mg))
+        };
+        self.finished(means.map(line).unzip())
     }
 
     /// The slope and offset of each pixel, averaged, laid on the guide.

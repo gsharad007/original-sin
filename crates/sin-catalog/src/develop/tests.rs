@@ -193,7 +193,7 @@ fn toned() -> Develop {
     }
 }
 
-pub(super) fn everything() -> Develop {
+pub(crate) fn everything() -> Develop {
     let effects = Effects {
         vignette: -35,
         grain: 20,

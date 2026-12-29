@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use jiff::tz::TimeZone;
-use sin_core::{Camera, Facts, LocalSecond, MediaKind};
+use sin_core::{Camera, Facts, LocalSecond, UtcSecond};
 
 use crate::video::offset_then;
 
@@ -56,7 +56,8 @@ impl<'a> Clocks<'a> {
     }
 }
 
-/// Gives every video that has only a universal time the clock time of the
+/// Gives every file that has only a universal time, as a video does or a
+/// photo of which only the Takeout says one, the clock time of the
 /// photos taken nearest to it, or else of `zone`.
 pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
     let found: Vec<(usize, i64)> = {
@@ -64,7 +65,7 @@ pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
         let unsettled = facts.iter().enumerate().filter(|(_, f)| is_unsettled(f));
         unsettled
             .filter_map(|(at, fact)| {
-                let utc = fact.utc?;
+                let utc = fact.taken_utc()?;
                 let near = clocks.near(utc.unix(), fact.camera.as_ref());
                 Some((at, near.or_else(|| offset_then(utc, zone))? + utc.unix()))
             })
@@ -78,16 +79,26 @@ pub(crate) fn settle(facts: &mut [Facts], zone: &TimeZone) {
     }
 }
 
+/// The time this computer's clock showed at `utc`, for a photo of which
+/// nothing else says where it was taken.
+#[must_use]
+pub fn clock_here(utc: UtcSecond) -> Option<LocalSecond> {
+    clock_in(utc, &TimeZone::system())
+}
+
+fn clock_in(utc: UtcSecond, zone: &TimeZone) -> Option<LocalSecond> {
+    let offset = offset_then(utc, zone)?;
+    Some(LocalSecond::from_unix(utc.unix() + offset))
+}
+
 fn is_unsettled(fact: &Facts) -> bool {
-    fact.kind == MediaKind::Video
-        && fact.utc.is_some()
-        && (fact.local.is_none() || fact.clock_guessed)
+    fact.taken_utc().is_some() && (fact.local.is_none() || fact.clock_guessed)
 }
 
 /// A file whose clock and universal time are both known, its offset
 /// rounded to the quarter hour; none past the widest offset.
 fn known(fact: &Facts) -> Option<Known> {
-    let (local, utc) = (fact.local?.unix(), fact.utc?.unix());
+    let (local, utc) = (fact.local?.unix(), fact.taken_utc()?.unix());
     let offset = (local - utc + QUARTER / 2).div_euclid(QUARTER) * QUARTER;
     (!fact.clock_guessed && offset.abs() <= WIDEST).then_some((utc, offset))
 }

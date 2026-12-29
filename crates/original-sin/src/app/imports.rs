@@ -1,8 +1,21 @@
+use sin_catalog::Collection;
+
 use super::{App, Cmd, Msg, Tab, drive, library, phone, tasks, unless_none};
 use crate::model::{self as merge, Screen, Side};
 use crate::text;
 
 impl App {
+    /// Bringing photos from Google Drive, a phone or a backup.
+    pub(super) fn bringing(&mut self, msg: Msg) -> Vec<Cmd> {
+        match msg {
+            Msg::Drive(msg) => self.drive_step(msg),
+            Msg::Phone(msg) => self.phone_step(msg),
+            Msg::Home(msg) => self.home_step(msg),
+            Msg::Restore(msg) => self.restore_step(msg),
+            _ => Vec::new(),
+        }
+    }
+
     /// Keeps the import and Drive downloads in the task list, and says how
     /// they went when they end.
     pub(super) fn track_imports(&mut self) {
@@ -53,7 +66,9 @@ impl App {
             (tasks::Kind::Import, Screen::Finished(finished), _) => {
                 let summary = finished.summary();
                 let failed = unless_none(summary.failed, "could not be copied; see Import.");
-                Some(format!("Imported {} files.{failed}", text::count(summary.copied)))
+                let brings = text::brings(summary.brings);
+                let brings = brings.map(|brings| format!(" Added {brings}.")).unwrap_or_default();
+                Some(format!("Imported {} files.{brings}{failed}", text::count(summary.copied)))
             }
             (tasks::Kind::Drive, _, drive::Stage::Done { saved, failed, .. }) => {
                 let failed = unless_none(failed.len(), "failed.");
@@ -64,13 +79,29 @@ impl App {
         }
     }
 
+    /// Shows the photos the import brought in, and nothing else.
+    fn show_new(&mut self) -> Vec<Cmd> {
+        let Screen::Finished(done) = &self.merge.screen else { return Vec::new() };
+        let copied = done.outcomes.iter().filter(|outcome| outcome.result.is_ok());
+        let paths = copied.map(|outcome| outcome.job.to.clone()).collect();
+        self.visiting = None;
+        let commands = self.switch(Tab::Library);
+        drop(self.library.on(library::browse::Msg::Show(Collection::Paths(paths)).into()));
+        commands
+    }
+
+    /// Steps the import; choosing where photos come from starts comparing
+    /// them with the library at once, when there is one.
     pub(super) fn merge_step(&mut self, msg: merge::Msg) -> Vec<Cmd> {
+        if matches!(msg, merge::Msg::ShowNew) {
+            return self.show_new();
+        }
         let finished = matches!(msg, merge::Msg::Absolved(_));
         let chose_library = matches!(msg, merge::Msg::Picked(Side::Library, _));
         if chose_library {
             self.visiting = None;
         }
-        let mut commands: Vec<Cmd> = self.merge.step(msg).into_iter().map(Cmd::Merge).collect();
+        let mut commands = self.wizard(msg);
         if chose_library && self.tab != Tab::Import {
             commands.extend(self.open_library());
         }
@@ -81,19 +112,44 @@ impl App {
         commands
     }
 
+    fn wizard(&mut self, msg: merge::Msg) -> Vec<Cmd> {
+        let chose_source = matches!(msg, merge::Msg::Picked(Side::Takeout, _));
+        let mut steps = self.merge.step(msg);
+        if chose_source {
+            steps.extend(self.merge.step(merge::Msg::StartScan));
+        }
+        steps.into_iter().map(Cmd::Merge).collect()
+    }
+
     /// Once an import ends: drops a phone's copies if they all went in, and
     /// reads the library again if it is the one open.
     fn after_import(&mut self) -> Vec<Cmd> {
         let Screen::Finished(done) = &self.merge.screen else { return Vec::new() };
-        let summary = done.summary();
-        let clean = summary.failed == 0 && summary.left_out == 0;
-        let mut commands: Vec<Cmd> =
-            self.phone.imported(&done.request.takeout, clean).map(Cmd::Phone).into_iter().collect();
+        let mut commands: Vec<Cmd> = self
+            .phone
+            .imported(&done.request.takeout, done.all_in())
+            .map(Cmd::Phone)
+            .into_iter()
+            .collect();
+        let (root, gains) = (done.request.library.clone(), done.gains.clone());
+        let keep = (!gains.is_empty()).then(|| self.library.gained(root, gains));
+        commands.extend(keep.map(Cmd::Library));
         if self.library.root.is_some() && self.library.root == self.library_root() {
             let reload = self.library.on(library::load::Msg::Reload.into());
             commands.extend(reload.into_iter().map(Cmd::Library));
         }
+        commands.extend(self.back_up_new());
         commands
+    }
+
+    /// Backs up at once what the import brought, if the user wants that.
+    fn back_up_new(&mut self) -> Vec<Cmd> {
+        let Screen::Finished(done) = &self.merge.screen else { return Vec::new() };
+        let library = done.request.library.clone();
+        let copied = done.outcomes.iter().any(|outcome| outcome.result.is_ok());
+        let brought = copied || !done.gains.is_empty();
+        let backups = brought.then(|| self.library.back_up_after_import(&library));
+        backups.unwrap_or_default().into_iter().map(Cmd::Library).collect()
     }
 
     pub(super) fn drive_step(&mut self, msg: drive::Msg) -> Vec<Cmd> {

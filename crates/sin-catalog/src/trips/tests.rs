@@ -55,6 +55,16 @@ fn days_away_from_home_are_a_trip_named_where_they_went() {
 }
 
 #[test]
+fn neither_a_virtual_copy_nor_a_photo_thrown_away_counts() {
+    let lisbon = away(JANUARY + 30 * DAY, 8, LISBON);
+    let copied = lisbon[0].copied(1, crate::Meta::default());
+    let mut thrown = lisbon[0].clone();
+    thrown.facts.path = ".trashed-1744119046-a.jpg".into();
+    let found = trips(&[at_home(JANUARY, 20, LONDON), lisbon, vec![copied, thrown]]);
+    assert_eq!(found.iter().map(|trip| trip.count).collect::<Vec<_>>(), [8]);
+}
+
+#[test]
 fn a_trip_takes_in_its_whole_first_and_last_days_up_to_a_photo_at_home() {
     let morning = JANUARY + 30 * DAY - 6 * HOUR;
     let found = trips(&[

@@ -1,1 +1,1 @@
-# Original Sin: a desktop photo library that never touches an original
+# Original Sin: a desktop photo library that never changes an original

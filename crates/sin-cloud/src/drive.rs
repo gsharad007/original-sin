@@ -22,17 +22,13 @@ use time::format_description::well_known::Rfc3339;
 use crate::http::{Failure, Request, Transport, encode};
 use crate::oauth::Session;
 use sin_cast::SaturatingFrom;
+use sin_core::MediaKind;
 
 const FILES: &str = "https://www.googleapis.com/drive/v3/files";
 const ABOUT: &str =
     "https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)";
 const FOLDER: &str = "application/vnd.google-apps.folder";
 const FIELDS: &str = "nextPageToken,files(id,name,mimeType,size,md5Checksum,modifiedTime)";
-const MEDIA_EXTENSIONS: &[&str] = &[
-    "jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif", "hif", "avif",
-    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw",
-    "x3f", "mp4", "mov", "m4v", "avi", "mts", "m2ts", "3gp", "mkv", "webm", "wmv", "mpg", "mpeg",
-];
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,11 +118,11 @@ pub fn folder_id(text: &str) -> Option<String> {
 /// extension; Google's own documents never are.
 #[must_use]
 pub fn is_media(mime_type: &str, name: &str) -> bool {
-    let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let kind =
+        name.rsplit_once('.').and_then(|(_, extension)| MediaKind::from_extension(extension));
     mime_type.starts_with("image/")
         || mime_type.starts_with("video/")
-        || (!mime_type.starts_with("application/vnd.google-apps.")
-            && MEDIA_EXTENSIONS.contains(&extension.as_str()))
+        || (!mime_type.starts_with("application/vnd.google-apps.") && kind.is_some())
 }
 
 /// A Drive name made safe as one path component on every system.
@@ -270,7 +266,8 @@ impl<'t> Drive<'t> {
         Ok(found)
     }
 
-    /// Downloads `files` below `into`; `report` hears after each one.
+    /// Downloads `files` below `into`; `report` hears after each one. The
+    /// file on its way when stopped is given up.
     pub fn download(
         &mut self,
         files: &[RemoteFile],
@@ -280,70 +277,94 @@ impl<'t> Drive<'t> {
     ) -> Vec<Fetched> {
         let mut outcomes = Vec::with_capacity(files.len());
         for (done, file) in files.iter().enumerate() {
-            if stop.load(Ordering::Relaxed) {
-                break;
-            }
-            let outcome = self.download_one(file, into);
+            let Some(outcome) = self.unless_stopped(file, (into, stop)) else { break };
             report(done + 1, &outcome);
             outcomes.push(outcome);
         }
         outcomes
     }
 
-    fn download_one(&mut self, file: &RemoteFile, into: &Path) -> Fetched {
-        let target = into.join(&file.relative);
-        match already_here(&target, file) {
-            Ok(true) => return Fetched::AlreadyHere(target),
-            Ok(false) => {}
-            Err(e) => return Fetched::Failed(target, e.to_string()),
-        }
-        match self.save(file, &target) {
-            Ok(saved) => Fetched::Saved(saved),
-            Err(failure) => Fetched::Failed(target, failure.to_string()),
-        }
+    /// What came of downloading one file; nothing if stopped before it or
+    /// during it.
+    fn unless_stopped(
+        &mut self,
+        file: &RemoteFile,
+        (into, stop): (&Path, &AtomicBool),
+    ) -> Option<Fetched> {
+        let going = || !stop.load(Ordering::Relaxed);
+        let outcome = going().then(|| self.download_one(file, (into, stop)))?;
+        (going() || !matches!(outcome, Fetched::Failed(..))).then_some(outcome)
     }
 
-    fn save(&mut self, file: &RemoteFile, target: &Path) -> Result<PathBuf, Failure> {
+    fn download_one(&mut self, file: &RemoteFile, (into, stop): (&Path, &AtomicBool)) -> Fetched {
+        let target = into.join(&file.relative);
+        let fetched = match file.md5.as_ref().map_or(Ok(None), |md5| held(&target, md5)) {
+            Ok(None) => self.save(file, (&target, stop)),
+            Ok(Some(here)) => Ok(Fetched::AlreadyHere(here)),
+            Err(error) => Err(error.into()),
+        };
+        fetched.unwrap_or_else(|failure| Fetched::Failed(target, failure.to_string()))
+    }
+
+    /// Fetches the file, unless it turns out to be one that is there: Drive
+    /// does not say of every file what it holds.
+    fn save(
+        &mut self,
+        file: &RemoteFile,
+        (target, stop): (&Path, &AtomicBool),
+    ) -> Result<Fetched, Failure> {
         let folder = target.parent().unwrap_or(target);
         fs::create_dir_all(folder)?;
         let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let partial = folder.join(format!(".{name}.partial"));
         let url = format!("{FILES}/{}?alt=media&supportsAllDrives=true", encode(&file.id));
-        let written = self.stream_into(&url, &partial, file);
-        let placed = written.and_then(|()| place(&partial, folder, &name));
-        if placed.is_err() {
+        let mut sink = Hashing { file: File::create(&partial)?, md5: Md5::new(), bytes: 0, stop };
+        let written = self.stream_into(&url, &mut sink).and_then(|()| sink.finish(file));
+        let placed = written.and_then(|md5| {
+            let place = || place(&partial, target).map(Fetched::Saved);
+            held(target, &md5)?.map_or_else(place, |here| Ok(Fetched::AlreadyHere(here)))
+        });
+        if !matches!(placed, Ok(Fetched::Saved(_))) {
             drop(fs::remove_file(&partial));
         }
         placed
     }
 
-    fn stream_into(&mut self, url: &str, partial: &Path, file: &RemoteFile) -> Result<(), Failure> {
-        let mut sink = Hashing { file: File::create(partial)?, md5: Md5::new(), bytes: 0 };
+    fn stream_into(&mut self, url: &str, sink: &mut Hashing<'_>) -> Result<(), Failure> {
         let request = self.authorised(url)?;
-        match self.transport.stream(&request, &mut sink) {
+        match self.transport.stream(&request, sink) {
             Err(Failure::Status(401, _)) => {
                 self.session.renew(self.transport)?;
-                self.transport.stream(&self.authorised(url)?, &mut sink)?;
+                self.transport.stream(&self.authorised(url)?, sink)?;
             }
             other => {
                 other?;
             }
         }
-        sink.finish(file)
+        Ok(())
     }
 }
 
-fn already_here(target: &Path, file: &RemoteFile) -> io::Result<bool> {
-    if !target.is_file() {
-        return Ok(false);
+/// The file of this content under the name, or one of those a file gets
+/// where the name is taken.
+fn held(target: &Path, md5: &str) -> io::Result<Option<PathBuf>> {
+    for path in names(target).take_while(|path| path.exists()) {
+        if path.is_file() && md5_of(&path)? == md5 {
+            return Ok(Some(path));
+        }
     }
-    if file.size.is_some_and(|size| fs::metadata(target).map(|m| m.len()).ok() != Some(size)) {
-        return Ok(false);
-    }
-    match &file.md5 {
-        Some(expected) => Ok(&md5_of(target)? == expected),
-        None => Ok(file.size.is_some()),
-    }
+    Ok(None)
+}
+
+/// The name, and those to try after it: `a.jpg`, `a (2).jpg` and so on.
+fn names(target: &Path) -> impl Iterator<Item = PathBuf> {
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((&name, ""));
+    let dot = if extension.is_empty() { "" } else { "." };
+    let (stem, ending) = (stem.to_owned(), format!("{dot}{extension}"));
+    let folder = target.parent().unwrap_or(target).to_path_buf();
+    let numbered = move |n: u32| folder.join(format!("{stem} ({n}){ending}"));
+    std::iter::once(target.to_path_buf()).chain((2..=u32::MAX).map(numbered))
 }
 
 fn md5_of(path: &Path) -> io::Result<String> {
@@ -361,25 +382,26 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Renames the finished download to a name nothing else holds.
-fn place(partial: &Path, folder: &Path, name: &str) -> Result<PathBuf, Failure> {
-    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
-    let dot = if extension.is_empty() { "" } else { "." };
-    let free = std::iter::once(folder.join(name))
-        .chain((2..=u32::MAX).map(|n| folder.join(format!("{stem} ({n}){dot}{extension}"))))
-        .find(|candidate| !candidate.exists())
-        .ok_or_else(|| Failure::Io("no free name".into()))?;
+fn place(partial: &Path, target: &Path) -> Result<PathBuf, Failure> {
+    let free = names(target).find(|candidate| !candidate.exists());
+    let free = free.ok_or_else(|| Failure::Io("no free name".into()))?;
     fs::rename(partial, &free)?;
     Ok(free)
 }
 
-struct Hashing {
+struct Hashing<'a> {
     file: File,
     md5: Md5,
     bytes: u64,
+    /// Whether the user stopped the download, which refuses the rest.
+    stop: &'a AtomicBool,
 }
 
-impl Write for Hashing {
+impl Write for Hashing<'_> {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        if self.stop.load(Ordering::Relaxed) {
+            return Err(io::Error::other("stopped"));
+        }
         let written = self.file.write(buffer)?;
         self.md5.update(buffer.get(..written).unwrap_or_default());
         self.bytes += u64::saturating_from(written);
@@ -391,8 +413,9 @@ impl Write for Hashing {
     }
 }
 
-impl Hashing {
-    fn finish(self, expected: &RemoteFile) -> Result<(), Failure> {
+impl Hashing<'_> {
+    /// Checks that all arrived, and gives its MD5.
+    fn finish(self, expected: &RemoteFile) -> Result<String, Failure> {
         if expected.size.is_some_and(|size| size != self.bytes) {
             return Err(Failure::Format(format!(
                 "got {} bytes, Drive said {}",
@@ -408,7 +431,7 @@ impl Hashing {
         if let Some(modified) = expected.modified {
             self.file.set_modified(modified)?;
         }
-        Ok(())
+        Ok(got)
     }
 }
 

@@ -38,7 +38,7 @@ fn moving_asks_for_a_folder_then_asks_to_be_sure() {
     assert_eq!(pick(&mut library, "/lib/trips"), Vec::<Cmd>::new());
     let ask = library.organising.ask.clone().expect("asked");
     assert_eq!(ask.question, "Move a.jpg to trips?");
-    assert_eq!((ask.job, ask.action), (moves(&[("a.jpg", "trips/a.jpg")]), "Move"));
+    assert_eq!((ask.job, ask.action), (Asked::Files(moves(&[("a.jpg", "trips/a.jpg")])), "Move"));
     assert!(library.organising.asking());
 }
 
@@ -79,7 +79,7 @@ fn photos_can_move_into_a_folder_added_to_the_library() {
     library.folders = vec![("/disk".into(), true)];
     drop(pick(&mut library, "/disk/2019"));
     let ask = library.organising.ask.clone().expect("asked");
-    assert_eq!(ask.job, moves(&[("a.jpg", "/disk/2019/a.jpg")]));
+    assert_eq!(ask.job, Asked::Files(moves(&[("a.jpg", "/disk/2019/a.jpg")])));
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn photos_can_move_to_the_top_of_the_library() {
     drop(pick(&mut library, "/lib"));
     let ask = library.organising.ask.clone().expect("asked");
     assert_eq!(ask.question, "Move a.jpg to the top of the library?");
-    assert_eq!(ask.job, moves(&[("trips/a.jpg", "a.jpg")]));
+    assert_eq!(ask.job, Asked::Files(moves(&[("trips/a.jpg", "a.jpg")])));
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn cancel_closes_either_dialog() {
 fn binning_asks_then_takes_the_photo_out_and_views_the_next() {
     let mut library = library(&["a.jpg", "b.jpg", "c.jpg"]);
     let b = library.catalog.find(Path::new("b.jpg")).expect("b");
-    library.viewer = Some(Viewer::new(b));
+    library.viewer = Some(Viewer { compare: vec![0, 1], ..Viewer::new(b) });
     drop(run(&mut library, Msg::Trash));
     let ask = library.organising.ask.clone().expect("asked");
     assert_eq!((ask.question.as_str(), ask.action), ("Move b.jpg to the trash?", "Move to trash"));
@@ -199,6 +199,7 @@ fn binning_asks_then_takes_the_photo_out_and_views_the_next() {
     assert_eq!((library.catalog.len(), under_way(&library)), (2, Some("Moving to the trash")));
     let viewing = library.viewer.as_ref().and_then(|v| library.catalog.get(v.at));
     assert_eq!(viewing.map(Entry::name).as_deref(), Some("a.jpg"), "the next one shown");
+    assert!(library.viewer.as_ref().is_some_and(|v| v.compare.is_empty()), "and it alone");
     drop(run(&mut library, Msg::Done(vec![ok("b.jpg")])));
     assert_eq!(library.notice.as_deref(), Some("Moved 1 photo to the trash."));
 }

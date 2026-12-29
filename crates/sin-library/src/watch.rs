@@ -1,51 +1,42 @@
-//! Noticing photos added to or taken from a library's folders while it is
-//! open, without a file system hook: each look reads the modification time
-//! of every folder, and lists again only those that changed.
+//! Noticing what other programs do in a library's folders while it is open,
+//! without a file system hook: photos added, changed or taken away, and
+//! sidecars written.
 //!
-//! A folder's time changes when a file in it is made, renamed or removed,
-//! not when a file grows. So once photos change, the folders they changed
-//! in are watched closely, file by file, until two looks in a row find the
-//! same files at the same sizes: then a copy in progress has finished.
-//! Sidecars and other files that are not photos or videos are ignored, so
-//! the app's own writes do not count. Hidden folders are skipped, as the
-//! library skips them.
+//! Each look reads the modification time of every folder, and lists again
+//! those that changed. A folder's time changes when a file in it is made,
+//! renamed or removed, not when one is written into, so each look also lists
+//! some of the other folders, comparing the size and time of every file; all
+//! of them come round in turn, and [`Watch::look_everywhere`] takes them all
+//! at once.
+//!
+//! Once photos change, the folders they changed in are watched closely, file
+//! by file, until two looks in a row find the same files at the same sizes:
+//! then a copy in progress has finished. A sidecar too is told of only once
+//! it stays the same. Hidden folders are skipped, as the library skips them.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::fs;
+use std::ops::Bound;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
-use sin_core::MediaKind;
+use crate::sidecar::FOLDER;
 
-/// A folder changed this close to being listed may change again within
-/// the same tick of its clock, unseen: it is listed again next time. Some
-/// disks keep times to two seconds.
-const RACY: Duration = Duration::from_secs(3);
+mod seen;
 
-/// One file: its name, size and time.
-type Stamp = (PathBuf, u64, Option<SystemTime>);
+use seen::{Files, Mark, Seen, differing, list, listed, mark};
 
-#[derive(Debug, Default)]
-struct Seen {
-    modified: Option<SystemTime>,
-    listed: Option<SystemTime>,
-    photos: BTreeSet<OsString>,
-    folders: BTreeSet<PathBuf>,
-}
+/// How many files a look compares, at least, of folders that say nothing
+/// changed in them.
+const SHARE: usize = 2000;
 
-impl Seen {
-    /// Whether the folder must be listed again: its time moved, or it
-    /// changed too shortly before it was listed to trust its time.
-    fn stale(&self, modified: Option<SystemTime>) -> bool {
-        let racy = match (self.modified, self.listed) {
-            (Some(modified), Some(listed)) => {
-                listed.duration_since(modified).map_or(true, |gap| gap < RACY)
-            }
-            _ => false,
-        };
-        modified != self.modified || racy
-    }
+/// What changed since it was last told.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct News {
+    /// Whether photos came, went or were written over.
+    pub photos: bool,
+    /// The sidecars made, written or taken away, and the library's own
+    /// records of its albums.
+    pub sidecars: Vec<PathBuf>,
 }
 
 /// What is known about every folder under the watched ones.
@@ -54,7 +45,11 @@ pub struct Watch {
     folders: BTreeMap<PathBuf, Seen>,
     /// Folders whose photos changed, watched until their files settle.
     changed: BTreeSet<PathBuf>,
-    settling: Option<Vec<Stamp>>,
+    settling: Option<BTreeMap<PathBuf, Files>>,
+    /// Sidecars that changed, each as it was last seen.
+    sidecars: BTreeMap<PathBuf, Option<Mark>>,
+    /// The folder last compared in turn.
+    turn: PathBuf,
 }
 
 impl Watch {
@@ -65,29 +60,66 @@ impl Watch {
         let mut watch = Self::default();
         for root in roots {
             watch.walk(root);
+            let own = root.join(FOLDER);
+            watch.folders.insert(own.clone(), listed(&own));
         }
         watch.changed.clear();
         watch
     }
 
-    /// Looks again. True once photos were added or taken away and their
-    /// files have stopped changing.
-    pub fn look(&mut self) -> bool {
-        let known: Vec<PathBuf> = self.folders.keys().cloned().collect();
-        for folder in known {
-            let modified = fs::metadata(&folder).and_then(|m| m.modified()).ok();
-            if self.folders.get(&folder).is_some_and(|seen| seen.stale(modified)) {
-                self.relist(&folder);
-            }
+    /// Looks again, and tells what changed and has stopped changing.
+    pub fn look(&mut self) -> News {
+        let mut listed = self.stale();
+        listed.extend(self.next_in_turn());
+        self.look_in(&listed)
+    }
+
+    /// Looks again at every file, as when the user is back from another
+    /// program.
+    pub fn look_everywhere(&mut self) -> News {
+        let all = self.folders.keys().cloned().collect();
+        self.look_in(&all)
+    }
+
+    fn look_in(&mut self, folders: &BTreeSet<PathBuf>) -> News {
+        let waited = std::mem::take(&mut self.sidecars);
+        for folder in folders {
+            self.relist(folder);
         }
-        self.settled()
+        News { photos: self.settled(), sidecars: self.settled_sidecars(waited) }
+    }
+
+    /// The folders whose time says something changed in them.
+    fn stale(&self) -> BTreeSet<PathBuf> {
+        let is_stale = |(folder, seen): &(&PathBuf, &Seen)| {
+            seen.stale(fs::metadata(folder).and_then(|m| m.modified()).ok())
+        };
+        self.folders.iter().filter(is_stale).map(|(folder, _)| folder.clone()).collect()
+    }
+
+    /// The next folders to compare whatever their times say, enough to hold
+    /// [`SHARE`] files.
+    fn next_in_turn(&mut self) -> Vec<PathBuf> {
+        let after = (Bound::Excluded(self.turn.clone()), Bound::Unbounded);
+        let ahead = self.folders.range(after);
+        let around = ahead.chain(&self.folders).take(self.folders.len());
+        let mut files = 0;
+        let share = around.take_while(|(_, seen)| {
+            let is_wanted = files < SHARE;
+            files += seen.files();
+            is_wanted
+        });
+        let share: Vec<PathBuf> = share.map(|(folder, _)| folder.clone()).collect();
+        self.turn = share.last().unwrap_or(&self.turn).clone();
+        share
     }
 
     fn settled(&mut self) -> bool {
         if self.changed.is_empty() {
             return false;
         }
-        let now = stamps(&self.changed);
+        let photos = |folder: &PathBuf| (folder.clone(), list(folder).photos);
+        let now = self.changed.iter().map(photos).collect();
         if self.settling.as_ref() == Some(&now) {
             self.changed.clear();
             self.settling = None;
@@ -98,27 +130,39 @@ impl Watch {
         }
     }
 
+    /// The sidecars that changed before this look and did not in it; the
+    /// others wait for the next.
+    fn settled_sidecars(&mut self, waited: BTreeMap<PathBuf, Option<Mark>>) -> Vec<PathBuf> {
+        let mut settled = BTreeMap::new();
+        for (sidecar, before) in waited {
+            let now = fs::metadata(&sidecar).ok().map(|facts| mark(&facts));
+            self.sidecars.remove(&sidecar);
+            let to = if now == before { &mut settled } else { &mut self.sidecars };
+            to.insert(sidecar, now);
+        }
+        settled.into_keys().collect()
+    }
+
     /// Takes in a folder and every folder under it.
     fn walk(&mut self, root: &Path) {
         let mut waiting = vec![root.to_path_buf()];
         while let Some(folder) = waiting.pop() {
             let seen = list(&folder);
             waiting.extend(seen.folders.iter().cloned());
-            if !seen.photos.is_empty() {
-                self.changed.insert(folder.clone());
-            }
+            self.changed.extend((!seen.photos.is_empty()).then(|| folder.clone()));
             self.folders.insert(folder, seen);
         }
     }
 
-    /// Lists a folder again, noting whether its photos changed, and takes
-    /// in the folders made in it and lets go of those taken away.
+    /// Lists a folder again, noting whether its photos and sidecars changed,
+    /// and takes in the folders made in it and lets go of those taken away.
     fn relist(&mut self, folder: &Path) {
-        let seen = list(folder);
-        let old = self.folders.remove(folder).unwrap_or_default();
-        if old.photos != seen.photos {
-            self.changed.insert(folder.to_path_buf());
-        }
+        // WHY: a folder may have gone with the one it was in
+        let Some(old) = self.folders.remove(folder) else { return };
+        let seen = listed(folder);
+        self.changed.extend((old.photos != seen.photos).then(|| folder.to_path_buf()));
+        let sidecars = differing(&old.sidecars, &seen.sidecars);
+        self.sidecars.extend(sidecars.map(|(name, now)| (folder.join(name), now)));
         for gone in old.folders.difference(&seen.folders) {
             self.forget(gone);
         }
@@ -139,47 +183,6 @@ impl Watch {
             self.changed.insert(gone.to_path_buf());
         }
     }
-}
-
-/// A folder's time, its photos and videos, and the folders in it that are
-/// not hidden; nothing if it cannot be read.
-fn list(folder: &Path) -> Seen {
-    let modified = fs::metadata(folder).and_then(|m| m.modified()).ok();
-    let mut seen = Seen { modified, listed: Some(sin_imaging::clock::now()), ..Seen::default() };
-    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let Ok(kind) = entry.file_type() else { continue };
-        let name = entry.file_name();
-        if kind.is_dir() && !hidden(&name) {
-            seen.folders.insert(entry.path());
-        } else if kind.is_file() && is_photo(&name) {
-            seen.photos.insert(name);
-        }
-    }
-    seen
-}
-
-fn hidden(name: &OsString) -> bool {
-    let name = name.to_string_lossy();
-    name.starts_with('.') || name == "@eaDir" || name.eq_ignore_ascii_case("$RECYCLE.BIN")
-}
-
-fn is_photo(name: &OsString) -> bool {
-    let extension = Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or_default();
-    MediaKind::from_extension(extension).is_some()
-}
-
-/// Every photo in these folders, with its size and time.
-fn stamps(folders: &BTreeSet<PathBuf>) -> Vec<Stamp> {
-    let photos =
-        folders.iter().flat_map(|folder| list(folder).photos.into_iter().map(|n| folder.join(n)));
-    photos
-        .map(|path| {
-            let facts = fs::metadata(&path).ok();
-            let size = facts.as_ref().map_or(0, fs::Metadata::len);
-            let modified = facts.and_then(|facts| facts.modified().ok());
-            (path, size, modified)
-        })
-        .collect()
 }
 
 #[cfg(test)]

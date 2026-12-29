@@ -1,0 +1,53 @@
+pub mod sin_serve
+pub enum sin_serve::Told
+pub sin_serve::Told::Arrived
+pub sin_serve::Told::Looked
+impl core::clone::Clone for sin_serve::Told
+pub fn sin_serve::Told::clone(&self) -> Self
+impl core::cmp::Eq for sin_serve::Told
+impl core::cmp::PartialEq for sin_serve::Told
+pub fn sin_serve::Told::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_serve::Told
+pub fn sin_serve::Told::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_serve::Told
+impl core::marker::StructuralPartialEq for sin_serve::Told
+pub struct sin_serve::Code(_)
+impl sin_serve::Code
+pub fn sin_serve::Code::as_str(&self) -> &str
+pub fn sin_serve::Code::parse(&str) -> core::option::Option<Self>
+pub fn sin_serve::Code::random() -> core::result::Result<Self, alloc::string::String>
+impl core::clone::Clone for sin_serve::Code
+pub fn sin_serve::Code::clone(&self) -> Self
+impl core::cmp::Eq for sin_serve::Code
+impl core::cmp::PartialEq for sin_serve::Code
+pub fn sin_serve::Code::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_serve::Code
+pub fn sin_serve::Code::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for sin_serve::Code
+pub fn sin_serve::Code::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_serve::Code
+pub struct sin_serve::Library
+pub sin_serve::Library::cache: core::option::Option<std::path::PathBuf>
+pub sin_serve::Library::catalog: sin_catalog::catalog::Catalog
+pub sin_serve::Library::overview: sin_catalog::catalog::overview::Overview
+pub sin_serve::Library::root: std::path::PathBuf
+pub sin_serve::Library::today: time::date::Date
+impl core::clone::Clone for sin_serve::Library
+pub fn sin_serve::Library::clone(&self) -> Self
+impl core::default::Default for sin_serve::Library
+pub fn sin_serve::Library::default() -> Self
+impl core::fmt::Debug for sin_serve::Library
+pub fn sin_serve::Library::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_serve::Server
+impl sin_serve::Server
+pub fn sin_serve::Server::address(&self) -> core::option::Option<alloc::string::String>
+pub fn sin_serve::Server::link(&self) -> core::option::Option<alloc::string::String>
+pub fn sin_serve::Server::open(sin_serve::Code, std::path::PathBuf, sin_serve::Tell) -> core::io::error::Result<Self>
+pub const fn sin_serve::Server::port(&self) -> u16
+pub fn sin_serve::Server::show(&self, core::option::Option<sin_serve::Library>)
+impl core::ops::drop::Drop for sin_serve::Server
+pub fn sin_serve::Server::drop(&mut self)
+pub fn sin_serve::square(&str) -> alloc::vec::Vec<alloc::vec::Vec<bool>>
+pub fn sin_serve::take(&std::path::Path, &std::path::Path) -> core::io::error::Result<()>
+pub fn sin_serve::waiting(&std::path::Path) -> usize
+pub type sin_serve::Tell = alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(sin_serve::Told) + core::marker::Send + core::marker::Sync)>

@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use sin_catalog::{Area, Collection, Face};
 
-use super::{State, app_of, harness, press};
+use super::{State, app_of, harness, press, press_tool};
 use crate::app::library::{self as lib, browse, testing::entry};
 
 /// Three photos of Ana, a day apart, with her photos shown or all.
@@ -47,8 +47,7 @@ fn her_photos_offer_a_video_of_her_growing_made_in_the_background() {
 fn anyone_named_twice_can_be_watched_from_the_tools_menu() {
     let mut harness = ana(Collection::All);
     assert!(harness.query_by_label("\u{25b6} Watch Ana grow").is_none(), "only on her own photos");
-    press(&mut harness, "Tools");
-    press(&mut harness, "Watch someone grow");
+    press_tool(&mut harness, "Watch someone grow");
     press(&mut harness, "Ana");
     assert!(harness.query_by_label("Watch Ana grow").is_some());
     press(&mut harness, "Cancel");

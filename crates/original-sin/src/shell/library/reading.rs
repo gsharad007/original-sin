@@ -31,12 +31,14 @@ fn read_with(
     let read = reader.and_then(|reader| {
         sin_sight::writing::read_writing(&root, &photos, &reader, cancel, &report)
     });
+    let mut saved = None;
     let read = read.map(|read| {
         known.extend(read);
-        drop(cache.map(|cache| known.save(cache)));
+        saved = cache.map(|cache| known.save(cache));
         known
     });
     post.send(Msg::Done(read));
+    super::tell_unkept(saved, post);
 }
 
 /// The text models, downloaded once into the cache.

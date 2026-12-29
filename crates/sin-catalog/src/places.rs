@@ -35,6 +35,11 @@ fn cell_of(latitude: f64, longitude: f64) -> (i32, i32) {
     (i32::saturating_from(latitude.floor()), i32::saturating_from(longitude.floor()))
 }
 
+/// A cell and the eight that touch it.
+fn around((row, column): (i32, i32)) -> impl Iterator<Item = (i32, i32)> {
+    (row - 1..=row + 1).flat_map(move |row| (column - 1..=column + 1).map(move |at| (row, at)))
+}
+
 /// The distance between two points, latitude and longitude in degrees, along
 /// the earth's surface in kilometres.
 #[must_use]
@@ -75,11 +80,9 @@ impl Gazetteer {
     #[must_use]
     pub fn nearest(&self, place: Place) -> Option<(&Town, f64)> {
         let here = (place.latitude(), place.longitude());
-        let (row, column) = cell_of(here.0, here.1);
-        let nearby = (-1..=1).flat_map(|dr| (-1..=1).map(move |dc| (row + dr, column + dc)));
-        nearby
-            .filter_map(|cell| self.cells.get(&cell))
-            .flatten()
+        let found =
+            around(cell_of(here.0, here.1)).filter_map(|cell| self.cells.get(&cell)).flatten();
+        found
             .filter_map(|&at| self.towns.get(at))
             .map(|town| (town, distance_km(here, (town.latitude, town.longitude))))
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -180,6 +183,20 @@ mod tests {
         assert_eq!(name.label(), "Paris, France");
         let near_versailles = Place::try_new(48.80, 2.12, None).expect("place");
         assert_eq!(gazetteer.name_of(near_versailles).map(|n| n.city), Some("Versailles".into()));
+    }
+
+    #[test]
+    fn a_town_just_over_the_edge_of_a_cell_is_found_from_every_side() {
+        let line = "1\tEdge\tEdge\t\t10.5\t20.5\tP\tPPL\tFR\t\t\t\t\t\t1000\n";
+        let gazetteer = Gazetteer::new(parse_towns(line, &parse_countries("")));
+        let is_found = |latitude: f64, longitude: f64| {
+            let place = Place::try_new(latitude, longitude, None).expect("place");
+            gazetteer.nearest(place).is_some()
+        };
+        let around = [(9.9, 19.9), (9.9, 21.1), (11.1, 19.9), (11.1, 21.1), (10.1, 20.1)];
+        assert!(around.into_iter().all(|(latitude, longitude)| is_found(latitude, longitude)));
+        let far = [(8.9, 20.5), (12.1, 20.5), (10.5, 18.9), (10.5, 22.1)];
+        assert!(!far.into_iter().any(|(latitude, longitude)| is_found(latitude, longitude)));
     }
 
     #[test]

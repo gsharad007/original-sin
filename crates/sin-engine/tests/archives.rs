@@ -9,12 +9,12 @@ use std::fs;
 use std::path::Path;
 
 use sin_core::Verdict;
-use sin_engine::{Cancel, absolve, read_takeout_file};
+use sin_engine::{ScanOptions, Thoroughness, read_takeout_file};
 
 mod support;
 use support::{
-    World, jobs_of, jpeg, landed_on_its_day, original, put, quiet, roots, run_quick, sidecar,
-    world, zip_of,
+    World, copied, jobs_of, jpeg, landed_on_its_day, original, put, roots, run_quick, run_with,
+    sidecar, world, zip_of,
 };
 
 fn verdict_of(found: &sin_engine::Scan, name: &str) -> Verdict {
@@ -70,7 +70,7 @@ fn files_are_copied_straight_out_of_the_zip_and_stamped_from_its_sidecar() {
     let fixture = archived();
     let roots = roots(fixture.library.path(), fixture.takeout.path());
     let jobs = jobs_of(run_quick(&roots));
-    let outcomes = absolve(&roots, &jobs, &Cancel::default(), &quiet);
+    let outcomes = copied(&roots, &jobs);
     assert!(outcomes.iter().all(|o| o.result.is_ok()), "{outcomes:?}");
     landed_on_its_day(fixture.library.path());
     assert_eq!(files_in(fixture.takeout.path()), ["takeout-001.zip"]);
@@ -86,7 +86,7 @@ fn a_sidecar_in_another_part_of_the_export_still_finds_its_photo() {
     zip_of(&fixture.takeout.path().join("takeout-001.zip"), &[(&media, &jpeg(400, 300, 200))]);
     zip_of(&fixture.takeout.path().join("takeout-002.zip"), &[(&sidecar_name, json.as_bytes())]);
     let found = run_quick(&roots(fixture.library.path(), fixture.takeout.path()));
-    assert_eq!(found.takeout[0].utc.map(sin_core::UtcSecond::unix), Some(1_710_000_000));
+    assert_eq!(found.takeout[0].taken_utc().map(sin_core::UtcSecond::unix), Some(1_710_000_000));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn a_single_zip_file_can_be_the_takeout() {
     let found = run_quick(&roots(fixture.library.path(), &zip));
     assert_eq!(verdict_of(&found, "C.jpg"), Verdict::Import);
     let roots = roots(fixture.library.path(), &zip);
-    let outcomes = absolve(&roots, &jobs_of(found), &Cancel::default(), &quiet);
+    let outcomes = copied(&roots, &jobs_of(found));
     assert!(outcomes.iter().all(|o| o.result.is_ok()), "{outcomes:?}");
 }
 
@@ -117,4 +117,25 @@ fn a_broken_zip_is_reported_and_does_not_stop_the_scan() {
     let found = run_quick(&roots(fixture.library.path(), fixture.takeout.path()));
     assert_eq!(found.judgements.len(), 2);
     assert!(found.unreadable.iter().any(|u| u.path.ends_with("takeout-002.zip")));
+}
+
+#[test]
+fn only_the_zips_asked_for_are_read_and_the_others_stay_known() {
+    let (fixture, cache) = (world(), tempfile::TempDir::new().unwrap());
+    let (parts, library) = (fixture.takeout.path(), fixture.library.path());
+    for (part, shade) in [("1.zip", 1), ("2.zip", 2), ("other.zip", 3)] {
+        zip_of(&parts.join(part), &[(&format!("{part}.jpg"), &jpeg(40, 30, shade))]);
+    }
+    let read = |only: &[&str]| {
+        let options = ScanOptions {
+            cache_folder: Some(cache.path().into()),
+            only: only.iter().map(Into::into).collect(),
+            ..ScanOptions::new(Thoroughness::Quick)
+        };
+        let found = run_with(&roots(library, parts), &options);
+        (found.takeout.len(), found.reuse.kept, found.reuse.read)
+    };
+    assert_eq!(read(&[]), (3, 0, 3));
+    assert_eq!(read(&["1.zip", "2.zip"]), (2, 2, 0));
+    assert_eq!(read(&[]), (3, 3, 0));
 }

@@ -3,8 +3,9 @@
 //! part of the sensor saw light; the covered pixels to its left give the
 //! black level.
 
+use super::super::filter::Pattern;
 use super::super::ljpeg;
-use super::super::sensor::{Readings, filter};
+use super::super::sensor::Readings;
 use super::super::tiff::{self, Ifd};
 use super::{Camera, maker_note, strip};
 use sin_cast::NearestFrom;
@@ -12,6 +13,9 @@ use sin_cast::NearestFrom;
 const SLICES: u16 = 50752;
 const FILTER: u16 = 50656;
 const SENSOR: u16 = 0x00e0;
+
+/// A part of the sensor, by its corner and size.
+pub(super) type Area = ((usize, usize), (usize, usize));
 
 /// Whether the bytes are a CR2: TIFF with Canon's mark after the header.
 pub(super) fn is_cr2(bytes: &[u8]) -> bool {
@@ -26,10 +30,16 @@ pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     let (width, samples) = unsliced(&decoded, slices_of(raw).as_deref())?;
     let height = samples.len() / width;
     let readings = Readings::new((width, height), pattern(raw), samples)?;
-    let area = maker_note(bytes, main).and_then(|(at, _)| area(bytes, main, at));
-    let ((left, top), size) = area.unwrap_or(((0, 0), (width, height)));
+    let note = maker_note(bytes, main).and_then(|(at, _)| Ifd::read(bytes, main.order(), at));
+    let area = note.and_then(|(note, _)| area(&note));
+    lit(readings, area, u32::from(decoded.precision))
+}
+
+/// The part of the readings that saw light, all of them if the camera
+/// does not say, and the black level the covered ones give.
+pub(super) fn lit(readings: Readings, area: Option<Area>, bits: u32) -> Option<Camera> {
+    let ((left, top), size) = area.unwrap_or(((0, 0), (readings.width, readings.height)));
     let black = black(&readings, left, (top, size.1));
-    let bits = u32::from(decoded.precision);
     Some(Camera { readings: readings.cropped((left, top), size)?, black, bits })
 }
 
@@ -82,19 +92,18 @@ fn filled(
 
 /// The filter's pattern from Canon's own tag, red, green, green and blue
 /// at the top left when it says nothing.
-fn pattern(raw: &Ifd<'_>) -> [[u8; 2]; 2] {
-    match raw.number_at(FILTER, 0) {
+fn pattern(raw: &Ifd<'_>) -> Pattern {
+    Pattern::Bayer(match raw.number_at(FILTER, 0) {
         Some(2) => [[1, 0], [2, 1]],
         Some(3) => [[1, 2], [0, 1]],
         Some(4) => [[2, 1], [1, 0]],
         _ => [[0, 1], [1, 2]],
-    }
+    })
 }
 
 /// The part of the sensor that saw light, by its corner and size, from
 /// the maker note's sensor information (its edges count as inside).
-fn area(bytes: &[u8], main: &Ifd<'_>, at: usize) -> Option<((usize, usize), (usize, usize))> {
-    let (note, _) = Ifd::read(bytes, main.order(), at)?;
+pub(super) fn area(note: &Ifd<'_>) -> Option<Area> {
     let info = note.numbers(SENSOR)?;
     let edge = |index: usize| usize::try_from(*info.get(index)?).ok();
     let (left, top, right, bottom) = (edge(5)?, edge(6)?, edge(7)?, edge(8)?);
@@ -113,7 +122,7 @@ fn black(readings: &Readings, left: usize, (top, rows): (usize, usize)) -> ([f32
     let mut totals = [(0_u64, 0_u64); 3];
     for (x, y) in strip {
         let reading = readings.samples.get(y * readings.width + x).copied().unwrap_or_default();
-        let colour = usize::from(filter(readings.pattern, x, y));
+        let colour = readings.pattern.colour(x, y);
         totals.get_mut(colour).into_iter().for_each(|(sum, count)| {
             (*sum, *count) = (*sum + u64::from(reading), *count + 1);
         });

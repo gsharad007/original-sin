@@ -29,11 +29,24 @@ impl core::fmt::Debug for sin_stitch::collage::Cell
 pub fn sin_stitch::collage::Cell::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_stitch::collage::Cell
 impl core::marker::StructuralPartialEq for sin_stitch::collage::Cell
+pub struct sin_stitch::collage::Collage
+pub sin_stitch::collage::Collage::making: sin_catalog::making::Making
+pub sin_stitch::collage::Collage::picture: image::images::buffer::RgbaImage
+impl core::clone::Clone for sin_stitch::collage::Collage
+pub fn sin_stitch::collage::Collage::clone(&self) -> Self
+impl core::cmp::Eq for sin_stitch::collage::Collage
+impl core::cmp::PartialEq for sin_stitch::collage::Collage
+pub fn sin_stitch::collage::Collage::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_stitch::collage::Collage
+pub fn sin_stitch::collage::Collage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_stitch::collage::Collage
 pub struct sin_stitch::collage::CollageOptions
 pub sin_stitch::collage::CollageOptions::shape: sin_stitch::collage::Shape
 pub sin_stitch::collage::CollageOptions::spaced: bool
 pub sin_stitch::collage::CollageOptions::style: sin_stitch::collage::Style
 pub sin_stitch::collage::CollageOptions::white: bool
+impl sin_stitch::collage::CollageOptions
+pub fn sin_stitch::collage::CollageOptions::from_making(&sin_catalog::making::Making) -> core::option::Option<Self>
 impl core::clone::Clone for sin_stitch::collage::CollageOptions
 pub fn sin_stitch::collage::CollageOptions::clone(&self) -> Self
 impl core::cmp::Eq for sin_stitch::collage::CollageOptions
@@ -75,18 +88,21 @@ impl core::marker::Copy for sin_stitch::collage::Spot
 impl core::marker::StructuralPartialEq for sin_stitch::collage::Spot
 pub const sin_stitch::collage::FOLDER: &str
 pub const sin_stitch::collage::LONG: u32
+pub const sin_stitch::collage::WHAT: &str
 pub fn sin_stitch::collage::compose(&[image::images::buffer::RgbaImage], sin_stitch::collage::CollageOptions) -> image::images::buffer::RgbaImage
 pub fn sin_stitch::collage::filled(&image::images::buffer::RgbaImage, u32, u32) -> image::images::buffer::RgbaImage
 pub fn sin_stitch::collage::grid(usize, (u32, u32), u32) -> alloc::vec::Vec<sin_stitch::collage::Cell>
 pub fn sin_stitch::collage::load(&std::path::Path, &sin_output::sheet::SheetItem, u32) -> core::option::Option<image::images::buffer::RgbaImage>
 pub fn sin_stitch::collage::mosaic(&[f64], (u32, u32), u32) -> alloc::vec::Vec<sin_stitch::collage::Cell>
-pub fn sin_stitch::collage::render(&std::path::Path, &[sin_output::sheet::SheetItem], sin_stitch::collage::CollageOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<image::images::buffer::RgbaImage, alloc::string::String>
-pub fn sin_stitch::collage::save(&std::path::Path, &image::images::buffer::RgbaImage) -> core::io::error::Result<sin_core::facts::Facts>
+pub fn sin_stitch::collage::render(&std::path::Path, &[sin_output::sheet::SheetItem], sin_stitch::collage::CollageOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> core::result::Result<sin_stitch::collage::Collage, alloc::string::String>
+pub fn sin_stitch::collage::save(&std::path::Path, &sin_stitch::collage::Collage) -> core::io::error::Result<sin_core::facts::Facts>
 pub fn sin_stitch::collage::spots(usize, (u32, u32)) -> alloc::vec::Vec<sin_stitch::collage::Spot>
 pub mod sin_stitch::merge
 pub struct sin_stitch::merge::Merged
 pub sin_stitch::merge::Merged::picture: sin_output::made::Deep
 pub sin_stitch::merge::Merged::reference: usize
+impl sin_stitch::merge::Merged
+pub fn sin_stitch::merge::Merged::making(&self, &[sin_output::made::Source]) -> sin_catalog::making::Making
 impl core::fmt::Debug for sin_stitch::merge::Merged
 pub fn sin_stitch::merge::Merged::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub const sin_stitch::merge::FEWEST: usize
@@ -97,6 +113,8 @@ pub mod sin_stitch::panorama
 pub struct sin_stitch::panorama::Stitched
 pub sin_stitch::panorama::Stitched::picture: sin_output::made::Deep
 pub sin_stitch::panorama::Stitched::reference: usize
+impl sin_stitch::panorama::Stitched
+pub fn sin_stitch::panorama::Stitched::making(&self, &[sin_output::made::Source]) -> sin_catalog::making::Making
 impl core::fmt::Debug for sin_stitch::panorama::Stitched
 pub fn sin_stitch::panorama::Stitched::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub const sin_stitch::panorama::FEWEST: usize
@@ -108,6 +126,8 @@ pub struct sin_stitch::prints::Print
 pub sin_stitch::prints::Print::angle: f64
 pub sin_stitch::prints::Print::centre: (f64, f64)
 pub sin_stitch::prints::Print::size: (f64, f64)
+impl sin_stitch::prints::Print
+pub fn sin_stitch::prints::Print::from_making(&sin_catalog::making::Making) -> core::option::Option<(usize, Self)>
 impl core::clone::Clone for sin_stitch::prints::Print
 pub fn sin_stitch::prints::Print::clone(&self) -> Self
 impl core::cmp::PartialEq for sin_stitch::prints::Print
@@ -117,6 +137,7 @@ pub fn sin_stitch::prints::Print::fmt(&self, &mut core::fmt::Formatter<'_>) -> c
 impl core::marker::Copy for sin_stitch::prints::Print
 impl core::marker::StructuralPartialEq for sin_stitch::prints::Print
 pub const sin_stitch::prints::WHAT: &str
+pub fn sin_stitch::prints::again(&std::path::Path, &sin_output::made::Source, (usize, &sin_stitch::prints::Print)) -> core::result::Result<sin_core::facts::Facts, alloc::string::String>
 pub fn sin_stitch::prints::cut(&sin_output::made::Deep, &sin_stitch::prints::Print) -> sin_output::made::Deep
 pub fn sin_stitch::prints::find(&sin_output::made::Deep) -> alloc::vec::Vec<sin_stitch::prints::Print>
 pub fn sin_stitch::prints::split(&std::path::Path, &sin_output::made::Source) -> core::result::Result<alloc::vec::Vec<sin_core::facts::Facts>, alloc::string::String>

@@ -2,28 +2,42 @@
 //!
 //! DNG, the open raw format of phones and many cameras, and what Adobe's
 //! free DNG Converter makes from any camera's raw files, is developed with
-//! the camera's own colour matrix and white balance. Canon's CR2, Nikon's
-//! NEF and Sony's ARW carry no such matrix, so their colours are fitted to
-//! the JPEG the camera put inside them. Other raw files are not read here.
+//! the camera's own colour matrix and white balance. The cameras' own
+//! formats carry no such matrix, so their colours are fitted to the JPEG
+//! the camera put inside them: Canon's CR2 and CR3, Nikon's NEF, Sony's
+//! ARW, Fujifilm's RAF, Olympus's and OM System's ORF, Panasonic's RW2,
+//! which Leica has as RWL, and Pentax's PEF. Other raw files are not read
+//! here.
 #![forbid(unsafe_code)]
 
+mod bits;
+mod boxes;
 mod camera;
+mod details;
 mod develop;
+mod filter;
 mod fit;
 #[cfg(any(test, feature = "fixture"))]
 pub mod fixture;
 mod ljpeg;
+mod look;
 #[cfg(test)]
 mod scene;
 mod sensor;
+mod size;
 mod tiff;
 
 use image::metadata::Orientation;
-use image::{DynamicImage, RgbImage, imageops};
+use image::{DynamicImage, imageops};
 
+pub use boxes::boxes;
+pub use details::details;
 use develop::{Colour, Picture};
 use fit::Region;
-use sin_cast::SaturatingFrom;
+pub use look::Look;
+use sensor::Sensor;
+use sin_cast::{NearestFrom, SaturatingFrom};
+pub use size::size;
 use tiff::Ifd;
 
 const DNG_VERSION: u16 = 50706;
@@ -40,17 +54,6 @@ pub fn is_dng(bytes: &[u8]) -> bool {
         .is_some_and(|found| found.first().is_some_and(|ifd| ifd.has(DNG_VERSION)))
 }
 
-/// The camera's own JPEG from inside a raw file, as it lies on the sensor
-/// (not turned upright), in sRGB.
-#[derive(Clone, Debug)]
-pub struct Look {
-    /// The JPEG, or a smaller copy of it: a few hundred pixels across is
-    /// plenty.
-    pub picture: RgbImage,
-    /// The JPEG's own size, which tells how much of the sensor it shows.
-    pub size: (u32, u32),
-}
-
 /// A raw file developed from its sensor data, upright and cropped as the
 /// camera says; none when it holds data not read here.
 ///
@@ -58,65 +61,71 @@ pub struct Look {
 /// formats, whose colours are fitted to it, and when they cannot be the
 /// file is refused.
 ///
-/// A picture wanted no more than half the sensor's size across is made
-/// from each 2 by 2 block of the sensor, which is quicker and as sharp.
+/// A picture wanted no more than half the sensor's size across (a third
+/// for Fujifilm's X-Trans) is made from each block of the sensor's filter,
+/// which is quicker and as sharp.
 pub fn develop(
     bytes: &[u8],
     side: Option<u32>,
     look: impl FnOnce() -> Option<Look>,
 ) -> Option<DynamicImage> {
-    let found = tiff::directories(bytes)?;
-    let main = found.first()?;
-    let picture = if main.has(DNG_VERSION) {
-        dng(bytes, &found, side)?
-    } else {
-        from_camera(bytes, &found, side, look)?
-    };
-    let mut picture = DynamicImage::ImageRgb16(picture);
-    let orientation = main.number_at(ORIENTATION, 0).and_then(|v| u8::try_from(v).ok());
-    if let Some(orientation) = orientation.and_then(Orientation::from_exif) {
-        picture.apply_orientation(orientation);
-    }
+    let found = tiff::directories(bytes).unwrap_or_default();
+    let is_dng = found.first().is_some_and(|main| main.has(DNG_VERSION));
+    let file = (bytes, &found[..]);
+    let picture = if is_dng { dng(file, side) } else { from_camera(file, side, look) };
+    let mut picture = DynamicImage::ImageRgb16(picture?);
+    let turned = orientation(file).unwrap_or(Orientation::NoTransforms);
+    picture.apply_orientation(turned);
     Some(picture)
 }
 
-/// Whether a picture `side` across is no more than half the sensor's
-/// longest side.
-fn small(side: Option<u32>, width: usize, height: usize) -> bool {
-    side.and_then(|side| usize::try_from(side).ok())
-        .is_some_and(|side| side.saturating_mul(2) <= width.max(height))
+/// A file's bytes and its directories.
+type File<'a> = (&'a [u8], &'a [Ifd<'a>]);
+
+/// How the file says the picture is to be turned.
+fn orientation((bytes, found): File<'_>) -> Option<Orientation> {
+    let tagged = |main: &Ifd<'_>| main.number_at(ORIENTATION, 0);
+    let turned = found.first().map_or_else(|| camera::said::orientation(bytes), tagged);
+    Orientation::from_exif(u8::try_from(turned?).ok()?)
 }
 
-fn dng(bytes: &[u8], found: &[Ifd<'_>], side: Option<u32>) -> Option<Picture> {
+/// Whether a picture `side` across is no bigger than one with a pixel for
+/// each `block` of the sensor's places across.
+fn small(side: Option<u32>, (width, height): (usize, usize), block: usize) -> bool {
+    side.and_then(|side| usize::try_from(side).ok())
+        .is_some_and(|side| side.saturating_mul(block) <= width.max(height))
+}
+
+fn dng((bytes, found): File<'_>, side: Option<u32>) -> Option<Picture> {
     let main = found.first()?;
     let raw = sensor::raw_directory(found)?;
     let sensor = sensor::read(bytes, main.order(), raw)?;
-    let colour = colour(main, raw)?;
-    let half = small(side, sensor.width, sensor.height) && sensor.layout != sensor::Layout::Linear;
-    let planes = develop::demosaic(sensor, colour.balance, half);
-    let picture = develop::rendered(&planes, &colour)?;
-    Some(cropped(picture, raw, if half { 2.0 } else { 1.0 }))
+    let (picture, scale) = rendered(sensor, &colour(main, raw)?, side)?;
+    Some(cropped(picture, raw, f64::nearest_from(scale)))
+}
+
+/// The sensor's picture, and how many times smaller it is than the sensor.
+fn rendered(sensor: Sensor, colour: &Colour, side: Option<u32>) -> Option<(Picture, usize)> {
+    let block = sensor.layout.block();
+    let small = small(side, (sensor.width, sensor.height), block);
+    let planes = develop::demosaic(sensor, colour.balance, small);
+    Some((develop::rendered(&planes, colour)?, if small { block } else { 1 }))
 }
 
 /// A camera's own format, its colours fitted to its JPEG, cropped to
 /// what that JPEG shows.
-fn from_camera(
-    bytes: &[u8],
-    found: &[Ifd<'_>],
-    side: Option<u32>,
-    look: impl FnOnce() -> Option<Look>,
-) -> Option<Picture> {
-    let camera = camera::read(bytes, found)?;
-    let look = look()?;
-    let readings = camera.readings;
+fn from_camera<L>(file: File<'_>, side: Option<u32>, look: L) -> Option<Picture>
+where
+    L: FnOnce() -> Option<Look>,
+{
+    let camera = camera::read(file.0, file.1)?;
+    let (readings, white) = (&camera.readings, camera.readings.white(camera.bits));
+    let look = look()?.laid((readings.width, readings.height), orientation(file));
     let region = Region::of(readings.width, readings.height, look.size)?;
-    let white = readings.white(camera.bits);
-    let fitted = fit::fit(&readings, region, &look.picture, camera.black, white)?;
-    let half = small(side, readings.width, readings.height);
-    let sensor = readings.sensor(fitted.black, white);
-    let planes = develop::demosaic(sensor, fitted.colour.balance, half);
-    let picture = develop::rendered(&planes, &fitted.colour)?;
-    cut_to(&picture, region, if half { 2 } else { 1 })
+    let fitted = fit::fit(readings, region, &look.picture, camera.black, white)?;
+    let sensor = camera.readings.sensor(fitted.black, white);
+    let (picture, scale) = rendered(sensor, &fitted.colour, side)?;
+    cut_to(&picture, region, scale)
 }
 
 /// The picture cut to the region, measured on a sensor `scale` times as

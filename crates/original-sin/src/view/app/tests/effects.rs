@@ -67,10 +67,8 @@ fn the_focal_brush_keeps_the_clicked_part_in_colour() {
     assert!((focal[2] - 0.25).abs() < 1e-3, "{focal:?}");
     nudge(&mut harness, "Focal size", Key::ArrowRight);
     assert!((recipe(&harness).effects.focal.expect("focal").parts()[2] - 0.26).abs() < 1e-3);
-    reach(&mut harness, "Done");
-    press_in_view(&mut harness, "Done");
-    reach(&mut harness, "Remove");
-    press_in_view(&mut harness, "Remove");
+    reach(&mut harness, "Remove focal");
+    press_in_view(&mut harness, "Remove focal");
     assert_eq!(recipe(&harness).effects.focal, None);
 }
 
@@ -135,7 +133,7 @@ fn heal_and_clone_brushes_patch_the_photo() {
 #[test]
 fn radial_areas_are_drawn_and_tuned() {
     let mut harness = editing_a();
-    open(&mut harness, "Local adjustments");
+    open(&mut harness, "Areas");
     reach(&mut harness, "\u{25ce} Radial\u{2026}");
     press_in_view(&mut harness, "\u{25ce} Radial\u{2026}");
     let at = middle(&harness);
@@ -157,14 +155,12 @@ fn radial_areas_are_drawn_and_tuned() {
 #[test]
 fn graduated_areas_are_drawn_and_chosen_from_the_list() {
     let mut harness = editing_a();
-    open(&mut harness, "Local adjustments");
+    open(&mut harness, "Areas");
     reach(&mut harness, "\u{1f313} Graduated\u{2026}");
     press_in_view(&mut harness, "\u{1f313} Graduated\u{2026}");
     let at = middle(&harness);
     slide(&mut harness, at - egui::vec2(0.0, 60.0), egui::vec2(0.0, 50.0));
     assert_eq!(harness.state().app.library.retouch.chosen, Some(0));
-    reach(&mut harness, "Done");
-    press_in_view(&mut harness, "Done");
     reach(&mut harness, "Graduated 1");
     press_in_view(&mut harness, "Graduated 1");
     assert_eq!(harness.state().app.library.retouch.chosen, None, "a second click hides it");

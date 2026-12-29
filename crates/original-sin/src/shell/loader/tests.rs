@@ -45,12 +45,16 @@ struct Ahead {
     heard: std::sync::mpsc::Receiver<Told>,
 }
 
+fn making(root: &Path, photos: &[(PathBuf, ContentHash)], limit: u64) -> Making {
+    Making { root: root.into(), photos: photos.to_vec(), limit, large: false }
+}
+
 fn ahead(space: u64) -> Ahead {
     let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
     let photos = photos_in(root.path());
     let (ctx, loader) = started(Some(cache.path()));
     let (tell, heard) = listener();
-    loader.make_ahead(root.path().into(), photos.clone(), space, tell);
+    loader.make_ahead(making(root.path(), &photos, space), tell);
     Ahead { root, cache, ctx, loader, photos, heard }
 }
 
@@ -121,11 +125,65 @@ fn thumbnails_are_made_ahead_into_the_cache_in_spare_time() {
     let counts: Vec<_> = (0..=made).map(|done| Told::Progress(done, made)).collect();
     assert_eq!(heard[1..=made + 1], counts, "then each counted, in order");
     assert!(matches!(heard.last(), Some(Told::Usage(usage)) if usage.files == made));
+    assert_eq!(heard.len(), made + 3, "and nothing of screen-size copies: {heard:?}");
     assert!(photos.iter().all(|(_, c)| picture::thumbnail_file(cache.path(), *c).exists()));
     assert_eq!(loader.ahead(), None, "and none is left to make");
     let without = Loader::start(&ctx, None, Canned::new(Ok(png())), "");
-    without.make_ahead(root.path().into(), photos, u64::MAX, listener().0);
+    without.make_ahead(making(root.path(), &photos, u64::MAX), listener().0);
     assert_eq!(without.ahead(), None, "nowhere to keep them, so none are made");
+}
+
+/// Workers take them side by side, so either may be done last.
+#[test]
+fn what_screen_size_copies_take_is_told_even_if_a_thumbnail_is_done_last() {
+    let (root, cache) = (one_png(), tempfile::tempdir().expect("temp"));
+    let (_, loader) = started(Some(cache.path()));
+    let (tell, heard) = listener();
+    let content = ContentHash::from_bytes([5; 32]);
+    let wanted = [false, true].map(|large| (PathBuf::from("a.png"), content, large));
+    let mut taken = {
+        let mut queue = loader.lock();
+        let round = queue.ahead.restart();
+        assert!(queue.ahead.fill(round, root.path().into(), wanted.into(), tell));
+        [queue.ahead.take(2).expect("thumbnail"), queue.ahead.take(2).expect("copy")]
+    };
+    taken.reverse();
+    for photo in &taken {
+        super::make_ahead(&loader.shared, photo);
+    }
+    let news: Vec<Told> = heard.try_iter().collect();
+    let told = news.iter().any(|told| matches!(told, Told::Large(held) if held.files == 1));
+    assert!(told, "{news:?}");
+}
+
+/// Photos in an added folder are known by their full path.
+#[test]
+fn a_photo_on_a_disk_gone_is_shown_from_its_screen_size_copy() {
+    let Ahead { root, cache, ctx, mut loader, photos, heard } = ahead(u64::MAX);
+    drop(heard_until_made(&heard));
+    let disk = tempfile::tempdir().expect("disk");
+    let big = image::DynamicImage::new_rgb8(1200, 600);
+    let photo = disk.path().join("away.jpg");
+    std::fs::write(&photo, picture::encode_jpeg(&big, 80)).expect("photo");
+    let content = ContentHash::from_bytes([77; 32]);
+    let all = [photos, vec![(photo.clone(), content)]].concat();
+    let large = |on| Making { large: on, ..making(root.path(), &all, u64::MAX) };
+    let (tell, heard) = listener();
+    loader.make_ahead(large(true), tell);
+    let news = heard_until_made(&heard);
+    assert!(news.contains(&Told::Progress(2, 2)), "its thumbnail and its copy: {news:?}");
+    assert!(matches!(news[news.len() - 2], Told::Large(held) if held.files == 1), "{news:?}");
+    drop(disk);
+    let mut gallery = Gallery::default();
+    let full = Key::Full { path: photo, content, develop: Develop::default() };
+    loader.request(vec![full.clone()], Some(root.path()));
+    settle(&mut loader, &mut gallery, &ctx, 1);
+    assert_eq!(gallery.get(&full).expect("shown").resolution(), [1200, 600]);
+    let (missing, _) = plan(cache.path(), &large(true));
+    assert_eq!(missing.len(), 0, "nothing is asked of a disk that is not there");
+    drop(plan(cache.path(), &large(false)));
+    assert_eq!(previews::usage(cache.path()).files, 0, "none are kept once not asked for");
+    assert!(previews::kept(cache.path(), content).is_some(), "but for the thumbnail");
 }
 
 #[test]
@@ -205,7 +263,7 @@ fn until(
 }
 
 /// The card the loader finds when software renderers may draw too, if any.
-fn card_found(loader: &Loader) -> Option<String> {
+fn card_found(loader: &mut Loader) -> Option<String> {
     let (said, heard) = std::sync::mpsc::channel();
     loader.find_card(Some("any".into()), move |name| {
         said.send(name).ok();
@@ -219,7 +277,7 @@ fn card_found(loader: &Loader) -> Option<String> {
 pub(super) fn edits_are_timed_on_the_card_when_there_is_one() {
     let root = one_png();
     let ((ctx, mut loader), mut gallery) = (started(None), Gallery::default());
-    let Some(name) = card_found(&loader) else { return };
+    let Some(name) = card_found(&mut loader) else { return };
     assert_ne!(name, "");
     let content = ContentHash::from_bytes([6; 32]);
     let develop = Develop { exposure: 40, ..Develop::default() };
@@ -270,4 +328,20 @@ fn a_profile_that_cannot_be_read_says_why() {
     assert_eq!(loader.set_colours(&Colours::Profile(real.clone())), Some(Ok(())));
     assert_eq!(loader.set_colours(&Colours::Profile(real)), None, "already so");
     assert_eq!(loader.set_colours(&Colours::Standard), Some(Ok(())));
+}
+
+#[test]
+fn a_loader_let_go_of_leaves_the_card_alone() {
+    let (_ctx, mut loader) = started(None);
+    let (told, heard) = std::sync::mpsc::channel::<String>();
+    loader.find_card(Some("off".into()), move |name| {
+        told.send(name).ok();
+    });
+    let shared = Arc::clone(&loader.shared);
+    drop(loader);
+    assert!(
+        heard.try_recv().is_err_and(|gone| gone == std::sync::mpsc::TryRecvError::Disconnected)
+    );
+    shared.card.find(Some(true));
+    assert!(shared.card.name().is_none(), "not even looked for");
 }

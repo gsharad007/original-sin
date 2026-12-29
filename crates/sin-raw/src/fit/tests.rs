@@ -2,12 +2,10 @@ use image::imageops;
 
 use super::squares::solve;
 use super::*;
-use crate::scene::{LONG, WIDE, look, readings};
-
-const RGGB: [[u8; 2]; 2] = [[0, 1], [1, 2]];
+use crate::scene::{BAYER, LONG, WIDE, look, readings};
 
 fn sensor(black: f64) -> Readings {
-    Readings::new((WIDE, LONG), RGGB, readings(RGGB, (black, 4095.0), 0)).expect("readings")
+    Readings::new((WIDE, LONG), BAYER, readings(BAYER, (black, 4095.0), 0)).expect("readings")
 }
 
 fn whole() -> Region {

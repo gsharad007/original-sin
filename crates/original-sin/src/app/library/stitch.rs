@@ -15,7 +15,7 @@ use crate::app::tasks::Kind;
 pub enum Msg {
     Start,
     /// The panorama, saved in the library.
-    Stitched(Box<Result<Facts, String>>),
+    Stitched(PathBuf, Box<Result<Facts, String>>),
 }
 
 /// The photos to stitch.
@@ -29,8 +29,8 @@ impl Library {
     pub(super) fn stitch(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Start => self.start_stitch(),
-            Msg::Stitched(stitched) => {
-                self.made(Kind::Stitch, *stitched, "panorama");
+            Msg::Stitched(root, stitched) => {
+                self.made(Kind::Stitch, (&root, *stitched), "panorama");
                 Vec::new()
             }
         }
@@ -81,7 +81,7 @@ mod tests {
         library.tasks.start(Kind::Stitch, 4);
         let path = PathBuf::from("a (Panorama).jpg");
         let facts = Facts::bare(path.clone(), MediaKind::Photo, ContentHash::from_bytes([9; 32]));
-        library.stitch(Msg::Stitched(Box::new(Ok(facts))));
+        library.stitch(Msg::Stitched("/lib".into(), Box::new(Ok(facts))));
         let at = library.catalog.find(&path).expect("added");
         assert!(library.catalog.get(at).is_some_and(|entry: &Entry| !entry.is_video()));
         assert_eq!(library.focus, Some(at));

@@ -87,6 +87,11 @@ impl Phone {
         }
     }
 
+    /// Has the photos in this folder dropped once they are all imported.
+    pub fn hand_over(&mut self, folder: PathBuf) {
+        self.importing = Some(folder);
+    }
+
     /// After an import from `source`: drops the copies if they all went in.
     pub fn imported(&mut self, source: &Path, clean: bool) -> Option<Cmd> {
         if self.importing.as_deref() != Some(source) {
@@ -109,7 +114,7 @@ impl Phone {
                 if !import {
                     return Effect::None;
                 }
-                self.importing = Some(folder.clone());
+                self.hand_over(folder.clone());
                 Effect::UseSource(folder)
             }
             Err(why) => {

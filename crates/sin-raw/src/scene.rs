@@ -3,11 +3,16 @@
 //! the fit.
 
 use image::{DynamicImage, Rgb, RgbImage};
+
+use super::filter::Pattern;
 use sin_cast::SaturatingFrom;
 
 /// The sensor's size, and the JPEG's, which is half of it.
 pub(crate) const WIDE: usize = 128;
 pub(crate) const LONG: usize = 96;
+
+/// The commonest filter: red, green, green and blue.
+pub(crate) const BAYER: Pattern = Pattern::Bayer([[0, 1], [1, 2]]);
 
 /// Colours of the blocks below the grey ramp, linear sRGB.
 const BLOCKS: [[f64; 3]; 8] = [
@@ -42,7 +47,7 @@ pub(crate) fn seen(colour: [f64; 3]) -> [f64; 3] {
 
 /// The sensor's readings of the scene through `pattern`, from `black` to
 /// `white`, with `edge` covered columns on the left reading black.
-pub(crate) fn readings(pattern: [[u8; 2]; 2], (black, white): (f64, f64), edge: usize) -> Vec<u16> {
+pub(crate) fn readings(pattern: Pattern, (black, white): (f64, f64), edge: usize) -> Vec<u16> {
     let width = WIDE + edge;
     (0..width * LONG)
         .map(|at| {
@@ -50,8 +55,7 @@ pub(crate) fn readings(pattern: [[u8; 2]; 2], (black, white): (f64, f64), edge: 
             let light = if x < edge {
                 0.0
             } else {
-                let colour = usize::from(super::sensor::filter(pattern, x, y));
-                seen(scene(x - edge, y)).get(colour).copied().unwrap_or_default()
+                seen(scene(x - edge, y)).get(pattern.colour(x, y)).copied().unwrap_or_default()
             };
             u16::saturating_from(light.mul_add(white - black, black).round())
         })

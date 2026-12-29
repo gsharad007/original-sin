@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use sin_core::ContentHash;
 
@@ -9,18 +9,6 @@ use crate::highlights;
 use crate::quality;
 
 impl Catalog {
-    /// Groups of identical files, then groups of look-alikes; a virtual
-    /// copy is no duplicate of its photo.
-    pub fn duplicate_groups(&self) -> Vec<Vec<usize>> {
-        let photos = || self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy());
-        let hashes: Vec<_> = photos().map(|(at, e)| (at, e.facts.content)).collect();
-        let looks: Vec<_> = photos().filter_map(|(at, e)| Some((at, e.facts.visual?))).collect();
-        let mut groups = duplicates::identical(&hashes);
-        groups.extend(duplicates::alike(&looks));
-        groups.extend(self.likened_groups());
-        groups
-    }
-
     /// Notes which photos, each taken soon after another, a model finds
     /// near-duplicates of each other, such as a scene shot again; they are
     /// then among the copies and look-alikes. `point` gives what the model
@@ -31,25 +19,32 @@ impl Catalog {
         point: impl Fn(ContentHash) -> Option<P>,
         alike: impl Fn(&P, &P) -> bool,
     ) {
-        let photos = self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy() && !e.is_video());
-        let mut seen: Vec<(usize, P)> = Vec::new();
-        let mut times: Vec<(i64, usize)> = Vec::new();
-        for (at, entry) in photos {
-            let Some((taken, made)) = entry.taken().zip(point(entry.facts.content)) else {
-                continue;
-            };
-            times.push((taken, seen.len()));
-            seen.push((at, made));
-        }
-        let cover = |at: usize| self.stacks.cover_of(at).unwrap_or(at);
-        let likened = duplicates::nearby(times).into_iter().filter_map(|(one, other)| {
-            let ((a, one), (b, other)) = (seen.get(one)?, seen.get(other)?);
+        let looked: Vec<(i64, usize, P)> = self.looked(point).collect();
+        let times = looked.iter().enumerate().map(|(local, (taken, ..))| (*taken, local));
+        let stacks = self.stacks();
+        let cover = |at: usize| stacks.cover_of(at).unwrap_or(at);
+        let likened = duplicates::nearby(times.collect()).into_iter().filter_map(|(one, other)| {
+            let ((_, a, one), (_, b, other)) = (looked.get(one)?, looked.get(other)?);
             let content = |at: usize| self.entries.get(at).map(|entry| entry.facts.content);
             let (first, second) = (content(*a)?, content(*b)?);
             let worth = cover(*a) != cover(*b) && first != second;
             (worth && alike(one, other)).then_some((first, second))
         });
         self.likened = Some(likened.collect());
+        self.found.copies.take();
+    }
+
+    /// When each dated photo was taken, where it is, and what `point` gives
+    /// for it, leaving out those it gives nothing for.
+    fn looked<P>(
+        &self,
+        point: impl Fn(ContentHash) -> Option<P>,
+    ) -> impl Iterator<Item = (i64, usize, P)> {
+        let entries = self.entries.iter().enumerate();
+        entries.filter(|(_, e)| !e.is_copy() && !e.is_video()).filter_map(move |(at, entry)| {
+            let taken = entry.taken()?;
+            Some((taken, at, point(entry.facts.content)?))
+        })
     }
 
     /// Whether [`Self::liken`] has been asked since the catalog was made
@@ -62,10 +57,16 @@ impl Catalog {
     /// more photos.
     pub fn forget_likeness(&mut self) {
         self.likened = None;
+        self.found.copies.take();
+    }
+
+    /// The photos [`Self::liken`] found near-duplicates, both ways round.
+    pub(super) fn likened_pairs(&self) -> HashSet<(ContentHash, ContentHash)> {
+        self.likened.iter().flatten().flat_map(|&(a, b)| [(a, b), (b, a)]).collect()
     }
 
     /// The groups [`Self::liken`] found, by position.
-    fn likened_groups(&self) -> Vec<Vec<usize>> {
+    pub(super) fn likened_groups(&self) -> Vec<Vec<usize>> {
         let Some(likened) = self.likened.as_ref().filter(|pairs| !pairs.is_empty()) else {
             return Vec::new();
         };
@@ -100,9 +101,7 @@ impl Catalog {
             .map(|(local, (_, entry))| (local, entry.facts.content))
             .collect();
         let copies = duplicates::identical(&contents);
-        pairs.extend(
-            copies.iter().flat_map(|set| set.iter().copied().zip(set.iter().copied().skip(1))),
-        );
+        pairs.extend(duplicates::linked(&copies));
         let sets = duplicates::paired(photos.len(), pairs);
         let chosen = |local: usize| photos.get(local).map(|&(at, _)| at);
         sets.into_iter().map(|set| set.into_iter().filter_map(chosen).collect()).collect()
@@ -114,8 +113,7 @@ impl Catalog {
     fn taken_alike(&self, photos: &[(usize, &Entry)]) -> Vec<(usize, usize)> {
         let times =
             photos.iter().enumerate().filter_map(|(local, (_, e))| Some((e.taken()?, local)));
-        let likened: HashSet<(ContentHash, ContentHash)> =
-            self.likened.iter().flatten().flat_map(|&(a, b)| [(a, b), (b, a)]).collect();
+        let likened = self.likened_pairs();
         let same = |&(a, b): &(usize, usize)| {
             let (Some(&(_, one)), Some(&(_, other))) = (photos.get(a), photos.get(b)) else {
                 return false;
@@ -131,10 +129,5 @@ impl Catalog {
             looks || burst || likened.contains(&(one.facts.content, other.facts.content))
         };
         duplicates::nearby(times.collect()).into_iter().filter(same).collect()
-    }
-
-    /// Every photo that has a near-duplicate.
-    pub fn duplicates(&self) -> BTreeSet<usize> {
-        self.duplicate_groups().into_iter().flatten().collect()
     }
 }

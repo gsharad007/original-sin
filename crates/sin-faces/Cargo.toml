@@ -12,6 +12,7 @@ repository.workspace = true
 sin-cast = { path = "../sin-cast" }
 sin-model = { path = "../sin-model", features = ["tract"] }
 image = { version = "0.25", default-features = false }
+rayon = "1"
 tract-onnx = "0.23"
 
 [features]

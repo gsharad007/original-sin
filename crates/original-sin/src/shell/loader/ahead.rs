@@ -14,6 +14,8 @@ use sin_imaging::thumbs::Usage;
 pub(crate) enum Told {
     /// What the cache holds, once trimmed and once all are made.
     Usage(Usage),
+    /// What the screen-size copies take, as often.
+    Large(Usage),
     /// How many are made, of how many.
     Progress(usize, usize),
 }
@@ -21,12 +23,18 @@ pub(crate) enum Told {
 /// Where what is told goes.
 pub(crate) type Tell = Arc<dyn Fn(Told) + Send + Sync>;
 
+/// A photo, and whether to make its screen-size copy ahead or, as for
+/// most, its thumbnail.
+pub(super) type Wanted = (PathBuf, ContentHash, bool);
+
 /// A photo whose thumbnail to make ahead.
 pub(super) struct Photo {
     pub(super) round: u64,
     pub(super) root: Arc<Path>,
     pub(super) path: PathBuf,
     pub(super) content: ContentHash,
+    /// Whether it is its screen-size copy to make.
+    pub(super) large: bool,
 }
 
 #[derive(Default)]
@@ -35,25 +43,23 @@ pub(super) struct Ahead {
     /// Counts the lists, so a photo of a list since replaced is not counted.
     round: u64,
     root: Option<Arc<Path>>,
-    photos: VecDeque<(PathBuf, ContentHash)>,
+    photos: VecDeque<Wanted>,
     /// Workers making a thumbnail ahead now, from whichever list.
     busy: usize,
     done: usize,
     total: usize,
+    /// Whether any on the list are screen-size copies.
+    large: bool,
 }
 
 impl Ahead {
-    /// Drops the list, and any still being found, for a newer one.
-    pub(super) fn restart(&mut self) {
+    /// Drops the list, and any still being found, for a newer one, whose
+    /// number it gives.
+    pub(super) fn restart(&mut self) -> u64 {
         self.round += 1;
-        self.root = None;
-        self.tell = None;
+        (self.root, self.tell) = (None, None);
         self.photos.clear();
         (self.done, self.total) = (0, 0);
-    }
-
-    /// The list now wanted.
-    pub(super) const fn round(&self) -> u64 {
         self.round
     }
 
@@ -62,12 +68,13 @@ impl Ahead {
         &mut self,
         round: u64,
         root: Arc<Path>,
-        photos: VecDeque<(PathBuf, ContentHash)>,
+        photos: VecDeque<Wanted>,
         tell: Tell,
     ) -> bool {
         let wanted = round == self.round;
         if wanted {
             self.total = photos.len();
+            self.large = photos.iter().any(|(_, _, large)| *large);
             self.root = Some(root);
             self.photos = photos;
             self.tell = Some(tell);
@@ -81,9 +88,9 @@ impl Ahead {
             return None;
         }
         let root = Arc::clone(self.root.as_ref()?);
-        let (path, content) = self.photos.pop_front()?;
+        let (path, content, large) = self.photos.pop_front()?;
         self.busy += 1;
-        Some(Photo { round: self.round, root, path, content })
+        Some(Photo { round: self.round, root, path, content, large })
     }
 
     /// Counts a photo made. When the progress shown has moved, gives it
@@ -98,6 +105,11 @@ impl Ahead {
         let moved = self.percent() != before || self.done == self.total;
         let tell = self.tell.clone().filter(|_| moved)?;
         Some((self.done, self.total, tell))
+    }
+
+    /// Whether screen-size copies are among those being made.
+    pub(super) const fn has_large(&self) -> bool {
+        self.large
     }
 
     /// How many are made, of how many, while some are left.
@@ -119,9 +131,9 @@ mod tests {
         Arc::new(|_| {})
     }
 
-    fn photos(count: u8) -> VecDeque<(PathBuf, ContentHash)> {
+    fn photos(count: u8) -> VecDeque<Wanted> {
         (0..count)
-            .map(|at| (format!("{at}.jpg").into(), ContentHash::from_bytes([at; 32])))
+            .map(|at| (format!("{at}.jpg").into(), ContentHash::from_bytes([at; 32]), false))
             .collect()
     }
 
@@ -129,8 +141,7 @@ mod tests {
     fn photos_go_out_in_order_to_a_few_workers_at_a_time() {
         let mut ahead = Ahead::default();
         assert!(ahead.take(2).is_none(), "nothing to make yet");
-        ahead.restart();
-        let round = ahead.round();
+        let round = ahead.restart();
         assert!(ahead.fill(round, Path::new("/lib").into(), photos(3), quiet()));
         let first = ahead.take(2).expect("first");
         assert_eq!(first.path, Path::new("0.jpg"));
@@ -146,12 +157,10 @@ mod tests {
     #[test]
     fn a_newer_list_replaces_the_older_one() {
         let mut ahead = Ahead::default();
-        ahead.restart();
-        let old = ahead.round();
+        let old = ahead.restart();
         assert!(ahead.fill(old, Path::new("/lib").into(), photos(200), quiet()));
         let busy = ahead.take(1).expect("busy");
-        ahead.restart();
-        let new = ahead.round();
+        let new = ahead.restart();
         assert!(!ahead.fill(old, Path::new("/lib").into(), photos(5), quiet()), "too late");
         assert_eq!(ahead.progress(), None, "the older list came too late");
         assert!(ahead.fill(new, Path::new("/other").into(), photos(200), quiet()));

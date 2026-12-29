@@ -14,12 +14,14 @@ pub(crate) struct Placed {
     pub(crate) area: Area,
 }
 
-/// A PDF of `pages`, each the size of `paper`.
-pub(crate) fn document(paper: Paper, pages: &[Vec<Placed>]) -> Vec<u8> {
+/// A PDF of `pages`, each the size of `paper`, with an XMP packet that
+/// tells of it.
+pub(crate) fn document(paper: Paper, pages: &[Vec<Placed>], packet: &str) -> Vec<u8> {
     let mut pdf = Pdf::new();
     let mut next = Ref::new(1);
-    let (catalog, tree) = (next.bump(), next.bump());
-    pdf.catalog(catalog).pages(tree);
+    let (catalog, tree, details) = (next.bump(), next.bump(), next.bump());
+    pdf.catalog(catalog).pages(tree).metadata(details);
+    pdf.metadata(details, packet.as_bytes());
     let kids: Vec<Ref> =
         pages.iter().map(|page| write(&mut pdf, &mut next, (paper, tree), page)).collect();
     pdf.pages(tree).kids(kids.iter().copied()).count(whole(kids.len()));
@@ -90,18 +92,19 @@ mod tests {
             area: Area { x: 60, y: 60, width: 300, height: 200 },
         };
         let pages = [vec![photo.clone(), photo.clone()], vec![photo]];
-        let pdf = text(&document(Paper::A4, &pages));
+        let pdf = text(&document(Paper::A4, &pages, "<packet/>"));
         assert!(pdf.starts_with("%PDF-"));
         assert!(pdf.contains("/Count 2"));
         assert_eq!(pdf.matches("/Type /Page\n").count() + pdf.matches("/Type /Page ").count(), 2);
         assert_eq!(pdf.matches("/DCTDecode").count(), 3);
         assert!(pdf.contains("/MediaBox [0 0 595.2756 841.8898]"), "{pdf}");
         assert!(pdf.contains("/P1 Do"));
+        assert!(pdf.contains("/Metadata") && pdf.contains("<packet/>"));
     }
 
     #[test]
     fn no_pages_still_make_a_document() {
-        let pdf = text(&document(Paper::LETTER, &[]));
+        let pdf = text(&document(Paper::LETTER, &[], ""));
         assert!(pdf.contains("/Count 0") && pdf.trim_end().ends_with("%%EOF"));
     }
 }

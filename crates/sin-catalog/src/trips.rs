@@ -76,7 +76,7 @@ struct Photo<'a> {
 pub fn find(entries: &[Entry]) -> Vec<Trip> {
     let mut dated: Vec<(i64, Option<Place>, Option<&PlaceName>)> = entries
         .iter()
-        .filter(|entry| !entry.is_copy())
+        .filter(|entry| !entry.is_copy() && !entry.is_trashed())
         .filter_map(|entry| Some((entry.taken()?, entry.place(), entry.place_name.as_ref())))
         .collect();
     dated.sort_unstable_by_key(|(at, ..)| *at);

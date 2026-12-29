@@ -10,6 +10,7 @@ mod find;
 use std::path::Path;
 
 use rayon::prelude::*;
+use sin_catalog::Making;
 use sin_core::Facts;
 
 pub use self::find::find;
@@ -35,6 +36,27 @@ pub struct Print {
     pub angle: f64,
 }
 
+impl Print {
+    /// Which print of a scan this is, counted from one, and where it lay on
+    /// it, read back from what it says; none if it does not say so.
+    #[must_use]
+    pub fn from_making(making: &Making) -> Option<(usize, Self)> {
+        let number = making.what.strip_prefix(WHAT)?.trim_start().parse().ok()?;
+        let pair = |across, down| making.value::<f64>(across).zip(making.value::<f64>(down));
+        let (centre, size) = (pair("CentreX", "CentreY")?, pair("Width", "Height")?);
+        let print = Self { centre, size, angle: making.value("Angle")? };
+        let numbers = [centre.0, centre.1, size.0, size.1, print.angle];
+        numbers.iter().all(|number| number.is_finite()).then_some((number, print))
+    }
+
+    /// Whether it is no larger than a print that lies on the scan can be.
+    fn fits(&self, scan: &Deep) -> bool {
+        let across = f64::from(scan.width()).hypot(f64::from(scan.height()));
+        let most = 1.0..=across.ceil() + 1.0;
+        most.contains(&self.size.0) && most.contains(&self.size.1)
+    }
+}
+
 /// Finds the prints on the scan and saves each beside it as a JPEG.
 ///
 /// Each keeps what the scan says, and what the library needs to know of
@@ -48,14 +70,9 @@ pub struct Print {
 /// all.
 pub fn split(root: &Path, source: &Source) -> Result<Vec<Facts>, String> {
     let scan = made::read(root, source)?;
-    let named = |error: std::io::Error| format!("{}: {error}", source.origin.relative.display());
-    let save = |(number, print): (usize, &Print)| {
-        let what = format!("{WHAT} {}", number + 1);
-        made::save(root, &cut(&scan, print), &source.origin, &what, Format::Jpeg).map_err(named)
-    };
     let mut saved: Vec<Facts> = Vec::new();
-    for found in find(&scan).iter().enumerate() {
-        match save(found) {
+    for (number, print) in (1..).zip(find(&scan)) {
+        match save(root, (source, &scan), (number, &print)) {
             Ok(facts) => saved.push(facts),
             Err(why) => {
                 for facts in &saved {
@@ -66,6 +83,48 @@ pub fn split(root: &Path, source: &Source) -> Result<Vec<Facts>, String> {
         }
     }
     Ok(saved)
+}
+
+/// Cuts one print out of the scan again, from where it lay on it, and saves
+/// it beside the scan under a new name.
+///
+/// # Errors
+///
+/// When the scan cannot be read, the print never lay on it, or it cannot
+/// be saved.
+pub fn again(
+    root: &Path,
+    source: &Source,
+    (number, print): (usize, &Print),
+) -> Result<Facts, String> {
+    let scan = made::read(root, source)?;
+    if !print.fits(&scan) {
+        let scan = source.origin.relative.display();
+        return Err(format!("The print is larger than {scan}, which it is said to lie on."));
+    }
+    save(root, (source, &scan), (number, print))
+}
+
+/// Saves one print, cut out of the scan as it was read, beside it.
+fn save(
+    root: &Path,
+    (source, scan): (&Source, &Deep),
+    (number, print): (usize, &Print),
+) -> Result<Facts, String> {
+    let making = making(source, number, print);
+    made::save(root, &cut(scan, print), &source.origin, &making, Format::Jpeg)
+        .map_err(|error| format!("{}: {error}", source.origin.relative.display()))
+}
+
+/// How a print is made: from the scan, where it lies on it.
+fn making(source: &Source, number: usize, print: &Print) -> Making {
+    let ((x, y), (width, height)) = (print.centre, print.size);
+    Making::new(&format!("{WHAT} {number}"), vec![source.original()])
+        .with("CentreX", &x)
+        .with("CentreY", &y)
+        .with("Width", &width)
+        .with("Height", &height)
+        .with("Angle", &print.angle)
 }
 
 /// The print cut out of the scan and turned level.

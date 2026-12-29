@@ -161,3 +161,36 @@ fn the_remaining_edits_set_their_field() {
     assert_eq!(meta.label, Some(Label::Blue));
     assert!(meta.favorite && meta.place == place && meta.rotation.degrees() == 90);
 }
+
+#[test]
+fn what_a_takeout_says_is_added_and_takes_nothing_off() {
+    let taken = sin_core::LocalSecond::from_unix(9);
+    let place = Place::try_new(48.0, 2.0, None);
+    let told = |caption: &str| Extras {
+        taken: Some(taken),
+        place,
+        caption: Some(caption.into()),
+        ..Extras::new(true, ["ann", "Ben"], [])
+    };
+    let mut meta = Meta::default();
+    meta.gain(&told("Sea"));
+    assert_eq!((meta.favorite, meta.taken, meta.place), (true, Some(When::At(taken)), place));
+    assert_eq!((meta.caption.as_deref(), meta.names()), (Some("Sea"), ["Ben", "ann"].into()));
+    let before = meta.clone();
+    meta.gain(&told("Lake"));
+    meta.gain(&Extras::default());
+    assert_eq!(meta, before, "what it has stays");
+}
+
+#[test]
+fn a_photo_in_googles_bin_is_rejected_unless_the_user_said_otherwise() {
+    let binned = Extras { is_trashed: true, ..Extras::default() };
+    let after = |flag: Flag, extras: &Extras| {
+        let mut meta = Meta { flag, ..Meta::default() };
+        meta.gain(extras);
+        meta.flag
+    };
+    assert_eq!(after(Flag::Unflagged, &binned), Flag::Rejected);
+    assert_eq!(after(Flag::Picked, &binned), Flag::Picked);
+    assert_eq!(after(Flag::Unflagged, &Extras::default()), Flag::Unflagged);
+}

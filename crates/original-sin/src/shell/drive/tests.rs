@@ -58,11 +58,17 @@ fn downloading_fills_a_staging_folder() {
 fn a_failing_network_is_reported_and_staging_is_per_folder() {
     let failing = Canned::new(Err(Failure::Network("offline".into())));
     assert!(list(failing.as_ref(), session(), "root", &AtomicBool::new(false)).is_err());
-    assert!(staging("abc/def").ends_with("drive/abc_def"));
+    assert!(staging("abc/def", "Ann").ends_with("drive/abc_def"));
+    assert_ne!(staging("root", "Ann (ann@example.com)"), staging("root", "Ann (a@example.com)"));
     let (post, inbox) = post();
     let stop = Arc::new(AtomicBool::new(false));
     run(
-        Cmd::Download { session: session(), files: vec![], folder: "x".into() },
+        Cmd::Download {
+            session: session(),
+            files: vec![],
+            folder: "x".into(),
+            account: "Ann".into(),
+        },
         post,
         &stop,
         failing,

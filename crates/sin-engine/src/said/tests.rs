@@ -38,7 +38,7 @@ fn photoshop_segment(record: &[u8]) -> Vec<u8> {
 }
 
 fn tiff(fields: &[Field]) -> Vec<u8> {
-    crate::restore::tiff_of(fields, true).expect("written")
+    crate::fixture::tiff_of(fields, true).expect("written")
 }
 
 fn exif_segment(fields: &[Field]) -> Vec<u8> {

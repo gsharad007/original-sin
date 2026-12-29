@@ -30,6 +30,8 @@ pub enum Destination {
     /// Opened in the PDF viewer, from the app's cache.
     Printer,
     Folder(PathBuf),
+    /// Beside this file of pages, which are made again, and named after it.
+    Beside(PathBuf),
 }
 
 /// Pages to make: the photos, how they are laid out and where they go.
@@ -105,8 +107,7 @@ impl Library {
         if items.is_empty() {
             return Vec::new();
         }
-        let options = self.printing.options;
-        let total = items.len();
+        let (options, total) = (self.printing.options, items.len());
         self.start(Kind::Print, total, Cmd::Print(Pages { root, items, options, to }))
     }
 }

@@ -44,10 +44,35 @@ pub(crate) fn fitted(
     Rect::from_center_size(area.center(), size * scale)
 }
 
+/// Paints `texture` over the whole of `area`, cutting off what does not
+/// fit, and says where all of it would go.
+pub(crate) fn filling(
+    ui: &egui::Ui,
+    texture: &TextureHandle,
+    area: Rect,
+    rotation: Rotation,
+) -> Rect {
+    let size = turned(texture, rotation);
+    let scale = (area.width() / size.x.max(1.0)).max(area.height() / size.y.max(1.0));
+    let rect = Rect::from_center_size(area.center(), texture.resolution_vec2() * scale);
+    ui.painter_at(area).add(turned_mesh(texture, rect, rotation));
+    Rect::from_center_size(area.center(), size * scale)
+}
+
+/// All of `texture` over `rect`, turned about its middle.
+fn turned_mesh(texture: &TextureHandle, rect: Rect, rotation: Rotation) -> egui::Mesh {
+    let whole = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+    let mut mesh = egui::Mesh::with_texture(texture.id());
+    mesh.add_rect_with_uv(rect, whole, Color32::WHITE);
+    let angle = f32::from(rotation.degrees()).to_radians();
+    mesh.rotate(egui::emath::Rot2::from_angle(angle), rect.center());
+    mesh
+}
+
 /// A dim box where a picture will appear once loaded.
 pub(crate) fn placeholder(ui: &egui::Ui, area: Rect, label: &str) {
     let painter = ui.painter_at(area);
-    painter.rect_filled(area, 6.0, Color32::from_gray(38));
+    painter.rect_filled(area, 4.0, Color32::from_gray(38));
     let font = egui::FontId::proportional((area.height() / 4.0).clamp(10.0, 28.0));
     painter.text(area.center(), egui::Align2::CENTER_CENTER, label, font, Color32::from_gray(110));
 }

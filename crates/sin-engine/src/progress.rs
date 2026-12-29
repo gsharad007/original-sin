@@ -9,7 +9,7 @@ pub enum Phase {
     ReadingTakeout,
     /// Judging the Takeout's files against the library.
     Comparing,
-    /// Looking at the pictures of files still undecided, in a deep scan.
+    /// Looking at pictures, to tell the same shot from another.
     Looking,
     /// Copying files into the library.
     Copying,

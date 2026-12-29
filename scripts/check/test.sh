@@ -14,7 +14,7 @@ named=()
 for test in "${own[@]}"; do filter="$filter - binary($test)"; named+=(--test "$test"); done
 cargo=(--workspace --all-features --locked)
 run() {
-  cargo nextest run "${cargo[@]}" "$@" -E "$filter"
+  cargo nextest run --no-fail-fast "${cargo[@]}" "$@" -E "$filter"
   cargo test "${cargo[@]}" "$@" --doc
   [ ${#named[@]} -eq 0 ] || cargo test "${cargo[@]}" "$@" "${named[@]}"
 }

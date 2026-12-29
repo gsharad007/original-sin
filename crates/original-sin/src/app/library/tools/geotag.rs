@@ -108,10 +108,8 @@ fn loaded(track: &Track) -> String {
 /// else by the photo's own universal time, else by the clocks the track
 /// recorded where it went, else taking its clock as universal time.
 fn when_on_track(entry: &Entry, track: &Track, typed: Option<i64>) -> Option<UtcSecond> {
-    if typed.is_none()
-        && entry.meta.taken.is_none()
-        && let Some(utc) = entry.facts.utc
-    {
+    let is_untold = typed.is_none() && entry.meta.taken.is_none();
+    if let Some(utc) = entry.facts.utc.filter(|_| is_untold) {
         return Some(utc);
     }
     let local = entry.local()?;

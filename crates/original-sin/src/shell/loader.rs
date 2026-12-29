@@ -9,21 +9,24 @@ use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
 
 use eframe::egui::{self, ColorImage, TextureOptions};
 use image::{DynamicImage, RgbaImage};
 use sin_cloud::http::Transport;
 use sin_cloud::tiles::Tiles;
 use sin_core::ContentHash;
-use sin_imaging::{colour, picture, thumbs};
+use sin_imaging::{colour, picture, previews, thumbs};
 
 mod ahead;
 mod card;
+mod gate;
 
-use ahead::Ahead;
+use ahead::{Ahead, Wanted};
 pub(crate) use ahead::{Tell, Told};
 
 use super::detach;
+use crate::app::library::Making;
 use crate::app::library::colours::Colours;
 use crate::gallery::{Gallery, Key};
 
@@ -78,6 +81,8 @@ pub(super) struct Loader {
     done: Receiver<(Key, Option<ColorImage>)>,
     server: String,
     colours: Colours,
+    /// Looks for a graphics card.
+    search: Option<JoinHandle<()>>,
 }
 
 impl Loader {
@@ -106,24 +111,24 @@ impl Loader {
             detach(move || work(&shared, &sender, &ctx));
         }
         let (pending, server, colours) = (HashSet::new(), server.to_owned(), Colours::Standard);
-        Self { shared, pending, done, server, colours }
+        Self { shared, pending, done, server, colours, search: None }
     }
 
     /// Looks for a graphics card to draw edits with, in the background, as
     /// the `SIN_GPU` setting allows, and says which it found. Until then,
     /// and without one, the CPU draws.
     pub(super) fn find_card(
-        &self,
+        &mut self,
         setting: Option<String>,
         found: impl FnOnce(String) + Send + 'static,
     ) {
         let shared = Arc::clone(&self.shared);
-        detach(move || {
+        self.search = Some(std::thread::spawn(move || {
             shared.card.find(card::allowed(setting.as_deref()));
             if let Some(name) = shared.card.name() {
                 found(name.to_owned());
             }
-        });
+        }));
     }
 
     /// Queues the pictures that are wanted and not already on their way.
@@ -170,38 +175,21 @@ impl Loader {
     /// photos that the cache lacks, in place of any asked for before. The
     /// cache is first trimmed to make room under `limit` bytes, and only
     /// as many are made as then fit; `tell` hears what it holds and how
-    /// far the making has got.
-    pub(super) fn make_ahead(
-        &self,
-        root: PathBuf,
-        photos: Vec<(PathBuf, ContentHash)>,
-        limit: u64,
-        tell: Tell,
-    ) {
+    /// far the making has got. If `large`, screen-size copies of photos in
+    /// added folders follow; if not, those there are go.
+    pub(super) fn make_ahead(&self, making: Making, tell: Tell) {
         let Some(cache) = self.shared.cache.clone() else { return };
-        let round = {
-            let mut queue = self.lock();
-            queue.ahead.restart();
-            queue.ahead.round()
-        };
+        let round = self.lock().ahead.restart();
         let shared = Arc::clone(&self.shared);
         detach(move || {
-            let (missing, usage) = plan(&cache, photos, limit);
-            tell(Told::Usage(usage));
-            let total = missing.len();
-            let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
-            // WHY: told while the list is held, so no count can overtake it
-            if queue.ahead.fill(round, root.into(), missing, Arc::clone(&tell)) {
-                tell(Told::Progress(0, total));
-            }
-            drop(queue);
+            begin_ahead(&shared, (round, &cache), (&making, &tell));
             shared.ready.notify_all();
         });
     }
 
     /// Stops making thumbnails ahead.
     pub(super) fn stop_ahead(&self) {
-        self.lock().ahead.restart();
+        let _round = self.lock().ahead.restart();
     }
 
     /// How many thumbnails have been made ahead, of how many, while some
@@ -219,10 +207,9 @@ impl Loader {
     pub(super) fn deliver(&mut self, gallery: &mut Gallery, ctx: &egui::Context) {
         while let Ok((key, image)) = self.done.try_recv() {
             self.pending.remove(&key);
-            match image {
-                Some(image) => {
-                    gallery.insert(key, ctx.load_texture("picture", image, TextureOptions::LINEAR));
-                }
+            let shown = |image| ctx.load_texture("picture", image, TextureOptions::LINEAR);
+            match image.map(shown) {
+                Some(texture) => gallery.insert(key, texture),
                 None => gallery.fail(key),
             }
         }
@@ -270,27 +257,64 @@ fn screen(colours: &Colours) -> Result<Option<colour::Screen>, String> {
     }
 }
 
-/// The photos whose thumbnails the cache lacks, as many as fit under
-/// `limit` once it is trimmed to make room, and what it then holds.
-fn plan(
-    cache: &Path,
-    photos: Vec<(PathBuf, ContentHash)>,
-    limit: u64,
-) -> (VecDeque<(PathBuf, ContentHash)>, thumbs::Usage) {
-    let keep: HashSet<_> = photos.iter().map(|(_, content)| *content).collect();
-    let mut missing: VecDeque<_> = photos
-        .into_iter()
-        .filter(|(_, content)| !picture::thumbnail_file(cache, *content).exists())
-        .collect();
-    let usage = thumbs::trim(cache, limit, missing.len(), &keep);
-    missing.truncate(usage.room(limit));
+/// Lists what is to be made ahead for the workers, telling what the cache
+/// holds and how much there is to do.
+fn begin_ahead(shared: &Shared, (round, cache): (u64, &Path), (making, tell): (&Making, &Tell)) {
+    let (missing, usage) = plan(cache, making);
+    tell(Told::Usage(usage));
+    if making.large {
+        tell(Told::Large(previews::usage(cache)));
+    }
+    let total = missing.len();
+    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    // WHY: told while the list is held, so no count can overtake it
+    if queue.ahead.fill(round, making.root.clone().into(), missing, Arc::clone(tell)) {
+        tell(Told::Progress(0, total));
+    }
+}
+
+/// The photos whose thumbnails the cache lacks, as many as fit under the
+/// limit once it is trimmed to make room, then those whose screen-size
+/// copies it lacks; and what it holds before any is made.
+fn plan(cache: &Path, making: &Making) -> (VecDeque<Wanted>, thumbs::Usage) {
+    let keep: HashSet<_> = making.photos.iter().map(|(_, content)| *content).collect();
+    let thumbnail = |content| picture::thumbnail_file(cache, content);
+    let mut missing: VecDeque<_> = lacking(making, thumbnail).map(|(p, c)| (p, c, false)).collect();
+    let usage = thumbs::trim(cache, making.limit, missing.len(), &keep);
+    missing.truncate(usage.room(making.limit));
+    missing.extend(plan_large(cache, making));
     (missing, usage)
 }
 
+/// The photos in added folders whose screen-size copies the cache lacks;
+/// if none are wanted, those there go.
+fn plan_large(cache: &Path, making: &Making) -> Vec<Wanted> {
+    if !making.large {
+        // WHY: what cannot be removed now is removed the next time
+        drop(previews::clear(cache));
+        return Vec::new();
+    }
+    let added = lacking(making, |content| previews::file(cache, content));
+    added.filter(|(path, _)| path.is_absolute()).map(|(p, c)| (p, c, true)).collect()
+}
+
+/// The photos without this file in the cache whose own can be read now.
+fn lacking(
+    making: &Making,
+    file: impl Fn(ContentHash) -> PathBuf,
+) -> impl Iterator<Item = (PathBuf, ContentHash)> {
+    let without = making.photos.iter().filter(move |(_, content)| !file(*content).exists());
+    without.filter(|(path, _)| path.is_relative() || path.exists()).cloned()
+}
+
 impl Drop for Loader {
-    /// Stops the work ahead, which no one is left to see.
+    /// Stops the work ahead, which no one is left to see, and waits for
+    /// the graphics card to be let go of: a driver still at work while the
+    /// app exits crashes it.
     fn drop(&mut self) {
-        self.lock().ahead.restart();
+        self.stop_ahead();
+        self.shared.card.close();
+        let _ended = self.search.take().map(JoinHandle::join);
     }
 }
 
@@ -317,9 +341,11 @@ fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
     let cache = shared.cache.as_deref();
     if let Some(cache) = cache {
         // WHY: a photo that cannot be read is tried again when it is shown
-        let _made = picture::keep_thumbnail(&photo.root, &photo.path, photo.content, cache);
+        let make = if photo.large { previews::keep } else { picture::keep_thumbnail };
+        let _made = make((&photo.root, &photo.path), photo.content, cache);
     }
     let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let large = queue.ahead.has_large();
     let last = queue.ahead.finish(photo.round).and_then(|(done, total, tell)| {
         tell(Told::Progress(done, total));
         (done == total).then_some(tell)
@@ -327,6 +353,9 @@ fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
     drop(queue);
     shared.ready.notify_one();
     if let (Some(tell), Some(cache)) = (last, cache) {
+        if large {
+            tell(Told::Large(previews::usage(cache)));
+        }
         tell(Told::Usage(thumbs::usage(cache)));
     }
 }
@@ -379,7 +408,11 @@ fn base(
     if kept.is_some() {
         return kept;
     }
-    let decoded = Arc::new(picture::base(root, path, BASE_SIDE)?);
+    let cached = (content, shared.cache.as_deref());
+    let decoded = Arc::new(picture::base_or_kept((root, path), cached, BASE_SIDE)?);
+    if path.is_absolute() && !path.exists() {
+        return Some(decoded);
+    }
     let mut bases = shared.bases.lock().unwrap_or_else(PoisonError::into_inner);
     bases.push_back((name, Arc::clone(&decoded)));
     if bases.len() > BASES {

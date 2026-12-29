@@ -13,7 +13,7 @@ use crate::app::library::{Cmd as LibraryCmd, Purpose};
 fn opened() -> Harness<'static, State> {
     let app = idle_app();
 
-    tool_opened(app, "Print\u{2026} (Ctrl+P)")
+    tool_opened(app, "Print\u{2026} Ctrl+P")
 }
 
 fn sent_print(harness: &Harness<'static, State>) -> Option<(usize, PrintOptions, Destination)> {

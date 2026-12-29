@@ -1,4 +1,5 @@
 mod absolving;
+mod brings;
 mod bucket;
 mod command;
 mod findings;
@@ -11,12 +12,14 @@ mod tally;
 mod under_way;
 
 pub use absolving::Absolving;
+pub use brings::Brings;
 pub use bucket::{Bucket, Filter, Stance};
-pub use command::{Cmd, ScanRequest, Side};
-pub use findings::{Commit, Findings};
+pub use command::{Beside, Cmd, ScanRequest, Side};
+pub use findings::gains_of;
+pub use findings::{Commit, Findings, Told};
 pub use finished::{Finished, Summary};
-pub use message::{Msg, ScanEnd};
-pub use preview::{Preview, is_previewable};
+pub use message::{Msg, ScanEnd, Seen};
+pub use preview::{Looks, Preview, is_previewable};
 pub use scanning::Scanning;
 pub use setup::Setup;
 pub use tally::Tally;

@@ -87,6 +87,7 @@ pub(crate) fn title(first: i64, last: i64) -> String {
 pub fn find(entries: &[Entry]) -> Vec<Event> {
     let mut taken: Vec<(i64, Option<&str>)> = entries
         .iter()
+        .filter(|entry| !entry.is_trashed())
         .filter_map(|e| Some((e.taken()?, e.place_name.as_ref().map(|n| n.city.as_str()))))
         .collect();
     taken.sort_unstable();

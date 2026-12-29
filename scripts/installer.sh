@@ -6,4 +6,5 @@ version=${1:?version}
 programs=$(printenv 'ProgramFiles(x86)' || echo 'C:/Program Files (x86)')
 iscc="$programs/Inno Setup 6/ISCC.exe"
 [ -x "$iscc" ] || choco install innosetup --yes --no-progress
-"$iscc" "/DAppVersion=$version" "/O$PWD/dist" packaging/windows/original-sin.iss
+# WHY: Git Bash turns an argument that opens with a slash into a path, and these are options
+MSYS2_ARG_CONV_EXCL='*' "$iscc" "/DAppVersion=$version" "/O$(cygpath -w "$PWD/dist")" packaging/windows/original-sin.iss

@@ -6,10 +6,11 @@
 //! says which table, the first predictions, the curve and the black
 //! level.
 
+use super::super::filter::Pattern;
 use super::super::ljpeg::{Bits, Table};
 use super::super::sensor::{self, Readings};
 use super::super::tiff::{self, Ifd, Order};
-use super::{Camera, by_colour, maker_note, pattern, strip, words};
+use super::{Camera, by_colour, edge, maker_note, packed, strips, words};
 
 const LINEARIZATION: u16 = 0x0096;
 const BLACK: u16 = 0x003d;
@@ -51,17 +52,18 @@ pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     let (main, raw, shape) = sensor::main_and_raw(found)?;
     let bits = u32::try_from(raw.number_at(258, 0)?).ok().filter(|b| (12..=16).contains(b))?;
     let note = maker_note(bytes, main).and_then(|(_, note)| note_directory(note));
-    let samples = samples(strip(bytes, raw)?, raw, note.as_ref(), shape, bits)?;
-    let readings = Readings::new(shape, pattern(raw)?, samples)?;
-    Some(Camera { readings, black: black_of(note.as_ref(), bits), bits })
+    let samples = samples(&strips(bytes, raw)?, raw, note.as_ref(), shape, bits)?;
+    let readings = Readings::new(shape, Pattern::tagged(raw)?, samples)?;
+    let black = (black_of(note.as_ref(), bits), true);
+    Some(Camera { readings: edge::trimmed(readings)?, black, bits })
 }
 
 /// The black levels the maker note gives, scaled to the readings' bits;
-/// none known if it gives none.
-fn black_of(note: Option<&Ifd<'_>>, bits: u32) -> ([f32; 3], bool) {
+/// where it gives none, the camera took them off already.
+fn black_of(note: Option<&Ifd<'_>>, bits: u32) -> [f32; 3] {
     let levels = note.and_then(|note| note.numbers(BLACK)).and_then(|levels| by_colour(&levels));
     let scale = f32::from(1_u16 << (14 - bits.min(14)));
-    levels.map_or(([0.0; 3], false), |levels| (levels.map(|v| v / scale), true))
+    levels.unwrap_or_default().map(|level| level / scale)
 }
 
 /// The readings, stored as they are or compressed as the note says.
@@ -74,13 +76,11 @@ fn samples(
 ) -> Option<Vec<u16>> {
     let count = width.checked_mul(height)?;
     match raw.number_at(259, 0)? {
-        1 => words(raw.order(), data, count),
-        COMPRESSED => {
-            let note = note?;
-            let scheme = Scheme::of(note.bytes(LINEARIZATION)?, note.order(), bits)?;
-            // WHY: every reading takes a bit at least
-            (data.len().saturating_mul(8) >= count).then_some(())?;
-            scheme.decode(data, (width, height))
+        1 if data.len() / 2 >= count => words(raw.order(), data, count),
+        1 => packed::plain(data, bits, count),
+        // WHY: every reading takes a bit at least
+        COMPRESSED if data.len().saturating_mul(8) >= count => {
+            Scheme::told(note?, bits)?.decode(data, (width, height))
         }
         _ => None,
     }
@@ -104,6 +104,10 @@ struct Scheme {
 }
 
 impl Scheme {
+    fn told(note: &Ifd<'_>, bits: u32) -> Option<Self> {
+        Self::of(note.bytes(LINEARIZATION)?, note.order(), bits)
+    }
+
     /// From the maker note's linearisation tag, in the note's order.
     fn of(meta: &[u8], order: Order, bits: u32) -> Option<Self> {
         let (version, minor) = (*meta.first()?, *meta.get(1)?);

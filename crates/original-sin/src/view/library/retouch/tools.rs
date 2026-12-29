@@ -2,54 +2,35 @@
 //! colour by hue, noise reduction, clarity and dehazing, and the lens and
 //! perspective corrections.
 
-use eframe::egui::{self, CollapsingHeader};
+use eframe::egui::{self, RichText};
 use sin_catalog::develop::{Adjust, BANDS, Develop, Optic, Part};
 
 use super::{
-    Brush, Dial, Library, Msg, adjust, amount, edit, level, muted, send, signed, tucked, tuned,
+    Brush, Dial, Library, Msg, able_row, adjust, amount, brush_button, edit, level, line, muted,
+    send, signed, tuned,
 };
 
 /// A button to pick the white balance from the photo, and one to undo it.
 pub(super) fn white_balance(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    let picking = library.retouch.brush == Some(Brush::Neutral);
-    let mut picked = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        let pick = ui
-            .selectable_label(picking, "Pick white balance\u{2026}")
-            .on_hover_text("Click a part of the photo that should be grey or white");
-        let brush = (!picking).then_some(Brush::Neutral);
-        picked.extend(pick.clicked().then(|| send(edit::Msg::Brush(brush))));
-        if recipe.neutral.is_some() && ui.button("Reset white balance").clicked() {
-            picked.push(adjust(Adjust::Neutral(None)));
-        }
-    });
-    if picking {
-        ui.label(muted("Click a part that should be grey or white."));
-    }
-    picked
+    let pick = ("Pick white balance\u{2026}", "Then click the photo", Brush::Neutral);
+    let picked = brush_button(library, pick, ui);
+    ui.label(muted("Click a part that should be grey or white."));
+    let reset = ("Reset white balance", recipe.neutral.is_some(), adjust(Adjust::Neutral(None)));
+    picked.into_iter().chain(able_row(ui, [reset])).collect()
 }
 
 /// Each band of hues turned, made stronger or weaker, and lightened or
 /// darkened on its own.
 pub(super) fn hues(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    tucked("Colour by hue", ui, |ui| {
-        let parts = [
-            (Part::Hue, "Hue shift"),
-            (Part::Saturation, "Saturation by hue"),
-            (Part::Lightness, "Lightness by hue"),
-        ];
-        let mut picked = Vec::new();
-        for (part, title) in parts {
-            let body = CollapsingHeader::new(title)
-                .id_salt(("hue-part", title))
-                .show(ui, |ui| bands(recipe, part, ui));
-            picked.extend(body.body_returned.unwrap_or_default());
-        }
-        if !recipe.bands.is_none() && ui.button("Reset colour by hue").clicked() {
-            picked.push(adjust(Adjust::ClearBands));
-        }
-        picked
-    })
+    let some = !recipe.bands.is_none();
+    let mut picked = able_row(ui, [("Reset hues", some, adjust(Adjust::ClearBands))]);
+    for (part, title) in
+        [(Part::Hue, "Shift"), (Part::Saturation, "Saturation"), (Part::Lightness, "Lightness")]
+    {
+        ui.label(RichText::new(title).strong());
+        picked.extend(ui.push_id(title, |ui| bands(recipe, part, ui)).inner);
+    }
+    picked
 }
 
 /// One slider a band for one part of the colour.
@@ -77,44 +58,37 @@ type Correction = fn(i8) -> Optic;
 /// A button to correct the chosen photos as their lenses were measured,
 /// and one to take a photo's profile off.
 fn profile(profiled: bool, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        let find = ui.button("Use lens profile").on_hover_text(
-            "Correct distortion, colour fringes and dark corners as measured for the lens. \
-                Uses the lens profiles darktable, RawTherapee or lensfun install.",
-        );
-        picked.extend(find.clicked().then(|| send(edit::Msg::FindLensProfiles)));
-        if profiled && ui.button("Remove profile").clicked() {
-            picked.push(adjust(Adjust::Optic(Optic::Profile(None))));
-        }
-    });
-    if profiled {
-        ui.label(muted("The lens's profile is applied; the dials below add to it."));
-    }
+    let what = "Correct distortion, colour fringes and dark corners as measured for the lens. \
+                Uses the lens profiles darktable, RawTherapee or lensfun install.";
+    let off = adjust(Adjust::Optic(Optic::Profile(None)));
+    let buttons = [
+        ("Use lens profile", true, send(edit::Msg::FindLensProfiles)),
+        ("Remove profile", profiled, off),
+    ];
+    let picked = able_row(ui, buttons);
+    let says = if profiled { "Profile on; the dials add to it." } else { "No profile in use." };
+    line(ui, ui.available_width(), muted(says));
+    ui.label(muted(what).small());
     picked
 }
 
 /// The corrections for the lens and for a camera tilted up, down or
 /// sideways.
 pub(super) fn lens(recipe: &Develop, ui: &mut egui::Ui) -> Vec<Msg> {
-    tucked("Lens and perspective", ui, |ui| {
-        let optics = &recipe.optics;
-        let dials: [(&str, i8, Correction); 6] = [
-            ("Distortion", optics.distortion, Optic::Distortion),
-            ("Upright", optics.vertical, Optic::Vertical),
-            ("Sideways", optics.horizontal, Optic::Horizontal),
-            ("Vignetting", optics.vignetting, Optic::Vignetting),
-            ("Red fringe", optics.red_fringe, Optic::RedFringe),
-            ("Blue fringe", optics.blue_fringe, Optic::BlueFringe),
-        ];
-        let mut picked = profile(optics.profile.is_some(), ui);
-        ui.label(muted(
-            "Distortion straightens bowed lines; upright and sideways square a tilted camera.",
-        ));
-        for (label, value, optic) in dials {
-            let dial = Dial::new(label, f64::from(value), -100.0..=100.0);
-            picked.extend(tuned(ui, dial, |value| Adjust::Optic(optic(signed(value)))));
-        }
-        picked
-    })
+    let optics = &recipe.optics;
+    let dials: [(&str, i8, Correction); 6] = [
+        ("Distortion", optics.distortion, Optic::Distortion),
+        ("Upright", optics.vertical, Optic::Vertical),
+        ("Sideways", optics.horizontal, Optic::Horizontal),
+        ("Vignetting", optics.vignetting, Optic::Vignetting),
+        ("Red fringe", optics.red_fringe, Optic::RedFringe),
+        ("Blue fringe", optics.blue_fringe, Optic::BlueFringe),
+    ];
+    let mut picked = Vec::new();
+    for (label, value, optic) in dials {
+        let dial = Dial::new(label, f64::from(value), -100.0..=100.0);
+        picked.extend(tuned(ui, dial, |value| Adjust::Optic(optic(signed(value)))));
+    }
+    picked.extend(profile(optics.profile.is_some(), ui));
+    picked
 }

@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+PackageIdentifier: gsharad007.OriginalSin
+PackageVersion: "@VERSION@"
+PackageLocale: en-GB
+Publisher: gsharad007
+PublisherUrl: https://github.com/gsharad007
+PublisherSupportUrl: https://github.com/gsharad007/original-sin/issues
+PackageName: Original Sin
+PackageUrl: https://github.com/gsharad007/original-sin
+License: Proprietary
+LicenseUrl: https://github.com/gsharad007/original-sin/blob/v@VERSION@/LICENSE
+Copyright: Copyright (c) 2026 gsharad007. All rights reserved.
+ShortDescription: A photo and video library that never changes an original.
+Description: |-
+  Browse, rate, tag, map, edit and import photos and videos from phones, cameras, Google Drive and Google Takeout.
+  Imports only add what the library lacks, and edits are kept beside the photos, so the originals stay as they were.
+  Playing and making videos needs ffmpeg, which is installed separately.
+Tags:
+  - camera
+  - gallery
+  - google-takeout
+  - photo-library
+  - photos
+  - raw
+  - videos
+ReleaseNotesUrl: https://github.com/gsharad007/original-sin/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

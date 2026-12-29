@@ -1,10 +1,10 @@
-//! Trips: days away from home, listed by year and named by where they went.
+//! Trips: days away from home, listed newest first and named by where they went.
 
 use egui_kittest::kittest::Queryable;
 use sin_catalog::{Albums, Catalog, Entry, PlaceName};
 use sin_core::Place;
 
-use super::{app_of, browses_five, harness};
+use super::{app_of, browses_five, harness, press};
 use crate::app::App;
 use crate::app::library::testing::entry;
 
@@ -37,21 +37,19 @@ fn travelled() -> App {
 }
 
 #[test]
-fn trips_are_listed_under_their_year_by_name_and_browsed() {
+fn trips_are_listed_by_name_and_browsed() {
     let mut harness = harness(travelled());
-    harness.get_by_label("Trips (1)").click();
-    harness.run();
-    harness.get_by_label_contains("2024 (1)").click();
-    harness.run();
-    browses_five(&mut harness, "Lisbon \u{b7} 3\u{2013}4 Jun   5");
+    press(&mut harness, "Trips");
+    browses_five(&mut harness, "Lisbon \u{b7} 3\u{2013}4 Jun 2024   5");
 }
 
 #[test]
-fn with_no_places_there_is_no_trips_section() {
+fn with_no_places_the_trips_say_what_fills_them() {
     let mut app = travelled();
     let unplaced =
         (1..=9).map(|day| entry(&format!("{day}.jpg"), &format!("2024:05:0{day} 12:00:00")));
     app.library.adopt(Catalog::new(unplaced.collect(), Albums::default()), None);
-    let harness = harness(app);
-    assert!(harness.query_by_label_contains("Trips").is_none());
+    let mut harness = harness(app);
+    press(&mut harness, "Trips");
+    harness.get_by_label("Days away from home show here.");
 }

@@ -29,7 +29,11 @@ if [ "$os" = linux ]; then
   (cd dist && sha256sum ./*.deb | sed 's| \./| |' >> "$name.sha256")
 fi
 if [ "$os" = windows ]; then
-  scripts/installer.sh "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-  (cd dist && sha256sum ./*-setup.exe | sed 's| \./| |' >> "$name.sha256")
+  version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+  scripts/installer.sh "$version"
+  scripts/velopack.sh "$version" "target/release/original-sin$exe"
+  cp dist/velopack/OriginalSin-win-Setup.exe "dist/original-sin-$version-windows-x86_64-self-updating-setup.exe"
+  cp "dist/velopack/OriginalSin-$version-full.nupkg" dist/velopack/releases.win.json dist/
+  (cd dist && sha256sum ./*-setup.exe ./*.nupkg ./releases.win.json | sed 's| \./| |' >> "$name.sha256")
 fi
 echo "dist/$name"

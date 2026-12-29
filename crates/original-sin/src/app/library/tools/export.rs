@@ -56,13 +56,12 @@ impl Library {
 
     pub(in crate::app::library) fn sheet_items(&self, batch: &[usize]) -> Vec<SheetItem> {
         let entries = batch.iter().filter_map(|&at| self.catalog.get(at)).filter(|e| !e.is_video());
-        entries
-            .map(|e| SheetItem {
-                relative: e.path().to_path_buf(),
-                content: e.facts.content,
-                rotation: e.meta.rotation,
-                develop: e.meta.develop.clone(),
-            })
-            .collect()
+        let item = |e: &sin_catalog::Entry| SheetItem {
+            relative: e.path().to_path_buf(),
+            content: e.facts.content,
+            rotation: e.meta.rotation,
+            develop: e.meta.develop.clone(),
+        };
+        entries.map(item).collect()
     }
 }

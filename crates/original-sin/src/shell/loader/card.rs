@@ -18,6 +18,8 @@ use sin_core::ContentHash;
 use sin_gpu::{Gpu, Photo};
 use sin_imaging::develop;
 
+use super::gate::Gate;
+
 /// How many photos stay on the card: as many as stay decoded.
 const KEPT: usize = 3;
 /// The most of the card's memory photos kept on it take, past the one in
@@ -35,6 +37,8 @@ pub(super) struct Card {
     gpu: OnceLock<Option<Gpu>>,
     photos: Mutex<VecDeque<Kept>>,
     winners: Mutex<Winners>,
+    /// Shut as the app exits: exiting takes the driver's libraries apart.
+    gate: Gate,
 }
 
 /// Which cards the `SIN_GPU` setting allows: none ("off"), any, software
@@ -50,7 +54,14 @@ pub(super) fn allowed(setting: Option<&str>) -> Option<bool> {
 impl Card {
     /// Looks for a card, once; `software` as [`allowed`] gives it.
     pub(super) fn find(&self, software: Option<bool>) {
-        self.gpu.get_or_init(|| software.and_then(Gpu::find));
+        if let Some(_inside) = self.gate.enter() {
+            self.gpu.get_or_init(|| software.and_then(Gpu::find));
+        }
+    }
+
+    /// Waits until the card is let go of, and leaves it alone from then on.
+    pub(super) fn close(&self) {
+        self.gate.shut();
     }
 
     /// The card in use, if one was found.
@@ -73,6 +84,7 @@ impl Card {
             return cpu();
         }
         let card = || {
+            let _inside = self.gate.enter()?;
             let photo = self.uploaded(gpu, name, base)?;
             develop::developed_on(gpu, &photo, base, recipe, Some(side))
         };
@@ -224,6 +236,14 @@ mod tests {
         let red_eye = Develop { red_eye, ..tidy };
         assert_eq!(card.developed(named(0), &base, &red_eye, 64).dimensions(), (8, 8));
         assert_eq!(card.kept(), KEPT, "red-eye is drawn without the card");
+    }
+
+    #[test]
+    fn a_closed_card_is_not_looked_for() {
+        let card = Card::default();
+        card.close();
+        card.find(Some(true));
+        assert!(card.gpu.get().is_none() && card.gate.enter().is_none());
     }
 
     #[test]

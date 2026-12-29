@@ -90,8 +90,7 @@ fn drag(harness: &mut Harness<'static, State>, from: egui::Pos2, to: egui::Pos2)
 #[test]
 fn a_photo_swiped_far_enough_is_sorted_and_a_short_drag_springs_back() {
     let mut harness = sorting();
-    let panel = harness.get_by_label("Info").rect().min.x;
-    let middle = egui::pos2(panel / 2.0, 445.0);
+    let middle = egui::pos2(640.0, 445.0);
     drag(&mut harness, middle, middle + egui::vec2(40.0, 0.0));
     let viewer = harness.state().app.library.viewer.clone().expect("still sorting");
     assert_eq!((viewer.pan, flag(&harness, "a.jpg")), ((0.0, 0.0), Flag::Unflagged));

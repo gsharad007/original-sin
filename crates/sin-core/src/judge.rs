@@ -1,26 +1,46 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::facts::Facts;
+use crate::alike::Alike;
+use crate::facts::{Facts, is_tucked_away};
 use crate::hash::ContentHash;
-use crate::moment::LocalSecond;
-use crate::verdict::{Doubt, Judgement, Tier, Verdict};
+use crate::moment::{LocalSecond, UtcSecond};
+use crate::verdict::{Doubt, Judgement, Verdict};
+
+mod trashed;
+
+use trashed::Held;
+pub use trashed::only_trashed;
 
 type Moments<'a> = BTreeMap<LocalSecond, Vec<&'a Facts>>;
+/// The verdict on each Takeout file judged so far, by its path.
+type Verdicts<'a> = BTreeMap<&'a Path, Verdict>;
 
 /// A verdict on each Takeout file, in the Takeout's order: covered by the
 /// library, a copy of another Takeout file, to import, or for the user to
 /// review.
+///
+/// Only a file whose bytes the library holds is covered. One it holds only
+/// in a phone's bin, a hidden folder or a zip is not, and one that is in a
+/// bin itself is not imported unasked.
 #[must_use]
 pub fn judge(library: &[Facts], takeout: &[Facts]) -> Vec<Judgement> {
     let (reps, mut verdicts) = collapse_copies(takeout);
-    let rest = split_exact(library, reps, &mut verdicts);
-    let library_moments = by_moment(library.iter());
-    let rest_moments = by_moment(rest.iter().copied());
+    let (aside, library): (Vec<_>, Vec<_>) = library
+        .iter()
+        .partition(|facts| facts.name_before_trash().is_some() || is_tucked_away(facts.path()));
+    let claimants = by_moment(reps.iter().copied().filter(|facts| !facts.is_trashed()));
+    let rest = Held::of((&library, &aside)).settle(reps, &mut verdicts);
+    let library_moments = by_moment(library.iter().copied());
+    let recordings = by_second(&library);
+    let looks = Alike::new(library.iter().filter_map(|facts| Some((facts.visual?, *facts))));
     for facts in rest {
-        let verdict = moment_verdict(facts, &library_moments, &rest_moments)
-            .or_else(|| lookalike_verdict(facts, library))
+        let shot = moment_verdict(facts, &library_moments, &claimants);
+        let verdict = shot
+            .or_else(|| lookalike_verdict(facts, &looks))
+            .or_else(|| recording_verdict(facts, &recordings))
             .unwrap_or(Verdict::Import);
+        let verdict = if facts.is_trashed() { trashed::doubted(verdict) } else { verdict };
         verdicts.insert(facts.path(), verdict);
     }
     in_input_order(takeout, verdicts)
@@ -39,12 +59,12 @@ fn in_input_order<'a>(
         .collect()
 }
 
-fn canonical_rank(facts: &Facts) -> (bool, usize, &Path) {
+fn canonical_rank(facts: &Facts) -> (bool, bool, usize, &Path) {
     let on_timeline = facts
         .path
         .components()
         .any(|part| part.as_os_str().to_string_lossy().starts_with("Photos from "));
-    (!on_timeline, facts.path.as_os_str().len(), facts.path())
+    (facts.is_trashed(), !on_timeline, facts.path.as_os_str().len(), facts.path())
 }
 
 fn collapse_copies(takeout: &[Facts]) -> (Vec<&Facts>, BTreeMap<&Path, Verdict>) {
@@ -69,24 +89,14 @@ fn collapse_copies(takeout: &[Facts]) -> (Vec<&Facts>, BTreeMap<&Path, Verdict>)
     (reps, verdicts)
 }
 
-fn split_exact<'a>(
-    library: &[Facts],
-    reps: Vec<&'a Facts>,
-    verdicts: &mut BTreeMap<&'a Path, Verdict>,
-) -> Vec<&'a Facts> {
-    let index = library.iter().rev().fold(BTreeMap::new(), |mut acc, f| {
-        f.aliases.iter().chain([&f.content]).for_each(|hash| {
-            acc.insert(*hash, f);
-        });
-        acc
-    });
-    let (covered, rest): (Vec<_>, Vec<_>) =
-        reps.into_iter().partition(|facts| index.contains_key(&facts.content));
-    verdicts.extend(covered.into_iter().filter_map(|facts| {
-        let by = index.get(&facts.content)?.path.clone();
-        Some((facts.path(), Verdict::Covered { by, tier: Tier::Exact }))
-    }));
-    rest
+/// The files by all they hold: their bytes, the clip in them and what they
+/// were copied from. The first file goes before others.
+fn by_content<'a>(files: &[&'a Facts]) -> BTreeMap<ContentHash, &'a Facts> {
+    files.iter().rev().fold(BTreeMap::new(), |mut found, facts| {
+        let held = facts.clip.iter().chain(&facts.aliases).chain([&facts.content]);
+        found.extend(held.map(|hash| (*hash, *facts)));
+        found
+    })
 }
 
 fn by_moment<'a>(files: impl Iterator<Item = &'a Facts>) -> Moments<'a> {
@@ -98,40 +108,69 @@ fn by_moment<'a>(files: impl Iterator<Item = &'a Facts>) -> Moments<'a> {
     })
 }
 
+fn by_second<'a>(files: &[&'a Facts]) -> BTreeMap<UtcSecond, Vec<&'a Facts>> {
+    let mut seconds = BTreeMap::<_, Vec<_>>::new();
+    for facts in files.iter().filter(|facts| !facts.is_photo()) {
+        seconds.entry(facts.taken_utc()).or_default().push(*facts);
+    }
+    seconds.into_iter().filter_map(|(utc, facts)| Some((utc?, facts))).collect()
+}
+
+/// The verdict on a video started when one of the library was: only the
+/// user can tell a smaller version of it from a part cut out of it.
+fn recording_verdict(
+    facts: &Facts,
+    recordings: &BTreeMap<UtcSecond, Vec<&Facts>>,
+) -> Option<Verdict> {
+    let same =
+        recordings.get(&facts.taken_utc()?)?.iter().filter(|other| facts.recorded_alike(other));
+    let candidates: Vec<_> = same.map(|other| other.path.clone()).collect();
+    (!candidates.is_empty()).then_some(Verdict::Review { doubt: Doubt::Recording, candidates })
+}
+
 fn shot_alike<'a>(facts: &Facts, moments: &Moments<'a>) -> Vec<&'a Facts> {
-    let mut found: Vec<_> = facts
-        .moment()
-        .and_then(|moment| moments.get(&moment))
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(|other| facts.shot_alike(other))
-        .collect();
+    let then = facts.moment().and_then(|moment| moments.get(&moment));
+    let mut found: Vec<_> =
+        then.into_iter().flatten().copied().filter(|other| facts.shot_alike(other)).collect();
     found.sort_by_key(|other| other.path());
     found
 }
 
-fn moment_verdict(facts: &Facts, library: &Moments<'_>, rest: &Moments<'_>) -> Option<Verdict> {
+/// The verdict on a Takeout file shot like one in the library. It is
+/// the same, or offered as a better copy, only when their pictures look
+/// alike and it is the sole claimant of its owner: an exact copy already
+/// matched is a claimant too, so an edited copy or a burst frame beside it
+/// goes to review, as does a picture nobody could look at, or one edited
+/// where the other is not.
+fn moment_verdict(
+    facts: &Facts,
+    library: &Moments<'_>,
+    claimants: &Moments<'_>,
+) -> Option<Verdict> {
     let owners = shot_alike(facts, library);
     let first = owners.first()?;
-    let is_one_to_one = owners.len() == 1 && shot_alike(first, rest).len() == 1;
-    Some(if is_one_to_one && facts.richer_than(first) {
-        Verdict::Review { doubt: Doubt::Richer, candidates: vec![first.path.clone()] }
-    } else if is_one_to_one {
-        Verdict::Covered { by: first.path.clone(), tier: Tier::Moment }
+    let is_only = owners.len() == 1 && is_sole_claimant(facts, first, claimants);
+    let is_same = is_only && facts.looks_like(first) && facts.is_edited() == first.is_edited();
+    let doubt = if is_same && facts.richer_than(first) {
+        Doubt::Richer
+    } else if is_same {
+        Doubt::Same
     } else {
-        Verdict::Review {
-            doubt: Doubt::Burst,
-            candidates: owners.iter().map(|owner| owner.path.clone()).collect(),
-        }
-    })
+        Doubt::Burst
+    };
+    let candidates = owners.iter().map(|owner| owner.path.clone()).collect();
+    Some(Verdict::Review { doubt, candidates })
 }
 
-fn lookalike_verdict(facts: &Facts, library: &[Facts]) -> Option<Verdict> {
-    let mut twins: Vec<_> = library.iter().filter(|other| facts.looks_like(other)).collect();
-    twins.sort_by_key(|other| {
-        (facts.visual.zip(other.visual).map(|(a, b)| a.distance(b)), other.path())
-    });
+fn is_sole_claimant(facts: &Facts, owner: &Facts, claimants: &Moments<'_>) -> bool {
+    shot_alike(owner, claimants).iter().all(|claimant| claimant.path() == facts.path())
+}
+
+fn lookalike_verdict(facts: &Facts, looks: &Alike<&Facts>) -> Option<Verdict> {
+    let mut twins: Vec<_> =
+        looks.like(facts.visual?).filter(|other| facts.looks_like(other)).collect();
+    let distance = |other: &Facts| facts.visual.zip(other.visual).map(|(a, b)| a.distance(b));
+    twins.sort_by_key(|other| (distance(other), other.path()));
     (!twins.is_empty()).then(|| Verdict::Review {
         doubt: Doubt::Lookalike,
         candidates: twins.iter().map(|twin| twin.path.clone()).collect(),

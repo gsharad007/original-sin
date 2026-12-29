@@ -7,19 +7,13 @@ use crate::shell::speaker::Shared;
 /// A second-long clip with sound made by the real ffmpeg, when this
 /// machine has one, in a folder of its own.
 fn clip() -> Option<(tempfile::TempDir, PathBuf)> {
-    let program = sin_imaging::video::ffmpeg()?;
-    sin_imaging::video::ffprobe()?;
     let folder = tempfile::tempdir().expect("folder");
     let clip = folder.path().join("clip.mp4");
-    let picture = "testsrc=duration=1:size=160x120:rate=20";
-    let sound = "sine=duration=1";
-    std::process::Command::new(program)
-        .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i"])
-        .args([sound, "-pix_fmt", "yuv420p", "-g", "20", "-shortest"])
-        .arg(&clip)
-        .status()
-        .is_ok_and(|status| status.success())
-        .then_some((folder, clip))
+    let picture = ["-f", "lavfi", "-i", "testsrc=duration=1:size=160x120:rate=20"];
+    let sound = ["-f", "lavfi", "-i", "sine=duration=1"];
+    let kept = ["-pix_fmt", "yuv420p", "-g", "20", "-shortest"];
+    let made = sin_fixtures::filmed(&[&picture[..], &sound, &kept].concat(), &clip);
+    made.expect("filmed").then_some((folder, clip))
 }
 
 /// A player that opens its speaker with `open`, and a gallery to show in.
@@ -34,7 +28,15 @@ fn plays_to_the_end(player: &mut Player, gallery: &mut Gallery, (path, at): (Pat
     assert!(ended.at > 0.8, "{}", ended.at);
 }
 
-/// Ticks until `done` says so, or five seconds pass.
+/// Lets time run a little, then pauses: what showed before and after.
+fn runs_then_pauses(player: &mut Player, gallery: &mut Gallery) -> (Showing, Showing) {
+    let later = until(player, gallery, |s| s.at > 0.3).expect("time runs");
+    player.pause();
+    (later, until(player, gallery, |s| !s.playing).expect("paused"))
+}
+
+/// Ticks until `done` says so, or a minute passes: a machine at work on much
+/// else may take many seconds to start ffmpeg.
 fn until(
     player: &mut Player,
     gallery: &mut Gallery,
@@ -42,10 +44,13 @@ fn until(
 ) -> Option<Showing> {
     let ctx = egui::Context::default();
     let started = crate::shell::clock::instant();
-    while started.elapsed() < Duration::from_secs(5) {
+    while started.elapsed() < Duration::from_secs(60) {
         player.tick(&ctx, gallery);
-        if let Some(showing) = gallery.video.clone().filter(|showing| done(showing)) {
-            return Some(showing);
+        if let Some(showing) = gallery.video.clone() {
+            if done(&showing) {
+                return Some(showing);
+            }
+            assert_eq!(showing.problem, None, "it cannot be played");
         }
         thread::sleep(Duration::from_millis(5));
     }
@@ -59,9 +64,7 @@ fn a_video_plays_pauses_and_stops_at_its_end() {
     player.play(path.clone(), 0.0);
     let started = until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
     assert!(started.playing && (started.duration - 1.0).abs() < 0.1, "{}", started.duration);
-    let later = until(&mut player, &mut gallery, |s| s.at > 0.3).expect("time runs");
-    player.pause();
-    let paused = until(&mut player, &mut gallery, |s| !s.playing).expect("paused");
+    let (later, paused) = runs_then_pauses(&mut player, &mut gallery);
     assert!(paused.at >= later.at);
     thread::sleep(Duration::from_millis(100));
     player.tick(&egui::Context::default(), &mut gallery);
@@ -138,6 +141,21 @@ fn listen(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
             thread::sleep(Duration::from_millis(10));
         }
     }));
+}
+
+#[test]
+fn a_video_goes_on_without_its_speaker_and_the_next_finds_another() {
+    let Some((_folder, path)) = clip() else { return };
+    let (mut player, mut gallery) = stage(silent);
+    player.play(path.clone(), 0.0);
+    until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
+    player.speaker.as_ref().expect("the speaker").unplug();
+    let (_, paused) = runs_then_pauses(&mut player, &mut gallery);
+    player.play(path, paused.at);
+    let speaker = player.speaker.as_ref().expect("another speaker");
+    assert!(!speaker.shared.is_lost());
+    until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
+    assert!(player.playing.as_ref().is_some_and(|p| p.sound.is_some()), "with sound again");
 }
 
 #[test]

@@ -1,0 +1,45 @@
+id: io.github.gsharad007.original-sin
+runtime: org.freedesktop.Platform
+runtime-version: "26.08"
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: original-sin-flatpak
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # WHY: maps, Google Drive, the models and galleries shared at home
+  - --share=network
+  # WHY: libraries, backups and memory cards may be anywhere
+  - --filesystem=host
+  - --filesystem=/media
+  - --filesystem=/run/media
+  # WHY: the desktop mounts phones and cameras here
+  - --filesystem=xdg-run/gvfs
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/original-sin/cargo
+    CARGO_NET_OFFLINE: "true"
+modules:
+  - name: original-sin
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked --offline --package original-sin
+      - install -Dm755 target/release/original-sin -t /app/bin
+      - install -Dm755 packaging/flatpak/original-sin-flatpak -t /app/bin
+      - install -Dm644 packaging/linux/original-sin.desktop /app/share/applications/$FLATPAK_ID.desktop
+      - desktop-file-edit --set-key=Exec --set-value="original-sin-flatpak %f" --set-icon=$FLATPAK_ID --set-key=StartupWMClass --set-value=$FLATPAK_ID /app/share/applications/$FLATPAK_ID.desktop
+      - install -Dm644 packaging/linux/$FLATPAK_ID.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 packaging/icon/original-sin.svg /app/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg
+      - install -Dm644 packaging/icon/original-sin-256.png /app/share/icons/hicolor/256x256/apps/$FLATPAK_ID.png
+      - install -Dm644 LICENSE -t /app/share/licenses/$FLATPAK_ID
+    sources:
+      - type: git
+        url: https://github.com/gsharad007/original-sin.git
+        tag: "@TAG@"
+        commit: "@COMMIT@"
+      - cargo-sources.json

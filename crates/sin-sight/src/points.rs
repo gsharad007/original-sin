@@ -25,7 +25,7 @@ use sin_engine::Cancel;
 
 use labels::Subjects;
 use sin_cast::{NearestFrom, SaturatingFrom};
-use sin_imaging::files::replace;
+use sin_imaging::files::replace_cached;
 use sin_imaging::picture::thumbnail;
 
 /// The numbers in a point; CLIP's points have length one.
@@ -101,10 +101,11 @@ impl Point {
         exact(sum) * self.scale * other.scale
     }
 
-    /// Whether the model sees the two photos as near-duplicates.
+    /// Whether the model sees the two photos as at least this alike:
+    /// [`NEAR_DUPLICATE`], or a little less to find more.
     #[must_use]
-    pub fn near_duplicate(&self, other: &Self) -> bool {
-        self.alike(other) >= NEAR_DUPLICATE
+    pub fn near_duplicate(&self, other: &Self, least: f32) -> bool {
+        self.alike(other) >= least
     }
 
     /// How alike this photo is to a description's point.
@@ -158,7 +159,7 @@ impl Points {
             bytes.extend_from_slice(content.as_bytes());
             point.record(&mut bytes);
         }
-        replace(&file(cache), &bytes)
+        replace_cached(&file(cache), &bytes)
     }
 
     /// The point of the photo with this content, if it was looked at.
@@ -275,8 +276,10 @@ mod tests {
         near[0] += 3.0;
         let far: Vec<f32> = (0..WIDTH).map(|n| if n % 2 == 0 { 1.0 } else { -1.0 }).collect();
         let [one, two, three] = [vec![1.0; WIDTH], near, far].map(|n| Point::new(&unit(&n)));
-        assert!(one.near_duplicate(&two) && two.near_duplicate(&one));
-        assert!(!one.near_duplicate(&three));
+        assert!(
+            one.near_duplicate(&two, NEAR_DUPLICATE) && two.near_duplicate(&one, NEAR_DUPLICATE)
+        );
+        assert!(!one.near_duplicate(&three, NEAR_DUPLICATE));
     }
 
     #[test]

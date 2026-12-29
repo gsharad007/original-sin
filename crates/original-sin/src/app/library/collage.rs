@@ -1,7 +1,7 @@
 //! Collages: a dialog for style, shape and background, then a new photo made
 //! from the chosen ones and added to the library.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use sin_core::Facts;
 use sin_output::sheet::SheetItem;
@@ -23,7 +23,7 @@ pub enum Msg {
     Spaced(bool),
     Make,
     /// The new photo, saved in the library.
-    Made(Box<Result<Facts, String>>),
+    Made(PathBuf, Box<Result<Facts, String>>),
 }
 
 /// The collage to make.
@@ -52,7 +52,7 @@ impl Library {
             Msg::Open => self.open_collage(),
             Msg::Close => self.collaging.open = false,
             Msg::Make => return self.make_collage(),
-            Msg::Made(made) => self.made_collage(*made),
+            Msg::Made(root, made) => self.made_collage(&root, *made),
         }
         Vec::new()
     }
@@ -103,8 +103,8 @@ impl Library {
     }
 
     /// Adds the new collage to the library and puts the focus on it.
-    fn made_collage(&mut self, made: Result<Facts, String>) {
-        self.made(Kind::Collage, made, "collage");
+    fn made_collage(&mut self, root: &Path, made: Result<Facts, String>) {
+        self.made(Kind::Collage, (root, made), "collage");
     }
 }
 
@@ -153,15 +153,15 @@ mod tests {
         library.selected = [0, 1].into();
         let path = PathBuf::from("Collages/Collage.jpg");
         let facts = Facts::bare(path.clone(), MediaKind::Photo, ContentHash::from_bytes([9; 32]));
-        library.collage(Msg::Made(Box::new(Ok(facts.clone()))));
+        library.collage(Msg::Made("/lib".into(), Box::new(Ok(facts.clone()))));
         let at = library.catalog.find(&path).expect("added");
         assert_eq!((library.focus, library.selected.len()), (Some(at), 0));
         assert_eq!(library.overview.total, 3);
         let told = "Saved the collage as Collages/Collage.jpg.";
         assert_eq!((library.tasks.is_empty(), library.notice.as_deref()), (true, Some(told)));
-        library.collage(Msg::Made(Box::new(Ok(facts))));
+        library.collage(Msg::Made("/lib".into(), Box::new(Ok(facts))));
         assert_eq!(library.overview.total, 3);
-        library.collage(Msg::Made(Box::new(Err("Disk full".into()))));
+        library.collage(Msg::Made("/lib".into(), Box::new(Err("Disk full".into()))));
         assert_eq!(library.notice.as_deref(), Some("Disk full"));
     }
 

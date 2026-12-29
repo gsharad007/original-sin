@@ -6,7 +6,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use std::mem::take;
+
 use serde::{Deserialize, Serialize};
+
+mod people;
+
+pub use people::Grant;
 
 /// The shared albums, by album name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +37,15 @@ pub struct Share {
     /// once.
     #[serde(default)]
     pub told: BTreeSet<String>,
+    /// What Drive lets each of them do, where that is known.
+    #[serde(default)]
+    pub grants: BTreeMap<String, Grant>,
+    /// Addresses it was shared with and no longer is meant for.
+    #[serde(default)]
+    pub removed: BTreeSet<String>,
+    /// Addresses Drive no longer shares the folder with.
+    #[serde(default)]
+    pub revoked: BTreeSet<String>,
     /// Copies sent, by the photo's path in the library.
     #[serde(default)]
     pub sent: BTreeMap<String, Sent>,
@@ -172,10 +187,13 @@ impl Share {
         plan
     }
 
-    /// The people the folder is not yet shared with.
+    /// The copies of a plan to put in the bin once its photos were sent:
+    /// all but those whose replacement could not be.
     #[must_use]
-    pub fn untold(&self) -> Vec<String> {
-        self.people.difference(&self.told).cloned().collect()
+    pub fn replaced(&self, plan: &Plan) -> Vec<String> {
+        let sent = plan.send.iter().filter_map(|key| self.sent.get(key));
+        let live: BTreeSet<&str> = sent.map(|sent| sent.id.as_str()).collect();
+        plan.remove.iter().filter(|id| !live.contains(id.as_str())).cloned().collect()
     }
 
     /// The photos to send, and the copies they replace.
@@ -225,17 +243,14 @@ impl Share {
 
     /// Takes in another copy of this album's record: the people, who was
     /// told and what was received are joined, and where both name a copy
-    /// of a photo this one's is kept and the other's is stale.
+    /// of a photo this one's is kept and the other's is stale. People
+    /// may add photos only if both say so.
     pub fn merge(&mut self, other: Self) {
+        self.merge_people(&other);
         if self.folder.is_empty() {
             self.folder = other.folder;
         }
-        self.people.extend(other.people);
-        self.told.extend(other.told);
-        self.can_add |= other.can_add;
-        for (id, key) in other.received {
-            self.received.entry(id).or_insert(key);
-        }
+        self.received = other.received.into_iter().chain(take(&mut self.received)).collect();
         self.stale.extend(other.stale);
         self.take_copies(other.sent);
     }

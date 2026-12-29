@@ -40,9 +40,11 @@ impl Portable {
         self.route.join(" \u{203a} ")
     }
 
-    /// The device's name.
-    pub fn device(&self) -> &str {
-        self.route.first().map_or("", String::as_str)
+    /// The names that tell the storage the photos are on: the device's, and
+    /// its card's if it says.
+    #[must_use]
+    pub fn storage(&self) -> &[String] {
+        self.route.split_last().map_or(&[], |(_dcim, storage)| storage)
     }
 
     /// The first lines every script reads: where to start, and the way.
@@ -206,21 +208,23 @@ fn list(shell: &dyn Shell, portable: &Portable) -> Result<Vec<Listed>, String> {
     Ok(listed)
 }
 
-/// The listed files still to copy: not already staged at their size, nor
-/// imported before. Counts the rest.
+/// The listed files still to copy: not already staged whole, nor imported
+/// before. Counts the rest. A file of the right size alone may be half
+/// written, with its room taken first.
 fn wanted(listed: Vec<Listed>, into: &Path, staged: &mut Staged) -> Vec<Listed> {
-    let imported = remembered(into);
+    let (imported, arrived) = (noted(&memory(into)), noted(&arrivals(into)));
     let mut wanted = Vec::new();
     for (size, relative) in listed {
         let Some(path) = safe(&relative).map(|r| into.join(r)) else { continue };
         let here = fs::metadata(&path).map(|m| m.len()).ok();
-        if here == Some(size) {
+        let listed = (size, relative);
+        if here == Some(size) && arrived.contains(&listed) {
             staged.kept += 1;
-        } else if imported.contains(&(size, relative.clone())) {
+        } else if imported.contains(&listed) {
             staged.remembered += 1;
         } else {
             drop(here.map(|_| fs::remove_file(&path)));
-            wanted.push((size, relative));
+            wanted.push(listed);
         }
     }
     wanted
@@ -264,7 +268,11 @@ fn heard_copy(line: &str, sizes: &BTreeMap<&str, u64>, staged: &mut Staged) -> O
     let path = safe(relative).map(|r| staged.folder.join(r));
     let arrived = path.and_then(|p| fs::metadata(p).ok()).is_some_and(|m| m.len() == size);
     match (verdict, arrived) {
-        ("ok", true) => staged.copied += 1,
+        ("ok", true) => {
+            staged.copied += 1;
+            // WHY: a file not noted is only copied again
+            drop(note(&arrivals(&staged.folder), &[(size, relative.to_owned())]));
+        }
         ("ok", false) => staged.failed.push(format!("{relative}: It did not arrive whole.")),
         _ => staged.failed.push(format!("{relative}: {}", parts.next().unwrap_or("Not copied."))),
     }
@@ -309,11 +317,11 @@ pub fn forget(into: &Path) -> io::Result<usize> {
         .collect();
     let listed: Vec<Listed> =
         files.iter().map(|(size, relative, _)| (*size, relative.clone())).collect();
-    let mut memory = fs::OpenOptions::new().create(true).append(true).open(memory(into))?;
-    io::Write::write_all(&mut memory, lines(&listed).as_bytes())?;
+    note(&memory(into), &listed)?;
     for (_, _, path) in &files {
         fs::remove_file(path)?;
     }
+    drop(fs::remove_file(arrivals(into)));
     Ok(files.len())
 }
 
@@ -324,9 +332,15 @@ fn lines(files: &[Listed]) -> String {
         .fold(String::new(), |text, (size, relative)| text + &format!("{size}\t{relative}\n"))
 }
 
-/// The files imported from this device before.
-fn remembered(into: &Path) -> HashSet<Listed> {
-    let text = fs::read_to_string(memory(into)).unwrap_or_default();
+/// Adds these files to a list of them.
+fn note(list: &Path, files: &[Listed]) -> io::Result<()> {
+    let mut list = fs::OpenOptions::new().create(true).append(true).open(list)?;
+    io::Write::write_all(&mut list, lines(files).as_bytes())
+}
+
+/// The files on such a list.
+fn noted(list: &Path) -> HashSet<Listed> {
+    let text = fs::read_to_string(list).unwrap_or_default();
     text.lines()
         .filter_map(|line| {
             let (size, relative) = line.split_once('\t')?;
@@ -338,8 +352,17 @@ fn remembered(into: &Path) -> HashSet<Listed> {
 /// Where the files imported from a device are remembered: beside its
 /// staging folder, so that importing that folder never sees it.
 fn memory(into: &Path) -> PathBuf {
+    beside(into, ".imported")
+}
+
+/// Where the files that all arrived in a staging folder are noted.
+fn arrivals(into: &Path) -> PathBuf {
+    beside(into, ".arrived")
+}
+
+fn beside(into: &Path, ending: &str) -> PathBuf {
     let mut name = into.file_name().unwrap_or_default().to_os_string();
-    name.push(".imported");
+    name.push(ending);
     into.with_file_name(name)
 }
 

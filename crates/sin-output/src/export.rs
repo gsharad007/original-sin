@@ -10,8 +10,11 @@ use image::codecs::avif::AvifEncoder;
 use image::{DynamicImage, ImageFormat};
 
 use sin_catalog::{Develop, Rotation};
+use sin_core::ContentHash;
 use sin_engine::Cancel;
 
+use crate::embed::embed;
+use crate::record;
 use crate::watermark::{Watermark, stamp};
 use sin_imaging::develop::{developed, developed_deep};
 use sin_imaging::files::create_free;
@@ -122,8 +125,8 @@ pub struct ExportItem {
     /// The copy's file name, numbered if the folder already has one of that
     /// name.
     pub file_name: String,
-    /// An XMP packet for the copy to carry, if any; an original file is
-    /// copied as it is.
+    /// An XMP packet for the copy to carry besides how it was made, if any;
+    /// an original file is copied as it is.
     pub xmp: Option<String>,
 }
 
@@ -165,18 +168,20 @@ fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Export
     create_free(&options.folder, &item.file_name, &output).map_err(|e| e.to_string())
 }
 
-/// How a copy of the photo would be made, as a short text that changes
-/// when its edits, turn, name, details or the copy's settings do.
+/// How a copy of the photo holding `content` would be made, as a short text
+/// that changes when that, its edits, turn, name, details or the copy's
+/// settings do.
 #[must_use]
-pub fn look_of(item: &ExportItem, options: &ExportOptions) -> String {
+pub fn look_of(item: &ExportItem, content: ContentHash, options: &ExportOptions) -> String {
     let settings = (options.longest_side, options.format, &options.watermark);
-    let said = format!("{item:?}|{settings:?}");
+    let said = format!("{content}|{item:?}|{settings:?}");
     let hex = blake3::hash(said.as_bytes()).to_hex();
     hex.get(..32).unwrap_or(&hex).to_owned()
 }
 
-/// A copy as the options make it, in memory: edited, sized, stamped and
-/// encoded, or the original file's bytes. The options' folder is not used.
+/// A copy as the options make it, in memory: edited, sized, stamped,
+/// encoded and saying how it was made, or the original file's bytes. The
+/// options' folder is not used.
 ///
 /// # Errors
 ///
@@ -188,7 +193,9 @@ pub fn copy_of(root: &Path, item: &ExportItem, options: &ExportOptions) -> Resul
         Format::Original => return Ok(bytes),
         format => encode(&prepared(&bytes, &source, item, options)?, format)?,
     };
-    Ok(crate::embed::embed(copy, item.xmp.as_deref()))
+    let original = record::original(&item.relative, &bytes, (item.rotation, &item.develop));
+    let how = (options.format, options.longest_side, options.watermark.as_ref());
+    embed(&copy, item.xmp.as_deref(), &record::copy(original, how))
 }
 
 fn prepared(
@@ -250,6 +257,8 @@ mod tests {
             format: Format::Jpeg { quality: 80 },
             watermark: None,
         };
+        let photo = ContentHash::from_bytes([1; 32]);
+        let look_of = |item: &ExportItem, options: &ExportOptions| look_of(item, photo, options);
         let plain = look_of(&item("x.jpg", 0), &options(None));
         assert_eq!(plain.len(), 32);
         assert_eq!(plain, look_of(&item("x.jpg", 0), &options(None)));
@@ -261,6 +270,7 @@ mod tests {
             look_of(&item("y.jpg", 0), &options(None)),
             look_of(&item("x.jpg", 0), &options(Some(100))),
             look_of(&captioned, &options(None)),
+            super::look_of(&item("x.jpg", 0), ContentHash::from_bytes([2; 32]), &options(None)),
         ];
         assert!(changes.iter().all(|look| *look != plain));
     }

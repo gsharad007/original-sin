@@ -16,7 +16,12 @@ fn edits_go_to_the_viewer_then_the_selection_then_the_focus() {
 #[test]
 fn background_commands_name_the_kind_of_work_they_start() {
     let root = PathBuf::from("/lib");
-    let ahead = Cmd::MakeThumbnails { root: root.clone(), photos: Vec::new(), limit: 0 };
+    let ahead = Cmd::MakeThumbnails(Making {
+        root: root.clone(),
+        photos: Vec::new(),
+        limit: 0,
+        large: false,
+    });
     let looks = Cmd::Analyse { root, photos: Vec::new() };
     let kinds = [ahead.kind(), looks.kind(), Cmd::Places.kind(), Cmd::PickGpx.kind()];
     assert_eq!(kinds, [Some(Kind::Thumbnails), Some(Kind::LookAlikes), Some(Kind::Places), None]);

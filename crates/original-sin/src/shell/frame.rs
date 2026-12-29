@@ -1,0 +1,64 @@
+//! What happens each time the window is drawn.
+
+use eframe::egui;
+
+use super::Shell;
+use crate::app::library::colours;
+use crate::view;
+
+impl Shell {
+    /// Takes what came in, also while the window is minimised: work goes
+    /// on, and a phone at home is still answered.
+    pub(super) fn take(&mut self, ctx: &egui::Context) {
+        while let Ok(msg) = self.inbox.try_recv() {
+            self.apply(msg, ctx);
+        }
+    }
+
+    /// Draws everything, and does what was asked of it.
+    pub(super) fn frame(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        self.loader.deliver(&mut self.gallery, &ctx);
+        self.player.keep(self.app.library.video_in_view().as_deref());
+        self.player.tick(&ctx, &mut self.gallery);
+        for msg in view::app::show(&self.app, &self.gallery, ui) {
+            self.apply(msg, &ctx);
+        }
+        self.look_around(&ctx);
+        let root = self.app.library.root.clone();
+        self.loader.request(self.gallery.take_wanted(), root.as_deref());
+        self.follow_disks();
+        self.keep_pictures(&ctx);
+    }
+
+    /// Has the library looked over once the window is come back to: most
+    /// changes by other programs were made while it was away.
+    pub(super) fn look_around(&self, ctx: &egui::Context) {
+        let is_back = ctx.input(|input| input.events.contains(&egui::Event::WindowFocused(true)));
+        if let Some(watcher) = self.watcher.as_ref().filter(|_| is_back) {
+            // WHY: a watcher that ended is started afresh with the next library
+            let _sent = watcher.send(());
+        }
+    }
+
+    /// Forgets the pictures that no longer look as asked: map tiles from
+    /// another server, photos in other colours.
+    fn keep_pictures(&mut self, ctx: &egui::Context) {
+        if self.loader.set_server(&self.app.map.server) {
+            self.gallery.forget_tiles();
+        }
+        match self.loader.set_colours(&self.app.library.screen) {
+            Some(Ok(())) => self.gallery.forget_photos(),
+            Some(Err(why)) => self.apply(colours::Msg::Unusable(why).into(), ctx),
+            None => {}
+        }
+    }
+
+    /// Forgets the pictures of photos whose disk has come or gone.
+    fn follow_disks(&mut self) {
+        if self.folders != self.app.library.folders {
+            self.folders.clone_from(&self.app.library.folders);
+            self.gallery.forget_photos();
+        }
+    }
+}

@@ -4,6 +4,7 @@
 //! made in the background with their eyes kept in one place, saved in the
 //! library's Slideshows folder and added to the library.
 
+use std::iter;
 use std::path::PathBuf;
 
 use sin_catalog::growing;
@@ -90,17 +91,21 @@ impl Library {
         self.growing.person = Some(person);
     }
 
+    /// The photo as the video shows it, with when it was taken and how old
+    /// they were then, if that is known.
+    fn grown(&self, person: &str, grown: &growing::Grown) -> Option<Grown> {
+        let item = self.sheet_items(&[grown.at]).into_iter().next()?;
+        let age = grown.days().and_then(|days| self.catalog.albums.age(person, days));
+        let when = iter::once(grown.when()).chain(age).collect::<Vec<_>>().join(" \u{b7} ");
+        Some(Grown { item, face: grown.face, when })
+    }
+
     fn make_growing(&mut self) -> Vec<Cmd> {
         let Some(person) = self.growing.person.take() else { return Vec::new() };
         let Some(root) = self.root.clone() else { return Vec::new() };
         let photos = std::mem::take(&mut self.growing.photos);
-        let photos: Vec<Grown> = photos
-            .iter()
-            .filter_map(|grown| {
-                let item = self.sheet_items(&[grown.at]).into_iter().next()?;
-                Some(Grown { item, face: grown.face, when: grown.when() })
-            })
-            .collect();
+        let photos: Vec<Grown> =
+            photos.iter().filter_map(|grown| self.grown(&person, grown)).collect();
         let options = self.growing.options;
         let music = self.slideshowing.options.music.clone();
         let total = grow::steps(photos.len(), options.pace) + usize::from(music.is_some());

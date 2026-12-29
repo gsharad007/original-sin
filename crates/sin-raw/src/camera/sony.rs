@@ -6,26 +6,29 @@
 //! as far as the spread needs. The readings then go through the camera's
 //! tone curve, to twelve bits.
 
+use super::super::filter::Pattern;
 use super::super::ljpeg;
 use super::super::sensor::{self, Readings};
 use super::super::tiff::Ifd;
-use super::{Camera, by_colour, pattern, strip, words};
+use super::{Camera, by_colour, crop_of, edge, strip, words};
 use sin_cast::SaturatingFrom;
 
 const CURVE: u16 = 0x7010;
 const BLACK: [u16; 2] = [0x7310, 0x7300];
 const COMPRESSED: u64 = 32767;
 const LOSSLESS: u64 = 7;
-/// What the cameras' blacks are at fourteen bits, where the file does not
-/// say, for the fit to correct.
+/// What the cameras' blacks are at fourteen bits; not every file says.
 const USUAL_BLACK: f32 = 512.0;
 
 pub(super) fn read(bytes: &[u8], found: &[Ifd<'_>]) -> Option<Camera> {
     let (main, raw, shape) = sensor::main_and_raw(found)?;
     let (samples, bits) = samples(bytes, (main, raw), shape)?;
-    let bits = u32::try_from(bits).ok()?;
-    let readings = Readings::new(shape, pattern(raw)?, samples)?;
-    Some(Camera { readings, black: black(main, raw, bits), bits })
+    let readings = Readings::new(shape, Pattern::tagged(raw)?, samples)?;
+    let readings = match crop_of(raw) {
+        Some((corner, size)) => readings.cropped(corner, size),
+        None => edge::trimmed(readings),
+    }?;
+    Some(Camera { readings, black: (black(main, raw, bits), true), bits })
 }
 
 /// The readings and their bits, by how the file keeps them.
@@ -33,10 +36,10 @@ fn samples(
     bytes: &[u8],
     (main, raw): (&Ifd<'_>, &Ifd<'_>),
     shape: (usize, usize),
-) -> Option<(Vec<u16>, u64)> {
+) -> Option<(Vec<u16>, u32)> {
     match (raw.number_at(259, 0)?, raw.number_at(258, 0)?) {
-        (COMPRESSED, 8) => compressed_of(bytes, (main, raw), shape),
-        (1, bits @ (12 | 14)) => Some((plain(bytes, raw, shape)?, bits)),
+        (COMPRESSED, _) => compressed_of(bytes, (main, raw), shape),
+        (1, bits @ (12 | 14)) => Some((plain(bytes, raw, shape)?, bits.try_into().ok()?)),
         (LOSSLESS, _) => tiled(bytes, raw, shape),
         _ => None,
     }
@@ -48,7 +51,7 @@ fn compressed_of(
     bytes: &[u8],
     (main, raw): (&Ifd<'_>, &Ifd<'_>),
     shape: (usize, usize),
-) -> Option<(Vec<u16>, u64)> {
+) -> Option<(Vec<u16>, u32)> {
     let curve = curve(raw.numbers(CURVE).or_else(|| main.numbers(CURVE)).as_deref());
     Some((compressed(strip(bytes, raw)?, shape, &curve)?, 12))
 }
@@ -60,13 +63,14 @@ fn plain(bytes: &[u8], raw: &Ifd<'_>, (width, height): (usize, usize)) -> Option
 
 /// The black level of each colour, from either directory, else the usual
 /// one; the cameras give them at fourteen bits.
-fn black(main: &Ifd<'_>, raw: &Ifd<'_>, bits: u32) -> ([f32; 3], bool) {
+fn black(main: &Ifd<'_>, raw: &Ifd<'_>, bits: u32) -> [f32; 3] {
     let scale = f32::from(1_u16 << (14 - bits.min(14)));
     BLACK
         .iter()
         .find_map(|&tag| raw.numbers(tag).or_else(|| main.numbers(tag)))
         .and_then(|levels| by_colour(&levels))
-        .map_or(([USUAL_BLACK / scale; 3], false), |levels| (levels.map(|v| v / scale), true))
+        .unwrap_or([USUAL_BLACK; 3])
+        .map(|level| level / scale)
 }
 
 /// The camera's curve from its compressed readings, at twice their
@@ -104,17 +108,16 @@ fn compressed(data: &[u8], (width, height): (usize, usize), curve: &[u16]) -> Op
         let target = out.get_mut(row * width..(row + 1) * width)?;
         for (group, pair) in line.as_chunks::<32>().0.iter().enumerate() {
             for (side, block) in pair.as_chunks::<16>().0.iter().enumerate() {
-                put_block(target, group * 32 + side, block, curve);
+                put_block((target, group * 32 + side), block, curve);
             }
         }
     }
     Some(out)
 }
 
-/// The sixteen readings of one block, eleven bits each.
 /// Writes one block's levels through `curve`, every other column from
 /// `first`.
-fn put_block(target: &mut [u16], first: usize, block: &[u8; 16], curve: &[u16]) {
+fn put_block((target, first): (&mut [u16], usize), block: &[u8; 16], curve: &[u16]) {
     for (index, value) in block_values(block).into_iter().enumerate() {
         let level = usize::from(value) << 1;
         if let Some(slot) = target.get_mut(first + index * 2) {
@@ -123,6 +126,7 @@ fn put_block(target: &mut [u16], first: usize, block: &[u8; 16], curve: &[u16]) 
     }
 }
 
+/// The sixteen readings of one block, eleven bits each.
 fn block_values(block: &[u8; 16]) -> [u16; 16] {
     let word =
         |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|k| *block.get(at + k).unwrap_or(&0)));
@@ -156,7 +160,7 @@ fn clipped(value: u32) -> u16 {
 
 /// Readings stored as lossless JPEG in tiles, each pixel of the JPEG a
 /// 2 by 2 block of the sensor, and their bits.
-fn tiled(bytes: &[u8], raw: &Ifd<'_>, (width, height): (usize, usize)) -> Option<(Vec<u16>, u64)> {
+fn tiled(bytes: &[u8], raw: &Ifd<'_>, (width, height): (usize, usize)) -> Option<(Vec<u16>, u32)> {
     let size = |tag: u16| usize::try_from(raw.number_at(tag, 0)?).ok().filter(|&v| v > 0);
     let (wide, long) = (size(322)?, size(323)?);
     let across = width.div_ceil(wide);
@@ -164,9 +168,9 @@ fn tiled(bytes: &[u8], raw: &Ifd<'_>, (width, height): (usize, usize)) -> Option
     let mut bits = 14;
     for (index, tile) in tile_bytes(bytes, raw)?.into_iter().enumerate() {
         let decoded = ljpeg::decode(tile).filter(|decoded| decoded.components == 4)?;
-        bits = u64::from(decoded.precision);
+        bits = u32::from(decoded.precision);
         let corner = (index % across * wide, index / across * long);
-        place(&mut out, &decoded, corner, (width, height));
+        place((&mut out, (width, height)), &decoded, corner);
     }
     Some((out, bits))
 }
@@ -183,10 +187,9 @@ fn tile_bytes<'a>(bytes: &'a [u8], raw: &Ifd<'_>) -> Option<Vec<&'a [u8]>> {
 
 /// One tile's readings put in place, as much of it as lies on the sensor.
 fn place(
-    out: &mut [u16],
+    (out, (width, height)): (&mut [u16], (usize, usize)),
     decoded: &ljpeg::Decoded,
     (left, top): (usize, usize),
-    (width, height): (usize, usize),
 ) {
     for (at, block) in decoded.samples.as_chunks::<4>().0.iter().enumerate() {
         let (x, y) = (left + at % decoded.width * 2, top + at / decoded.width * 2);

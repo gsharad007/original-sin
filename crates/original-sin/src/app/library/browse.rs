@@ -1,8 +1,8 @@
 //! Choosing what to look at: collections, search, order and selection.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
-use sin_catalog::{Collection, Query, SortKey};
+use sin_catalog::{Collection, SortKey};
 use sin_core::Place;
 
 use super::{Library, THUMB_SIZES};
@@ -30,6 +30,10 @@ pub enum Msg {
     Reverse,
     ThumbSize(f32),
     Click(Click),
+    /// Goes to a photo, and chooses it no more or less than it was.
+    Focus(usize),
+    /// Goes on to a photo, in the viewer if it is open.
+    GoOn(usize),
     SelectAll,
     SelectNone,
     /// Shows RAW+JPEG pairs and Live Photos as separate files, or as one.
@@ -56,6 +60,12 @@ impl Library {
         let reshow = reshows(&msg);
         match msg {
             Msg::Click(click) => self.click(click),
+            Msg::Focus(at) => {
+                self.focus = Some(at);
+                self.sync_drafts();
+            }
+            Msg::GoOn(at) if self.viewer.is_some() => self.jump(Some(at)),
+            Msg::GoOn(at) => self.click(Click::plain(at)),
             Msg::SelectAll => self.selected = self.shown.iter().copied().collect(),
             Msg::SelectNone => self.selected.clear(),
             other => self.show_as(other),
@@ -68,12 +78,11 @@ impl Library {
     /// The collection, search, order, size and grouping the grid shows.
     fn show_as(&mut self, msg: Msg) {
         match msg {
-            Msg::Show(collection) => {
-                self.collection = collection;
+            Msg::Show(collection) => self.enter(collection),
+            Msg::Search(query) => {
+                self.query = query;
                 self.viewer = None;
-                self.faces.chosen = None;
             }
-            Msg::Search(query) => self.query = query,
             Msg::SortBy(key) => self.sort.key = key,
             Msg::Reverse => self.sort.descending = !self.sort.descending,
             Msg::ThumbSize(size) => self.thumb_size = size.clamp(THUMB_SIZES.0, THUMB_SIZES.1),
@@ -83,29 +92,44 @@ impl Library {
         }
     }
 
+    /// Opens a collection, copies with the best of each as it is by now.
+    fn enter(&mut self, collection: Collection) {
+        if collection == Collection::Duplicates {
+            self.catalog.rank_copies();
+        }
+        self.collection = collection;
+        self.viewer = None;
+        self.faces.chosen = None;
+    }
+
     /// Works out the shown photos again, keeping the selection that is still shown.
     pub(crate) fn reselect(&mut self) {
         self.shown = self.worked_out_shown();
-        let visible: HashSet<usize> = self.shown.iter().copied().collect();
-        self.selected.retain(|at| visible.contains(at));
-        if self.focus.is_none_or(|focus| !visible.contains(&focus)) {
+        self.answer_question();
+        self.arranged += 1;
+        let mut visible = vec![false; self.catalog.entries().len()];
+        for &at in &self.shown {
+            visible.get_mut(at).into_iter().for_each(|seen| *seen = true);
+        }
+        let is_visible = |at: &usize| visible.get(*at).is_some_and(|seen| *seen);
+        self.selected.retain(is_visible);
+        if !self.focus.as_ref().is_some_and(is_visible) {
             self.focus = self.shown.first().copied();
             self.anchor = self.focus;
             self.sync_drafts();
         }
-        let bursts = self.collection == Collection::Bursts;
-        self.best_shots = if bursts { self.catalog.best_of_bursts() } else { BTreeSet::new() };
+        self.best_shots = match self.collection {
+            Collection::Bursts => self.catalog.best_of_bursts(self.separate_pairs),
+            Collection::Duplicates => self.catalog.copies().best(),
+            _ => BTreeSet::new(),
+        };
     }
 
     /// The photos to show: those of the collection that match the search
     /// or description, stacks as one, and only the highlights if asked.
     fn worked_out_shown(&mut self) -> Vec<usize> {
         self.liken();
-        let query = Query::parse(&self.query);
-        let mut shown = match self.describing() {
-            Some(words) => self.described(&query, &words),
-            None => self.catalog.select(&self.collection, &query, self.sort),
-        };
+        let mut shown = self.searched();
         if !self.separate_pairs {
             self.catalog.stacks().hide(&mut shown);
         }
@@ -114,16 +138,6 @@ impl Library {
             shown = self.catalog.highlights(&shown);
         }
         shown
-    }
-
-    /// Before copies and look-alikes are shown, finds the photos the
-    /// description model sees as near-duplicates, once for each catalog
-    /// and set of points.
-    fn liken(&mut self) {
-        if self.collection == Collection::Duplicates && !self.catalog.is_likened() {
-            let points = &self.points;
-            self.catalog.liken(|content| points.get(content), |a, b| a.near_duplicate(b));
-        }
     }
 
     pub(crate) fn recount(&mut self) {
@@ -165,24 +179,32 @@ impl Library {
         self.shown.get(moved).copied()
     }
 
-    /// Fills the caption, creator, copyright and place fields from the
+    /// Fills the caption, note, creator, copyright and place fields from the
     /// photo now in focus.
     pub(crate) fn sync_drafts(&mut self) {
+        self.drafts.extend(self.kept_drafts());
+    }
+
+    /// What the caption, note, creator, copyright and place fields say of the
+    /// photo now in focus before anything is typed.
+    pub(crate) fn kept_drafts(&self) -> [(Field, String); 6] {
         let entry = self.current().and_then(|at| self.catalog.get(at));
         let caption = entry.and_then(|e| e.caption()).unwrap_or_default().to_owned();
         let place = entry.and_then(sin_catalog::Entry::place);
         let meta = entry.map(|e| &e.meta);
         let creator = meta.and_then(|m| m.creator.clone()).unwrap_or_default();
         let copyright = meta.and_then(|m| m.copyright.clone()).unwrap_or_default();
+        let note = meta.and_then(|m| m.note.clone()).unwrap_or_default();
         let degrees = |of: fn(Place) -> f64| place.map(|p| format!("{:.6}", of(p)));
         let (latitude, longitude) = (degrees(Place::latitude), degrees(Place::longitude));
-        self.drafts.extend([
+        [
             (Field::Creator, creator),
             (Field::Copyright, copyright),
             (Field::Caption, caption),
+            (Field::Note, note),
             (Field::Latitude, latitude.unwrap_or_default()),
             (Field::Longitude, longitude.unwrap_or_default()),
-        ]);
+        ]
     }
 }
 

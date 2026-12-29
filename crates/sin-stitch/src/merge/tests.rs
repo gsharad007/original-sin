@@ -127,6 +127,7 @@ fn library() -> (tempfile::TempDir, Vec<Source>) {
             let picture = DynamicImage::ImageRgb16(taken(exposure, shift));
             picture.save_with_format(root.path().join(&relative), ImageFormat::Png).expect("png");
             Source {
+                content: sin_engine::hash_of(&[u8::try_from(at).unwrap_or_default()]),
                 rotation: Rotation::default(),
                 origin: Origin { relative, ..Origin::default() },
             }
@@ -142,6 +143,10 @@ fn a_bracket_in_the_library_merges_cut_to_what_all_cover() {
     let report = |done| steps.lock().expect("lock").push(done);
     let merged = merge(root.path(), &items, &Cancel::default(), &report).expect("merged");
     assert_eq!((merged.reference, merged.picture.dimensions()), (1, (504, 378)));
+    let making = merged.making(&items);
+    let wanted = ("HDR".to_owned(), vec![("Reference".to_owned(), "2".to_owned())]);
+    assert_eq!((making.what, making.settings), wanted);
+    assert_eq!(making.originals[2], items[2].original());
     let mut steps = steps.into_inner().expect("steps");
     steps.sort_unstable();
     assert_eq!(steps, [1, 2, 3, 4, 5, 6]);

@@ -24,6 +24,8 @@ pub struct Drive {
     pub account: Option<String>,
     pub link: String,
     pub stage: Stage,
+    /// The folder last listed.
+    asked: Option<String>,
 }
 
 impl Default for Drive {
@@ -34,6 +36,7 @@ impl Default for Drive {
             account: None,
             link: String::new(),
             stage: Stage::Idle,
+            asked: None,
         }
     }
 }
@@ -59,7 +62,7 @@ pub enum Msg {
 pub enum Cmd {
     SignIn(Client),
     List { session: Session, folder: String },
-    Download { session: Session, files: Vec<RemoteFile>, folder: String },
+    Download { session: Session, files: Vec<RemoteFile>, folder: String, account: String },
     Cancel,
 }
 
@@ -110,7 +113,7 @@ impl Drive {
         match msg {
             Msg::ClientId(id) => self.client.id = id,
             Msg::ClientSecret(secret) => self.client.secret = secret,
-            Msg::Link(link) => self.link = link,
+            Msg::Link(link) => self.relink(link),
             Msg::SignedIn(result) => self.signed_in(result),
             Msg::SignOut => {
                 *self =
@@ -119,6 +122,20 @@ impl Drive {
             Msg::Listed(result) => self.listed(result),
             _ => {}
         }
+    }
+
+    /// Another folder's photos have to be found before they are downloaded.
+    fn relink(&mut self, link: String) {
+        self.link = link;
+        if matches!(self.stage, Stage::Listed(_)) && self.asked != self.folder() {
+            self.stage = Stage::Idle;
+        }
+    }
+
+    /// Photos found, unless the link has been changed since they were asked
+    /// for.
+    fn found(&self, files: Vec<RemoteFile>) -> Stage {
+        if self.asked == self.folder() { Stage::Listed(files) } else { Stage::Idle }
     }
 
     fn sign_in(&mut self) -> Vec<Cmd> {
@@ -138,21 +155,21 @@ impl Drive {
     }
 
     fn list(&mut self) -> Vec<Cmd> {
-        let (Some(session), Some(folder)) = (self.session.clone(), self.folder()) else {
-            return Vec::new();
-        };
-        if self.is_busy() {
-            return Vec::new();
+        match (self.session.clone(), self.folder()) {
+            (Some(session), Some(folder)) if !self.is_busy() => {
+                self.stage = Stage::Listing;
+                self.asked = Some(folder.clone());
+                vec![Cmd::List { session, folder }]
+            }
+            _ => Vec::new(),
         }
-        self.stage = Stage::Listing;
-        vec![Cmd::List { session, folder }]
     }
 
     fn listed(&mut self, result: Result<(Session, Vec<RemoteFile>), String>) {
         self.stage = match result {
             Ok((session, files)) => {
                 self.session = Some(session);
-                Stage::Listed(files)
+                self.found(files)
             }
             Err(why) => Stage::Failed(why),
         };
@@ -165,7 +182,8 @@ impl Drive {
         };
         let files = files.clone();
         self.stage = Stage::Downloading { done: 0, total: files.len(), failed: 0 };
-        vec![Cmd::Download { session, files, folder }]
+        let account = self.account.clone().unwrap_or_default();
+        vec![Cmd::Download { session, files, folder, account }]
     }
 
     const fn fetched(&mut self, done_now: usize, fetched: &Fetched) {
@@ -273,6 +291,20 @@ mod tests {
         assert!(
             matches!(&drive.stage, Stage::Done { saved: 1, already: 1, failed } if failed.len() == 1)
         );
+    }
+
+    #[test]
+    fn photos_found_in_one_folder_are_not_downloaded_after_changing_to_another() {
+        let mut drive = listed();
+        drop(drive.on(Msg::Link("https://drive.google.com/open?id=1234567890abc".into())));
+        assert!(matches!(&drive.stage, Stage::Listed(_)), "the same folder by another link");
+        drop(drive.on(Msg::Link("https://drive.google.com/drive/folders/another67890".into())));
+        assert_eq!(drive.stage, Stage::Idle);
+        assert!(drive.on(Msg::Download).0.is_empty());
+        assert_eq!(drive.on(Msg::List).0.len(), 1);
+        drop(drive.on(Msg::Link(String::new())));
+        drop(drive.on(Msg::Listed(Ok((session(), vec![remote()])))));
+        assert_eq!(drive.stage, Stage::Idle, "the answer is for the folder left");
     }
 
     #[test]

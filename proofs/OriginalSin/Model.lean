@@ -9,11 +9,12 @@ structure Item where
   camera : Option Nat
   visual : Option Nat
   scale : Nat
+  fraction : Option Nat
   deriving DecidableEq, Repr
 
 inductive Verdict where
   | coveredExact (by_ : Nat)
-  | coveredMoment (by_ : Nat)
+  | same (by_ : Nat)
   | richer (by_ : Nat)
   | redundant (of_ : Nat)
   | import_
@@ -23,7 +24,8 @@ inductive Verdict where
 
 def Item.slot (i : Item) : Option Nat := if i.photo then i.moment else none
 
-def cameraCompatible : Option Nat -> Option Nat -> Bool
+/-- Two values agree unless both are known and they differ. -/
+def agrees : Option Nat -> Option Nat -> Bool
   | some a, some b => a == b
   | _, _ => true
 
@@ -31,7 +33,7 @@ def shapeCompatible (a b : Nat) : Bool := a <= b + 10 && b <= a + 10
 
 def shotAlike (a b : Item) : Bool :=
   a.slot.isSome && a.slot == b.slot && shapeCompatible a.shape b.shape &&
-    cameraCompatible a.camera b.camera
+    agrees a.camera b.camera && agrees a.fraction b.fraction
 
 def richer (t o : Item) : Bool := o.scale < t.scale
 
@@ -57,8 +59,8 @@ def leader (takeout : List Item) (t : Item) : Nat :=
 def exactOwner (library : List Item) (t : Item) : Option Item :=
   library.find? (fun x => x.content == t.content)
 
-def rest (library takeout : List Item) : List Item :=
-  takeout.filter fun r => isRep takeout r && (exactOwner library r).isNone
+def claimants (takeout : List Item) : List Item :=
+  takeout.filter (isRep takeout)
 
 def owners (library : List Item) (t : Item) : List Item :=
   library.filter (shotAlike t)
@@ -78,8 +80,8 @@ def judgeOne (library takeout : List Item) (t : Item) : Verdict :=
         | [] => .import_
         | cs => .lookalike (cs.map (fun x => x.id))
       | [o] =>
-        if (rest library takeout).countP (shotAlike o) == 1 then
-          (if richer t o then .richer o.id else .coveredMoment o.id)
+        if (claimants takeout).countP (shotAlike o) == 1 && looksLike t o then
+          (if richer t o then .richer o.id else .same o.id)
         else .burst [o.id]
       | os => .burst (os.map (fun x => x.id))
 
@@ -95,12 +97,12 @@ inductive Action where
 def actionOf (library takeout : List Item) (decision : Nat -> Option Bool) (t : Item) : Action :=
   match judgeOne library takeout t with
   | .import_ => .copy t.id
-  | .burst _ | .lookalike _ | .richer _ =>
+  | .burst _ | .lookalike _ | .richer _ | .same _ =>
     match decision t.id with
     | some true => .copy t.id
     | some false => .skip t.id
     | none => .decide t.id
-  | .coveredExact _ | .coveredMoment _ | .redundant _ => .skip t.id
+  | .coveredExact _ | .redundant _ => .skip t.id
 
 def imported (library takeout : List Item) : List Item :=
   takeout.filter fun t => judgeOne library takeout t == .import_

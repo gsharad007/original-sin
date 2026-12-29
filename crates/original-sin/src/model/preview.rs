@@ -17,6 +17,18 @@ pub enum Preview {
     Failed(PathBuf),
 }
 
+/// What is shown of the picked file.
+#[derive(Clone, Debug, Default)]
+pub struct Looks {
+    /// Its preview.
+    pub preview: Preview,
+    /// The preview of the better version of it in the Takeout, if that is
+    /// what it is compared with.
+    pub beside: Preview,
+    /// How sharp it is and the one it is compared with, once measured.
+    pub sharpness: Option<[u16; 2]>,
+}
+
 impl Preview {
     /// Whether this preview is of the file at `path`.
     #[must_use]

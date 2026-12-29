@@ -74,17 +74,15 @@ fn photos_are_searched_and_unreadable_ones_left_for_later() {
 /// is where it is in the photo.
 #[test]
 fn videos_are_searched_on_their_thumbnail_frame() {
-    let Some(ffmpeg) = sin_imaging::video::ffmpeg() else { return };
     let Some(astronaut) = test_photo("astronaut.jpg") else { return };
     let root = tempfile::tempdir().expect("temp");
     fs::write(root.path().join("astronaut.jpg"), astronaut).expect("write");
-    let made = std::process::Command::new(ffmpeg)
-        .args(["-nostdin", "-v", "error", "-loop", "1", "-i", "astronaut.jpg", "-t", "2"])
-        .args(["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "clip.mp4"])
-        .current_dir(root.path())
-        .status()
-        .is_ok_and(|status| status.success());
-    assert!(made, "ffmpeg made the clip");
+    let picture = ["-loop", "1", "-i", "astronaut.jpg", "-t", "2", "-pix_fmt", "yuv420p"];
+    let even = ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"];
+    let clip = root.path().join("clip.mp4");
+    if !sin_fixtures::filmed(&[&picture[..], &even].concat(), &clip).expect("filmed") {
+        return;
+    }
     let files = ["astronaut.jpg", "clip.mp4"].map(|name| (PathBuf::from(name), hash(1)));
     let found = find_faces(root.path(), &files, None, &Cancel::default(), &|_, _| {}).expect("ran");
     let [(_, photo), (_, video)] = &found[..] else { panic!("{found:?}") };
@@ -176,4 +174,19 @@ fn boxes_are_trimmed_to_the_picture() {
     let area = area_of(&found([-10.0, -10.0, 60.0, 60.0]), (100, 100)).expect("area");
     assert_eq!(area, Area { x: 2500, y: 2500, w: 5000, h: 5000 });
     assert!(area_of(&found([200.0, 0.0, 10.0, 10.0]), (100, 100)).is_none());
+}
+
+#[test]
+fn faces_that_could_not_be_told_apart_are_looked_at_again() {
+    let face =
+        |side: f32| Found { rect: [10.0, 10.0, side, side], marks: [[0.0; 2]; 5], score: 1.0 };
+    let (large, small) = (face(SMALLEST_TO_RECOGNISE), face(SMALLEST_TO_RECOGNISE - 1.0));
+    let told = |_: &Found| Some(signature(1.0));
+    let failed = |_: &Found| None;
+    let search = |faces: &[Found], describe| searched(faces, (400, 400), describe);
+    assert!(search(&[large, small], Some(&told)).recognised, "too small to be told apart");
+    let missed = search(&[large, small], Some(&failed));
+    assert!(!missed.recognised && missed.faces.len() == 2, "the faces themselves are kept");
+    assert!(search(&[small], Some(&failed)).recognised);
+    assert!(!search(&[large], None).recognised);
 }

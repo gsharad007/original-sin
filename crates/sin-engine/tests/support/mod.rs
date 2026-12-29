@@ -14,7 +14,9 @@ use exif::{Field, In, Tag, Value};
 use image::{Rgb, RgbImage};
 use sin_core::{Action, CopyJob, Decisions, Layout, Plan, Roots};
 use sin_engine::fixture::{text as field, with_exif as with_fields};
-use sin_engine::{Cancel, Scan, ScanOptions, Thoroughness, choose_roots, scan};
+use sin_engine::{
+    Cancel, Keep, Outcome, Rewritten, Scan, ScanOptions, Thoroughness, absolve, choose_roots, scan,
+};
 use tempfile::TempDir;
 
 pub const TAKEN: &str = "2024:03:15 10:20:30";
@@ -100,6 +102,14 @@ pub fn jobs_of(found: Scan) -> Vec<CopyJob> {
         .collect()
 }
 
+/// Keeps nothing beside a copy.
+pub const NOTHING: Keep<'_> = &|_, _| Ok(false);
+
+/// Copies the files, keeping nothing beside them.
+pub fn copied(roots: &Roots, jobs: &[CopyJob]) -> Vec<Outcome> {
+    absolve(roots, (jobs, &Rewritten::default(), NOTHING), &Cancel::default(), &quiet)
+}
+
 pub fn zip_of(path: &Path, entries: &[(&str, &[u8])]) {
     use std::io::Write;
     let mut writer = zip::ZipWriter::new(fs::File::create(path).unwrap());
@@ -155,4 +165,19 @@ pub fn with_gps(jpeg: &[u8]) -> Vec<u8> {
         gps(Tag::GPSAltitude, rationals(&[(35, 1)])),
     ];
     with_fields(jpeg, &fields)
+}
+
+pub fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(body.len() + 8).unwrap();
+    [&size.to_be_bytes()[..], kind, body].concat()
+}
+
+/// An MP4 file as Android phones write one: universal time in `mvhd` and
+/// the phone's model, nothing of its clock.
+pub fn android_video(unix: i64) -> Vec<u8> {
+    let made = u32::try_from(unix + 2_082_844_800).unwrap().to_be_bytes();
+    let mvhd = boxed(b"mvhd", &[&[0u8; 4][..], &made, &made, &[0, 0, 3, 232, 0, 0, 0, 9]].concat());
+    let model = boxed(b"\xa9mod", &[&[0, 7, 0x15, 0xc7][..], b"Pixel 8"].concat());
+    let ftyp = boxed(b"ftyp", b"isom\0\0\x02\0");
+    [ftyp, boxed(b"moov", &[mvhd, boxed(b"udta", &model)].concat())].concat()
 }
