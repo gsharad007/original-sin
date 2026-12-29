@@ -81,6 +81,7 @@ original-sin	color
 original-sin	color_quant
 original-sin	combine
 original-sin	concurrent-queue
+original-sin	const-oid
 original-sin	constant_time_eq
 original-sin	core-foundation
 original-sin	core-foundation-sys
@@ -162,7 +163,6 @@ original-sin	futures-macro
 original-sin	futures-sink
 original-sin	futures-task
 original-sin	futures-util
-original-sin	generic-array
 original-sin	gethostname
 original-sin	getrandom
 original-sin	gif
@@ -185,6 +185,7 @@ original-sin	hermit-abi
 original-sin	hex
 original-sin	http
 original-sin	httparse
+original-sin	hybrid-array
 original-sin	image
 original-sin	image-webp
 original-sin	imagesize
@@ -1109,6 +1110,7 @@ sin-cloud	bytes
 sin-cloud	cc
 sin-cloud	cfg-if
 sin-cloud	cfg_aliases
+sin-cloud	const-oid
 sin-cloud	constant_time_eq
 sin-cloud	cpufeatures
 sin-cloud	crc32fast
@@ -1126,11 +1128,11 @@ sin-cloud	futures-macro
 sin-cloud	futures-sink
 sin-cloud	futures-task
 sin-cloud	futures-util
-sin-cloud	generic-array
 sin-cloud	getrandom
 sin-cloud	hashbrown
 sin-cloud	http
 sin-cloud	httparse
+sin-cloud	hybrid-array
 sin-cloud	indexmap
 sin-cloud	itoa
 sin-cloud	jobserver
@@ -1181,7 +1183,6 @@ sin-cloud	untrusted
 sin-cloud	ureq
 sin-cloud	ureq-proto
 sin-cloud	utf8-zero
-sin-cloud	version_check
 sin-cloud	wasi
 sin-cloud	wasm-bindgen
 sin-cloud	wasm-bindgen-macro
@@ -2396,7 +2397,6 @@ sin-library	parking_lot
 sin-library	parking_lot_core
 sin-library	paste
 sin-library	pastey
-sin-library	percent-encoding
 sin-library	pin-project-lite
 sin-library	pkg-config
 sin-library	png
@@ -2793,6 +2793,7 @@ sin-output	cfg_aliases
 sin-output	cobs
 sin-output	codespan-reporting
 sin-output	color_quant
+sin-output	const-oid
 sin-output	constant_time_eq
 sin-output	cpufeatures
 sin-output	crc32fast
@@ -2830,7 +2831,6 @@ sin-output	futures-macro
 sin-output	futures-sink
 sin-output	futures-task
 sin-output	futures-util
-sin-output	generic-array
 sin-output	getrandom
 sin-output	gif
 sin-output	gl_generator
@@ -2841,6 +2841,7 @@ sin-output	half
 sin-output	hashbrown
 sin-output	heck
 sin-output	heic-rs
+sin-output	hybrid-array
 sin-output	image
 sin-output	image-webp
 sin-output	imagesize
@@ -3192,6 +3193,7 @@ sin-serve	cfg_aliases
 sin-serve	cobs
 sin-serve	codespan-reporting
 sin-serve	color_quant
+sin-serve	const-oid
 sin-serve	constant_time_eq
 sin-serve	cpufeatures
 sin-serve	crc32fast
@@ -3229,7 +3231,6 @@ sin-serve	futures-macro
 sin-serve	futures-sink
 sin-serve	futures-task
 sin-serve	futures-util
-sin-serve	generic-array
 sin-serve	getrandom
 sin-serve	gif
 sin-serve	gl_generator
@@ -3242,6 +3243,7 @@ sin-serve	heck
 sin-serve	heic-rs
 sin-serve	http
 sin-serve	httparse
+sin-serve	hybrid-array
 sin-serve	image
 sin-serve	image-webp
 sin-serve	imagesize
@@ -3822,6 +3824,7 @@ sin-stitch	cfg_aliases
 sin-stitch	cobs
 sin-stitch	codespan-reporting
 sin-stitch	color_quant
+sin-stitch	const-oid
 sin-stitch	constant_time_eq
 sin-stitch	cpufeatures
 sin-stitch	crc32fast
@@ -3859,7 +3862,6 @@ sin-stitch	futures-macro
 sin-stitch	futures-sink
 sin-stitch	futures-task
 sin-stitch	futures-util
-sin-stitch	generic-array
 sin-stitch	getrandom
 sin-stitch	gif
 sin-stitch	gl_generator
@@ -3870,6 +3872,7 @@ sin-stitch	half
 sin-stitch	hashbrown
 sin-stitch	heck
 sin-stitch	heic-rs
+sin-stitch	hybrid-array
 sin-stitch	image
 sin-stitch	image-webp
 sin-stitch	imagesize
@@ -4469,6 +4472,7 @@ sin-update	bytes
 sin-update	cc
 sin-update	cfg-if
 sin-update	cfg_aliases
+sin-update	const-oid
 sin-update	constant_time_eq
 sin-update	cpufeatures
 sin-update	crc32fast
@@ -4486,11 +4490,11 @@ sin-update	futures-macro
 sin-update	futures-sink
 sin-update	futures-task
 sin-update	futures-util
-sin-update	generic-array
 sin-update	getrandom
 sin-update	hashbrown
 sin-update	http
 sin-update	httparse
+sin-update	hybrid-array
 sin-update	indexmap
 sin-update	itoa
 sin-update	jobserver
@@ -4542,7 +4546,6 @@ sin-update	untrusted
 sin-update	ureq
 sin-update	ureq-proto
 sin-update	utf8-zero
-sin-update	version_check
 sin-update	wasi
 sin-update	wasm-bindgen
 sin-update	wasm-bindgen-macro
@@ -4612,6 +4615,7 @@ sin-video	chacha20
 sin-video	cobs
 sin-video	codespan-reporting
 sin-video	color_quant
+sin-video	const-oid
 sin-video	constant_time_eq
 sin-video	cpufeatures
 sin-video	crc32fast
@@ -4656,7 +4660,6 @@ sin-video	futures-macro
 sin-video	futures-sink
 sin-video	futures-task
 sin-video	futures-util
-sin-video	generic-array
 sin-video	getrandom
 sin-video	gif
 sin-video	gl_generator
@@ -4667,6 +4670,7 @@ sin-video	half
 sin-video	hashbrown
 sin-video	heck
 sin-video	heic-rs
+sin-video	hybrid-array
 sin-video	image
 sin-video	image-webp
 sin-video	imagesize
