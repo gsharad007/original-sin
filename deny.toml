@@ -48,6 +48,7 @@ skip = [
   "block2",
   "cpufeatures",
   "downcast-rs",
+  "foldhash",
   "getrandom",
   "hashbrown",
   "itertools",

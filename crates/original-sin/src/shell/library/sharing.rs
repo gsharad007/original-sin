@@ -35,7 +35,7 @@ pub(super) fn gallery(making: &Making, cancel: &Cancel, post: &Post) {
 /// counting them as they go.
 pub(super) fn upload(job: Uploading, web: &dyn Transport, cancel: &Cancel, post: &Post) {
     let Uploading { root, items, options, title, signing } = job;
-    let uploaded = signed_in(web, signing, post).and_then(|session| {
+    let uploaded = signed_in(web, signing, (cancel, post)).and_then(|session| {
         let mut drive = Drive::new(web, session);
         let folder = drive.make_folder(&title).map_err(|e| e.to_string())?;
         let mut done = Uploaded { link: folder_link(&folder), title, ..Uploaded::default() };
@@ -60,12 +60,12 @@ pub(super) fn upload(job: Uploading, web: &dyn Transport, cancel: &Cancel, post:
 pub(super) fn signed_in(
     web: &dyn Transport,
     signing: Signing,
-    post: &Post,
+    (cancel, post): (&Cancel, &Post),
 ) -> Result<Session, String> {
     if let Some(session) = signing.session {
         return Ok(session);
     }
-    let (session, account) = super::super::drive::sign_in(web, &signing.client)?;
+    let (session, account) = super::super::drive::sign_in(web, &signing.client, cancel)?;
     post.send(drive::Msg::SignedIn(Ok((session.clone(), account))));
     Ok(session)
 }

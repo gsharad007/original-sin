@@ -2,7 +2,6 @@
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use sin_core::{Action, Roots};
 use sin_engine::{
@@ -16,6 +15,8 @@ use super::system::open_path;
 use super::{Post, cache_folder, detach};
 use crate::model::{Beside, Cmd, Msg, ScanEnd, ScanRequest, Seen, Side, gains_of};
 
+mod preview;
+
 /// The name a report has unless the user gives it another.
 const REPORT: &str = "original-sin-report.csv";
 
@@ -23,7 +24,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
     match command {
         Cmd::PickFolder(side) => detach(move || picked(side, pick_folder(), &post)),
         Cmd::PickZip => detach(move || picked(Side::Takeout, pick_zip(), &post)),
-        Cmd::LoadPreview { request, path } => detach(move || load_preview(&request, path, &post)),
+        Cmd::LoadPreview { request, path } => detach(move || preview::load(&request, path, &post)),
         Cmd::Cancel => cancel.request(),
         Cmd::SaveReport { actions, outcomes, scan } => {
             detach(move || {
@@ -70,14 +71,6 @@ fn picked(side: Side, path: Option<PathBuf>, post: &Post) {
 
 fn roots_of(request: &ScanRequest) -> Result<Roots, RootsFailure> {
     choose_roots(&request.library, request.source())
-}
-
-fn load_preview(request: &ScanRequest, path: PathBuf, post: &Post) {
-    let bytes = roots_of(request)
-        .ok()
-        .and_then(|roots| sin_engine::read_takeout_file(&roots, &path).ok())
-        .map(Arc::<[u8]>::from);
-    post.send(Msg::PreviewReady(path, bytes));
 }
 
 fn measure(request: &ScanRequest, (path, other): (PathBuf, &Beside), post: &Post) {
@@ -213,7 +206,9 @@ fn write_report_file(
 #[cfg(test)]
 mod tests {
     mod measuring;
+    mod previewing;
 
+    use std::sync::Arc;
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
 
@@ -400,28 +395,6 @@ mod tests {
         let request = ScanRequest { takeout: rig.takeout.path().join("missing"), ..rig.request() };
         absolve_in_background(&request, &[], &Cancel::default(), &rig.post);
         assert!(rig.next_absolved().is_empty());
-    }
-
-    #[test]
-    fn previews_return_the_bytes_or_nothing() {
-        let rig = rig();
-        rig.photo("a.png", 10);
-        run(
-            Cmd::LoadPreview { request: rig.request(), path: "a.png".into() },
-            rig.post.clone(),
-            &mut Cancel::default(),
-        );
-        let found = rig
-            .messages()
-            .find_map(|m| if let Msg::PreviewReady(p, b) = m { Some((p, b)) } else { None });
-        let (path, bytes) = found.expect("preview");
-        assert_eq!(path, PathBuf::from("a.png"));
-        assert!(bytes.is_some_and(|b| !b.is_empty()));
-        load_preview(&rig.request(), "gone.png".into(), &rig.post);
-        let missing = rig
-            .messages()
-            .find_map(|m| if let Msg::PreviewReady(_, b) = m { Some(b) } else { None });
-        assert!(missing.expect("preview").is_none());
     }
 
     #[test]

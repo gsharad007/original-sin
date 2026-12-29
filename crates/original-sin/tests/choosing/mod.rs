@@ -2,6 +2,7 @@
 mod binned;
 mod edited;
 mod layouts;
+mod previewed;
 mod repeated;
 mod room;
 mod weighing;

@@ -1,8 +1,10 @@
 use std::path::Path;
 
+use sin_catalog::shares::Share;
+
 use super::*;
 use crate::app::library::testing::library;
-use crate::app::library::{Msg as LibraryMsg, Viewer, tools};
+use crate::app::library::{Field, Msg as LibraryMsg, Viewer, edit, folders, tools};
 
 fn run(library: &mut Library, msg: Msg) -> Vec<Cmd> {
     library.organise(msg)
@@ -92,14 +94,19 @@ fn photos_can_move_to_the_top_of_the_library() {
     assert_eq!(ask.job, Asked::Files(moves(&[("trips/a.jpg", "a.jpg")])));
 }
 
+/// Has the move of `a.jpg` fail on disk.
+fn refuse(library: &mut Library) {
+    let failed = ("a.jpg".into(), Err("the disk is full".to_owned()));
+    drop(run(library, Msg::Done(vec![failed])));
+}
+
 #[test]
 fn a_move_that_fails_on_disk_is_put_back() {
     let mut library = library(&["a.jpg"]);
     library.focus = Some(0);
     drop(pick(&mut library, "/lib/trips"));
     drop(run(&mut library, Msg::Confirm));
-    let failed = ("a.jpg".into(), Err("the disk is full".to_owned()));
-    drop(run(&mut library, Msg::Done(vec![failed])));
+    refuse(&mut library);
     assert!(library.catalog.find(Path::new("a.jpg")).is_some());
     let said = "Moved 0 photos. 1 could not be: a.jpg (the disk is full).";
     assert_eq!(library.notice.as_deref(), Some(said));
@@ -129,6 +136,55 @@ fn albums_follow_moved_photos_and_are_saved() {
     let commands = run(&mut library, Msg::Confirm);
     let Some(Cmd::SaveAlbums { albums, .. }) = commands.get(1) else { panic!("{commands:?}") };
     assert!(albums.contains("Trip", Path::new("trips/a.jpg")));
+}
+
+#[test]
+fn undo_after_a_move_keeps_the_moved_photos_in_their_albums() {
+    let mut library = library(&["a.jpg", "b.jpg"]);
+    let (old, new) = (Path::new("a.jpg"), Path::new("trips/a.jpg"));
+    library.catalog.albums.add("Trip", [old]);
+    library.focus = library.catalog.find(Path::new("b.jpg"));
+    drop(library.edit(edit::Msg::Draft(Field::Album, "Trip".into())));
+    drop(library.edit(edit::Msg::Commit(Field::Album)));
+    library.focus = library.catalog.find(old);
+    drop(pick(&mut library, "/lib/trips"));
+    drop(run(&mut library, Msg::Confirm));
+    drop(library.undo());
+    assert!(library.catalog.albums.contains("Trip", new), "undone since the move");
+    refuse(&mut library);
+    assert!(library.catalog.albums.contains("Trip", old));
+    drop(library.redo());
+    assert!(library.catalog.albums.contains("Trip", old), "the move was put back in each step");
+}
+
+#[test]
+fn shared_albums_know_the_photos_moved() {
+    let mut library = library(&["a.jpg"]);
+    let mut share = Share::default();
+    share.received_file("9", "a.jpg");
+    library.shares.set("Trip", share);
+    library.focus = Some(0);
+    drop(pick(&mut library, "/lib/trips"));
+    let commands = run(&mut library, Msg::Confirm);
+    let Some(Cmd::SaveShares { shares, .. }) = commands.get(1) else { panic!("{commands:?}") };
+    assert_eq!(shares.get("Trip").expect("shared").received["9"], "trips/a.jpg");
+    let failed = ("a.jpg".into(), Err("the disk is full".to_owned()));
+    let commands = run(&mut library, Msg::Done(vec![failed]));
+    assert!(matches!(&commands[..], [Cmd::SaveShares { .. }, ..]), "{commands:?}");
+    assert_eq!(library.shares.get("Trip").expect("shared").received["9"], "a.jpg");
+}
+
+#[test]
+fn what_is_noticed_around_a_move_is_read_only_once_the_files_are_there() {
+    let mut library = library(&["a.jpg"]);
+    let reads = |commands: &[Cmd]| commands.iter().any(|sent| matches!(sent, Cmd::Open { .. }));
+    library.focus = Some(0);
+    library.noticed = true;
+    run(&mut library, Msg::Move);
+    pick(&mut library, "/lib/trips");
+    assert!(!reads(&run(&mut library, Msg::Confirm)) && library.noticed, "still on their way");
+    assert_eq!(library.folders(folders::Msg::Noticed), [], "nor meanwhile");
+    assert!(reads(&run(&mut library, Msg::Done(vec![ok("a.jpg")]))) && !library.noticed);
 }
 
 #[test]

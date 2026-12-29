@@ -74,6 +74,9 @@ impl App {
                 let failed = unless_none(failed.len(), "failed.");
                 Some(format!("Downloaded {} files from Google Drive.{failed}", text::count(*saved)))
             }
+            (tasks::Kind::Drive, _, drive::Stage::Failed(why)) => {
+                Some(format!("Could not download from Google Drive: {why}"))
+            }
             (tasks::Kind::Phone, ..) => phone::told(&self.phone.stage),
             _ => None,
         }

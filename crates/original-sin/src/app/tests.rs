@@ -4,6 +4,7 @@ use super::*;
 use crate::app::library::Field;
 use crate::app::library::testing::library;
 use crate::app::tasks::Kind;
+use crate::model::Side;
 use crate::model::{Screen, Setup};
 
 fn with_library(root: &str) -> App {
@@ -149,6 +150,34 @@ fn a_finished_drive_download_becomes_the_import_source() {
 }
 
 #[test]
+fn a_download_that_ends_during_an_import_says_where_it_is_and_a_finished_one_gives_way() {
+    let mut app = App::default();
+    absolving(&mut app, "/first");
+    drop(app.step(Msg::UseSource("/second".into())));
+    assert_eq!(app.library.notice.as_deref(), Some("Once this import is over, import /second."));
+    assert_eq!(
+        (app.merge.setup_snapshot().takeout, app.tab),
+        (Some("/first".into()), Tab::Library)
+    );
+    drop(imported(&mut app, "/first", vec![]));
+    drop(app.step(Msg::UseSource("/second".into())));
+    assert_eq!(
+        (app.merge.setup_snapshot().takeout, app.tab),
+        (Some("/second".into()), Tab::Import)
+    );
+}
+
+#[test]
+fn a_drive_download_that_fails_says_why_wherever_one_looks() {
+    let mut app = App::default();
+    app.drive.stage = drive::Stage::Downloading { done: 1, total: 3, failed: 0 };
+    app.track_imports();
+    drop(app.step(drive::Msg::Downloaded(Err("the disk is full".into())).into()));
+    let told = "Could not download from Google Drive: the disk is full";
+    assert_eq!((app.library.tasks.is_empty(), app.library.notice.as_deref()), (true, Some(told)));
+}
+
+#[test]
 fn a_photo_in_the_library_opens_in_its_viewer() {
     let mut app = with_library("/lib");
     app.library = library(&["a.jpg", "b.jpg"]);
@@ -157,6 +186,24 @@ fn a_photo_in_the_library_opens_in_its_viewer() {
     assert_eq!((app.tab, app.visiting.clone()), (Tab::Library, None));
     assert_eq!(app.library.viewer.as_ref().map(|v| v.at), Some(1));
     assert!(app.opening.is_none());
+}
+
+#[test]
+fn a_photo_in_an_added_folder_opens_in_the_library() {
+    let disk = |path: &str| Msg::OpenPath(path.into(), false);
+    let mut app = with_library("/lib");
+    app.library = library(&["a.jpg", "/disk/2019/b.jpg"]);
+    app.library.folders = vec![("/disk".into(), true)];
+    assert!(app.step(disk("/disk/2019/b.jpg")).is_empty(), "the library is open already");
+    let b = app.library.catalog.find(Path::new("/disk/2019/b.jpg"));
+    assert_eq!((app.visiting.clone(), app.library.viewer.as_ref().map(|v| v.at)), (None, b));
+    drop(app.step(disk("/elsewhere/c.jpg")));
+    let back = app.step(disk("/disk/2019/b.jpg"));
+    assert!(
+        matches!(&back[..], [.., Cmd::Library(library::Cmd::Open { root, .. })] if root.ends_with("lib")),
+        "known while looking elsewhere: {back:?}"
+    );
+    assert_eq!(app.visiting, None);
 }
 
 #[test]

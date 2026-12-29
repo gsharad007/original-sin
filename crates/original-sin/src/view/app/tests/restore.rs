@@ -92,6 +92,19 @@ fn what_is_missing_is_counted_and_brought_back_only_when_agreed_to() {
 }
 
 #[test]
+fn a_stopped_comparison_says_so_and_is_made_again_when_asked() {
+    let mut harness = comparing();
+    drop(harness.state_mut().app.step(Msg::Compared(look(false), Ok(None)).into()));
+    harness.run();
+    harness.get_by_label("Stopped before the two were compared.");
+    assert_eq!(sent(&harness).len(), 1, "only as the dialog opened");
+    harness.get_by_label("Compare again").click();
+    drawn(&mut harness);
+    assert_eq!(sent(&harness).len(), 2);
+    assert_eq!(sent(&harness).last(), Some(&&Cmd::Compare(look(false))));
+}
+
+#[test]
 fn damage_is_looked_for_when_asked() {
     let mut harness = comparing();
     hear(&mut harness, false, Ok(differing()));

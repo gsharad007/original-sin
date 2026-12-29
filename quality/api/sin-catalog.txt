@@ -1175,6 +1175,7 @@ pub fn sin_catalog::shares::Share::merge(&mut self, Self)
 pub fn sin_catalog::shares::Share::new(alloc::collections::btree::set::BTreeSet<alloc::string::String>, bool) -> Self
 pub fn sin_catalog::shares::Share::plan(&self, &[sin_catalog::shares::Member], &alloc::collections::btree::set::BTreeSet<alloc::string::String>) -> sin_catalog::shares::Plan
 pub fn sin_catalog::shares::Share::received_file(&mut self, &str, &str)
+pub fn sin_catalog::shares::Share::relocate(&mut self, &std::path::Path, &std::path::Path)
 pub fn sin_catalog::shares::Share::removed(&mut self, &str)
 pub fn sin_catalog::shares::Share::replaced(&self, &sin_catalog::shares::Plan) -> alloc::vec::Vec<alloc::string::String>
 pub fn sin_catalog::shares::Share::sent_copy(&mut self, &str, &str, &str)
@@ -1200,6 +1201,7 @@ pub fn sin_catalog::shares::Shares::is_empty(&self) -> bool
 pub fn sin_catalog::shares::Shares::merge(&mut self, Self)
 pub fn sin_catalog::shares::Shares::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 pub fn sin_catalog::shares::Shares::read(&str) -> core::option::Option<Self>
+pub fn sin_catalog::shares::Shares::relocate(&mut self, &std::path::Path, &std::path::Path)
 pub fn sin_catalog::shares::Shares::rename(&mut self, &str, &str)
 pub fn sin_catalog::shares::Shares::set(&mut self, &str, sin_catalog::shares::Share)
 pub fn sin_catalog::shares::Shares::stop(&mut self, &str) -> core::option::Option<sin_catalog::shares::Share>
@@ -2140,6 +2142,7 @@ pub fn sin_catalog::shares::Shares::is_empty(&self) -> bool
 pub fn sin_catalog::shares::Shares::merge(&mut self, Self)
 pub fn sin_catalog::shares::Shares::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 pub fn sin_catalog::shares::Shares::read(&str) -> core::option::Option<Self>
+pub fn sin_catalog::shares::Shares::relocate(&mut self, &std::path::Path, &std::path::Path)
 pub fn sin_catalog::shares::Shares::rename(&mut self, &str, &str)
 pub fn sin_catalog::shares::Shares::set(&mut self, &str, sin_catalog::shares::Share)
 pub fn sin_catalog::shares::Shares::stop(&mut self, &str) -> core::option::Option<sin_catalog::shares::Share>

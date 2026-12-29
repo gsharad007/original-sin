@@ -26,6 +26,8 @@ pub struct Drive {
     pub stage: Stage,
     /// The folder last listed.
     asked: Option<String>,
+    /// The work under way was asked to stop.
+    stopping: bool,
 }
 
 impl Default for Drive {
@@ -37,6 +39,7 @@ impl Default for Drive {
             link: String::new(),
             stage: Stage::Idle,
             asked: None,
+            stopping: false,
         }
     }
 }
@@ -100,7 +103,8 @@ impl Drive {
             Msg::SignIn if self.client.is_set() && !self.is_busy() => self.sign_in(),
             Msg::List => self.list(),
             Msg::Download => self.download(),
-            Msg::Cancel if self.is_busy() => vec![Cmd::Cancel],
+            Msg::Cancel => self.stop(),
+            Msg::SignOut => self.sign_out(),
             other => {
                 self.settle(other);
                 Vec::new()
@@ -108,18 +112,39 @@ impl Drive {
         }
     }
 
-    /// What is typed, signing in and out, and the files listed.
+    /// Shows that this work has begun.
+    fn begin(&mut self, stage: Stage) {
+        (self.stage, self.stopping) = (stage, false);
+    }
+
+    /// Stops the work under way, if any.
+    fn stop(&mut self) -> Vec<Cmd> {
+        self.stopping = self.is_busy();
+        if self.stopping { vec![Cmd::Cancel] } else { Vec::new() }
+    }
+
+    fn sign_out(&mut self) -> Vec<Cmd> {
+        let commands = self.stop();
+        let (client, link) = (self.client.clone(), self.link.clone());
+        *self = Self { client, link, ..Self::default() };
+        commands
+    }
+
+    /// Where work that failed leaves the panel: ready for more if it was
+    /// asked to stop.
+    fn ended(&mut self, why: String) -> Stage {
+        if std::mem::take(&mut self.stopping) { Stage::Idle } else { Stage::Failed(why) }
+    }
+
+    /// What is typed, signing in, and the files listed.
     fn settle(&mut self, msg: Msg) {
         match msg {
             Msg::ClientId(id) => self.client.id = id,
             Msg::ClientSecret(secret) => self.client.secret = secret,
             Msg::Link(link) => self.relink(link),
             Msg::SignedIn(result) => self.signed_in(result),
-            Msg::SignOut => {
-                *self =
-                    Self { client: self.client.clone(), link: self.link.clone(), ..Self::default() }
-            }
-            Msg::Listed(result) => self.listed(result),
+            // WHY: after signing out nobody waits for them
+            Msg::Listed(result) if self.stage == Stage::Listing => self.listed(result),
             _ => {}
         }
     }
@@ -139,7 +164,7 @@ impl Drive {
     }
 
     fn sign_in(&mut self) -> Vec<Cmd> {
-        self.stage = Stage::SigningIn;
+        self.begin(Stage::SigningIn);
         vec![Cmd::SignIn(self.client.clone())]
     }
 
@@ -150,14 +175,14 @@ impl Drive {
                 self.account = Some(account);
                 self.stage = Stage::Idle;
             }
-            Err(why) => self.stage = Stage::Failed(why),
+            Err(why) => self.stage = self.ended(why),
         }
     }
 
     fn list(&mut self) -> Vec<Cmd> {
         match (self.session.clone(), self.folder()) {
             (Some(session), Some(folder)) if !self.is_busy() => {
-                self.stage = Stage::Listing;
+                self.begin(Stage::Listing);
                 self.asked = Some(folder.clone());
                 vec![Cmd::List { session, folder }]
             }
@@ -171,7 +196,7 @@ impl Drive {
                 self.session = Some(session);
                 self.found(files)
             }
-            Err(why) => Stage::Failed(why),
+            Err(why) => self.ended(why),
         };
     }
 
@@ -181,7 +206,7 @@ impl Drive {
             return Vec::new();
         };
         let files = files.clone();
-        self.stage = Stage::Downloading { done: 0, total: files.len(), failed: 0 };
+        self.begin(Stage::Downloading { done: 0, total: files.len(), failed: 0 });
         let account = self.account.clone().unwrap_or_default();
         vec![Cmd::Download { session, files, folder, account }]
     }
@@ -195,7 +220,11 @@ impl Drive {
         }
     }
 
+    /// Imports what was downloaded, unless it was no longer waited for.
     fn downloaded(&mut self, result: Result<(Session, Vec<Fetched>, PathBuf), String>) -> Effect {
+        if !matches!(self.stage, Stage::Downloading { .. }) {
+            return Effect::None;
+        }
         match result {
             Ok((session, outcomes, folder)) => {
                 self.session = Some(session);
@@ -203,7 +232,7 @@ impl Drive {
                 Effect::UseSource(folder)
             }
             Err(why) => {
-                self.stage = Stage::Failed(why);
+                self.stage = self.ended(why);
                 Effect::None
             }
         }
@@ -257,8 +286,23 @@ mod tests {
         assert!(matches!(&drive.on(Msg::SignIn).0[..], [Cmd::SignIn(client)] if client.id == "id"));
         assert!(drive.is_busy());
         assert!(matches!(&drive.on(Msg::Cancel).0[..], [Cmd::Cancel]));
+        drop(drive.on(Msg::SignedIn(Err("cancelled".into()))));
+        assert_eq!(drive.stage, Stage::Idle, "as was asked");
+        drop(drive.on(Msg::SignIn));
         drop(drive.on(Msg::SignedIn(Err("denied".into()))));
         assert_eq!(drive.stage, Stage::Failed("denied".into()));
+    }
+
+    #[test]
+    fn signing_out_stops_the_work_and_what_it_still_brings_is_ignored() {
+        let mut drive = listed();
+        drop(drive.on(Msg::Download));
+        assert!(matches!(&drive.on(Msg::SignOut).0[..], [Cmd::Cancel]));
+        let late = Msg::Downloaded(Ok((session(), Vec::new(), "/stage".into())));
+        assert_eq!(drive.on(late).1, Effect::None);
+        drop(drive.on(Msg::Listed(Ok((session(), vec![remote()])))));
+        assert!(drive.session.is_none() && drive.stage == Stage::Idle);
+        assert!(drive.on(Msg::SignOut).0.is_empty(), "nothing is under way");
     }
 
     fn listed() -> Drive {
@@ -311,10 +355,14 @@ mod tests {
     fn failures_and_signing_out_reset_the_panel() {
         let mut drive = signed_in();
         assert!(drive.on(Msg::Download).0.is_empty());
+        drop(drive.on(Msg::Link("https://drive.google.com/drive/folders/1234567890abc".into())));
+        drop(drive.on(Msg::List));
         drop(drive.on(Msg::Listed(Err("quota".into()))));
         assert_eq!(drive.stage, Stage::Failed("quota".into()));
-        let (_, effect) = drive.on(Msg::Downloaded(Err("net".into())));
-        assert_eq!(effect, Effect::None);
+        let mut drive = listed();
+        drop(drive.on(Msg::Download));
+        assert_eq!(drive.on(Msg::Downloaded(Err("net".into()))).1, Effect::None);
+        assert_eq!(drive.stage, Stage::Failed("net".into()));
         drop(drive.on(Msg::SignOut));
         assert!(drive.session.is_none() && drive.client.is_set());
         assert!(drive.on(Msg::Cancel).0.is_empty());

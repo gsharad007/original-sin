@@ -213,13 +213,15 @@ impl Library {
         let chosen = self.chosen();
         self.keep_steps(&catalog);
         let viewing = self.viewing();
+        self.sorting = self.sorting_in(&catalog);
         self.catalog = catalog;
         self.gazetteer = gazetteer.or_else(|| self.gazetteer.take());
         self.status = Status::Open;
-        self.sorting = None;
         // WHY: the dialog holds places in the catalog, which a new catalog moves
         self.growing.close();
+        let was_viewing = viewing.is_some();
         self.view_again(viewing);
+        self.sort_again(was_viewing);
         self.choose_again(&chosen);
         self.pick_again();
         self.recount();

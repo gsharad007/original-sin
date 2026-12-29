@@ -6,7 +6,7 @@
 //! same photo stands in, so editing never flashes an empty frame.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use eframe::egui::TextureHandle;
@@ -82,13 +82,27 @@ pub struct Showing {
     pub problem: Option<String>,
 }
 
+/// How many seconds until a picture that could not be had is asked for
+/// again; twice as many each time it fails, up to so many.
+const AGAIN: f64 = 15.0;
+const AT_MOST: f64 = 240.0;
+
+/// A picture that could not be had, as when the network was down.
+struct Failed {
+    wait: f64,
+    /// When it may be asked for again.
+    due: f64,
+}
+
 #[derive(Default)]
 pub struct Gallery {
     /// The video playing in the viewer, if any.
     pub video: Option<Showing>,
     textures: HashMap<Key, TextureHandle>,
     order: [VecDeque<Key>; 3],
-    failed: HashSet<Key>,
+    failed: HashMap<Key, Failed>,
+    /// The time as last told, in seconds.
+    now: f64,
     wanted: RefCell<Vec<Key>>,
     /// The newest picture of each photo, whatever its edits.
     latest: HashMap<(usize, PathBuf), Key>,
@@ -111,11 +125,25 @@ impl Gallery {
         })
     }
 
-    /// Notes that `key` will be wanted soon, unless it is here or failed.
+    /// Notes that `key` will be wanted soon, unless it is here or failed a
+    /// moment ago.
     pub fn want(&self, key: &Key) {
-        if !self.textures.contains_key(key) && !self.failed.contains(key) {
+        let is_due = |failed: &Failed| self.now >= failed.due;
+        if !self.textures.contains_key(key) && self.failed.get(key).is_none_or(is_due) {
             self.wanted.borrow_mut().push(key.clone());
         }
+    }
+
+    /// Takes in the time in seconds, once a frame.
+    pub const fn tell_time(&mut self, now: f64) {
+        self.now = now;
+    }
+
+    /// How many seconds until a picture that failed may be asked for again.
+    #[must_use]
+    pub fn until_again(&self) -> Option<f64> {
+        let waits = self.failed.values().map(|failed| failed.due - self.now);
+        waits.filter(|wait| *wait > 0.0).min_by(f64::total_cmp)
     }
 
     /// Whether the picture for exactly `key` is here.
@@ -124,7 +152,7 @@ impl Gallery {
     }
 
     pub fn has_failed(&self, key: &Key) -> bool {
-        self.failed.contains(key)
+        self.failed.contains_key(key)
     }
 
     /// What was wanted this frame; called once a frame, which also starts
@@ -154,6 +182,7 @@ impl Gallery {
         if let Some((kind, path)) = key.photo() {
             self.latest.insert((kind, path.to_path_buf()), key.clone());
         }
+        self.failed.remove(&key);
         self.textures.insert(key, texture);
     }
 
@@ -166,8 +195,11 @@ impl Gallery {
         }
     }
 
+    /// Notes that a picture could not be had, to ask for it again later.
     pub fn fail(&mut self, key: Key) {
-        self.failed.insert(key);
+        let before = self.failed.get(&key);
+        let wait = before.map_or(AGAIN, |failed| (failed.wait * 2.0).min(AT_MOST));
+        self.failed.insert(key, Failed { wait, due: self.now + wait });
     }
 
     /// Forgets every picture of a photo, as when the screen's colours
@@ -178,7 +210,7 @@ impl Gallery {
             self.textures.remove(&key);
         }
         self.latest.clear();
-        self.failed.retain(|key| key.kind() == 2);
+        self.failed.retain(|key, _| key.kind() == 2);
     }
 
     /// Forgets every map tile, as when the tile server changes.
@@ -186,7 +218,7 @@ impl Gallery {
         for key in std::mem::take(&mut self.order[2]) {
             self.textures.remove(&key);
         }
-        self.failed.retain(|key| key.kind() != 2);
+        self.failed.retain(|key, _| key.kind() != 2);
     }
 
     pub fn len(&self) -> usize {
@@ -213,15 +245,25 @@ mod tests {
     }
 
     #[test]
-    fn missing_pictures_are_wanted_once_per_frame_and_failures_never() {
+    fn missing_pictures_are_wanted_once_per_frame_and_failures_after_a_while() {
         let mut gallery = Gallery::default();
         let tile = Key::Tile(TileKey { z: 1, x: 0, y: 0 });
         assert!(gallery.get(&tile).is_none());
         assert_eq!(gallery.take_wanted(), std::slice::from_ref(&tile));
         assert_eq!(gallery.take_wanted(), Vec::<Key>::new());
         gallery.fail(tile.clone());
+        assert_eq!(gallery.until_again(), Some(AGAIN));
         assert!(gallery.get(&tile).is_none() && gallery.has_failed(&tile));
         assert_eq!(gallery.take_wanted(), Vec::<Key>::new());
+        gallery.tell_time(AGAIN);
+        assert_eq!(gallery.until_again(), None, "it may be asked for now");
+        assert!(gallery.get(&tile).is_none() && gallery.has_failed(&tile));
+        assert_eq!(gallery.take_wanted(), std::slice::from_ref(&tile));
+        gallery.fail(tile.clone());
+        assert_eq!(gallery.until_again(), Some(2.0 * AGAIN), "waiting longer each time");
+        gallery.insert(tile.clone(), texture(&egui::Context::default()));
+        assert!(!gallery.has_failed(&tile) && gallery.holds(&tile));
+        gallery.fail(tile.clone());
         gallery.forget_tiles();
         assert!(!gallery.has_failed(&tile));
     }

@@ -19,8 +19,9 @@ pub fn said(text: &str) -> Option<When> {
     parse(text).map(When::At).or_else(|| rough::parse(text))
 }
 
-/// A wall-clock time. The date is required; a missing time means midnight,
-/// missing seconds mean zero, and a time zone or fraction is ignored.
+/// A wall-clock time. The date is required, with all four digits of its
+/// year; a missing time means midnight, missing seconds mean zero, and a time
+/// zone or fraction is ignored.
 #[must_use]
 pub fn parse(text: &str) -> Option<LocalSecond> {
     let text = text.trim().replace('T', " ");
@@ -31,12 +32,12 @@ pub fn parse(text: &str) -> Option<LocalSecond> {
     let clock = time.split(['+', '-', 'Z', 'z']).next().unwrap_or_default();
     let clock = clock.split('.').next().unwrap_or_default();
     let mut parts: Vec<&str> = clock.split(':').filter(|p| !p.is_empty()).collect();
-    if parts.len() > 3 {
+    if parts.len() > 3 || year.len() != 4 {
         return None;
     }
     parts.resize(3, "00");
     let [hour, minute, second] = parts[..] else { return None };
-    let padded = format!("{year:0>4}:{month:0>2}:{day:0>2} {hour:0>2}:{minute:0>2}:{second:0>2}");
+    let padded = format!("{year}:{month:0>2}:{day:0>2} {hour:0>2}:{minute:0>2}:{second:0>2}");
     LocalSecond::parse_exif(&padded)
 }
 
@@ -94,6 +95,9 @@ mod tests {
         assert_eq!(at("2024/03/01"), Some("2024-03-01 00:00:00".to_owned()));
         for nonsense in ["", "yesterday", "2024-13-01", "2024-03", "2024-03-01 1:2:3:4"] {
             assert_eq!(at(nonsense), None, "{nonsense}");
+        }
+        for short in ["12/6/15", "6/12/15", "15.6.12", "1/2/03"] {
+            assert_eq!(said(short), None, "{short} may be any of three dates");
         }
     }
 

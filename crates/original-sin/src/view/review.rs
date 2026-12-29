@@ -1,15 +1,14 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
-use eframe::egui::load::{SizeHint, TexturePoll};
-use eframe::egui::{self, Panel, RichText, ScrollArea, TextureOptions};
+use eframe::egui::{self, Panel, RichText, ScrollArea};
 use sin_core::{Choice, Facts};
 
 use super::describe::describe;
 use super::keys::{here, with_key};
 use super::library::fixed::{cell, line};
 use super::widgets::{badge, card, muted, path_label, positive, stressed};
-use crate::model::{Findings, Msg, Preview, Stance, is_previewable};
+use crate::model::{Findings, Msg, Preview, Stance, is_drawn_as_it_is};
 use crate::text;
 use crate::theme;
 
@@ -70,10 +69,9 @@ fn next(findings: &Findings, path: &Path) -> Option<Msg> {
 }
 
 fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
-    let original = findings.compared_with(path);
-    let original = original.as_deref().and_then(|other| compared(findings, path, other));
+    let (original, other) = (compared(findings, path), findings.beside(path));
     let incoming = findings.takeout_facts(path);
-    let both = incoming.zip(original.as_ref().map(|(facts, _)| *facts));
+    let both = incoming.zip(original);
     let notes =
         both.map(|(new, old)| notes(new, old, findings.looks.sharpness)).unwrap_or_default();
     let is_poorer = findings.better_than(path).is_some();
@@ -81,8 +79,10 @@ fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
     let height = (ui.available_height() - RESERVED_BELOW_IMAGES).max(120.0);
     ui.columns_const(|[left, right]| {
         let [theirs, mine] = notes;
-        let taken = incoming.map(|facts| (facts, Picture::Takeout(&findings.looks.preview, path)));
-        side(left, title, original, &mine, height);
+        let taken = incoming.map(|facts| (facts, (&findings.looks.preview, path)));
+        let known = original.zip(other.as_deref());
+        let known = known.map(|(facts, path)| (facts, (&findings.looks.beside, path)));
+        side(left, title, known, &mine, height);
         side(right, text::FROM_TAKEOUT, taken, &theirs, height);
     });
     Vec::new()
@@ -90,19 +90,11 @@ fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// What the file in doubt is compared with: a library photo, or a better
 /// version of it in the Takeout.
-fn compared<'a>(
-    findings: &'a Findings,
-    path: &Path,
-    other: &'a Path,
-) -> Option<(&'a Facts, Picture<'a>)> {
-    if findings.better_than(path).is_some() {
-        return Some((
-            findings.takeout_facts(other)?,
-            Picture::Takeout(&findings.looks.beside, other),
-        ));
-    }
-    let facts = findings.library_facts(other)?;
-    Some((facts, Picture::File(findings.request.library.join(facts.path()))))
+fn compared<'a>(findings: &'a Findings, path: &Path) -> Option<&'a Facts> {
+    findings.better_than(path).map_or_else(
+        || findings.library_facts(&findings.compared_with(path)?),
+        |better| findings.takeout_facts(&better),
+    )
 }
 
 /// What the new copy has over the original, and what the original has over
@@ -124,10 +116,8 @@ fn known_of(one: &Facts, other: &Facts) -> impl Iterator<Item = &'static str> {
     thrown.into_iter().chain(merits).chain(edited)
 }
 
-enum Picture<'a> {
-    File(PathBuf),
-    Takeout(&'a Preview, &'a Path),
-}
+/// A file's preview, once it is of that file, and the file.
+type Picture<'a> = (&'a Preview, &'a Path);
 
 fn side(
     ui: &mut egui::Ui,
@@ -142,10 +132,7 @@ fn side(
         // WHY: as high before the picture is there as after, so that nothing below moves
         ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
             ui.set_min_size(egui::vec2(ui.available_width(), height));
-            match picture {
-                Picture::File(full) => file_preview(ui, &full, height),
-                Picture::Takeout(preview, path) => takeout_preview(ui, preview, path, height),
-            }
+            previewed(ui, title, picture, height);
         });
         path_label(ui, facts.path());
         line(ui, ui.available_width(), muted(facts_line(facts)));
@@ -159,12 +146,14 @@ fn noted(ui: &mut egui::Ui, note: &str) {
     }
 }
 
-fn takeout_preview(ui: &mut egui::Ui, preview: &Preview, path: &Path, height: f32) {
+fn previewed(ui: &mut egui::Ui, slot: &str, (preview, path): Picture<'_>, height: f32) {
     let bounds = egui::vec2(ui.available_width(), height);
     match preview {
         Preview::Ready(of, bytes) if of == path => {
-            let uri = format!("bytes://takeout/{}", path.display());
-            forget_previous(ui, "takeout", &uri);
+            // WHY: the window tells how to draw it by its ending, and what it cannot draw is a JPEG
+            let ending = if is_drawn_as_it_is(path) { "" } else { ".jpg" };
+            let uri = format!("bytes://{}{ending}", path.display());
+            forget_previous(ui, slot, &uri);
             let image = egui::Image::from_bytes(uri, egui::load::Bytes::Shared(Arc::clone(bytes)));
             ui.add(image.max_size(bounds).corner_radius(8));
         }
@@ -184,27 +173,6 @@ fn forget_previous(ui: &egui::Ui, slot: &str, uri: &str) {
         ui.ctx().forget_image(&old);
     }
     ui.data_mut(|data| data.insert_temp(key, uri.to_owned()));
-}
-
-fn file_preview(ui: &mut egui::Ui, full: &Path, height: f32) {
-    if !is_previewable(full) {
-        ui.label(muted(text::NO_PREVIEW));
-        return;
-    }
-    let uri = format!("file://{}", full.display().to_string().replace('\\', "/"));
-    forget_previous(ui, "original", &uri);
-    match ui.ctx().try_load_texture(&uri, TextureOptions::default(), SizeHint::default()) {
-        Ok(TexturePoll::Ready { texture }) => {
-            let bounds = egui::vec2(ui.available_width(), height);
-            ui.add(egui::Image::from_texture(texture).max_size(bounds).corner_radius(8));
-        }
-        Ok(TexturePoll::Pending { .. }) => {
-            ui.spinner();
-        }
-        Err(_) => {
-            ui.label(muted(text::NO_PREVIEW));
-        }
-    }
 }
 
 fn facts_line(facts: &Facts) -> String {

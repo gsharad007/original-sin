@@ -5,10 +5,13 @@
 //! each shared album holds.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use std::mem::take;
 
 use serde::{Deserialize, Serialize};
+
+use crate::Albums;
 
 mod people;
 
@@ -144,6 +147,14 @@ impl Shares {
         self.albums.remove(album)
     }
 
+    /// Follows a photo to its new path, so that it is neither sent again nor
+    /// sent back to who added it.
+    pub fn relocate(&mut self, from: &Path, to: &Path) {
+        for share in self.albums.values_mut() {
+            share.relocate(from, to);
+        }
+    }
+
     /// Takes in another copy of the record, such as one a sync service
     /// kept when two computers changed it at once: nothing either knew of
     /// is lost, and where both name a copy, this one's is kept.
@@ -219,6 +230,17 @@ impl Share {
         let new = Sent { id: id.to_owned(), look: look.to_owned() };
         if let Some(old) = self.sent.insert(key.to_owned(), new).filter(|old| old.id != id) {
             self.stale.insert(old.id);
+        }
+    }
+
+    /// Follows a photo to its new path, whether it was sent or received.
+    pub fn relocate(&mut self, from: &Path, to: &Path) {
+        let (from, to) = (Albums::key(from), Albums::key(to));
+        if let Some(sent) = self.sent.remove(&from) {
+            self.sent_copy(&to, &sent.id, &sent.look);
+        }
+        for key in self.received.values_mut().filter(|key| **key == from) {
+            key.clone_from(&to);
         }
     }
 

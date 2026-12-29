@@ -114,12 +114,13 @@ fn sign_in(drive: &Drive, ui: &mut egui::Ui) -> Vec<Msg> {
     {
         picked.push(DriveMsg::ClientSecret(secret).into());
     }
-    let ready = drive.client.is_set() && !drive.is_busy();
-    picked.extend(
-        ui.add_enabled(ready, egui::Button::new("Sign in with Google\u{2026}"))
-            .clicked()
-            .then(|| DriveMsg::SignIn.into()),
-    );
+    ui.horizontal(|ui| {
+        let ready = drive.client.is_set() && !drive.is_busy();
+        picked.extend(button(ui, ready, "Sign in with Google\u{2026}", DriveMsg::SignIn));
+        if drive.is_busy() {
+            picked.extend(button(ui, true, text::CANCEL, DriveMsg::Cancel));
+        }
+    });
     picked
 }
 

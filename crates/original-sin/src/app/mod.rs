@@ -9,6 +9,7 @@ pub(crate) mod map;
 pub(crate) mod palette;
 pub(crate) mod phone;
 pub(crate) mod restore;
+mod source;
 pub(crate) mod tasks;
 pub(crate) mod updates;
 
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 use sin_catalog::{Collection, Edit};
 use sin_devices::Device;
 
-use crate::model::{self as merge, Side};
+use crate::model as merge;
 use crate::text;
 
 mod imports;
@@ -52,6 +53,8 @@ pub struct App {
     /// A folder looked at for now in place of the library, as when a photo
     /// outside the library was opened. It is never saved as the library.
     pub visiting: Option<PathBuf>,
+    /// The folders added to the library, kept while another is looked at.
+    pub added: Vec<PathBuf>,
     /// A photo to show in the viewer once its folder has been read.
     pub opening: Option<PathBuf>,
     /// The list that finds any action or collection, while it is open.
@@ -150,10 +153,7 @@ impl App {
                 (self.devices, self.looking) = (found, false);
                 Vec::new()
             }
-            Msg::UseSource(path) => {
-                self.tab = Tab::Import;
-                self.merge_step(merge::Msg::Picked(Side::Takeout, path))
-            }
+            Msg::UseSource(folder) => self.use_source(folder),
             Msg::OpenPath(path, folder) => self.open_path(path, folder),
             Msg::LeaveVisit => {
                 self.visiting = None;
@@ -218,13 +218,29 @@ impl App {
         else {
             return Vec::new();
         };
-        let library = self.library_root().filter(|root| place.starts_with(root));
-        self.visiting = if library.is_some() { None } else { Some(place) };
+        self.know_added();
+        self.visiting = if self.is_of_the_library(&place) { None } else { Some(place) };
         self.opening = photo;
         self.tab = Tab::Library;
         let commands = self.open_library();
         self.show_opening();
         commands
+    }
+
+    /// Notes the folders added to the library while it is the one open.
+    fn know_added(&mut self) {
+        if self.visiting.is_none() && self.library.is_open() {
+            let folders = self.library.folders.iter();
+            self.added = folders.map(|(folder, _)| folder.clone()).collect();
+        }
+    }
+
+    /// Whether the library has the photos in this folder, in its own or in
+    /// one added to it.
+    fn is_of_the_library(&self, place: &Path) -> bool {
+        self.library_root().is_some_and(|root| {
+            place.starts_with(root) || self.added.iter().any(|folder| place.starts_with(folder))
+        })
     }
 
     /// Shows the photo that was opened, once its folder has been read.
@@ -235,8 +251,8 @@ impl App {
         let (Some(photo), Some(root)) = (self.opening.take(), self.library.root.clone()) else {
             return;
         };
-        let found = photo.strip_prefix(&root).ok().and_then(|path| self.library.catalog.find(path));
-        if let Some(at) = found {
+        let path = photo.strip_prefix(&root).unwrap_or(&photo);
+        if let Some(at) = self.library.catalog.find(path) {
             drop(self.library.on(library::browse::Msg::Show(Collection::All).into()));
             drop(self.library.on(library::viewer::Msg::Open(at).into()));
         }

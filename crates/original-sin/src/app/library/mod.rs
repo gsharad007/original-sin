@@ -24,6 +24,7 @@ pub(crate) mod merge;
 pub(crate) mod naming;
 pub(crate) mod organise;
 pub(crate) mod picks;
+mod placing;
 pub(crate) mod print;
 pub(crate) mod prints;
 pub(crate) mod relatives;

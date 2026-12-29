@@ -45,12 +45,20 @@ impl<'a> Dial<'a> {
 pub(super) fn tuned(ui: &mut egui::Ui, dial: Dial<'_>, make: impl Fn(f64) -> Adjust) -> Vec<Msg> {
     let (last, rest, mut moved) = (dial.value, dial.rest, dial.value);
     let response = ui.add(dial.slider(&mut moved));
-    if response.double_clicked() {
+    if rail_double_clicked(&response, ui) {
         return vec![adjust(make(rest))];
     }
     let preview = response.changed().then(|| send(edit::Msg::Preview(make(moved))));
     let set = set(&response, ui).then_some(moved).or_else(|| slid(&response, ui).then_some(last));
     preview.into_iter().chain(set.map(|value| adjust(make(value)))).collect()
+}
+
+/// Whether the rail was double-clicked, which a slider itself only feels
+/// drags on. The value beside it keeps clicks of its own.
+fn rail_double_clicked(slider: &egui::Response, ui: &egui::Ui) -> bool {
+    let size = egui::vec2(ui.spacing().slider_width, slider.rect.height());
+    let rail = egui::Rect::from_min_size(slider.rect.min, size);
+    ui.interact(rail, slider.id.with("rail"), egui::Sense::CLICK).double_clicked()
 }
 
 /// Whether a value was let go of or typed, rather than still being slid.

@@ -13,6 +13,8 @@ pub(in crate::app::library) struct Viewing {
     viewer: Viewer,
     photo: (Identity, ContentHash),
     compare: Vec<Identity>,
+    /// The photos it is one of.
+    shown: Vec<Identity>,
 }
 
 impl Library {
@@ -20,18 +22,21 @@ impl Library {
         let viewer = self.viewer.clone()?;
         let content = self.catalog.get(viewer.at)?.facts.content;
         let compare = self.identities(viewer.compare.iter().copied());
-        Some(Viewing { photo: (self.identity(viewer.at)?, content), compare, viewer })
+        let shown = self.identities(self.shown.iter().copied());
+        Some(Viewing { photo: (self.identity(viewer.at)?, content), compare, shown, viewer })
     }
 
     /// Shows the same photo as before, as it was shown, or leaves the viewer
     /// if it is gone. What was half done to one written over is dropped.
     pub(in crate::app::library) fn view_again(&mut self, viewing: Option<Viewing>) {
-        let kept = viewing.and_then(|Viewing { viewer, photo: (photo, content), compare }| {
-            let at = self.found(std::slice::from_ref(&photo)).pop()?;
-            let compare = self.found(&compare);
-            let is_same = self.catalog.get(at)?.facts.content == content;
-            Some((Viewer { at, compare, ..viewer }, is_same))
-        });
+        let kept =
+            viewing.and_then(|Viewing { viewer, photo: (photo, content), compare, shown }| {
+                self.shown = self.found(&shown);
+                let at = self.found(std::slice::from_ref(&photo)).pop()?;
+                let compare = self.found(&compare);
+                let is_same = self.catalog.get(at)?.facts.content == content;
+                Some((Viewer { at, compare, ..viewer }, is_same))
+            });
         if !kept.as_ref().is_some_and(|(_, is_same)| *is_same) {
             self.details = None;
             self.retouch.leave_photo();

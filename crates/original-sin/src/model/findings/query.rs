@@ -95,6 +95,15 @@ impl Findings {
         }
     }
 
+    /// What the file in doubt at `path` is compared with, as previews know it:
+    /// the better version in the Takeout by its path within it, or a library
+    /// photo by its whole path.
+    #[must_use]
+    pub fn beside(&self, path: &Path) -> Option<PathBuf> {
+        let library = || Some(self.request.library.join(self.compared_with(path)?));
+        self.better_than(path).or_else(library)
+    }
+
     /// How many files in doubt are the same photo as a library's and no
     /// better.
     #[must_use]

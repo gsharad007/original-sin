@@ -20,15 +20,22 @@ const AGAIN: &str = "Files that have the size and time they had before are taken
 /// Choosing where photos come from; the library too, until there is one.
 pub(super) fn show(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
+    let mut over = None;
+    let mut card = |ui: &mut egui::Ui, side, chosen| {
+        let (picked, area) = folder_card(ui, side, chosen);
+        over = over.or_else(|| is_over(ui, area).then_some(side));
+        picked
+    };
     if let Some(library) = &setup.library {
-        messages.extend(folder_card(ui, Side::Takeout, setup.takeout.as_deref()));
+        messages.extend(card(ui, Side::Takeout, setup.takeout.as_deref()));
         messages.extend(destination(library, ui));
     } else {
         ui.columns_const(|[left, right]| {
-            messages.extend(folder_card(left, Side::Library, None));
-            messages.extend(folder_card(right, Side::Takeout, setup.takeout.as_deref()));
+            messages.extend(card(left, Side::Library, None));
+            messages.extend(card(right, Side::Takeout, setup.takeout.as_deref()));
         });
     }
+    messages.extend(dropped(ui, over, setup.library.is_some()));
     messages.extend(options(setup, ui));
     messages.extend(footer(setup, ui));
     messages
@@ -44,7 +51,8 @@ fn destination(library: &Path, ui: &mut egui::Ui) -> Option<Msg> {
     .inner
 }
 
-fn folder_card(ui: &mut egui::Ui, side: Side, chosen: Option<&Path>) -> Vec<Msg> {
+/// A card to choose a folder on, and where it is.
+fn folder_card(ui: &mut egui::Ui, side: Side, chosen: Option<&Path>) -> (Vec<Msg>, egui::Rect) {
     let (title, hint) = match side {
         Side::Library => (text::LIBRARY_TITLE, text::LIBRARY_HINT),
         Side::Takeout => (text::TAKEOUT_TITLE, text::TAKEOUT_HINT),
@@ -59,8 +67,7 @@ fn folder_card(ui: &mut egui::Ui, side: Side, chosen: Option<&Path>) -> Vec<Msg>
         line(ui, ui.available_width(), if chosen.is_some() { path } else { path.weak() });
         browse_buttons(ui, side)
     });
-    let dropped = dropped_onto(ui, response.response.rect).map(|path| Msg::Picked(side, path));
-    response.inner.into_iter().chain(dropped).collect()
+    (response.inner, response.response.rect)
 }
 
 fn browse_buttons(ui: &mut egui::Ui, side: Side) -> Vec<Msg> {
@@ -74,18 +81,28 @@ fn browse_buttons(ui: &mut egui::Ui, side: Side) -> Vec<Msg> {
     .inner
 }
 
-fn dropped_onto(ui: &egui::Ui, area: egui::Rect) -> Option<PathBuf> {
-    ui.input(|input| {
-        let inside = input.pointer.hover_pos().is_some_and(|pos| area.contains(pos));
-        let file = input.raw.dropped_files.first()?.path().to_path_buf();
-        inside.then(|| folder_of_drop(file))
-    })
+fn is_over(ui: &egui::Ui, area: egui::Rect) -> bool {
+    ui.input(|input| input.pointer.hover_pos().is_some_and(|pos| area.contains(pos)))
+}
+
+/// What a file dropped anywhere on the page is chosen as. Few systems say
+/// where the pointer is while something is dragged from another program, so
+/// one over no card is what is still to be chosen: photos to import once
+/// there is a library. A zip is never a library.
+fn dropped(ui: &egui::Ui, over: Option<Side>, has_library: bool) -> Option<Msg> {
+    let file = ui.input(|input| Some(input.raw.dropped_files.first()?.path().to_path_buf()))?;
+    let next = if has_library { Side::Takeout } else { Side::Library };
+    let side = if is_zip(&file) { Side::Takeout } else { over.unwrap_or(next) };
+    Some(Msg::Picked(side, folder_of_drop(file)))
+}
+
+fn is_zip(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"))
 }
 
 fn folder_of_drop(path: PathBuf) -> PathBuf {
-    let is_zip = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
     match (path.extension(), path.parent()) {
-        (Some(_), Some(parent)) if !is_zip && !path.is_dir() => parent.to_path_buf(),
+        (Some(_), Some(parent)) if !is_zip(&path) && !path.is_dir() => parent.to_path_buf(),
         _ => path,
     }
 }

@@ -84,6 +84,20 @@ fn every_drive_stage_is_described() {
     }
 }
 
+#[test]
+fn a_sign_in_under_way_can_be_cancelled() {
+    let mut app = App { tab: Tab::Import, ..App::default() };
+    app.drive.client.id = "client".into();
+    drop(app.step(drive::Msg::SignIn.into()));
+    let mut harness = harness(app);
+    harness.get_by_label("Google Drive").click();
+    harness.run();
+    harness.get_by_label("Cancel").click();
+    harness.run();
+    drop(harness.state_mut().app.step(drive::Msg::SignedIn(Err("cancelled".into())).into()));
+    assert_eq!(harness.state().app.drive.stage, drive::Stage::Idle);
+}
+
 fn signed_in_at(session: &sin_cloud::oauth::Session, stage: drive::Stage) -> App {
     let mut app = App { tab: Tab::Import, ..App::default() };
     app.drive.account = Some("Ann".into());

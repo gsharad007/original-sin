@@ -116,6 +116,27 @@ fn contact_sheets_are_saved_page_by_page() {
 }
 
 #[test]
+fn contact_sheets_stop_when_asked_and_say_why_one_could_not_be_saved() {
+    let (root, out) = one_photo();
+    let content = ContentHash::from_bytes([1; 32]);
+    let (rotation, develop) = (Rotation::default(), Develop::default());
+    let items = [SheetItem { relative: "a.png".into(), content, rotation, develop }];
+    let told = |folder: &Path, stopped: bool| {
+        let ((post, inbox), cancel) = (post(), Cancel::default());
+        if stopped {
+            cancel.request();
+        }
+        sheets(root.path(), &items, (folder, None), &cancel, &post);
+        finished(&inbox)
+    };
+    assert!(told(out.path(), true).starts_with("Saved 0 contact sheets in "));
+    assert!(!out.path().join("contact-sheet-01.jpg").exists());
+    let gone = told(&out.path().join("gone"), false);
+    assert!(gone.contains(" First problem: "), "{gone}");
+    assert!(told(out.path(), false).starts_with("Saved 1 contact sheet in "));
+}
+
+#[test]
 fn looks_are_worked_out_for_photos() {
     let root = tempfile::tempdir().expect("temp");
     photo(root.path(), "a.png");

@@ -45,7 +45,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
         Cmd::Sheet { root, items, folder, again } => {
-            detach(move || sheets(&root, &items, (&folder, again), &post));
+            detach(move || sheets(&root, &items, (&folder, again), &cancel, &post));
         }
         Cmd::ReadPicasa { root } => detach(move || picasa(&root, &post)),
         Cmd::ReadPictures(reading) => detach(move || read_pictures(&reading, &cancel, &post)),
@@ -234,16 +234,18 @@ fn export(
     let total = items.len();
     let report = post.done_of(Kind::Export, total);
     let results = sin_output::export::export(root, items, options, cancel, &report);
-    let saved = results.iter().filter(|r| r.is_ok()).count();
-    let first_error = results
-        .iter()
-        .find_map(|r| r.as_ref().err())
-        .map(|e| format!(" First problem: {e}"))
-        .unwrap_or_default();
+    let (saved, problem) = how_saved(&results);
     post.send(tools::Msg::Finished(
         Kind::Export,
-        format!("Exported {saved} of {total} to {}.{first_error}", options.folder.display()),
+        format!("Exported {saved} of {total} to {}.{problem}", options.folder.display()),
     ));
+}
+
+/// How many files were saved, and what to tell of the first that was not.
+fn how_saved<T, E: std::fmt::Display>(results: &[Result<T, E>]) -> (usize, String) {
+    let problem = results.iter().find_map(|result| result.as_ref().err());
+    let problem = problem.map(|why| format!(" First problem: {why}")).unwrap_or_default();
+    (results.iter().filter(|result| result.is_ok()).count(), problem)
 }
 
 /// Makes the sheets in the folder: pages of these photos, or again the one
@@ -252,6 +254,7 @@ fn sheets(
     root: &Path,
     items: &[SheetItem],
     (folder, again): (&Path, Option<(String, Layout)>),
+    cancel: &Cancel,
     post: &Post,
 ) {
     let (name, layout) = again.unzip();
@@ -260,18 +263,22 @@ fn sheets(
     let per_page = usize::try_from(layout.columns).unwrap_or(5) * rows;
     let cache = cache_folder();
     let mut made = Vec::new();
-    for (page, chunk) in items.chunks(per_page.max(1)).enumerate() {
+    let pages = items.chunks(per_page.max(1)).take_while(|_| !cancel.is_requested());
+    for (page, chunk) in pages.enumerate() {
         let image = sheet::compose(root, chunk, layout, cache.as_deref());
         let numbered = || format!("contact-sheet-{:02}.jpg", page + 1);
         let name = name.clone().unwrap_or_else(numbered);
         made.push(sheet::save(&image, (folder, &name), &layout.making(chunk)));
-        post.send(tasks::Msg::Progress(Kind::Sheet, (page + 1) * per_page, items.len()));
+        let done = ((page + 1) * per_page).min(items.len());
+        post.send(tasks::Msg::Progress(Kind::Sheet, done, items.len()));
     }
-    let saved = made.iter().filter(|r| r.is_ok()).count();
-    post.send(tools::Msg::Finished(
-        Kind::Sheet,
-        format!("Saved {saved} contact sheets in {}.", folder.display()),
-    ));
+    post.send(tools::Msg::Finished(Kind::Sheet, sheets_told(&made, folder)));
+}
+
+fn sheets_told<T, E: std::fmt::Display>(made: &[Result<T, E>], folder: &Path) -> String {
+    let (saved, problem) = how_saved(made);
+    let sheets = if saved == 1 { "contact sheet" } else { "contact sheets" };
+    format!("Saved {saved} {sheets} in {}.{problem}", folder.display())
 }
 
 fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post: &Post) {

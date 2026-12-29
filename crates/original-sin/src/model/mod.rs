@@ -19,7 +19,7 @@ pub use findings::gains_of;
 pub use findings::{Commit, Findings, Told};
 pub use finished::{Finished, Summary};
 pub use message::{Msg, ScanEnd, Seen};
-pub use preview::{Looks, Preview, is_previewable};
+pub use preview::{Looks, Preview, is_drawn_as_it_is, is_previewable};
 pub use scanning::Scanning;
 pub use setup::Setup;
 pub use tally::Tally;

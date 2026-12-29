@@ -192,7 +192,7 @@ impl Library {
         self.tasks.start_named(Kind::Organise, job_name(&job, verb), 0);
         // WHY: files leaving the catalog move the sorted photos out of place
         self.sorting = None;
-        let albums = self.catalog.albums.clone();
+        let albums = self.albums_now();
         let job = match job {
             Job::Relocate(moves) => Job::Relocate(self.relocate_now(moves, verb)),
             Job::Trash(photos) => {

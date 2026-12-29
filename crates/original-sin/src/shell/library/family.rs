@@ -27,7 +27,7 @@ const FOLDER: &str = "Shared albums";
 pub(super) fn update(job: Updating, web: &dyn Transport, cancel: &Cancel, post: &Post) {
     let Updating { root, albums, options, signing } = job;
     let total = albums.iter().map(|album| album.photos.len()).sum();
-    let updated = signed_in(web, signing, post).map(|session| {
+    let updated = signed_in(web, signing, (cancel, post)).map(|session| {
         let mut drive = Drive::new(web, session);
         let mut work = Work { root: &root, options: &options, cancel, post, done: 0, total };
         albums.into_iter().map(|album| work.album(&mut drive, album)).collect()

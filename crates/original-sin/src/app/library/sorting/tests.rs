@@ -4,7 +4,7 @@ use sin_catalog::{Albums, Catalog};
 use sin_library::organise::Job;
 
 use super::*;
-use crate::app::library::testing::{entry, library};
+use crate::app::library::testing::{entry, library, read};
 
 fn at(library: &Library, name: &str) -> usize {
     library.catalog.find(Path::new(name)).expect(name)
@@ -34,6 +34,28 @@ fn sort(library: &mut Library, choices: &[Choice]) {
     for choice in choices {
         drop(library.sort_through(Msg::Choose(*choice)));
     }
+}
+
+#[test]
+fn sorting_goes_on_as_photos_come_and_go() {
+    let mut library = four();
+    sort(&mut library, &[Choice::Bin]);
+    let there = || library.catalog.entries().iter().cloned();
+    let more = std::iter::once(entry("0.jpg", "2024:01:01 00:00:00")).chain(there()).collect();
+    let fewer = there().filter(|entry| entry.name() != "ccc.jpg").collect();
+    read(&mut library, more);
+    assert_eq!(on_screen(&library).as_deref(), Some("ccc.jpg"));
+    let sorting = library.sorting.clone().expect("still sorting");
+    assert_eq!((sorting.done(), sorting.photos.len()), (1, 3), "the new one is not among them");
+    read(&mut library, fewer);
+    assert_eq!(on_screen(&library).as_deref(), Some("dddd.jpg"), "the next, as that one went");
+    drop(library.sort_through(Msg::Back));
+    assert_eq!(
+        (on_screen(&library).as_deref(), flag(&library, "a.jpg").0),
+        (Some("a.jpg"), Flag::Unflagged)
+    );
+    read(&mut library, vec![entry("other.jpg", "2024:01:01 00:00:00")]);
+    assert!(library.sorting.is_none() && library.viewer.is_none());
 }
 
 #[test]

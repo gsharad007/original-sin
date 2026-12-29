@@ -1,7 +1,8 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use sin_catalog::Entry;
+use sin_catalog::shares::Shares;
+use sin_catalog::{Albums, Entry};
 use sin_library::organise::Outcome;
 
 use super::{Identity, Running, Said, report, taken};
@@ -16,12 +17,28 @@ impl Library {
         moves: Vec<(PathBuf, PathBuf)>,
         verb: &'static str,
     ) -> Vec<(PathBuf, PathBuf)> {
-        let (moves, refused): (Vec<_>, Vec<_>) = moves
-            .into_iter()
-            .partition(|(from, to)| self.catalog.relocate(from, to.clone()).is_some());
+        let (moves, refused): (Vec<_>, Vec<_>) =
+            moves.into_iter().partition(|(from, to)| self.relocated(from, to));
         let refused = refused.into_iter().map(|(from, to)| (from, taken(&to))).collect();
         self.organising.running = Some(Running::Relocate { moves: moves.clone(), verb, refused });
         moves
+    }
+
+    /// Gives a photo its new path in the catalog, in the albums undo would
+    /// put back and in what shared albums sent and received; false when the
+    /// catalog refuses it.
+    fn relocated(&mut self, from: &Path, to: &Path) -> bool {
+        let moved = self.catalog.relocate(from, to.to_path_buf()).is_some();
+        if moved {
+            self.history.relocate(from, to);
+            self.shares.relocate(from, to);
+        }
+        moved
+    }
+
+    /// The albums and how they are shared, to tell later what changed.
+    pub(super) fn albums_now(&self) -> (Albums, Shares) {
+        (self.catalog.albums.clone(), self.shares.clone())
     }
 
     /// Takes binned photos out, keeping the focus and viewer on a photo
@@ -52,8 +69,8 @@ impl Library {
     /// nearest one before it.
     pub(super) fn next_staying(&self, going: impl Fn(&Entry) -> bool) -> Option<Identity> {
         let staying = |at: &&usize| self.catalog.get(**at).is_some_and(|e| !going(e));
-        let from = self.current().and_then(|at| self.shown.iter().position(|&s| s == at));
-        let (before, after) = self.shown.split_at(from.unwrap_or(0));
+        let from = self.current().and_then(|at| self.standing(at)?.step(0));
+        let (before, after) = self.shown.split_at(from.unwrap_or(0).min(self.shown.len()));
         let next = after.iter().find(staying).or_else(|| before.iter().rev().find(staying));
         next.and_then(|&at| self.identity(at))
     }
@@ -63,11 +80,16 @@ impl Library {
         self.catalog.get(at).map(|entry| (entry.path().to_path_buf(), entry.copy))
     }
 
+    /// Saves what changed as files went elsewhere, and shows it. What was
+    /// noticed while they were on their way is picked up once they are there.
     pub(super) fn after_files(
         &mut self,
-        albums: &sin_catalog::Albums,
+        (albums, shares): &(Albums, Shares),
         mut commands: Vec<Cmd>,
     ) -> Vec<Cmd> {
+        if self.shares != *shares {
+            commands.extend(self.save_shares());
+        }
         if self.catalog.albums != *albums
             && let Some(root) = self.root.clone()
         {
@@ -77,6 +99,7 @@ impl Library {
         self.reselect();
         self.sync_drafts();
         commands.extend(self.regroup());
+        commands.extend(self.picked_up_late());
         commands
     }
 
@@ -86,7 +109,7 @@ impl Library {
         let mut failed: Vec<(PathBuf, String)> =
             outcomes.iter().filter_map(|(p, r)| r.clone().err().map(|e| (p.clone(), e))).collect();
         let done = outcomes.len() - failed.len();
-        let albums = self.catalog.albums.clone();
+        let albums = self.albums_now();
         let said = self.undo_failed(&mut failed);
         self.notice = Some(report(said, done, &failed));
         self.after_files(&albums, Vec::new())
@@ -99,7 +122,7 @@ impl Library {
         match self.organising.running.take() {
             Some(Running::Relocate { moves, verb, refused }) => {
                 for (from, to) in moves.iter().filter(|(from, _)| stayed.contains(from)) {
-                    self.catalog.relocate(to, from.clone());
+                    self.relocated(to, from);
                 }
                 failed.extend(refused);
                 (verb, "")

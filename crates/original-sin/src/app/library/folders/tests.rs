@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::library::load::{self};
 use crate::app::library::testing::{self, entry, library};
-use crate::app::library::tools;
+use crate::app::library::{organise, tools};
 
 /// What reading `/lib` again finds: these photos, and these folders added.
 fn read(library: &mut Library, names: &[&str], folders: &[&str]) -> Vec<Cmd> {
@@ -79,6 +79,21 @@ fn photos_noticed_while_busy_are_picked_up_after() {
     let failed = library.on(load::Msg::Done("/lib".into(), Box::new(Err("gone".into()))).into());
     assert_eq!(failed, []);
     assert_eq!(library.arriving, None);
+}
+
+#[test]
+fn a_folder_added_while_the_library_is_read_or_moved_about_is_read_after() {
+    let open = Cmd::Open { root: "/lib".into(), again: false };
+    let added = || Msg::Changed(Ok(vec!["/disk".into()]));
+    let mut library = library(&["a.jpg"]);
+    drop(library.load(load::Msg::Reload));
+    assert_eq!(library.folders(added()), [], "already reading");
+    assert!(read(&mut library, &["a.jpg"], &[]).contains(&open));
+    drop(read(&mut library, &["a.jpg", "/disk/b.jpg"], &["/disk"]));
+    assert!(library.tasks.start(Kind::Organise, 1));
+    assert_eq!(library.folders(added()), [], "files are on their way");
+    let organised = organise::Msg::Done(vec![("a.jpg".into(), Ok(()))]);
+    assert!(library.on(organised.into()).contains(&open));
 }
 
 /// A library with a photo of its own and two on a disk that is away.

@@ -1,9 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-const PREVIEWABLE: [&str; 8] = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
+use sin_core::MediaKind;
 
-/// The picked file's preview.
+/// What the window draws from a file's own bytes; other photos are decoded
+/// first.
+const DRAWN: [&str; 8] = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
+
+/// The preview of a file: one in the Takeout, by its path within it, or one
+/// in the library, by its whole path.
 #[derive(Clone, Debug, Default)]
 pub enum Preview {
     /// No file is picked, or it cannot be previewed.
@@ -11,7 +16,7 @@ pub enum Preview {
     Nothing,
     /// The file is being read.
     Loading(PathBuf),
-    /// The file's bytes, ready to show.
+    /// The file's bytes, or those of a JPEG made of it, ready to show.
     Ready(PathBuf, Arc<[u8]>),
     /// The file could not be read.
     Failed(PathBuf),
@@ -22,8 +27,7 @@ pub enum Preview {
 pub struct Looks {
     /// Its preview.
     pub preview: Preview,
-    /// The preview of the better version of it in the Takeout, if that is
-    /// what it is compared with.
+    /// The preview of what it is compared with.
     pub beside: Preview,
     /// How sharp it is and the one it is compared with, once measured.
     pub sharpness: Option<[u16; 2]>,
@@ -40,10 +44,18 @@ impl Preview {
     }
 }
 
-/// Whether the file's extension is one the preview can show.
+/// Whether the file is a photo, by its extension, which can be previewed.
 #[must_use]
 pub fn is_previewable(path: &Path) -> bool {
-    path.extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .is_some_and(|e| PREVIEWABLE.contains(&e.as_str()))
+    MediaKind::from_extension(&extension_of(path)) == Some(MediaKind::Photo)
+}
+
+/// Whether the window draws a photo from its own bytes, by its extension.
+#[must_use]
+pub fn is_drawn_as_it_is(path: &Path) -> bool {
+    DRAWN.contains(&extension_of(path).as_str())
+}
+
+fn extension_of(path: &Path) -> String {
+    path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }

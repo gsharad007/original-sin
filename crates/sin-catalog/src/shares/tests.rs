@@ -55,6 +55,27 @@ fn photos_others_add_are_fetched_once_and_never_sent_back() {
 }
 
 #[test]
+fn moved_photos_are_neither_sent_again_nor_sent_back() {
+    let mut shares = Shares::default();
+    shares.set("Trip", shared());
+    let moves = [("a.jpg", "2024/a.jpg"), ("Shared albums/Trip/c.jpg", "beach.jpg")];
+    for (from, to) in moves {
+        shares.relocate(Path::new(from), Path::new(to));
+    }
+    let mut other = shared();
+    other.relocate(Path::new("a.jpg"), Path::new("2024/a.jpg"));
+    assert_eq!(other.received, shared().received, "only the one that moved");
+    let members = [("2024/a.jpg", "look a"), ("b.jpg", "look b"), ("beach.jpg", "any")];
+    let members = members.map(|(key, look)| member(key, look));
+    let there = ids(&["1", "2", "9"]);
+    assert_eq!(shares.get("Trip").expect("shared").plan(&members, &there), Plan::default());
+    for (from, to) in moves {
+        shares.relocate(Path::new(to), Path::new(from));
+    }
+    assert_eq!(shares.get("Trip"), Some(&shared()), "and back, when a move failed");
+}
+
+#[test]
 fn a_copy_gone_from_the_folder_is_sent_again() {
     let members = [member("a.jpg", "look a"), member("b.jpg", "look b")];
     let plan = shared().plan(&members, &ids(&["2", "9"]));

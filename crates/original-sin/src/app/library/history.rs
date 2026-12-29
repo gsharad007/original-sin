@@ -4,7 +4,7 @@
 //! keeps what it removed, so the same step can be redone.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use sin_catalog::{Albums, Area, Edit, Meta};
 use sin_core::ContentHash;
@@ -85,6 +85,15 @@ impl Step {
         self.albums = self.albums.take().filter(|_| has_same_albums);
         self.shares.retain(|_| has_same_albums);
     }
+
+    fn relocate(&mut self, from: &Path, to: &Path) {
+        if let Some(albums) = &mut self.albums {
+            albums.relocate(from, to);
+        }
+        for share in self.shares.iter_mut().filter_map(|(_, share)| share.as_mut()) {
+            share.relocate(from, to);
+        }
+    }
 }
 
 impl History {
@@ -105,6 +114,13 @@ impl History {
         }
         self.undo.retain(|step| !step.is_empty());
         self.redo.retain(|step| !step.is_empty());
+    }
+
+    /// Has the albums kept in every step follow a photo to its new path.
+    pub(crate) fn relocate(&mut self, from: &Path, to: &Path) {
+        for step in self.undo.iter_mut().chain(&mut self.redo) {
+            step.relocate(from, to);
+        }
     }
 
     #[must_use]

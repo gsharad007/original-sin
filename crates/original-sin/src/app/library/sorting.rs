@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use sin_catalog::{Collection, Edit, Entry, Flag};
+use sin_catalog::{Catalog, Collection, Edit, Entry, Flag};
 
 use super::history::Step;
 use super::{Cmd, Library, browse, organise, viewer};
@@ -38,6 +38,13 @@ struct Sorted {
     before: Vec<(usize, Flag, bool)>,
 }
 
+impl Sorted {
+    fn follow(&self, place: impl Fn(usize) -> Option<usize>) -> Self {
+        let before = self.before.iter().filter_map(|&(at, flag, on)| Some((place(at)?, flag, on)));
+        Self { choice: self.choice, before: before.collect() }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sorting {
     /// The photos to sort, in the order they were shown.
@@ -63,6 +70,16 @@ impl Sorting {
     #[must_use]
     pub fn count(&self, choice: Choice) -> usize {
         self.sorted.iter().filter(|sorted| sorted.choice == choice).count()
+    }
+
+    /// The same photos and choices at their new places, without the photos
+    /// that have none; nothing if none are left.
+    fn follow(&self, place: impl Fn(usize) -> Option<usize>) -> Option<Self> {
+        let choices = self.sorted.iter().map(Some).chain(std::iter::repeat(None));
+        let there = self.photos.iter().zip(choices).filter_map(|(&at, s)| Some((place(at)?, s)));
+        let (photos, sorted): (Vec<usize>, Vec<Option<&Sorted>>) = there.unzip();
+        let sorted = sorted.into_iter().flatten().map(|sorted| sorted.follow(&place)).collect();
+        (!photos.is_empty()).then_some(Self { photos, sorted })
     }
 
     /// The photos binned, in the order they were sorted.
@@ -163,6 +180,22 @@ impl Library {
             Some(next) if self.viewer.is_some() => self.jump(Some(next)),
             Some(next) => self.view(viewer::Msg::Open(next)),
             None => self.view(viewer::Msg::Close),
+        }
+    }
+
+    /// What is being sorted, as it is found in `read`.
+    pub(super) fn sorting_in(&self, read: &Catalog) -> Option<Sorting> {
+        let place = |at: usize| {
+            let here = self.catalog.get(at)?;
+            read.find_copy(here.path(), here.copy)
+        };
+        self.sorting.as_ref().and_then(|sorting| sorting.follow(place))
+    }
+
+    /// Goes on with the next photo to sort if the one in the viewer is gone.
+    pub(super) fn sort_again(&mut self, was_viewing: bool) {
+        if was_viewing && self.viewer.is_none() {
+            self.sort_on();
         }
     }
 

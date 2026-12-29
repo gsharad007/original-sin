@@ -1,5 +1,7 @@
 //! What happens each time the window is drawn.
 
+use std::time::Duration;
+
 use eframe::egui;
 
 use super::Shell;
@@ -18,7 +20,11 @@ impl Shell {
     /// Draws everything, and does what was asked of it.
     pub(super) fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        self.gallery.tell_time(ctx.input(|input| input.time));
         self.loader.deliver(&mut self.gallery, &ctx);
+        if let Some(wait) = self.gallery.until_again() {
+            ctx.request_repaint_after(Duration::from_secs_f64(wait));
+        }
         self.player.keep(self.app.library.video_in_view().as_deref());
         self.player.tick(&ctx, &mut self.gallery);
         for msg in view::app::show(&self.app, &self.gallery, ui) {

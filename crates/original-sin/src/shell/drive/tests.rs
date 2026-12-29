@@ -7,11 +7,10 @@ use crate::shell::tests::{Canned, post, session, wait_for};
 fn listing_reports_the_photos_found() {
     let listing = br#"{"files":[{"id":"1","name":"a.jpg","mimeType":"image/jpeg"}]}"#.to_vec();
     let (post, inbox) = post();
-    let stop = Arc::new(AtomicBool::new(false));
     run(
         Cmd::List { session: session(), folder: "root".into() },
         post,
-        &stop,
+        &mut Cancel::default(),
         Canned::new(Ok(listing)),
     );
     let listed = wait_for(&inbox, |msg| match msg {
@@ -61,7 +60,6 @@ fn a_failing_network_is_reported_and_staging_is_per_folder() {
     assert!(staging("abc/def", "Ann").ends_with("drive/abc_def"));
     assert_ne!(staging("root", "Ann (ann@example.com)"), staging("root", "Ann (a@example.com)"));
     let (post, inbox) = post();
-    let stop = Arc::new(AtomicBool::new(false));
     run(
         Cmd::Download {
             session: session(),
@@ -70,7 +68,7 @@ fn a_failing_network_is_reported_and_staging_is_per_folder() {
             account: "Ann".into(),
         },
         post,
-        &stop,
+        &mut Cancel::default(),
         failing,
     );
     let downloaded = wait_for(&inbox, |msg| match msg {
@@ -78,4 +76,16 @@ fn a_failing_network_is_reported_and_staging_is_per_folder() {
         _ => None,
     });
     assert!(downloaded.is_ok_and(|(_, outcomes, _)| outcomes.is_empty()));
+}
+
+#[test]
+fn new_work_does_not_wake_what_was_stopped() {
+    let mut stop = Cancel::default();
+    let listing = || Cmd::List { session: session(), folder: "root".into() };
+    let (post, _inbox) = post();
+    run(listing(), post.clone(), &mut stop, Canned::new(Ok(b"{}".to_vec())));
+    let first = stop.clone();
+    run(Cmd::Cancel, post.clone(), &mut stop, Canned::new(Ok(Vec::new())));
+    run(listing(), post, &mut stop, Canned::new(Ok(b"{}".to_vec())));
+    assert!(first.is_requested() && !stop.is_requested());
 }

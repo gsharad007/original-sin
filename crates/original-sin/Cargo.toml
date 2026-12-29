@@ -16,9 +16,11 @@ path = "src/main.rs"
 sin-cast = { path = "../sin-cast" }
 cpal = "0.18"
 eframe = { version = "0.38", default-features = false, features = [
+  "clipboard",
   "default_fonts",
   "glow",
   "persistence",
+  "system_fonts",
   "wayland",
   "x11",
   "accesskit",

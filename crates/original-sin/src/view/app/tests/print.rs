@@ -55,6 +55,19 @@ fn pages_can_be_saved_and_the_dialog_closed() {
 }
 
 #[test]
+fn enter_on_a_button_of_the_dialog_presses_only_that_button() {
+    let mut harness = opened();
+    harness.get_by_label("Save as PDF\u{2026}").focus();
+    harness.run();
+    harness.key_press(Key::Enter);
+    harness.run();
+    let asked =
+        |command: &Cmd| matches!(command, Cmd::Library(LibraryCmd::PickFolder(Purpose::Pdf)));
+    assert!(harness.state().sent.iter().any(asked));
+    assert_eq!(sent_print(&harness), None);
+}
+
+#[test]
 fn ctrl_p_opens_the_dialog_and_enter_prints() {
     let app = idle_app();
     let mut harness = harness(app);

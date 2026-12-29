@@ -434,6 +434,38 @@ fn a_dropped_photo_opens_and_a_visit_can_be_left() {
 }
 
 #[test]
+fn another_library_is_chosen_even_after_an_import() {
+    let request = merge::ScanRequest::new("/gone".into(), "/takeout".into());
+    let copying = merge::Screen::Absolving(merge::Absolving::new(request, vec![]));
+    let mut app = App::new(merge::Model::new(copying));
+    drop(app.step(merge::Msg::Absolved(vec![]).into()));
+    app.tab = Tab::Library;
+    app.library.status = Status::Failed("not there".into());
+    let mut harness = harness(app);
+    press(&mut harness, "Choose another folder\u{2026}");
+    let asks = |command: &crate::app::Cmd| {
+        matches!(command, crate::app::Cmd::Merge(merge::Cmd::PickFolder(merge::Side::Library)))
+    };
+    assert!(harness.state().sent.iter().any(asks));
+}
+
+#[test]
+fn what_is_dropped_on_the_import_page_is_taken_wherever_the_pointer_was() {
+    let folder = tempfile::tempdir().expect("temp");
+    let zip = folder.path().join("takeout-001.zip");
+    let mut harness = harness(App { tab: Tab::Import, ..App::default() });
+    let mut drop_on = |path: &std::path::Path| {
+        harness.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(path.into())));
+        harness.run_steps(2);
+        let setup = harness.state().app.merge.setup_snapshot();
+        (setup.library, setup.takeout)
+    };
+    assert_eq!(drop_on(&zip), (None, Some(zip.clone())), "a zip is no library");
+    let library = Some(folder.path().to_path_buf());
+    assert_eq!(drop_on(folder.path()), (library, Some(zip)), "the library comes first");
+}
+
+#[test]
 fn a_visit_without_a_library_offers_to_choose_one() {
     let mut app = App::default();
     drop(app.open_path("/elsewhere/b.jpg".into(), false));

@@ -39,10 +39,13 @@ fn settled<'a>(harness: &'a mut Harness<'static, Model>) -> Option<&'a Findings>
 
 fn settle(harness: &mut Harness<'static, Model>) {
     let selected = match &harness.state().screen {
-        Screen::Findings(findings) => findings.selected.clone(),
+        Screen::Findings(findings) => findings.selected.clone().map(|path| {
+            let beside = findings.beside(&path);
+            [Some(path), beside]
+        }),
         _ => None,
     };
-    if let Some(path) = selected {
+    for path in selected.into_iter().flatten().flatten() {
         drop(harness.state_mut().step(Msg::PreviewReady(path, None)));
     }
 }

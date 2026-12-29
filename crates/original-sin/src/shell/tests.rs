@@ -177,7 +177,7 @@ fn cancelling_reaches_the_running_work() {
     shell.run(Cmd::Merge(merge::Cmd::Cancel), &ctx);
     assert!(shell.merge_cancel.is_requested());
     shell.run(Cmd::Drive(crate::app::drive::Cmd::Cancel), &ctx);
-    assert!(shell.drive_stop.load(Ordering::Relaxed));
+    assert!(shell.drive_stop.is_requested());
     let none = library::Cmd::MakeThumbnails(library::Making {
         root: "/lib".into(),
         photos: Vec::new(),

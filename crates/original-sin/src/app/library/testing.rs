@@ -64,6 +64,13 @@ pub(crate) fn opened(entries: Vec<Entry>) -> Library {
     library
 }
 
+/// Reads the open library again and finds these in it.
+pub(crate) fn read(library: &mut Library, entries: Vec<Entry>) {
+    drop(library.load(load::Msg::Reload));
+    let found = Box::new(Ok(found(entries, vec![])));
+    drop(library.load(load::Msg::Done("/lib".into(), found)));
+}
+
 /// An open library of `names` with the `chosen` ones selected.
 pub(crate) fn choosing(names: &[&str], chosen: &[&str]) -> Library {
     let mut library = library(names);

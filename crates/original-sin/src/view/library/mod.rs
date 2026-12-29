@@ -82,8 +82,20 @@ pub(super) fn is_fresh(ui: &egui::Ui, id: Id) -> bool {
     })
 }
 
+/// Whether what has the keyboard in a dialog does something of its own on
+/// Enter, as a button does.
+fn takes_enter(ui: &egui::Ui) -> bool {
+    let focused = ui.memory(egui::Memory::focused);
+    let focused = focused.and_then(|id| ui.ctx().read_response(id));
+    focused.is_some_and(|response| {
+        let is_in_front = ui.memory(|memory| memory.allows_interaction(response.layer_id));
+        is_in_front && response.sense.senses_click()
+    })
+}
+
 /// A dialog over the window: what it picks, then `enter` if Enter is
-/// pressed and there is one, then `close` if it was closed.
+/// pressed, there is one and no button takes it, then `close` if it was
+/// closed.
 pub(super) fn dialog_over(
     (ui, id): (&egui::Ui, &str),
     (enter, close): (Option<Msg>, Msg),
@@ -92,7 +104,8 @@ pub(super) fn dialog_over(
     let shown = Modal::new(Id::unique(id)).show(ui.ctx(), dialog);
     let closed = shown.should_close();
     let mut picked = shown.inner;
-    picked.extend(enter.filter(|_| consume_enter(ui)));
+    let is_ours = !takes_enter(ui);
+    picked.extend(enter.filter(|_| consume_enter(ui) && is_ours));
     picked.extend(closed.then_some(close));
     picked
 }
@@ -260,8 +273,8 @@ fn failed(why: &str, ui: &mut egui::Ui) -> Vec<Msg> {
         let other = ui
             .button("Choose another folder\u{2026}")
             .clicked()
-            .then(|| merge::Msg::Browse(Side::Library).into());
-        again.into_iter().chain(other).chain(restoring(ui)).collect()
+            .then(|| [merge::Msg::Restart, merge::Msg::Browse(Side::Library)].map(Msg::from));
+        again.into_iter().chain(other.into_iter().flatten()).chain(restoring(ui)).collect()
     })
     .inner
 }
