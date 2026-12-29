@@ -30,6 +30,7 @@ jobs:
       - run: scripts/check/commits.sh "$BASE"
       - run: scripts/check/pr.sh
         env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
   fast:
