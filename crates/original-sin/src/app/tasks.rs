@@ -238,6 +238,17 @@ pub struct Task {
     pub total: usize,
     /// Asked to stop, and finishing what it was doing.
     pub stopping: bool,
+    /// The model the work needs is being downloaded, counted in megabytes.
+    pub fetching: bool,
+    /// What to add to what is told once it is done.
+    pub aside: String,
+}
+
+impl Task {
+    const fn new(kind: Kind, name: &'static str, total: usize) -> Self {
+        let (stopping, fetching) = (false, false);
+        Self { kind, name, done: 0, total, stopping, fetching, aside: String::new() }
+    }
 }
 
 /// The work under way, oldest first.
@@ -247,10 +258,14 @@ pub struct Tasks {
 }
 
 /// What the status line and the background work say about tasks.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum Msg {
     Progress(Kind, usize, usize),
+    /// How many megabytes of what the work needs first have come in.
+    Fetching(Kind, usize, usize),
     Stop(Kind),
+    /// Something worth saying in the status line.
+    Say(String),
     Dismiss,
 }
 
@@ -284,7 +299,7 @@ impl Tasks {
     pub fn start_named(&mut self, kind: Kind, name: &'static str, total: usize) -> bool {
         let free = self.can_start(kind);
         if free {
-            self.running.push(Task { kind, name, done: 0, total, stopping: false });
+            self.running.push(Task::new(kind, name, total));
         }
         free
     }
@@ -292,12 +307,19 @@ impl Tasks {
     /// How far the work has got; work that ends when counted ends here.
     pub fn progress(&mut self, kind: Kind, done: usize, total: usize) {
         if let Some(task) = self.get_mut(kind) {
-            (task.done, task.total) = (done, total);
+            (task.done, task.total, task.fetching) = (done, total, false);
         } else if kind.ends_when_counted() && done < total {
-            self.running.push(Task { kind, name: kind.name(), done, total, stopping: false });
+            self.running.push(Task { done, ..Task::new(kind, kind.name(), total) });
         }
         if kind.ends_when_counted() && done >= total {
             self.finish(kind);
+        }
+    }
+
+    /// How many megabytes of what the work needs first have come in.
+    pub fn fetching(&mut self, kind: Kind, (done, total): (usize, usize)) {
+        if let Some(task) = self.get_mut(kind) {
+            (task.done, task.total, task.fetching) = (done, total, true);
         }
     }
 
@@ -308,13 +330,7 @@ impl Tasks {
         }
         match self.get_mut(kind) {
             Some(task) => task.total += more,
-            None => self.running.push(Task {
-                kind,
-                name: kind.name(),
-                done: 0,
-                total: more,
-                stopping: false,
-            }),
+            None => self.running.push(Task::new(kind, kind.name(), more)),
         }
     }
 
@@ -330,6 +346,13 @@ impl Tasks {
     pub fn stopping(&mut self, kind: Kind) {
         if let Some(task) = self.get_mut(kind) {
             task.stopping = true;
+        }
+    }
+
+    /// Keeps what to add to what is told once the work is done.
+    pub fn note(&mut self, kind: Kind, aside: String) {
+        if let Some(task) = self.get_mut(kind) {
+            task.aside = aside;
         }
     }
 
@@ -373,117 +396,4 @@ impl Tasks {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::HashSet;
-
-    use super::*;
-
-    #[test]
-    fn every_kind_of_work_has_a_name_of_its_own() {
-        let every = [
-            Kind::Open,
-            Kind::Save,
-            Kind::Thumbnails,
-            Kind::Export,
-            Kind::Sheet,
-            Kind::LookAlikes,
-            Kind::Places,
-            Kind::Picasa,
-            Kind::Faces,
-            Kind::Things,
-            Kind::Writing,
-            Kind::Judging,
-            Kind::Learn,
-            Kind::Print,
-            Kind::Collage,
-            Kind::Merge,
-            Kind::Stitch,
-            Kind::Split,
-            Kind::Slideshow,
-            Kind::Grow,
-            Kind::Organise,
-            Kind::Compare,
-            Kind::Import,
-            Kind::Drive,
-            Kind::Phone,
-            Kind::Backup,
-            Kind::Restore,
-            Kind::Gallery,
-            Kind::Upload,
-            Kind::Family,
-            Kind::Trim,
-        ];
-        let names: HashSet<&str> = every.iter().map(|kind| kind.name()).collect();
-        assert_eq!(names.len(), every.len(), "no two kinds share a name");
-        assert_eq!(Kind::Backup.name(), "Backing up the library");
-        assert_eq!(Kind::Family.name(), "Updating shared albums");
-    }
-
-    #[test]
-    fn different_work_runs_side_by_side_but_each_kind_once() {
-        let mut tasks = Tasks::default();
-        assert!(tasks.start(Kind::Export, 10));
-        assert!(!tasks.start(Kind::Export, 5), "one export at a time");
-        assert!(tasks.start_named(Kind::Faces, "Faces", 0));
-        assert_eq!(tasks.running().len(), 2);
-        assert_eq!(tasks.get(Kind::Faces).map(|t| t.name), Some("Faces"));
-        tasks.progress(Kind::Export, 4, 10);
-        assert_eq!(tasks.get(Kind::Export).map(|t| (t.done, t.total)), Some((4, 10)));
-        tasks.progress(Kind::Export, 10, 10);
-        assert!(tasks.is_running(Kind::Export), "an export ends with its answer");
-        tasks.finish(Kind::Export);
-        tasks.finish(Kind::Faces);
-        assert!(tasks.is_empty());
-    }
-
-    #[test]
-    fn moving_files_waits_for_whatever_reads_them() {
-        let mut tasks = Tasks::default();
-        assert!(tasks.start(Kind::Export, 1));
-        assert!(!tasks.can_start(Kind::Organise));
-        assert_eq!(
-            tasks.why_not(Kind::Organise).as_deref(),
-            Some("Exporting has to finish first.")
-        );
-        assert_eq!(tasks.why_not(Kind::Export).as_deref(), Some("Exporting is already under way."));
-        assert!(tasks.start(Kind::Thumbnails, 1), "thumbnails do not mind");
-        tasks.finish(Kind::Export);
-        assert!(tasks.start(Kind::Organise, 0));
-        assert!(!tasks.can_start(Kind::Print) && tasks.can_start(Kind::Drive));
-        assert!(!Kind::Organise.stoppable() && Kind::Print.stoppable());
-    }
-
-    #[test]
-    fn counted_work_starts_and_ends_by_its_count() {
-        let mut tasks = Tasks::default();
-        tasks.add(Kind::Save, 0);
-        assert!(tasks.is_empty());
-        tasks.add(Kind::Save, 2);
-        tasks.add(Kind::Save, 1);
-        tasks.advance(Kind::Save, 2);
-        assert_eq!(tasks.get(Kind::Save).map(|t| (t.done, t.total)), Some((2, 3)));
-        tasks.advance(Kind::Save, 1);
-        assert!(!tasks.is_running(Kind::Save));
-        tasks.advance(Kind::Save, 1);
-        tasks.progress(Kind::Thumbnails, 0, 0);
-        assert!(tasks.is_empty(), "nothing to make, so nothing shown");
-        tasks.progress(Kind::Thumbnails, 1, 4);
-        tasks.stopping(Kind::Thumbnails);
-        assert_eq!(tasks.get(Kind::Thumbnails).map(|t| t.stopping), Some(true));
-        tasks.progress(Kind::Thumbnails, 4, 4);
-        assert!(tasks.is_empty());
-        tasks.progress(Kind::Export, 1, 2);
-        assert!(tasks.is_empty(), "an export is started, not counted into being");
-    }
-
-    #[test]
-    fn another_library_drops_the_work_only_this_one_could_use() {
-        let mut tasks = Tasks::default();
-        for kind in [Kind::Faces, Kind::Export, Kind::Save, Kind::Thumbnails] {
-            assert!(tasks.start(kind, 1));
-        }
-        assert_eq!(tasks.abandon_library_work(), [Kind::Faces, Kind::Thumbnails]);
-        let kept: Vec<_> = tasks.running().iter().map(|task| task.kind).collect();
-        assert_eq!(kept, [Kind::Export, Kind::Save]);
-    }
-}
+mod tests;

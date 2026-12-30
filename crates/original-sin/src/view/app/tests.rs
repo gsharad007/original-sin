@@ -34,6 +34,8 @@ mod keyed;
 mod mapping;
 mod menus;
 mod newer;
+mod nothing;
+mod opening;
 mod ordered;
 mod organise;
 mod picks;
@@ -47,9 +49,11 @@ mod restore;
 mod retouch;
 mod rights;
 mod searching;
+mod sharing;
 mod slideshow;
 mod sorting;
 mod stacks;
+mod tagging;
 mod things;
 mod trips;
 mod video;
@@ -368,25 +372,6 @@ fn tell_details(
     let details = lib::Details { path: "a.jpg".into(), develop, fields, histogram };
     drop(harness.state_mut().app.step(lib::tools::Msg::Details(Box::new(details)).into()));
     harness.run();
-}
-
-#[test]
-fn opening_failed_and_closed_libraries_explain_themselves() {
-    let mut app = App::default();
-    app.library.status = Status::Opening;
-    app.library.tasks.start(Kind::Open, 4);
-    app.library.tasks.progress(Kind::Open, 2, 4);
-    let mut harness = harness(app);
-    harness.get_by_label("Opening your library");
-    harness.get_by_label("2 of 4 files");
-    assert!(harness.query_by_label("Reading the library").is_none(), "shown once, not twice");
-    harness.state_mut().app.library.status = Status::Failed("gone".into());
-    harness.run();
-    harness.get_by_label("Try again").click();
-    harness.run();
-    harness.state_mut().app.library.status = Status::Closed;
-    harness.run();
-    harness.get_by_label("Choose library folder\u{2026}");
 }
 
 #[test]

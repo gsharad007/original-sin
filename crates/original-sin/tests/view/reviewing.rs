@@ -92,3 +92,25 @@ fn a_preview_is_drawn_as_what_it_is_whatever_its_file_is_called() {
         assert!(harness.ctx.try_load_bytes(&uri).is_ok(), "{uri}");
     }
 }
+
+#[test]
+fn a_photo_says_why_it_is_in_doubt_where_it_is_decided() {
+    let harness = reviewing(common::scan_with(0, 0, 2));
+    let why = harness.get_by_label("Why it is in doubt: same moment as 1 of your photos.").rect();
+    let keep = harness.get_by_label_contains("Keep my original").rect();
+    assert!(why.bottom() <= keep.top(), "read before choosing");
+}
+
+#[test]
+fn the_careful_choices_come_first_and_each_says_how_many_it_settles() {
+    let harness = reviewing(common::scan_with(0, 0, 3));
+    let places = [
+        "Import those of higher quality (0)",
+        "Keep mine where the new one is no better (0)",
+        "Keep all my originals (3)",
+        "Import all of these (3)",
+    ]
+    .map(|label| harness.get_by_label(label).rect().min);
+    let is_before = |a: egui::Pos2, b: egui::Pos2| (a.y, a.x) < (b.y, b.x);
+    assert!(places.windows(2).all(|two| is_before(two[0], two[1])), "{places:?}");
+}

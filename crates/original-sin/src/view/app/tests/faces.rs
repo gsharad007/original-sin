@@ -8,7 +8,7 @@ use sin_catalog::{Area, Collection};
 use sin_faces::Signature;
 use sin_sight::faces::{Group, Searched, Spotted};
 
-use super::{State, harness, idle_app, press, press_tool};
+use super::{Field, State, harness, idle_app, press, press_tool};
 use crate::app::library as lib;
 use crate::gallery::Key as Picture;
 
@@ -114,6 +114,11 @@ fn the_viewer_outlines_faces_and_a_click_picks_one() {
     harness.drop_at(middle);
     harness.run();
     assert_eq!(harness.state().app.library.faces.picked, Some(FACE));
+    harness.event(egui::Event::Text("Cy".into()));
+    harness.run();
+    assert_eq!(harness.state().app.library.draft(Field::Person), "Cy", "ready to be typed");
+    harness.key_press(Key::Escape);
+    harness.run();
     super::reach::strike(&mut harness, &[Key::Semicolon]);
     let name = crate::view::reach::letters_at(&harness.ctx, middle).expect("letters");
     for letter in name.to_uppercase().chars() {

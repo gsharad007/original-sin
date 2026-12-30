@@ -2,6 +2,7 @@
 mod binned;
 mod edited;
 mod layouts;
+mod ordered;
 mod previewed;
 mod repeated;
 mod room;
@@ -91,12 +92,11 @@ fn a_new_file_picked_is_left_out_and_the_next_is_picked() {
     assert_eq!(Stance::of(action), Stance::LeftOut);
     select(&mut model, "t/i2.jpg");
     drop(model.step(Msg::Decide(Choice::KeepOriginal)));
-    assert_eq!(picked(&model), Some(Path::new("t/i2.jpg")), "the last stays picked");
-    select(&mut model, "t/c0.jpg");
+    assert_eq!(picked(&model), Some(Path::new("t/c0.jpg")), "on to what the library has");
     assert_eq!(findings(&model).tally.left_out, 2);
     drop(model.step(Msg::Decide(Choice::ImportTakeout)));
     assert_eq!(findings(&model).tally.copies, 1, "one the library has is never copied");
-    assert_eq!(picked(&model), Some(Path::new("t/c0.jpg")));
+    assert_eq!(picked(&model), Some(Path::new("t/c0.jpg")), "the last stays picked");
 }
 
 #[test]

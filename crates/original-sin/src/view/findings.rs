@@ -30,12 +30,12 @@ pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn summary(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let tally = findings.tally;
-    let cards = [
-        (Bucket::ToImport, tally.to_import, "new"),
-        (Bucket::NeedsReview, tally.needs_review, "for you to decide"),
-        (Bucket::AlreadyHave, tally.already_have, "already in your library"),
-        (Bucket::Duplicate, tally.duplicates, "repeated in the import"),
-    ];
+    let cards = Bucket::ALL.map(|bucket| match bucket {
+        Bucket::NeedsReview => (bucket, tally.needs_review, "for you to decide"),
+        Bucket::ToImport => (bucket, tally.to_import, "new"),
+        Bucket::AlreadyHave => (bucket, tally.already_have, "already in your library"),
+        Bucket::Duplicate => (bucket, tally.duplicates, "repeated in the import"),
+    });
     let mut messages = Vec::new();
     ui.columns(cards.len(), |columns| {
         for (column, (bucket, count, caption)) in columns.iter_mut().zip(cards) {
@@ -82,17 +82,18 @@ fn table(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 /// The table, moved only when another file is picked, so as to show it.
 fn following<'a>(findings: &Findings, ui: &'a mut egui::Ui) -> TableBuilder<'a> {
     let row = findings.selected.as_deref().and_then(|path| findings.row_of(path));
-    let moved = is_moved(row, ui).then_some(row).flatten();
+    let moved = moved_to("picked-row", row, ui);
     let table = TableBuilder::new(ui);
     if let Some(row) = moved { table.scroll_to_row(row, None) } else { table }
 }
 
-/// Whether the picked row is another than in the last frame.
-fn is_moved(row: Option<usize>, ui: &egui::Ui) -> bool {
-    let kept = Id::unique("picked-row");
+/// The picked row of the list called `list`, if it is another than in the
+/// last frame.
+pub(super) fn moved_to(list: &str, row: Option<usize>, ui: &egui::Ui) -> Option<usize> {
+    let kept = Id::unique(list);
     let before: Option<Option<usize>> = ui.data(|data| data.get_temp(kept));
     ui.data_mut(|data| data.insert_temp(kept, row));
-    before != Some(row)
+    row.filter(|_| before != Some(row))
 }
 
 fn header(mut header: egui_extras::TableRow<'_, '_>) {

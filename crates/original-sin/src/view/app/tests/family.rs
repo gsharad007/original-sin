@@ -6,12 +6,13 @@ use std::collections::BTreeSet;
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use sin_catalog::shares::Share;
 
 use super::{State, asked_for, harness, library_app, press, press_tool};
 use crate::app::Cmd;
 use crate::app::library::Cmd as LibraryCmd;
+use crate::app::library::family::Msg as Family;
 
 fn sent_shares(harness: &Harness<'static, State>) -> Option<BTreeSet<String>> {
     harness.state().sent.iter().find_map(|command| match command {
@@ -35,6 +36,16 @@ fn metas(harness: &Harness<'static, State>) -> Vec<sin_catalog::Meta> {
     entries.map(|entry| entry.meta.clone()).collect()
 }
 
+/// The dialog for sharing the album "Trip", opened from its menu.
+fn asking(app: super::App) -> Harness<'static, State> {
+    let mut harness = harness(app);
+    press(&mut harness, "Albums");
+    harness.get_by_label("Trip   1").click_secondary();
+    harness.run();
+    press(&mut harness, "Share with family\u{2026}");
+    harness
+}
+
 /// Writes in the addresses field.
 fn write(harness: &mut Harness<'static, State>, text: &str) {
     let addresses = "Their email addresses, separated by commas";
@@ -48,11 +59,7 @@ fn write(harness: &mut Harness<'static, State>, text: &str) {
 fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
     let mut app = library_app();
     app.drive.client.id = "client".into();
-    let mut harness = harness(app);
-    press(&mut harness, "Albums");
-    harness.get_by_label("Trip   1").click_secondary();
-    harness.run();
-    press(&mut harness, "Share with family\u{2026}");
+    let mut harness = asking(app);
     harness.get_by_label("Share \u{201c}Trip\u{201d} with family");
     harness.get_by_label("They may add photos of their own").click();
     harness.run();
@@ -69,11 +76,7 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
 
 #[test]
 fn typing_in_the_open_dialog_writes_addresses_and_leaves_the_photos() {
-    let mut harness = harness(library_app());
-    press(&mut harness, "Albums");
-    harness.get_by_label("Trip   1").click_secondary();
-    harness.run();
-    press(&mut harness, "Share with family\u{2026}");
+    let mut harness = asking(library_app());
     let before = metas(&harness);
     harness.event(egui::Event::Text("px5@example.com".into()));
     shortcuts(&harness);
@@ -105,12 +108,26 @@ fn a_shared_album_says_so_and_can_stop_being_kept_shared() {
 
 #[test]
 fn the_dialog_can_be_left_without_sharing() {
-    let mut harness = harness(library_app());
-    press(&mut harness, "Albums");
-    harness.get_by_label("Trip   1").click_secondary();
-    harness.run();
-    press(&mut harness, "Share with family\u{2026}");
+    let mut harness = asking(library_app());
     press(&mut harness, "Cancel");
     assert_eq!(harness.state().app.library.sharing.album, None);
     assert!(harness.state().app.library.shares.is_empty());
+}
+
+#[test]
+fn a_mistyped_address_is_named_and_keeps_share_dim() {
+    let mut harness = asking(library_app());
+    let is_dim = |harness: &Harness<'static, State>| {
+        let share = harness.get_all_by_label("Share").last().expect("in the dialog");
+        share.accesskit_node().is_disabled()
+    };
+    harness.get_by_label("Write the email address of at least one person.");
+    assert!(is_dim(&harness));
+    write(&mut harness, "ann@example.com, bob.example.com");
+    harness.get_by_label("Not an email address: bob.example.com");
+    assert!(is_dim(&harness));
+    let bob = "ann@example.com, bob@example.com".to_owned();
+    drop(harness.state_mut().app.library.on(Family::People(bob).into()));
+    harness.run();
+    assert!(!is_dim(&harness));
 }

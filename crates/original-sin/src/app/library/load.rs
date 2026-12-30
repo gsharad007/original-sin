@@ -12,6 +12,9 @@ use super::things::Words;
 use super::{Cmd, Library, Making, Status, reread};
 use crate::app::tasks::Kind;
 
+/// Why a library is not open once the user stopped reading it.
+pub(crate) const STOPPED: &str = "stopped";
+
 #[derive(Debug, Default)]
 pub struct Found {
     pub opened: Opened,

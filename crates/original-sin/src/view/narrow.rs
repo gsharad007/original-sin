@@ -32,12 +32,16 @@ pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// The keys that choose for the row picked, or pick another.
 fn shortcuts(findings: &Findings, ui: &egui::Ui) -> Option<Msg> {
-    let moved = here(ui, "review.previous").then_some(false);
-    if let Some(after) = moved.or_else(|| here(ui, "review.next").then_some(true)) {
-        return findings.neighbour(after).map(Msg::Select);
-    }
     let leave = here(ui, "review.keep").then_some(Choice::KeepOriginal);
-    leave.or_else(|| here(ui, "review.import").then_some(Choice::ImportTakeout)).map(Msg::Decide)
+    let choice = leave.or_else(|| here(ui, "review.import").then_some(Choice::ImportTakeout));
+    beside(findings, ui).or_else(|| choice.map(Msg::Decide))
+}
+
+/// The keys that pick the file above or below the one picked.
+pub(super) fn beside(findings: &Findings, ui: &egui::Ui) -> Option<Msg> {
+    let above = here(ui, "review.previous").then_some(false);
+    let after = above.or_else(|| here(ui, "review.next").then_some(true))?;
+    findings.neighbour(after).map(Msg::Select)
 }
 
 fn search(narrow: &str, ui: &mut egui::Ui) -> Option<Msg> {

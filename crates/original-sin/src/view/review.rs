@@ -2,17 +2,21 @@ use std::path::Path;
 use std::sync::Arc;
 
 use eframe::egui::{self, Panel, RichText, ScrollArea};
-use sin_core::{Choice, Facts};
+use sin_cast::NearestFrom;
+use sin_core::{Action, Choice, Facts, Judgement};
 
 use super::describe::describe;
+use super::findings::moved_to;
 use super::keys::{here, with_key};
 use super::library::fixed::{cell, line};
+use super::narrow::beside;
 use super::widgets::{badge, card, muted, path_label, positive, stressed};
 use crate::model::{Findings, Msg, Preview, Stance, is_drawn_as_it_is};
 use crate::text;
 use crate::theme;
 
-const RESERVED_BELOW_IMAGES: f32 = 270.0;
+const RESERVED_BELOW_IMAGES: f32 = 294.0;
+const QUEUED: f32 = 26.0;
 
 pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
@@ -23,24 +27,40 @@ pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn queue(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
-    ScrollArea::vertical().show_rows(ui, 26.0, findings.visible.len(), |ui, range| {
+    let row = findings.selected.as_deref().and_then(|path| findings.row_of(path));
+    let moved = moved_to("queued-row", row, ui);
+    ScrollArea::vertical().show_rows(ui, QUEUED, findings.visible.len(), |ui, range| {
+        follow(moved, range.start, ui);
         let shown = findings.visible.get(range).unwrap_or_default();
-        for (judgement, action) in shown.iter().filter_map(|&index| findings.row(index)) {
-            let row = describe(judgement, action, findings.told(&judgement.takeout));
-            let name = judgement
-                .takeout
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let picked = findings.selected.as_deref() == Some(judgement.takeout.as_path());
-            ui.horizontal(|ui| {
-                badge(ui, row.label, theme::bucket_color(row.bucket));
-                let click = ui.selectable_label(picked, name).clicked();
-                messages.extend(click.then(|| Msg::Select(judgement.takeout.clone())));
-            });
-        }
+        let rows = shown.iter().filter_map(|&index| findings.row(index));
+        messages.extend(rows.filter_map(|row| queued(findings, row, ui)));
     });
     messages
+}
+
+/// A photo in the queue, with what is to be done with it.
+fn queued(
+    findings: &Findings,
+    (judgement, action): (&Judgement, &Action),
+    ui: &mut egui::Ui,
+) -> Option<Msg> {
+    let row = describe(judgement, action, findings.told(&judgement.takeout));
+    let name = judgement.takeout.file_name().unwrap_or_default().to_string_lossy();
+    let picked = findings.selected.as_deref() == Some(judgement.takeout.as_path());
+    let clicked = ui.horizontal(|ui| {
+        badge(ui, row.label, theme::bucket_color(row.bucket));
+        ui.selectable_label(picked, name).clicked()
+    });
+    clicked.inner.then(|| Msg::Select(judgement.takeout.clone()))
+}
+
+/// Brings the row just picked into view, whether or not it is drawn.
+fn follow(moved: Option<usize>, first: usize, ui: &egui::Ui) {
+    let Some(row) = moved else { return };
+    let (drawn, tall) = (ui.max_rect(), QUEUED + ui.spacing().item_spacing.y);
+    let top = f32::nearest_from(row).mul_add(tall, -f32::nearest_from(first) * tall) + drawn.top();
+    let place = egui::Rect::from_x_y_ranges(drawn.x_range(), top..=top + QUEUED);
+    ui.scroll_to_rect(place, None);
 }
 
 fn booth(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -48,20 +68,28 @@ fn booth(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
         let is_settled = findings.tally.undecided == 0;
         let says = if is_settled { text::ALL_SETTLED } else { text::NONE_LISTED };
         ui.label(RichText::new(says).heading());
-        return bulk(findings, ui);
+        return beside(findings, ui).into_iter().chain(bulk(findings, ui)).collect();
     };
     let mut messages = shortcuts(findings, &path, ui);
     messages.extend(comparison(findings, &path, ui));
+    line(ui, ui.available_width(), RichText::new(why(findings, &path)).strong());
     messages.extend(choices(findings, &path, ui));
     messages.extend(bulk(findings, ui));
     messages
+}
+
+/// Why the photo is up for a decision, as the table says it.
+fn why(findings: &Findings, path: &Path) -> String {
+    let row = findings.position(path).and_then(|at| findings.row(at));
+    let row = row.map(|(judgement, action)| describe(judgement, action, findings.told(path)));
+    row.map(|row| format!("Why it is in doubt: {}.", row.detail)).unwrap_or_default()
 }
 
 fn shortcuts(findings: &Findings, path: &Path, ui: &egui::Ui) -> Vec<Msg> {
     let keep = here(ui, "review.keep").then_some(Msg::Decide(Choice::KeepOriginal));
     let import = here(ui, "review.import").then_some(Msg::Decide(Choice::ImportTakeout));
     let skip = here(ui, "review.later").then(|| next(findings, path)).flatten();
-    [keep, import, skip].into_iter().flatten().collect()
+    [keep, import, skip].into_iter().flatten().chain(beside(findings, ui)).collect()
 }
 
 fn next(findings: &Findings, path: &Path) -> Option<Msg> {
@@ -205,23 +233,22 @@ fn stance_of(findings: &Findings, path: &Path) -> Option<Stance> {
     findings.actions.get(findings.position(path)?).map(Stance::of)
 }
 
-/// Settling all that are left at once, dim when none are.
+/// Settling many of those left at once, each with how many: the choices
+/// that go by what is known of a photo first. Dim when there are none.
 fn bulk(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
-    let (undecided, richer) = (findings.tally.undecided > 0, findings.richer_pending());
-    let same = findings.same_pending();
-    let label = format!("{} ({richer})", text::IMPORT_RICHER);
-    let kept = format!("{} ({same})", text::KEEP_SAME);
+    let all = findings.tally.undecided;
     let buttons = [
-        (text::KEEP_ALL, undecided, Msg::DecideAll(Choice::KeepOriginal)),
-        (text::IMPORT_ALL, undecided, Msg::DecideAll(Choice::ImportTakeout)),
-        (label.as_str(), richer > 0, Msg::ImportAllRicher),
-        (kept.as_str(), same > 0, Msg::KeepAllSame),
+        (text::IMPORT_RICHER, findings.richer_pending(), Msg::ImportAllRicher),
+        (text::KEEP_SAME, findings.same_pending(), Msg::KeepAllSame),
+        (text::KEEP_ALL, all, Msg::DecideAll(Choice::KeepOriginal)),
+        (text::IMPORT_ALL, all, Msg::DecideAll(Choice::ImportTakeout)),
     ];
     let row = |ui: &mut egui::Ui| {
-        let clicked = buttons
-            .into_iter()
-            .filter(|(label, able, _)| ui.add_enabled(*able, egui::Button::new(*label)).clicked());
+        let clicked = buttons.into_iter().filter(|(label, count, _)| {
+            let label = format!("{label} ({})", text::count(*count));
+            ui.add_enabled(*count > 0, egui::Button::new(label)).clicked()
+        });
         clicked.map(|(.., msg)| msg).collect()
     };
     ui.horizontal_wrapped(row).inner

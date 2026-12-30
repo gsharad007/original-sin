@@ -1,8 +1,12 @@
 //! Where photos come from: phones and cameras plugged in, and Google Drive.
-//! Choosing one makes it the import folder; the wizard below does the rest.
+//! Choosing one makes it the import folder; the wizard does the rest.
 
 use eframe::egui::{self, CollapsingHeader, RichText, TextEdit};
 use sin_cloud::drive::RemoteFile;
+
+mod left;
+
+pub(crate) use left::left;
 
 use super::library::fixed::line;
 use super::library::muted;
@@ -168,7 +172,7 @@ fn describe(stage: &Stage) -> String {
         Stage::Downloading { done, total, failed } => {
             format!("Downloading {done} of {total} ({failed} failed)")
         }
-        Stage::Done { saved, already, failed } => {
+        Stage::Done { saved, already, failed, .. } => {
             format!("Downloaded {saved}, {already} were already here, {} failed.", failed.len())
         }
     }

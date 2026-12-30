@@ -42,9 +42,20 @@ impl Library {
         }
     }
 
+    /// Whether the photo has yet to be judged.
+    fn needs_judging(&self, entry: &Entry) -> bool {
+        !entry.is_video() && self.qualities.needs(entry.facts.content)
+    }
+
+    /// Whether every photo has been judged for blur and shut eyes.
+    #[must_use]
+    pub fn is_judged(&self) -> bool {
+        !self.catalog.files().any(|entry| self.needs_judging(entry))
+    }
+
     fn judge(&mut self) -> Vec<Cmd> {
-        let needs = |me: &Self, e: &Entry| !e.is_video() && me.qualities.needs(e.facts.content);
-        let Some((root, photos)) = self.unworked(needs, "Every photo has been judged.") else {
+        let done = "Every photo has been judged.";
+        let Some((root, photos)) = self.unworked(Self::needs_judging, done) else {
             return Vec::new();
         };
         let judging = Judging { root, photos, known: self.qualities.clone() };

@@ -78,8 +78,9 @@ fn outlines(
     main: &Drawn,
     response: &egui::Response,
     ui: &egui::Ui,
-) -> Option<Msg> {
-    let rect = main.rect.filter(|_| library.faces.boxes && library.retouch.brush.is_none())?;
+) -> Vec<Msg> {
+    let shown = library.faces.boxes && library.retouch.brush.is_none();
+    let Some(rect) = main.rect.filter(|_| shown) else { return Vec::new() };
     let recipe = library.shown_develop(at);
     let drawn = faces::Drawn { size: main.size, turns: main.turns, recipe: &recipe, rect };
     faces::outlines(library, at, &drawn, response, ui)

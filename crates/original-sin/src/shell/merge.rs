@@ -13,6 +13,7 @@ use sin_imaging::picture;
 use super::dialogs::{pick_folder, pick_zip, save_file};
 use super::system::open_path;
 use super::{Post, cache_folder, detach};
+use crate::app::tasks;
 use crate::model::{Beside, Cmd, Msg, ScanEnd, ScanRequest, Seen, Side, gains_of};
 
 mod preview;
@@ -29,13 +30,14 @@ pub(super) fn run(command: Cmd, post: Post, cancel: &mut Cancel) {
         Cmd::SaveReport { actions, outcomes, scan } => {
             detach(move || {
                 let outcomes = outcomes.as_deref().map(Vec::as_slice);
-                save_report(save_file(REPORT), (&scan, &actions), outcomes);
+                let found = (scan.as_ref(), actions.as_slice(), outcomes);
+                save_report(save_file(REPORT), found, &post);
             });
         }
         Cmd::LookAt(library) => detach(move || post.send(Msg::LibrarySeen(seen(&library)))),
         Cmd::Weigh(scan, actions) => detach(move || weigh(&scan, &actions, &post)),
         Cmd::KeepChoices { request, choices } => keep_choices(scans_folder(), &request, &choices),
-        Cmd::OpenFolder(path) => detach(move || open_path(&path)),
+        Cmd::OpenFolder(path) => detach(move || open_path(&path, &post)),
         long => start(long, post, cancel),
     }
 }
@@ -182,25 +184,26 @@ fn absolve_in_background(
     post.send(Msg::Absolved(outcomes));
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "the report is saved after the merge has ended, with no screen left to say it failed"
-)]
-fn save_report(path: Option<PathBuf>, found: (&Scan, &[Action]), outcomes: Option<&[Outcome]>) {
+/// Saves the report where it was asked for, if anywhere, and says whether
+/// it could be.
+fn save_report(path: Option<PathBuf>, found: Report<'_>, post: &Post) {
     let Some(path) = path else { return };
-    if let Err(error) = write_report_file(&path, found, outcomes) {
-        eprintln!("could not write {}: {error}", path.display());
-    }
+    let place = path.display();
+    let told = match write_report_file(&path, found) {
+        Ok(()) => format!("Saved the report as {place}."),
+        Err(error) => format!("Could not save the report as {place}: {error}"),
+    };
+    post.send(tasks::Msg::Say(told));
 }
 
-fn write_report_file(
-    path: &Path,
-    found: (&Scan, &[Action]),
-    outcomes: Option<&[Outcome]>,
-) -> Result<(), csv::Error> {
+/// What a report tells: what was found, what was to be done with it, and
+/// how that went.
+type Report<'a> = (&'a Scan, &'a [Action], Option<&'a [Outcome]>);
+
+fn write_report_file(path: &Path, (scan, actions, outcomes): Report<'_>) -> Result<(), csv::Error> {
     File::create(path)
         .map_err(csv::Error::from)
-        .and_then(|file| sin_engine::write_report(file, found, outcomes))
+        .and_then(|file| sin_engine::write_report(file, (scan, actions), outcomes))
 }
 
 #[cfg(test)]
@@ -452,22 +455,33 @@ mod tests {
     }
 
     #[test]
-    fn a_report_is_saved_only_once_a_place_is_chosen() {
+    fn a_report_is_saved_only_once_a_place_is_chosen_and_that_is_told() {
         let folder = tempfile::tempdir().expect("temp");
         let file = folder.path().join("report.csv");
-        save_report(None, (&Scan::default(), &[]), None);
+        let (post, inbox) = crate::shell::tests::post();
+        let save = |path| save_report(path, (&Scan::default(), &[], None), &post);
+        save(None);
         assert!(!file.exists());
-        save_report(Some(file.clone()), (&Scan::default(), &[]), None);
+        save(Some(file.clone()));
         assert!(file.exists());
+        save(Some(folder.path().join("no/such/dir.csv")));
+        let told = inbox.try_iter().filter_map(|msg| match msg {
+            crate::app::Msg::Tasks(tasks::Msg::Say(told)) => Some(told),
+            _ => None,
+        });
+        let told: Vec<String> = told.collect();
+        assert_eq!(told[0], format!("Saved the report as {}.", file.display()));
+        assert!(told[1].starts_with("Could not save the report as "), "{told:?}");
+        assert_eq!(told.len(), 2);
     }
 
     #[test]
     fn a_report_is_written_where_asked_and_a_bad_path_is_an_error() {
         let folder = TempDir::new().expect("temp");
         let file = folder.path().join("report.csv");
-        write_report_file(&file, (&Scan::default(), &[]), None).expect("written");
+        write_report_file(&file, (&Scan::default(), &[], None)).expect("written");
         assert!(std::fs::read_to_string(&file).expect("read").starts_with("takeout,action"));
         let nowhere = folder.path().join("no/such/dir.csv");
-        assert!(write_report_file(&nowhere, (&Scan::default(), &[]), None).is_err());
+        assert!(write_report_file(&nowhere, (&Scan::default(), &[], None)).is_err());
     }
 }

@@ -294,6 +294,8 @@ fn a_look_is_kept_as_a_preset_and_given_from_the_panel() {
     assert_eq!(recipe(&harness).finish, Finish::Sepia);
     press_in_view(&mut harness, "Forget Old photo");
     assert_eq!(harness.state().app.library.retouch.presets, []);
+    press_in_view(&mut harness, "Bring back \u{201c}Old photo\u{201d}");
+    assert_eq!(harness.state().app.library.retouch.presets.len(), 1);
 }
 
 #[test]

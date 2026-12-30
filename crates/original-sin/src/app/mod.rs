@@ -12,6 +12,7 @@ pub(crate) mod restore;
 mod source;
 pub(crate) mod tasks;
 pub(crate) mod updates;
+mod working;
 
 use std::path::{Path, PathBuf};
 
@@ -271,38 +272,9 @@ impl App {
         self.tell_library(library::load::Msg::Open(root))
     }
 
-    /// Progress, stopping and the last word from background work, whichever
-    /// part of the app started it.
-    fn task_step(&mut self, msg: tasks::Msg) -> Vec<Cmd> {
-        match msg {
-            tasks::Msg::Progress(kind, done, total) => {
-                self.library.tasks.progress(kind, done, total);
-            }
-            tasks::Msg::Stop(kind) if kind.stoppable() => return self.stop(kind),
-            tasks::Msg::Stop(_) => {}
-            tasks::Msg::Dismiss => self.library.notice = None,
-        }
-        Vec::new()
-    }
-
     /// Tells the library something that needs no sign-in.
     fn tell_library(&mut self, msg: impl Into<library::Msg>) -> Vec<Cmd> {
         self.library.on(msg.into()).into_iter().map(Cmd::Library).collect()
-    }
-
-    /// Asks whichever part of the app runs the work to stop it.
-    fn stop(&mut self, kind: tasks::Kind) -> Vec<Cmd> {
-        self.library.tasks.stopping(kind);
-        self.library.forget_studies(kind);
-        match kind {
-            tasks::Kind::Compare | tasks::Kind::Import => {
-                self.merge_step(merge::Msg::CancelRequested)
-            }
-            tasks::Kind::Drive => self.drive_step(drive::Msg::Cancel),
-            tasks::Kind::Phone => self.phone_step(phone::Msg::Cancel),
-            tasks::Kind::Restore => vec![Cmd::Restore(restore::Cmd::Stop)],
-            _ => vec![Cmd::Library(library::Cmd::Stop(kind))],
-        }
     }
 }
 

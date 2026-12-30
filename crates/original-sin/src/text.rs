@@ -1,7 +1,7 @@
 use sin_core::Layout;
 use sin_engine::{Phase, Thoroughness};
 
-use crate::model::Brings;
+use crate::model::{Brings, Summary};
 
 mod importing;
 pub(crate) use importing::{date_source, is_sharper, parts, reading};
@@ -60,6 +60,14 @@ pub(crate) fn brings(brings: Brings) -> Option<String> {
         some(brings.rejected, "rejected mark", "rejected marks"),
     ];
     together(&counts.into_iter().flatten().collect::<Vec<_>>())
+}
+
+/// How many files a run that ended early did not copy, and why it ended;
+/// nothing if it reached them all.
+pub(crate) fn left_out(summary: Summary) -> Option<String> {
+    let why = if summary.full { "the disk is full" } else { "the run was cancelled" };
+    let left = (summary.left_out > 0).then(|| photos(summary.left_out));
+    left.map(|left| format!("{left} not copied because {why}"))
 }
 
 /// These after one another, as `a, b and c`; nothing if there are none.

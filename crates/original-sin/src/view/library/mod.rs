@@ -37,6 +37,7 @@ mod searching;
 mod sidebar;
 mod sorting;
 mod strip;
+mod tagging;
 mod thrown;
 mod tile;
 pub(crate) mod toolbar;
@@ -54,7 +55,7 @@ use eframe::egui::{
 use crate::app::Msg;
 use crate::app::library::{Field, Library, Status, edit, load};
 use crate::app::restore;
-use crate::app::tasks::Kind;
+use crate::app::tasks::{self, Kind, Task};
 use crate::gallery::Gallery;
 use crate::model::{self as merge, Side};
 use crate::view::reach;
@@ -179,10 +180,7 @@ fn field_at(
 pub(crate) fn show(library: &Library, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
     match &library.status {
         Status::Closed => Vec::new(),
-        Status::Opening => {
-            let open = library.tasks.get(Kind::Open);
-            opening(open.map_or(0, |t| t.done), open.map_or(0, |t| t.total), ui)
-        }
+        Status::Opening => opening(library.tasks.get(Kind::Open), ui).into_iter().collect(),
         Status::Failed(why) => failed(why, ui),
         Status::Open => {
             let mut picked = framed(library, gallery, ui);
@@ -251,8 +249,12 @@ fn pictures_button(folder: &Path, ui: &mut egui::Ui) -> Option<Msg> {
     clicked.then(|| merge::Msg::Picked(Side::Library, folder.to_path_buf()).into())
 }
 
-fn opening(done: usize, total: usize, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.vertical_centered(|ui| {
+/// How far reading the library has got, and a way to stop it, which leads
+/// to choosing another folder.
+fn opening(task: Option<&Task>, ui: &mut egui::Ui) -> Option<Msg> {
+    let (done, total) = task.map_or((0, 0), |task| (task.done, task.total));
+    let stopping = task.is_some_and(|task| task.stopping);
+    let stop = ui.vertical_centered(|ui| {
         ui.add_space(80.0);
         ui.heading("Opening your library");
         let fraction =
@@ -261,14 +263,25 @@ fn opening(done: usize, total: usize, ui: &mut egui::Ui) -> Vec<Msg> {
             ProgressBar::new(fraction).show_percentage().animate(total == 0).desired_width(360.0),
         );
         ui.label(muted(format!("{} of {} files", text::count(done), text::count(total))));
+        ui.add_space(8.0);
+        let label = if stopping { "Stopping\u{2026}" } else { "Stop" };
+        ui.add_enabled(!stopping, egui::Button::new(label)).clicked()
     });
-    Vec::new()
+    stop.inner.then(|| tasks::Msg::Stop(Kind::Open).into())
+}
+
+/// Why the library is not open; one the user stopped is no fault.
+fn unopened(why: &str) -> RichText {
+    if why == load::STOPPED {
+        return muted("Reading the library was stopped.");
+    }
+    RichText::new(format!("Could not open the library: {why}")).color(theme::DANGER)
 }
 
 fn failed(why: &str, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.vertical_centered(|ui| {
         ui.add_space(80.0);
-        ui.label(RichText::new(format!("Could not open the library: {why}")).color(theme::DANGER));
+        ui.label(unopened(why));
         let again = ui.button("Try again").clicked().then(|| load::Msg::Reload.into());
         let other = ui
             .button("Choose another folder\u{2026}")

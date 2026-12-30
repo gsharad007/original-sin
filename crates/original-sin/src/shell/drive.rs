@@ -11,7 +11,7 @@ use sin_cloud::http::Transport;
 use sin_cloud::oauth::{Client, DRIVE, Pending, Session};
 use sin_engine::Cancel;
 
-use super::system::open_path;
+use super::system::try_open;
 use super::{Post, cache_folder, detach};
 use crate::app::drive::{Cmd, Msg};
 
@@ -48,7 +48,8 @@ pub(super) fn sign_in(
     stop: &Cancel,
 ) -> Result<(Session, String), String> {
     let (pending, url) = Pending::begin(client, DRIVE).map_err(|e| e.to_string())?;
-    open_path(std::path::Path::new(&url));
+    try_open(std::path::Path::new(&url))
+        .map_err(|why| format!("the browser did not open: {why}"))?;
     let waiting = (SIGN_IN_WAIT, stop.flag());
     let tokens = pending.finish(web, client, waiting).map_err(|e| e.to_string())?;
     let mut drive = Drive::new(web, Session::new(client.clone(), tokens));

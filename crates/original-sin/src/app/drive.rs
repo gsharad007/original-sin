@@ -12,8 +12,18 @@ pub enum Stage {
     SigningIn,
     Listing,
     Listed(Vec<RemoteFile>),
-    Downloading { done: usize, total: usize, failed: usize },
-    Done { saved: usize, already: usize, failed: Vec<String> },
+    Downloading {
+        done: usize,
+        total: usize,
+        failed: usize,
+    },
+    /// What came into the folder, and what did not and why.
+    Done {
+        saved: usize,
+        already: usize,
+        failed: Vec<String>,
+        folder: PathBuf,
+    },
     Failed(String),
 }
 
@@ -228,7 +238,7 @@ impl Drive {
         match result {
             Ok((session, outcomes, folder)) => {
                 self.session = Some(session);
-                self.stage = summary(&outcomes);
+                self.stage = summary(&outcomes, folder.clone());
                 Effect::UseSource(folder)
             }
             Err(why) => {
@@ -239,7 +249,7 @@ impl Drive {
     }
 }
 
-fn summary(outcomes: &[Fetched]) -> Stage {
+fn summary(outcomes: &[Fetched], folder: PathBuf) -> Stage {
     let count = |want: fn(&Fetched) -> bool| outcomes.iter().filter(|o| want(o)).count();
     let failed = outcomes
         .iter()
@@ -252,6 +262,7 @@ fn summary(outcomes: &[Fetched]) -> Stage {
         saved: count(|o| matches!(o, Fetched::Saved(_))),
         already: count(|o| matches!(o, Fetched::AlreadyHere(_))),
         failed,
+        folder,
     }
 }
 
@@ -334,7 +345,7 @@ mod tests {
         let (_, effect) = drive.on(Msg::Downloaded(Ok((session(), outcomes, "/stage".into()))));
         assert_eq!(effect, Effect::UseSource("/stage".into()));
         assert!(
-            matches!(&drive.stage, Stage::Done { saved: 1, already: 1, failed } if failed.len() == 1)
+            matches!(&drive.stage, Stage::Done { saved: 1, already: 1, failed, .. } if failed.len() == 1)
         );
     }
 

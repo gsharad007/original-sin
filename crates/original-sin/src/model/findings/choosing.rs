@@ -98,7 +98,7 @@ impl Findings {
             return self.next_pending(Some(path));
         }
         let at = self.position(path)?;
-        let below = self.visible.iter().find(|&&index| index > at).copied().unwrap_or(at);
+        let below = self.visible.get(self.row_after(at)).copied().unwrap_or(at);
         self.scan.judgements.get(below).map(|judgement| judgement.takeout.clone())
     }
 

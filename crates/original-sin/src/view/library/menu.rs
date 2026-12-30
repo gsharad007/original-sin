@@ -3,19 +3,17 @@
 use eframe::egui::{self, Button};
 use sin_catalog::develop::{Adjust, Develop, Finish};
 use sin_catalog::{Edit, Flag, Rating};
-use sin_output::export::Format;
-use sin_output::watermark::Corner;
 
 use super::{chosen, close_once_done, field, muted, retouch, steady_menu};
 use crate::app::Msg;
 use crate::app::library::retouch::Msg as Retouch;
-use crate::app::library::rights::{self, CopyDetails};
 use crate::app::library::{Field, Library, Tool, edit, organise, tools, viewer};
 use crate::app::palette;
 use crate::view::{commands, keys};
 
 mod backup;
 mod settings;
+pub(super) mod sharing;
 use settings::{cache, library_folders, screen_colours};
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
@@ -40,7 +38,7 @@ pub(super) fn photo(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.menu_button("Rating", |ui| picked.extend(ratings(ui).into_iter().flatten()));
     ui.menu_button("Edits", |ui| picked.extend(edits(library, ui).into_iter().flatten()));
     steady_menu(ui, "Add to album", |ui| picked.extend(chosen::album_menu(library, ui)));
-    ui.menu_button("Share", |ui| picked.extend(commands::buttons(&commands::SHARING, library, ui)));
+    ui.menu_button("Share", |ui| picked.extend(sharing::show(library, ui)));
     if library.faces.chosen.is_some() {
         picked.extend(super::faces::not_them(library, ui));
     }
@@ -163,7 +161,7 @@ type Menu = (&'static str, fn(&Library, &mut egui::Ui) -> Vec<Msg>);
 
 const TOOLS: [Menu; 5] = [
     ("Make", |library, ui| commands::buttons(&commands::MAKING, library, ui)),
-    ("Share", sharing),
+    ("Share", sharing::show),
     ("Find", finding),
     ("Library", keeping),
     ("Settings", settings),
@@ -191,14 +189,6 @@ fn menus(menus: &[Menu], library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 fn settled(menus: &[Menu], library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let shown = menus.iter().map(|(name, show)| steady_menu(ui, name, |ui| show(library, ui)));
     shown.flatten().flatten().collect()
-}
-
-fn sharing(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let picked = commands::buttons(&commands::SHARING, library, ui);
-    ui.separator();
-    let own: [Menu; 2] =
-        [("Export settings", export_settings), ("Sharing settings", sharing_settings)];
-    picked.into_iter().chain(settled(&own, library, ui)).collect()
 }
 
 fn finding(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -233,68 +223,5 @@ fn dates(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     close_once_done(&picked, ui);
     ui.separator();
     picked.extend(apply(ui, "Back to the camera's times", Edit::Taken(None)));
-    picked
-}
-
-fn export_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let formats = [
-        ("JPEG", Format::Jpeg { quality: 90 }),
-        ("AVIF (smaller files, slow to make)", Format::Avif { quality: 80 }),
-        ("PNG", Format::Png),
-        ("WebP (lossless)", Format::WebP),
-        ("TIFF (lossless)", Format::Tiff),
-        ("Original file (no edits)", Format::Original),
-    ];
-    let mut picked: Vec<Msg> = formats
-        .into_iter()
-        .filter(|(label, format)| ui.radio(library.format == *format, *label).clicked())
-        .map(|(_, format)| tools::Msg::Format(format).into())
-        .collect();
-    ui.label("Longest side in pixels (empty keeps the size)");
-    picked.extend(field(library, ui, Field::Side, "2048"));
-    ui.label("File names: {name} {date} {time} {seq} {camera} {rating}");
-    picked.extend(field(library, ui, Field::Template, "{date}-{seq}"));
-    picked.extend(watermark(library, ui));
-    picked.extend(copy_details(library, ui));
-    picked
-}
-
-/// What copies say about the photo.
-fn copy_details(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let hint = "The creator, copyright, caption, tags, stars and date go in each JPEG, PNG, \
-                WebP, TIFF and AVIF copy, where other apps and websites read them. Every \
-                copy also says how it was made, whatever is chosen here: the photo's file \
-                name, its edits and the copy's settings. An original file is copied as it is.";
-    ui.label("What copies say about the photo").on_hover_text(hint);
-    CopyDetails::ALL
-        .into_iter()
-        .filter(|&details| ui.radio(library.copy_details == details, details.label()).clicked())
-        .map(|details| rights::Msg::CopyDetails(details).into())
-        .collect()
-}
-
-/// The title of galleries and Drive folders; the rest follows the export
-/// settings.
-fn sharing_settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label("Title of web galleries and Drive folders (empty names it after what is shown)");
-    let picked = field(library, ui, Field::ShareTitle, &library.share_title());
-    ui.label(muted(
-        "Galleries take their size and watermark from the export settings; uploads also \
-            take the format and file names.",
-    ));
-    picked
-}
-
-/// A line of text stamped on every copy, in the corner chosen.
-fn watermark(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.label("Watermark (empty for none)");
-    let mut picked = field(library, ui, Field::Watermark, "\u{a9} Your Name");
-    ui.horizontal_wrapped(|ui| {
-        for corner in Corner::ALL {
-            if ui.radio(library.corner == corner, corner.name()).clicked() {
-                picked.push(tools::Msg::Corner(corner).into());
-            }
-        }
-    });
     picked
 }

@@ -9,7 +9,7 @@ use super::fixed::{line, pane, slot, tabs};
 use super::{about, field_at, muted, thrown};
 use crate::app::Msg;
 use crate::app::library::{About, Field, Library, Tool, edit, looks, tools};
-use crate::text;
+use crate::{text, theme};
 
 /// The heights of the spaces that hold as much as there is to say.
 const CAPTION: f32 = 40.0;
@@ -38,12 +38,23 @@ pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     picked
 }
 
+/// The photo's name; or, with several chosen, how many are changed by what
+/// is typed below.
+fn name(library: &Library, entry: &Entry) -> RichText {
+    let chosen = library.selected.len();
+    if library.viewer.is_some() || chosen < 2 {
+        return RichText::new(entry.name()).strong();
+    }
+    let all = format!("{} chosen: changes go to all", text::count(chosen));
+    RichText::new(all).strong().color(theme::ACCENT)
+}
+
 /// Five lines: name, time, size, place and folder. One thrown away says so
 /// in place of its place.
 fn facts(library: &Library, (at, entry): (usize, &Entry), ui: &mut egui::Ui) -> Option<Msg> {
     ui.spacing_mut().item_spacing.y = 0.0;
     let width = ui.available_width();
-    line(ui, width, RichText::new(entry.name()).strong());
+    line(ui, width, name(library, entry));
     line(ui, width, muted(when(entry)));
     line(ui, width, muted(size_line(entry)));
     let whereabouts_said = thrown::said(library, at, entry).unwrap_or_else(|| whereabouts(entry));

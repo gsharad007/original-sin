@@ -18,25 +18,27 @@ const AGAIN: &str = "Files that have the size and time they had before are taken
     This reads each one afresh, which is slower.";
 
 /// Choosing where photos come from; the library too, until there is one.
+/// Choosing a source starts comparing it, so once there is a library, what
+/// that goes by stands above it.
 pub(super) fn show(setup: &Setup, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut messages = Vec::new();
-    let mut over = None;
+    let (mut messages, mut over) = (Vec::new(), None);
     let mut card = |ui: &mut egui::Ui, side, chosen| {
         let (picked, area) = folder_card(ui, side, chosen);
         over = over.or_else(|| is_over(ui, area).then_some(side));
         picked
     };
     if let Some(library) = &setup.library {
-        messages.extend(card(ui, Side::Takeout, setup.takeout.as_deref()));
         messages.extend(destination(library, ui));
+        messages.extend(options(setup, ui));
+        messages.extend(card(ui, Side::Takeout, setup.takeout.as_deref()));
     } else {
         ui.columns_const(|[left, right]| {
             messages.extend(card(left, Side::Library, None));
             messages.extend(card(right, Side::Takeout, setup.takeout.as_deref()));
         });
+        messages.extend(options(setup, ui));
     }
     messages.extend(dropped(ui, over, setup.library.is_some()));
-    messages.extend(options(setup, ui));
     messages.extend(footer(setup, ui));
     messages
 }

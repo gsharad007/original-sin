@@ -73,7 +73,7 @@ fn every_drive_stage_is_described() {
         drive::Stage::Listing,
         drive::Stage::Listed(vec![remote]),
         drive::Stage::Downloading { done: 1, total: 2, failed: 0 },
-        drive::Stage::Done { saved: 1, already: 0, failed: vec![] },
+        drive::Stage::Done { saved: 1, already: 0, failed: vec![], folder: "/stage".into() },
         drive::Stage::Failed("quota".into()),
     ];
     for stage in stages {
@@ -104,4 +104,36 @@ fn signed_in_at(session: &sin_cloud::oauth::Session, stage: drive::Stage) -> App
     app.drive.session = Some(session.clone());
     app.drive.stage = stage;
     app
+}
+
+#[test]
+fn files_that_did_not_come_over_are_named_on_the_pages_after() {
+    let mut app = App { tab: Tab::Import, ..App::default() };
+    drop(app.step(crate::app::phone::Msg::Copy("Pixel 8".into(), pixel_route()).into()));
+    let picked = merge::Msg::Picked(merge::Side::Library, "/lib".into());
+    drop(app.step(picked.into()));
+    let failed = vec!["a.jpg: It is locked.".into(), "b.jpg: It is gone.".into()];
+    let folder = "/stage".into();
+    let staged = sin_devices::portable::Staged { folder, copied: 4, failed, ..Default::default() };
+    drop(app.step(crate::app::phone::Msg::Copied(Ok(staged)).into()));
+    let mut harness = harness(app);
+    assert!(matches!(harness.state().app.merge.screen, merge::Screen::Scanning(_)));
+    harness.get_by_label("2 files did not come over from Pixel 8.");
+    harness.get_by_label("Which and why").click();
+    harness.run_steps(3);
+    harness.get_by_label("a.jpg: It is locked.");
+    harness.get_by_label("b.jpg: It is gone.");
+}
+
+#[test]
+fn what_an_import_goes_by_is_above_where_its_photos_are_picked() {
+    let setup = merge::Setup { library: Some("/lib".into()), ..merge::Setup::new() };
+    let merge = merge::Model::new(merge::Screen::Setup(setup));
+    let harness = harness(App { tab: Tab::Import, merge, ..App::default() });
+    let top = |label: &str| harness.get_by_label(label).rect().top();
+    let choices = ["Into", "New photos go into folders named", "Read every file again"];
+    let sources = ["Import from", "Choose zip\u{2026}", "Look again", "Google Drive"];
+    for choice in choices {
+        assert!(sources.iter().all(|source| top(choice) < top(source)), "{choice}");
+    }
 }

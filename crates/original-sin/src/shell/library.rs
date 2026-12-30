@@ -27,6 +27,7 @@ use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
 use crate::app::library::{Cmd, Details, alikes, judging, retouch, things, tools};
 use crate::app::tasks::{self, Kind};
+use downloading::Downloading;
 
 mod writer;
 pub(super) use backing::run_once_saved;
@@ -166,7 +167,7 @@ fn read((root, again): (&Path, bool), cancel: &Cancel, post: &Post) {
             qualities: cache.as_deref().map(Qualities::load).unwrap_or_default(),
             points: cache.as_deref().map(sin_sight::points::Points::load).unwrap_or_default(),
         })
-        .map_err(|_| "stopped".to_owned());
+        .map_err(|_| load::STOPPED.to_owned());
     post.send(load::Msg::Done(root.to_path_buf(), Box::new(found)));
 }
 
@@ -363,7 +364,8 @@ fn places(web: &dyn Transport, post: &Post) {
 fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
     let Hunt { root, photos, mut known } = hunt;
     let cache = cache_folder();
-    let recognizer = recognizer(web, cache.as_deref());
+    let model = (Kind::Faces, sin_cloud::models::FACE_MODEL_MEGABYTES);
+    let recognizer = recognizer(&Downloading::new((web, cancel), post, model), cache.as_deref());
     let note = recognizer.as_ref().err().map(|error| format!("They were not told apart: {error}."));
     let recognizer = recognizer.ok();
     let wanted: Vec<_> = photos
@@ -398,7 +400,8 @@ fn recognizer(web: &dyn Transport, cache: Option<&Path>) -> Result<Recognizer, S
 /// Names what the photos show, downloading the model the first time.
 fn find_things(hunt: things::Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
     let cache = cache_folder();
-    let namer = namer(web, cache.as_deref());
+    let model = (Kind::Things, sin_cloud::models::THINGS_MODEL_MEGABYTES);
+    let namer = namer(&Downloading::new((web, cancel), post, model), cache.as_deref());
     name_things(hunt, namer, (cache.as_deref(), cancel), post);
 }
 
@@ -437,6 +440,7 @@ fn namer(web: &dyn Transport, cache: Option<&Path>) -> Result<Namer, String> {
 mod backing;
 pub(super) mod describing;
 mod dialogs;
+mod downloading;
 mod family;
 mod printing;
 mod reading;

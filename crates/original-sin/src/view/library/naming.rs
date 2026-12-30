@@ -59,13 +59,22 @@ fn dialog(naming: &Naming, problem: Option<&str>, ui: &mut egui::Ui) -> Vec<Msg>
 /// not do yet.
 pub(super) fn save_or_cancel<M: Into<Msg>>(
     usable: bool,
-    [save, cancel]: [M; 2],
+    ways: [M; 2],
+    ui: &mut egui::Ui,
+) -> Option<Msg> {
+    done_or_cancel(("Save", usable), ways, ui)
+}
+
+/// The same with another name for the first.
+pub(super) fn done_or_cancel<M: Into<Msg>>(
+    (name, usable): (&str, bool),
+    [done, cancel]: [M; 2],
     ui: &mut egui::Ui,
 ) -> Option<Msg> {
     let buttons = ui.horizontal(|ui| {
-        let saved = ui.add_enabled(usable, Button::new("Save")).clicked();
+        let clicked = ui.add_enabled(usable, Button::new(name)).clicked();
         let left = ui.button("Cancel").clicked();
-        saved.then_some(save).or_else(|| left.then_some(cancel))
+        clicked.then_some(done).or_else(|| left.then_some(cancel))
     });
     buttons.inner.map(Into::into)
 }
