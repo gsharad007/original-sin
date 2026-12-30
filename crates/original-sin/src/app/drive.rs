@@ -303,6 +303,7 @@ mod tests {
         drop(drive.on(Msg::Listed(Ok((session(), vec![remote()])))));
         assert!(drive.session.is_none() && drive.stage == Stage::Idle);
         assert!(drive.on(Msg::SignOut).0.is_empty(), "nothing is under way");
+        assert_eq!(drive.folder().as_deref(), Some("1234567890abc"), "ready for the next account");
     }
 
     fn listed() -> Drive {

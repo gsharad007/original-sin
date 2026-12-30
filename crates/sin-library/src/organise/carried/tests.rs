@@ -37,3 +37,12 @@ fn what_cannot_be_linked_is_renamed_but_never_over_a_file() {
     assert!(move_new(&folder, &root.path().join("moved")).is_ok());
     assert!(root.path().join("moved").is_dir());
 }
+
+#[test]
+fn a_sidecar_that_is_where_it_should_be_stays_there_and_back() {
+    let root = library(&["a.xmp"]);
+    let at = root.path().join("a.xmp");
+    let carried = Carried::new((at.clone(), at), false, true);
+    assert!(carried.bring().is_ok() && there(&root, "a.xmp"));
+    assert!(carried.bring_back().is_ok() && there(&root, "a.xmp"));
+}

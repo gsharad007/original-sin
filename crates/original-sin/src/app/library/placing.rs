@@ -51,12 +51,10 @@ fn pair(text: &str) -> Option<(f64, f64)> {
 /// Degrees as `48.8584`, `48,8584` or `48.8584\u{b0} N`.
 fn degrees(text: &str) -> Option<f64> {
     let text = text.trim().to_uppercase().replace('\u{2212}', "-").replace(',', ".");
-    let (number, sign) = text.strip_suffix(['S', 'W']).map_or_else(
-        || (text.strip_suffix(['N', 'E']).unwrap_or(&text), 1.0),
-        |number| (number, -1.0),
-    );
-    let number = number.trim().trim_end_matches('\u{b0}');
-    number.parse::<f64>().ok().map(|degrees| degrees * sign)
+    let below = text.strip_suffix(['S', 'W']);
+    let number = below.or_else(|| text.strip_suffix(['N', 'E'])).unwrap_or(&text);
+    let degrees: f64 = number.trim().trim_end_matches('\u{b0}').parse().ok()?;
+    Some(if below.is_some() { -degrees } else { degrees })
 }
 
 #[cfg(test)]

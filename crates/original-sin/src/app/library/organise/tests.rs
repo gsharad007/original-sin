@@ -4,7 +4,7 @@ use sin_catalog::shares::Share;
 
 use super::*;
 use crate::app::library::testing::library;
-use crate::app::library::{Field, Msg as LibraryMsg, Viewer, edit, folders, tools};
+use crate::app::library::{Field, Msg as LibraryMsg, Viewer, edit, folders, naming, tools};
 
 fn run(library: &mut Library, msg: Msg) -> Vec<Cmd> {
     library.organise(msg)
@@ -139,6 +139,21 @@ fn albums_follow_moved_photos_and_are_saved() {
 }
 
 #[test]
+fn a_move_saves_no_album_it_did_not_touch() {
+    let mut library = library(&["a.jpg", "b.jpg"]);
+    library.catalog.albums.add("Trip", [Path::new("b.jpg")]);
+    let mut share = Share::default();
+    share.received_file("9", "b.jpg");
+    library.shares.set("Trip", share);
+    library.focus = library.catalog.find(Path::new("a.jpg"));
+    drop(pick(&mut library, "/lib/trips"));
+    assert_eq!(
+        run(&mut library, Msg::Confirm),
+        [files("/lib", moves(&[("a.jpg", "trips/a.jpg")]))]
+    );
+}
+
+#[test]
 fn undo_after_a_move_keeps_the_moved_photos_in_their_albums() {
     let mut library = library(&["a.jpg", "b.jpg"]);
     let (old, new) = (Path::new("a.jpg"), Path::new("trips/a.jpg"));
@@ -172,6 +187,24 @@ fn shared_albums_know_the_photos_moved() {
     let commands = run(&mut library, Msg::Done(vec![failed]));
     assert!(matches!(&commands[..], [Cmd::SaveShares { .. }, ..]), "{commands:?}");
     assert_eq!(library.shares.get("Trip").expect("shared").received["9"], "a.jpg");
+}
+
+#[test]
+fn undo_after_a_move_shares_an_album_with_the_photos_where_they_are() {
+    let mut library = library(&["a.jpg"]);
+    library.catalog.albums.add("Trip", [Path::new("a.jpg")]);
+    library.recount();
+    let mut share = Share::default();
+    share.received_file("9", "a.jpg");
+    library.shares.set("Trip", share);
+    drop(library.naming(naming::Msg::Ask(naming::What::Album("Trip".into()))));
+    drop(library.naming(naming::Msg::Type("Rome".into())));
+    drop(library.naming(naming::Msg::Confirm));
+    library.focus = Some(0);
+    drop(pick(&mut library, "/lib/trips"));
+    drop(run(&mut library, Msg::Confirm));
+    drop(library.undo());
+    assert_eq!(library.shares.get("Trip").expect("shared").received["9"], "trips/a.jpg");
 }
 
 #[test]

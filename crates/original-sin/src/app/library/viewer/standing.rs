@@ -38,7 +38,7 @@ impl Library {
     /// the viewer and has left them.
     pub(super) fn left(&self, at: usize) -> Option<usize> {
         let viewer = self.viewer.as_ref()?;
-        viewer.left.filter(|_| viewer.at == at || self.shown_for(viewer.at) == at)
+        viewer.left.filter(|_| self.shown_for(viewer.at) == self.shown_for(at))
     }
 
     /// Notes where the photo in the viewer stood among those shown
@@ -133,6 +133,10 @@ mod tests {
         unlike(&mut library);
         library.view(Msg::Close);
         assert_eq!((library.focus, library.selected.clone()), (Some(all[3]), [all[3]].into()));
+        let (mut library, all) = favourites(4);
+        unlike(&mut library);
+        library.view(Msg::Close);
+        assert_eq!(library.focus, Some(all[3]), "the one before, where none comes after");
         let (mut library, all) = favourites(4);
         unlike(&mut library);
         library.view(Msg::Slideshow { now: 0.0, interval: 3.0 });

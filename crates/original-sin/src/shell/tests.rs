@@ -120,6 +120,23 @@ fn the_window_draws_every_tab_and_takes_background_messages() {
 }
 
 #[test]
+fn a_photo_in_a_folder_added_to_the_library_opens_in_the_library() {
+    let folders = tempfile::tempdir().expect("temp");
+    let [root, added, other] = ["library", "added", "other"].map(|name| {
+        let folder = folders.path().join(name);
+        std::fs::create_dir(&folder).expect("folder");
+        folder
+    });
+    sin_library::folders::add(&root, &added).expect("added");
+    let mut shell = shell();
+    drop(shell.app.step(merge::Msg::Picked(Side::Library, root).into()));
+    drop(shell.open_given(added.join("a.jpg")));
+    assert_eq!((&shell.app.visiting, shell.app.tab), (&None, Tab::Library));
+    drop(shell.open_given(other.join("b.jpg")));
+    assert_eq!(shell.app.visiting, Some(other));
+}
+
+#[test]
 fn settings_are_saved_for_the_next_launch() {
     let mut shell = shell();
     drop(shell.app.step(merge::Msg::Picked(Side::Library, "/photos".into()).into()));

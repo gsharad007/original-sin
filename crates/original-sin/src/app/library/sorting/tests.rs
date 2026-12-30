@@ -127,7 +127,9 @@ fn stopping_shows_what_was_sorted_if_anything_was() {
     assert!(library.sorting.is_none() && library.viewer.is_none());
     sort(&mut library, &[Choice::Bin]);
     drop(library.sort_through(Msg::Stop));
-    assert!(library.viewer.is_none());
+    let there = library.catalog.entries().to_vec();
+    read(&mut library, there);
+    assert!(library.viewer.is_none(), "stopped, also once the library is read again");
     assert_eq!(library.sorting.as_ref().map(Sorting::done), Some(1));
     drop(library.sort_through(Msg::Resume));
     assert_eq!(on_screen(&library).as_deref(), Some("ccc.jpg"), "going on where it stopped");

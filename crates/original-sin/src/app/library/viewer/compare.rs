@@ -47,7 +47,7 @@ impl Library {
     fn passing(&self, (before, after): (&[usize], &[usize]), steps: isize) -> Option<usize> {
         let apart = |other: &usize| !self.compared().contains(other);
         let most = steps.unsigned_abs();
-        if steps > 0 {
+        if steps.is_positive() {
             after.iter().copied().filter(apart).take(most).last()
         } else {
             before.iter().rev().copied().filter(apart).take(most).last()

@@ -69,3 +69,26 @@ fn a_scan_that_could_not_be_kept_says_so() {
         assert_eq!(harness.query_by_label("Not kept for next time").is_none(), is_kept);
     }
 }
+
+#[test]
+fn a_preview_is_drawn_as_what_it_is_whatever_its_file_is_called() {
+    let mut scan = common::scan_with(0, 0, 1);
+    scan.library[0].path = "lib/shot.heic".into();
+    let candidates = vec!["lib/shot.heic".into()];
+    let doubt = sin_core::Doubt::Same;
+    scan.judgements[0].verdict = sin_core::Verdict::Review { doubt, candidates };
+    let mut harness = reviewing(scan);
+    let findings = settled(&mut harness).expect("findings");
+    let picked = findings.selected.clone().expect("picked");
+    let beside = findings.beside(&picked).expect("beside");
+    let shown = [(picked, ""), (beside, ".jpg")];
+    for (path, _) in &shown {
+        let ready = Msg::PreviewReady(path.clone(), Some(vec![0xff, 0xd8].into()));
+        drop(harness.state_mut().step(ready));
+    }
+    harness.step();
+    for (path, ending) in shown {
+        let uri = format!("bytes://{}{ending}", path.display());
+        assert!(harness.ctx.try_load_bytes(&uri).is_ok(), "{uri}");
+    }
+}

@@ -264,6 +264,11 @@ mod tests {
         gallery.insert(tile.clone(), texture(&egui::Context::default()));
         assert!(!gallery.has_failed(&tile) && gallery.holds(&tile));
         gallery.fail(tile.clone());
+        let (path, content) = ("a.jpg".into(), ContentHash::from_bytes([0; 32]));
+        let photo = Key::Thumb { path, content, develop: Develop::default() };
+        gallery.fail(photo.clone());
+        gallery.forget_photos();
+        assert!(!gallery.has_failed(&photo) && gallery.has_failed(&tile), "only the photos");
         gallery.forget_tiles();
         assert!(!gallery.has_failed(&tile));
     }
