@@ -120,7 +120,7 @@ fn shift(fixed: &[Bitmap], moving: &[Bitmap]) -> (i32, i32) {
 
 /// The shifts tried around the best so far, no shift first so that it
 /// wins a tie.
-pub(crate) const NEIGHBOURS: [(i32, i32); 9] =
+const NEIGHBOURS: [(i32, i32); 9] =
     [(0, 0), (-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
 
 /// The share of pixels both photos are sure of, where they overlap, that

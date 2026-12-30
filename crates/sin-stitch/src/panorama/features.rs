@@ -10,7 +10,6 @@
 use rayon::prelude::*;
 
 use super::lens::Lens;
-use crate::merge::align::NEIGHBOURS;
 use crate::pyramid::Plane;
 use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_output::made::Deep;
@@ -199,6 +198,14 @@ fn corners(strength: &Plane, usable: &[bool]) -> Vec<(f64, f64)> {
     found.into_iter().take(MOST).map(|(_, at)| at).collect()
 }
 
+/// Whether `value` is brighter than all eight pixels around `(x, y)`.
+fn outshines(strength: &Plane, (x, y): (i64, i64), value: f32) -> bool {
+    (y - 1..=y + 1)
+        .flat_map(|j| (x - 1..=x + 1).map(move |i| (i, j)))
+        .filter(|&near| near != (x, y))
+        .all(|(i, j)| strength.at(i, j) < value)
+}
+
 /// The strongest usable peak in a cell, and where it lies.
 fn peak(strength: &Plane, usable: &[bool], (column, row): (i64, i64)) -> Option<(f32, (f64, f64))> {
     let cell = (0..CELL).flat_map(|y| (0..CELL).map(move |x| (column * CELL + x, row * CELL + y)));
@@ -207,8 +214,7 @@ fn peak(strength: &Plane, usable: &[bool], (column, row): (i64, i64)) -> Option<
         .filter(|&(x, y)| usable.get(index(x, y)) == Some(&true))
         .map(|(x, y)| (strength.at(x, y), (x, y)))
         .max_by(|a, b| a.0.total_cmp(&b.0))?;
-    let around = NEIGHBOURS.iter().skip(1).map(|&(dx, dy)| (i64::from(dx), i64::from(dy)));
-    let highest = around.into_iter().all(|(dx, dy)| strength.at(x + dx, y + dy) < value);
+    let highest = outshines(strength, (x, y), value);
     let offset = |before: f32, after: f32| {
         let curve = 2.0f32.mul_add(-value, before + after);
         if curve < 0.0 {
@@ -300,3 +306,6 @@ fn to_f64(value: i64) -> f64 {
 fn narrow(value: f64) -> f32 {
     f32::nearest_from(value)
 }
+
+#[cfg(test)]
+mod tests;

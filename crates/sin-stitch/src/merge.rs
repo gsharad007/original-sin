@@ -6,7 +6,7 @@
 //! No camera curve is worked out and nothing is tone mapped: what is fused
 //! is already fit to show.
 
-pub(crate) mod align;
+mod align;
 mod fuse;
 
 use std::path::Path;
