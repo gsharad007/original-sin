@@ -39,6 +39,7 @@ impl Library {
             by_description: self.by_description,
             separate_pairs: self.separate_pairs,
             looks: self.looks,
+            pace: self.pace,
             arranged: self.arranged,
             copy_details: self.copy_details,
             alikes: Alikes { reading: false, ..self.alikes },

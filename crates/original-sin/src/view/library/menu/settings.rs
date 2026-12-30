@@ -2,7 +2,7 @@ use eframe::egui::{self};
 
 use crate::app::Msg;
 use crate::app::library::colours::Colours;
-use crate::app::library::{Library, THUMB_LIMITS, colours, folders, load};
+use crate::app::library::{Library, THUMB_LIMITS, colours, folders, load, pace};
 use crate::text;
 
 /// The library's folders: its own and those added from elsewhere, each of
@@ -71,6 +71,33 @@ pub(super) fn cache(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
             chosen.clicked().then(|| load::Msg::CacheLimit(limit).into())
         })
         .collect()
+}
+
+/// Quick or fine, for each step where one costs the other.
+pub(super) fn speed(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let editing = ("Photo while a slider moves", EDITING);
+    let editing = pace_slider(editing, (library.pace.editing, pace::Msg::Editing), ui);
+    editing.into_iter().collect()
+}
+
+const EDITING: &str = "Keeps up with the slider, or stays sharp and follows more slowly. \
+    It is always sharp once the slider rests.";
+
+/// A slider from quick to fine, saying which each end is.
+fn pace_slider(
+    (label, hover): (&str, &str),
+    (mut place, told): (u8, impl Fn(u8) -> pace::Msg),
+    ui: &mut egui::Ui,
+) -> Option<Msg> {
+    let named = ui.label(label);
+    let slider = egui::Slider::new(&mut place, 0..=pace::FINEST).show_value(false);
+    let moved = ui.horizontal(|ui| {
+        ui.weak("Faster");
+        let moved = ui.add(slider).labelled_by(named.id).on_hover_text(hover).changed();
+        ui.weak("Sharper");
+        moved
+    });
+    moved.inner.then(|| told(place).into())
 }
 
 /// What the screen shows, for photos to be turned into: most show sRGB,

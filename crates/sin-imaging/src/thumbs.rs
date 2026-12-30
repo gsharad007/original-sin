@@ -119,7 +119,8 @@ fn remove(files: Vec<Kept>, usage: &mut Usage, target: u64) {
 }
 
 /// Every file on the shelves in `folder`, noting those of photos in
-/// `keep`.
+/// `keep`. Large thumbnails are never noted: they make way for small ones,
+/// which every photo should have.
 fn kept<S: BuildHasher>(folder: &Path, keep: &HashSet<ContentHash, S>) -> Vec<Kept> {
     let Ok(folders) = fs::read_dir(folder) else { return Vec::new() };
     let files = folders.flatten().filter_map(|folder| fs::read_dir(folder.path()).ok());

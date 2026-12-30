@@ -3,7 +3,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 
 use sin_core::ContentHash;
 use sin_imaging::{picture, previews, thumbs};
@@ -23,7 +23,7 @@ pub(super) fn begin_ahead(
     let large = making.large.then(|| Told::Large(previews::usage(cache)));
     std::iter::once(Told::Usage(usage)).chain(large).for_each(|told| tell(told));
     let total = missing.len();
-    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut queue = shared.line();
     // WHY: told while the list is held, so no count can overtake it
     if queue.ahead.fill(round, making.root.clone().into(), missing, Arc::clone(tell)) {
         tell(Told::Progress(0, total));

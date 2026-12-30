@@ -14,7 +14,7 @@ use crate::view::{commands, keys};
 mod backup;
 mod settings;
 pub(super) mod sharing;
-use settings::{cache, library_folders, screen_colours};
+use settings::{cache, library_folders, screen_colours, speed};
 
 fn item(ui: &mut egui::Ui, label: &str, msg: impl Into<Msg>) -> Option<Msg> {
     ui.button(label).clicked().then(|| msg.into())
@@ -206,7 +206,11 @@ fn keeping(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
 }
 
 fn settings(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    let own: [Menu; 2] = [("Thumbnail cache", cache), ("Screen colours", screen_colours)];
+    let own: [Menu; 3] = [
+        ("Speed or quality", speed),
+        ("Thumbnail cache", cache),
+        ("Screen colours", screen_colours),
+    ];
     settled(&own, library, ui)
 }
 

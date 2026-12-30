@@ -7,64 +7,27 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use eframe::egui::TextureHandle;
-use sin_catalog::map::TileKey;
-use sin_catalog::{Develop, Entry};
-use sin_core::ContentHash;
+use sin_catalog::Entry;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Key {
-    Thumb { path: PathBuf, content: ContentHash, develop: Develop },
-    Full { path: PathBuf, content: ContentHash, develop: Develop },
-    Tile(TileKey),
-}
-
-impl Key {
-    #[must_use]
-    pub fn thumb(entry: &Entry) -> Self {
-        Self::Thumb {
-            path: entry.path().to_path_buf(),
-            content: entry.facts.content,
-            develop: entry.meta.develop.clone(),
-        }
-    }
-
-    #[must_use]
-    pub fn full(entry: &Entry) -> Self {
-        Self::full_with(entry, entry.meta.develop.clone())
-    }
-
-    /// The photo drawn with `develop` instead of its saved edits.
-    #[must_use]
-    pub fn full_with(entry: &Entry, develop: Develop) -> Self {
-        Self::Full { path: entry.path().to_path_buf(), content: entry.facts.content, develop }
-    }
-
-    /// The kind and photo, the same whatever the edits.
-    #[must_use]
-    pub fn photo(&self) -> Option<(usize, &Path)> {
-        match self {
-            Self::Thumb { path, .. } | Self::Full { path, .. } => Some((self.kind(), path)),
-            Self::Tile(_) => None,
-        }
-    }
-
-    const fn kind(&self) -> usize {
-        match self {
-            Self::Thumb { .. } => 0,
-            Self::Full { .. } => 1,
-            Self::Tile(_) => 2,
-        }
-    }
-}
+mod key;
+pub(crate) use key::{Key, Look, PART_MARGIN, PART_SIDE};
 
 /// How many pictures of each kind stay in memory at least: twice as many
 /// are kept as the last frame drew, so small thumbnails on a big screen
 /// never push each other out. Full pictures: four compared, the two either
-/// side, and two to spare.
-const KEEP: [usize; 3] = [600, 8, 400];
+/// side, and two to spare. Pieces of a photo: a screenful. Large thumbnails
+/// take four times the memory of small ones.
+const KEEP: [usize; 5] = [600, 8, 400, 24, 150];
+/// The most full pictures kept of one photo, so that the many a moving slider
+/// makes leave those of the photos either side alone.
+const KEEP_OF_ONE: usize = 2;
+
+/// The shares of its full size a photo is drawn at while its edits change,
+/// in eighths: few, so that its sharpness does not flicker.
+const SHARES: [u32; 5] = [8, 6, 4, 3, 2];
 
 /// The video playing in the viewer, as the player last drew it.
 #[derive(Clone)]
@@ -99,16 +62,18 @@ pub struct Gallery {
     /// The video playing in the viewer, if any.
     pub video: Option<Showing>,
     textures: HashMap<Key, TextureHandle>,
-    order: [VecDeque<Key>; 3],
+    order: [VecDeque<Key>; 5],
     failed: HashMap<Key, Failed>,
     /// The time as last told, in seconds.
     now: f64,
+    /// How many pixels of an edited photo a millisecond draws.
+    pace: Option<u32>,
     wanted: RefCell<Vec<Key>>,
     /// The newest picture of each photo, whatever its edits.
-    latest: HashMap<(usize, PathBuf), Key>,
+    latest: HashMap<(bool, PathBuf), Key>,
     /// Pictures of each kind asked for this frame, and in the last one.
-    asked: [Cell<usize>; 3],
-    drawn: [Cell<usize>; 3],
+    asked: [Cell<usize>; 5],
+    drawn: [Cell<usize>; 5],
 }
 
 impl Gallery {
@@ -119,10 +84,13 @@ impl Gallery {
             asked.set(asked.get() + 1);
         }
         self.want(key);
-        self.textures.get(key).or_else(|| {
-            let (kind, path) = key.photo()?;
-            self.textures.get(self.latest.get(&(kind, path.to_path_buf()))?)
-        })
+        self.here(key).or_else(|| Some(self.newest(key)?.1))
+    }
+
+    /// As [`Self::get`], with what the picture is really of.
+    pub fn get_with_key(&self, key: &Key) -> Option<(&Key, &TextureHandle)> {
+        self.get(key)?;
+        self.textures.get_key_value(key).or_else(|| self.newest(key))
     }
 
     /// Notes that `key` will be wanted soon, unless it is here or failed a
@@ -139,11 +107,48 @@ impl Gallery {
         self.now = now;
     }
 
+    /// Takes in how many pixels of an edited photo were last drawn in a
+    /// millisecond, if any were.
+    pub const fn tell_pace(&mut self, pace: Option<u32>) {
+        self.pace = pace;
+    }
+
+    /// How long a side a picture of `side` is drawn at to be there within
+    /// `budget` milliseconds, going by the last one: all of it, or a
+    /// smaller share of it.
+    #[must_use]
+    pub fn draft_side(&self, side: u32, budget: Option<u32>) -> u32 {
+        let (Some(pace), Some(budget)) = (self.pace, budget) else { return side };
+        let within = |side: &u32| u64::from(*side).pow(2) <= u64::from(pace) * u64::from(budget);
+        let [_, .., least] = SHARES;
+        let shares = SHARES.map(|eighths| side * eighths / 8);
+        shares.into_iter().find(within).unwrap_or(side * least / 8)
+    }
+
     /// How many seconds until a picture that failed may be asked for again.
     #[must_use]
     pub fn until_again(&self) -> Option<f64> {
         let waits = self.failed.values().map(|failed| failed.due - self.now);
         waits.filter(|wait| *wait > 0.0).min_by(f64::total_cmp)
+    }
+
+    /// The photo's thumbnail to draw so many pixels across. While there is
+    /// none, the small one, which is sooner here, is wanted too.
+    pub fn thumb(&self, entry: &Entry, across: f32) -> Option<&TextureHandle> {
+        let key = Key::thumb_for(entry, across);
+        let texture = self.get(&key);
+        if texture.is_none() && key.is_large_thumb() {
+            self.want(&Key::thumb(entry));
+        }
+        texture
+    }
+
+    /// The newest picture of this photo, as small or as whole as this one,
+    /// and what it is of, without asking for any.
+    #[must_use]
+    pub fn newest(&self, key: &Key) -> Option<(&Key, &TextureHandle)> {
+        let (whole, path) = key.photo()?;
+        self.textures.get_key_value(self.latest.get(&(whole, path.to_path_buf()))?)
     }
 
     /// The picture for exactly `key` if it is here, without asking for it.
@@ -178,14 +183,13 @@ impl Gallery {
         let keep = self.keep(key.kind());
         let Some(order) = self.order.get_mut(key.kind()) else { return };
         order.push_back(key.clone());
-        if order.len() > keep
-            && let Some(oldest) = order.pop_front()
-        {
-            self.textures.remove(&oldest);
-            self.forget_latest(&oldest);
+        let spare = if order.len() > keep { order.pop_front() } else { one_too_many(order, &key) };
+        if let Some(spare) = spare {
+            self.textures.remove(&spare);
+            self.forget_latest(&spare);
         }
-        if let Some((kind, path)) = key.photo() {
-            self.latest.insert((kind, path.to_path_buf()), key.clone());
+        if let Some((whole, path)) = key.photo() {
+            self.latest.insert((whole, path.to_path_buf()), key.clone());
         }
         self.failed.remove(&key);
         self.textures.insert(key, texture);
@@ -193,8 +197,8 @@ impl Gallery {
 
     /// Forgets `oldest` as its photo's latest picture, if it is.
     fn forget_latest(&mut self, oldest: &Key) {
-        let Some((kind, path)) = oldest.photo() else { return };
-        let place = (kind, path.to_path_buf());
+        let Some((whole, path)) = oldest.photo() else { return };
+        let place = (whole, path.to_path_buf());
         if self.latest.get(&place) == Some(oldest) {
             self.latest.remove(&place);
         }
@@ -210,10 +214,11 @@ impl Gallery {
     /// Forgets every picture of a photo, as when the screen's colours
     /// change.
     pub fn forget_photos(&mut self) {
-        let [thumbs, full, _] = &mut self.order;
-        for key in thumbs.drain(..).chain(full.drain(..)) {
+        let tiles = std::mem::take(&mut self.order[2]);
+        for key in std::mem::take(&mut self.order).into_iter().flatten() {
             self.textures.remove(&key);
         }
+        self.order[2] = tiles;
         self.latest.clear();
         self.failed.retain(|key, _| key.kind() == 2);
     }
@@ -235,116 +240,14 @@ impl Gallery {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use eframe::egui::{self, ColorImage, TextureOptions};
-
-    use super::*;
-
-    fn texture(ctx: &egui::Context) -> TextureHandle {
-        ctx.load_texture(
-            "t",
-            ColorImage::filled([1, 1], egui::Color32::RED),
-            TextureOptions::LINEAR,
-        )
-    }
-
-    #[test]
-    fn missing_pictures_are_wanted_once_per_frame_and_failures_after_a_while() {
-        let mut gallery = Gallery::default();
-        let tile = Key::Tile(TileKey { z: 1, x: 0, y: 0 });
-        assert!(gallery.get(&tile).is_none());
-        assert_eq!(gallery.take_wanted(), std::slice::from_ref(&tile));
-        assert_eq!(gallery.take_wanted(), Vec::<Key>::new());
-        gallery.fail(tile.clone());
-        assert_eq!(gallery.until_again(), Some(AGAIN));
-        assert!(gallery.get(&tile).is_none() && gallery.has_failed(&tile));
-        assert_eq!(gallery.take_wanted(), Vec::<Key>::new());
-        gallery.tell_time(AGAIN);
-        assert_eq!(gallery.until_again(), None, "it may be asked for now");
-        assert!(gallery.get(&tile).is_none() && gallery.has_failed(&tile));
-        assert_eq!(gallery.take_wanted(), std::slice::from_ref(&tile));
-        gallery.fail(tile.clone());
-        assert_eq!(gallery.until_again(), Some(2.0 * AGAIN), "waiting longer each time");
-        gallery.insert(tile.clone(), texture(&egui::Context::default()));
-        assert!(!gallery.has_failed(&tile) && gallery.holds(&tile));
-        gallery.fail(tile.clone());
-        let (path, content) = ("a.jpg".into(), ContentHash::from_bytes([0; 32]));
-        let photo = Key::Thumb { path, content, develop: Develop::default() };
-        gallery.fail(photo.clone());
-        gallery.forget_photos();
-        assert!(!gallery.has_failed(&photo) && gallery.has_failed(&tile), "only the photos");
-        gallery.forget_tiles();
-        assert!(!gallery.has_failed(&tile));
-    }
-
-    #[test]
-    fn old_pictures_make_way_for_new_ones() {
-        let ctx = egui::Context::default();
-        let mut gallery = Gallery::default();
-        for at in 0..=KEEP[1] {
-            let key = Key::Full {
-                path: format!("{at}.jpg").into(),
-                content: ContentHash::from_bytes([0; 32]),
-                develop: Develop::default(),
-            };
-            gallery.insert(key, texture(&ctx));
-        }
-        assert_eq!(gallery.len(), KEEP[1]);
-        gallery.insert(Key::Tile(TileKey { z: 1, x: 0, y: 0 }), texture(&ctx));
-        gallery.forget_tiles();
-        assert_eq!(gallery.len(), KEEP[1]);
-        assert!(!gallery.is_empty());
-    }
-
-    #[test]
-    fn an_edited_photo_shows_its_last_picture_until_the_new_one_arrives() {
-        let ctx = egui::Context::default();
-        let mut gallery = Gallery::default();
-        let content = ContentHash::from_bytes([1; 32]);
-        let plain = Key::Thumb { path: "a.jpg".into(), content, develop: Develop::default() };
-        let grey = Develop { saturation: -100, ..Develop::default() };
-        let edited = Key::Thumb { path: "a.jpg".into(), content, develop: grey };
-        assert!(gallery.get(&edited).is_none());
-        gallery.insert(plain, texture(&ctx));
-        assert!(
-            gallery.get(&edited).is_some() && !gallery.holds(&edited),
-            "the plain one stands in"
-        );
-        assert_eq!(gallery.take_wanted().last(), Some(&edited), "while the edit is wanted");
-        let other = Key::Full { path: "a.jpg".into(), content, develop: Develop::default() };
-        assert!(gallery.get(&other).is_none(), "thumbnails do not stand in for full pictures");
-        crowd_out(&mut gallery, &ctx);
-        assert!(gallery.get(&edited).is_none(), "gone once evicted");
-    }
-
-    #[test]
-    fn as_many_are_kept_as_a_big_screen_draws() {
-        let ctx = egui::Context::default();
-        let mut gallery = Gallery::default();
-        let thumb = |at: usize| Key::Thumb {
-            path: format!("{at}.jpg").into(),
-            content: ContentHash::from_bytes([2; 32]),
-            develop: Develop::default(),
-        };
-        for at in 0..KEEP[0] {
-            assert!(gallery.get(&thumb(at)).is_none());
-        }
-        assert_eq!(gallery.take_wanted().len(), KEEP[0]);
-        for at in 0..3 * KEEP[0] {
-            gallery.insert(thumb(at), texture(&ctx));
-        }
-        assert_eq!(gallery.len(), 2 * KEEP[0], "twice what one frame drew");
-        drop(gallery.take_wanted());
-        gallery.insert(thumb(0), texture(&ctx));
-        assert_eq!(gallery.len(), 2 * KEEP[0], "it shrinks back one picture at a time");
-    }
-
-    fn crowd_out(gallery: &mut Gallery, ctx: &egui::Context) {
-        let content = ContentHash::from_bytes([1; 32]);
-        for at in 0..KEEP[0] {
-            let path = format!("{at}.jpg").into();
-            gallery.insert(Key::Thumb { path, content, develop: Develop::default() }, texture(ctx));
-        }
-    }
+/// The oldest full picture of this one's photo, if there are too many of it.
+fn one_too_many(order: &mut VecDeque<Key>, key: &Key) -> Option<Key> {
+    let photo = key.photo().filter(|_| matches!(key, Key::Full(..)))?;
+    let of_it = |other: &Key| other.photo() == Some(photo);
+    let too_many = order.iter().filter(|other| of_it(other)).count() > KEEP_OF_ONE;
+    let oldest = order.iter().position(of_it).filter(|_| too_many)?;
+    order.remove(oldest)
 }
+
+#[cfg(test)]
+mod tests;

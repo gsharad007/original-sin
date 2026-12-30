@@ -10,7 +10,7 @@ use super::{State, a_meta, asked_for, harness, hover_tool, library_app};
 use crate::app::Cmd;
 use crate::app::library::retouch::Brush;
 use crate::app::library::{self as lib, Cmd as LibraryCmd};
-use crate::gallery::Key as Picture;
+use crate::gallery::{Key as Picture, Look};
 
 /// The first photo open in the viewer, with a 400 x 300 picture loaded.
 pub(super) fn editing_a() -> Harness<'static, State> {
@@ -21,7 +21,7 @@ pub(super) fn editing_a() -> Harness<'static, State> {
     let entry = harness.state().app.library.catalog.get(a.expect("a")).expect("entry").clone();
     let image = egui::ColorImage::filled([400, 300], egui::Color32::GRAY);
     let texture = harness.ctx.load_texture("a", image, egui::TextureOptions::LINEAR);
-    harness.state_mut().gallery.insert(Picture::thumb(&entry), texture);
+    harness.state_mut().gallery.insert(Picture::Full(Look::of(&entry), 400), texture);
     harness.key_press(Key::E);
     harness.run();
     harness

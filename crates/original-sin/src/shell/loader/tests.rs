@@ -10,12 +10,31 @@ use super::plan::plan;
 use super::*;
 use crate::shell::tests::Canned;
 
+mod sharp;
+
 fn png() -> Vec<u8> {
     let mut bytes = std::io::Cursor::new(Vec::new());
     RgbImage::from_pixel(8, 6, Rgb([200, 10, 10]))
         .write_to(&mut bytes, ImageFormat::Png)
         .expect("png");
     bytes.into_inner()
+}
+
+fn look(path: impl Into<PathBuf>, content: ContentHash) -> Look {
+    Look { path: path.into(), content, develop: Develop::default() }
+}
+
+fn thumb(path: impl Into<PathBuf>, content: ContentHash) -> Key {
+    Key::Thumb(look(path, content), picture::THUMB_SIDE)
+}
+
+fn full(path: impl Into<PathBuf>, content: ContentHash) -> Key {
+    Key::Full(look(path, content), 2560)
+}
+
+/// `a.png` with these edits.
+fn edited(content: ContentHash, develop: Develop) -> Key {
+    Key::Full(Look { develop, ..look("a.png", content) }, 2560)
 }
 
 /// Where what making thumbnails ahead tells goes, and where to hear it.
@@ -86,10 +105,10 @@ fn thumbnails_full_pictures_and_tiles_arrive_in_the_gallery() {
     let mut gallery = Gallery::default();
     let content = ContentHash::from_bytes([3; 32]);
     let keys = vec![
-        Key::Thumb { path: "a.png".into(), content, develop: Develop::default() },
-        Key::Full { path: "a.png".into(), content, develop: Develop::default() },
+        thumb("a.png", content),
+        full("a.png", content),
         Key::Tile(TileKey { z: 1, x: 0, y: 0 }),
-        Key::Full { path: "gone.png".into(), content, develop: Develop::default() },
+        full("gone.png", content),
     ];
     loader.request(keys.clone(), Some(root.path()));
     loader.request(keys.clone(), Some(root.path()));
@@ -146,7 +165,7 @@ fn what_screen_size_copies_take_is_told_even_if_a_thumbnail_is_done_last() {
     let content = ContentHash::from_bytes([5; 32]);
     let wanted = [false, true].map(|large| (PathBuf::from("a.png"), content, large));
     let mut taken = {
-        let mut queue = loader.lock();
+        let mut queue = loader.shared.line();
         let round = queue.ahead.restart();
         assert!(queue.ahead.fill(round, root.path().into(), wanted.into(), tell));
         [queue.ahead.take(2).expect("thumbnail"), queue.ahead.take(2).expect("copy")]
@@ -179,7 +198,7 @@ fn a_photo_on_a_disk_gone_is_shown_from_its_screen_size_copy() {
     assert!(matches!(news[news.len() - 2], Told::Large(held) if held.files == 1), "{news:?}");
     drop(disk);
     let mut gallery = Gallery::default();
-    let full = Key::Full { path: photo, content, develop: Develop::default() };
+    let full = full(photo, content);
     loader.request(vec![full.clone()], Some(root.path()));
     settle(&mut loader, &mut gallery, &ctx, 1);
     assert_eq!(gallery.get(&full).expect("shown").resolution(), [1200, 600]);
@@ -218,13 +237,7 @@ fn a_new_tile_server_starts_afresh_and_failed_tiles_are_marked() {
 fn a_long_queue_drops_its_oldest_requests() {
     let (ctx, mut loader) = started(None);
     let content = ContentHash::from_bytes([4; 32]);
-    let many = (0..QUEUE_LIMIT * 3)
-        .map(|at| Key::Thumb {
-            path: format!("{at}.png").into(),
-            content,
-            develop: Develop::default(),
-        })
-        .collect();
+    let many = (0..QUEUE_LIMIT * 3).map(|at| thumb(format!("{at}.png"), content)).collect();
     loader.request(many, None);
     assert!(loader.pending.len() <= QUEUE_LIMIT * 3);
     let mut gallery = Gallery::default();
@@ -236,11 +249,7 @@ fn edited_pictures_reuse_the_decoded_photo_and_drop_stale_requests() {
     let root = one_png();
     let ((ctx, mut loader), mut gallery) = (started(None), Gallery::default());
     let content = ContentHash::from_bytes([5; 32]);
-    let full = |exposure| Key::Full {
-        path: "a.png".into(),
-        content,
-        develop: Develop { exposure, ..Develop::default() },
-    };
+    let full = |exposure| edited(content, Develop { exposure, ..Develop::default() });
     loader.request(vec![full(0)], Some(root.path()));
     settle(&mut loader, &mut gallery, &ctx, 1);
     std::fs::remove_file(root.path().join("a.png")).expect("remove");
@@ -285,7 +294,7 @@ pub(super) fn edits_are_timed_on_the_card_when_there_is_one() {
     assert_ne!(name, "");
     let content = ContentHash::from_bytes([6; 32]);
     let develop = Develop { exposure: 40, ..Develop::default() };
-    let wanted = Key::Full { path: "a.png".into(), content, develop };
+    let wanted = edited(content, develop);
     loader.request(vec![wanted.clone()], Some(root.path()));
     until(&mut loader, &mut gallery, &ctx, |g| g.holds(&wanted) || g.has_failed(&wanted));
     assert!(gallery.holds(&wanted));
@@ -310,7 +319,7 @@ fn photos_are_shown_in_the_screens_colours_and_tiles_as_they_came() {
     assert_eq!(chosen(&mut loader, &Colours::Wide), Some(Ok(())));
     let mut gallery = Gallery::default();
     let content = ContentHash::from_bytes([4; 32]);
-    let photo = Key::Full { path: "a.png".into(), content, develop: Develop::default() };
+    let photo = full("a.png", content);
     let tile = Key::Tile(TileKey { z: 1, x: 0, y: 0 });
     loader.request(vec![photo.clone(), tile.clone()], Some(root.path()));
     settle(&mut loader, &mut gallery, &ctx, 2);
@@ -410,7 +419,7 @@ fn a_map_server_that_never_answers_holds_up_no_photo() {
     let tiles = (0..40).map(|x| Key::Tile(TileKey { z: 6, x, y: 0 })).collect();
     loader.request(tiles, Some(root.path()));
     let content = ContentHash::from_bytes([5; 32]);
-    let photo = Key::Thumb { path: "a.png".into(), content, develop: Develop::default() };
+    let photo = thumb("a.png", content);
     loader.request(vec![photo.clone()], Some(root.path()));
     let mut gallery = Gallery::default();
     let came = (0..4500).any(|_| {

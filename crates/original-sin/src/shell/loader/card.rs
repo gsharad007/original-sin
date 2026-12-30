@@ -26,7 +26,7 @@ const KEPT: usize = 3;
 /// view: a card built into the processor shares the computer's memory.
 const KEPT_BYTES: u64 = 768 << 20;
 
-type Kept = ((PathBuf, ContentHash), Arc<Photo>);
+type Kept = ((PathBuf, ContentHash, u32), Arc<Photo>);
 
 /// Whether the card drew faster, for edits without and with sharpening:
 /// sharpening asks far more of a card than of the CPU.
@@ -124,7 +124,7 @@ impl Card {
         (path, content): (&Path, ContentHash),
         base: &DynamicImage,
     ) -> Option<Arc<Photo>> {
-        let name = (path.to_path_buf(), content);
+        let name = (path.to_path_buf(), content, base.width());
         let kept = self.photos().iter().find(|(n, _)| *n == name).map(|(_, p)| Arc::clone(p));
         if kept.is_some() {
             return kept;

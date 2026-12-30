@@ -233,6 +233,26 @@ fn thumbnails_are_cached_by_content() {
 }
 
 #[test]
+fn large_thumbnails_are_kept_beside_the_small_and_make_way_for_them() {
+    let (root, cache) = photo_and_cache();
+    let content = ContentHash::from_bytes([7; 32]);
+    let plain = Develop::default();
+    let make = |side| {
+        let photo = (root.path(), Path::new("a.jpg"));
+        developed_thumbnail_at(photo, (content, Some(cache.path())), (&plain, side))
+    };
+    let widths = [LARGE_THUMB_SIDE, THUMB_SIDE].map(|side| make(side).expect("thumb").width());
+    assert_eq!(widths, [512, 256]);
+    fs::remove_file(root.path().join("a.jpg")).expect("remove");
+    assert_eq!(make(LARGE_THUMB_SIDE).expect("cached").width(), 512);
+    let both = crate::thumbs::usage(cache.path());
+    let ours = std::collections::HashSet::from([content]);
+    let left = crate::thumbs::trim(cache.path(), both.bytes - 1, 0, &ours);
+    assert_eq!((both.files, left.files), (2, 1));
+    assert!(make(LARGE_THUMB_SIDE).is_none() && make(THUMB_SIDE).is_some());
+}
+
+#[test]
 fn thumbnails_are_kept_ahead_only_when_missing() {
     let (root, cache) = photo_and_cache();
     let content = ContentHash::from_bytes([8; 32]);

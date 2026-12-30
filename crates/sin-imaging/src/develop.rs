@@ -17,7 +17,7 @@ mod local;
 mod mend;
 
 use image::imageops;
-use image::{DynamicImage, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
+use image::{DynamicImage, GenericImageView as _, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
 use rayon::prelude::*;
 use sin_cast::{NearestFrom, SaturatingFrom, pixel_count};
 use sin_catalog::develop::{Bands, Develop, Grade, Lens, Levels, Mapping, Spot};
@@ -149,14 +149,23 @@ fn deepened(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> Deep {
 /// The camera picture scaled down until the part that will be shown is
 /// just big enough for `side`, or `None` when it is no bigger already.
 fn prescaled(image: &DynamicImage, recipe: &Develop, side: Option<u32>) -> Option<DynamicImage> {
-    let (width, height) = (f64::from(image.width()), f64::from(image.height()));
-    let side = side.filter(|_| width > 0.0 && height > 0.0)?;
+    let needed = needed(image.dimensions(), recipe, side?)?;
+    crate::scale::fitted(image, needed)
+}
+
+/// How long the longest side of a camera picture of this size need be, for
+/// the part of it the recipe shows to fill `side`, unless it is no longer.
+#[must_use]
+pub fn needed((width, height): (u32, u32), recipe: &Develop, side: u32) -> Option<u32> {
+    let (width, height) = (f64::from(width), f64::from(height));
+    if width < 1.0 || height < 1.0 {
+        return None;
+    }
     let mapping = recipe.mapping(width, height);
     let [left, top, right, bottom] = mapping.crop();
     let shown = ((right - left) * width).max((bottom - top) * height);
     let factor = f64::from(side) * mapping.zoom() / shown;
-    (factor < 1.0).then_some(())?;
-    crate::scale::fitted(image, pixel_count(width.max(height) * factor))
+    (factor < 1.0).then(|| pixel_count(width.max(height) * factor))
 }
 
 /// How much smaller `pixels` are than the developed photo at full size.

@@ -343,6 +343,7 @@ into_library!(
     library::video::Msg,
     library::sorting::Msg,
     library::looks::Msg,
+    library::pace::Msg,
     library::studying::Msg,
     library::naming::Msg,
     library::relatives::Msg,

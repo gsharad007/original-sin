@@ -23,6 +23,7 @@ pub(crate) mod looks;
 pub(crate) mod merge;
 pub(crate) mod naming;
 pub(crate) mod organise;
+pub(crate) mod pace;
 pub(crate) mod picks;
 mod placing;
 pub(crate) mod print;
@@ -107,6 +108,8 @@ pub struct Library {
     /// lay it out again.
     pub arranged: u64,
     pub looks: Looks,
+    /// Whether quick or fine is wanted, step by step.
+    pub pace: pace::Pace,
     /// Looking at photos still to be done, one kind after another.
     pub lined_up: VecDeque<Kind>,
     /// While only the best and most varied photos are shown, how many
@@ -218,6 +221,7 @@ impl Default for Library {
             shown: Vec::new(),
             arranged: 0,
             looks: Looks::default(),
+            pace: pace::Pace::default(),
             lined_up: VecDeque::new(),
             highlights: None,
             selected: BTreeSet::new(),
@@ -372,6 +376,7 @@ parts! {
     video => Video, video;
     sorting => Sorting, sort_through;
     looks => Looks, look;
+    pace => Pace, set_pace;
     studying => Studying, study;
     naming => Naming, naming;
     alikes => Alikes, alikes;

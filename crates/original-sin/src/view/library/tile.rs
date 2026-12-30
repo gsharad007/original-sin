@@ -2,6 +2,7 @@
 //! pointer does there.
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, vec2};
+use sin_cast::NearestFrom;
 use sin_catalog::Entry;
 
 use super::{badges, faces, menu, picture};
@@ -59,9 +60,9 @@ impl Scene<'_> {
     }
 
     fn thumbnail(&self, entry: &Entry, image: Rect) {
-        let key = Key::thumb(entry);
-        let sign = if self.gallery.has_failed(&key) { "?" } else { "" };
-        let Some(texture) = self.gallery.get(&key) else {
+        let across = image.width() * self.ui.ctx().pixels_per_point();
+        let sign = if self.gallery.has_failed(&Key::thumb(entry)) { "?" } else { "" };
+        let Some(texture) = self.gallery.thumb(entry, across * self.overhang(entry)) else {
             return picture::placeholder(self.ui, image, sign);
         };
         let place = if self.library.looks.whole { picture::fitted } else { picture::filling };
@@ -70,6 +71,16 @@ impl Scene<'_> {
         let drawn = faces::Drawn { size, turns, recipe: &entry.meta.develop, rect };
         let painter = self.ui.painter_at(image);
         faces::mark_grouped(self.library, entry.path(), &drawn, &painter);
+    }
+
+    /// How many times as long as its square the photo is drawn: filling it,
+    /// its longer sides are cut off.
+    fn overhang(&self, entry: &Entry) -> f32 {
+        let shape = entry.facts.shape.filter(|_| !self.library.looks.whole);
+        shape.map_or(1.0, |shape| {
+            let (width, height) = (shape.width(), shape.height());
+            f32::nearest_from(f64::from(width.max(height)) / f64::from(width.min(height).max(1)))
+        })
     }
 
     fn respond(&self, at: usize, response: &egui::Response) -> Vec<Msg> {

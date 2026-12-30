@@ -5,40 +5,37 @@
 //! so scrolling later finds them ready. A real graphics card, when there is
 //! one and it is faster, draws the edited photo in the viewer.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use eframe::egui::{self, ColorImage, TextureOptions};
-use image::{DynamicImage, RgbaImage};
+use image::RgbaImage;
 use sin_cloud::http::Transport;
 use sin_cloud::tiles::Tiles;
-use sin_core::ContentHash;
 use sin_imaging::{colour, picture, previews, thumbs};
 
 mod ahead;
+mod bases;
 mod card;
+mod detail;
+mod full;
 mod gate;
 mod plan;
 mod queue;
 mod screen;
 
 pub(crate) use ahead::{Tell, Told};
+use bases::Bases;
 use queue::Queue;
 
 use super::detach;
 use crate::app::library::Making;
 use crate::app::library::colours::Colours;
-use crate::gallery::{Gallery, Key};
+use crate::gallery::{Gallery, Key, Look};
 
-/// The longest side of the picture shown in the viewer.
-const SCREEN_SIDE: u32 = 2560;
-/// The longest side kept decoded, with room for a crop to keep its detail.
-const BASE_SIDE: u32 = SCREEN_SIDE * 3 / 2;
-/// How many decoded photos are kept for editing.
-const BASES: usize = 3;
 /// Requests beyond this many are dropped, oldest first, and asked for again
 /// if they come back on screen.
 const QUEUE_LIMIT: usize = 400;
@@ -64,18 +61,20 @@ enum Task {
     Ahead(ahead::Photo),
 }
 
-/// Waits for what a worker is to do next.
-type Next = fn(&Shared) -> Task;
+/// Where a worker hands its pictures over, and the window to tell of them.
+type To<'a> = (&'a Sender<Finished>, &'a egui::Context);
+
+/// What a worker does until no one takes its pictures.
+type Work = fn(&Shared, To<'_>);
 
 /// A picture as loaded, or none if it could not be.
 type Finished = (Key, Option<ColorImage>);
 
-type Base = ((PathBuf, ContentHash), Arc<DynamicImage>);
-
 struct Shared {
     queue: Mutex<Queue>,
     ready: Condvar,
-    bases: Mutex<VecDeque<Base>>,
+    bases: Bases,
+    pace: full::Pace,
     tiles: Mutex<Tiles>,
     cache: Option<PathBuf>,
     web: Arc<dyn Transport>,
@@ -96,7 +95,8 @@ impl Shared {
         Self {
             queue: Mutex::default(),
             ready: Condvar::new(),
-            bases: Mutex::default(),
+            bases: Bases::default(),
+            pace: full::Pace::default(),
             tiles: Mutex::new(tiles),
             cache,
             web,
@@ -104,6 +104,10 @@ impl Shared {
             card: card::Card::default(),
             screen: Mutex::default(),
         }
+    }
+
+    fn line(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -131,11 +135,11 @@ impl Loader {
         let workers = std::thread::available_parallelism().map_or(4, usize::from).clamp(2, 6);
         let shared = Arc::new(Shared::new(cache, (web, server), workers / 2));
         let (sender, done) = channel();
-        let nexts: [(Next, usize); 2] = [(next, workers), (next_tile, FETCHERS)];
-        for next in nexts.into_iter().flat_map(|(next, workers)| std::iter::repeat_n(next, workers))
-        {
+        let kinds: [(Work, usize); 3] =
+            [(work_on_photos, workers), (work_on_tiles, FETCHERS), (detail::work, 1)];
+        for work in kinds.into_iter().flat_map(|(work, count)| std::iter::repeat_n(work, count)) {
             let (shared, sender, ctx) = (Arc::clone(&shared), sender.clone(), ctx.clone());
-            detach(move || work((&shared, next), &sender, &ctx));
+            detach(move || work(&shared, (&sender, &ctx)));
         }
         Self {
             shared,
@@ -169,15 +173,21 @@ impl Loader {
     /// Queues the pictures that are wanted and not already on their way.
     /// Of several wishes for one photo, only the newest is kept.
     pub(super) fn request(&mut self, wanted: Vec<Key>, root: Option<&Path>) {
+        let passed = self.shared.line().keep(&wanted);
+        self.forget(passed);
         let fresh = self.fresh(wanted);
-        if fresh.is_empty() {
-            return;
+        if !fresh.is_empty() {
+            let dropped = self.shared.line().ask(fresh, root);
+            self.forget(dropped);
+            self.shared.ready.notify_all();
         }
-        let dropped = self.lock().ask(fresh, root);
+    }
+
+    /// Lets these be asked for again.
+    fn forget(&mut self, dropped: Vec<Job>) {
         for job in dropped {
             self.pending.remove(&job.key);
         }
-        self.shared.ready.notify_all();
     }
 
     /// The wishes not yet on their way, the newest for each photo, in order.
@@ -187,7 +197,7 @@ impl Loader {
             .into_iter()
             .rev()
             .filter(|key| {
-                key.photo().is_none_or(|(kind, path)| photos.insert((kind, path.to_path_buf())))
+                key.place().is_none_or(|(kind, path)| photos.insert((kind, path.to_path_buf())))
             })
             .filter(|key| self.pending.insert(key.clone()))
             .collect();
@@ -203,7 +213,7 @@ impl Loader {
     /// added folders follow; if not, those there are go.
     pub(super) fn make_ahead(&self, making: Making, tell: Tell) {
         let Some(cache) = self.shared.cache.clone() else { return };
-        let round = self.lock().ahead.restart();
+        let round = self.shared.line().ahead.restart();
         let shared = Arc::clone(&self.shared);
         detach(move || {
             plan::begin_ahead(&shared, (round, &cache), (&making, &tell));
@@ -213,23 +223,20 @@ impl Loader {
 
     /// Stops making thumbnails ahead.
     pub(super) fn stop_ahead(&self) {
-        let _round = self.lock().ahead.restart();
+        let _round = self.shared.line().ahead.restart();
     }
 
     /// How many thumbnails have been made ahead, of how many, while some
     /// are left to make.
     #[cfg(test)]
     pub(super) fn ahead(&self) -> Option<(usize, usize)> {
-        self.lock().ahead.progress()
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
-        self.shared.queue.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shared.line().ahead.progress()
     }
 
     /// Hands finished pictures to the gallery, as many as one frame has the
     /// time for; the rest with the next.
     pub(super) fn deliver(&mut self, gallery: &mut Gallery, ctx: &egui::Context) {
+        gallery.tell_pace(self.shared.pace.last());
         let mut handed = 0;
         while let Some((key, image)) = self.next_finished(&mut handed) {
             self.pending.remove(&key);
@@ -281,19 +288,34 @@ impl Drop for Loader {
     }
 }
 
-fn work((shared, next): (&Shared, Next), sender: &Sender<Finished>, ctx: &egui::Context) {
+fn work_on_photos(shared: &Shared, to: To<'_>) {
     loop {
         match next(shared) {
-            Task::Asked(job) => {
-                let image = load(shared, &job).map(|rgba| to_color(&shown(shared, &job.key, rgba)));
-                if sender.send((job.key, image)).is_err() {
-                    return;
-                }
-                ctx.request_repaint();
-            }
             Task::Ahead(photo) => make_ahead(shared, &photo),
+            Task::Asked(job) if !answer(shared, &job, to) => return,
+            Task::Asked(_) => {}
         }
     }
+}
+
+fn work_on_tiles(shared: &Shared, to: To<'_>) {
+    while answer(shared, &next_tile(shared), to) {}
+}
+
+/// Loads the picture asked for and hands it over.
+fn answer(shared: &Shared, job: &Job, to: To<'_>) -> bool {
+    finish(shared, (&job.key, load(shared, job)), to)
+}
+
+/// Hands a picture over, ready for the screen; false once no one takes it.
+fn finish(shared: &Shared, (key, image): (&Key, Option<RgbaImage>), (sender, ctx): To<'_>) -> bool {
+    let image = image.map(|rgba| to_color(&shown(shared, key, rgba)));
+    let is_taken = sender.send((key.clone(), image)).is_ok();
+    shared.line().done(key);
+    // WHY: a newer picture of the same photo may have waited for this one
+    shared.ready.notify_all();
+    ctx.request_repaint();
+    is_taken
 }
 
 /// Makes a thumbnail ahead, then lets another worker take the next one.
@@ -307,7 +329,7 @@ fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
         let make = if photo.large { previews::keep } else { picture::keep_thumbnail };
         let _made = make((&photo.root, &photo.path), photo.content, cache);
     }
-    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut queue = shared.line();
     let large = queue.ahead.has_large();
     let last = queue.ahead.finish(photo.round).and_then(|(done, total, tell)| {
         tell(Told::Progress(done, total));
@@ -327,9 +349,9 @@ fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
 /// The newest picture asked for, else a thumbnail to make ahead when few
 /// workers are making them; waits until there is one.
 fn next(shared: &Shared) -> Task {
-    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut queue = shared.line();
     loop {
-        if let Some(job) = queue.asked.pop() {
+        if let Some(job) = queue.take() {
             return Task::Asked(Box::new(job));
         }
         if let Some(photo) = queue.ahead.take(shared.spare) {
@@ -340,61 +362,32 @@ fn next(shared: &Shared) -> Task {
 }
 
 /// The newest map tile asked for; waits until there is one.
-fn next_tile(shared: &Shared) -> Task {
-    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+fn next_tile(shared: &Shared) -> Job {
+    let mut queue = shared.line();
     loop {
         if let Some(job) = queue.tiles.pop() {
-            return Task::Asked(Box::new(job));
+            return job;
         }
         queue = shared.ready.wait(queue).unwrap_or_else(PoisonError::into_inner);
     }
 }
 
 fn load(shared: &Shared, job: &Job) -> Option<RgbaImage> {
+    let cache = shared.cache.as_deref();
     match &job.key {
-        Key::Thumb { path, content, develop } => {
-            let cache = shared.cache.as_deref();
-            picture::developed_thumbnail(job.root.as_deref()?, path, *content, cache, develop)
+        Key::Thumb(Look { path, content, develop }, side) => {
+            let photo = (job.root.as_deref()?, path.as_path());
+            picture::developed_thumbnail_at(photo, (*content, cache), (develop, *side))
         }
-        Key::Full { path, content, develop } => {
-            let base = base(shared, job.root.as_deref()?, path, *content)?;
-            Some(shared.card.developed((path, *content), &base, develop, SCREEN_SIDE))
-        }
+        Key::Full(look, side) => full::full(shared, job.root.as_deref()?, (look, *side)),
         Key::Tile(tile) => {
             let tiles = shared.tiles.lock().unwrap_or_else(PoisonError::into_inner).clone();
             let bytes = tiles.fetch(shared.web.as_ref(), *tile).ok()?;
             image::load_from_memory(&bytes).ok().map(|image| image.to_rgba8())
         }
+        // WHY: the worker that keeps the whole photo makes these
+        Key::Part(..) => None,
     }
-}
-
-/// The photo decoded, from the few kept or from its file.
-fn base(
-    shared: &Shared,
-    root: &Path,
-    path: &Path,
-    content: ContentHash,
-) -> Option<Arc<DynamicImage>> {
-    let name = (path.to_path_buf(), content);
-    let kept = {
-        let bases = shared.bases.lock().unwrap_or_else(PoisonError::into_inner);
-        bases.iter().find(|(n, _)| *n == name).map(|(_, b)| Arc::clone(b))
-    };
-    if kept.is_some() {
-        return kept;
-    }
-    let cached = (content, shared.cache.as_deref());
-    let decoded = Arc::new(picture::base_or_kept((root, path), cached, BASE_SIDE)?);
-    if path.is_absolute() && !path.exists() {
-        return Some(decoded);
-    }
-    let mut bases = shared.bases.lock().unwrap_or_else(PoisonError::into_inner);
-    bases.push_back((name, Arc::clone(&decoded)));
-    if bases.len() > BASES {
-        bases.pop_front();
-    }
-    drop(bases);
-    Some(decoded)
 }
 
 /// A picture as the screen should be given it: a photo in the screen's
