@@ -62,8 +62,10 @@ impl Tool for Wash {
 /// A grey of `light`, from 0 to 1, washed in a colour: black stays black,
 /// white stays white, and the middle takes the colour.
 fn washed(light: f32, colour: f32) -> f32 {
-    let (dark, bright) = (2.0 * light * colour, (2.0 * (1.0 - light)).mul_add(colour - 1.0, 1.0));
-    if light < 0.5 { dark } else { bright }
+    match light {
+        ..0.5 => 2.0 * light * colour,
+        _ => (2.0 * (1.0 - light)).mul_add(colour - 1.0, 1.0),
+    }
 }
 
 /// Colour kept inside a circle, and grey outside it.
@@ -106,9 +108,12 @@ impl Vignette {
     /// Darkened by `amount` below nought, lightened above, from -100 to
     /// 100.
     pub(in crate::develop) fn new(amount: i8) -> Option<Self> {
-        let towards = if amount < 0 { 0.0 } else { 255.0 };
-        let strength = f32::from(amount).abs() / 100.0 * 0.85;
-        (amount != 0).then_some(Self { towards, strength })
+        let towards = match amount {
+            0 => return None,
+            ..0 => 0.0,
+            _ => 255.0,
+        };
+        Some(Self { towards, strength: f32::from(amount).abs() / 100.0 * 0.85 })
     }
 }
 

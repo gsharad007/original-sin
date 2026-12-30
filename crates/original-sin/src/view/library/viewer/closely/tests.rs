@@ -2,16 +2,23 @@ use eframe::egui::vec2;
 use sin_catalog::develop::Crop;
 use sin_imaging::develop::Part;
 
-use super::super::sharp::tests::{on_a_screen, sized};
+use super::super::testing::{drawn, on_a_screen, sized, texture};
 use super::pieces::PIECE;
 use super::*;
 
 const PHOTO: Vec2 = vec2(4000.0, 3000.0);
 
-fn texture(ctx: &egui::Context, size: (u32, u32)) -> TextureHandle {
-    let size = <[u32; 2]>::from(size).map(|side| usize::try_from(side).expect("a side"));
-    let image = egui::ColorImage::filled(size, egui::Color32::GRAY);
-    ctx.load_texture("t", image, egui::TextureOptions::LINEAR)
+#[test]
+fn what_is_drawn_is_told_in_the_dots_of_the_screen() {
+    let (fitted, laid) = on_a_screen(2.0, |ui| {
+        let (before, photo) = (drawn(ui), close(1.0, Pos2::ZERO));
+        let (texture, recipe) = (texture(ui.ctx(), (400, 300)), Develop::default());
+        let here = Here { texture: &texture, recipe: &recipe, is_whole: true };
+        photo.lay_whole((here, &recipe), ui);
+        (photo.drawn(ui).fitted / photo.fitted, drawn(ui) - before)
+    });
+    assert!((fitted - 2.0).abs() < 1e-6, "{fitted}");
+    assert_eq!(laid, 1);
 }
 
 #[test]
@@ -167,14 +174,9 @@ fn the_saved_pieces_stay_until_there_is_anything_newer_but_for_another_shape() {
         on_a_screen(1.0, |ui| {
             let mut gallery = Gallery::default();
             gallery.insert(piece(&saved, Pos2::ZERO), texture(ui.ctx(), (1028, 1028)));
-            let layer = ui.layer_id();
-            let drawn = || {
-                let count = |shapes: &egui::layers::PaintList| shapes.all_entries().count();
-                ui.ctx().graphics(|all| all.get(layer).map_or(0, count))
-            };
-            let before = drawn();
+            let before = drawn(ui);
             close(1.0, Pos2::ZERO).lay_saved(&gallery, [look, &saved], ui);
-            drawn() - before
+            drawn(ui) - before
         })
     };
     assert_eq!((laid(&brighter), laid(&half)), (1, 0));

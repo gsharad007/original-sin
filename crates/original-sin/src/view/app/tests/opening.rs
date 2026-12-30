@@ -54,3 +54,19 @@ fn a_model_being_downloaded_is_told_in_megabytes() {
     harness.get_by_label("12 of 607 MB");
     harness.get_by_label("Stop");
 }
+
+#[test]
+fn work_not_yet_counted_gives_no_count() {
+    let mut app = idle_app();
+    app.library.tasks.finish(Kind::Save);
+    app.library.tasks.start(Kind::Export, 0);
+    let mut harness = harness(app);
+    let counts = |harness: &Harness<'static, State>| {
+        let words = drawn::words(harness).into_iter().map(|(word, _)| word);
+        words.filter(|word| word.contains(" of ")).collect::<Vec<_>>()
+    };
+    assert_eq!(counts(&harness), Vec::<String>::new());
+    harness.state_mut().app.library.tasks.progress(Kind::Export, 1, 3);
+    harness.run_steps(2);
+    assert_eq!(counts(&harness).len(), 1, "{:?}", counts(&harness));
+}

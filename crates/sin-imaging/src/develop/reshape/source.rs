@@ -33,13 +33,16 @@ impl Source {
     /// Green where its place says, and red and blue where theirs do.
     pub(super) fn apart(&self, [x, y, red_x, red_y, blue_x, blue_y, light]: [f64; 7]) -> [f32; 4] {
         let own = self.at([x, y]);
-        // WHY: a lens may only darken its corners, and then one reading does for all three
-        let is_here = |there: [f64; 2]| (there[0] - x).abs() + (there[1] - y).abs() < 1e-6;
-        let other = |there: [f64; 2]| if is_here(there) { own } else { self.at(there) };
+        let is_here = |there: [f64; 2]| there.map(f64::to_bits) == [x, y].map(f64::to_bits);
+        let other = |there| if is_here(there) { own } else { self.at(there) };
         let ([red, ..], [_, green, _, alpha], [_, _, blue, _]) =
             (other([red_x, red_y]), own, other([blue_x, blue_y]));
-        let light = f32::nearest_from(light);
-        [red * light, green * light, blue * light, alpha]
+        brighter([red, green, blue, alpha], light)
+    }
+
+    /// The colour at a place, its light multiplied.
+    pub(super) fn lit(&self, [x, y, light]: [f64; 3]) -> [f32; 4] {
+        brighter(self.at([x, y]), light)
     }
 
     /// The colour at a point of the camera picture, in pixels.
@@ -57,6 +60,11 @@ impl Source {
         };
         weighed(&[line(0), line(1), line(2), line(3)], down)
     }
+}
+
+fn brighter([red, green, blue, alpha]: [f32; 4], light: f64) -> [f32; 4] {
+    let light = f32::nearest_from(light);
+    [red * light, green * light, blue * light, alpha]
 }
 
 /// Four pixels, each `weights` times its colour, added up.
@@ -89,7 +97,7 @@ pub(super) fn curve(t: f32) -> [f32; 4] {
 
 /// The first pixel read along one side and how many, for points between
 /// these: two more than they need at either end.
-fn reach(points: impl Iterator<Item = f64>, last: f64) -> (i64, u32) {
+pub(super) fn reach(points: impl Iterator<Item = f64>, last: f64) -> (i64, u32) {
     let (low, high) = points.fold((last, 0.0), |(low, high), at| {
         let at = (at - 0.5).clamp(0.0, last);
         (at.min(low), at.max(high))

@@ -47,7 +47,7 @@ pub fn encoded(picture: &DynamicImage, quality: u8) -> Vec<u8> {
 fn written<const N: usize>(pixels: &[[u8; N]], size: (u16, u16), quality: u8) -> Vec<u8> {
     let raster = Raster { pixels, width: usize::from(size.0) };
     let across = raster.width.div_ceil(8);
-    let rows = BAND.min(MOST / across);
+    let rows = band_rows(across);
     let steps = steps(quality);
     let scales = Scales::new(&steps);
     let bands: Vec<&[[u8; N]]> = pixels.chunks(rows * 8 * raster.width).collect();
@@ -62,6 +62,11 @@ fn written<const N: usize>(pixels: &[[u8; N]], size: (u16, u16), quality: u8) ->
     segment(&mut file, 0xDA, &[&[3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0]]);
     joined(&mut file, &written);
     file
+}
+
+/// How many rows of blocks, each `across` of them, make a band.
+fn band_rows(across: usize) -> usize {
+    BAND.min(MOST / across)
 }
 
 /// Everything before the picture itself: that this is a JPEG, how finely
@@ -94,7 +99,7 @@ fn short(value: usize) -> [u8; 2] {
 
 /// The bands one after another, a restart marker between each two.
 fn joined(file: &mut Vec<u8>, bands: &[Vec<u8>]) {
-    file.reserve(bands.iter().map(|band| band.len() + 2).sum());
+    file.reserve(bands.iter().map(Vec::len).sum());
     for (band, marker) in bands.iter().zip((0xD0..=0xD7).cycle()) {
         file.extend(band);
         file.extend([0xFF, marker]);
@@ -125,11 +130,18 @@ const COLOUR: [[u8; 4]; 4] =
 /// As [`COLOUR`], for every faster one.
 const FAST_COLOUR: u8 = 99;
 
+/// How coarse this quality is, in hundredths of that of 50.
+const fn scale(quality: u32) -> u32 {
+    match quality {
+        0..50 => 5000 / quality,
+        _ => 200 - quality * 2,
+    }
+}
+
 /// How coarsely each frequency is kept at this quality, in the file's
 /// order, scaled as every program scales it.
 fn steps(quality: u8) -> [[u8; 64]; 2] {
-    let quality = u32::from(quality.clamp(1, 100));
-    let scale = if quality < 50 { 5000 / quality } else { 200 - quality * 2 };
+    let scale = scale(u32::from(quality.clamp(1, 100)));
     let scaled = |step: u8| u8::saturating_from(((u32::from(step) * scale + 50) / 100).max(1));
     let colour = |at: usize| COLOUR.get(at / 8).and_then(|row| row.get(at % 8)).copied();
     let light = ZIGZAG.map(|at| LIGHT.get(at).copied().map_or(1, scaled));

@@ -111,6 +111,46 @@ mod tests {
     }
 
     #[test]
+    fn each_megabyte_is_told_of_once_however_it_comes_in() {
+        let ((post, inbox), web) = (post(), Canned::new(Ok(vec![7; 3])));
+        let cancel = Cancel::default();
+        let download = Downloading::new((web.as_ref(), &cancel), &post, (Kind::Learn, 3));
+        let mut sink = Vec::new();
+        let mut counted = Counted { sink: &mut sink, download: &download };
+        for bytes in [600_000, 400_000, 700_000, 900_000] {
+            counted.write_all(&vec![7; bytes]).expect("it goes on");
+        }
+        let told = inbox.try_iter().filter_map(|msg| match msg {
+            crate::app::Msg::Tasks(Msg::Fetching(Kind::Learn, done, _)) => Some(done),
+            _ => None,
+        });
+        assert_eq!(told.collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(download.fetch(&Request::get("https://model")), Ok(vec![7; 3]));
+    }
+
+    /// A disk that says only at the end that it is full.
+    struct Full;
+
+    impl Write for Full {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::ErrorKind::StorageFull.into())
+        }
+    }
+
+    #[test]
+    fn a_disk_that_could_not_take_it_all_is_told_of() {
+        let ((post, _inbox), web) = (post(), Canned::new(Ok(Vec::new())));
+        let cancel = Cancel::default();
+        let download = Downloading::new((web.as_ref(), &cancel), &post, (Kind::Learn, 3));
+        let ended = Counted { sink: &mut Full, download: &download }.flush();
+        assert!(ended.is_err_and(|why| why.kind() == io::ErrorKind::StorageFull));
+    }
+
+    #[test]
     fn a_download_ends_when_its_work_is_stopped() {
         let cancel = Cancel::default();
         cancel.request();

@@ -50,7 +50,7 @@ impl Window {
         let mut across = plane.to_vec();
         let counts = shares(self.width, self.radius);
         for (out, row) in across.chunks_mut(self.width).zip(plane.chunks(self.width)) {
-            (1..=self.radius.min(self.width - 1)).for_each(|step| sideways(out, row, step));
+            (1..=self.radius).for_each(|step| sideways(out, row, step));
             out.iter_mut().zip(&counts).for_each(|(sum, share)| *sum *= share);
         }
         self.mean_down(&across)

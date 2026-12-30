@@ -68,19 +68,24 @@ fn every_drive_stage_is_described() {
     let (id, relative) = ("1".into(), "a.jpg".into());
     let remote =
         sin_cloud::drive::RemoteFile { id, relative, size: Some(10), md5: None, modified: None };
+    let done = drive::Stage::Done { saved: 1, already: 0, failed: vec![], folder: "/t".into() };
     let stages = [
-        drive::Stage::SigningIn,
-        drive::Stage::Listing,
-        drive::Stage::Listed(vec![remote]),
-        drive::Stage::Downloading { done: 1, total: 2, failed: 0 },
-        drive::Stage::Done { saved: 1, already: 0, failed: vec![], folder: "/stage".into() },
-        drive::Stage::Failed("quota".into()),
+        (drive::Stage::SigningIn, "Finish signing in in your browser\u{2026}"),
+        (drive::Stage::Listing, "Looking through the folder\u{2026}"),
+        (drive::Stage::Listed(vec![remote]), "Found 1 photos and videos (10 B)."),
+        (
+            drive::Stage::Downloading { done: 1, total: 2, failed: 0 },
+            "Downloading 1 of 2 (0 failed)",
+        ),
+        (done, "Downloaded 1, 0 were already here, 0 failed."),
+        (drive::Stage::Failed("quota".into()), "quota"),
     ];
-    for stage in stages {
+    for (stage, said) in stages {
         let mut harness = harness(signed_in_at(&session, stage));
         harness.get_by_label("Google Drive").click();
         harness.run();
         harness.get_by_label("Signed in as Ann");
+        harness.get_by_label(said);
     }
 }
 

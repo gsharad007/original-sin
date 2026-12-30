@@ -129,3 +129,6 @@ fn tick(painter: &egui::Painter, rect: Rect, chosen: bool) {
         painter.text(centre, Align2::CENTER_CENTER, "\u{2714}", font, Color32::WHITE);
     }
 }
+
+#[cfg(test)]
+mod tests;

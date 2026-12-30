@@ -88,6 +88,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn each_place_leaves_twice_the_time_of_the_one_before_it() {
+        let millis = |editing| Pace { editing, ..Pace::default() }.draft_millis();
+        let all = [0, 1, 2, 3, 4].map(millis);
+        assert_eq!(all, [Some(16), Some(33), Some(66), Some(130), None]);
+    }
+
+    #[test]
     fn a_place_is_kept_and_a_quicker_one_leaves_less_time() {
         let mut library = Library::default();
         let quickest = library.pace.draft_millis();

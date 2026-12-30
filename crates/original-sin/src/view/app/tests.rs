@@ -18,6 +18,7 @@ mod colours;
 mod commands;
 mod comparing;
 mod describe;
+mod drawn;
 mod effects;
 mod events;
 mod faces;
@@ -60,6 +61,8 @@ mod video;
 mod viewer;
 mod worked;
 mod writing;
+
+use drawn::marked;
 
 struct State {
     app: App,

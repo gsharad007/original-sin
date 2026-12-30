@@ -83,8 +83,7 @@ impl Tile {
         mut fill: impl FnMut(u32, &mut [[f32; 4]]),
     ) -> Self {
         let width = usize::saturating_from(part.size.0);
-        let length = width * usize::saturating_from(part.size.1);
-        let plane = || Vec::with_capacity(length);
+        let plane = || Vec::with_capacity(pixels_in(part.size));
         let (mut rgb, mut alpha) = ([plane(), plane(), plane()], is_clear.then(plane));
         let mut row = vec![[0.0; 4]; width];
         for y in 0..part.size.1 {
@@ -233,7 +232,7 @@ type Share<'a, P> = (Part, Vec<&'a mut [P]>);
 /// The pixels of `part` shared out among its tiles.
 fn split<P>(pixels: &mut [P], part: Part) -> Vec<Share<'_, P>> {
     let width = usize::saturating_from(part.size.0).max(1);
-    let bands = pixels.chunks_mut(width * usize::saturating_from(SIDES.1));
+    let bands = pixels.chunks_mut(pixels_in((part.size.0, SIDES.1)).max(1));
     let bands = bands.zip(starts(part.corner.1, SIDES.1));
     bands.flat_map(|(rows, top)| band(rows, width, (part.corner.0, top))).collect()
 }
@@ -253,6 +252,10 @@ fn placed<P>(share: Vec<&mut [P]>, corner: (u32, u32)) -> Share<'_, P> {
     let across = share.first().map_or(0, |row| row.len());
     let size = (u32::saturating_from(across), u32::saturating_from(share.len()));
     (Part { corner, size }, share)
+}
+
+fn pixels_in((width, height): (u32, u32)) -> usize {
+    usize::saturating_from(width) * usize::saturating_from(height)
 }
 
 /// Where tiles `side` long begin, the first at `from`.

@@ -110,6 +110,15 @@ fn the_viewer_outlines_faces_and_a_click_picks_one() {
     let middle = egui::pos2(606.0, 360.0);
     harness.hover_at(middle);
     harness.run();
+    let is_asked = |harness: &Harness<'static, State>| {
+        super::drawn::words(harness).iter().any(|(word, _)| word == "Click to name")
+    };
+    assert!(is_asked(&harness));
+    harness.state_mut().app.library.retouch.brush = Some(lib::retouch::Brush::RedEye);
+    harness.run();
+    assert!(!is_asked(&harness), "a brush in hand works on the photo");
+    harness.state_mut().app.library.retouch.brush = None;
+    harness.run();
     harness.drag_at(middle);
     harness.drop_at(middle);
     harness.run();

@@ -52,6 +52,8 @@ fn many(library: &Path) {
     (0..200).for_each(|at| write(&library.join(format!("many/{at}.jpg")), b"one of many"));
 }
 
+// WHY: a folder moved away stands for the disk, which Windows refuses while a file in it is open; `disk` tests the rest there
+#[cfg(unix)]
 #[test]
 fn a_backup_whose_disk_drops_out_says_so_and_carries_on_once_it_is_back() {
     let (top, library, backup) = places();

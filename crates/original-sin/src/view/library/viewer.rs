@@ -19,6 +19,8 @@ use sin_cast::NearestFrom;
 mod closely;
 mod photo;
 mod sharp;
+#[cfg(test)]
+pub(super) mod testing;
 
 /// Where a photo was drawn, for the brushes.
 struct Drawn {
@@ -39,7 +41,7 @@ pub(super) fn show(
 ) -> Vec<Msg> {
     let mut picked = Vec::new();
     let area = ui.available_rect_before_wrap();
-    let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
+    let response = ui.allocate_rect(area, Sense::CLICK.union(Sense::DRAG));
     let panes = panes(area, 1 + view.compare.len());
     let Some((&first, others)) = panes.split_first() else { return picked };
     let scene = Scene { library, gallery, ui };

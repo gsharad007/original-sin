@@ -57,10 +57,15 @@ fn queued(
 /// Brings the row just picked into view, whether or not it is drawn.
 fn follow(moved: Option<usize>, first: usize, ui: &egui::Ui) {
     let Some(row) = moved else { return };
-    let (drawn, tall) = (ui.max_rect(), QUEUED + ui.spacing().item_spacing.y);
-    let top = f32::nearest_from(row).mul_add(tall, -f32::nearest_from(first) * tall) + drawn.top();
-    let place = egui::Rect::from_x_y_ranges(drawn.x_range(), top..=top + QUEUED);
-    ui.scroll_to_rect(place, None);
+    ui.scroll_to_rect(place((row, first), ui.max_rect(), ui.spacing().item_spacing.y), None);
+}
+
+/// Where a row is, or would be, among those drawn from the `first` on, which
+/// are this far apart.
+fn place((row, first): (usize, usize), drawn: egui::Rect, gap: f32) -> egui::Rect {
+    let below = f32::nearest_from(row) - f32::nearest_from(first);
+    let top = below.mul_add(QUEUED + gap, drawn.top());
+    egui::Rect::from_x_y_ranges(drawn.x_range(), top..=top + QUEUED)
 }
 
 fn booth(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -259,6 +264,16 @@ mod tests {
     use sin_core::{ContentHash, Dimensions, MediaKind};
 
     use super::*;
+
+    #[test]
+    fn a_row_is_found_above_and_below_those_drawn() {
+        let drawn = egui::Rect::from_min_max(egui::pos2(5.0, 10.0), egui::pos2(90.0, 70.0));
+        let found = [5, 2, 1].map(|row| place((row, 2), drawn, 3.0));
+        let tops = [3.0, 0.0, -1.0].map(|below: f32| below.mul_add(QUEUED + 3.0, 10.0));
+        assert_eq!(found.map(|rect| rect.top()), tops);
+        assert!(found.iter().all(|rect| (rect.height() - QUEUED).abs() < 0.01));
+        assert_eq!(found.map(|rect| (rect.left(), rect.right())), [(5.0, 90.0); 3]);
+    }
 
     fn shot(path: &str, width: u32) -> Facts {
         let content = ContentHash::from_bytes([1; 32]);

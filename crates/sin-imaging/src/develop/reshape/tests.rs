@@ -2,7 +2,7 @@ use image::{DynamicImage, Rgb, RgbImage};
 use sin_cast::NearestFrom as _;
 use sin_catalog::develop::{Crop, Optics};
 
-use super::source::curve;
+use super::source::{curve, reach};
 use super::*;
 
 const CAMERA: (u32, u32) = (4000, 3000);
@@ -36,6 +36,18 @@ fn even((recipe, camera): (&Develop, (u32, u32)), part: Part) {
             assert!(off < 0.06, "{off} off at {x}, {y} of {camera:?}");
         }
     }
+}
+
+#[test]
+fn a_smaller_picture_is_worked_out_in_smaller_squares() {
+    let squares = [(4000, 3000), (9000, 100), (192, 256), (30, 40), (1, 1)].map(square);
+    assert_eq!(squares, [15, 16, 4, 1, 1]);
+}
+
+#[test]
+fn as_much_is_read_as_the_points_need_and_two_pixels_round_it() {
+    assert_eq!(reach([12.5, 30.75, 20.0].into_iter(), 99.0), (10, 24));
+    assert_eq!(reach([-7.0, 120.0].into_iter(), 99.0), (-2, 105), "no further than the picture");
 }
 
 #[test]

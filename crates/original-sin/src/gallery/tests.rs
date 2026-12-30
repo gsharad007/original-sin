@@ -55,6 +55,7 @@ fn old_pictures_make_way_for_new_ones() {
         gallery.insert(key, texture(&ctx));
     }
     assert_eq!(gallery.len(), KEEP[1]);
+    assert_eq!(gallery.latest.len(), KEEP[1], "nor is it looked for any more");
     gallery.insert(Key::Tile(TileKey { z: 1, x: 0, y: 0 }), texture(&ctx));
     gallery.forget_tiles();
     assert_eq!(gallery.len(), KEEP[1]);

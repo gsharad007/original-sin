@@ -17,6 +17,8 @@ fn scene(width: u32, height: u32) -> DynamicImage {
     DynamicImage::ImageRgba8(picture)
 }
 
+mod kept;
+
 /// Every tool on its own, then all of them together.
 fn recipes() -> Vec<Develop> {
     let spot = Spot::new(0.4, 0.6, 0.2).expect("spot");
@@ -49,18 +51,33 @@ fn recipes() -> Vec<Develop> {
 
 #[test]
 fn a_part_is_the_same_as_that_part_of_the_whole() {
-    let photo = scene(1203, 707);
+    let photo = scene(643, 377);
     for recipe in recipes() {
         let drawing = Drawing::new(&photo, &recipe, None);
         let whole: Deep = drawing.whole();
-        for (corner, size) in
-            [((0, 0), (90, 80)), ((497, 243), (131, 77)), ((901, 500), (999, 999))]
+        for (corner, size) in [((0, 0), (90, 80)), ((237, 243), (61, 37)), ((501, 300), (999, 999))]
         {
             let part = Part { corner, size }.within(drawing.size());
             let ((x, y), (width, height)) = (part.corner, part.size);
             let cut = imageops::crop_imm(&whole, x, y, width, height).to_image();
             assert!(drawing.part::<u16>(part) == cut, "{part:?} of {recipe:?}");
         }
+    }
+}
+
+#[test]
+fn only_what_is_asked_for_is_worked() {
+    let small = measured(&scene(64, 48), &Develop::default());
+    assert!(tools(&Develop::default(), 1.0, Some(small)).is_empty());
+    assert!(!measures(&recipe(&[Adjust::Exposure(20), Adjust::Noise(20)])));
+    let measuring = [Adjust::AutoContrast(true), Adjust::AutoColour(true)].into_iter().chain([
+        Adjust::Dehaze(-1),
+        Adjust::Clarity(1),
+        Adjust::Effect(Effect::SoftFocus(1)),
+        Adjust::Effect(Effect::Glow(1)),
+    ]);
+    for one in measuring.map(|one| recipe(&[one])) {
+        assert!(measures(&one), "{one:?}");
     }
 }
 
@@ -71,12 +88,12 @@ fn ungrained(mut recipe: Develop) -> Develop {
 
 #[test]
 fn a_small_picture_looks_like_the_full_one_made_small() {
-    let photo = scene(1000, 640);
+    let photo = scene(600, 384);
     // WHY: grain is laid on the picture as it is drawn, each grain a pixel, whatever its size
     for recipe in recipes().into_iter().map(ungrained) {
-        let small = developed(&photo, &recipe, Some(500));
+        let small = developed(&photo, &recipe, Some(300));
         let full = DynamicImage::ImageRgba8(developed(&photo, &recipe, None));
-        let full = crate::scale::fitted(&full, 500).expect("smaller").into_rgba8();
+        let full = crate::scale::fitted(&full, 300).expect("smaller").into_rgba8();
         assert_eq!(small.dimensions(), full.dimensions());
         let (mean, _) = compared(&small, &full);
         assert!(mean < 3.0, "{mean} apart with {recipe:?}");

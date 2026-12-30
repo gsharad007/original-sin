@@ -106,7 +106,7 @@ fn less(plane: &[f32], other: &[f32]) -> Vec<f32> {
 /// Each square of four values averaged into one. Past the right and bottom
 /// edges, the edge's values count again.
 fn halved(plane: &[f32], width: usize) -> Vec<f32> {
-    let mut small = Vec::with_capacity((plane.len() / width).div_ceil(2) * width.div_ceil(2));
+    let mut small = Vec::with_capacity(plane.len());
     for rows in plane.chunks(2 * width) {
         let (upper, lower) = rows.split_at(width.min(rows.len()));
         let lower = if lower.is_empty() { upper } else { lower };

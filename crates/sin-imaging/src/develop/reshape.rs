@@ -41,9 +41,27 @@ pub(super) struct Shape {
 /// A picture turned or bent.
 struct Turned {
     mapping: Mapping,
-    /// How the lens's faults change what is read, if they do.
-    reading: Option<Reading>,
+    lens: Lens,
     camera: (f64, f64),
+}
+
+/// What the lens's faults change: the light only, or where red and blue are
+/// as well.
+enum Lens {
+    Faultless,
+    Dim(Reading),
+    Fringed(Reading),
+}
+
+impl Lens {
+    fn new(recipe: &Develop, camera: (f64, f64)) -> Self {
+        let optics = &recipe.optics;
+        match (optics.reads_apart(), optics.moves_colours()) {
+            (false, _) => Self::Faultless,
+            (true, false) => Self::Dim(optics.reading(camera)),
+            (true, true) => Self::Fringed(optics.reading(camera)),
+        }
+    }
 }
 
 impl Shape {
@@ -61,8 +79,8 @@ impl Shape {
         let camera = (f64::from(camera.0), f64::from(camera.1));
         let whole = recipe.shape(f64::from(whole.0), f64::from(whole.1));
         let fitted = crate::scale::fit(pixel_count(whole.0), pixel_count(whole.1), longest);
-        let reading = recipe.optics.reads_apart().then(|| recipe.optics.reading(camera));
-        let turned = Turned { mapping: recipe.mapping(camera.0, camera.1), reading, camera };
+        let mapping = recipe.mapping(camera.0, camera.1);
+        let turned = Turned { mapping, lens: Lens::new(recipe, camera), camera };
         Self { size: fitted, turned: Some(turned), corner: (0, 0) }
     }
 
@@ -86,28 +104,42 @@ fn shares(corner: (u32, u32), whole: (u32, u32)) -> (f64, f64) {
 }
 
 impl Turned {
-    /// The pixels of one part of a picture of `whole` pixels.
-    fn drawn(&self, camera: &Camera<'_>, (part, whole): (Part, (u32, u32))) -> Tile {
-        let under = |corner| self.mapping.source(shares(corner, whole));
-        let Some(reading) = &self.reading else {
-            let places = Places::new((part, square(whole)), |corner| under(corner).into());
-            return places.filled((camera, whole), |source, at: [f64; 2]| source.at(at));
-        };
-        let places =
-            Places::new((part, square(whole)), |corner| self.apart(under(corner), reading));
-        places.filled((camera, whole), Source::apart)
+    /// The pixels of one part of a picture of so many.
+    fn drawn(&self, camera: &Camera<'_>, place: (Part, (u32, u32))) -> Tile {
+        let on = (camera, place);
+        match &self.lens {
+            Lens::Faultless => self.read(on, (Into::into, Source::at)),
+            Lens::Dim(lens) => self.read(on, (|at| lit(at, lens), Source::lit)),
+            Lens::Fringed(lens) => self.read(on, (|at| self.apart(at, lens), Source::apart)),
+        }
+    }
+
+    /// The pixels, each `read` by what `at` says of where on the camera
+    /// picture it is.
+    fn read<const N: usize>(
+        &self,
+        (camera, (part, whole)): (&Camera<'_>, (Part, (u32, u32))),
+        (at, read): (impl Fn((f64, f64)) -> [f64; N], impl Fn(&Source, [f64; N]) -> [f32; 4]),
+    ) -> Tile {
+        let under = |corner| at(self.mapping.source(shares(corner, whole)));
+        Places::new((part, square(whole)), under).filled((camera, whole), read)
     }
 
     /// Where green, red and blue are read for one point of the camera
     /// picture, across then down, and what their light is multiplied by.
     fn apart(&self, (x, y): (f64, f64), reading: &Reading) -> [f64; 7] {
         let (across, down) = (self.camera.0 / 2.0, self.camera.1 / 2.0);
-        let away =
-            |scale: f64| [(x - across).mul_add(scale, across), (y - down).mul_add(scale, down)];
+        // WHY: just the point itself where the lens leaves a colour in its place, which is then read once
+        let away = |more: f64| [(x - across).mul_add(more, x), (y - down).mul_add(more, y)];
         let lens = reading.lens((x, y));
-        let ([red_x, red_y], [blue_x, blue_y]) = (away(lens.red), away(lens.blue));
+        let ([red_x, red_y], [blue_x, blue_y]) = (away(lens.red - 1.0), away(lens.blue - 1.0));
         [x, y, red_x, red_y, blue_x, blue_y, lens.light]
     }
+}
+
+/// A point of the camera picture, and what its light is multiplied by.
+fn lit((x, y): (f64, f64), reading: &Reading) -> [f64; 3] {
+    [x, y, reading.lens((x, y)).light]
 }
 
 /// What is read for each pixel of a part, known at the corners of squares.
@@ -123,8 +155,7 @@ struct Places<const N: usize> {
 impl<const N: usize> Places<N> {
     fn new((part, square): (Part, u32), at: impl Fn((u32, u32)) -> [f64; N]) -> Self {
         let lines = |from: u32, size: u32| {
-            let last = (from + size).div_ceil(square).max(from / square + 1);
-            (from / square..=last).map(move |line| line * square)
+            (from / square..=(from + size).div_ceil(square)).map(move |line| line * square)
         };
         let columns: Vec<u32> = lines(part.corner.0, part.size.0).collect();
         let rows = lines(part.corner.1, part.size.1);

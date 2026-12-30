@@ -75,8 +75,10 @@ fn nothing_asked_changes_nothing() {
     let noisy = halves(2_000);
     assert_eq!(drawn(&noisy, &Develop::default()), noisy);
     let line = Deep::from_pixel(1, 5, Rgba([9, 9, 9, 9]));
-    for made in [denoised(&line, 50), dehazed(&line, 50), clarified(&line, 50)] {
-        assert_eq!(made, line, "nothing to find on a thin line of one colour");
+    for line in [line, Deep::from_pixel(1, 1, Rgba([9, 9, 9, 9]))] {
+        for made in [denoised(&line, 50), dehazed(&line, 50), clarified(&line, 50)] {
+            assert_eq!(made, line, "nothing to find on a thin line of one colour");
+        }
     }
 }
 
@@ -93,6 +95,12 @@ fn colour_noise_is_smoothed_more_than_brightness() {
     let apart =
         |p: &Deep| p.pixels().map(|p| (f64::from(p.0[0]) - f64::from(p.0[1])).abs()).sum::<f64>();
     assert!(apart(&smoothed) < apart(&blotchy) * 0.5);
+}
+
+#[test]
+fn noise_reaches_less_far_the_smaller_the_picture() {
+    let margin = |scale| Noise::new(70, scale).expect("a tool").margin();
+    assert_eq!([1.0, 0.6, 0.5, 0.1].map(margin), [16, 12, 8, 4]);
 }
 
 #[test]

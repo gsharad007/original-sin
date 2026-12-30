@@ -326,3 +326,15 @@ fn a_colour_is_averaged_around_a_point_and_only_inside() {
     assert_eq!(colour_at(&image, (1.2, 0.5), 1), None);
     assert_eq!(colour_at(&DynamicImage::new_rgb8(0, 0), (0.5, 0.5), 1), None);
 }
+
+#[test]
+fn a_photo_in_an_added_folder_is_read_from_there_while_it_is_there() {
+    let (root, added) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    let path = added.path().join("a.jpg");
+    fs::write(&path, jpeg(300, 100)).expect("write");
+    let content = ContentHash::from_bytes([8; 32]);
+    let read = || base_or_kept((root.path(), &path), (content, Some(root.path())), 150);
+    assert!(read().is_some());
+    fs::remove_file(&path).expect("remove");
+    assert!(read().is_none(), "nor is a copy of it kept");
+}

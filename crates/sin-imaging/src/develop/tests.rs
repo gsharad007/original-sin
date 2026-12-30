@@ -203,8 +203,30 @@ fn tone_and_finish_change_the_pixels() {
     let auto = developed(&image, &recipe(&[Adjust::AutoContrast(true)]), None);
     let lightest = auto.pixels().map(|p| p.0[0]).max();
     assert!(lightest > Some(240));
-    let counted = tone::levels_of(&chain::measured(&image, &Develop::default()));
-    assert_eq!(counted[0].iter().sum::<u32>(), 64 * 16);
+}
+
+#[test]
+fn levels_are_counted_only_for_the_automatic_fixes() {
+    let image = gradient(64, 16);
+    let sum = |adjusts: &[Adjust]| counted(&image, &recipe(adjusts))[0].iter().sum::<u32>();
+    assert_eq!(sum(&[Adjust::Exposure(20)]), 0);
+    assert_eq!(sum(&[Adjust::AutoContrast(true)]), 64 * 16);
+    assert_eq!(sum(&[Adjust::AutoColour(true)]), 64 * 16);
+}
+
+#[test]
+fn a_colour_between_pixels_is_blended_from_those_round_it() {
+    let pixels = RgbaImage::from_fn(3, 2, |x, y| {
+        Rgba([
+            10 * u8::try_from(x * x).expect("small"),
+            100 * u8::try_from(y).expect("small"),
+            7,
+            9,
+        ])
+    });
+    assert_eq!(bilinear(&pixels, 0.25, 0.5), [2.5, 50.0, 7.0, 9.0]);
+    assert_eq!(bilinear(&pixels, 1.5, 1.0), [25.0, 100.0, 7.0, 9.0]);
+    assert_eq!(bilinear(&pixels, 9.0, -3.0), [40.0, 0.0, 7.0, 9.0], "the edge carries on");
 }
 
 #[test]
@@ -298,4 +320,12 @@ fn noise_is_reduced_less_on_a_small_preview() {
     );
     let plain = developed(&photo, &Develop::default(), Some(50));
     assert!(compared(&small, &plain).0 < compared(&full, &photo.to_rgba8()).0 * 0.7);
+}
+
+#[test]
+fn a_photo_need_be_no_smaller_for_what_is_shown_of_a_strip_or_of_nothing() {
+    let plain = Develop::default();
+    let sizes = [(1, 100), (100, 1), (0, 100), (100, 0), (40, 30)];
+    let found = sizes.map(|size| needed(size, &plain, 50));
+    assert_eq!(found, [Some(50), Some(50), None, None, None]);
 }

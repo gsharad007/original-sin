@@ -42,6 +42,9 @@ fn the_panel_says_that_changes_go_to_all_that_are_chosen() {
     harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
     harness.run();
     harness.get_by_label(&said(3));
+    harness.state_mut().app.library.selected.pop_first();
+    harness.run();
+    harness.get_by_label(&said(2));
     harness.key_press(Key::Enter);
     harness.run();
     assert!(harness.state().app.library.viewer.is_some());

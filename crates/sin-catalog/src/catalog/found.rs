@@ -118,12 +118,13 @@ impl Catalog {
 
     /// When each photo was taken, in order.
     pub(super) fn timeline(&self) -> &[Taken] {
-        found_once(&self.found.taken, || timeline::of(&self.entries))
+        found_once(&self.found.taken, || timeline::of(&self.entries)).as_slice()
     }
 
     /// Runs of photos taken one after another by one camera.
     pub fn bursts(&self) -> &[Vec<usize>] {
         found_once(&self.found.bursts, || quality::bursts(&self.entries, self.timeline()))
+            .as_slice()
     }
 
     /// The best photo of each burst whose photos were all judged. Unless
@@ -137,12 +138,12 @@ impl Catalog {
 
     /// The events among the photos, oldest first.
     pub fn events(&self) -> &[Event] {
-        found_once(&self.found.events, || events::find(&self.entries, self.timeline()))
+        found_once(&self.found.events, || events::find(&self.entries, self.timeline())).as_slice()
     }
 
     /// The trips among the photos, oldest first.
     pub fn trips(&self) -> &[Trip] {
-        found_once(&self.found.trips, || trips::find(&self.entries, self.timeline()))
+        found_once(&self.found.trips, || trips::find(&self.entries, self.timeline())).as_slice()
     }
 
     /// Finds again when next asked what hangs on when and where these photos

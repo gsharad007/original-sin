@@ -75,6 +75,18 @@ fn an_album_is_shared_from_its_menu_with_the_addresses_written() {
 }
 
 #[test]
+fn an_address_is_wrong_only_once_something_is_written() {
+    let mut harness = asking(library_app());
+    let is_red = |harness: &Harness<'static, State>| {
+        let words = super::drawn::words(harness);
+        words.iter().any(|(_, colour)| *colour == crate::view::theme::DANGER)
+    };
+    assert!(!is_red(&harness));
+    write(&mut harness, "ann");
+    assert!(is_red(&harness));
+}
+
+#[test]
 fn typing_in_the_open_dialog_writes_addresses_and_leaves_the_photos() {
     let mut harness = asking(library_app());
     let before = metas(&harness);

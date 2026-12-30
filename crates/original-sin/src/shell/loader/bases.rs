@@ -128,3 +128,48 @@ fn source_side(look: &Look, side: u32) -> u32 {
     let least = (right - left).min(bottom - top).max(0.01);
     pixel_count(f64::from(side) * mapping.zoom() / least)
 }
+
+#[cfg(test)]
+mod tests {
+    use sin_catalog::develop::{Crop, Develop};
+
+    use super::*;
+
+    fn look(path: &str, develop: Develop) -> Look {
+        Look { path: path.into(), content: ContentHash::from_bytes([5; 32]), develop }
+    }
+
+    #[test]
+    fn as_many_stay_scaled_as_are_looked_at_together() {
+        let bases = Bases::default();
+        for at in 0..SCALED + 2 {
+            let look = look(&format!("{at}.png"), Develop::default());
+            let decode = |_| Some(DynamicImage::new_rgb8(30, 20));
+            assert!(bases.fitted((&look, 10), decode).is_some());
+        }
+        assert_eq!(bases.scaled.lock().len(), SCALED);
+    }
+
+    #[test]
+    fn the_decoded_may_take_just_as_much_memory_as_there_is_for_them() {
+        let bases = Bases::default();
+        let half = || DynamicImage::new_luma8(1 << 14, 3 << 12);
+        assert_eq!(2 * half().as_bytes().len(), DECODED_BYTES);
+        for (path, left) in [("a.png", 1), ("b.png", 2), ("c.png", 2)] {
+            let kept = bases.keep((&look(path, Develop::default()), 10), half());
+            assert_eq!(kept.width(), 1 << 14);
+            assert_eq!(bases.decoded.lock().len(), left);
+        }
+    }
+
+    #[test]
+    fn a_photo_is_decoded_larger_the_less_of_it_is_shown() {
+        let side = |crop| {
+            let develop = Develop { crop, ..Develop::default() };
+            source_side(&look("a.png", develop), 1000)
+        };
+        assert_eq!(side(None), 1000);
+        assert_eq!(side(Crop::new(0.25, 0.25, 0.75, 1.0)), 2000);
+        assert_eq!(side(Crop::new(0.25, 0.5, 1.0, 0.75)), 4000);
+    }
+}

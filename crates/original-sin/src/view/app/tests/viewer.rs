@@ -16,6 +16,16 @@ fn the_viewer_compares_up_to_four_photos() {
 }
 
 #[test]
+fn each_photo_compared_has_its_own_place() {
+    let mut app = library_app();
+    let [first, second] = ["a.jpg", "b.jpg"].map(|name| app.library.catalog.find(name.as_ref()));
+    let compare = second.into_iter().collect();
+    app.library.viewer = first.map(|at| Viewer { compare, ..Viewer::new(at) });
+    let words = drawn::words(&harness(app));
+    assert_eq!(words.iter().filter(|(word, _)| word == "\u{2026}").count(), 2, "{words:?}");
+}
+
+#[test]
 fn the_heading_is_one_row_within_the_window() {
     let mut harness = focused_on_a();
     for _ in 0..5 {

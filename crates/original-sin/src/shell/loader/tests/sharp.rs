@@ -59,10 +59,14 @@ fn queued(keys: Vec<Key>) -> Queue {
     queue
 }
 
+/// The photo with only its exposure changed.
+fn exposed(exposure: i8) -> Key {
+    edited(ContentHash::from_bytes([5; 32]), Develop { exposure, ..Develop::default() })
+}
+
 #[test]
 fn a_photo_is_drawn_by_one_worker_at_a_time() {
-    let content = ContentHash::from_bytes([5; 32]);
-    let draft = |exposure| edited(content, Develop { exposure, ..Develop::default() });
+    let (content, draft) = (ContentHash::from_bytes([5; 32]), exposed);
     let mut queue = queued(vec![full("b.png", content), draft(1)]);
     let taken = queue.take().expect("the newest").key;
     assert_eq!(taken, draft(1));
@@ -84,6 +88,26 @@ fn what_is_no_longer_on_screen_is_not_drawn() {
     let dropped: Vec<Key> = dropped.into_iter().map(|job| job.key).collect();
     assert_eq!(dropped, [full("b.png", content), part((0, 0))]);
     assert_eq!((queue.asked.len(), queue.parts.len()), (2, 1), "a thumbnail is kept for later");
+}
+
+#[test]
+fn a_newer_wish_for_a_photo_takes_the_place_of_the_older() {
+    let (content, draft) = (ContentHash::from_bytes([5; 32]), exposed);
+    let mut queue = queued(vec![draft(1), full("b.png", content)]);
+    assert_eq!(queue.ask(vec![full("b.png", content)], None).len(), 0, "it is the same");
+    let dropped = queue.ask(vec![draft(2)], None);
+    assert_eq!(dropped.into_iter().map(|job| job.key).collect::<Vec<_>>(), [draft(1)]);
+}
+
+#[test]
+fn only_so_many_wait_and_the_oldest_makes_way() {
+    let content = ContentHash::from_bytes([5; 32]);
+    let some = |range: std::ops::Range<usize>| -> Vec<Key> {
+        range.map(|at| thumb(format!("{at}.png"), content)).collect()
+    };
+    let mut queue = queued(some(0..QUEUE_LIMIT));
+    let dropped = queue.ask(some(QUEUE_LIMIT..QUEUE_LIMIT + 1), None);
+    assert_eq!(dropped.into_iter().map(|job| job.key).collect::<Vec<_>>(), some(0..1));
 }
 
 #[test]

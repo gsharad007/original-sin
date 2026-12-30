@@ -38,18 +38,16 @@ impl Haze {
     /// Haze taken away by `amount` above nought, or added below, from -100
     /// to 100, from the picture `small` is a copy of.
     pub(in crate::develop) fn new(amount: i8, small: &Tile) -> Option<Self> {
-        if amount == 0 {
-            return None;
-        }
         let measured = Measured { small, width: small.width() };
-        let sky = measured.sky();
-        let strength = f32::from(amount.clamp(-100, 100)) / 100.0;
-        let kind = if strength < 0.0 {
-            Kind::Laid(-strength * 0.5)
-        } else {
-            Kind::Cleared(measured.through(sky, MOST * strength))
-        };
-        Some(Self { sky, kind })
+        let strength = f32::from(amount.unsigned_abs().min(100)) / 100.0;
+        match amount {
+            0 => None,
+            ..0 => Some(Self { sky: measured.sky(), kind: Kind::Laid(strength * 0.5) }),
+            _ => {
+                let sky = measured.sky();
+                Some(Self { sky, kind: Kind::Cleared(measured.through(sky, MOST * strength)) })
+            }
+        }
     }
 }
 

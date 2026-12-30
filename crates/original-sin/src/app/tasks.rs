@@ -306,13 +306,13 @@ impl Tasks {
 
     /// How far the work has got; work that ends when counted ends here.
     pub fn progress(&mut self, kind: Kind, done: usize, total: usize) {
-        if let Some(task) = self.get_mut(kind) {
-            (task.done, task.total, task.fetching) = (done, total, false);
-        } else if kind.ends_when_counted() && done < total {
-            self.running.push(Task { done, ..Task::new(kind, kind.name(), total) });
-        }
-        if kind.ends_when_counted() && done >= total {
+        let is_counted = kind.ends_when_counted();
+        if is_counted && done >= total {
             self.finish(kind);
+        } else if let Some(task) = self.get_mut(kind) {
+            (task.done, task.total, task.fetching) = (done, total, false);
+        } else if is_counted {
+            self.running.push(Task { done, ..Task::new(kind, kind.name(), total) });
         }
     }
 

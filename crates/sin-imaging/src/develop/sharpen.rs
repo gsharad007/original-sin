@@ -42,7 +42,7 @@ const SOFT: [f32; 4] = [86.0 / 256.0, 60.0 / 256.0, 21.0 / 256.0, 4.0 / 256.0];
 /// A plane blurred a little: across each row, then down each column, a
 /// whole row at a time. Past an edge, the edge's values carry on.
 fn soft(mut plane: Vec<f32>, width: usize) -> Vec<f32> {
-    let mut padded = Vec::with_capacity(width + 6);
+    let mut padded = Vec::new();
     for row in plane.chunks_mut(width) {
         let ends = [row.first(), row.last()].map(|end| end.copied().unwrap_or_default());
         padded.clear();

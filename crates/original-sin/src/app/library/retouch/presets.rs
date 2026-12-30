@@ -103,7 +103,7 @@ mod tests {
         assert!(given.crop.is_some() && given.exposure == 20);
         assert_eq!(given.finish, Finish::BlackWhite);
         assert_eq!(library.retouch(Msg::ApplyPreset(5)), []);
-        drop(library.retouch(Msg::ForgetPreset(5)));
+        drop(library.retouch(Msg::ForgetPreset(1)));
         drop(library.retouch(Msg::ForgetPreset(0)));
         assert_eq!(library.retouch.presets, []);
     }

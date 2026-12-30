@@ -1,42 +1,14 @@
 use eframe::egui::pos2;
 use sin_catalog::develop::Crop;
-use sin_core::Dimensions;
 
 use super::*;
 use crate::app::library::testing;
-
-/// A photo whose file says it is this big.
-pub(in super::super) fn sized(width: u32, height: u32) -> Entry {
-    let mut entry = testing::entry("a.jpg", "2024:03:01 10:00:00");
-    entry.facts.shape = Dimensions::try_new(width, height);
-    entry
-}
-
-fn texture(ctx: &egui::Context, size: [usize; 2]) -> TextureHandle {
-    let image = egui::ColorImage::filled(size, egui::Color32::GRAY);
-    ctx.load_texture("t", image, egui::TextureOptions::LINEAR)
-}
-
-fn run(ctx: &egui::Context, time: f64, mut show: impl FnMut(&egui::Ui)) {
-    let input = egui::RawInput { time: Some(time), ..egui::RawInput::default() };
-    ctx.run_ui(input, |ui| show(ui)).textures_delta.clear();
-}
-
-/// What `test` makes of a frame on a screen of this many pixels a point.
-pub(in super::super) fn on_a_screen<T>(dots: f32, test: impl Fn(&egui::Ui) -> T) -> T {
-    let ctx = egui::Context::default();
-    ctx.set_pixels_per_point(dots);
-    let mut made = None;
-    for time in [0.0, 1.0] {
-        run(&ctx, time, |ui| made = Some(test(ui)));
-    }
-    made.expect("a frame")
-}
+use crate::view::library::viewer::testing::{on_a_screen, run, sized, texture};
 
 #[test]
 fn a_photo_is_as_big_as_its_file_says_held_as_its_picture_shows() {
     let ctx = egui::Context::default();
-    let (upright, wide) = (texture(&ctx, [192, 256]), texture(&ctx, [128, 64]));
+    let (upright, wide) = (texture(&ctx, (192, 256)), texture(&ctx, (128, 64)));
     let plain = Develop::default();
     let entry = sized(4000, 3000);
     let here = |texture, recipe| Some(Here { texture, recipe, is_whole: false });
@@ -45,13 +17,29 @@ fn a_photo_is_as_big_as_its_file_says_held_as_its_picture_shows() {
     let strip = Develop { crop: Crop::new(0.0, 0.0, 1.0, 0.25), ..Develop::default() };
     let size = full_size(&entry, &strip, here(&upright, &plain));
     assert_eq!(size, vec2(3000.0, 1000.0));
-    let cut = texture(&ctx, [300, 100]);
+    let cut = texture(&ctx, (300, 100));
     let size = full_size(&entry, &plain, here(&cut, &strip));
     assert_eq!(size, vec2(3000.0, 4000.0), "a wide crop of an upright photo");
     let unknown = testing::entry("a.jpg", "2024:03:01 10:00:00");
     assert_eq!(full_size(&unknown, &plain, here(&wide, &plain)), vec2(2560.0, 1280.0));
     let whole = Some(Here { texture: &wide, recipe: &plain, is_whole: true });
     assert_eq!(full_size(&unknown, &plain, whole), vec2(128.0, 64.0));
+}
+
+#[test]
+fn only_a_picture_held_the_other_way_turns_a_photo() {
+    let ctx = egui::Context::default();
+    let plain = Develop::default();
+    let size = |(width, height), picture| {
+        let texture = &texture(&ctx, picture);
+        let here = Here { texture, recipe: &plain, is_whole: false };
+        let size = full_size(&sized(width, height), &plain, Some(here));
+        (size.x, size.y)
+    };
+    assert_eq!(size((3000, 4000), (192, 256)), (3000.0, 4000.0));
+    assert_eq!(size((3000, 4000), (256, 192)), (4000.0, 3000.0));
+    assert_eq!(size((3999, 4000), (256, 256)), (3999.0, 4000.0), "all but square");
+    assert_eq!(size((4000, 3999), (256, 256)), (4000.0, 3999.0));
 }
 
 #[test]
@@ -93,4 +81,10 @@ fn edits_are_settled_once_they_rest() {
     library.retouch.draft = Some(edits.clone());
     assert!(!settled(&library, 2.0) && !settled(&library, 2.1));
     assert!(settled(&library, 2.2));
+}
+
+#[test]
+fn a_photo_is_too_large_only_past_the_most_pixels() {
+    assert!(!is_too_large(vec2(8000.0, 8000.0)));
+    assert!(is_too_large(vec2(8000.0, 8001.0)));
 }

@@ -87,6 +87,19 @@ mod tests {
         assert!((2025..3000).contains(&today().year()));
     }
 
+    /// WHY: Explorer opens a window even for a file that is gone.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_is_gone_is_said_not_to_open() {
+        let (post, inbox) = crate::shell::tests::post();
+        open_path(Path::new("/no/such/photo.jpg"), &post);
+        let told = inbox.try_iter().find_map(|msg| match msg {
+            crate::app::Msg::Tasks(tasks::Msg::Say(said)) => Some(said),
+            _ => None,
+        });
+        assert!(told.is_some_and(|said| said.starts_with("Could not open /no/such/photo.jpg: ")));
+    }
+
     #[test]
     fn what_does_not_open_is_told() {
         let photo = Path::new("/photos/a.jpg");

@@ -40,3 +40,21 @@ pub(super) fn full(shared: &Shared, root: &Path, (look, side): (&Look, u32)) -> 
     let draw = || shared.card.developed((&look.path, look.content), &base, &look.develop, side);
     Some(if look.develop.is_untouched() { draw() } else { shared.pace.noted(draw) })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn how_many_pixels_are_drawn_a_millisecond_is_known_after_the_first() {
+        let pace = Pace::default();
+        assert_eq!(pace.last(), None);
+        let slowly = || {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            RgbaImage::new(4000, 100)
+        };
+        assert_eq!(pace.noted(slowly).dimensions(), (4000, 100));
+        let last = pace.last().expect("noted");
+        assert!((400..=20_000).contains(&last), "{last} pixels a millisecond");
+    }
+}

@@ -78,4 +78,16 @@ fn what_did_not_come_over_is_known_only_for_the_import_it_is_missing_from() {
     assert_eq!(app.left_behind(), None);
     app.drive.stage = done("/t", &[]);
     assert_eq!(app.left_behind(), None);
+    app.phone.stage = copied("/t", &["c.jpg: locked"]);
+    assert_eq!(app.left_behind(), Some(("Pixel", &["c.jpg: locked".to_owned()][..])));
+    app.phone.stage = copied("/other", &["c.jpg: locked"]);
+    assert_eq!(app.left_behind(), None);
+}
+
+/// What a phone comes to once copied from into this folder.
+fn copied(folder: &str, failed: &[&str]) -> phone::Stage {
+    let failed = failed.iter().map(ToString::to_string).collect();
+    let folder = folder.into();
+    let staged = sin_devices::portable::Staged { folder, failed, ..Default::default() };
+    phone::Stage::Done { device: "Pixel".into(), staged }
 }

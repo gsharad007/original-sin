@@ -27,7 +27,7 @@ impl Tool for Areas<'_> {
         let placed: Vec<(Placed, Local)> = self.0.local.iter().map(placed).collect();
         tile.each(|place, rgb| {
             let areas = placed.iter().map(|(area, local)| (area.weight(place), local));
-            let felt = areas.filter(|(weight, _)| *weight > 0.0);
+            let felt = areas.filter(|(weight, _)| *weight != 0.0);
             each(felt.fold(rgb, |rgb, (weight, local)| adjusted(rgb, local, weight)), held)
         });
     }

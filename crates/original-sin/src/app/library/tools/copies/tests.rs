@@ -84,3 +84,10 @@ fn videos_alone_are_refused_before_a_folder_is_asked_for() {
     assert_eq!(library.tool(Msg::Run(Tool::Upload)), []);
     assert_eq!(library.notice.as_deref(), Some("There are no photos here to upload."));
 }
+
+#[test]
+fn the_videos_left_out_are_not_counted_as_copies_to_make() {
+    let mut library = library(&["a.jpg", "b.jpg", "clip.mp4"]);
+    drop(library.tool(Msg::Picked(Purpose::Export, "/out".into())));
+    assert_eq!(library.tasks.get(Kind::Export).map(|task| task.total), Some(2));
+}

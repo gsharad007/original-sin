@@ -107,3 +107,6 @@ impl Scene<'_> {
 }
 
 const NOTHING: Drawn = Drawn { fitted: 1.0, rect: None, size: Vec2::ZERO, turns: 0 };
+
+#[cfg(test)]
+mod tests;

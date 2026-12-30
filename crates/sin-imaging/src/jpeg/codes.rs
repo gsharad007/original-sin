@@ -65,12 +65,8 @@ pub(super) struct Code {
 impl Code {
     pub(super) fn of(counts: &[u64; 256]) -> Self {
         let mut counts: Vec<u64> = counts.to_vec();
-        // WHY: a decoder may refuse a code without a single symbol
-        if let Some(first) = counts.first_mut() {
-            *first += 1;
-        }
         let mut depths = depths(&counts);
-        while depths.iter().any(|depth| *depth > LONGEST) {
+        while depths.iter().max() > Some(&LONGEST) {
             counts.iter_mut().filter(|count| **count > 0).for_each(|count| *count = *count / 2 + 1);
             depths = self::depths(&counts);
         }
@@ -100,7 +96,7 @@ impl Code {
         for (symbol, length) in self.symbols.iter().zip(each) {
             next <<= length - before;
             if let Some(word) = words.get_mut(usize::from(*symbol)) {
-                *word = next << 8 | length;
+                *word = (next << 8) + length;
             }
             next += 1;
             before = length;
@@ -129,4 +125,44 @@ fn depths(counts: &[u64]) -> Vec<usize> {
     (0..NONE)
         .map(|symbol| std::iter::successors(above(symbol), |node| above(*node)).count())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The counts of the first symbols, the others never used.
+    fn counted(used: &[u64]) -> [u64; 256] {
+        std::array::from_fn(|at| used.get(at).copied().unwrap_or_default())
+    }
+
+    /// Each as often as the two before it together, which makes the longest
+    /// codes there are.
+    fn growing(many: usize) -> [u64; 256] {
+        let each = std::iter::successors(Some((1, 1)), |(one, other)| Some((*other, one + other)));
+        counted(&each.map(|(count, _)| count).take(many).collect::<Vec<_>>())
+    }
+
+    /// How many bits each symbol takes, of those that are used.
+    fn lengths(counts: &[u64; 256]) -> Vec<u32> {
+        let words = Code::of(counts).words();
+        words.into_iter().map(|word| word & 0xFF).filter(|length| *length > 0).collect()
+    }
+
+    #[test]
+    fn the_more_often_a_symbol_is_used_the_fewer_bits_it_takes() {
+        assert_eq!(lengths(&counted(&[45, 13, 12, 16, 9, 5])), [1, 3, 3, 3, 4, 5]);
+        assert_eq!(lengths(&counted(&[7])), [1]);
+        let code = Code::of(&counted(&[0, 7, 0, 90, 30]));
+        assert_eq!((&code.lengths[..4], &code.symbols[..]), (&[1, 1, 1, 0][..], &[3, 4, 1][..]));
+        assert_eq!(code.words()[..6], [0, 0b110 << 8 | 3, 0, 1, 0b10 << 8 | 2, 0]);
+    }
+
+    #[test]
+    fn a_code_of_the_most_bits_allowed_is_kept_and_a_longer_one_shortened() {
+        assert_eq!(lengths(&growing(16)), (1..=16).rev().collect::<Vec<_>>());
+        let shortened = lengths(&growing(60));
+        assert_eq!((shortened.len(), shortened.iter().max()), (60, Some(&16)));
+        assert_eq!(shortened.last(), Some(&2), "what is used most is still short");
+    }
 }

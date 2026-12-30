@@ -116,6 +116,25 @@ fn thumbnails_full_pictures_and_tiles_arrive_in_the_gallery() {
     assert!(gallery.has_failed(&keys[3]));
 }
 
+#[test]
+fn a_worker_goes_on_until_no_one_takes_its_pictures() {
+    let shared = Shared::new(None, (Canned::new(Ok(png())), ""), 0);
+    let (shared, ctx) = (&shared, &egui::Context::default());
+    let ask = |names: &[&str]| {
+        let keys = names.iter().map(|name| full(*name, ContentHash::from_bytes([3; 32])));
+        assert_eq!(shared.line().ask(keys.collect(), None).len(), 0);
+        shared.ready.notify_all();
+    };
+    std::thread::scope(|scope| {
+        let (sender, done) = channel();
+        scope.spawn(move || work_on_photos(shared, (&sender, ctx)));
+        ask(&["gone.png", "lost.png"]);
+        assert!([done.recv(), done.recv()].iter().all(Result::is_ok), "both are handed over");
+        drop(done);
+        ask(&["last.png"]);
+    });
+}
+
 /// A few photos written into `root`, with made-up contents.
 fn photos_in(root: &Path) -> Vec<(PathBuf, ContentHash)> {
     (0..4_u8)
@@ -220,6 +239,30 @@ fn no_more_are_made_ahead_than_the_cache_has_room_for() {
 }
 
 #[test]
+fn no_more_are_made_ahead_once_told_to_stop() {
+    let (root, cache) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    let photos: Vec<_> = (0..300_u16)
+        .map(|at| {
+            let [low, high] = at.to_le_bytes();
+            let mut content = [low; 32];
+            content[0] = high;
+            std::fs::write(root.path().join(format!("{at}.png")), png()).expect("photo");
+            (PathBuf::from(format!("{at}.png")), ContentHash::from_bytes(content))
+        })
+        .collect();
+    let (_ctx, loader) = started(Some(cache.path()));
+    let (tell, heard) = listener();
+    loader.make_ahead(making(root.path(), &photos, u64::MAX), tell);
+    let begun = |news: &Told| matches!(news, Told::Progress(1.., _));
+    assert!(heard.iter().any(|news| begun(&news)), "every worker goes on to the next");
+    loader.stop_ahead();
+    assert_eq!(loader.ahead(), None);
+    std::thread::sleep(Duration::from_millis(300));
+    let made = photos.iter().filter(|(_, c)| picture::thumbnail_file(cache.path(), *c).exists());
+    assert!(made.count() < photos.len(), "the rest are not made");
+}
+
+#[test]
 fn a_new_tile_server_starts_afresh_and_failed_tiles_are_marked() {
     let ctx = egui::Context::default();
     let mut loader =
@@ -239,7 +282,8 @@ fn a_long_queue_drops_its_oldest_requests() {
     let content = ContentHash::from_bytes([4; 32]);
     let many = (0..QUEUE_LIMIT * 3).map(|at| thumb(format!("{at}.png"), content)).collect();
     loader.request(many, None);
-    assert!(loader.pending.len() <= QUEUE_LIMIT * 3);
+    let left = loader.pending.len();
+    assert!((QUEUE_LIMIT..QUEUE_LIMIT * 3).contains(&left), "{left} can not be asked for again");
     let mut gallery = Gallery::default();
     settle(&mut loader, &mut gallery, &ctx, 0);
 }

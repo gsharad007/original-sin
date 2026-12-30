@@ -122,3 +122,17 @@ impl Key {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thumbnail_is_stretched_a_little_before_the_large_one_is_made() {
+        let entry = crate::app::library::testing::entry("a.jpg", "2024:03:01 10:00:00");
+        let most = 256.0 * STRETCH;
+        let sides = [200.0, most, most + 0.5].map(|across| Key::thumb_for(&entry, across));
+        let sides = sides.map(|key| if let Key::Thumb(_, side) = key { side } else { 0 });
+        assert_eq!(sides, [THUMB_SIDE, THUMB_SIDE, LARGE_THUMB_SIDE]);
+    }
+}

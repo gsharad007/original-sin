@@ -1,5 +1,7 @@
 use image::{GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
 
+use sin_catalog::develop::{Patch, Spot};
+
 use super::*;
 
 fn read(picture: DynamicImage, from: (i64, i64)) -> [[f32; 4]; 6] {
@@ -37,6 +39,17 @@ fn pictures_of_every_kind_are_read_on_one_scale() {
     assert_eq!(read(grey.into(), (0, 0))[1], [9.0, 9.0, 9.0, 255.0]);
     let fine = ImageBuffer::from_pixel(2, 2, Luma([300_u16]));
     assert!((read(fine.into(), (0, 0))[1][2] - 300.0 / 257.0).abs() < 1e-5, "not rounded");
+}
+
+#[test]
+fn a_picture_without_pixels_has_nothing_to_put_right() {
+    let spot = Spot::new(0.5, 0.5, 0.5).expect("spot");
+    let recipe =
+        Develop { red_eye: vec![spot], patches: vec![Patch::heal(spot)], ..Develop::default() };
+    for size in [(0, 3), (3, 0)] {
+        let empty = DynamicImage::new_rgb8(size.0, size.1);
+        assert_eq!(Camera::new(Cow::Owned(empty), &recipe).size(), size);
+    }
 }
 
 #[test]

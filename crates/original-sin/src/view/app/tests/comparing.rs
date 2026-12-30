@@ -177,4 +177,6 @@ fn the_list_beside_a_photo_in_doubt_follows_it() {
     harness.run_steps(8);
     assert_eq!(list_of(&harness).selected, Some("t/45.jpg".into()));
     assert!(shown(&harness, "45.jpg") && !shown(&harness, "0.jpg"));
+    let lit = marked(&harness, Role::Button);
+    assert!(lit.contains(&"45.jpg".into()) && !lit.contains(&"44.jpg".into()), "{lit:?}");
 }

@@ -88,21 +88,17 @@ fn a_picture_no_jpeg_can_hold_is_none() {
 }
 
 #[test]
-fn no_code_is_longer_than_allowed_or_all_ones() {
-    let mut counts = [0_u64; 256];
-    let (mut one, mut other) = (1, 1);
-    for count in counts.iter_mut().take(60) {
-        *count = one;
-        (one, other) = (other, one + other);
+fn frequencies_are_kept_as_finely_as_other_programs_keep_them() {
+    for quality in [1, 10, 49, 50, 51, 75, 100] {
+        let file = plain(&scene(8, 8), quality);
+        for steps in steps(quality) {
+            assert!(file.windows(64).any(|held| held == steps), "{quality}: {steps:?}");
+        }
     }
-    let code = codes::Code::of(&counts);
-    let used: Vec<u32> = code.words().into_iter().filter(|word| *word != 0).collect();
-    assert_eq!(used.len(), 60);
-    let room: f64 =
-        used.iter().map(|word| 0.5_f64.powi(i32::try_from(word & 0xFF).expect("small"))).sum();
-    assert!(room < 1.0, "one code is left out: {room}");
-    for word in used {
-        let (bits, length) = (word >> 8, word & 0xFF);
-        assert!(length <= 16 && bits != (1 << length) - 1, "{bits:b} in {length}");
-    }
+}
+
+#[test]
+fn a_band_has_no_more_blocks_than_the_file_can_count() {
+    assert_eq!([1, 750, 8191].map(band_rows), [8; 3]);
+    assert_eq!([8192, 65_535].map(band_rows), [7, 1]);
 }

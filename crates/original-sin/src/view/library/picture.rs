@@ -83,6 +83,7 @@ pub(crate) fn placeholder(ui: &egui::Ui, area: Rect, label: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view::library::viewer::testing::{drawn, on_a_screen, texture};
 
     #[test]
     fn fitting_keeps_the_aspect_and_the_limit() {
@@ -92,6 +93,23 @@ mod tests {
             (fit_scale(Vec2::new(10.0, 10.0), Vec2::new(100.0, 100.0), 1.0) - 1.0).abs() < 1e-6
         );
         assert!((fit_scale(Vec2::ZERO, Vec2::new(1.0, 1.0), 1.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_picture_is_painted_over_all_of_the_square_or_as_large_as_fits() {
+        let laid = on_a_screen(1.0, |ui| {
+            let texture = texture(ui.ctx(), (400, 200));
+            let area = Rect::from_min_size(egui::pos2(10.0, 20.0), Vec2::new(100.0, 50.0));
+            let tall = Rect::from_min_size(area.min, Vec2::new(50.0, 100.0));
+            let painted = |place: fn(&egui::Ui, &TextureHandle, Rect, Rotation) -> Rect, area| {
+                let before = drawn(ui);
+                let rect = place(ui, &texture, area, Rotation::default());
+                (rect.size(), rect.center() == area.center(), drawn(ui) - before)
+            };
+            [painted(filling, area), painted(filling, tall), painted(fitted, tall)]
+        });
+        let sizes = [(100.0, 50.0), (200.0, 100.0), (50.0, 25.0)];
+        assert_eq!(laid, sizes.map(|(width, height)| (Vec2::new(width, height), true, 1)));
     }
 
     #[test]

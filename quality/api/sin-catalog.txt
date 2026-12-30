@@ -448,6 +448,7 @@ pub sin_catalog::develop::Optics::vignetting: i8
 impl sin_catalog::develop::Optics
 pub fn sin_catalog::develop::Optics::is_none(&self) -> bool
 pub fn sin_catalog::develop::Optics::lens(&self, (f64, f64), (f64, f64)) -> sin_catalog::develop::Lens
+pub fn sin_catalog::develop::Optics::moves_colours(&self) -> bool
 pub fn sin_catalog::develop::Optics::reading(&self, (f64, f64)) -> sin_catalog::develop::Reading
 pub const fn sin_catalog::develop::Optics::reads_apart(&self) -> bool
 pub fn sin_catalog::develop::Optics::warp(&self, f64, f64) -> core::option::Option<sin_catalog::develop::Warp>

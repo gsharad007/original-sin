@@ -103,20 +103,27 @@ pub(super) fn exports(root: &Path, folder: &Path) -> Vec<Cmd> {
     formats.map(export).into()
 }
 
-/// A sheet, pages, a collage, a merge, a panorama and split prints.
-pub(super) fn pictures(root: &Path, folder: &Path) -> Vec<Cmd> {
+/// A sheet, pages and a collage.
+pub(super) fn pages(root: &Path, folder: &Path) -> Vec<Cmd> {
     let (at, items) = (root.to_path_buf(), items(root));
     let options = sin_output::print::PrintOptions::default();
     let to = Destination::Folder(folder.into());
     let pages = Pages { root: at.clone(), items: items.clone(), options, to };
     let options = CollageOptions::default();
+    vec![
+        Cmd::Sheet { root: at.clone(), items: items.clone(), folder: folder.into(), again: None },
+        Cmd::Print(pages),
+        Cmd::Collage(collage::Making { root: at, items, options }),
+    ]
+}
+
+/// A merge, a panorama and split prints.
+pub(super) fn joined_and_split(root: &Path, _: &Path) -> Vec<Cmd> {
+    let at = root.to_path_buf();
     let merging = merge::Merging { root: at.clone(), items: sources(root, &PHOTOS) };
     let stitching = stitch::Stitching { root: at.clone(), items: sources(root, &VIEWS) };
     let scans = sources(root, &["scan.png"]);
     vec![
-        Cmd::Sheet { root: at.clone(), items: items.clone(), folder: folder.into(), again: None },
-        Cmd::Print(pages),
-        Cmd::Collage(collage::Making { root: at.clone(), items, options }),
         Cmd::Merge(merging),
         Cmd::Stitch(stitching),
         Cmd::Split(prints::Splitting { root: at, items: scans, print: None }),

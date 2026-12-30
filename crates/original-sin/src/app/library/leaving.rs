@@ -47,3 +47,25 @@ impl Library {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::app::library::looks::Looks;
+    use crate::app::library::pace::Pace;
+    use crate::app::library::testing::library;
+
+    #[test]
+    fn another_library_looks_and_goes_as_chosen() {
+        let mut library = library(&["a.jpg"]);
+        let looks = Looks { collections: false, ..Looks::default() };
+        let pace = Pace { editing: 4, copies: 2 };
+        (library.looks, library.pace) = (looks, pace);
+        (library.thumb_size, library.thumb_limit) = (99.0, 7);
+        (library.by_description, library.separate_pairs) = (true, true);
+        drop(library.leave());
+        assert_eq!((library.looks, library.pace), (looks, pace));
+        assert_eq!((library.thumb_size, library.thumb_limit), (99.0, 7));
+        assert!(library.by_description && library.separate_pairs);
+        assert!(library.catalog.entries().is_empty());
+    }
+}

@@ -85,7 +85,7 @@ mod tests {
     fn a_copy_is_kept_once_and_shown_before_the_thumbnail() {
         let (root, cache) =
             (tempfile::tempdir().expect("root"), tempfile::tempdir().expect("cache"));
-        let photo = DynamicImage::ImageRgb8(RgbImage::new(3000, 1500));
+        let photo = DynamicImage::ImageRgb8(RgbImage::new(3000, 300));
         fs::write(root.path().join("a.jpg"), encode_jpeg(&photo, 60)).expect("photo");
         let content = ContentHash::from_bytes([5; 32]);
         let a = Path::new("a.jpg");
@@ -100,7 +100,7 @@ mod tests {
             assert_eq!(kept(cache.path(), content).expect("made again").width(), SIDE);
         }
         let copy = kept(cache.path(), content).expect("copy");
-        assert_eq!((copy.width(), copy.height()), (SIDE, SIDE / 2));
+        assert_eq!((copy.width(), copy.height()), (SIDE, SIDE / 10));
         fs::remove_file(root.path().join("a.jpg")).expect("disk away");
         assert!(keep((root.path(), a), content, cache.path()), "kept already");
         assert!(!keep((root.path(), a), ContentHash::from_bytes([6; 32]), cache.path()));

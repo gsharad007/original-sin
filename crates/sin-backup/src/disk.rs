@@ -53,3 +53,30 @@ fn made(folder: &Path) -> Made {
     let there = fs::metadata(folder).ok().filter(fs::Metadata::is_dir);
     (there.is_some(), there.and_then(|there| there.created().ok()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disk_that_was_gone_stays_so_even_with_another_or_itself_in_its_place() {
+        let top = tempfile::tempdir().expect("temp");
+        let (backup, away) = (top.path().join("backup"), top.path().join("away"));
+        let mounted = || {
+            let disk = Disk::holding(&backup).expect("it takes files");
+            assert!(!disk.is_gone() && !disk.was_gone());
+            disk
+        };
+        let disk = mounted();
+        fs::rename(&backup, &away).expect("unplugged");
+        assert!(disk.is_gone() && disk.was_gone());
+        fs::rename(&away, &backup).expect("plugged in");
+        assert!(disk.is_gone(), "it may lack what was copied");
+        let disk = mounted();
+        fs::rename(&backup, &away).expect("unplugged");
+        // WHY: disks keep the time to a few milliseconds
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        fs::create_dir_all(backup.join(OWN_FOLDER)).expect("another disk");
+        assert!(disk.is_gone(), "another is there");
+    }
+}

@@ -52,16 +52,16 @@ pub(super) fn full_size(entry: &Entry, recipe: &Develop, here: Option<Here<'_>>)
 }
 
 /// The size of the camera picture. The photo's own is known before the
-/// camera's turning of it, which a picture of it tells; if it is not known
-/// at all, it is taken from the picture.
+/// camera's turning of it, which a picture of it tells unless it is square;
+/// if it is not known at all, it is taken from the picture.
 fn camera_size(entry: &Entry, here: Option<Here<'_>>) -> (f64, f64) {
     let seen = here.as_ref().map(Here::camera);
     let Some(shape) = entry.facts.shape else {
         return enlarged(seen.unwrap_or((1.0, 1.0)), here.is_some_and(|here| here.is_whole));
     };
     let own = (f64::from(shape.width()), f64::from(shape.height()));
-    let is_wide = |(width, height): (f64, f64)| width >= height;
-    let is_turned = seen.is_some_and(|seen| is_wide(seen) != is_wide(own));
+    let held = |(width, height): (f64, f64)| width.total_cmp(&height);
+    let is_turned = seen.is_some_and(|seen| held(seen) == held(own).reverse());
     if is_turned { (own.1, own.0) } else { own }
 }
 
@@ -131,4 +131,4 @@ pub(super) fn is_too_large(size: Vec2) -> bool {
 }
 
 #[cfg(test)]
-pub(super) mod tests;
+mod tests;

@@ -39,6 +39,15 @@ fn tags_in_use_are_listed_the_most_used_first_and_put_on_with_a_click() {
 }
 
 #[test]
+fn a_few_tags_take_no_more_room_than_they_need() {
+    let harness = tagged();
+    let last = harness.get_by_label("Places/France 1").rect();
+    let button = harness.get_by_role_and_label(Role::Button, "Tag").rect();
+    let between = button.top() - last.bottom();
+    assert!((0.0..40.0).contains(&between), "{between} between the last tag and the button");
+}
+
+#[test]
 fn typing_narrows_the_tags_and_those_typed_before_are_put_on_too() {
     let mut harness = tagged();
     let field = |harness: &Harness<'static, State>| {

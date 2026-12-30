@@ -28,7 +28,7 @@ pub use tile::Part;
 
 use image::{DynamicImage, GenericImageView as _, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
 use sin_cast::{SaturatingFrom, pixel_count};
-use sin_catalog::develop::Develop;
+use sin_catalog::develop::{Develop, Levels};
 use sin_gpu::{Gpu, Photo, Plan};
 
 use crate::channels::between;
@@ -92,10 +92,13 @@ pub fn developed_on(
     recipe: &Develop,
     side: Option<u32>,
 ) -> Option<RgbaImage> {
-    let automatic = recipe.auto_contrast || recipe.auto_colour;
-    let shown = || tone::levels_of(&chain::measured(image, recipe));
-    let levels = if automatic { shown() } else { [[0; 256]; 3] };
-    gpu.develop(photo, &Plan::new(recipe, photo.size(), side, &levels)?)
+    gpu.develop(photo, &Plan::new(recipe, photo.size(), side, &counted(image, recipe))?)
+}
+
+/// How many pixels sit at each level, for a recipe that asks for it.
+fn counted(image: &DynamicImage, recipe: &Develop) -> Levels {
+    let is_asked = recipe.auto_contrast || recipe.auto_colour;
+    if is_asked { tone::levels_of(&chain::measured(image, recipe)) } else { [[0; 256]; 3] }
 }
 
 /// The camera picture scaled down until the part that will be shown is
