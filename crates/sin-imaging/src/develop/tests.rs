@@ -1,7 +1,6 @@
 use image::{Rgba, RgbaImage};
-use sin_catalog::develop::{Adjust, Crop, Curve, Effect, Finish, Neutral, Optic, Part};
+use sin_catalog::develop::{Adjust, Crop, Curve, Effect, Finish, Neutral, Optic, Part, Spot};
 
-use super::sharpen::soft;
 use super::*;
 
 fn gradient(width: u32, height: u32) -> DynamicImage {
@@ -12,7 +11,7 @@ fn gradient(width: u32, height: u32) -> DynamicImage {
     DynamicImage::ImageRgba8(pixels)
 }
 
-fn recipe(adjusts: &[Adjust]) -> Develop {
+pub(super) fn recipe(adjusts: &[Adjust]) -> Develop {
     let mut develop = Develop::default();
     for adjust in adjusts {
         adjust.apply(&mut develop);
@@ -57,7 +56,7 @@ fn recipes() -> Vec<Vec<Adjust>> {
 }
 
 /// The mean and largest difference of any channel.
-fn compared(one: &RgbaImage, other: &RgbaImage) -> (f64, u8) {
+pub(super) fn compared(one: &RgbaImage, other: &RgbaImage) -> (f64, u8) {
     let pairs = one.as_raw().iter().zip(other.as_raw());
     let differences: Vec<u8> = pairs.map(|(a, b)| a.abs_diff(*b)).collect();
     let sum: u32 = differences.iter().map(|&d| u32::from(d)).sum();
@@ -158,7 +157,8 @@ fn deep_photos_keep_their_fine_levels_and_byte_photos_round_once() {
     let between = shallow.pixels().filter(|p| p.0[0] % 257 != 0).count();
     assert!(between > 64 * 8, "levels between bytes are kept: {between}");
     let narrowed = developed(&gradient(64, 16), &brighter, None);
-    assert_eq!(narrowed, super::narrowed(&shallow), "rounded once, at the end");
+    let (mean, most) = compared(&narrowed, &DynamicImage::ImageRgba16(shallow).into_rgba8());
+    assert!(mean < 0.02 && most <= 1, "the same to rounding: {mean}, {most}");
 }
 
 #[test]
@@ -194,20 +194,6 @@ fn straightening_keeps_the_size_and_fills_every_corner() {
 }
 
 #[test]
-fn a_turned_picture_steps_to_the_pixels_each_would_be_looked_up_at() {
-    let both = recipe(&[Adjust::Straighten(-55), Adjust::Crop(Crop::new(0.1, 0.05, 0.8, 0.9))]);
-    let pixels = gradient(97, 61).into_rgba16();
-    let mapping = both.mapping(97.0, 61.0);
-    let size = both.shape(97.0, 61.0);
-    let size = (pixel_count(size.0), pixel_count(size.1));
-    let stepped = turned(&pixels, &mapping, size);
-    let looked_up = bent(&pixels, &both, &mapping, size);
-    assert_eq!(stepped.dimensions(), looked_up.dimensions());
-    let apart = stepped.as_raw().iter().zip(looked_up.as_raw()).map(|(a, b)| a.abs_diff(*b));
-    assert!(apart.max().is_some_and(|most| most <= 1), "the same to rounding");
-}
-
-#[test]
 fn tone_and_finish_change_the_pixels() {
     let image = gradient(64, 16);
     let bright = developed(&image, &recipe(&[Adjust::Exposure(60)]), None);
@@ -217,7 +203,8 @@ fn tone_and_finish_change_the_pixels() {
     let auto = developed(&image, &recipe(&[Adjust::AutoContrast(true)]), None);
     let lightest = auto.pixels().map(|p| p.0[0]).max();
     assert!(lightest > Some(240));
-    assert_eq!(levels(&image.to_rgba16())[0].iter().sum::<u32>(), 64 * 16);
+    let counted = tone::levels_of(&chain::measured(&image, &Develop::default()));
+    assert_eq!(counted[0].iter().sum::<u32>(), 64 * 16);
 }
 
 #[test]
@@ -239,20 +226,6 @@ fn sharpening_raises_edge_contrast() {
     let sharp = developed(&image, &recipe(&[Adjust::Sharpen(100)]), None);
     assert!(sharp.get_pixel(18, 5).0[0] < 60 && sharp.get_pixel(21, 5).0[0] > 180);
     assert_eq!(sharp.get_pixel(0, 5).0[0], 60, "flat areas stay");
-}
-
-#[test]
-fn the_blur_spreads_a_dot_evenly_and_keeps_flat_areas() {
-    let mut pixels = RgbaImage::from_pixel(9, 9, Rgba([100, 100, 100, 200]));
-    pixels.put_pixel(4, 4, Rgba([255, 255, 255, 200]));
-    let blurred = narrowed(&soft(&widened(&pixels)));
-    let at = |x, y| blurred.get_pixel(x, y).0[0];
-    assert!(at(4, 4) < 255 && at(4, 4) > at(5, 4) && at(5, 4) > at(6, 4));
-    assert_eq!((at(3, 4), at(4, 3), at(4, 5)), (at(5, 4), at(5, 4), at(5, 4)), "even");
-    assert_eq!((at(0, 0), blurred.get_pixel(4, 4).0[3]), (100, 200), "flat, alpha kept");
-    assert_eq!(soft(&Deep::new(0, 3)).dimensions(), (0, 3));
-    let line = Deep::from_pixel(1, 1, Rgba([7, 8, 9, 10]));
-    assert_eq!(soft(&line).get_pixel(0, 0).0, [7, 8, 9, 10], "one pixel blurs to itself");
 }
 
 fn flat(level: u8) -> DynamicImage {
@@ -323,7 +296,6 @@ fn noise_is_reduced_less_on_a_small_preview() {
         full.width() == 200
             && compared(&full, &developed(&photo, &Develop::default(), None)).0 > 1.0
     );
-    let scale = shrunk_by(&photo, &denoised, &Deep::new(50, 38));
-    assert!((scale - 0.25).abs() < 1e-9);
-    assert!((shrunk_by(&photo, &denoised, &Deep::new(400, 300)) - 1.0).abs() < 1e-9);
+    let plain = developed(&photo, &Develop::default(), Some(50));
+    assert!(compared(&small, &plain).0 < compared(&full, &photo.to_rgba8()).0 * 0.7);
 }

@@ -121,12 +121,12 @@ fn a_moving_slider_leaves_the_photos_either_side_alone() {
 fn a_draft_is_as_large_as_there_is_time_to_draw() {
     let mut gallery = Gallery::default();
     assert_eq!(gallery.draft_side(1603, Some(30)), 1603, "not known to be slow");
-    gallery.tell_pace(Some(100_000));
+    gallery.tell_pace([Some(100_000), None]);
     assert_eq!(gallery.draft_side(1603, Some(30)), 1603, "all of it");
-    gallery.tell_pace(Some(30_000));
+    gallery.tell_pace([Some(30_000), None]);
     assert_eq!(gallery.draft_side(1600, Some(30)), 800);
     assert_eq!(gallery.draft_side(1600, None), 1600, "sharp whatever it takes");
-    gallery.tell_pace(Some(1));
+    gallery.tell_pace([Some(1), None]);
     assert_eq!(gallery.draft_side(1600, Some(30)), 400, "never too small to judge by");
 }
 

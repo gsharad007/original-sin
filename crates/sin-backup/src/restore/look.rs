@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use super::Way;
 use super::homes::Homes;
@@ -24,11 +25,18 @@ pub(super) struct Look<'a> {
     pub(super) homes: Homes<'a>,
     rewrites: Rewrites,
     deep: bool,
+    reading: Mutex<()>,
 }
 
 impl<'a> Look<'a> {
     pub(super) fn of(way: Way<'a>, deep: bool) -> Result<Self, String> {
-        Ok(Self { homes: Homes::of(way)?, rewrites: rewrites(way), way, deep })
+        Ok(Self {
+            homes: Homes::of(way)?,
+            rewrites: rewrites(way),
+            way,
+            deep,
+            reading: Mutex::new(()),
+        })
     }
 
     /// How the backup's file compares, and its size.
@@ -47,10 +55,17 @@ impl<'a> Look<'a> {
     fn beside(&self, kept: Copied<'_>, home: Copied<'_>) -> Result<Fate, String> {
         let alike = same_file(kept.1, home.1) && !self.rewrites.holds(home.0);
         let sized = kept.1.len() == home.1.len();
-        if sized && ((alike && !self.deep) || same_content(kept.0, home.0)?) {
+        if sized && ((alike && !self.deep) || self.is_same(kept.0, home.0)?) {
             return Ok(Fate::Same);
         }
         Ok(if alike { Fate::Damaged } else { Fate::Changed })
+    }
+}
+
+impl Look<'_> {
+    fn is_same(&self, kept: &Path, home: &Path) -> Result<bool, String> {
+        let _turn = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        same_content(kept, home)
     }
 }
 

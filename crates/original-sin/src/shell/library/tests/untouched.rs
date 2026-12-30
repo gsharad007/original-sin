@@ -74,7 +74,13 @@ fn exporting(root: &Path, folder: &Path) -> Cmd {
         ExportItem { relative, rotation, develop, file_name, xmp: None }
     };
     let (folder, format) = (folder.into(), Format::Jpeg { quality: 80 });
-    let options = ExportOptions { folder, longest_side: Some(16), format, watermark: None };
+    let options = ExportOptions {
+        folder,
+        longest_side: Some(16),
+        format,
+        watermark: None,
+        effort: sin_output::export::Effort::default(),
+    };
     Cmd::Export { root: root.into(), items: NAMES.iter().map(item).collect(), options }
 }
 

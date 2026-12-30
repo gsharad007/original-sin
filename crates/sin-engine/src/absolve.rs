@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use sin_core::{CopyJob, Facts, Library, MediaKind, Root, Roots, Takeout};
 
@@ -9,6 +10,7 @@ use crate::listing::Item;
 use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
 use crate::progress::{Phase, Progress, Report};
 use crate::rewritten::Rewritten;
+use crate::several::several;
 use crate::source::Opener;
 use crate::unfinished::{Unfinished, publish};
 
@@ -50,9 +52,10 @@ pub struct Outcome {
 
 /// Keeps what the Takeout says of a file beside its copy, given what the
 /// copy says of itself, and gives whether there was anything to keep.
-pub type Keep<'a> = &'a dyn Fn(&CopyJob, &Facts) -> io::Result<bool>;
+pub type Keep<'a> = &'a (dyn Fn(&CopyJob, &Facts) -> io::Result<bool> + Sync);
 
-/// Copies each file from the Takeout into the library, byte for byte.
+/// Copies each file from the Takeout into the library, byte for byte, a few
+/// at once.
 ///
 /// Each copy is read back and checked against what the scan saw. `keep` is
 /// then given what the Takeout says of it, which never goes into the copy.
@@ -67,21 +70,24 @@ pub fn absolve(
     cancel: &Cancel,
     report: Report<'_>,
 ) -> Vec<Outcome> {
-    let mut opener = Opener::default();
     let (library, takeout) = (roots.library(), roots.takeout());
     let own = library.path().join(OWN_FOLDER);
     let unfinished = Unfinished::begun(library.path(), &own);
-    let copying = Copying { library, takeout, known, keep, unfinished };
-    let mut outcomes: Vec<Outcome> = Vec::new();
-    for (job, done) in jobs.iter().zip(1..).take_while(|_| !cancel.is_requested()) {
-        let result = copying.copy_one(job, &mut opener);
-        report(Progress { phase: Phase::Copying, done, total: jobs.len() });
-        outcomes.push(Outcome { job: job.clone(), result });
-        if outcomes.last().is_some_and(Outcome::is_out_of_room) {
-            break;
-        }
-    }
-    outcomes
+    let is_full = AtomicBool::new(false);
+    let is_over = || cancel.is_requested() || is_full.load(Ordering::Relaxed);
+    let tell = |done| report(Progress { phase: Phase::Copying, done, total: jobs.len() });
+    let begin = || Copying {
+        places: (library, takeout),
+        known,
+        keep,
+        unfinished: unfinished.beside(),
+        opener: Opener::default(),
+    };
+    several(jobs, (&is_over, &tell), begin, |copying, job| {
+        let outcome = Outcome { job: job.clone(), result: copying.copy_one(job) };
+        is_full.fetch_or(outcome.is_out_of_room(), Ordering::Relaxed);
+        outcome
+    })
 }
 
 impl Outcome {
@@ -93,52 +99,49 @@ impl Outcome {
     }
 }
 
-/// Where files are copied to and from, which an earlier version wrote into,
-/// and what keeps what the Takeout says of them.
+/// Where one thread copies files to and from, which an earlier version
+/// wrote into, and what keeps what the Takeout says of them.
 struct Copying<'a> {
-    library: &'a Root<Library>,
-    takeout: &'a Root<Takeout>,
+    places: (&'a Root<Library>, &'a Root<Takeout>),
     known: &'a Rewritten,
     keep: Keep<'a>,
     unfinished: Unfinished,
+    opener: Opener,
 }
 
 impl Copying<'_> {
-    fn copy_one(&self, job: &CopyJob, opener: &mut Opener) -> Result<Copied, CopyError> {
-        let target = self.free_place(job)?;
+    fn copy_one(&mut self, job: &CopyJob) -> Result<Copied, CopyError> {
+        let target = self.places.0.path().join(&job.to);
+        // WHY: that goes first, as it fails when the disk is gone, where no folder must be made in its place
         let partial = self.unfinished.name_for(&target)?;
-        let copied = self.make((job, &target), &partial, opener);
+        make_way(&target)?;
+        let copied = self.make((job, &target), &partial);
         drop(fs::remove_file(&partial));
         copied
-    }
-
-    /// Where the copy goes, in a folder that is there, and where nothing is.
-    fn free_place(&self, job: &CopyJob) -> io::Result<PathBuf> {
-        let target = self.library.path().join(&job.to);
-        if let Some(folder) = target.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        if fs::symlink_metadata(&target).is_ok() {
-            return Err(io::ErrorKind::AlreadyExists.into());
-        }
-        Ok(target)
     }
 
     /// Writes the copy as `partial`, checks it and gives it its name, then
     /// keeps what is said of it.
     fn make(
-        &self,
+        &mut self,
         (job, target): (&CopyJob, &Path),
         partial: &Path,
-        opener: &mut Opener,
     ) -> Result<Copied, CopyError> {
-        opener.read_with(self.takeout.path(), &job.from, |r| write_stream(r, partial))?;
+        self.write(job, partial)?.sync_all()?;
         let copy = self.verified(job, partial)?;
         restore_time(partial, job)?;
         publish(partial, target)?;
         let details_kept =
             if tells(job) { (self.keep)(job, &copy).map_err(CopyError::Details)? } else { false };
         Ok(Copied { details_kept })
+    }
+
+    /// Writes the bytes of the file from the Takeout as `partial`, not yet
+    /// all on the disk.
+    fn write(&mut self, job: &CopyJob, partial: &Path) -> io::Result<File> {
+        let _turn = self.unfinished.turn();
+        let from = self.places.1.path();
+        self.opener.read_with(from, &job.from, |reader| write_stream(reader, partial))
     }
 
     /// What the copy says of itself, once its bytes are found to be the
@@ -154,6 +157,13 @@ impl Copying<'_> {
         }
         Ok(describe(&item, job.content, kept.as_deref(), moov.as_deref()))
     }
+}
+
+/// Makes the folder a copy goes in, and fails when something has its name.
+fn make_way(target: &Path) -> io::Result<()> {
+    target.parent().map_or(Ok(()), fs::create_dir_all)?;
+    let is_taken = fs::symlink_metadata(target).is_ok();
+    if is_taken { Err(io::ErrorKind::AlreadyExists.into()) } else { Ok(()) }
 }
 
 /// Whether the Takeout says when or where the file was taken, or gives it
@@ -176,9 +186,9 @@ fn item_of(job: &CopyJob) -> Item {
 }
 
 /// Writes a new file, never into one that is there.
-fn write_stream(reader: &mut dyn Read, partial: &Path) -> io::Result<()> {
+fn write_stream(reader: &mut dyn Read, partial: &Path) -> io::Result<File> {
     let mut out = File::create_new(partial)?;
-    io::copy(reader, &mut out).and_then(|_| out.sync_all())
+    io::copy(reader, &mut out).map(|_| out)
 }
 
 fn restore_time(target: &Path, job: &CopyJob) -> io::Result<()> {

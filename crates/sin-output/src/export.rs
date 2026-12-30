@@ -3,12 +3,9 @@
 //! never overwritten.
 
 use std::fs;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use image::codecs::avif::AvifEncoder;
-use image::{DynamicImage, ImageFormat};
-
+use image::DynamicImage;
 use sin_catalog::{Develop, Rotation};
 use sin_core::ContentHash;
 use sin_engine::Cancel;
@@ -19,99 +16,12 @@ use crate::watermark::{Watermark, stamp};
 use sin_imaging::develop::{developed, developed_deep};
 use sin_imaging::files::create_free;
 use sin_imaging::kept::each_counted;
-use sin_imaging::picture::{decode, encode_jpeg, rotated};
+use sin_imaging::picture::{decode, rotated};
 
-/// How fast the AVIF encoder works, from 1 (smallest files) to 10. At 10 a
-/// 2048-pixel photo took 2.8 s on four cores and came out a quarter the
-/// size of a JPEG at quality 90; at 8 it took 9 s and was 10% smaller.
-const AVIF_SPEED: u8 = 10;
+mod encode;
 
-/// The file format of an exported copy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    /// JPEG: small files that every program opens.
-    Jpeg {
-        /// From 1 to 100: higher keeps more detail in larger files.
-        quality: u8,
-    },
-    /// PNG without loss.
-    Png,
-    /// WebP without loss: every pixel kept, usually smaller than PNG.
-    WebP,
-    /// AVIF: much smaller files than JPEG, but slow to make.
-    Avif {
-        /// From 1 to 100: higher keeps more detail in larger files.
-        quality: u8,
-    },
-    /// TIFF without loss, for print shops and other editors.
-    Tiff,
-    /// The file exactly as it is: no edits, resizing or watermark.
-    Original,
-}
-
-impl Format {
-    /// Whether a copy in this format can keep 16 bits a channel.
-    const fn holds_deep(self) -> bool {
-        matches!(self, Self::Png | Self::Tiff)
-    }
-
-    /// The extension a copy in this format gets; an original keeps
-    /// `original`'s.
-    #[must_use]
-    pub fn extension(self, original: &Path) -> &str {
-        match self {
-            Self::Jpeg { .. } => "jpg",
-            Self::Png => "png",
-            Self::WebP => "webp",
-            Self::Avif { .. } => "avif",
-            Self::Tiff => "tif",
-            Self::Original => original.extension().and_then(|e| e.to_str()).unwrap_or("bin"),
-        }
-    }
-}
-
-/// A picture in a format other than the original's. A picture with no
-/// see-through pixels is written without an alpha channel.
-///
-/// # Errors
-///
-/// Fails when the format cannot be encoded.
-pub fn encode(image: &DynamicImage, format: Format) -> Result<Vec<u8>, String> {
-    let flat = without_alpha(image);
-    let image = flat.as_ref().unwrap_or(image);
-    let mut bytes = Cursor::new(Vec::new());
-    let written = match format {
-        Format::Jpeg { quality } => return Ok(encode_jpeg(image, quality)),
-        Format::Png | Format::Original => image.write_to(&mut bytes, ImageFormat::Png),
-        Format::WebP => image.write_to(&mut bytes, ImageFormat::WebP),
-        Format::Tiff => image.write_to(&mut bytes, ImageFormat::Tiff),
-        Format::Avif { quality } => image.write_with_encoder(AvifEncoder::new_with_speed_quality(
-            &mut bytes, AVIF_SPEED, quality,
-        )),
-    };
-    written.map_err(|e| e.to_string())?;
-    Ok(bytes.into_inner())
-}
-
-/// The picture without its alpha channel, at the same depth, if it has one
-/// that hides nothing.
-fn without_alpha(image: &DynamicImage) -> Option<DynamicImage> {
-    match image {
-        DynamicImage::ImageRgba8(rgba) => {
-            rgba.pixels().all(|pixel| pixel.0[3] == u8::MAX).then(|| image.to_rgb8().into())
-        }
-        DynamicImage::ImageRgba16(rgba) => {
-            rgba.pixels().all(|pixel| pixel.0[3] == u16::MAX).then(|| image.to_rgb16().into())
-        }
-        other if other.color().has_alpha() => Some(other.to_rgb8().into()),
-        _ => None,
-    }
-}
-
-/// Whether a picture has more than 8 bits a channel.
-fn is_deep(image: &DynamicImage) -> bool {
-    image.color().bytes_per_pixel() > image.color().channel_count()
-}
+use encode::is_deep;
+pub use encode::{Effort, Format, encode};
 
 /// A photo to export.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,6 +51,8 @@ pub struct ExportOptions {
     pub format: Format,
     /// A mark to put on each copy, if any.
     pub watermark: Option<Watermark>,
+    /// How long to take over each copy.
+    pub effort: Effort,
 }
 
 /// Where one copy was written, or why it could not be.
@@ -171,6 +83,8 @@ fn export_one(root: &Path, item: &ExportItem, options: &ExportOptions) -> Export
 /// How a copy of the photo holding `content` would be made, as a short text
 /// that changes when that, its edits, turn, name, details or the copy's
 /// settings do.
+///
+/// The effort is left out: a copy made with more or less is as good.
 #[must_use]
 pub fn look_of(item: &ExportItem, content: ContentHash, options: &ExportOptions) -> String {
     let settings = (options.longest_side, options.format, &options.watermark);
@@ -191,7 +105,7 @@ pub fn copy_of(root: &Path, item: &ExportItem, options: &ExportOptions) -> Resul
     let bytes = fs::read(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let copy = match options.format {
         Format::Original => return Ok(bytes),
-        format => encode(&prepared(&bytes, &source, item, options)?, format)?,
+        format => encode(&prepared(&bytes, &source, item, options)?, format, options.effort)?,
     };
     let original = record::original(&item.relative, &bytes, (item.rotation, &item.develop));
     let how = (options.format, options.longest_side, options.watermark.as_ref());
@@ -224,6 +138,7 @@ fn prepared(
 #[cfg(test)]
 mod tests {
     use image::{DynamicImage, RgbImage};
+    use sin_imaging::picture::encode_jpeg;
 
     use super::*;
     use crate::watermark::Corner;
@@ -256,6 +171,7 @@ mod tests {
             longest_side: side,
             format: Format::Jpeg { quality: 80 },
             watermark: None,
+            effort: Effort::default(),
         };
         let photo = ContentHash::from_bytes([1; 32]);
         let look_of = |item: &ExportItem, options: &ExportOptions| look_of(item, photo, options);
@@ -283,6 +199,7 @@ mod tests {
             longest_side: Some(100),
             format: Format::Jpeg { quality: 80 },
             watermark: None,
+            effort: Effort::default(),
         };
         let done = run(root.path(), &[item("x.jpg", 1), item("x.jpg", 0)], &options);
         let paths: Vec<PathBuf> = done.into_iter().map(|r| r.expect("exported")).collect();
@@ -300,6 +217,7 @@ mod tests {
             longest_side: None,
             format: Format::Png,
             watermark: None,
+            effort: Effort::default(),
         };
         let made = run(root.path(), &[item("p.png", 2)], &png).remove(0).expect("png");
         assert_eq!(image::image_dimensions(made).expect("dims"), (400, 200));
@@ -322,6 +240,7 @@ mod tests {
             longest_side: Some(64),
             format,
             watermark: None,
+            effort: Effort::default(),
         };
         for (format, name) in [(Format::WebP, "w.webp"), (Format::Tiff, "t.tif")] {
             let made =
@@ -352,6 +271,7 @@ mod tests {
             longest_side: None,
             format,
             watermark: Some(Watermark { text: "Mine".into(), corner: Corner::BottomRight }),
+            effort: Effort::default(),
         };
         for format in [Format::Png, Format::Tiff] {
             let name = format!("deep.{}", format.extension(Path::new("d.png")));
@@ -374,6 +294,7 @@ mod tests {
             longest_side: Some(64),
             format: Format::Avif { quality: 80 },
             watermark: None,
+            effort: Effort::default(),
         };
         let made = run(root.path(), &[item("a.avif", 0)], &options).remove(0).expect("made");
         let back =
@@ -392,6 +313,7 @@ mod tests {
             longest_side: None,
             format,
             watermark: None,
+            effort: Effort::default(),
         };
         let made = copy_of(root.path(), &item, &options(Format::Png)).expect("made");
         let found = sin_catalog::xmp::embedded(&made).map(sin_catalog::xmp::read);
@@ -404,11 +326,21 @@ mod tests {
     fn see_through_pixels_keep_their_alpha() {
         let mut rgba = image::RgbaImage::new(4, 4);
         rgba.put_pixel(1, 1, image::Rgba([10, 20, 30, 0]));
-        let bytes = encode(&DynamicImage::ImageRgba8(rgba), Format::WebP).expect("encoded");
+        let bytes =
+            encode(&DynamicImage::ImageRgba8(rgba), Format::WebP, Effort::Quick).expect("encoded");
         let back = image::load_from_memory(&bytes).expect("reads back");
         assert_eq!(back.color(), image::ColorType::Rgba8);
-        let png = encode(&DynamicImage::ImageRgb8(RgbImage::new(2, 2)), Format::Png).expect("png");
-        assert_eq!(&png[1..4], b"PNG");
+    }
+
+    #[test]
+    fn more_effort_makes_a_smaller_png_of_the_same_pixels() {
+        let wavy =
+            RgbImage::from_fn(200, 150, |x, y| image::Rgb([(x * x + y * 3).to_le_bytes()[0]; 3]));
+        let wavy = DynamicImage::ImageRgb8(wavy);
+        let made = |effort| encode(&wavy, Format::Png, effort).expect("png");
+        let pngs = [Effort::Quick, Effort::Balanced, Effort::Small].map(made);
+        assert!(pngs.iter().all(|png| image::load_from_memory(png).expect("read") == wavy));
+        assert!(pngs[0].len() > pngs[1].len() && pngs[1].len() >= pngs[2].len());
     }
 
     #[test]
@@ -421,6 +353,7 @@ mod tests {
             longest_side: None,
             format: Format::Jpeg { quality: 90 },
             watermark: None,
+            effort: Effort::default(),
         };
         let phone = ExportItem { relative: "phone.heic".into(), ..item("phone.jpg", 0) };
         let made = run(root.path(), &[phone], &options).remove(0).expect("converted");
@@ -436,6 +369,7 @@ mod tests {
             longest_side: None,
             format: Format::Jpeg { quality: 80 },
             watermark: None,
+            effort: Effort::default(),
         };
         let bad = ExportItem { relative: "bad.jpg".into(), ..item("b.jpg", 0) };
         let gone = ExportItem { relative: "gone.jpg".into(), ..item("g.jpg", 0) };
@@ -455,6 +389,7 @@ mod tests {
             longest_side: None,
             format: Format::Png,
             watermark: Some(Watermark { text: "\u{a9} Ada".into(), corner: Corner::BottomRight }),
+            effort: Effort::default(),
         };
         let crop = sin_catalog::develop::Crop::new(0.0, 0.0, 0.5, 1.0);
         let edited =

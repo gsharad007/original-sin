@@ -5,6 +5,7 @@ use std::cell::Cell;
 
 use image::DynamicImage;
 use sin_catalog::develop::Crop;
+use sin_imaging::develop::Part;
 
 use super::super::queue::Queue;
 use super::*;
@@ -34,21 +35,21 @@ fn pieces_of_a_photo_are_cut_from_it_at_its_own_size() {
     let right = Crop::new(0.5, 0.0, 1.0, 1.0);
     let develop = Develop { crop: right, ..Develop::default() };
     let look = Look { develop, ..look("a.png", content) };
-    for (at, from, size) in [
-        ((0, 0), (0, 0), [1028, 1028]),
-        ((1, 0), (1020, 0), [980, 1028]),
-        ((1, 1), (1020, 1020), [980, 80]),
-    ] {
-        let key = Key::Part(look.clone(), at);
+    for (from, size) in
+        [((0, 0), (1028, 1028)), ((1020, 0), (980, 1028)), ((1020, 1020), (980, 80))]
+    {
+        let key = Key::Part(look.clone(), Part { corner: from, size });
         loader.request(vec![key.clone()], Some(root.path()));
         let (made, image) = the_next(&mut loader);
         let image = image.expect("a piece");
-        assert_eq!((made, image.resolution()), (key, size));
+        let sides = <[u32; 2]>::from(size).map(|side| usize::try_from(side).expect("a side"));
+        assert_eq!((made, image.resolution()), (key, sides));
         let there = photo.get_pixel(2000 + from.0 + 5, from.1 + 7).0;
         let [r, g, b, _] = image[(5, 7)].to_array();
-        assert_eq!([r, g, b], there, "piece {at:?}, with the photo's edits");
+        assert_eq!([r, g, b], there, "the piece at {from:?}, with the photo's edits");
     }
-    loader.request(vec![Key::Part(look, (2, 0))], Some(root.path()));
+    let beyond = Part { corner: (2044, 0), size: (1028, 1028) };
+    loader.request(vec![Key::Part(look, beyond)], Some(root.path()));
     assert!(the_next(&mut loader).1.is_none(), "there is no such piece");
 }
 
@@ -75,7 +76,7 @@ fn a_photo_is_drawn_by_one_worker_at_a_time() {
 #[test]
 fn what_is_no_longer_on_screen_is_not_drawn() {
     let content = ContentHash::from_bytes([5; 32]);
-    let part = |at| Key::Part(look("a.png", content), at);
+    let part = |corner| Key::Part(look("a.png", content), Part { corner, size: (9, 9) });
     let all = [thumb("c.png", content), full("b.png", content), full("a.png", content)];
     let pieces = [part((0, 0)), part((1, 0))];
     let mut queue = queued([&all[..], &pieces].concat());

@@ -91,7 +91,13 @@ pub(super) fn exports(root: &Path, folder: &Path) -> Vec<Cmd> {
         let file_name = format!("copy.{}", Format::extension(format, Path::new("a.png")));
         let relative = PHOTOS[0].into();
         let items = vec![ExportItem { relative, rotation, develop, file_name, xmp }];
-        let options = ExportOptions { folder: folder.into(), longest_side, format, watermark };
+        let options = ExportOptions {
+            folder: folder.into(),
+            longest_side,
+            format,
+            watermark,
+            effort: sin_output::export::Effort::default(),
+        };
         Cmd::Export { root: root.into(), items, options }
     };
     formats.map(export).into()

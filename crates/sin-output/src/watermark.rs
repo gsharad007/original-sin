@@ -110,14 +110,14 @@ where
     }
 }
 
-fn paint<L: Level>(image: &mut Picture<L>, mask: &Mask, at: (u32, u32), ink: f64, alpha: f32)
+fn paint<L: Level>(image: &mut Picture<L>, mask: &Mask, at: (u32, u32), ink: f32, alpha: f32)
 where
     Rgba<L>: Pixel<Subpixel = L>,
 {
     let (left, top) = at;
     for y in 0..mask.height.min(image.height().saturating_sub(top)) {
         for x in 0..mask.width.min(image.width().saturating_sub(left)) {
-            let cover = f64::from(mask.at(x, y) * alpha);
+            let cover = mask.at(x, y) * alpha;
             let pixel = image.get_pixel_mut(left + x, top + y);
             for value in &mut pixel.0[..3] {
                 let level = value.level();

@@ -21,7 +21,7 @@ impl Pace {
     }
 
     /// Draws a picture, and notes how fast that went.
-    fn noted(&self, draw: impl FnOnce() -> RgbaImage) -> RgbaImage {
+    pub(super) fn noted(&self, draw: impl FnOnce() -> RgbaImage) -> RgbaImage {
         let began = clock::instant();
         let drawn = draw();
         let pixels = u128::from(drawn.width()) * u128::from(drawn.height());

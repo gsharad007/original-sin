@@ -226,7 +226,10 @@ pub fn sin_engine::ScanOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> cor
 pub struct sin_engine::Unfinished
 impl sin_engine::Unfinished
 pub fn sin_engine::Unfinished::begun(&std::path::Path, &std::path::Path) -> Self
+pub fn sin_engine::Unfinished::beside(&self) -> Self
+pub fn sin_engine::Unfinished::is_on_record(&self) -> bool
 pub fn sin_engine::Unfinished::name_for(&self, &std::path::Path) -> core::io::error::Result<std::path::PathBuf>
+pub fn sin_engine::Unfinished::turn(&self) -> std::sync::poison::mutex::MutexGuard<'_, ()>
 impl core::fmt::Debug for sin_engine::Unfinished
 pub fn sin_engine::Unfinished::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for sin_engine::Unfinished
@@ -285,7 +288,9 @@ pub fn sin_engine::remembered(&std::path::Path, &std::path::Path) -> alloc::vec:
 pub fn sin_engine::said_in(&[u8]) -> core::option::Option<sin_core::said::Said>
 pub fn sin_engine::scan(&sin_core::roots::Roots, &sin_engine::ScanOptions, &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> core::result::Result<sin_engine::Scan, sin_engine::Cancelled>
 pub fn sin_engine::scan_file(&std::path::Path, &std::path::Path) -> std::path::PathBuf
+pub fn sin_engine::several<I: core::marker::Sync, W, T: core::marker::Send>(&[I], sin_engine::Told<'_>, impl core::ops::function::Fn() -> W + core::marker::Sync, impl core::ops::function::Fn(&mut W, &I) -> T + core::marker::Sync) -> alloc::vec::Vec<T>
 pub fn sin_engine::visual_hash_of(&image::images::dynimage::DynamicImage) -> sin_core::hash::VisualHash
 pub fn sin_engine::write_report(impl core::io::write::Write, (&sin_engine::Scan, &[sin_core::plan::Action]), core::option::Option<&[sin_engine::Outcome]>) -> csv::error::Result<()>
 pub type sin_engine::Decode = fn(&[u8], &std::path::Path) -> core::option::Option<image::images::dynimage::DynamicImage>
-pub type sin_engine::Keep<'a> = &'a dyn core::ops::function::Fn(&sin_core::plan::CopyJob, &sin_core::facts::Facts) -> core::io::error::Result<bool>
+pub type sin_engine::Keep<'a> = &'a (dyn core::ops::function::Fn(&sin_core::plan::CopyJob, &sin_core::facts::Facts) -> core::io::error::Result<bool> + core::marker::Sync)
+pub type sin_engine::Told<'a> = (&'a (dyn core::ops::function::Fn() -> bool + core::marker::Sync), &'a dyn core::ops::function::Fn(usize))

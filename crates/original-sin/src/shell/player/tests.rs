@@ -21,6 +21,14 @@ fn stage(open: fn() -> Option<Speaker>) -> (Player, Gallery) {
     (Player::new(open), Gallery::default())
 }
 
+/// The player's speaker, once it is open.
+fn speaker(player: &mut Player) -> &Speaker {
+    while !player.has_opened() {
+        thread::sleep(Duration::from_millis(1));
+    }
+    player.speaker.as_ref().expect("the speaker")
+}
+
 /// Plays the clip on from `at`, and sees it stop at its end.
 fn plays_to_the_end(player: &mut Player, gallery: &mut Gallery, (path, at): (PathBuf, f64)) {
     player.play(path, at);
@@ -149,11 +157,10 @@ fn a_video_goes_on_without_its_speaker_and_the_next_finds_another() {
     let (mut player, mut gallery) = stage(silent);
     player.play(path.clone(), 0.0);
     until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
-    player.speaker.as_ref().expect("the speaker").unplug();
+    speaker(&mut player).unplug();
     let (_, paused) = runs_then_pauses(&mut player, &mut gallery);
     player.play(path, paused.at);
-    let speaker = player.speaker.as_ref().expect("another speaker");
-    assert!(!speaker.shared.is_lost());
+    assert!(!speaker(&mut player).shared.is_lost(), "another speaker");
     until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
     assert!(player.playing.as_ref().is_some_and(|p| p.sound.is_some()), "with sound again");
 }
@@ -164,7 +171,7 @@ fn the_sound_keeps_time_and_pauses_with_the_video() {
     let (mut player, mut gallery) = stage(silent);
     player.mute(true);
     player.play(path.clone(), 0.0);
-    let shared = Arc::clone(&player.speaker.as_ref().expect("the speaker").shared);
+    let shared = Arc::clone(&speaker(&mut player).shared);
     let stop = Arc::new(AtomicBool::new(false));
     listen(Arc::clone(&shared), Arc::clone(&stop));
     let later = until(&mut player, &mut gallery, |s| s.at > 0.3).expect("time runs");
@@ -177,4 +184,20 @@ fn the_sound_keeps_time_and_pauses_with_the_video() {
     assert_eq!(shared.played(), heard, "the speaker pauses too");
     plays_to_the_end(&mut player, &mut gallery, (path, paused.at));
     stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn a_slow_speaker_holds_up_the_video_but_not_the_window() {
+    let Some((_folder, path)) = clip() else { return };
+    let (mut player, mut gallery) = stage(|| None);
+    let (wake, opening) = channel();
+    player.opening = Some(opening);
+    player.play(path, 0.0);
+    player.mute(true);
+    thread::sleep(Duration::from_millis(300));
+    player.tick(&egui::Context::default(), &mut gallery);
+    assert!(gallery.video.as_ref().is_some_and(|s| s.playing && s.texture.is_none()));
+    wake.send(silent()).expect("still awaited");
+    let seen = until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
+    assert!(seen.muted && player.playing.as_ref().is_some_and(|p| p.sound.is_some()));
 }

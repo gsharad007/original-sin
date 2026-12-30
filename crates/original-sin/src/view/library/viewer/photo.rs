@@ -53,17 +53,24 @@ impl Scene<'_> {
 
     /// Draws a photo as sharp as the screen shows it: with its pieces at its
     /// own size where it is shown larger than it fits. While its edits change
-    /// it is drawn only as large as there is time for, and `here` is what
-    /// there is of it until then.
+    /// what is in view is drawn so if there is time for it, else all of it
+    /// only as large as there is. `here` is what there is of it until then.
     fn sharpened(&self, entry: &Entry, (photo, look): (&Closely, &Look), here: Here<'_>) {
         let is_settled = sharp::is_settled(self.library, (entry, &look.develop), self.ui);
         let budget = self.library.pace.draft_millis().filter(|_| !is_settled);
+        photo.lay_whole((here, &look.develop), self.ui);
+        let looks = [look, &Look::of(entry)];
+        if !is_settled && photo.lay_live((self.gallery, budget), looks, self.ui) {
+            return;
+        }
         let across = self.gallery.draft_side(photo.across, budget);
         let newest = self.gallery.get_with_key(&Key::Full(look.clone(), across));
         let newest = newest.and_then(Here::of).unwrap_or(here);
         photo.lay_whole((newest, &look.develop), self.ui);
         if is_settled && !entry.is_video() {
             photo.lay_pieces(self.gallery, look, self.ui);
+        } else if newest.recipe == &entry.meta.develop {
+            photo.lay_saved(self.gallery, looks, self.ui);
         }
     }
 

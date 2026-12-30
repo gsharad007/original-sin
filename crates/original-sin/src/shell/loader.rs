@@ -75,6 +75,8 @@ struct Shared {
     ready: Condvar,
     bases: Bases,
     pace: full::Pace,
+    /// As [`Self::pace`], of parts at their own size.
+    close: full::Pace,
     tiles: Mutex<Tiles>,
     cache: Option<PathBuf>,
     web: Arc<dyn Transport>,
@@ -97,6 +99,7 @@ impl Shared {
             ready: Condvar::new(),
             bases: Bases::default(),
             pace: full::Pace::default(),
+            close: full::Pace::default(),
             tiles: Mutex::new(tiles),
             cache,
             web,
@@ -236,7 +239,7 @@ impl Loader {
     /// Hands finished pictures to the gallery, as many as one frame has the
     /// time for; the rest with the next.
     pub(super) fn deliver(&mut self, gallery: &mut Gallery, ctx: &egui::Context) {
-        gallery.tell_pace(self.shared.pace.last());
+        gallery.tell_pace([&self.shared.pace, &self.shared.close].map(full::Pace::last));
         let mut handed = 0;
         while let Some((key, image)) = self.next_finished(&mut handed) {
             self.pending.remove(&key);

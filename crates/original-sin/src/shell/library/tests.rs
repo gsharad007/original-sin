@@ -89,6 +89,7 @@ fn export_writes_copies_and_says_how_many() {
         longest_side: Some(16),
         format: Format::Jpeg { quality: 80 },
         watermark: Some(Watermark { text: "\u{a9} Ada".into(), corner: Corner::TopLeft }),
+        effort: sin_output::export::Effort::default(),
     };
     let export = Cmd::Export { root: root.path().into(), items, options };
     run_here(export, post);

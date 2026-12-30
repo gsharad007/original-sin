@@ -4,6 +4,9 @@ use super::curve::Line;
 use super::hues::Neutral;
 use super::{Develop, Finish};
 
+/// How many steps a fine tone table has.
+const FINE: usize = 4096;
+
 /// Counts per level of red, green and blue, for the automatic fixes.
 pub type Levels = [[u32; 256]; 3];
 
@@ -58,30 +61,22 @@ impl Develop {
     #[must_use]
     pub fn level_tables(&self, levels: &Levels) -> [[f32; 256]; 3] {
         let toning = Toning::new(self);
-        self.channels(&toning, levels).map(|(gain, ends)| {
-            std::array::from_fn(|level| {
-                f32::nearest_from(toning.at(level_fraction(level), gain, ends) * 255.0)
-            })
+        self.channels(&toning, levels).map(|channel| {
+            std::array::from_fn(|level| toning.level(level_fraction(level), channel))
         })
     }
 
-    /// As [`Self::tables`], for pictures of 16 bits a channel: 65,536
-    /// entries a channel, so no two levels that differ are made one.
+    /// As [`Self::level_tables`], in 4096 steps from black to white,
+    /// so fine that reading between two entries is as good as working the
+    /// level out.
     #[must_use]
-    pub fn deep_tables(&self, levels: &Levels) -> [Vec<u16>; 3] {
+    pub fn fine_tables(&self, levels: &Levels) -> [Vec<f32>; 3] {
         let toning = Toning::new(self);
-        let channels = self.channels(&toning, levels);
-        let table = |(gain, ends): (f64, Ends)| -> Vec<u16> {
-            let at = |level| toning.at(deep_fraction(level), gain, ends);
-            (0..=u16::MAX).map(|level| deep_level(at(level))).collect()
-        };
-        let [first, second, third] = channels;
-        if first.1 == second.1 && second.1 == third.1 && self.neutral.is_none() {
-            let one = table(first);
-            [one.clone(), one.clone(), one]
-        } else {
-            channels.map(table)
-        }
+        let steps = f64::nearest_from(FINE);
+        self.channels(&toning, levels).map(|channel| {
+            let level = |step: usize| toning.level(f64::nearest_from(step) / steps, channel);
+            (0..=FINE).map(level).collect()
+        })
     }
 
     /// The darkest and lightest levels each channel is stretched from by
@@ -151,18 +146,15 @@ impl<'a> Toning<'a> {
         let highs = curve(develop.highlights, 6.75 * value.powi(2) * (1.0 - value));
         self.line.at((value + shadows + mids + highs).clamp(0.0, 1.0)).clamp(0.0, 1.0)
     }
+
+    /// As [`Self::at`], as a level from 0 to 255.
+    fn level(&self, value: f64, (balance, auto): (f64, Ends)) -> f32 {
+        f32::nearest_from(self.at(value, balance, auto) * 255.0)
+    }
 }
 
 fn level_fraction(level: usize) -> f64 {
     f64::from(u8::try_from(level).unwrap_or(u8::MAX)) / 255.0
-}
-
-fn deep_fraction(level: u16) -> f64 {
-    f64::from(level) / 65_535.0
-}
-
-fn deep_level(value: f64) -> u16 {
-    u16::saturating_from((value.clamp(0.0, 1.0) * 65_535.0).round())
 }
 
 fn level_byte(value: f64) -> u8 {
@@ -202,6 +194,7 @@ impl Grade {
     /// As [`Self::apply`], for levels from 0 to 255 with fractions, as a
     /// picture of more than 8 bits a channel has them. The result is not
     /// clamped.
+    #[inline]
     #[must_use]
     pub fn apply_levels(&self, [r, g, b]: [f32; 3]) -> [f32; 3] {
         let grey = 0.114f32.mul_add(b, 0.299f32.mul_add(r, 0.587 * g));

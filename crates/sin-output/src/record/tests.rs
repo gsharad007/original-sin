@@ -6,7 +6,7 @@ use sin_catalog::develop::{Crop, Finish};
 use sin_catalog::xmp;
 
 use super::*;
-use crate::export::{ExportItem, ExportOptions, copy_of};
+use crate::export::{Effort, ExportItem, ExportOptions, copy_of};
 use crate::watermark::Corner;
 
 /// Makes a copy again from the file in `folder` that holds its original's
@@ -21,7 +21,13 @@ fn made_again(folder: &Path, copy: &[u8]) -> Vec<u8> {
     };
     let found = files.find(is_it).expect("the original");
     let (format, longest_side, watermark) = how(&making).expect("how");
-    let options = ExportOptions { folder: PathBuf::new(), longest_side, format, watermark };
+    let options = ExportOptions {
+        folder: PathBuf::new(),
+        longest_side,
+        format,
+        watermark,
+        effort: Effort::default(),
+    };
     let (rotation, develop) = (original.rotation, original.develop);
     let relative = found.strip_prefix(folder).expect("in it").to_path_buf();
     let item = ExportItem {
@@ -61,7 +67,13 @@ fn a_copy_is_made_again_byte_for_byte_from_its_original_and_what_it_says() {
         (Format::Tiff, Some(300), None),
     ];
     let copies = kinds.map(|(format, longest_side, watermark)| {
-        let options = ExportOptions { folder: PathBuf::new(), longest_side, format, watermark };
+        let options = ExportOptions {
+            folder: PathBuf::new(),
+            longest_side,
+            format,
+            watermark,
+            effort: Effort::default(),
+        };
         copy_of(root.path(), &item, &options).expect("a copy")
     });
     assert_eq!(fs::read(root.path().join("a.jpg")).expect("read"), photo, "never touched");

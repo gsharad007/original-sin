@@ -1,6 +1,7 @@
 pub mod sin_imaging
 pub mod sin_imaging::channels
 pub fn sin_imaging::channels::between<const N: usize>([f64; N], [f64; N], f64) -> [f64; N]
+pub fn sin_imaging::channels::each<A, B>([A; 3], impl core::ops::function::Fn(A) -> B) -> [B; 3]
 pub fn sin_imaging::channels::paired<A, B, U>([A; 3], [B; 3], impl core::ops::function::Fn(A, B) -> U) -> [U; 3]
 pub mod sin_imaging::clock
 pub fn sin_imaging::clock::instant() -> std::time::Instant
@@ -33,21 +34,42 @@ pub fn sin_imaging::colour::Screen::fmt(&self, &mut core::fmt::Formatter<'_>) ->
 pub fn sin_imaging::colour::into_srgb(image::images::dynimage::DynamicImage, core::option::Option<&sin_imaging::colour::Source>) -> image::images::dynimage::DynamicImage
 pub fn sin_imaging::colour::source(&[u8], core::option::Option<alloc::vec::Vec<u8>>) -> core::option::Option<sin_imaging::colour::Source>
 pub mod sin_imaging::develop
+pub struct sin_imaging::develop::Drawing<'a>
+impl<'a> sin_imaging::develop::Drawing<'a>
+pub fn sin_imaging::develop::Drawing<'a>::new(&'a image::images::dynimage::DynamicImage, &'a sin_catalog::develop::Develop, core::option::Option<u32>) -> Self
+pub fn sin_imaging::develop::Drawing<'a>::part<L: sin_imaging::develop::Level>(&self, sin_imaging::develop::Part) -> image::images::buffer::ImageBuffer<image::color::Rgba<L>, alloc::vec::Vec<L>> where image::color::Rgba<L>: image::traits::Pixel<Subpixel = L>
+pub const fn sin_imaging::develop::Drawing<'a>::size(&self) -> (u32, u32)
+pub fn sin_imaging::develop::Drawing<'a>::whole<L: sin_imaging::develop::Level>(&self) -> image::images::buffer::ImageBuffer<image::color::Rgba<L>, alloc::vec::Vec<L>> where image::color::Rgba<L>: image::traits::Pixel<Subpixel = L>
+pub struct sin_imaging::develop::Part
+pub sin_imaging::develop::Part::corner: (u32, u32)
+pub sin_imaging::develop::Part::size: (u32, u32)
+impl sin_imaging::develop::Part
+pub const fn sin_imaging::develop::Part::all((u32, u32)) -> Self
+pub fn sin_imaging::develop::Part::holds(self, Self) -> bool
+impl core::clone::Clone for sin_imaging::develop::Part
+pub fn sin_imaging::develop::Part::clone(&self) -> Self
+impl core::cmp::Eq for sin_imaging::develop::Part
+impl core::cmp::PartialEq for sin_imaging::develop::Part
+pub fn sin_imaging::develop::Part::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_imaging::develop::Part
+pub fn sin_imaging::develop::Part::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for sin_imaging::develop::Part
+pub fn sin_imaging::develop::Part::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for sin_imaging::develop::Part
+impl core::marker::StructuralPartialEq for sin_imaging::develop::Part
 pub trait sin_imaging::develop::Level: image::traits::Primitive + core::marker::Send + core::marker::Sync
-pub fn sin_imaging::develop::Level::level(self) -> f64
-pub fn sin_imaging::develop::Level::of(f64) -> Self
+pub fn sin_imaging::develop::Level::level(self) -> f32
+pub fn sin_imaging::develop::Level::of(f32) -> Self
 impl sin_imaging::develop::Level for u16
-pub fn u16::level(self) -> f64
-pub fn u16::of(f64) -> Self
+pub fn u16::level(self) -> f32
+pub fn u16::of(f32) -> Self
 impl sin_imaging::develop::Level for u8
-pub fn u8::level(self) -> f64
-pub fn u8::of(f64) -> Self
+pub fn u8::level(self) -> f32
+pub fn u8::of(f32) -> Self
 pub fn sin_imaging::develop::bilinear<L: sin_imaging::develop::Level>(&image::images::buffer::ImageBuffer<image::color::Rgba<L>, alloc::vec::Vec<L>>, f64, f64) -> [f64; 4] where image::color::Rgba<L>: image::traits::Pixel<Subpixel = L>
 pub fn sin_imaging::develop::developed(&image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> image::images::buffer::RgbaImage
 pub fn sin_imaging::develop::developed_deep(&image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> sin_imaging::develop::Deep
 pub fn sin_imaging::develop::developed_on(&sin_gpu::Gpu, &sin_gpu::Photo, &image::images::dynimage::DynamicImage, &sin_catalog::develop::Develop, core::option::Option<u32>) -> core::option::Option<image::images::buffer::RgbaImage>
-pub fn sin_imaging::develop::levels(&sin_imaging::develop::Deep) -> sin_catalog::develop::tone::Levels
-pub fn sin_imaging::develop::narrowed(&sin_imaging::develop::Deep) -> image::images::buffer::RgbaImage
 pub fn sin_imaging::develop::needed((u32, u32), &sin_catalog::develop::Develop, u32) -> core::option::Option<u32>
 pub type sin_imaging::develop::Deep = image::images::buffer::ImageBuffer<image::color::Rgba<u16>, alloc::vec::Vec<u16>>
 pub mod sin_imaging::files
@@ -58,6 +80,8 @@ pub fn sin_imaging::files::replace_cached(&std::path::Path, &[u8]) -> core::io::
 pub mod sin_imaging::heif
 pub fn sin_imaging::heif::decode(&[u8]) -> core::option::Option<image::images::dynimage::DynamicImage>
 pub fn sin_imaging::heif::is_heif(&[u8]) -> bool
+pub mod sin_imaging::jpeg
+pub fn sin_imaging::jpeg::encoded(&image::images::dynimage::DynamicImage, u8) -> alloc::vec::Vec<u8>
 pub mod sin_imaging::kept
 pub trait sin_imaging::kept::Kept: core::marker::Sized
 pub const sin_imaging::kept::Kept::FILE: &'static str

@@ -53,25 +53,47 @@ fn within(value: vec3<f32>) -> vec3<f32> {
     return clamp(value, vec3<f32>(0.0), vec3<f32>(255.0));
 }
 
-// The photo at a point, blended from its four nearest pixels in full
-// precision, as the CPU blends them; a sampler may blend at 8 bits.
-fn exact(at: vec2<f32>) -> vec4<f32> {
+// How much each of four pixels in a row counts towards a point t of the
+// way from the second to the third.
+fn curve(t: f32) -> vec4<f32> {
+    return vec4<f32>(
+        t * ((1.0 - 0.5 * t) * t - 0.5),
+        t * t * (1.5 * t - 2.5) + 1.0,
+        t * ((2.0 - 1.5 * t) * t + 0.5),
+        t * t * (0.5 * t - 0.5),
+    );
+}
+
+// The photo at a point, read along the curves through the sixteen pixels
+// round it, in full precision, as the CPU reads it. A point in the middle
+// of a pixel, as all are when the photo is not turned, is that pixel.
+fn exact(at: vec2<f32>) -> vec3<f32> {
     let last = vec2<i32>(textureDimensions(photo)) - vec2<i32>(1);
     let place = clamp(on_photo(at) * vec2<f32>(last + vec2<i32>(1)) - vec2<f32>(0.5),
         vec2<f32>(0.0), vec2<f32>(last));
+    let nearest = round(place);
+    if all(abs(place - nearest) < vec2<f32>(0.002)) {
+        return textureLoad(photo, vec2<i32>(nearest), 0).rgb;
+    }
     let low = vec2<i32>(floor(place));
-    let high = min(low + vec2<i32>(1), last);
-    let f = place - vec2<f32>(low);
-    let top = mix(textureLoad(photo, low, 0), textureLoad(photo, vec2<i32>(high.x, low.y), 0), f.x);
-    let bottom =
-        mix(textureLoad(photo, vec2<i32>(low.x, high.y), 0), textureLoad(photo, high, 0), f.x);
-    return mix(top, bottom, f.y);
+    let across = curve(fract(place.x));
+    let down = curve(fract(place.y));
+    var sum = vec3<f32>(0.0);
+    for (var y = 0; y < 4; y++) {
+        var line = vec3<f32>(0.0);
+        for (var x = 0; x < 4; x++) {
+            let pixel = clamp(low + vec2<i32>(x - 1, y - 1), vec2<i32>(0), last);
+            line += across[x] * textureLoad(photo, pixel, 0).rgb;
+        }
+        sum += down[y] * line;
+    }
+    return sum;
 }
 
 // The photo under a pixel, in levels: four samples when it is shrunk.
 fn photo_levels(at: vec2<f32>) -> vec3<f32> {
     if plan.spread == 0.0 {
-        return within(exact(at).rgb * 255.0);
+        return within(exact(at) * 255.0);
     }
     let q = 0.25 * plan.pixel * plan.spread;
     let sum = sample(at + vec2<f32>(-q.x, -q.y)).rgb + sample(at + vec2<f32>(q.x, -q.y)).rgb

@@ -279,6 +279,8 @@ pub sin_catalog::develop::Develop::warmth: i8
 pub sin_catalog::develop::Develop::white: u8
 impl sin_catalog::develop::Develop
 pub fn sin_catalog::develop::Develop::camera_shape(&self, f64, f64) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::cropped(&self, (u32, u32)) -> core::option::Option<((u32, u32), (u32, u32))>
+pub fn sin_catalog::develop::Develop::is_shaped_as(&self, &Self) -> bool
 pub fn sin_catalog::develop::Develop::mapping(&self, f64, f64) -> sin_catalog::develop::Mapping
 pub fn sin_catalog::develop::Develop::place_point(&self, (f64, f64), (f64, f64)) -> (f64, f64)
 pub fn sin_catalog::develop::Develop::placed_circle(&self, sin_catalog::develop::Spot, (f64, f64)) -> [f64; 3]
@@ -286,7 +288,7 @@ pub fn sin_catalog::develop::Develop::shape(&self, f64, f64) -> (f64, f64)
 pub fn sin_catalog::develop::Develop::source_point(&self, (f64, f64), (f64, f64)) -> (f64, f64)
 pub fn sin_catalog::develop::Develop::tilt_degrees(&self) -> f64
 impl sin_catalog::develop::Develop
-pub fn sin_catalog::develop::Develop::deep_tables(&self, &sin_catalog::develop::Levels) -> [alloc::vec::Vec<u16>; 3]
+pub fn sin_catalog::develop::Develop::fine_tables(&self, &sin_catalog::develop::Levels) -> [alloc::vec::Vec<f32>; 3]
 pub fn sin_catalog::develop::Develop::grade(&self) -> sin_catalog::develop::Grade
 pub fn sin_catalog::develop::Develop::level_tables(&self, &sin_catalog::develop::Levels) -> [[f32; 256]; 3]
 pub fn sin_catalog::develop::Develop::tables(&self, &sin_catalog::develop::Levels) -> [[u8; 256]; 3]
@@ -407,9 +409,6 @@ impl core::marker::StructuralPartialEq for sin_catalog::develop::Local
 pub struct sin_catalog::develop::Mapping
 impl sin_catalog::develop::Mapping
 pub const fn sin_catalog::develop::Mapping::crop(&self) -> [f64; 4]
-pub fn sin_catalog::develop::Mapping::is_level(&self) -> bool
-pub fn sin_catalog::develop::Mapping::is_plain(&self) -> bool
-pub const fn sin_catalog::develop::Mapping::is_unbent(&self) -> bool
 pub fn sin_catalog::develop::Mapping::place(&self, (f64, f64)) -> (f64, f64)
 pub fn sin_catalog::develop::Mapping::source(&self, (f64, f64)) -> (f64, f64)
 pub fn sin_catalog::develop::Mapping::zoom(&self) -> f64
@@ -1812,6 +1811,8 @@ pub sin_catalog::Develop::warmth: i8
 pub sin_catalog::Develop::white: u8
 impl sin_catalog::develop::Develop
 pub fn sin_catalog::develop::Develop::camera_shape(&self, f64, f64) -> (f64, f64)
+pub fn sin_catalog::develop::Develop::cropped(&self, (u32, u32)) -> core::option::Option<((u32, u32), (u32, u32))>
+pub fn sin_catalog::develop::Develop::is_shaped_as(&self, &Self) -> bool
 pub fn sin_catalog::develop::Develop::mapping(&self, f64, f64) -> sin_catalog::develop::Mapping
 pub fn sin_catalog::develop::Develop::place_point(&self, (f64, f64), (f64, f64)) -> (f64, f64)
 pub fn sin_catalog::develop::Develop::placed_circle(&self, sin_catalog::develop::Spot, (f64, f64)) -> [f64; 3]
@@ -1819,7 +1820,7 @@ pub fn sin_catalog::develop::Develop::shape(&self, f64, f64) -> (f64, f64)
 pub fn sin_catalog::develop::Develop::source_point(&self, (f64, f64), (f64, f64)) -> (f64, f64)
 pub fn sin_catalog::develop::Develop::tilt_degrees(&self) -> f64
 impl sin_catalog::develop::Develop
-pub fn sin_catalog::develop::Develop::deep_tables(&self, &sin_catalog::develop::Levels) -> [alloc::vec::Vec<u16>; 3]
+pub fn sin_catalog::develop::Develop::fine_tables(&self, &sin_catalog::develop::Levels) -> [alloc::vec::Vec<f32>; 3]
 pub fn sin_catalog::develop::Develop::grade(&self) -> sin_catalog::develop::Grade
 pub fn sin_catalog::develop::Develop::level_tables(&self, &sin_catalog::develop::Levels) -> [[f32; 256]; 3]
 pub fn sin_catalog::develop::Develop::tables(&self, &sin_catalog::develop::Levels) -> [[u8; 256]; 3]

@@ -37,10 +37,12 @@ fn the_chosen_profile_is_named() {
 fn speed_or_quality_is_chosen_under_tools() {
     let mut harness = tool_opened(library_app(), "Speed or quality");
     let before = harness.state().app.library.pace;
-    let slider = harness.get_by_role_and_label(Role::Slider, "Photo while a slider moves");
-    slider.focus();
-    harness.run();
-    harness.key_press(egui::Key::ArrowRight);
-    harness.run();
-    assert_eq!(harness.state().app.library.pace.editing, before.editing + 1);
+    for label in ["Photo while a slider moves", "Making PNG and AVIF copies"] {
+        harness.get_by_role_and_label(Role::Slider, label).focus();
+        harness.run();
+        harness.key_press(egui::Key::ArrowRight);
+        harness.run();
+    }
+    let after = harness.state().app.library.pace;
+    assert_eq!((after.editing, after.copies), (before.editing + 1, before.copies + 1));
 }

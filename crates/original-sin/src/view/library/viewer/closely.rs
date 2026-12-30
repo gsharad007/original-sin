@@ -2,14 +2,18 @@
 //! all of it, and the pieces of it at its own size over that once it is
 //! looked at more closely.
 
-use eframe::egui::{self, Pos2, Rect, Vec2, pos2, vec2};
-use sin_cast::{NearestFrom, SaturatingFrom};
+use eframe::egui::{self, Pos2, Rect, TextureHandle, Vec2, pos2};
+use sin_cast::NearestFrom;
 use sin_catalog::{Develop, Entry, Rotation};
+
+mod pieces;
+
+use pieces::{held, pieces, share};
 
 use super::Drawn;
 use super::sharp::{self, Here};
 use crate::app::library::{Viewer, Zoom};
-use crate::gallery::{Gallery, Key, Look, PART_MARGIN, PART_SIDE};
+use crate::gallery::{Gallery, Key, Look};
 use crate::view::library::picture::{self, Turned};
 
 /// How much larger than drawn, as a share, a photo is shown before its
@@ -38,10 +42,9 @@ impl Closely {
         pane: Rect,
         ui: &egui::Ui,
     ) -> Self {
-        let rotation = entry.meta.rotation;
+        let (rotation, dots) = (entry.meta.rotation, ui.ctx().pixels_per_point());
         let turned = picture::turned(size, rotation);
         let fitted = picture::fit_scale(turned, pane.size(), 1.0);
-        let dots = ui.ctx().pixels_per_point();
         let scale = if let Zoom::Scale(scale) = view.zoom { scale / dots } else { fitted };
         let centre = pane.center() + Vec2::new(view.pan.0, view.pan.1);
         let rect = sharp::aligned(Rect::from_center_size(centre, turned * scale), ui);
@@ -73,23 +76,85 @@ impl Closely {
     }
 
     /// Lays the pieces in view at the photo's own size over it, if it is
-    /// shown larger than drawn. Asks for those not here yet.
+    /// shown larger than drawn. Asks for those not here yet, for which a
+    /// picture drawn while a slider moved may stand in.
     pub(super) fn lay_pieces(&self, gallery: &Gallery, look: &Look, ui: &egui::Ui) {
-        for (at, part) in self.pieces_in_view(ui) {
-            if let Some(texture) = gallery.get(&Key::Part(look.clone(), at)) {
-                let seen = within_margins(part, texture.resolution_vec2());
-                let piece = Turned { texture, seen, rotation: self.rotation };
-                piece.paint(self.on_screen(part), &ui.painter_at(self.pane));
-            }
+        let Some(view) = self.in_view(ui) else { return };
+        let is_whole_here = gallery.holds(&Key::Full(look.clone(), self.across));
+        let covering = gallery.covering(look, held(view, self.size));
+        let covering = covering.filter(|(key, _)| !is_whole_here || key.look() == Some(look));
+        self.lay(covering, view, ui);
+        for (key, piece) in self.pieces(look, view) {
+            self.lay(gallery.get_with_key(&key), piece, ui);
         }
     }
 
-    fn pieces_in_view(&self, ui: &egui::Ui) -> impl Iterator<Item = ((u32, u32), Rect)> {
+    /// Lays what is in view at the photo's own size while a slider moves,
+    /// with the newest edits it is here with, and asks for it with those of
+    /// `look`. Until there is any, the pieces with the saved edits do.
+    ///
+    /// False if there is no time for it within `budget` milliseconds, if the
+    /// photo is shown no larger than drawn, or if its shape changes.
+    pub(super) fn lay_live(
+        &self,
+        (gallery, budget): (&Gallery, Option<u32>),
+        [look, saved]: [&Look; 2],
+        ui: &egui::Ui,
+    ) -> bool {
+        let is_in_time = |view: &Rect| gallery.has_time_for(held(*view, self.size), budget);
+        let view = self.in_view(ui).filter(|_| look.is_shaped_as(saved));
+        let Some(view) = view.filter(is_in_time) else { return false };
+        let part = held(view, self.size);
+        gallery.want(&Key::Part(look.clone(), part));
+        match gallery.covering(look, part) {
+            None => self.lay_saved(gallery, [look, saved], ui),
+            newest => self.lay(newest, view, ui),
+        }
+        true
+    }
+
+    /// Lays the pieces in view that are here with the `saved` edits, for as
+    /// long as there is nothing newer, unless `look` changes the shape.
+    pub(super) fn lay_saved(&self, gallery: &Gallery, [look, saved]: [&Look; 2], ui: &egui::Ui) {
+        let view = self.in_view(ui).filter(|_| look.is_shaped_as(saved));
+        for (key, piece) in view.into_iter().flat_map(|view| self.pieces(saved, view)) {
+            self.lay(gallery.here(&key).map(|texture| (&key, texture)), piece, ui);
+        }
+    }
+
+    /// The part of the photo in view, if it is shown larger than drawn.
+    fn in_view(&self, ui: &egui::Ui) -> Option<Rect> {
         let shown = self.rect.size().max_elem() * ui.ctx().pixels_per_point();
         let enough = f32::nearest_from(self.across) * STRETCH;
         let is_soft = shown.min(self.size.max_elem()) > enough && !sharp::is_too_large(self.size);
-        let pieces = is_soft.then(|| parts(self.size)).into_iter().flatten();
-        pieces.filter(|(_, part)| self.on_screen(*part).intersects(self.pane))
+        let seen = self.rect.intersect(self.pane);
+        (is_soft && seen.is_positive()).then(|| self.on_photo(seen))
+    }
+
+    /// The pieces of the photo with these edits that show some of `view`,
+    /// and what each shows.
+    fn pieces(&self, look: &Look, view: Rect) -> impl Iterator<Item = (Key, Rect)> {
+        let seen = pieces(self.size).filter(move |piece| piece.intersects(view));
+        seen.map(move |piece| (Key::Part(look.clone(), held(piece, self.size)), piece))
+    }
+
+    /// Lays this piece of the photo from a picture of a part that holds it,
+    /// if there is one.
+    fn lay(&self, picture: Option<(&Key, &TextureHandle)>, piece: Rect, ui: &egui::Ui) {
+        let Some((Key::Part(_, part), texture)) = picture else { return };
+        let turned = Turned { texture, seen: share(piece, *part), rotation: self.rotation };
+        turned.paint(self.on_screen(piece), &ui.painter_at(self.pane));
+    }
+
+    /// Where a part of the screen is on the photo, before its turns.
+    fn on_photo(&self, part: Rect) -> Rect {
+        let turn = picture::turning(self.rotation).inverse();
+        let unturned = picture::turned(self.rect.size(), self.rotation);
+        let scale = self.size / unturned;
+        let place =
+            |at: Pos2| ((turn * (at - self.rect.center()) + unturned / 2.0) * scale).to_pos2();
+        let whole = Rect::from_min_size(Pos2::ZERO, self.size);
+        Rect::from_two_pos(place(part.min), place(part.max)).intersect(whole)
     }
 
     /// Where a part of the photo is on the screen, after its turns.
@@ -106,27 +171,6 @@ impl Closely {
 fn crop(recipe: &Develop) -> Rect {
     let [left, top, right, bottom] = recipe.mapping(1.0, 1.0).crop().map(f32::nearest_from);
     Rect::from_min_max(pos2(left, top), pos2(right, bottom))
-}
-
-/// The share of a piece's picture, which has some of those round it too, that
-/// shows its own `part` of the photo.
-fn within_margins(part: Rect, picture: Vec2) -> Rect {
-    let margin = |start: f32| if start > 0.0 { f32::nearest_from(PART_MARGIN) } else { 0.0 };
-    let from = vec2(margin(part.min.x), margin(part.min.y));
-    Rect::from_min_size((from / picture).to_pos2(), part.size() / picture)
-}
-
-/// The pieces a photo of this size is cut in: the column and row of each,
-/// with the part of the photo it shows.
-fn parts(size: Vec2) -> impl Iterator<Item = ((u32, u32), Rect)> {
-    let each = f32::nearest_from(PART_SIDE);
-    let [columns, rows] = [size.x, size.y].map(|side| u32::saturating_from((side / each).ceil()));
-    let all = (0..rows).flat_map(move |row| (0..columns).map(move |column| (column, row)));
-    all.map(move |(column, row)| {
-        let from = vec2(f32::nearest_from(column), f32::nearest_from(row)) * each;
-        let square = Rect::from_min_size(from.to_pos2(), Vec2::splat(each));
-        ((column, row), square.intersect(Rect::from_min_size(Pos2::ZERO, size)))
-    })
 }
 
 #[cfg(test)]

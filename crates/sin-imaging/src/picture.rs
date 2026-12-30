@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use exif::{In, Tag};
 use image::codecs::jpeg::JpegDecoder;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
+use image::{
+    DynamicImage, GenericImageView as _, ImageDecoder, ImageFormat, ImageReader, RgbaImage,
+};
 use sin_catalog::{Develop, Rotation};
 use sin_core::{ContentHash, MediaKind, VisualHash};
 
@@ -326,10 +328,7 @@ pub fn developed_thumbnail_at(
 /// be encoded.
 #[must_use]
 pub fn encode_jpeg(image: &DynamicImage, quality: u8) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
-    drop(image.to_rgb8().write_with_encoder(encoder));
-    bytes
+    crate::jpeg::encoded(image, quality)
 }
 
 /// The picture as a PNG; empty if it cannot be encoded.
@@ -378,26 +377,22 @@ pub fn histogram(image: &RgbaImage) -> Histogram {
 /// given as fractions of the picture, on the scale of 0 to 255.
 #[must_use]
 pub fn colour_at(image: &DynamicImage, (x, y): (f64, f64), reach: u32) -> Option<[f64; 3]> {
-    let pixels = image.to_rgba16();
-    let (width, height) = pixels.dimensions();
+    let (width, height) = image.dimensions();
     let inside = (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y) && width * height > 0;
     let at =
         |fraction: f64, size: u32| u32::saturating_from(fraction * f64::from(size)).min(size - 1);
     let (column, row) = inside.then(|| (at(x, width), at(y, height)))?;
-    let span =
-        |middle: u32, size: u32| middle.saturating_sub(reach)..=(middle + reach).min(size - 1);
-    let mut sum = [0.0; 3];
-    let mut count = 0.0;
-    for row in span(row, height) {
-        for column in span(column, width) {
-            let pixel = pixels.get_pixel(column, row).0;
-            for (total, value) in sum.iter_mut().zip(pixel) {
-                *total += f64::from(value) / 257.0;
-            }
-            count += 1.0;
-        }
-    }
-    Some(sum.map(|total| total / count))
+    let span = |middle: u32, size: u32| {
+        let first = middle.saturating_sub(reach);
+        (first, (middle + reach).min(size - 1) + 1 - first)
+    };
+    let ((left, across), (top, down)) = (span(column, width), span(row, height));
+    let square = image.crop_imm(left, top, across, down).into_rgb16();
+    let mean = |channel: usize| {
+        let levels = square.pixels().filter_map(|pixel| pixel.0.get(channel));
+        levels.map(|level| f64::from(*level)).sum::<f64>() / 257.0 / f64::from(across * down)
+    };
+    Some([mean(0), mean(1), mean(2)])
 }
 
 /// Rec. 601 brightness of a colour.

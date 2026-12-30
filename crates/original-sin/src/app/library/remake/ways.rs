@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sin_output::export::{ExportItem, ExportOptions};
+use sin_output::export::{Effort, ExportItem, ExportOptions};
 use sin_output::made::Source;
 use sin_output::print::{self, PrintOptions};
 use sin_output::record;
@@ -100,7 +100,13 @@ impl Again<'_> {
         let SheetItem { relative, rotation, develop, .. } = item;
         let (file_name, xmp) = (name_of(self.file), self.told.said.clone());
         let items = vec![ExportItem { relative, rotation, develop, file_name, xmp }];
-        let options = ExportOptions { folder: self.folder(), longest_side, format, watermark };
+        let options = ExportOptions {
+            folder: self.folder(),
+            longest_side,
+            format,
+            watermark,
+            effort: Effort::default(),
+        };
         Some(self.here((Kind::Export, 1), Cmd::Export { root: self.root(), items, options }))
     }
 

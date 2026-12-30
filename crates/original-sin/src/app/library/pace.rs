@@ -1,12 +1,16 @@
 //! Whether quick or fine is wanted, for each step where one costs the other:
 //! a place on a slider for each.
 
+use sin_output::export::Effort;
+
 use super::{Cmd, Library};
 
-/// The finest place on a slider; the quickest is nought.
+/// The finest place on the slider for editing; the quickest is nought.
 pub(crate) const FINEST: u8 = 4;
+/// The place for the smallest copies; the quickest is nought.
+pub(crate) const SMALLEST: u8 = 2;
 
-/// A place on each slider, up to [`FINEST`].
+/// A place on each slider, up to [`FINEST`] and [`SMALLEST`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pace {
     /// Whether a photo keeps up with a slider moved, or stays sharp.
@@ -18,7 +22,7 @@ pub struct Pace {
 
 impl Default for Pace {
     fn default() -> Self {
-        Self { editing: 1, copies: 2 }
+        Self { editing: 1, copies: 1 }
     }
 }
 
@@ -42,6 +46,16 @@ impl Pace {
         }
     }
 
+    /// How long to take over a copy.
+    #[must_use]
+    pub const fn effort(self) -> Effort {
+        match self.copies {
+            0 => Effort::Quick,
+            1 => Effort::Balanced,
+            _ => Effort::Small,
+        }
+    }
+
     /// The places, as the settings keep them.
     #[must_use]
     pub fn to_text(self) -> String {
@@ -51,10 +65,9 @@ impl Pace {
     /// The places kept, or those there are to begin with.
     #[must_use]
     pub fn from_text(text: &str) -> Self {
-        let place = |text: &str| text.parse().ok().filter(|place| *place <= FINEST);
-        let places: Vec<Option<u8>> = text.split(' ').map(place).collect();
+        let places: Vec<Option<u8>> = text.split(' ').map(|text| text.parse().ok()).collect();
         match places[..] {
-            [Some(editing), Some(copies)] => Self { editing, copies },
+            [Some(editing @ ..=FINEST), Some(copies @ ..=SMALLEST)] => Self { editing, copies },
             _ => Self::default(),
         }
     }
@@ -64,7 +77,7 @@ impl Library {
     pub(super) fn set_pace(&mut self, msg: Msg) -> Vec<Cmd> {
         match msg {
             Msg::Editing(place) => self.pace.editing = place.min(FINEST),
-            Msg::Copies(place) => self.pace.copies = place.min(FINEST),
+            Msg::Copies(place) => self.pace.copies = place.min(SMALLEST),
         }
         Vec::new()
     }
@@ -82,9 +95,11 @@ mod tests {
         assert!(library.pace.draft_millis() < quickest);
         drop(library.set_pace(Msg::Editing(FINEST + 1)));
         assert_eq!((library.pace.editing, library.pace.draft_millis()), (FINEST, None));
-        drop(library.set_pace(Msg::Copies(1)));
+        assert_eq!(library.pace.effort(), Effort::default());
+        drop(library.set_pace(Msg::Copies(FINEST)));
+        assert_eq!(library.export_options("x".into()).effort, Effort::Small);
         assert_eq!(Pace::from_text(&library.pace.to_text()), library.pace);
-        for text in ["", "9 1", "1", "1 2 3", "x y"] {
+        for text in ["", "9 1", "1 3", "1", "1 2 3", "x y"] {
             assert_eq!(Pace::from_text(text), Pace::default(), "{text}");
         }
     }

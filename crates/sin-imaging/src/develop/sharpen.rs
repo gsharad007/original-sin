@@ -1,70 +1,73 @@
-use rayon::prelude::*;
+//! Sharpening: an unsharp mask, each pixel pushed away from its blurred
+//! surroundings.
 
-use super::{BATCH, Deep, clamped};
+use super::chain::Tool;
+use super::tile::{Tile, held};
 
-/// An unsharp mask: each pixel pushed away from its blurred surroundings.
-pub(super) fn sharpened(mut pixels: Deep, amount: u8) -> Deep {
-    if amount == 0 {
-        return pixels;
+/// The unsharp mask.
+pub(super) struct Sharpen(f32);
+
+impl Sharpen {
+    pub(super) fn new(amount: u8) -> Option<Self> {
+        (amount > 0).then(|| Self(f32::from(amount) / 50.0))
     }
-    let blurred = soft(&pixels);
-    let strength = f64::from(amount) / 50.0;
-    pixels.par_chunks_mut(BATCH).zip(blurred.par_chunks(BATCH)).for_each(|(batch, soft)| {
-        for (pixel, around) in batch.as_chunks_mut::<4>().0.iter_mut().zip(soft.as_chunks::<4>().0)
-        {
-            for (value, &blur) in pixel[..3].iter_mut().zip(&around[..3]) {
-                let level = f64::from(*value);
-                *value = clamped((level - f64::from(blur)).mul_add(strength, level));
-            }
-        }
-    });
-    pixels
 }
 
-/// A Gaussian of about 1.2 pixels, in 256ths, which sums to 256.
-const SOFT: [u32; 7] = [4, 21, 60, 86, 60, 21, 4];
-
-/// The pixels blurred a little: across each row, then down each column,
-/// a whole row at a time so that the work runs in order through memory.
-/// Alpha is blurred too; only the colour is used.
-pub(super) fn soft(pixels: &Deep) -> Deep {
-    let (width, height) = (pixels.width(), pixels.height());
-    if width == 0 || height == 0 {
-        return pixels.clone();
+impl Tool for Sharpen {
+    fn margin(&self) -> u32 {
+        3
     }
-    let row = 4 * usize::try_from(width).unwrap_or(1);
-    let mut across = pixels.clone();
-    across.par_chunks_mut(row).zip(pixels.par_chunks(row)).for_each(|(out, line)| {
-        let padded = padded(line);
-        weighed((0..SOFT.len()).map(|tap| padded.get(4 * tap..).unwrap_or_default()), out);
-    });
-    let rows = usize::try_from(height).unwrap_or(1);
-    let (mut down, source) = (across.clone(), across.as_raw());
-    down.par_chunks_mut(row).enumerate().for_each(|(y, out)| {
-        let line = |tap: usize| (y + tap).saturating_sub(3).min(rows.saturating_sub(1)) * row;
-        let read = |tap: usize| source.get(line(tap)..).and_then(|s| s.get(..row));
-        weighed((0..SOFT.len()).map(|tap| read(tap).unwrap_or_default()), out);
-    });
+
+    fn work(&self, tile: &mut Tile) {
+        let width = tile.width();
+        for plane in &mut tile.rgb {
+            let soft = soft(plane.clone(), width);
+            pushed(plane, &soft, self.0);
+        }
+    }
+}
+
+/// Pushes each level away from its blurred surroundings by `share` of how
+/// far off them it is.
+fn pushed(plane: &mut [f32], soft: &[f32], share: f32) {
+    for (level, blur) in plane.iter_mut().zip(soft) {
+        *level = held((*level - blur).mul_add(share, *level));
+    }
+}
+
+/// A Gaussian of about 1.2 pixels, from its middle out to one side, in
+/// 256ths, which sums to 256.
+const SOFT: [f32; 4] = [86.0 / 256.0, 60.0 / 256.0, 21.0 / 256.0, 4.0 / 256.0];
+
+/// A plane blurred a little: across each row, then down each column, a
+/// whole row at a time. Past an edge, the edge's values carry on.
+fn soft(mut plane: Vec<f32>, width: usize) -> Vec<f32> {
+    let mut padded = Vec::with_capacity(width + 6);
+    for row in plane.chunks_mut(width) {
+        let ends = [row.first(), row.last()].map(|end| end.copied().unwrap_or_default());
+        padded.clear();
+        padded.extend([ends[0]; 3].iter().chain(row.iter()).chain(&[ends[1]; 3]));
+        let tap = |tap: usize| padded.get(tap..).unwrap_or_default();
+        weighed(row, std::array::from_fn(tap));
+    }
+    let rows: Vec<&[f32]> = plane.chunks(width).collect();
+    let mut down = vec![0.0; plane.len()];
+    for (y, out) in down.chunks_mut(width).enumerate() {
+        let tap = |tap: usize| rows.get((y + tap).saturating_sub(3).min(rows.len() - 1));
+        weighed(out, std::array::from_fn(|index| tap(index).copied().unwrap_or_default()));
+    }
     down
 }
 
-/// A row of pixels with its first and last repeated three times beyond its
-/// ends, so that every tap of [`SOFT`] reads a pixel.
-fn padded(line: &[u16]) -> Vec<u16> {
-    let ends = line.get(..4).zip(line.get(line.len().saturating_sub(4)..));
-    let Some((first, last)) = ends else { return line.to_vec() };
-    [first, first, first, line, last, last, last].concat()
+/// [`SOFT`] laid over seven lines of values, into `out`.
+fn weighed(out: &mut [f32], [first, second, third, middle, fifth, sixth, last]: [&[f32]; 7]) {
+    let outer = first.iter().zip(last).zip(second.iter().zip(sixth));
+    let taps = outer.zip(third.iter().zip(fifth)).zip(middle);
+    for (slot, (((far, between), near), middle)) in out.iter_mut().zip(taps) {
+        let near = SOFT[1].mul_add(near.0 + near.1, SOFT[0] * middle);
+        *slot = SOFT[3].mul_add(far.0 + far.1, SOFT[2].mul_add(between.0 + between.1, near));
+    }
 }
 
-/// [`SOFT`] laid over seven lines of values, one a tap, into `out`.
-pub(super) fn weighed<'a>(lines: impl Iterator<Item = &'a [u16]>, out: &mut [u16]) {
-    let mut sums = vec![0_u32; out.len()];
-    for (line, weight) in lines.zip(SOFT) {
-        for (sum, &level) in sums.iter_mut().zip(line) {
-            *sum += weight * u32::from(level);
-        }
-    }
-    for (value, sum) in out.iter_mut().zip(sums) {
-        *value = u16::try_from((sum + 128) / 256).unwrap_or(u16::MAX);
-    }
-}
+#[cfg(test)]
+mod tests;

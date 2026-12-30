@@ -168,3 +168,9 @@ fn the_details_are_a_segment_that_gives_its_own_length() {
     let [0xFF, 0xE1, high, low, payload @ ..] = &segment[..] else { panic!("a marker") };
     assert_eq!(usize::from(u16::from_be_bytes([*high, *low])), payload.len() + 2);
 }
+
+#[test]
+fn a_picture_too_wide_for_a_jpeg_is_refused() {
+    let wide = jpeg(&Deep::new(65_536, 1), &[], (None, &making("panorama")));
+    assert!(wide.is_err_and(|why| why.to_string().contains("too large")));
+}

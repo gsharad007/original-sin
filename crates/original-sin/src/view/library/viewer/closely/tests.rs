@@ -1,20 +1,32 @@
+use eframe::egui::vec2;
 use sin_catalog::develop::Crop;
+use sin_imaging::develop::Part;
 
 use super::super::sharp::tests::{on_a_screen, sized};
+use super::pieces::PIECE;
 use super::*;
+
+const PHOTO: Vec2 = vec2(4000.0, 3000.0);
+
+fn texture(ctx: &egui::Context, size: (u32, u32)) -> TextureHandle {
+    let size = <[u32; 2]>::from(size).map(|side| usize::try_from(side).expect("a side"));
+    let image = egui::ColorImage::filled(size, egui::Color32::GRAY);
+    ctx.load_texture("t", image, egui::TextureOptions::LINEAR)
+}
 
 #[test]
 fn the_pieces_cover_the_photo_once() {
-    let pieces: Vec<_> = parts(vec2(2500.0, 1024.0)).collect();
-    assert_eq!(pieces.iter().map(|(at, _)| *at).collect::<Vec<_>>(), [(0, 0), (1, 0), (2, 0)]);
-    let widths: Vec<f32> = pieces.iter().map(|(_, part)| part.width()).collect();
-    assert_eq!(widths, [1024.0, 1024.0, 452.0]);
+    let found: Vec<Rect> = pieces(vec2(2500.0, 1024.0)).collect();
+    let across: Vec<_> = found.iter().map(|piece| (piece.min.x, piece.width())).collect();
+    assert_eq!(across, [(0.0, 1024.0), (1024.0, 1024.0), (2048.0, 452.0)]);
 }
 
 #[test]
 fn a_piece_shows_none_of_what_is_round_it() {
-    let part = Rect::from_min_size(pos2(1024.0, 0.0), vec2(1024.0, 1024.0));
-    let seen = within_margins(part, vec2(1032.0, 1028.0));
+    let piece = Rect::from_min_size(pos2(1024.0, 0.0), vec2(1024.0, 1024.0));
+    let part = held(piece, PHOTO);
+    assert_eq!((part.corner, part.size), ((1020, 0), (1032, 1028)));
+    let seen = share(piece, part);
     assert!(seen.min.x.mul_add(1032.0, -4.0).abs() < 0.01 && seen.min.y == 0.0, "{seen:?}");
     assert!(seen.max.x.mul_add(1032.0, -1028.0).abs() < 0.01, "{seen:?}");
     assert!(seen.max.y.mul_add(1028.0, -1024.0).abs() < 0.01, "{seen:?}");
@@ -56,23 +68,114 @@ fn a_picture_cropped_otherwise_is_laid_where_it_belongs() {
 }
 
 #[test]
+fn what_is_in_view_is_found_however_the_photo_is_turned() {
+    for quarters in 0..4 {
+        let mut photo = laid(quarters);
+        let corner = Rect::from_min_size(Pos2::ZERO, vec2(30.0, 20.0));
+        photo.pane = photo.on_screen(corner);
+        let seen = photo.on_photo(photo.pane);
+        assert!((seen.min - corner.min).length() < 0.01, "{quarters} turns: {seen:?}");
+        assert!((seen.max - corner.max).length() < 0.01, "{quarters} turns: {seen:?}");
+    }
+}
+
+/// A photo with a corner of it filling the pane, at `scale`.
+fn close(scale: f32, corner: Pos2) -> Closely {
+    let pane = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 750.0));
+    let rect = Rect::from_min_size(corner, PHOTO * scale);
+    let rotation = Rotation::default();
+    Closely { size: PHOTO, rect, pane, rotation, fitted: 0.25, across: 1000 }
+}
+
+fn piece(look: &Look, corner: Pos2) -> Key {
+    let piece = Rect::from_min_size(corner, Vec2::splat(PIECE));
+    Key::Part(look.clone(), held(piece, PHOTO))
+}
+
+#[test]
 fn a_photo_looked_at_closely_asks_for_the_pieces_in_view() {
-    let entry = sized(4000, 3000);
-    let look = Look::of(&entry);
+    let look = Look::of(&sized(4000, 3000));
     let asked = |scale: f32, corner: Pos2| {
         on_a_screen(1.0, |ui| {
             let gallery = Gallery::default();
-            let pane = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 750.0));
-            let size = vec2(4000.0, 3000.0);
-            let rect = Rect::from_min_size(corner, size * scale);
-            let rotation = Rotation::default();
-            let photo = Closely { size, rect, pane, rotation, fitted: 0.25, across: 1000 };
-            photo.lay_pieces(&gallery, &look, ui);
+            close(scale, corner).lay_pieces(&gallery, &look, ui);
             gallery.take_wanted()
         })
     };
     assert_eq!(asked(0.25, Pos2::ZERO), [], "it fits");
-    assert_eq!(asked(1.0, Pos2::ZERO), [Key::Part(look.clone(), (0, 0))]);
-    let two = asked(1.0, pos2(-500.0, 0.0));
-    assert_eq!(two, [0, 1].map(|column| Key::Part(look.clone(), (column, 0))));
+    assert_eq!(asked(1.0, Pos2::ZERO), [piece(&look, Pos2::ZERO)]);
+    let two = [Pos2::ZERO, pos2(1024.0, 0.0)].map(|corner| piece(&look, corner));
+    assert_eq!(asked(1.0, pos2(-500.0, 0.0)), two);
+}
+
+/// A photo as saved, with a brighter light and with another shape.
+fn looks() -> [Look; 3] {
+    let saved = Look::of(&sized(4000, 3000));
+    let with = |develop| Look { develop, ..saved.clone() };
+    let brighter = with(Develop { exposure: 9, ..Develop::default() });
+    let half = with(Develop { crop: Crop::new(0.5, 0.0, 1.0, 1.0), ..Develop::default() });
+    [saved, brighter, half]
+}
+
+#[test]
+fn while_a_slider_moves_what_is_in_view_is_drawn_at_its_own_size_in_time() {
+    let [saved, brighter, half] = looks();
+    let live = |scale: f32, look: &Look, pace: Option<u32>| {
+        on_a_screen(1.0, |ui| {
+            let mut gallery = Gallery::default();
+            gallery.tell_pace([None, pace]);
+            let laid = close(scale, Pos2::ZERO).lay_live((&gallery, Some(30)), [look, &saved], ui);
+            (laid, gallery.take_wanted())
+        })
+    };
+    let view = Part { corner: (0, 0), size: (1004, 754) };
+    let wanted = vec![Key::Part(brighter.clone(), view)];
+    assert_eq!(live(1.0, &brighter, None), (true, wanted.clone()));
+    assert_eq!(live(1.0, &brighter, Some(30_000)), (true, wanted));
+    assert_eq!(live(1.0, &brighter, Some(20_000)), (false, vec![]), "there is no time");
+    assert_eq!(live(0.25, &brighter, None), (false, vec![]), "it fits");
+    assert_eq!(live(1.0, &half, None), (false, vec![]), "its shape changes");
+}
+
+#[test]
+fn the_newest_picture_of_what_is_in_view_stands_in_for_the_next() {
+    let ctx = egui::Context::default();
+    let saved = Look::of(&sized(4000, 3000));
+    let with =
+        |exposure| Look { develop: Develop { exposure, ..Develop::default() }, ..saved.clone() };
+    let view = held(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 750.0)), PHOTO);
+    let elsewhere = Part { corner: (500, 0), ..view };
+    let mut gallery = Gallery::default();
+    let show = |gallery: &mut Gallery, look: Look, part: Part| {
+        gallery.insert(Key::Part(look, part), texture(&ctx, part.size));
+    };
+    for (exposure, part) in [(1, view), (2, view), (3, elsewhere)] {
+        show(&mut gallery, with(exposure), part);
+    }
+    let found = |look: &Look| gallery.covering(look, view).map(|(key, _)| key.clone());
+    assert_eq!(found(&with(4)), Some(Key::Part(with(2), view)), "the newest that has all of it");
+    assert_eq!(found(&with(1)), Some(Key::Part(with(1), view)), "or the one asked for");
+    show(&mut gallery, with(5), view);
+    assert!(!gallery.holds(&Key::Part(with(1), view)), "few are kept of one part");
+    assert!(gallery.holds(&Key::Part(with(3), elsewhere)));
+}
+
+#[test]
+fn the_saved_pieces_stay_until_there_is_anything_newer_but_for_another_shape() {
+    let [saved, brighter, half] = looks();
+    let laid = |look: &Look| {
+        on_a_screen(1.0, |ui| {
+            let mut gallery = Gallery::default();
+            gallery.insert(piece(&saved, Pos2::ZERO), texture(ui.ctx(), (1028, 1028)));
+            let layer = ui.layer_id();
+            let drawn = || {
+                let count = |shapes: &egui::layers::PaintList| shapes.all_entries().count();
+                ui.ctx().graphics(|all| all.get(layer).map_or(0, count))
+            };
+            let before = drawn();
+            close(1.0, Pos2::ZERO).lay_saved(&gallery, [look, &saved], ui);
+            drawn() - before
+        })
+    };
+    assert_eq!((laid(&brighter), laid(&half)), (1, 0));
 }

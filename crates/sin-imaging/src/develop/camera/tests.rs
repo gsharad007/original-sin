@@ -1,0 +1,48 @@
+use image::{GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
+
+use super::*;
+
+fn read(picture: DynamicImage, from: (i64, i64)) -> [[f32; 4]; 6] {
+    let camera = Camera::new(Cow::Owned(picture), &Develop::default());
+    let mut out = [[-1.0; 4]; 6];
+    camera.read(from, &mut out);
+    out
+}
+
+fn byte(at: u32) -> u8 {
+    u8::try_from(at).expect("small")
+}
+
+#[test]
+fn past_the_edges_the_pixels_at_the_edge_carry_on() {
+    let picture = RgbImage::from_fn(3, 2, |x, y| Rgb([byte(x) * 10, byte(y), 7]));
+    let reds = |from| read(picture.clone().into(), from).map(|pixel| pixel[0]);
+    assert_eq!(reds((-2, 0)), [0.0, 0.0, 0.0, 10.0, 20.0, 20.0]);
+    assert_eq!(reds((1, 0)), [10.0, 20.0, 20.0, 20.0, 20.0, 20.0]);
+    assert_eq!(reds((-9, 0)), [0.0; 6]);
+    assert_eq!(reds((9, 0)), [20.0; 6]);
+    let rows = [-4, 0, 1, 8].map(|row| read(picture.clone().into(), (0, row))[0]);
+    assert_eq!(rows, [0.0, 0.0, 1.0, 1.0].map(|green| [0.0, green, 7.0, 255.0]));
+}
+
+#[test]
+fn pictures_of_every_kind_are_read_on_one_scale() {
+    let deep = ImageBuffer::from_pixel(2, 2, Rgb([257_u16, 65_535, 100]));
+    assert_eq!(read(deep.into(), (0, 0))[1], [1.0, 255.0, 100.0 / 257.0, 255.0]);
+    let clear = ImageBuffer::from_pixel(2, 2, Rgba([514_u16, 0, 257, 257]));
+    assert_eq!(read(clear.into(), (0, 0))[1], [2.0, 0.0, 1.0, 1.0]);
+    let glass = RgbaImage::from_pixel(2, 2, Rgba([1, 2, 3, 4]));
+    assert_eq!(read(glass.into(), (0, 0))[1], [1.0, 2.0, 3.0, 4.0]);
+    let grey = GrayImage::from_pixel(2, 2, Luma([9]));
+    assert_eq!(read(grey.into(), (0, 0))[1], [9.0, 9.0, 9.0, 255.0]);
+    let fine = ImageBuffer::from_pixel(2, 2, Luma([300_u16]));
+    assert!((read(fine.into(), (0, 0))[1][2] - 300.0 / 257.0).abs() < 1e-5, "not rounded");
+}
+
+#[test]
+fn a_picture_widened_to_16_bits_loses_nothing() {
+    let picture = RgbImage::from_fn(300, 5, |x, y| Rgb([byte(x % 256), byte(y), 200]));
+    let picture = DynamicImage::ImageRgb8(picture);
+    assert_eq!(deepened(&picture), picture.to_rgba16());
+    assert_eq!(deepened(&DynamicImage::new_rgb8(0, 3)).dimensions(), (0, 3));
+}

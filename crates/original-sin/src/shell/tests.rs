@@ -251,6 +251,7 @@ fn an_export_runs_in_the_background_and_says_what_it_saved() {
         longest_side: None,
         format: sin_output::export::Format::Png,
         watermark: None,
+        effort: sin_output::export::Effort::default(),
     };
     let export = library::Cmd::Export { root: folder.path().into(), items: Vec::new(), options };
     shell.run(Cmd::Library(export), &egui::Context::default());
@@ -349,6 +350,7 @@ fn uploading(
         longest_side: None,
         format,
         watermark: None,
+        effort: sin_output::export::Effort::default(),
     };
     let signing = signed_in();
     library::upload::Uploading { root, items: vec![item], options, title: "Trip".into(), signing }

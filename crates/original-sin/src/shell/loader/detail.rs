@@ -1,111 +1,83 @@
-//! The photo at its own size, in square pieces, for looking at it closely.
+//! Parts of the photo at its own size, for looking at it closely.
 //!
-//! One worker of their own makes them all: the first takes the photo's whole
-//! decoding and editing, the others next to nothing.
+//! One worker of their own draws them all. It holds the photo decoded, and
+//! what is worked out once for its edits, so that the first part alone takes
+//! more than drawing it does.
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError};
+use std::ops::ControlFlow;
+use std::sync::PoisonError;
 use std::time::Duration;
 
 use image::{DynamicImage, RgbaImage};
-use sin_catalog::Develop;
-use sin_core::ContentHash;
-use sin_imaging::{develop, picture};
+use sin_imaging::develop::Drawing;
+use sin_imaging::picture;
 
 use super::queue::Queue;
 use super::{Job, Shared, To, finish};
-use crate::gallery::{Key, Look, PART_MARGIN, PART_SIDE};
+use crate::gallery::{Key, Look};
 
-/// How long a photo is held at its own size after the last piece of it was
+/// How long a photo is held at its own size after the last part of it was
 /// asked for: it takes much memory.
 const HELD: Duration = Duration::from_secs(20);
 /// How long to wait for more when none is held: any time will do.
 const IDLE: Duration = Duration::from_secs(3600);
 
-/// The photo last looked at closely.
-#[derive(Default)]
-struct Closely {
-    decoded: Option<((PathBuf, ContentHash), Arc<DynamicImage>)>,
-    drawn: Option<(Look, Arc<DynamicImage>)>,
-}
+/// The part asked for next, if any was in a while; broken off when no one
+/// takes the parts any more.
+type Next = ControlFlow<(), Option<Job>>;
 
-/// Makes the pieces asked for, newest first, until no one takes them.
+/// Draws the parts asked for, newest first, until no one takes them.
 pub(super) fn work(shared: &Shared, to: To<'_>) {
-    let mut closely = Closely::default();
-    while closely.answer(shared, to) {}
+    let mut next = Next::Continue(None);
+    while let Next::Continue(job) = next {
+        let job = job.or_else(|| asked(shared, IDLE));
+        next = job.map_or(Next::Continue(None), |job| with_photo(shared, job, to));
+    }
 }
 
-/// The newest piece asked for, or nothing once none has been for so long.
-fn next(shared: &Shared, wait: Duration) -> Option<Job> {
+/// The newest part asked for.
+fn asked(shared: &Shared, wait: Duration) -> Option<Job> {
     let is_idle = |queue: &mut Queue| queue.parts.is_empty();
     let waited = shared.ready.wait_timeout_while(shared.line(), wait, is_idle);
     waited.unwrap_or_else(PoisonError::into_inner).0.parts.pop()
 }
 
-/// The square in this column and row of a photo of this size, with some of
-/// what is round it: left, top, width and height.
-fn square((column, row): (u32, u32), (width, height): (u32, u32)) -> Option<[u32; 4]> {
-    let from = |at: u32| (at * PART_SIDE).saturating_sub(PART_MARGIN);
-    let to = |at: u32, end: u32| ((at + 1) * PART_SIDE + PART_MARGIN).min(end);
-    let across = to(column, width).checked_sub(from(column))?;
-    let down = to(row, height).checked_sub(from(row))?;
-    Some([from(column), from(row), across, down])
+/// Decodes the photo, and draws parts of it until one of another is asked
+/// for, or none for a while.
+fn with_photo(shared: &Shared, job: Job, to: To<'_>) -> Next {
+    let Some(first) = job.key.look().cloned() else { return Next::Continue(None) };
+    let kept = (first.content, shared.cache.as_deref());
+    let decode = |root| picture::base_or_kept((root, &first.path), kept, u32::MAX);
+    let Some(camera) = job.root.as_deref().and_then(decode) else {
+        return told(shared, (&job.key, None), to).map_continue(|()| None);
+    };
+    let is_of_it = |look: &Look| (&look.path, look.content) == (&first.path, first.content);
+    let mut next = Some(job);
+    while let Some(job) = next.take_if(|job| job.key.look().is_some_and(is_of_it)) {
+        next = with_edits(shared, (&camera, job), to)?;
+    }
+    Next::Continue(next)
 }
 
-impl Closely {
-    /// Waits for the next piece asked for, and makes it; false once no one
-    /// takes it.
-    fn answer(&mut self, shared: &Shared, to: To<'_>) -> bool {
-        let wait = if self.decoded.is_some() { HELD } else { IDLE };
-        let Some(job) = next(shared, wait) else {
-            *self = Self::default();
-            return true;
+/// Draws parts of the photo with the edits this first one asks for, until
+/// one with others is asked for, or none for a while.
+fn with_edits(shared: &Shared, (camera, first): (&DynamicImage, Job), to: To<'_>) -> Next {
+    let Key::Part(look, mut part) = first.key else { return Next::Continue(None) };
+    let mut drawing = None;
+    loop {
+        let begun = || Drawing::new(camera, &look.develop, None);
+        let mut draw = || drawing.get_or_insert_with(begun).part(part);
+        let drawn = if look.develop.is_untouched() { draw() } else { shared.close.noted(draw) };
+        let drawn = Some(drawn).filter(|drawn| !drawn.is_empty());
+        told(shared, (&Key::Part(look.clone(), part), drawn), to)?;
+        part = match asked(shared, HELD) {
+            Some(Job { key: Key::Part(next, part), .. }) if next == look => part,
+            other => return Next::Continue(other),
         };
-        let piece = self.piece(&job, shared.cache.as_deref());
-        finish(shared, (&job.key, piece), to)
-    }
-
-    fn piece(&mut self, job: &Job, cache: Option<&Path>) -> Option<RgbaImage> {
-        let Key::Part(look, at) = &job.key else { return None };
-        let whole = self.drawn(look, (job.root.as_deref()?, cache))?;
-        let [left, top, width, height] = square(*at, (whole.width(), whole.height()))?;
-        Some(whole.crop_imm(left, top, width, height).into_rgba8())
-    }
-
-    /// The whole photo with its edits.
-    fn drawn(
-        &mut self,
-        look: &Look,
-        (root, cache): (&Path, Option<&Path>),
-    ) -> Option<Arc<DynamicImage>> {
-        if self.drawn.as_ref().is_none_or(|(of, _)| of != look) {
-            self.drawn = None;
-            let camera = self.decoded(look, (root, cache))?;
-            self.drawn = Some((look.clone(), edited(camera, &look.develop)));
-        }
-        self.drawn.as_ref().map(|(_, drawn)| Arc::clone(drawn))
-    }
-
-    fn decoded(
-        &mut self,
-        look: &Look,
-        (root, cache): (&Path, Option<&Path>),
-    ) -> Option<Arc<DynamicImage>> {
-        let photo = (look.path.clone(), look.content);
-        if self.decoded.as_ref().is_none_or(|(of, _)| *of != photo) {
-            self.decoded = None;
-            let kept = (look.content, cache);
-            let camera = picture::base_or_kept((root, &look.path), kept, u32::MAX)?;
-            self.decoded = Some((photo, Arc::new(camera)));
-        }
-        self.decoded.as_ref().map(|(_, camera)| Arc::clone(camera))
     }
 }
 
-/// The photo with these edits: itself, if there are none.
-fn edited(camera: Arc<DynamicImage>, recipe: &Develop) -> Arc<DynamicImage> {
-    if recipe.is_untouched() {
-        return camera;
-    }
-    Arc::new(develop::developed(&camera, recipe, None).into())
+/// Hands over what came of one part.
+fn told(shared: &Shared, made: (&Key, Option<RgbaImage>), to: To<'_>) -> ControlFlow<()> {
+    if finish(shared, made, to) { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
 }

@@ -6,17 +6,12 @@ use std::path::{Path, PathBuf};
 use sin_catalog::map::TileKey;
 use sin_catalog::{Develop, Entry};
 use sin_core::ContentHash;
+use sin_imaging::develop::Part;
 use sin_imaging::picture::{LARGE_THUMB_SIDE, THUMB_SIDE};
 
 /// How much bigger than itself a small thumbnail may be drawn, as a share,
 /// before a large one is asked for.
 const STRETCH: f32 = 1.15;
-
-/// How many pixels each side of a piece of a photo stands for.
-pub(crate) const PART_SIDE: u32 = 1024;
-/// How many pixels of the pieces round it each piece also has, so that no
-/// seam shows between them.
-pub(crate) const PART_MARGIN: u32 = 4;
 
 /// A photo with its edits.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -37,6 +32,14 @@ impl Look {
     pub fn of(entry: &Entry) -> Self {
         Self::with(entry, entry.meta.develop.clone())
     }
+
+    /// Whether this is the same photo in the same shape, whatever its light
+    /// and colours.
+    #[must_use]
+    pub fn is_shaped_as(&self, other: &Self) -> bool {
+        (self.content, &self.path) == (other.content, &other.path)
+            && self.develop.is_shaped_as(&other.develop)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -46,8 +49,8 @@ pub enum Key {
     /// The photo no longer than so many pixels.
     Full(Look, u32),
     Tile(TileKey),
-    /// The square of the photo at its own size in this column and row.
-    Part(Look, (u32, u32)),
+    /// This part of the photo, at its own size.
+    Part(Look, Part),
 }
 
 impl Key {
@@ -89,6 +92,18 @@ impl Key {
     #[must_use]
     pub fn place(&self) -> Option<(usize, &Path)> {
         self.photo().map(|(_, path)| (self.kind(), path))
+    }
+
+    /// Whether the other is a picture of as much of the same photo as this
+    /// full or partial one, with whatever edits.
+    pub(super) fn is_alike(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Full(look, _), Self::Full(other, _)) => look.path == other.path,
+            (Self::Part(look, part), Self::Part(other, there)) => {
+                part == there && look.path == other.path
+            }
+            _ => false,
+        }
     }
 
     /// Whether this is a large thumbnail, for which a small one can stand in.

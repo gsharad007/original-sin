@@ -13,7 +13,8 @@ use eframe::egui::TextureHandle;
 use sin_catalog::Entry;
 
 mod key;
-pub(crate) use key::{Key, Look, PART_MARGIN, PART_SIDE};
+pub(crate) use key::{Key, Look};
+use sin_imaging::develop::Part;
 
 /// How many pictures of each kind stay in memory at least: twice as many
 /// are kept as the last frame drew, so small thumbnails on a big screen
@@ -21,8 +22,8 @@ pub(crate) use key::{Key, Look, PART_MARGIN, PART_SIDE};
 /// side, and two to spare. Pieces of a photo: a screenful. Large thumbnails
 /// take four times the memory of small ones.
 const KEEP: [usize; 5] = [600, 8, 400, 24, 150];
-/// The most full pictures kept of one photo, so that the many a moving slider
-/// makes leave those of the photos either side alone.
+/// The most full pictures kept of one photo, or of one part of it, so that
+/// the many a moving slider makes leave the others alone.
 const KEEP_OF_ONE: usize = 2;
 
 /// The shares of its full size a photo is drawn at while its edits change,
@@ -66,8 +67,9 @@ pub struct Gallery {
     failed: HashMap<Key, Failed>,
     /// The time as last told, in seconds.
     now: f64,
-    /// How many pixels of an edited photo a millisecond draws.
-    pace: Option<u32>,
+    /// How many pixels of an edited photo a millisecond draws, and how many
+    /// of a part of it at its own size.
+    pace: [Option<u32>; 2],
     wanted: RefCell<Vec<Key>>,
     /// The newest picture of each photo, whatever its edits.
     latest: HashMap<(bool, PathBuf), Key>,
@@ -108,9 +110,18 @@ impl Gallery {
     }
 
     /// Takes in how many pixels of an edited photo were last drawn in a
-    /// millisecond, if any were.
-    pub const fn tell_pace(&mut self, pace: Option<u32>) {
+    /// millisecond, and how many of a part of one, if any were.
+    pub const fn tell_pace(&mut self, pace: [Option<u32>; 2]) {
         self.pace = pace;
+    }
+
+    /// Whether this part of a photo can be drawn at its own size within
+    /// `budget` milliseconds, going by the last one.
+    #[must_use]
+    pub fn has_time_for(&self, part: Part, budget: Option<u32>) -> bool {
+        let ([_, Some(pace)], Some(budget)) = (self.pace, budget) else { return true };
+        let pixels = u64::from(part.size.0) * u64::from(part.size.1);
+        pixels <= u64::from(pace) * u64::from(budget)
     }
 
     /// How long a side a picture of `side` is drawn at to be there within
@@ -118,7 +129,7 @@ impl Gallery {
     /// smaller share of it.
     #[must_use]
     pub fn draft_side(&self, side: u32, budget: Option<u32>) -> u32 {
-        let (Some(pace), Some(budget)) = (self.pace, budget) else { return side };
+        let ([Some(pace), _], Some(budget)) = (self.pace, budget) else { return side };
         let within = |side: &u32| u64::from(*side).pow(2) <= u64::from(pace) * u64::from(budget);
         let [_, .., least] = SHARES;
         let shares = SHARES.map(|eighths| side * eighths / 8);
@@ -149,6 +160,19 @@ impl Gallery {
     pub fn newest(&self, key: &Key) -> Option<(&Key, &TextureHandle)> {
         let (whole, path) = key.photo()?;
         self.textures.get_key_value(self.latest.get(&(whole, path.to_path_buf()))?)
+    }
+
+    /// A picture that has all of this part of a photo at its own size: with
+    /// these edits, or else the newest with others that leave the photo in
+    /// the same shape. Asks for none.
+    #[must_use]
+    pub fn covering(&self, look: &Look, part: Part) -> Option<(&Key, &TextureHandle)> {
+        let [.., parts, _] = &self.order;
+        let covers = |key: &&Key| matches!(key, Key::Part(other, there) if there.holds(part) && other.is_shaped_as(look));
+        let mut newest = parts.iter().rev().filter(covers).peekable();
+        let any = newest.peek().copied();
+        let key = newest.find(|key| key.look() == Some(look)).or(any)?;
+        self.textures.get_key_value(key)
     }
 
     /// The picture for exactly `key` if it is here, without asking for it.
@@ -240,10 +264,9 @@ impl Gallery {
     }
 }
 
-/// The oldest full picture of this one's photo, if there are too many of it.
+/// The oldest picture of as much of this one's photo, if there are too many.
 fn one_too_many(order: &mut VecDeque<Key>, key: &Key) -> Option<Key> {
-    let photo = key.photo().filter(|_| matches!(key, Key::Full(..)))?;
-    let of_it = |other: &Key| other.photo() == Some(photo);
+    let of_it = |other: &Key| key.is_alike(other);
     let too_many = order.iter().filter(|other| of_it(other)).count() > KEEP_OF_ONE;
     let oldest = order.iter().position(of_it).filter(|_| too_many)?;
     order.remove(oldest)

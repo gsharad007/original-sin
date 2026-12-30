@@ -47,24 +47,30 @@ fn every_file_is_copied_with_its_time_and_only_once() {
     assert!(second.failed.is_empty() && !second.stopped);
 }
 
+/// Another 200 photos, more than are copied at once.
+fn many(library: &Path) {
+    (0..200).for_each(|at| write(&library.join(format!("many/{at}.jpg")), b"one of many"));
+}
+
 #[test]
 fn a_backup_whose_disk_drops_out_says_so_and_carries_on_once_it_is_back() {
     let (top, library, backup) = places();
+    many(&library);
     let away = top.path().join("away");
     let plan = Plan { library: &library, backup: &backup, stamp: "now", deep: true, scans: None };
     let drops = |done: usize, _: usize| {
         if done == 1 {
             fs::rename(&backup, &away).expect("unplugged");
-            fs::create_dir(&backup).expect("where it was mounted");
+            fs::create_dir_all(&backup).expect("where it was mounted");
         }
     };
     let first = back_up(plan, &[], &Cancel::default(), &drops).expect("begun");
-    assert_eq!((first.added, first.lost, first.failed), (1, true, vec![]));
-    assert_eq!(fs::read_dir(&backup).expect("there").count(), 0, "nothing is put in its place");
-    fs::remove_dir(&backup).expect("empty");
+    assert_eq!((first.lost, first.failed), (true, vec![]));
+    assert_eq!(library_files(&backup).0.len(), 0, "nothing is put in its place");
+    fs::remove_dir_all(&backup).expect("empty");
     fs::rename(&away, &backup).expect("plugged in");
     let second = run(&library, &backup, true);
-    assert_eq!((second.added, second.unchanged, second.lost), (2, 1, false));
+    assert_eq!((second.added + second.unchanged, second.lost), (203, false));
     assert_eq!(fs::read(backup.join("2024/a.jpg")).expect("copy"), b"photo a");
 }
 
@@ -97,6 +103,7 @@ fn a_backup_inside_the_library_or_holding_it_is_refused() {
 #[test]
 fn stopping_ends_it_between_files_and_progress_is_told() {
     let (_top, library, backup) = places();
+    many(&library);
     let cancel = Cancel::default();
     let told = std::cell::RefCell::new(Vec::new());
     let report = |done, total| {
@@ -107,8 +114,10 @@ fn stopping_ends_it_between_files_and_progress_is_told() {
     };
     let plan = Plan { library: &library, backup: &backup, stamp: "s", deep: false, scans: None };
     let summary = back_up(plan, &[], &cancel, &report).expect("stopped");
-    assert!(summary.stopped && summary.added == 1);
-    assert_eq!(told.into_inner(), [(1, 3)]);
+    assert!(summary.stopped && (1..200).contains(&summary.added));
+    let (made, _) = library_files(&backup);
+    assert_eq!(made.len(), summary.added, "each begun is whole and counted");
+    assert!(told.into_inner().into_iter().eq((1..=summary.added).map(|done| (done, 203))));
 }
 
 #[test]
