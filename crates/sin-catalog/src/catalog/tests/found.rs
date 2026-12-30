@@ -74,10 +74,10 @@ fn what_is_found_follows_photos_that_come_go_or_change_their_time() {
 #[test]
 fn a_raw_file_moved_away_from_its_photo_is_no_longer_kept_with_it() {
     let when = Some("2024:05:01 10:00:00");
-    let pair = ["a.jpg", "a.dng"].map(|name| entry(name, when, Meta::default()));
+    let pair = ["day/a.jpg", "day/a.dng"].map(|name| entry(name, when, Meta::default()));
     let mut catalog = Catalog::new(pair.into(), Albums::default());
     assert_eq!(catalog.stacks().len(), 1);
-    assert!(moved(&mut catalog, "a.dng", "raw/a.dng"));
+    assert!(moved(&mut catalog, "day/a.dng", "raw/a.dng"));
     assert!(catalog.stacks().is_empty());
 }
 
@@ -145,4 +145,25 @@ fn a_star_leaves_the_counts_that_cannot_have_changed() {
     let before = catalog.apply(&[0], &Edit::Place(None));
     catalog.recount(&mut overview, &before);
     assert_eq!((overview.favorites, overview.in_bursts), (5, 6));
+}
+
+#[test]
+fn what_a_photo_taken_out_had_no_part_in_is_not_looked_for_again() {
+    let mut catalog = day_out();
+    catalog.entries.push(entry("alone.jpg", None, Meta::default()));
+    let bursts = catalog.bursts().to_vec();
+    let copies = catalog.copies().groups.clone();
+    assert!(!bursts.is_empty() && !copies.is_empty() && catalog.stacks().is_empty());
+    drop(catalog.remove(&["alone.jpg".into()]));
+    let found = &catalog.found;
+    assert_eq!(found.bursts.get(), Some(&bursts));
+    assert_eq!(found.copies.get().map(|found| &found.groups), Some(&copies));
+    assert_eq!(found.taken.get().map(Vec::len), Some(6));
+}
+
+#[test]
+fn words_written_in_a_photo_are_kept_with_it() {
+    let mut catalog = day_out();
+    catalog.read(|_| vec!["menu".into()]);
+    assert!(catalog.entries().iter().all(|entry| entry.writing == ["menu"]));
 }

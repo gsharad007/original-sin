@@ -12,6 +12,9 @@ use crate::spread;
 use crate::trips::Trip;
 use crate::when::When;
 
+/// The trips, and the events and bursts.
+type Outings<'a> = (&'a [Trip], (&'a [Event], &'a [Vec<usize>]));
+
 impl Catalog {
     /// The counts the sidebar shows.
     pub fn overview(&self) -> Overview {
@@ -19,23 +22,16 @@ impl Catalog {
             let counts = spread::counted(&self.entries, Counts::take, Counts::with);
             counts.finish(&self.albums)
         };
-        let (mut overview, ()) = rayon::join(count, || self.find_groups());
-        self.count_groups(&mut overview);
+        let (mut overview, groups) = rayon::join(count, || self.outings());
+        overview.count_groups(groups);
         overview
     }
 
-    /// Finds the events, trips and bursts, each on a core of its own, along
-    /// the one timeline.
-    fn find_groups(&self) {
+    /// The trips, the events and the bursts, each found on a core of its own
+    /// along the one timeline.
+    pub(super) fn outings(&self) -> Outings<'_> {
         let _ = self.timeline();
-        rayon::join(|| self.trips(), || rayon::join(|| self.events(), || self.bursts()));
-    }
-
-    pub(super) fn count_groups(&self, overview: &mut Overview) {
-        self.find_groups();
-        overview.events = self.events().to_vec();
-        overview.trips = self.trips().to_vec();
-        overview.in_bursts = self.bursts().iter().map(Vec::len).sum();
+        rayon::join(|| self.trips(), || rayon::join(|| self.events(), || self.bursts()))
     }
 
     /// Counts the photos of each day and place again, if any of these may
@@ -45,9 +41,9 @@ impl Catalog {
             return;
         }
         let count = || spread::counted(&self.entries, Spans::take_kept, Spans::with);
-        let (spans, ()) = rayon::join(count, || self.find_groups());
+        let (spans, groups) = rayon::join(count, || self.outings());
         overview.span(spans.finish());
-        self.count_groups(overview);
+        overview.count_groups(groups);
     }
 
     /// Whether the photo now counts under other days or places than when
@@ -140,6 +136,12 @@ impl Overview {
         (self.undated, self.unplaced) = (spans.undated, spans.unplaced);
         (self.years, self.roughly) = (spans.years, spans.roughly);
         self.countries = spans.countries;
+    }
+
+    /// Lists the trips and events, and counts the photos in bursts.
+    pub(super) fn count_groups(&mut self, (trips, (events, bursts)): Outings<'_>) {
+        (self.trips, self.events) = (trips.to_vec(), events.to_vec());
+        self.in_bursts = bursts.iter().map(Vec::len).sum();
     }
 
     /// Counts the photos of each album, and lists the saved searches.

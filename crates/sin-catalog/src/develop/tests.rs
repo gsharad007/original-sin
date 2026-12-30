@@ -427,3 +427,20 @@ fn only_what_moves_the_photos_points_changes_its_shape() {
     ];
     assert!(shaped.iter().all(|other| !other.is_shaped_as(&plain)));
 }
+
+#[test]
+fn a_crop_alone_keeps_whole_pixels_inside_the_picture() {
+    let cropped = |crop: [f64; 4], camera| {
+        let [left, top, right, bottom] = crop;
+        let develop = Develop { crop: Crop::new(left, top, right, bottom), ..Develop::default() };
+        develop.cropped(camera)
+    };
+    let middle = cropped([0.25, 0.1, 0.75, 0.9], (4000, 3000));
+    assert_eq!(middle, Some(((1000, 300), (2000, 2400))));
+    let end = cropped([0.5, 0.5, 1.0, 1.0], (101, 203));
+    assert_eq!(end, Some(((51, 102), (50, 101))), "rounded, but not past the last pixel");
+    let start = cropped([0.0, 0.0, 0.5, 1.0], (4000, 3000));
+    assert_eq!(start, Some(((0, 0), (2000, 3000))));
+    let turned = Develop { straighten: 9, ..Develop::default() };
+    assert_eq!(turned.cropped((4000, 3000)), None);
+}

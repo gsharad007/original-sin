@@ -1,6 +1,7 @@
-use eframe::egui::{Pos2, vec2};
+use eframe::egui::{self, Pos2, vec2};
+use sin_catalog::develop::Develop;
 
-use super::super::testing::{drawn, on_a_screen, texture};
+use super::super::testing::{drawn, on_a_screen, run, texture};
 use super::*;
 use crate::app::library::testing::{entry, opened};
 use crate::app::library::{Library, Zoom};
@@ -123,4 +124,37 @@ fn a_video_that_plays_is_shown_as_it_does_and_not_asked_for() {
     assert_eq!(asked(video, &path), (Some(vec2(1000.0, 750.0)), true));
     assert_eq!(asked(video, "/other.mp4".as_ref()), (None, false), "another plays");
     assert_eq!(asked(photo, &path), (None, false), "the photo beside it does not play");
+}
+
+#[test]
+fn the_saved_pieces_stay_while_a_slider_moves_until_the_photo_is_drawn_with_the_edits() {
+    let zoom = Zoom::Scale(1.0);
+    let (keys, _) = asked(&["a.jpg"], |scene, at| {
+        scene.photo((at("a.jpg"), &Viewer { zoom, ..Viewer::new(at("a.jpg")) }), PANE);
+    });
+    let mut library = library();
+    let at = library.catalog.find("a.jpg".as_ref()).expect("the photo");
+    library.viewer = Some(Viewer { zoom, ..Viewer::new(at) });
+    library.retouch.draft = Some(Develop { exposure: 9, ..Develop::default() });
+    let entry = library.catalog.get(at).expect("there");
+    let edited = Key::Full(Look::with(entry, library.shown_develop(at)), 1000);
+    let laid = |here: &[Key]| {
+        let (ctx, mut laid) = (egui::Context::default(), 0);
+        let mut gallery = Gallery::default();
+        gallery.tell_pace([None, Some(1)]);
+        for key in here {
+            gallery.insert(key.clone(), texture(&ctx, (8, 6)));
+        }
+        run(&ctx, 0.0, |ui| {
+            let (scene, before) = (Scene { library: &library, gallery: &gallery, ui }, drawn(ui));
+            scene.photo((at, library.viewer.as_ref().expect("in view")), PANE);
+            laid = drawn(ui) - before;
+        });
+        laid
+    };
+    let pieces: Vec<Key> = keys.into_iter().filter(|key| matches!(key, Key::Part(..))).collect();
+    let saved = [&[Key::thumb(entry)], &pieces[..]].concat();
+    assert_eq!(laid(&saved) - laid(&saved[..1]), pieces.len());
+    let newer = |here: &[Key]| laid(&[here, std::slice::from_ref(&edited)].concat());
+    assert_eq!(newer(&saved), newer(&saved[..1]), "they would hide the edits");
 }

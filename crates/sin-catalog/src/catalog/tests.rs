@@ -394,4 +394,5 @@ mod changes;
 mod found;
 mod renaming;
 mod roughly;
+mod staying;
 mod trashed;

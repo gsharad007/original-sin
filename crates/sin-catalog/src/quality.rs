@@ -56,8 +56,7 @@ impl Quality {
 /// taken at these times, each group in the order taken, the groups in the
 /// order of their first photo.
 pub(crate) fn bursts(entries: &[Entry], taken: &[Taken]) -> Vec<Vec<usize>> {
-    let close = taken.chunk_by(|(before, _), (after, _)| after - before <= BURST_GAP);
-    let close: Vec<&[Taken]> = close.filter(|shots| shots.len() > 1).collect();
+    let close: Vec<&[Taken]> = runs_of(taken).collect();
     let runs = close.par_iter().with_min_len(BURST_RUNS);
     let mut found: Vec<_> = runs.flat_map_iter(|shots| by_camera(entries, shots)).collect();
     found.par_sort_unstable_by_key(|run| run.first().copied());
@@ -75,9 +74,13 @@ fn by_camera(entries: &[Entry], shots: &[Taken]) -> Vec<Vec<Taken>> {
             by_camera.entry(camera).or_default().push((taken, at));
         }
     }
-    let is_run = |(before, _): &Taken, (after, _): &Taken| after - before <= BURST_GAP;
-    let runs = by_camera.values().flat_map(|shots| shots.chunk_by(is_run));
-    runs.filter(|run| run.len() > 1).map(<[Taken]>::to_vec).collect()
+    by_camera.values().flat_map(|shots| runs_of(shots)).map(<[Taken]>::to_vec).collect()
+}
+
+/// The runs of two or more shots each close enough to the one before.
+fn runs_of(shots: &[Taken]) -> impl Iterator<Item = &[Taken]> {
+    let runs = shots.chunk_by(|(before, _), (after, _)| after - before <= BURST_GAP);
+    runs.filter(|run| run.len() > 1)
 }
 
 /// The best photo of a burst: eyes open, then sharpest, and the first taken

@@ -27,8 +27,8 @@ pub(super) struct Found {
     /// The stacks as they were, and the folders whose files have changed
     /// since.
     outdated: Option<(Stacks, HashSet<PathBuf>)>,
-    taken: OnceLock<Vec<Taken>>,
-    bursts: OnceLock<Vec<Vec<usize>>>,
+    pub(super) taken: OnceLock<Vec<Taken>>,
+    pub(super) bursts: OnceLock<Vec<Vec<usize>>>,
     events: OnceLock<Vec<Event>>,
     trips: OnceLock<Vec<Trip>>,
 }

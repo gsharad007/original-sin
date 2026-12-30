@@ -116,17 +116,14 @@ fn one_of_each(mut open: Vec<Candidate>, alike: &[Vec<usize>]) -> Vec<Candidate>
     let sets = alike.iter().enumerate();
     let set_of: HashMap<usize, usize> =
         sets.flat_map(|(set, members)| members.iter().map(move |&member| (member, set))).collect();
-    let mut best: HashMap<usize, &Candidate> = HashMap::new();
+    let mut best = HashMap::new();
     for photo in &open {
         let Some(&set) = set_of.get(&photo.at) else { continue };
-        let kept = best.entry(set).or_insert(photo);
-        if photo.order() > kept.order() {
-            *kept = photo;
-        }
+        let kept = best.entry(set).or_insert_with(|| photo.order());
+        *kept = photo.order().max(*kept);
     }
-    let best: HashMap<usize, usize> =
-        best.into_iter().map(|(set, photo)| (set, photo.at)).collect();
-    open.retain(|photo| set_of.get(&photo.at).is_none_or(|set| best.get(set) == Some(&photo.at)));
+    let is_best = |photo: &Candidate, set: &usize| best.get(set) == Some(&photo.order());
+    open.retain(|photo| set_of.get(&photo.at).is_none_or(|set| is_best(photo, set)));
     open
 }
 

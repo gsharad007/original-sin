@@ -21,24 +21,6 @@ fn what_is_drawn_is_told_in_the_dots_of_the_screen() {
     assert_eq!(laid, 1);
 }
 
-#[test]
-fn the_pieces_cover_the_photo_once() {
-    let found: Vec<Rect> = pieces(vec2(2500.0, 1024.0)).collect();
-    let across: Vec<_> = found.iter().map(|piece| (piece.min.x, piece.width())).collect();
-    assert_eq!(across, [(0.0, 1024.0), (1024.0, 1024.0), (2048.0, 452.0)]);
-}
-
-#[test]
-fn a_piece_shows_none_of_what_is_round_it() {
-    let piece = Rect::from_min_size(pos2(1024.0, 0.0), vec2(1024.0, 1024.0));
-    let part = held(piece, PHOTO);
-    assert_eq!((part.corner, part.size), ((1020, 0), (1032, 1028)));
-    let seen = share(piece, part);
-    assert!(seen.min.x.mul_add(1032.0, -4.0).abs() < 0.01 && seen.min.y == 0.0, "{seen:?}");
-    assert!(seen.max.x.mul_add(1032.0, -1028.0).abs() < 0.01, "{seen:?}");
-    assert!(seen.max.y.mul_add(1028.0, -1024.0).abs() < 0.01, "{seen:?}");
-}
-
 fn laid(quarters: u8) -> Closely {
     let rect = Rect::from_min_size(pos2(10.0, 20.0), vec2(200.0, 100.0));
     let rotation = Rotation::quarter_turns(quarters);
@@ -113,6 +95,26 @@ fn a_photo_looked_at_closely_asks_for_the_pieces_in_view() {
     assert_eq!(asked(1.0, Pos2::ZERO), [piece(&look, Pos2::ZERO)]);
     let two = [Pos2::ZERO, pos2(1024.0, 0.0)].map(|corner| piece(&look, corner));
     assert_eq!(asked(1.0, pos2(-500.0, 0.0)), two);
+}
+
+#[test]
+fn what_was_drawn_while_a_slider_moved_stands_in_until_the_photo_is_here() {
+    let [saved, brighter, _] = looks();
+    let view = held(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 750.0)), PHOTO);
+    let laid = |look: &Look, is_whole_here: bool| {
+        on_a_screen(1.0, |ui| {
+            let mut gallery = Gallery::default();
+            gallery.insert(Key::Part(look.clone(), view), texture(ui.ctx(), view.size));
+            if is_whole_here {
+                gallery.insert(Key::Full(saved.clone(), 1000), texture(ui.ctx(), (1000, 750)));
+            }
+            let before = drawn(ui);
+            close(1.0, Pos2::ZERO).lay_pieces(&gallery, &saved, ui);
+            drawn(ui) - before
+        })
+    };
+    assert_eq!([laid(&brighter, false), laid(&brighter, true)], [1, 0]);
+    assert_eq!([laid(&saved, false), laid(&saved, true)], [1, 1], "it is as it was asked for");
 }
 
 /// A photo as saved, with a brighter light and with another shape.

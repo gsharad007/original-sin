@@ -201,3 +201,15 @@ fn a_slow_speaker_holds_up_the_video_but_not_the_window() {
     let seen = until(&mut player, &mut gallery, |s| s.texture.is_some()).expect("a picture");
     assert!(seen.muted && player.playing.as_ref().is_some_and(|p| p.sound.is_some()));
 }
+
+#[test]
+fn a_speaker_is_looked_for_again_only_where_there_was_one() {
+    let (mut player, _) = stage(|| None);
+    assert!(player.open_speaker(), "the first video plays");
+    player.took_speaker(None);
+    assert!(!player.open_speaker(), "this computer has none");
+    player.took_speaker(silent());
+    assert!(!player.open_speaker(), "it is there");
+    player.took_speaker(None);
+    assert!(player.open_speaker(), "it may be back");
+}

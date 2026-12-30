@@ -315,6 +315,16 @@ mod tests {
     }
 
     #[test]
+    fn the_picture_shows_through_the_letters() {
+        let mut image = RgbaImage::from_pixel(400, 300, Rgba([0, 0, 0, 255]));
+        stamp(&mut image, &Watermark { text: "Original".into(), corner: Corner::Centre });
+        let lightest = image.pixels().map(|pixel| pixel.0[0]).max();
+        // WHY: 217 is 0.85 of full light, which thin letters do not quite reach
+        assert!(lightest.is_some_and(|level| (150..=217).contains(&level)), "{lightest:?}");
+        assert!(image.pixels().filter(|pixel| pixel.0[0] == 0).count() > 400 * 300 / 2);
+    }
+
+    #[test]
     fn the_text_lands_in_the_chosen_corner() {
         for (corner, right, low) in [
             (Corner::BottomRight, true, true),

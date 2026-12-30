@@ -48,7 +48,8 @@ pub(super) fn groups<'a, K: Hash + PartialEq>(
     let kind = |at: usize| entries.get(at).and_then(part);
     let is_partner = |(_, at): &(u64, usize)| matches!(kind(*at), Some(Part::Raw | Part::Live));
     let alike = signed.chunk_by(|(one, _), (other, _)| one == other);
-    let alike = alike.filter(|alike| alike.len() > 1 && alike.iter().any(is_partner));
+    let alike =
+        alike.filter(|alike| is_several(alike)).filter(|alike| alike.iter().any(is_partner));
     let same = |at: usize| entries.get(at).map(|entry| (entry.folder(), key(entry)));
     alike.flat_map(|alike| shared(alike.iter().map(|(_, at)| *at).collect(), &same)).collect()
 }
@@ -66,6 +67,29 @@ fn signature<'a, K: Hash>(entry: &'a Entry, key: impl Fn(&'a Entry) -> Option<K>
 fn shared<K: PartialEq>(alike: Vec<usize>, key: &impl Fn(usize) -> K) -> Vec<Vec<usize>> {
     let Some(first) = alike.first().map(|&at| key(at)) else { return Vec::new() };
     let (same, others): (Vec<_>, Vec<_>) = alike.into_iter().partition(|&at| key(at) == first);
-    let same = Some(same).filter(|same| same.len() > 1);
+    let same = Some(same).filter(|same| is_several(same));
     same.into_iter().chain(shared(others, key)).collect()
+}
+
+const fn is_several<T>(files: &[T]) -> bool {
+    matches!(files, [_, _, ..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_told_apart_whatever_their_case() {
+        let name = |name: &'static str| Lowered(OsStr::new(name));
+        assert!(name("IMG_1") == name("img_1") && name("IMG_1") != name("IMG_2"));
+        let hash = |of| BuildHasherDefault::<DefaultHasher>::default().hash_one(name(of));
+        assert_eq!(hash("IMG_1"), hash("img_1"));
+        assert_ne!(hash("IMG_1"), hash("IMG_2"));
+    }
+
+    #[test]
+    fn those_that_share_a_key_come_together_and_one_alone_does_not() {
+        assert_eq!(shared(vec![1, 2, 3, 4, 5], &|at| at % 3), [[1, 4], [2, 5]]);
+    }
 }

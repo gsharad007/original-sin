@@ -118,3 +118,63 @@ fn what_is_found_along_the_way_is_what_a_fresh_look_finds() {
         }
     }
 }
+
+#[test]
+fn photos_nothing_is_said_of_hold_that_nothing_once() {
+    let photos = ["a.jpg", "b.jpg"].map(|path| entry(path, None, Meta::default()));
+    let mut catalog = Catalog::new(photos.into(), Albums::default());
+    let place = |catalog: &Catalog, at: usize| &raw const *catalog.entries()[at].meta;
+    assert_eq!(place(&catalog, 0), place(&catalog, 1));
+    let changed = catalog.apply(&[0, 1], &Edit::Favorite(true));
+    assert_eq!(changed.len(), 2);
+    assert_eq!(place(&catalog, 0), place(&catalog, 1), "and what is said of them all, once");
+}
+
+#[test]
+fn counts_of_some_photos_and_of_the_others_make_those_of_all() {
+    let mut blurry = paris();
+    blurry.facts.path = "2023/again.jpg".into();
+    blurry.quality = Some(Quality { sharpness: 0, faces: 1, eyes_closed: 1 });
+    let mut trashed = paris();
+    trashed.facts.path = ".trashed-1744119046-x.jpg".into();
+    let entries = [catalog().entries(), &[blurry, trashed]].concat();
+    let counts = |times: usize| {
+        let mut counts = counts::Counts::default();
+        entries.iter().cycle().take(times * entries.len()).for_each(|entry| counts.take(entry));
+        counts
+    };
+    let [some, others, all] = [1, 1, 2].map(counts);
+    let all = all.finish(&Albums::default());
+    assert_eq!(some.with(others).finish(&Albums::default()), all);
+    assert_eq!((all.total, all.favorites, all.blurry, all.undated), (10, 4, 2, 2));
+    assert_eq!((&*all.countries[0].name, all.countries[0].count), ("France", 4));
+}
+
+#[test]
+fn only_a_change_to_most_photos_counts_them_all_again() {
+    let catalog = catalog();
+    let told = Overview { total: 99, ..catalog.overview() };
+    let entries = catalog.entries().to_vec();
+    let total_after = |changed: usize| {
+        let (mut by_photos, mut by_words) = (told.clone(), told.clone());
+        catalog.count_change(&mut by_photos, (&entries[..changed], &entries[..changed]));
+        let said = |at: usize| (at, entries[at].meta.clone());
+        catalog.recount(&mut by_words, &(0..changed).map(said).collect::<Vec<_>>());
+        [by_photos.total, by_words.total]
+    };
+    assert_eq!([1, 2, 3].map(total_after), [[99, 99], [99, 99], [4, 4]]);
+}
+
+#[test]
+fn letting_go_of_a_library_does_not_wait_until_it_is_freed() {
+    let catalog = catalog();
+    let mut said = catalog.entries()[0].meta.clone();
+    let place = |said: &Meta| (&raw const *said).addr();
+    let shared = place(&said);
+    let one_thread = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("a pool");
+    one_thread.install(move || {
+        catalog.let_go();
+        said.favorite = true;
+        assert_ne!(place(&said), shared, "the library still holds what is said of it");
+    });
+}

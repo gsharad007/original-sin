@@ -123,7 +123,6 @@ fn without_alpha(image: &DynamicImage) -> Option<DynamicImage> {
         DynamicImage::ImageRgba16(rgba) => {
             rgba.pixels().all(|pixel| pixel.0[3] == u16::MAX).then(|| image.to_rgb16().into())
         }
-        other if other.color().has_alpha() => Some(other.to_rgb8().into()),
         _ => None,
     }
 }
@@ -131,4 +130,26 @@ fn without_alpha(image: &DynamicImage) -> Option<DynamicImage> {
 /// Whether a picture has more than 8 bits a channel.
 pub(super) fn is_deep(image: &DynamicImage) -> bool {
     image.color().bytes_per_pixel() > image.color().channel_count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_format_is_what_it_says_it_is() {
+        let picture = DynamicImage::new_rgb8(16, 16);
+        let kind = |format| {
+            let bytes = encode(&picture, format, Effort::Quick).expect("made");
+            image::guess_format(&bytes).expect("a kind")
+        };
+        assert_eq!(kind(Format::Jpeg { quality: 80 }), ImageFormat::Jpeg);
+        assert_eq!(kind(Format::Avif { quality: 80 }), ImageFormat::Avif);
+        assert_eq!(kind(Format::Png), ImageFormat::Png);
+        assert_eq!(kind(Format::WebP), ImageFormat::WebP);
+        assert_eq!(kind(Format::Tiff), ImageFormat::Tiff);
+        let deep = [Format::WebP, Format::Avif { quality: 80 }, Format::Jpeg { quality: 80 }];
+        assert!(deep.into_iter().all(|format| !format.holds_deep()));
+        assert!(Format::Png.holds_deep() && Format::Tiff.holds_deep());
+    }
 }

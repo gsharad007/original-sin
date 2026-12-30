@@ -7,7 +7,7 @@ use rayon::prelude::*;
 /// gone through where they are.
 const FEWEST: usize = 1024;
 /// The fewest photos worth counting apart from the others.
-const COUNTED: usize = 8 * FEWEST;
+const COUNTED: usize = 8192;
 
 /// What `pick` gives for each item and its place, in their order, but for
 /// those it gives nothing for.
@@ -46,6 +46,15 @@ fn tallied<'a, I, T: Default>(items: &'a [I], count: &impl Fn(&mut T, &'a I)) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_few_photos_are_gone_through_at_once_whatever_the_other_cores_do() {
+        let here = std::thread::current().id();
+        let is_here = |_: usize, _: &usize| Some(std::thread::current().id() == here);
+        assert!(picked(&vec![0; FEWEST], is_here).into_iter().all(|is_here| is_here));
+        let elsewhere = |away: &mut bool, _: &usize| *away |= std::thread::current().id() != here;
+        assert!(!counted(&vec![0; COUNTED], elsewhere, |one, other| one || other));
+    }
 
     #[test]
     fn parts_come_together_in_order() {

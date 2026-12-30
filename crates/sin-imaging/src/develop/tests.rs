@@ -325,7 +325,7 @@ fn noise_is_reduced_less_on_a_small_preview() {
 #[test]
 fn a_photo_need_be_no_smaller_for_what_is_shown_of_a_strip_or_of_nothing() {
     let plain = Develop::default();
-    let sizes = [(1, 100), (100, 1), (0, 100), (100, 0), (40, 30)];
+    let sizes = [(1, 100), (100, 1), (0, 100), (100, 0), (40, 30), (50, 30)];
     let found = sizes.map(|size| needed(size, &plain, 50));
-    assert_eq!(found, [Some(50), Some(50), None, None, None]);
+    assert_eq!(found, [Some(50), Some(50), None, None, None, None]);
 }

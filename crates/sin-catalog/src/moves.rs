@@ -53,13 +53,11 @@ impl Moves {
         Held::from(members.iter().map(now).collect::<BTreeSet<_>>())
     }
 
-    /// Whether any of these photos went, looking from the shorter side.
+    /// Whether any of these photos went. Those of the album and those that
+    /// went are gone through side by side, until the fewer of them end.
     fn touch(&self, members: &Members) -> bool {
-        if members.len() < self.to.len() {
-            members.iter().any(|member| self.to.contains_key(member))
-        } else {
-            self.to.keys().any(|from| members.contains(from))
-        }
+        let mut pairs = members.iter().zip(self.to.keys());
+        pairs.any(|(member, from)| self.to.contains_key(member) || members.contains(from))
     }
 }
 
@@ -80,5 +78,14 @@ mod tests {
         assert!(std::ptr::eq(&raw const *now, &raw const *moves.followed(&album.clone())));
         let apart = members(&["c.jpg"]);
         assert!(std::ptr::eq(&raw const *apart, &raw const *moves.followed(&apart)));
+    }
+
+    #[test]
+    fn a_photo_is_followed_whether_more_went_or_the_album_holds_more() {
+        let album = members(&["a.jpg", "m.jpg", "z.jpg"]);
+        let followed = Moves::of(&[("z.jpg", "0.jpg")]).followed(&album);
+        assert_eq!(followed, members(&["0.jpg", "a.jpg", "m.jpg"]));
+        let many = [("a.jpg", "1.jpg"), ("b.jpg", "2.jpg"), ("c.jpg", "3.jpg")];
+        assert_eq!(Moves::of(&many).followed(&members(&["b.jpg"])), members(&["2.jpg"]));
     }
 }

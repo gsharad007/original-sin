@@ -21,6 +21,18 @@ fn a_file_never_takes_the_place_of_another() {
 }
 
 #[test]
+fn a_file_is_on_record_until_the_disk_with_the_record_is_gone() {
+    let root = tempfile::tempdir().expect("temp");
+    let own = root.path().join("own");
+    let work = Unfinished::begun(root.path(), &own);
+    assert!(!work.is_on_record(), "nothing is made yet");
+    work.name_for(&root.path().join("a.jpg")).expect("named");
+    assert!(work.is_on_record());
+    fs::remove_dir_all(&own).expect("gone");
+    assert!(!work.is_on_record());
+}
+
+#[test]
 fn a_file_that_cannot_be_moved_leaves_nothing_at_its_name() {
     let folder = tempfile::tempdir().expect("temp");
     let target = folder.path().join("a.jpg");

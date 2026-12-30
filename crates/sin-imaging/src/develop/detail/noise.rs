@@ -4,6 +4,7 @@
 
 use sin_cast::{NearestFrom, SaturatingFrom};
 
+use super::field::across_at;
 use super::{FULL, Field, LUMA, Window, brightness, lights};
 use crate::develop::chain::Tool;
 use crate::develop::tile::{Tile, recoloured};
@@ -86,7 +87,7 @@ impl Tool for Noise {
         let step = 1.0 / f32::nearest_from(self.block);
         let middle = |at: u32| f32::nearest_from(at) + 0.5;
         let columns: Vec<f32> = (0..tile.part.size.0).map(middle).collect();
-        let places = colour.columns(&columns, step);
+        let places = across_at(&columns, step);
         let mut colours = [const { Vec::new() }; 4];
         let lines = slopes.chunks(width).zip(offsets.chunks(width)).zip(0_u32..);
         for (row, ((slopes, offsets), y)) in tile.rows().zip(lines) {
@@ -124,4 +125,15 @@ fn averaged(
 ) {
     small.extend(above.iter().zip(below).map(|([a, b], [c, d])| (a + b + c + d) * 0.25));
     small.extend(last.iter().zip(last_below).map(|(a, c)| (a + c) * 0.5));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plane_is_halved_with_the_values_at_its_edges_counted_again() {
+        let plane: Vec<f32> = (1..10).map(f32::nearest_from).collect();
+        assert_eq!(halved(&plane, 3), [3.0, 4.5, 7.5, 9.0]);
+    }
 }

@@ -30,6 +30,28 @@ fn highlights_take_one_of_each_copy_burst_and_look_alike_taken_near_in_time() {
 }
 
 #[test]
+fn photos_near_in_time_all_come_unless_one_camera_or_a_model_says_they_are_alike() {
+    let shot = |(path, at, camera): (&str, &str, &str)| {
+        let mut entry = entry(path, Some(&format!("2024:05:01 {at}")), Meta::default());
+        entry.facts.camera = Camera::parse(camera);
+        entry
+    };
+    let shots = [
+        ("a.jpg", "10:00:00", "Pixel"),
+        ("bb.jpg", "10:00:01", "Canon"),
+        ("ccc.jpg", "10:00:02", ""),
+        ("dddd.jpg", "10:00:03", ""),
+        ("eeeee.jpg", "10:05:00", "Pixel"),
+    ];
+    let mut catalog = Catalog::new(shots.map(shot).into(), Albums::default());
+    let all: Vec<usize> = (0..catalog.len()).collect();
+    assert_eq!(catalog.alike_among(&all), Vec::<Vec<usize>>::new());
+    let first = [0, 1].map(|at| catalog.entries()[at].facts.content);
+    catalog.liken(Some, |one, other| first.contains(one) && first.contains(other));
+    assert_eq!(catalog.alike_among(&all), [[0, 1]]);
+}
+
+#[test]
 fn duplicates_group_identical_and_alike_photos() {
     let twin = |(path, bits): (&str, Option<u64>)| {
         let mut e = entry(path, None, Meta::default());
@@ -85,6 +107,10 @@ fn photos_a_model_finds_alike_join_the_look_alikes_when_taken_soon_after() {
     assert_eq!(duplicates(&catalog), Vec::<String>::new(), "nothing looked at");
     catalog.liken(|_| Some(()), |(), ()| true);
     assert_eq!(duplicates(&catalog), ["bb.jpg", "a.jpg"], "the best first");
+    catalog.liken(|_| Some(()), |(), ()| false);
+    assert_eq!(duplicates(&catalog), Vec::<String>::new(), "no longer alike");
+    catalog.liken(|_| Some(()), |(), ()| true);
+    assert_eq!(duplicates(&catalog).len(), 2);
     catalog.forget_likeness();
     assert!(!catalog.is_likened() && duplicates(&catalog).is_empty());
 }

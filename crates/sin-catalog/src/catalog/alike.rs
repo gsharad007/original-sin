@@ -138,8 +138,7 @@ impl Catalog {
                     .taken()
                     .zip(other.taken())
                     .is_some_and(|(x, y)| (x - y).abs() <= quality::BURST_GAP);
-            let again = || likened.contains(&(one.facts.content, other.facts.content));
-            looks || burst || (!likened.is_empty() && again())
+            looks || burst || likened.contains(&(one.facts.content, other.facts.content))
         };
         duplicates::nearby(times.collect(), same)
     }

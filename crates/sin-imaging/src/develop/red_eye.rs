@@ -59,6 +59,7 @@ mod tests {
     #[test]
     fn a_line_is_searched_no_further_than_the_circle_or_the_picture() {
         assert_eq!(span((5.0, 2.0), 100), 3..7);
+        assert_eq!(span((10.0, 2.0), 100), 8..12);
         assert_eq!(span((5.2, 1.4), 100), 4..7);
         assert_eq!(span((1.0, 3.0), 3), 0..3);
         assert!(span((5.0, 0.4), 100).is_empty(), "between two middles");

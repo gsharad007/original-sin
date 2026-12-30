@@ -132,14 +132,16 @@ pub(super) fn joined_and_split(root: &Path, _: &Path) -> Vec<Cmd> {
 
 const SIZE: Size = Size::ALL[1];
 
-/// A slideshow with music, and a trimmed clip.
+/// A slideshow with music, short as each of its frames is drawn, and a
+/// trimmed clip.
 pub(super) fn slideshow_and_trim(root: &Path) -> Vec<Cmd> {
     let (at, music) = (root.to_path_buf(), Some(root.join("tune.wav")));
     let options = SlideshowOptions { size: SIZE, seconds: 1, music, ..Default::default() };
+    let items = items(root).split_off(1);
     let (path, content) = ("clip.mp4".into(), content(root, "clip.mp4"));
     let (span, cut) = ((0.25, 1.5), Cut::Exact);
     vec![
-        Cmd::Slideshow(slideshow::Showing { root: at.clone(), items: items(root), options }),
+        Cmd::Slideshow(slideshow::Showing { root: at.clone(), items, options }),
         Cmd::Trim(video::Trimming { root: at, path, content, span, cut }),
     ]
 }

@@ -11,8 +11,8 @@ use crate::quality::Quality;
 use crate::query::Query;
 use crate::when::month_of;
 
-/// The most photos looked at one by one to tell whether a change to them
-/// moved any; past it, choosing them all again is as quick.
+/// How many photos are looked at one by one to tell whether a change to them
+/// moved any; with more, choosing them all again is as quick.
 const FEW: usize = 512;
 
 /// What a collection and a search take in.
@@ -64,7 +64,7 @@ impl Catalog {
         (collection, query, sort): (&Collection, &Query, Sort),
         before: &[(usize, Held<Meta>)],
     ) -> bool {
-        if before.len() > FEW || self.groups(collection).is_some() {
+        if before.get(FEW).is_some() || self.groups(collection).is_some() {
             return false;
         }
         let taken = self.taken(collection, query);

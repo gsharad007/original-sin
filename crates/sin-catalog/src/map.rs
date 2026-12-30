@@ -362,6 +362,17 @@ mod tests {
         let near = view.spot(&found[0], SIZE);
         assert!((near.0 - 400.0).abs() < 2.0 && (near.1 - 300.0).abs() < 2.0, "{near:?}");
         assert!(view.spot(&found[1], SIZE).1 > SIZE.1, "far off the screen");
+        assert!(!placed.is_empty() && Placed::default().is_empty());
+    }
+
+    #[test]
+    fn each_square_of_the_world_has_its_own_marker() {
+        let placed = Placed::new(vec![(1, (0.2, 0.2)), (2, (0.3, 0.3)), (3, (0.7, 0.2))]);
+        let members = |level| -> Vec<Vec<usize>> {
+            placed.clusters(level, 256.0).into_iter().map(|cluster| cluster.members).collect()
+        };
+        assert_eq!(members(0), [vec![1, 2, 3]], "all on one square of the map");
+        assert_eq!(members(1), [vec![1, 2], vec![3]], "two squares across");
     }
 
     #[test]

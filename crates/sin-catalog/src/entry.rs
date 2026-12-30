@@ -313,6 +313,8 @@ mod tests {
         for word in ["beach.jpg", "sea/waves", "nice, france", "pixel 8", "at the lake"] {
             assert!(hay.contains(word), "{word}");
         }
+        entry.meta.note = Some("\u{c9}t\u{c9}".into());
+        assert!(entry.haystack().contains("\u{e9}t\u{e9}"), "letters of any language");
         assert_eq!(
             PlaceName { city: "Atlantis".into(), country: String::new() }.label(),
             "Atlantis"

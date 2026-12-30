@@ -1,10 +1,11 @@
 //! Dehazing, after He, Sun and Tang's dark channel (2009): haze lifts the
 //! darkest colour of every patch towards the light of the sky, so taking
-//! that back clears it.
+//! that back clears it. Each pixel goes by the haziest patch it lies in,
+//! so that a near object leaves no veil round it.
 
 use sin_cast::{NearestFrom, SaturatingFrom};
 
-use super::{FULL, Field, Window, brightness, least_around, lights};
+use super::{FULL, Field, Window, brightness, least_around, lights, most_around};
 use crate::channels::{each, paired};
 use crate::develop::chain::Tool;
 use crate::develop::tile::{Tile, held};
@@ -90,9 +91,11 @@ impl Measured<'_> {
     }
 
     /// How much light comes through the haze: from the darkest colour of
-    /// each patch, each colour over the sky's, following the brightness.
+    /// the haziest patch round each pixel, each colour over the sky's,
+    /// following the brightness.
     fn through(&self, sky: [f32; 3], strength: f32) -> Field<2> {
-        let hazy = self.darkest(sky.map(|sky| 1.0 / sky.max(1e-3 * FULL)));
+        let darkest = self.darkest(sky.map(|sky| 1.0 / sky.max(f32::EPSILON)));
+        let hazy = most_around(&darkest, self.width, self.patch());
         let through: Vec<f32> = hazy.iter().map(|dark| strength.mul_add(-dark, 1.0)).collect();
         let window = Window { width: self.width, radius: (self.longest() / 100).max(2) };
         Field::new(window.guide(&lights(self.small)).lines(&through, FLAT), self.width)
@@ -107,7 +110,12 @@ impl Measured<'_> {
                 paired([red, green, blue], scale, |level, scale| level * scale);
             red.min(green).min(blue)
         });
-        least_around(&own.collect::<Vec<f32>>(), self.width, (self.longest() / PATCH).max(1))
+        least_around(&own.collect::<Vec<f32>>(), self.width, self.patch())
+    }
+
+    /// How far a patch reaches either side of its middle.
+    fn patch(&self) -> usize {
+        (self.longest() / PATCH).max(1)
     }
 
     fn longest(&self) -> usize {

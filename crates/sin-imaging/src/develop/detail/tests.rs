@@ -1,4 +1,4 @@
-use image::{DynamicImage, Rgba};
+use image::{DynamicImage, Rgba, imageops};
 use sin_catalog::develop::Develop;
 
 use super::noise::Noise;
@@ -161,6 +161,37 @@ fn dehazing_brings_back_the_contrast_of_the_far_part() {
     assert!(mean(&veiled, 0..128, 0) > mean(&before, 0..128, 0), "haze laid over the near part");
 }
 
+/// A near, dark object from the left up to the middle, before a far scene
+/// a good deal lighter for its haze.
+fn object_before_haze() -> Deep {
+    Deep::from_fn(WIDE, WIDE, |x, y| {
+        let fine = if (x + y) % 2 == 0 { 0.0 } else { 0.06 };
+        let level = |light: f32| u16::saturating_from((light + fine) * 65_535.0);
+        let [red, green, blue] = if y < 32 {
+            [0.8, 0.85, 0.9]
+        } else if x < WIDE / 2 {
+            [0.05, 0.1, 0.06]
+        } else {
+            [0.5, 0.6, 0.55]
+        };
+        Rgba([level(red), level(green), level(blue), 65_535])
+    })
+}
+
+#[test]
+fn haze_is_taken_away_right_up_to_what_stands_before_it() {
+    let before = object_before_haze();
+    let after = dehazed(&before, 100);
+    let light = |columns: std::ops::Range<u32>| {
+        let below = imageops::crop_imm(&after, 0, 64, WIDE, WIDE - 64).to_image();
+        mean(&below, columns, 1) / 257.0
+    };
+    let open = light(200..240);
+    assert!((light(134..144) - open).abs() < 0.1, "no veil beside it");
+    // WHY: less than this and grain would be cleared pixel by pixel, more and the edge would blur
+    assert!((2.5..4.5).contains(&(light(128..129) - open)), "{} at the edge", light(128..129));
+}
+
 #[test]
 fn the_sky_is_where_the_darkest_colour_is_lightest() {
     let before = hazy();
@@ -197,6 +228,8 @@ fn the_least_of_a_window_is_found_whatever_its_width() {
         let expected: Vec<f32> = (0..line.len()).map(least).collect();
         assert_eq!(least_along(&line, 1, radius), expected, "{radius} either side");
         assert_eq!(least_around(&line, 1, radius), expected, "down as along");
+        let most = most_around(&line.iter().map(|value| -value).collect::<Vec<f32>>(), 1, radius);
+        assert_eq!(most, expected.iter().map(|value| -value).collect::<Vec<f32>>());
     }
 }
 

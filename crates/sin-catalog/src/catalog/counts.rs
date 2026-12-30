@@ -162,3 +162,15 @@ fn folders(holding: &Tally<'_, &OsStr>) -> Vec<(PathBuf, usize)> {
     folders.par_sort_unstable();
     folders.into_iter().map(|(folder, count)| (folder.to_path_buf(), count)).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_no_photo_has_any_more_is_not_counted() {
+        let (all, some) =
+            (Tally::from_iter([("a", 1), ("b", 2)]), Tally::from_iter([("a", 1), ("b", 1)]));
+        assert_eq!(without(all, some), Tally::from_iter([("b", 1)]));
+    }
+}

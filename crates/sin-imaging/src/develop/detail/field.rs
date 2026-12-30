@@ -31,7 +31,7 @@ impl<const N: usize> Field<N> {
         let step = |small: usize, whole: u32| f32::nearest_from(small) / f32::nearest_from(whole);
         let (across, down) = (step(self.width, tile.whole.0), step(height, tile.whole.1));
         let (columns, top) = (tile.columns(), tile.part.corner.1);
-        let places = self.columns(&columns, across);
+        let places = across_at(&columns, across);
         let mut values = [const { Vec::new() }; N];
         for (row, y) in tile.rows().zip(top..) {
             let y = f32::nearest_from(y) + 0.5;
@@ -39,17 +39,6 @@ impl<const N: usize> Field<N> {
             let beside = values.each_ref().map(Vec::as_slice);
             recoloured(row, (&columns, beside), |x, rgb, values| change((x, y), rgb, values));
         }
-    }
-
-    /// Where pixels whose middles are at `middles` are read from, the
-    /// field's pixels `step` as many as theirs.
-    pub(super) fn columns(&self, middles: &[f32], step: f32) -> Columns {
-        let last = f32::nearest_from(self.width - 1);
-        let place = |middle: &f32| {
-            let at = middle.mul_add(step, -0.5).clamp(0.0, last);
-            (usize::saturating_from(at), at.fract())
-        };
-        middles.iter().map(place).collect()
     }
 
     /// The values `y` rows down the field at each of `places`, blended from
@@ -68,6 +57,16 @@ impl<const N: usize> Field<N> {
             out.extend(places.iter().map(|place| between(&level, *place)));
         }
     }
+}
+
+/// Where pixels whose middles are at `middles` are read from along a field
+/// with `step` as many pixels as they have.
+pub(super) fn across_at(middles: &[f32], step: f32) -> Columns {
+    let place = |middle: &f32| {
+        let at = middle.mul_add(step, -0.5).max(0.0);
+        (usize::saturating_from(at), at.fract())
+    };
+    middles.iter().map(place).collect()
 }
 
 /// A line's value this far from the one in a column to the next.

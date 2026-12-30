@@ -20,7 +20,7 @@ impl Catalog {
             return;
         }
         overview.exchange_all(counted(before), counted(now));
-        self.count_groups(overview);
+        overview.count_groups(self.outings());
         overview.count_albums(&self.albums);
     }
 

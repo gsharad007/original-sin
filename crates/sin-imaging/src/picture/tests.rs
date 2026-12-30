@@ -323,6 +323,10 @@ fn a_colour_is_averaged_around_a_point_and_only_inside() {
     let edge = colour_at(&image, (0.45, 0.0), 1).expect("at the edge");
     assert!((edge[0] - 200.0 * 2.0 / 3.0).abs() < 1e-9, "{edge:?}");
     assert_eq!(colour_at(&image, (1.0, 1.0), 0), Some([0.0; 3]));
+    let even = DynamicImage::from(RgbImage::from_pixel(9, 9, Rgb([100, 50, 25])));
+    for corner in [(0.0, 0.0), (1.0, 1.0)] {
+        assert_eq!(colour_at(&even, corner, 3), Some([100.0, 50.0, 25.0]), "no darker at an edge");
+    }
     assert_eq!(colour_at(&image, (1.2, 0.5), 1), None);
     assert_eq!(colour_at(&DynamicImage::new_rgb8(0, 0), (0.5, 0.5), 1), None);
 }

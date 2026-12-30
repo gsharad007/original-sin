@@ -37,3 +37,28 @@ pub(super) fn pieces(size: Vec2) -> impl Iterator<Item = Rect> {
         square.intersect(Rect::from_min_size(Pos2::ZERO, size))
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use eframe::egui::pos2;
+
+    use super::*;
+
+    #[test]
+    fn the_pieces_cover_the_photo_once() {
+        let found: Vec<Rect> = pieces(vec2(2500.0, 1024.0)).collect();
+        let across: Vec<_> = found.iter().map(|piece| (piece.min.x, piece.width())).collect();
+        assert_eq!(across, [(0.0, 1024.0), (1024.0, 1024.0), (2048.0, 452.0)]);
+    }
+
+    #[test]
+    fn a_piece_shows_none_of_what_is_round_it() {
+        let piece = Rect::from_min_size(pos2(1024.0, 0.0), vec2(1024.0, 1024.0));
+        let part = held(piece, vec2(4000.0, 3000.0));
+        assert_eq!((part.corner, part.size), ((1020, 0), (1032, 1028)));
+        let seen = share(piece, part);
+        assert!(seen.min.x.mul_add(1032.0, -4.0).abs() < 0.01 && seen.min.y == 0.0, "{seen:?}");
+        assert!(seen.max.x.mul_add(1032.0, -1028.0).abs() < 0.01, "{seen:?}");
+        assert!(seen.max.y.mul_add(1028.0, -1024.0).abs() < 0.01, "{seen:?}");
+    }
+}

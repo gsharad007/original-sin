@@ -42,6 +42,21 @@ fn pictures_of_every_kind_are_read_on_one_scale() {
 }
 
 #[test]
+fn only_a_picture_of_another_kind_is_copied_and_only_a_deep_one_takes_more_memory() {
+    let kept =
+        |picture: DynamicImage| matches!(readable(Cow::Borrowed(&picture)), Cow::Borrowed(_));
+    assert!(kept(DynamicImage::new_rgb8(2, 2)) && kept(DynamicImage::new_rgba8(2, 2)));
+    assert!(kept(DynamicImage::new_rgb16(2, 2)) && kept(DynamicImage::new_rgba16(2, 2)));
+    let copied = |picture: DynamicImage| Camera::new(Cow::Owned(picture), &Develop::default());
+    let grey = copied(DynamicImage::new_luma8(2, 2));
+    assert!(matches!(grey.picture(), DynamicImage::ImageRgba8(_)));
+    let fine = copied(DynamicImage::new_luma16(2, 2));
+    assert!(matches!(fine.picture(), DynamicImage::ImageRgba16(_)));
+    let is_clear = |picture| copied(picture).is_clear();
+    assert!(is_clear(DynamicImage::new_rgba8(2, 2)) && !is_clear(DynamicImage::new_rgb8(2, 2)));
+}
+
+#[test]
 fn a_picture_without_pixels_has_nothing_to_put_right() {
     let spot = Spot::new(0.5, 0.5, 0.5).expect("spot");
     let recipe =

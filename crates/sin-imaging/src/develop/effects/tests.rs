@@ -61,6 +61,9 @@ fn focal_black_and_white_keeps_colour_in_the_circle() {
     assert_eq!(focal.get_pixel(20, 30).0, [200, 50, 50, 255], "colour in the middle");
     let [r, g, b, _] = focal.get_pixel(78, 30).0;
     assert!(r == g && g == b, "grey far away");
+    let [near, beyond] = [33, 36].map(|x| focal.get_pixel(x, 30).0);
+    assert!(near[0] > near[1] && near[0] < 200, "it fades from inside the rim: {near:?}");
+    assert!(beyond[0] == beyond[1], "and ends a little outside: {beyond:?}");
 }
 
 #[test]

@@ -111,20 +111,28 @@ fn least_around(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
     least_along(&across, width, radius)
 }
 
+/// Each value the most of those within `radius` of it.
+fn most_around(plane: &[f32], width: usize, radius: usize) -> Vec<f32> {
+    let turned = |plane: &[f32]| -> Vec<f32> { plane.iter().map(|value| -value).collect() };
+    turned(&least_around(&turned(plane), width, radius))
+}
+
 /// Each value the least of those up to `radius` steps of `stride` either
 /// side of it. The reach of each round of comparing is twice the last's
 /// (after van Herk, 1992), so a wide window costs little more than a
 /// narrow one.
 fn least_along(line: &[f32], stride: usize, radius: usize) -> Vec<f32> {
     let (edge, wide) = (vec![f32::MAX; radius * stride], 2 * radius + 1);
-    let (mut least, mut reach) = ([&edge, line, &edge].concat(), 1);
-    while reach < wide {
-        let step = reach.min(wide - reach);
+    let further = |least: &[f32], step: usize| -> Vec<f32> {
         let ahead = least.get(step * stride..).unwrap_or_default();
-        least = least.iter().zip(ahead).map(|(one, other)| one.min(*other)).collect();
-        reach += step;
+        least.iter().zip(ahead).map(|(one, other)| one.min(*other)).collect()
+    };
+    let (mut least, mut reach) = ([&edge, line, &edge].concat(), 1);
+    while 2 * reach <= wide {
+        least = further(&least, reach);
+        reach *= 2;
     }
-    least
+    further(&least, wide - reach)
 }
 
 /// One over how many values lie within `radius` of each of `length`.

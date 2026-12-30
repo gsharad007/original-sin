@@ -91,6 +91,15 @@ fn one_of_each_burst_comes_the_sharpest_with_open_eyes() {
 }
 
 #[test]
+fn of_two_as_good_the_one_with_open_eyes_comes() {
+    let mut entries = [0, 1].map(|at| photo(JULY + at));
+    entries[0].meta.rating = Rating::new(2).expect("rating");
+    entries[0].quality = Some(Quality { sharpness: 90, faces: 1, eyes_closed: 1 });
+    assert_eq!(score(&entries[0]), score(&entries[1]));
+    assert_eq!(pick(&entries, &[0, 1], &[vec![0, 1]]), [1]);
+}
+
+#[test]
 fn people_edits_and_captions_make_a_photo_better() {
     let mut entry = photo(JULY);
     let plain = score(&entry);

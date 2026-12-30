@@ -349,11 +349,23 @@ pub(super) fn edits_are_timed_on_the_card_when_there_is_one() {
 /// Whether these colours can be used, once they are worked out.
 fn chosen(loader: &mut Loader, colours: &Colours) -> Option<Result<(), String>> {
     let ctx = egui::Context::default();
-    assert_eq!(loader.set_colours(colours, &ctx), None, "worked out away from the window");
     (0..4500).find_map(|_| {
         std::thread::sleep(Duration::from_millis(20));
         loader.set_colours(colours, &ctx)
     })
+}
+
+#[cfg(unix)]
+#[test]
+fn a_profile_slow_to_read_does_not_hold_up_the_window() {
+    let (ctx, mut loader) = started(None);
+    let folder = tempfile::tempdir().expect("temp");
+    let pipe = folder.path().join("slow.icc");
+    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().expect("run").success());
+    let slow = Colours::Profile(pipe.clone());
+    assert_eq!(loader.set_colours(&slow, &ctx), None, "no one has written into the pipe yet");
+    std::fs::write(&pipe, b"not a profile").expect("write");
+    assert!(matches!(chosen(&mut loader, &slow), Some(Err(_))));
 }
 
 #[test]

@@ -1,4 +1,5 @@
 use image::{RgbaImage, imageops};
+use rayon::prelude::*;
 use sin_catalog::develop::{Adjust, Area, Crop, Effect, Local, Optic, Patch, Point, Spot, Tint};
 
 use super::*;
@@ -52,8 +53,8 @@ fn recipes() -> Vec<Develop> {
 #[test]
 fn a_part_is_the_same_as_that_part_of_the_whole() {
     let photo = scene(643, 377);
-    for recipe in recipes() {
-        let drawing = Drawing::new(&photo, &recipe, None);
+    recipes().par_iter().for_each(|recipe| {
+        let drawing = Drawing::new(&photo, recipe, None);
         let whole: Deep = drawing.whole();
         for (corner, size) in [((0, 0), (90, 80)), ((237, 243), (61, 37)), ((501, 300), (999, 999))]
         {
@@ -62,7 +63,7 @@ fn a_part_is_the_same_as_that_part_of_the_whole() {
             let cut = imageops::crop_imm(&whole, x, y, width, height).to_image();
             assert!(drawing.part::<u16>(part) == cut, "{part:?} of {recipe:?}");
         }
-    }
+    });
 }
 
 #[test]
@@ -70,6 +71,9 @@ fn only_what_is_asked_for_is_worked() {
     let small = measured(&scene(64, 48), &Develop::default());
     assert!(tools(&Develop::default(), 1.0, Some(small)).is_empty());
     assert!(!measures(&recipe(&[Adjust::Exposure(20), Adjust::Noise(20)])));
+    let brighter = recipe(&[Adjust::Exposure(20)]);
+    let margins: Vec<u32> = tools(&brighter, 1.0, None).iter().map(|tool| tool.margin()).collect();
+    assert_eq!(margins, [0], "each pixel by itself needs none round it");
     let measuring = [Adjust::AutoContrast(true), Adjust::AutoColour(true)].into_iter().chain([
         Adjust::Dehaze(-1),
         Adjust::Clarity(1),
@@ -81,6 +85,18 @@ fn only_what_is_asked_for_is_worked() {
     }
 }
 
+#[test]
+fn what_was_put_right_is_measured_as_it_is() {
+    let spot = Spot::new(0.5, 0.5, 0.4).expect("spot");
+    let red = DynamicImage::from(RgbaImage::from_fn(64, 64, |x, _| {
+        Rgba([200, 20, u8::from(x > 20), 255])
+    }));
+    let put_right =
+        Develop { red_eye: vec![spot], patches: vec![Patch::heal(spot)], ..Develop::default() };
+    let levels = |recipe| measured(&red, recipe).rgb;
+    assert!(levels(&put_right) == levels(&Develop::default()), "not put right once more");
+}
+
 fn ungrained(mut recipe: Develop) -> Develop {
     recipe.effects.grain = 0;
     recipe
@@ -90,12 +106,12 @@ fn ungrained(mut recipe: Develop) -> Develop {
 fn a_small_picture_looks_like_the_full_one_made_small() {
     let photo = scene(600, 384);
     // WHY: grain is laid on the picture as it is drawn, each grain a pixel, whatever its size
-    for recipe in recipes().into_iter().map(ungrained) {
+    recipes().into_par_iter().map(ungrained).for_each(|recipe| {
         let small = developed(&photo, &recipe, Some(300));
         let full = DynamicImage::ImageRgba8(developed(&photo, &recipe, None));
         let full = crate::scale::fitted(&full, 300).expect("smaller").into_rgba8();
         assert_eq!(small.dimensions(), full.dimensions());
         let (mean, _) = compared(&small, &full);
         assert!(mean < 3.0, "{mean} apart with {recipe:?}");
-    }
+    });
 }

@@ -81,3 +81,37 @@ fn with_edits(shared: &Shared, (camera, first): (&DynamicImage, Job), to: To<'_>
 fn told(shared: &Shared, made: (&Key, Option<RgbaImage>), to: To<'_>) -> ControlFlow<()> {
     if finish(shared, made, to) { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::mpsc::channel;
+
+    use sin_catalog::develop::Develop;
+    use sin_core::ContentHash;
+    use sin_imaging::develop::Part;
+
+    use super::*;
+    use crate::shell::tests::Canned;
+
+    #[test]
+    fn parts_are_drawn_one_after_another_until_one_with_other_edits_is_asked_for() {
+        let part = |exposure, left| {
+            let content = ContentHash::from_bytes([5; 32]);
+            let develop = Develop { exposure, ..Develop::default() };
+            let look = Look { path: "a.png".into(), content, develop };
+            Key::Part(look, Part { corner: (left, 0), size: (9, 9) })
+        };
+        let shared = Shared::new(None, (Canned::new(Ok(Vec::new())), ""), 0);
+        let last_first = vec![part(2, 0), part(1, 9)];
+        assert_eq!(shared.line().ask(last_first, Some(Path::new("/lib"))).len(), 0);
+        let (sender, made) = channel();
+        let camera = DynamicImage::new_rgb8(40, 30);
+        let first = Job { key: part(1, 0), root: None };
+        let to = (&sender, &eframe::egui::Context::default());
+        let next = with_edits(&shared, (&camera, first), to).continue_value().flatten();
+        assert_eq!(next.map(|job| job.key), Some(part(2, 0)));
+        let made: Vec<Key> = made.try_iter().map(|(key, _)| key).collect();
+        assert_eq!(made, [part(1, 0), part(1, 9)]);
+    }
+}

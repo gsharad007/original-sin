@@ -109,11 +109,10 @@ impl Stacks {
         kept.sort_unstable();
     }
 
-    /// The members, other than `cover` and those already stacked, that fit
-    /// with it.
+    /// The members not already stacked that fit with `cover`.
     fn fresh_partners(&self, entries: &[Entry], members: &[usize], cover: usize) -> Vec<usize> {
         let Some(main) = entries.get(cover) else { return Vec::new() };
-        let is_free = |at: &usize| *at != cover && !self.covers.contains_key(at);
+        let is_free = |at: &usize| !self.covers.contains_key(at);
         let fits = |at: &usize| entries.get(*at).is_some_and(|entry| fits(main, entry));
         members.iter().copied().filter(is_free).filter(fits).collect()
     }

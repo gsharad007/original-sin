@@ -87,11 +87,10 @@ fn deepened(picture: &DynamicImage) -> Deep {
 
 /// Red-eye and patches put right.
 fn put_right(mut pixels: Deep, recipe: &Develop) -> Deep {
-    let has_any = pixels.width() > 0 && pixels.height() > 0;
-    for spot in recipe.red_eye.iter().filter(|_| has_any) {
+    for spot in &recipe.red_eye {
         red_eye::fix(&mut pixels, *spot);
     }
-    for patch in recipe.patches.iter().filter(|_| has_any) {
+    for patch in &recipe.patches {
         mend::mend(&mut pixels, *patch);
     }
     pixels
