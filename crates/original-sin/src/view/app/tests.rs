@@ -181,7 +181,7 @@ fn library_app() -> App {
     let mut entries =
         vec![entry("a.jpg", "2024:03:01 10:00:00"), entry("b.jpg", "2024:03:02 10:00:00")];
     entries.push(entry("trip/c.mp4", "2023:07:01 10:00:00"));
-    entries[0].meta = rich_meta();
+    entries[0].meta = rich_meta().into();
     let mut albums = Albums::default();
     albums.add("Trip", [std::path::Path::new("a.jpg")]);
     albums.save_search("Best", "rating>=4");
@@ -479,5 +479,5 @@ fn focused_on_a() -> Harness<'static, State> {
 fn a_meta(harness: &Harness<'static, State>) -> Meta {
     let library = &harness.state().app.library;
     let a = library.catalog.entries().iter().find(|e| e.name() == "a.jpg");
-    a.map(|e| e.meta.clone()).unwrap_or_default()
+    a.map(|e| Meta::clone(&e.meta)).unwrap_or_default()
 }

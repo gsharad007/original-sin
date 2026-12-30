@@ -3,11 +3,12 @@
 //! right-click to place the chosen photos there.
 
 mod keys;
+mod markers;
 
 use eframe::egui::{
     self, Align2, Color32, FontId, Panel, Pos2, Rect, Sense, Stroke, TextEdit, Vec2,
 };
-use sin_catalog::map::{Cluster, MapView, clusters};
+use sin_catalog::map::{MapView, TileKey};
 use sin_cloud::tiles::{ATTRIBUTION, OPENSTREETMAP};
 
 use super::library::{bar, muted, steady_menu};
@@ -16,12 +17,15 @@ use super::widgets::cross;
 use crate::app::{App, Msg, map};
 use crate::gallery::{Gallery, Key as Picture};
 use crate::{text, theme};
+use markers::Marker;
 use sin_cast::NearestFrom;
 
-const CELL: f64 = 56.0;
+/// How many levels further out a tile may stand in for one still to come.
+const OUTER: usize = 6;
 
 pub(crate) fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> {
-    let mut picked = bar(Panel::top("map-heading"), ui, |ui| heading(app, ui));
+    let markers = markers::now(app, ui);
+    let mut picked = bar(Panel::top("map-heading"), ui, |ui| heading(app, markers.placed(), ui));
     reach::photos(ui);
     let area = ui.available_rect_before_wrap();
     let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
@@ -30,7 +34,7 @@ pub(crate) fn show(app: &App, gallery: &Gallery, ui: &mut egui::Ui) -> Vec<Msg> 
         picked.push(map::Msg::Fit(size).into());
     }
     let view = app.map.view;
-    let groups = groups(app, view, size);
+    let groups = markers.within(view, area);
     draw(&ui.painter_at(area), gallery, (area, view), &groups);
     picked.extend(gestures(&response, ui, (area, view), &groups));
     picked.extend(place_menu(app, &response, (area, view)));
@@ -42,11 +46,11 @@ fn draw(
     painter: &egui::Painter,
     gallery: &Gallery,
     (area, view): (Rect, MapView),
-    groups: &[Cluster],
+    groups: &[Marker<'_>],
 ) {
     draw_tiles(painter, gallery, view, area);
-    for group in groups {
-        draw_cluster(painter, area, group);
+    for (centre, group) in groups {
+        draw_cluster(painter, *centre, group.members.len());
     }
     // WHY: the keys and the button above work where the cross is
     cross(painter, (area.center(), 7.0), Stroke::new(1.5, theme::ACCENT));
@@ -63,9 +67,7 @@ const NONE_PLACED: &str = "None of these photos has a place yet. Choose some in 
                         right-click the map where they were taken.";
 
 /// How many of the shown photos have a place, or what gives them one.
-fn placed(app: &App) -> String {
-    let shown = app.library.shown.iter().filter_map(|&at| app.library.catalog.get(at));
-    let placed = shown.filter(|entry| entry.place().is_some()).count();
+fn placed(app: &App, placed: usize) -> String {
     if placed == 0 {
         return NONE_PLACED.to_owned();
     }
@@ -73,10 +75,10 @@ fn placed(app: &App) -> String {
     format!("{} of {all} on the map", text::count(placed))
 }
 
-fn heading(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
+fn heading(app: &App, count: usize, ui: &mut egui::Ui) -> Vec<Msg> {
     let row = |ui: &mut egui::Ui| {
         let picked = map_buttons(app, ui);
-        let words = egui::Label::new(muted(placed(app))).truncate();
+        let words = egui::Label::new(muted(placed(app, count))).truncate();
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(words));
         picked
     };
@@ -130,10 +132,9 @@ fn draw_tiles(painter: &egui::Painter, gallery: &Gallery, view: MapView, area: R
             screen(area, spot.left, spot.top),
             Vec2::splat(f32::nearest_from(spot.size)),
         );
-        match gallery.get(&Picture::Tile(spot.key)) {
-            Some(texture) => {
-                let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                painter.image(texture.id(), rect, uv, Color32::WHITE);
+        match tile(gallery, spot.key) {
+            Some((texture, part)) => {
+                painter.image(texture.id(), rect, part, Color32::WHITE);
             }
             None => {
                 painter.rect_filled(rect, 0.0, Color32::from_gray(30));
@@ -142,19 +143,28 @@ fn draw_tiles(painter: &egui::Painter, gallery: &Gallery, view: MapView, area: R
     }
 }
 
-fn groups(app: &App, view: MapView, size: (f64, f64)) -> Vec<Cluster> {
-    let points: Vec<_> = app
-        .library
-        .shown
-        .iter()
-        .filter_map(|&at| Some((at, app.library.catalog.get(at)?.place()?)))
-        .collect();
-    clusters(&points, &view, size, CELL)
+/// The tile's picture, or until it is here that of the tile further out it
+/// is in, with the part of it to draw.
+fn tile(gallery: &Gallery, key: TileKey) -> Option<(&egui::TextureHandle, Rect)> {
+    let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    if let Some(texture) = gallery.get(&Picture::Tile(key)) {
+        return Some((texture, whole));
+    }
+    let outer = std::iter::successors(Some((key, whole)), |&(tile, part)| further_out(tile, part));
+    let here = |(tile, part)| Some((gallery.here(&Picture::Tile(tile))?, part));
+    outer.skip(1).take(OUTER).find_map(here)
 }
 
-fn draw_cluster(painter: &egui::Painter, area: Rect, cluster: &Cluster) {
-    let centre = screen(area, cluster.x, cluster.y);
-    let count = cluster.members.len();
+/// The tile further out that this one is in, and where in it `part` of this
+/// one is.
+fn further_out(tile: TileKey, part: Rect) -> Option<(TileKey, Rect)> {
+    let (outer, (across, down)) = tile.outer()?;
+    let corner = Vec2::new(f32::from(across), f32::from(down));
+    let within = |at: Pos2| ((at.to_vec2() + corner) / 2.0).to_pos2();
+    Some((outer, Rect::from_min_max(within(part.min), within(part.max))))
+}
+
+fn draw_cluster(painter: &egui::Painter, centre: Pos2, count: usize) {
     let radius = 4.0f32.mul_add(
         f32::nearest_from(f64::from(u32::try_from(count).unwrap_or(u32::MAX)).log10()),
         10.0,
@@ -178,7 +188,7 @@ fn gestures(
     response: &egui::Response,
     ui: &egui::Ui,
     (area, _view): (Rect, MapView),
-    groups: &[Cluster],
+    groups: &[Marker<'_>],
 ) -> Vec<Msg> {
     let size = (f64::from(area.width()), f64::from(area.height()));
     let mut picked = Vec::new();
@@ -193,8 +203,8 @@ fn gestures(
         picked.push(map::Msg::Zoom { steps: f64::from(scroll / 120.0), anchor, size }.into());
     }
     if let Some(click) = response.interact_pointer_pos().filter(|_| response.clicked()) {
-        let near = groups.iter().find(|g| screen(area, g.x, g.y).distance(click) < 22.0);
-        picked.extend(near.map(|group| map::Msg::Show(group.members.clone()).into()));
+        let near = groups.iter().find(|(centre, _)| centre.distance(click) < 22.0);
+        picked.extend(near.map(|(_, group)| map::Msg::Show(group.members.clone()).into()));
     }
     picked
 }

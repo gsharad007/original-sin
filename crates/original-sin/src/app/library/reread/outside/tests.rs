@@ -59,7 +59,7 @@ fn the_apps_own_writing_changes_nothing() {
     stars(&mut library);
     library.tasks.finish(Kind::Save);
     library.notice = None;
-    let own = library.catalog.get(0).map(|entry| entry.meta.clone()).expect("there");
+    let own = library.catalog.get(0).map(|entry| Meta::clone(&entry.meta)).expect("there");
     let albums = Some(library.catalog.albums.clone());
     let told = Retold { albums, ..photos(vec![("a.jpg".into(), 0, own)]) };
     assert_eq!(says(&mut library, told), []);

@@ -4,8 +4,9 @@ use image::{ImageFormat, Rgb, RgbImage};
 use sin_catalog::Develop;
 use sin_catalog::map::TileKey;
 use sin_cloud::http::Failure;
-use sin_core::ContentHash;
+use sin_core::{ContentHash, Facts, MediaKind};
 
+use super::plan::plan;
 use super::*;
 use crate::shell::tests::Canned;
 
@@ -46,7 +47,10 @@ struct Ahead {
 }
 
 fn making(root: &Path, photos: &[(PathBuf, ContentHash)], limit: u64) -> Making {
-    Making { root: root.into(), photos: photos.to_vec(), limit, large: false }
+    let facts = |(path, content): &(PathBuf, ContentHash)| {
+        Facts::bare(path.clone(), MediaKind::Photo, *content).into()
+    };
+    Making { root: root.into(), photos: photos.iter().map(facts).collect(), limit, large: false }
 }
 
 fn ahead(space: u64) -> Ahead {
@@ -289,11 +293,21 @@ pub(super) fn edits_are_timed_on_the_card_when_there_is_one() {
     assert!(loader.shared.card.faster()[0].is_some(), "and timed against the CPU");
 }
 
+/// Whether these colours can be used, once they are worked out.
+fn chosen(loader: &mut Loader, colours: &Colours) -> Option<Result<(), String>> {
+    let ctx = egui::Context::default();
+    assert_eq!(loader.set_colours(colours, &ctx), None, "worked out away from the window");
+    (0..4500).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        loader.set_colours(colours, &ctx)
+    })
+}
+
 #[test]
 fn photos_are_shown_in_the_screens_colours_and_tiles_as_they_came() {
     let (root, cache) = (one_png(), tempfile::tempdir().expect("temp"));
     let (ctx, mut loader) = started(Some(cache.path()));
-    assert_eq!(loader.set_colours(&Colours::Wide), Some(Ok(())));
+    assert_eq!(chosen(&mut loader, &Colours::Wide), Some(Ok(())));
     let mut gallery = Gallery::default();
     let content = ContentHash::from_bytes([4; 32]);
     let photo = Key::Full { path: "a.png".into(), content, develop: Develop::default() };
@@ -314,20 +328,28 @@ fn photos_are_shown_in_the_screens_colours_and_tiles_as_they_came() {
 #[test]
 fn a_profile_that_cannot_be_read_says_why() {
     let (_, mut loader) = started(None);
-    assert_eq!(loader.set_colours(&Colours::Standard), None, "already so");
+    assert_eq!(
+        loader.set_colours(&Colours::Standard, &egui::Context::default()),
+        None,
+        "already so"
+    );
     let folder = tempfile::tempdir().expect("temp");
     let missing = folder.path().join("gone.icc");
-    assert!(matches!(loader.set_colours(&Colours::Profile(missing)), Some(Err(_))));
+    assert!(matches!(chosen(&mut loader, &Colours::Profile(missing)), Some(Err(_))));
     let junk = folder.path().join("junk.icc");
     std::fs::write(&junk, b"not a profile").expect("junk");
-    let why = loader.set_colours(&Colours::Profile(junk)).and_then(Result::err);
+    let why = chosen(&mut loader, &Colours::Profile(junk)).and_then(Result::err);
     assert!(why.is_some_and(|why| why.contains("cannot be read")));
     let real = folder.path().join("p3.icc");
     std::fs::write(&real, moxcms::ColorProfile::new_display_p3().encode().expect("p3"))
         .expect("icc");
-    assert_eq!(loader.set_colours(&Colours::Profile(real.clone())), Some(Ok(())));
-    assert_eq!(loader.set_colours(&Colours::Profile(real)), None, "already so");
-    assert_eq!(loader.set_colours(&Colours::Standard), Some(Ok(())));
+    assert_eq!(chosen(&mut loader, &Colours::Profile(real.clone())), Some(Ok(())));
+    assert_eq!(
+        loader.set_colours(&Colours::Profile(real), &egui::Context::default()),
+        None,
+        "already so"
+    );
+    assert_eq!(chosen(&mut loader, &Colours::Standard), Some(Ok(())));
 }
 
 #[test]
@@ -344,4 +366,57 @@ fn a_loader_let_go_of_leaves_the_card_alone() {
     );
     shared.card.find(Some(true));
     assert!(shared.card.name().is_none(), "not even looked for");
+}
+
+#[test]
+fn pictures_that_arrive_together_are_spread_over_frames() {
+    let (ctx, mut loader) = started(None);
+    let (sender, done) = channel();
+    loader.done = done;
+    let mut gallery = Gallery::default();
+    let side = 1600;
+    for x in 0..5 {
+        let picture = ColorImage::filled([side, side], egui::Color32::RED);
+        let key = Key::Tile(TileKey { z: 3, x, y: 0 });
+        loader.pending.insert(key.clone());
+        sender.send((key, Some(picture))).expect("sent");
+    }
+    let mut frame = || {
+        loader.deliver(&mut gallery, &ctx);
+        gallery.len()
+    };
+    let each = PIXELS_A_FRAME / (side * side);
+    assert_eq!([frame(), frame(), frame(), frame()], [each, 2 * each, 3 * each, 4 * each]);
+    assert_eq!((frame(), loader.pending.len()), (5, 0));
+}
+
+/// A map server that never answers.
+struct Silent;
+
+impl Transport for Silent {
+    fn fetch(&self, _: &sin_cloud::http::Request) -> Result<Vec<u8>, Failure> {
+        loop {
+            std::thread::park();
+        }
+    }
+}
+
+#[test]
+fn a_map_server_that_never_answers_holds_up_no_photo() {
+    let root = one_png();
+    let ctx = egui::Context::default();
+    let mut loader =
+        Loader::start(&ctx, None, Arc::new(Silent), "https://tiles.example/{z}/{x}/{y}");
+    let tiles = (0..40).map(|x| Key::Tile(TileKey { z: 6, x, y: 0 })).collect();
+    loader.request(tiles, Some(root.path()));
+    let content = ContentHash::from_bytes([5; 32]);
+    let photo = Key::Thumb { path: "a.png".into(), content, develop: Develop::default() };
+    loader.request(vec![photo.clone()], Some(root.path()));
+    let mut gallery = Gallery::default();
+    let came = (0..4500).any(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        loader.deliver(&mut gallery, &ctx);
+        gallery.holds(&photo)
+    });
+    assert!(came);
 }

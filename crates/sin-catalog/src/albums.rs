@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sin_core::Gains;
 
+use crate::moves::{Members, Moves};
+
 mod nested;
 mod relatives;
 mod synonyms;
@@ -16,7 +18,7 @@ pub use relatives::Relatives;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Albums {
     #[serde(default, rename = "albums")]
-    photos: BTreeMap<String, BTreeSet<String>>,
+    photos: BTreeMap<String, Members>,
     #[serde(default)]
     searches: BTreeMap<String, String>,
     /// Other words for keywords, by keyword.
@@ -69,7 +71,7 @@ impl Albums {
     /// of both, and a saved search both have keeps this copy's words.
     pub fn merge(&mut self, other: Self) {
         for (name, members) in other.photos {
-            self.photos.entry(name).or_default().extend(members);
+            self.photos.entry(name).or_default().extend(members.iter().cloned());
         }
         let kept = std::mem::replace(&mut self.searches, other.searches);
         self.searches.extend(kept);
@@ -91,8 +93,9 @@ impl Albums {
     }
 
     /// How many photos the album holds.
+    #[must_use]
     pub fn count(&self, name: &str) -> usize {
-        self.photos.get(name).map_or(0, BTreeSet::len)
+        self.photos.get(name).map_or(0, |members| members.len())
     }
 
     /// Whether the album holds the photo at `path`.
@@ -127,34 +130,22 @@ impl Albums {
     /// Takes the photos out of the album, and out of those within it.
     pub fn remove<'a>(&mut self, name: &str, paths: impl IntoIterator<Item = &'a Path>) {
         let keys: BTreeSet<String> = paths.into_iter().map(key_of).collect();
-        for (_, members) in
-            self.photos.iter_mut().filter(|(album, _)| nested::is_within(album, name))
-        {
+        let within = self.photos.iter_mut().filter(|(album, _)| nested::is_within(album, name));
+        for (_, members) in within.filter(|(_, members)| !members.is_disjoint(&keys)) {
             members.retain(|member| !keys.contains(member));
         }
     }
 
-    /// Follows a photo to its new path in every album it is in. Returns
-    /// whether any album held it.
-    pub fn relocate(&mut self, from: &Path, to: &Path) -> bool {
-        let (from, to) = (key_of(from), key_of(to));
-        let mut held = false;
-        for members in self.photos.values_mut().filter(|members| members.contains(&from)) {
-            members.remove(&from);
-            members.insert(to.clone());
-            held = true;
-        }
-        held
+    /// Has every album follow its photos to their new paths.
+    pub fn follow(&mut self, moves: &mut Moves) {
+        self.photos.values_mut().for_each(|members| *members = moves.followed(members));
     }
 
     /// Takes a photo out of every album, returning the albums it was in.
     pub fn forget(&mut self, path: &Path) -> Vec<String> {
         let key = key_of(path);
-        let held = self
-            .photos
-            .iter_mut()
-            .filter_map(|(name, members)| members.remove(&key).then(|| name.clone()));
-        held.collect()
+        let held = self.photos.iter_mut().filter(|(_, members)| members.contains(&key));
+        held.filter_map(|(name, members)| members.remove(&key).then(|| name.clone())).collect()
     }
 
     /// Each saved search: its name and its words.
@@ -209,8 +200,8 @@ mod tests {
         let mut albums = Albums::default();
         albums.add("Trip", [Path::new("a.jpg"), Path::new("b.jpg")]);
         albums.add("Best", [Path::new("a.jpg")]);
-        assert!(albums.relocate(Path::new("a.jpg"), Path::new("2024/a.jpg")));
-        assert!(!albums.relocate(Path::new("c.jpg"), Path::new("d.jpg")));
+        let moves = [("a.jpg", "2024/a.jpg"), ("c.jpg", "d.jpg")];
+        albums.follow(&mut Moves::of(&moves));
         assert_eq!(albums.albums_of(Path::new("2024/a.jpg")), ["Best", "Trip"]);
         assert_eq!(albums.albums_of(Path::new("a.jpg")), Vec::<&str>::new());
         assert_eq!(albums.forget(Path::new("2024/a.jpg")), ["Best", "Trip"]);

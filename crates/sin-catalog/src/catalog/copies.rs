@@ -10,14 +10,34 @@ use crate::copies::{Copies, Judge, Kin, has_picture_hash, shutter};
 use crate::duplicates;
 use crate::entry::Entry;
 use crate::likeness::Likeness;
+use crate::spread::picked;
 
 /// Sets of photos that belong together, by place.
 type Sets = Vec<Vec<usize>>;
 
+/// A photo and its place.
+pub(super) type Photo<'a> = (usize, &'a Entry);
+
 impl Catalog {
     pub(super) fn find_copies(&self) -> Copies {
-        let groups = duplicates::paired(self.entries.len(), duplicates::linked(&self.alike_sets()));
-        self.judging().sorted(groups)
+        self.copies_among(&(0..self.len()).collect::<Vec<_>>())
+    }
+
+    /// The copies and look-alikes among the photos at these places.
+    fn copies_among(&self, among: &[usize]) -> Copies {
+        let sets = self.alike_sets(&self.photos(among));
+        self.judging().sorted(duplicates::paired(self.len(), duplicates::linked(&sets)))
+    }
+
+    /// The copies as `moved` says where each photo is now, looking again
+    /// only at the groups that photos have left.
+    pub(super) fn moved_copies(
+        &self,
+        copies: Copies,
+        moved: impl Fn(usize) -> Option<usize>,
+    ) -> Copies {
+        let (whole, broken) = copies.moved(moved);
+        whole.with(self.copies_among(&broken.concat()))
     }
 
     fn judging(&self) -> Judge<'_> {
@@ -38,35 +58,44 @@ impl Catalog {
         }
     }
 
-    fn alike_sets(&self) -> Sets {
-        let looks = self.likeness.distance().map(|distance| self.look_alikes(distance));
-        let scenes = self.likeness.takes_scenes().then(|| self.likened_groups());
-        [Some(self.same_pictures()), looks, scenes].into_iter().flatten().flatten().collect()
+    fn alike_sets(&self, photos: &[Photo<'_>]) -> Sets {
+        let looks = || self.likeness.distance().map(|distance| self.look_alikes(photos, distance));
+        let scenes = || self.likeness.takes_scenes().then(|| self.likened_groups(photos));
+        let others = || rayon::join(looks, scenes);
+        let (same, (looks, scenes)) = rayon::join(|| self.same_pictures(photos), others);
+        [Some(same), looks, scenes].into_iter().flatten().flatten().collect()
     }
 
-    /// Each photo's place, but for virtual copies and what a phone threw
-    /// away.
-    fn photos(&self) -> impl Iterator<Item = (usize, &Entry)> {
-        self.entries.iter().enumerate().filter(|(_, entry)| !entry.is_copy() && !entry.is_trashed())
+    /// The photos at these places, but for virtual copies and what a phone
+    /// threw away.
+    fn photos(&self, among: &[usize]) -> Vec<Photo<'_>> {
+        let is_photo = |entry: &Entry| !entry.is_copy() && !entry.is_trashed();
+        picked(among, |_, &at| Some((at, self.entries.get(at).filter(|entry| is_photo(entry))?)))
     }
 
     /// Files with the same bytes, and those known to hold one picture.
-    fn same_pictures(&self) -> Sets {
-        let contents: Vec<_> = self.photos().map(|(at, e)| (at, e.facts.content)).collect();
-        let picture = |(at, e): (usize, &Entry)| Some((at, *self.pictures.get(&e.facts.content)?));
-        let pictures: Vec<_> = self.photos().filter_map(picture).collect();
-        [duplicates::identical(&contents), duplicates::identical(&pictures)].concat()
+    fn same_pictures(&self, photos: &[Photo<'_>]) -> Sets {
+        let contents = picked(photos, |_, (at, e)| Some((*at, e.facts.content)));
+        let picture = |(at, e): &Photo<'_>| Some((*at, *self.pictures.get(&e.facts.content)?));
+        let pictures: Vec<_> = photos.iter().filter_map(picture).collect();
+        let pictures = || duplicates::identical(&pictures);
+        let (mut same, held) = rayon::join(|| duplicates::identical(&contents), pictures);
+        same.extend(held);
+        same
     }
 
     /// Photos that look alike, and those of one press of the shutter. The
     /// raw file or video kept with a photo is none of its copies.
-    fn look_alikes(&self, distance: u32) -> Sets {
+    fn look_alikes(&self, photos: &[Photo<'_>], distance: u32) -> Sets {
         let stacks = self.stacks();
-        let photos = || self.photos().filter(|(at, _)| stacks.cover_of(*at).is_none());
-        let looks: Vec<_> = photos().filter_map(|(at, e)| Some((at, e.facts.visual?))).collect();
-        let pressed = photos().filter_map(|(at, e)| Some((at, shutter(&e.facts)?)));
-        let pressed: Vec<_> = pressed.collect();
-        [duplicates::alike(distance, &looks), duplicates::identical(&pressed)].concat()
+        let own = photos.iter().copied().filter(|(at, _)| stacks.cover_of(*at).is_none());
+        let own: Vec<Photo<'_>> = own.collect();
+        let looks = picked(&own, |_, (at, e)| Some((*at, e.facts.visual?)));
+        let pressed =
+            || duplicates::identical(&picked(&own, |_, &(at, e)| Some((at, shutter(&e.facts)?))));
+        let (mut alike, pressed) = rayon::join(|| duplicates::alike(distance, &looks), pressed);
+        alike.extend(pressed);
+        alike
     }
 
     /// Every photo that has a near-duplicate.

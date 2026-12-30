@@ -50,7 +50,7 @@ fn entry() -> Entry {
         ..Meta::default()
     };
     let mut entry = Entry::new(facts(), meta);
-    entry.place_name = Some(PlaceName { city: "Rome".into(), country: "Italy".into() });
+    entry.place_name = Some(PlaceName { city: "Rome".into(), country: "Italy".into() }.into());
     entry.things = vec!["dog".into(), "Golden retriever".into()];
     entry.writing = vec!["bakery".into(), "1987".into()];
     entry.quality = Some(crate::Quality { sharpness: 5, faces: 1, eyes_closed: 1 });

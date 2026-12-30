@@ -231,15 +231,20 @@ fn nothing_chosen_means_nothing_to_ask() {
     assert!(!library.organising.asking());
 }
 
+/// Why the pattern typed cannot be used.
+fn rename_problem(library: &Library) -> Option<&str> {
+    library.organising.renaming.as_ref().and_then(|renaming| renaming.problem.as_deref())
+}
+
 #[test]
 fn one_photo_is_renamed_from_its_own_name() {
     let mut library = library(&["a.jpg", "b.jpg"]);
     library.focus = Some(0);
     drop(run(&mut library, Msg::Rename));
     assert_eq!(library.organising.renaming.as_ref().map(|r| r.template.as_str()), Some("a"));
-    assert_eq!(library.rename_problem().as_deref(), Some("Nothing would change."));
+    assert_eq!(rename_problem(&library), Some("Nothing would change."));
     drop(run(&mut library, Msg::Template("b".into())));
-    assert_eq!(library.rename_problem().as_deref(), Some("b.jpg is already in the library."));
+    assert_eq!(rename_problem(&library), Some("b.jpg is already in the library."));
     assert_eq!(run(&mut library, Msg::Confirm), Vec::<Cmd>::new());
     drop(run(&mut library, Msg::Template("beach".into())));
     let commands = run(&mut library, Msg::Confirm);
@@ -256,12 +261,12 @@ fn many_photos_are_numbered_in_the_order_shown() {
     drop(run(&mut library, Msg::Rename));
     let renaming = library.organising.renaming.clone().expect("open");
     assert_eq!(renaming.template, "{date}-{seq}");
-    let names = library.new_names();
+    let names = renaming.names;
     let first = (PathBuf::from("c.jpg"), PathBuf::from("2024-03-03-0001.jpg"));
     assert_eq!((names.len(), names.first()), (3, Some(&first)));
     drop(run(&mut library, Msg::Template("same".into())));
     let twice = "Two photos would both be same.jpg. Add {seq} to number them.";
-    assert_eq!(library.rename_problem().as_deref(), Some(twice));
+    assert_eq!(rename_problem(&library), Some(twice));
 }
 
 #[test]

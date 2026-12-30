@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use sin_catalog::Catalog;
 use sin_catalog::places::Gazetteer;
+use sin_catalog::{Catalog, Held, Meta, Overview};
 use sin_engine::Progress;
 use sin_library::Opened;
 
@@ -36,6 +36,41 @@ pub struct Found {
     pub merged: sin_library::conflicts::Merged,
     /// The albums shared with family.
     pub shares: sin_catalog::Shares,
+    /// What the sidebar counts, once [`Self::readied`].
+    pub overview: Option<Overview>,
+}
+
+impl Found {
+    /// Has the catalog know the towns its photos were taken in and what was
+    /// found in them, and counts them: on the thread that read the library,
+    /// for in a large one this takes longer than the window may wait.
+    #[must_use]
+    pub(crate) fn readied(mut self) -> Self {
+        let catalog = &mut self.opened.catalog;
+        self.gazetteer.iter().for_each(|gazetteer| catalog.name_places(gazetteer));
+        let words = Words { things: &self.things, points: &self.points, faces: &self.faces };
+        catalog.see(|content| words.of(content));
+        catalog.read(|content| self.writing.words(content));
+        catalog.judge(|content| self.qualities.get(content));
+        self.counted()
+    }
+
+    fn counted(mut self) -> Self {
+        self.overview = Some(self.opened.catalog.overview());
+        self.opened.catalog.copies();
+        self
+    }
+
+    /// Counts the photos again of which this was said before, and names
+    /// their places.
+    pub(super) fn recounted(mut self, before: &[(usize, Held<Meta>)]) -> Self {
+        let catalog = &mut self.opened.catalog;
+        if let Some(gazetteer) = &self.gazetteer {
+            catalog.name_places_of(before.iter().map(|(at, _)| *at), gazetteer);
+        }
+        self.overview.iter_mut().for_each(|overview| catalog.recount(overview, before));
+        self
+    }
 }
 
 #[derive(Debug)]
@@ -145,8 +180,8 @@ impl Library {
 
     /// Shows what was read, with what was changed meanwhile; what was said
     /// before stays unless something could not be read.
-    fn take_in(&mut self, mut found: Found) -> Vec<Cmd> {
-        self.keep_changes(&mut found);
+    fn take_in(&mut self, found: Found) -> Vec<Cmd> {
+        let found = self.with_changes(found);
         self.shares = found.shares;
         self.things = found.things;
         self.writing = found.writing;
@@ -154,12 +189,19 @@ impl Library {
         self.points = found.points;
         self.by_description &= !self.points.is_empty();
         self.faces.index = found.faces;
+        self.gazetteer = found.gazetteer.or_else(|| self.gazetteer.take());
         let opened = found.opened;
         let disks = self.disks_told(&opened.folders);
         self.folders = opened.folders;
-        self.adopt(opened.catalog, found.gazetteer);
+        let overview = found.overview.unwrap_or_else(|| opened.catalog.overview());
+        self.show_read(opened.catalog, overview);
         self.tell_opened(opened.unreadable.len(), &found.merged);
         self.notice = disks.or_else(|| self.notice.take());
+        self.work_ahead()
+    }
+
+    /// What is begun in the background once photos were read.
+    fn work_ahead(&mut self) -> Vec<Cmd> {
         let mut commands = self.regroup();
         commands.extend(self.thumbnails_ahead());
         commands.extend(self.watch());
@@ -192,33 +234,21 @@ impl Library {
             .filter(|&at| listed.get_mut(at).is_some_and(|seen| !std::mem::replace(seen, true)))
             .filter_map(|at| entries.get(at))
             .filter(|entry| !entry.is_copy())
-            .map(|entry| (entry.path().to_path_buf(), entry.facts.content))
+            .map(|entry| entry.facts.clone())
             .collect();
         let (limit, large) = (self.thumb_limit, self.large.on);
         Some(Cmd::MakeThumbnails(Making { root, photos, limit, large }))
     }
 
-    /// Tells the catalog what was found in its photos and judged of them.
-    fn tell_found(&self, catalog: &mut Catalog) {
-        let words = Words { things: &self.things, points: &self.points, faces: &self.faces.index };
-        catalog.see(|content| words.of(content));
-        catalog.read(|content| self.writing.words(content));
-        catalog.judge(|content| self.qualities.get(content));
-    }
-
     /// Takes a freshly opened catalog, keeping what the user was looking at.
-    pub(crate) fn adopt(&mut self, mut catalog: Catalog, gazetteer: Option<Gazetteer>) {
-        if let Some(gazetteer) = &gazetteer {
-            catalog.name_places(gazetteer);
-        }
-        self.tell_found(&mut catalog);
+    pub(super) fn show_read(&mut self, mut catalog: Catalog, overview: Overview) {
         catalog.set_likeness(self.alikes.likeness);
         let chosen = self.chosen();
         self.keep_steps(&catalog);
         let viewing = self.viewing();
         self.sorting = self.sorting_in(&catalog);
-        self.catalog = catalog;
-        self.gazetteer = gazetteer.or_else(|| self.gazetteer.take());
+        std::mem::replace(&mut self.catalog, catalog).let_go();
+        self.overview = overview;
         self.status = Status::Open;
         // WHY: the dialog holds places in the catalog, which a new catalog moves
         self.growing.close();
@@ -227,7 +257,6 @@ impl Library {
         self.sort_again(was_viewing);
         self.choose_again(&chosen);
         self.pick_again();
-        self.recount();
         self.reselect();
     }
 }
@@ -302,7 +331,7 @@ mod tests {
         });
         let (root, photos) = asked.expect("thumbnails asked for");
         assert_eq!(root, std::path::Path::new("/lib"));
-        let names: Vec<_> = photos.iter().map(|(path, _)| path.to_string_lossy()).collect();
+        let names: Vec<_> = photos.iter().map(|photo| photo.path.to_string_lossy()).collect();
         assert_eq!(names, ["new.jpg", "old.jpg"], "in the order shown, newest first");
     }
 

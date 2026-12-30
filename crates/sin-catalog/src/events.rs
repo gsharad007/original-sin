@@ -3,9 +3,11 @@
 
 use std::collections::BTreeMap;
 
+use rayon::prelude::*;
 use time::{Date, OffsetDateTime};
 
 use crate::entry::Entry;
+use crate::timeline::Taken;
 
 /// A gap longer than this between one photo and the next starts a new event.
 pub const GAP_SECONDS: i64 = 8 * 3_600;
@@ -82,25 +84,17 @@ pub(crate) fn title(first: i64, last: i64) -> String {
     }
 }
 
-/// The events among `entries`, oldest first. Photos with no time of their
-/// own (only a file date) are left out.
-pub fn find(entries: &[Entry]) -> Vec<Event> {
-    let mut taken: Vec<(i64, Option<&str>)> = entries
-        .iter()
-        .filter(|entry| !entry.is_trashed())
-        .filter_map(|e| Some((e.taken()?, e.place_name.as_ref().map(|n| n.city.as_str()))))
-        .collect();
-    taken.sort_unstable();
-    taken
-        .chunk_by(|before, after| after.0 - before.0 <= GAP_SECONDS)
-        .filter(|run| run.len() >= FEWEST)
-        .map(event)
-        .collect()
+/// The events among photos taken at these times, oldest first.
+pub(crate) fn find(entries: &[Entry], taken: &[Taken]) -> Vec<Event> {
+    let runs = taken.chunk_by(|(before, _), (after, _)| after - before <= GAP_SECONDS);
+    let runs: Vec<&[Taken]> = runs.filter(|run| run.len() >= FEWEST).collect();
+    runs.par_iter().with_min_len(FEWEST).map(|run| event(entries, run)).collect()
 }
 
-fn event(run: &[(i64, Option<&str>)]) -> Event {
+fn event(entries: &[Entry], run: &[Taken]) -> Event {
     let mut towns: BTreeMap<&str, usize> = BTreeMap::new();
-    for town in run.iter().filter_map(|(_, town)| *town) {
+    let town = |at: usize| Some(entries.get(at)?.place_name.as_ref()?.city.as_str());
+    for town in run.iter().filter_map(|(_, at)| town(*at)) {
         *towns.entry(town).or_default() += 1;
     }
     let most = towns.into_iter().max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)));
@@ -129,6 +123,7 @@ mod tests {
     use super::*;
     use crate::entry::PlaceName;
     use crate::testing::taken_at;
+    use crate::timeline;
 
     const HOUR: i64 = 3_600;
     /// 2023-05-03 09:00 by the camera's clock.
@@ -137,8 +132,12 @@ mod tests {
     fn photo(at: i64, town: Option<&str>) -> Entry {
         let mut entry = taken_at(at);
         entry.place_name =
-            town.map(|city| PlaceName { city: city.into(), country: "France".into() });
+            town.map(|city| PlaceName { city: city.into(), country: "France".into() }.into());
         entry
+    }
+
+    fn found(entries: &[Entry]) -> Vec<Event> {
+        find(entries, &timeline::of(entries))
     }
 
     fn run(from: i64, count: i64, apart: i64) -> Vec<Entry> {
@@ -154,7 +153,7 @@ mod tests {
         let mut entries = run(MORNING, 5, HOUR);
         entries.extend(run(MORNING + 4 * HOUR + GAP_SECONDS + 1, 6, 60));
         entries.reverse();
-        let found = find(&entries);
+        let found = found(&entries);
         assert_eq!(found.len(), 2);
         assert_eq!(
             (found[0].first, found[0].last, found[0].count),
@@ -167,7 +166,7 @@ mod tests {
     #[test]
     fn a_gap_no_longer_than_the_limit_keeps_one_event() {
         let entries = run(MORNING, 5, GAP_SECONDS);
-        assert_eq!(find(&entries).len(), 1);
+        assert_eq!(found(&entries).len(), 1);
     }
 
     #[test]
@@ -177,8 +176,8 @@ mod tests {
         undated.facts.local = None;
         undated.facts.modified = Some(UtcSecond::from_unix(MORNING + 300));
         entries.push(undated);
-        assert_eq!(find(&entries), Vec::<Event>::new());
-        assert_eq!(find(&[]), Vec::<Event>::new());
+        assert_eq!(found(&entries), Vec::<Event>::new());
+        assert_eq!(found(&[]), Vec::<Event>::new());
     }
 
     #[test]
@@ -188,7 +187,7 @@ mod tests {
         takeout.facts.local = None;
         takeout.facts.utc = Some(UtcSecond::from_unix(MORNING + 300));
         entries.push(takeout);
-        assert_eq!(find(&entries).first().map(|e| e.count), Some(5));
+        assert_eq!(found(&entries).first().map(|e| e.count), Some(5));
     }
 
     #[test]
@@ -196,8 +195,8 @@ mod tests {
         let towns = [Some("Nice"), Some("Paris"), Some("Paris"), None, Some("Nice"), Some("Lyon")];
         let entries: Vec<Entry> =
             (MORNING..).zip(towns).map(|(at, town)| photo(at, town)).collect();
-        assert_eq!(find(&entries)[0].town.as_deref(), Some("Nice"));
-        assert_eq!(find(&run(MORNING, 5, 1))[0].town, None);
+        assert_eq!(found(&entries)[0].town.as_deref(), Some("Nice"));
+        assert_eq!(found(&run(MORNING, 5, 1))[0].town, None);
     }
 
     #[test]

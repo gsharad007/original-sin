@@ -33,7 +33,7 @@ fn shortcuts(harness: &Harness<'static, State>) {
 /// What is said about each photo.
 fn metas(harness: &Harness<'static, State>) -> Vec<sin_catalog::Meta> {
     let entries = harness.state().app.library.catalog.entries().iter();
-    entries.map(|entry| entry.meta.clone()).collect()
+    entries.map(|entry| sin_catalog::Meta::clone(&entry.meta)).collect()
 }
 
 /// The dialog for sharing the album "Trip", opened from its menu.

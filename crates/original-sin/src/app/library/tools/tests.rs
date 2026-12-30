@@ -120,7 +120,10 @@ fn a_photo_moved_or_added_has_its_place_named_at_once() {
     assert_eq!(library.overview.countries, [], "no town is near");
     drop(library.undo());
     let place = Place::try_new(48.8, 2.3, None);
-    let added = sin_core::Facts { place, ..entry("b.jpg", "2024:01:01 10:00:00").facts };
+    let added = sin_core::Facts {
+        place,
+        ..sin_core::Facts::clone(&entry("b.jpg", "2024:01:01 10:00:00").facts)
+    };
     assert!(library.add_file(added).is_some());
     library.recount();
     assert_eq!(library.overview.countries[0].count, 2);

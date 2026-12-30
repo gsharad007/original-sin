@@ -3747,6 +3747,7 @@ dependencies = [
  "futures",
  "image",
  "moxcms",
+ "rayon",
  "rfd",
  "sin-backup",
  "sin-cast",
@@ -5007,9 +5008,11 @@ dependencies = [
 name = "sin-catalog"
 version = "0.1.0"
 dependencies = [
+ "foldhash 0.2.0",
  "memchr",
  "proptest",
  "quick-xml 0.42.0",
+ "rayon",
  "serde",
  "serde_json",
  "sin-cast",

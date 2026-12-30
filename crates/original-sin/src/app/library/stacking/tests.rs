@@ -148,7 +148,8 @@ fn binning_and_renaming_take_the_whole_stack() {
     send(&mut library, organise::Msg::Cancel);
     send(&mut library, organise::Msg::Rename);
     send(&mut library, organise::Msg::Template("beach".into()));
-    let mut renamed: Vec<_> = library.new_names().into_iter().map(|(_, to)| to).collect();
+    let names = library.organising.renaming.take().expect("open").names;
+    let mut renamed: Vec<_> = names.into_iter().map(|(_, to)| to).collect();
     renamed.sort();
     let trip = Path::new("trip");
     assert_eq!(renamed, ["beach.cr3", "beach.jpg", "beach.mov"].map(|name| trip.join(name)));

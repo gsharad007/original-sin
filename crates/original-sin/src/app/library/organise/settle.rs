@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use sin_catalog::shares::Shares;
 use sin_catalog::{Albums, Entry};
@@ -9,31 +9,27 @@ use super::{Identity, Running, Said, report, taken};
 use crate::app::library::{Cmd, Library};
 use crate::app::tasks::Kind;
 
+/// Where a file is and where it goes.
+type Move = (PathBuf, PathBuf);
+
 impl Library {
     /// Moves photos in the catalog at once, setting aside the moves it
     /// refuses as something is already there.
-    pub(super) fn relocate_now(
-        &mut self,
-        moves: Vec<(PathBuf, PathBuf)>,
-        verb: &'static str,
-    ) -> Vec<(PathBuf, PathBuf)> {
-        let (moves, refused): (Vec<_>, Vec<_>) =
-            moves.into_iter().partition(|(from, to)| self.relocated(from, to));
+    pub(super) fn relocate_now(&mut self, moves: Vec<Move>, verb: &'static str) -> Vec<Move> {
+        let (moves, refused) = self.relocate_all(moves);
         let refused = refused.into_iter().map(|(from, to)| (from, taken(&to))).collect();
         self.organising.running = Some(Running::Relocate { moves: moves.clone(), verb, refused });
         moves
     }
 
-    /// Gives a photo its new path in the catalog, in the albums undo would
-    /// put back and in what shared albums sent and received; false when the
-    /// catalog refuses it.
-    fn relocated(&mut self, from: &Path, to: &Path) -> bool {
-        let moved = self.catalog.relocate(from, to.to_path_buf()).is_some();
-        if moved {
-            self.history.relocate(from, to);
-            self.shares.relocate(from, to);
-        }
-        moved
+    /// Gives photos their new paths in the catalog, in the albums undo would
+    /// put back and in what shared albums sent and received. Gives the moves
+    /// made, and those the catalog refuses.
+    fn relocate_all(&mut self, moves: Vec<Move>) -> (Vec<Move>, Vec<Move>) {
+        let mut relocated = self.catalog.relocate(moves, &mut self.overview);
+        self.history.move_on(&mut relocated.moves);
+        self.shares.follow(&relocated.moves);
+        (relocated.made, relocated.refused)
     }
 
     /// The albums and how they are shared, to tell later what changed.
@@ -47,13 +43,23 @@ impl Library {
         let gone: HashSet<&PathBuf> = photos.iter().collect();
         let next = self.next_staying(|entry| gone.contains(&entry.facts.path));
         let removed = self.catalog.remove(photos);
+        self.went(next, removed)
+    }
+
+    /// Counts what is left once these photos went, and focuses and views
+    /// `next`, a photo or copy that stayed. Gives them back.
+    pub(super) fn went(
+        &mut self,
+        next: Option<Identity>,
+        removed: Vec<(Entry, Vec<String>)>,
+    ) -> Vec<(Entry, Vec<String>)> {
+        let gone: Vec<Entry> = removed.iter().map(|(entry, _)| entry.clone()).collect();
+        self.catalog.count_change(&mut self.overview, (&gone, &[]));
         self.moved_on(next);
         removed
     }
 
-    /// Focuses and views `next`, a photo or copy that stayed, after others
-    /// went.
-    pub(super) fn moved_on(&mut self, next: Option<Identity>) {
+    fn moved_on(&mut self, next: Option<Identity>) {
         let next = next.and_then(|(path, copy)| self.catalog.find_copy(&path, copy));
         self.history.clear();
         self.selected.clear();
@@ -95,7 +101,6 @@ impl Library {
         {
             commands.push(Cmd::SaveAlbums { root, albums: self.catalog.albums.clone() });
         }
-        self.recount();
         self.reselect();
         self.sync_drafts();
         commands.extend(self.regroup());
@@ -109,10 +114,11 @@ impl Library {
         let mut failed: Vec<(PathBuf, String)> =
             outcomes.iter().filter_map(|(p, r)| r.clone().err().map(|e| (p.clone(), e))).collect();
         let done = outcomes.len() - failed.len();
+        let as_it_is = failed.is_empty();
         let albums = self.albums_now();
         let said = self.undo_failed(&mut failed);
         self.notice = Some(report(said, done, &failed));
-        self.after_files(&albums, Vec::new())
+        if as_it_is { self.picked_up_late() } else { self.after_files(&albums, Vec::new()) }
     }
 
     /// Undoes in the catalog what did not happen on disk, adding the moves
@@ -121,9 +127,8 @@ impl Library {
         let stayed: HashSet<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
         match self.organising.running.take() {
             Some(Running::Relocate { moves, verb, refused }) => {
-                for (from, to) in moves.iter().filter(|(from, _)| stayed.contains(from)) {
-                    self.relocated(to, from);
-                }
+                let stayed = moves.into_iter().filter(|(from, _)| stayed.contains(from));
+                drop(self.relocate_all(stayed.map(|(from, to)| (to, from)).collect()));
                 failed.extend(refused);
                 (verb, "")
             }
@@ -143,7 +148,9 @@ impl Library {
         }
         let focus = self.focus.and_then(|at| self.identity(at));
         let viewing = self.viewer.as_ref().and_then(|v| self.identity(v.at));
+        let kept: Vec<Entry> = back.iter().map(|(entry, _)| entry.clone()).collect();
         self.catalog.restore(back);
+        self.catalog.count_change(&mut self.overview, (&[], &kept));
         self.selected.clear();
         let find = |(path, copy): Identity| self.catalog.find_copy(&path, copy);
         self.focus = focus.and_then(find);

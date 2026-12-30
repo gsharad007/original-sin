@@ -1,9 +1,10 @@
 //! Finds groups of identical files and of photos that look alike, and the
 //! photos worth comparing for near-duplicates: a scene shot again.
 
-use std::collections::HashMap;
 use std::hash::Hash;
 
+use foldhash::{HashMap, HashMapExt as _};
+use rayon::prelude::*;
 use sin_core::{Alike, VisualHash};
 
 /// How long after a photo, at most, one taken of the same scene again is
@@ -12,6 +13,8 @@ pub(crate) const RESHOT: i64 = 15 * 60;
 /// The most photos taken after each one it is compared with, so a run of
 /// thousands stamped with one second stays quick.
 const NEXT: usize = 50;
+/// The fewest photos worth comparing with those after them on another core.
+const FEWEST: usize = 256;
 
 struct Groups {
     parent: Vec<usize>,
@@ -36,19 +39,31 @@ impl Groups {
         self.parent.get_mut(a.max(b)).into_iter().for_each(|slot| *slot = a.min(b));
     }
 
+    fn join_all(&mut self, pairs: impl IntoIterator<Item = (usize, usize)>) {
+        for (a, b) in pairs {
+            self.join(a, b);
+        }
+    }
+
+    /// The sets of more than one, each member by its id among `ids`.
     fn into_sets(mut self, ids: &[usize]) -> Vec<Vec<usize>> {
         let mut sets: HashMap<usize, Vec<usize>> = HashMap::new();
-        for (at, id) in ids.iter().enumerate() {
-            let root = self.root(at);
-            sets.entry(root).or_default().push(*id);
+        // WHY: the first of a set is its root, so a photo alone in one never gets here
+        let rooted = (0..ids.len()).map(|at| (at, self.root(at)));
+        for (at, root) in rooted.filter(|(at, root)| at != root) {
+            sets.entry(root).or_insert_with(|| vec![root]).push(at);
         }
-        let mut sets: Vec<Vec<usize>> = sets.into_values().filter(|s| s.len() > 1).collect();
-        for set in &mut sets {
-            set.sort_unstable();
-        }
+        let mut sets: Vec<Vec<usize>> = sets.into_values().map(|set| named(&set, ids)).collect();
         sets.sort_unstable();
         sets
     }
+}
+
+/// The ids at these places, in order.
+fn named(places: &[usize], ids: &[usize]) -> Vec<usize> {
+    let mut named: Vec<usize> = places.iter().filter_map(|&at| ids.get(at).copied()).collect();
+    named.sort_unstable();
+    named
 }
 
 /// Joins the places of equal items, and gives the first place of each.
@@ -70,17 +85,21 @@ pub(crate) fn identical<T: Copy + Eq + Hash>(items: &[(usize, T)]) -> Vec<Vec<us
     groups.into_sets(&items.iter().map(|(id, _)| *id).collect::<Vec<_>>())
 }
 
-/// Each pair of `(seconds, id)` taken no more than [`RESHOT`] apart, each
-/// with at most the next [`NEXT`] after it.
-pub(crate) fn nearby(mut times: Vec<(i64, usize)>) -> Vec<(usize, usize)> {
-    times.sort_unstable();
-    let mut pairs = Vec::new();
-    for (at, &(taken, id)) in times.iter().enumerate() {
-        let after = times.iter().skip(at + 1).take(NEXT);
-        let soon = after.take_while(|(then, _)| then - taken <= RESHOT);
-        pairs.extend(soon.map(|&(_, other)| (id, other)));
-    }
-    pairs
+/// Each pair of `(seconds, id)` taken no more than [`RESHOT`] apart that is
+/// `alike`, each with at most the next [`NEXT`] after it.
+pub(crate) fn nearby(
+    mut times: Vec<(i64, usize)>,
+    alike: impl Fn(usize, usize) -> bool + Sync,
+) -> Vec<(usize, usize)> {
+    times.par_sort_unstable();
+    let alike = &alike;
+    let each = times.par_iter().enumerate().with_min_len(FEWEST);
+    let pairs = each.flat_map_iter(|(at, &(taken, id))| {
+        let after = times.get(at + 1..).unwrap_or_default().iter().take(NEXT);
+        let soon = after.take_while(move |(then, _)| then - taken <= RESHOT);
+        soon.map(move |&(_, other)| (id, other)).filter(move |&(id, other)| alike(id, other))
+    });
+    pairs.collect()
 }
 
 /// Groups of positions among `size`, joined pair by pair.
@@ -89,9 +108,7 @@ pub(crate) fn paired(
     pairs: impl IntoIterator<Item = (usize, usize)>,
 ) -> Vec<Vec<usize>> {
     let mut groups = Groups::new(size);
-    for (a, b) in pairs {
-        groups.join(a, b);
-    }
+    groups.join_all(pairs);
     groups.into_sets(&(0..size).collect::<Vec<_>>())
 }
 
@@ -105,9 +122,10 @@ pub(crate) fn alike(distance: u32, items: &[(usize, VisualHash)]) -> Vec<Vec<usi
     let mut groups = Groups::new(items.len());
     let looks = join_equal(&mut groups, items.iter().map(|&(_, look)| look));
     let filed = Alike::within(distance, looks.iter().map(|(&look, &at)| (look, at)));
-    for (&look, &at) in &looks {
-        filed.like(look).for_each(|other| groups.join(at, other));
-    }
+    let looks: Vec<(VisualHash, usize)> = looks.into_iter().collect();
+    let like = |&(look, at): &(VisualHash, usize)| filed.like(look).map(move |other| (at, other));
+    let pairs: Vec<(usize, usize)> = looks.par_iter().flat_map_iter(like).collect();
+    groups.join_all(pairs);
     groups.into_sets(&items.iter().map(|(id, _)| *id).collect::<Vec<_>>())
 }
 
@@ -122,10 +140,10 @@ mod tests {
     #[test]
     fn only_photos_taken_soon_after_each_other_are_compared() {
         let times = vec![(1000, 7), (0, 3), (10, 4), (RESHOT, 5), (RESHOT + 11, 6)];
-        assert_eq!(nearby(times), [(3, 4), (3, 5), (4, 5), (5, 6), (5, 7), (6, 7)]);
+        assert_eq!(nearby(times, |_, _| true), [(3, 4), (3, 5), (4, 5), (5, 6), (5, 7), (6, 7)]);
         let crowd: Vec<(i64, usize)> = (0..200).map(|id| (0, id)).collect();
         assert_eq!(
-            nearby(crowd).len(),
+            nearby(crowd, |_, _| true).len(),
             (0..200).map(|at: usize| (199 - at).min(NEXT)).sum::<usize>()
         );
         assert_eq!(paired(5, [(0, 3), (3, 4)]), [vec![0, 3, 4]]);

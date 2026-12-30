@@ -1,6 +1,7 @@
 //! The dialogs that ask before photos move, are renamed or go to the trash.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use eframe::egui::{self, Button, Id, Modal, RichText, TextEdit};
 use sin_catalog::naming::TOKENS;
@@ -23,12 +24,7 @@ pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     if let Some(ask) = &library.organising.ask {
         return asking(ask, ui);
     }
-    library
-        .organising
-        .renaming
-        .as_ref()
-        .map(|renaming| rename(library, renaming, ui))
-        .unwrap_or_default()
+    library.organising.renaming.as_ref().map(|renaming| rename(renaming, ui)).unwrap_or_default()
 }
 
 /// A question with one button that does it and one that does not.
@@ -60,8 +56,7 @@ fn answer(yes: bool, no: bool) -> Vec<Msg> {
 
 /// The rename dialog: a name pattern, what it gives, and why it cannot be
 /// used when it cannot.
-fn rename(library: &Library, renaming: &Renaming, ui: &egui::Ui) -> Vec<Msg> {
-    let problem = library.rename_problem();
+fn rename(renaming: &Renaming, ui: &egui::Ui) -> Vec<Msg> {
     let count = renaming.photos.len();
     let shown = Modal::new(Id::unique("organise-rename")).show(ui.ctx(), |ui| {
         ui.set_max_width(460.0);
@@ -69,12 +64,12 @@ fn rename(library: &Library, renaming: &Renaming, ui: &egui::Ui) -> Vec<Msg> {
             if count == 1 { "Rename photo".to_owned() } else { format!("Rename {count} photos") };
         ui.label(RichText::new(title).strong().size(16.0));
         let mut picked = pattern(&renaming.template, ui);
-        ui.label(muted(preview(library)));
-        if let Some(problem) = &problem {
+        ui.label(muted(preview(&renaming.names)));
+        if let Some(problem) = &renaming.problem {
             ui.label(RichText::new(problem).color(theme::DANGER));
         }
         ui.add_space(10.0);
-        picked.extend(rename_buttons(count, problem.is_none(), ui));
+        picked.extend(rename_buttons(count, renaming.problem.is_none(), ui));
         picked
     });
     let close = shown.should_close();
@@ -120,8 +115,7 @@ fn fresh() -> Id {
 }
 
 /// The first few new names, as "old becomes new" lines.
-fn preview(library: &Library) -> String {
-    let names = library.new_names();
+fn preview(names: &[(PathBuf, PathBuf)]) -> String {
     let name = |path: &std::path::Path| {
         path.file_name().unwrap_or_default().to_string_lossy().into_owned()
     };

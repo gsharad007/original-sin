@@ -28,7 +28,7 @@ fn photo(at: u8, (people, (city, country), taken): (&[&str], (&str, &str), &str)
     let face = |name: &&str| Face { name: (*name).to_owned(), area: None };
     let mut entry =
         Entry::new(facts, Meta { people: people.iter().map(face).collect(), ..Meta::default() });
-    entry.place_name = Some(PlaceName { city: city.into(), country: country.into() });
+    entry.place_name = Some(PlaceName { city: city.into(), country: country.into() }.into());
     entry
 }
 

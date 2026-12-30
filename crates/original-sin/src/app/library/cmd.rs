@@ -1,10 +1,9 @@
 use std::path::PathBuf;
 
-use sin_catalog::{Albums, Develop, Meta, Shares};
-use sin_core::ContentHash;
+use sin_catalog::{Albums, Develop, Held, Meta, Shares};
+use sin_core::{ContentHash, Facts};
 use sin_output::export::{ExportItem, ExportOptions};
 use sin_output::sheet::{Layout, SheetItem};
-use sin_sight::faces::Candidate;
 
 use super::tools::Purpose;
 use super::{
@@ -30,7 +29,7 @@ pub enum Cmd {
     /// Write each photo's sidecar, or a virtual copy's by its number.
     Write {
         root: PathBuf,
-        items: Vec<(PathBuf, u16, Meta)>,
+        items: Vec<(PathBuf, u16, Held<Meta>)>,
     },
     SaveAlbums {
         root: PathBuf,
@@ -113,8 +112,7 @@ pub enum Cmd {
     },
     OpenPath(PathBuf),
     FindFaces(faces::Hunt),
-    /// Which asking this is, given back with the groups, and the faces.
-    GroupFaces(u64, Vec<Candidate>),
+    GroupFaces(faces::Gathering),
     FindThings(things::Hunt),
     /// Keep the words photos show in the cache, after one was taken off.
     SaveThings(sin_sight::things::Things),
@@ -195,10 +193,10 @@ pub enum Cmd {
 }
 
 /// The pictures to make ahead of being asked for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Making {
     pub root: PathBuf,
-    pub photos: Vec<(PathBuf, ContentHash)>,
+    pub photos: Vec<Held<Facts>>,
     /// The most thumbnails may take, in bytes; they are trimmed to fit.
     pub limit: u64,
     /// Whether to keep screen-size copies of photos in added folders too.

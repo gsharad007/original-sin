@@ -4,7 +4,10 @@
 
 use std::collections::BTreeMap;
 
+use rayon::prelude::*;
+
 use crate::Entry;
+use crate::timeline::Taken;
 
 /// Photos sharper than this look sharp; at or below it they look blurry.
 ///
@@ -15,6 +18,8 @@ pub const BLURRY: u16 = 12;
 /// Photos taken by the same camera this many seconds or less after the
 /// one before are one burst.
 pub const BURST_GAP: i64 = 2;
+/// The fewest runs of shots worth looking at on another core.
+const BURST_RUNS: usize = 64;
 
 /// What a model on this computer judged about one photo. Kept in the
 /// cache, never written to sidecars.
@@ -47,36 +52,32 @@ impl Quality {
     }
 }
 
-/// Groups of photos taken one after another by the same camera, each
-/// group in the order taken, the groups in the order of their first photo.
-pub fn bursts(entries: &[Entry]) -> Vec<Vec<usize>> {
-    let mut by_camera: BTreeMap<&str, Vec<(i64, usize)>> = BTreeMap::new();
-    let is_shot = |entry: &Entry| !entry.is_video() && !entry.is_copy() && !entry.is_trashed();
-    let shots = entries.iter().enumerate().filter(|(_, entry)| is_shot(entry));
-    for (at, entry) in shots {
-        if let (Some(camera), Some(taken)) = (entry.camera(), entry.taken()) {
+/// Groups of photos taken one after another by the same camera, among those
+/// taken at these times, each group in the order taken, the groups in the
+/// order of their first photo.
+pub(crate) fn bursts(entries: &[Entry], taken: &[Taken]) -> Vec<Vec<usize>> {
+    let close = taken.chunk_by(|(before, _), (after, _)| after - before <= BURST_GAP);
+    let close: Vec<&[Taken]> = close.filter(|shots| shots.len() > 1).collect();
+    let runs = close.par_iter().with_min_len(BURST_RUNS);
+    let mut found: Vec<_> = runs.flat_map_iter(|shots| by_camera(entries, shots)).collect();
+    found.par_sort_unstable_by_key(|run| run.first().copied());
+    let places = |run: Vec<Taken>| run.into_iter().map(|(_, at)| at).collect();
+    found.into_iter().map(places).collect()
+}
+
+/// The runs of two or more of these shots by one camera, each close enough
+/// to the one before.
+fn by_camera(entries: &[Entry], shots: &[Taken]) -> Vec<Vec<Taken>> {
+    let mut by_camera: BTreeMap<&str, Vec<Taken>> = BTreeMap::new();
+    for &(taken, at) in shots {
+        let entry = entries.get(at).filter(|entry| !entry.is_video() && !entry.is_copy());
+        if let Some(camera) = entry.and_then(Entry::camera) {
             by_camera.entry(camera).or_default().push((taken, at));
         }
     }
-    let mut found: Vec<Vec<usize>> = by_camera.into_values().flat_map(runs).collect();
-    found.sort_by_key(|burst| burst.first().map(|&at| (entries.get(at).map(Entry::taken), at)));
-    found
-}
-
-/// The runs of two or more shots, each close enough to the one before.
-fn runs(mut shots: Vec<(i64, usize)>) -> Vec<Vec<usize>> {
-    shots.sort_unstable();
-    let mut found: Vec<Vec<usize>> = Vec::new();
-    let mut last: Option<i64> = None;
-    for (taken, at) in shots {
-        match (last, found.last_mut()) {
-            (Some(before), Some(run)) if taken - before <= BURST_GAP => run.push(at),
-            _ => found.push(vec![at]),
-        }
-        last = Some(taken);
-    }
-    found.retain(|run| run.len() > 1);
-    found
+    let is_run = |(before, _): &Taken, (after, _): &Taken| after - before <= BURST_GAP;
+    let runs = by_camera.values().flat_map(|shots| shots.chunk_by(is_run));
+    runs.filter(|run| run.len() > 1).map(<[Taken]>::to_vec).collect()
 }
 
 /// The best photo of a burst: eyes open, then sharpest, and the first taken
@@ -98,7 +99,7 @@ mod tests {
     use sin_core::{Camera, ContentHash, Facts, LocalSecond, MediaKind};
 
     use super::*;
-    use crate::{Flag, Meta};
+    use crate::{Flag, Meta, timeline};
 
     fn shot(name: &str, camera: &str, second: u8) -> Entry {
         let mut facts =
@@ -113,6 +114,10 @@ mod tests {
         entry
     }
 
+    fn found(entries: &[Entry]) -> Vec<Vec<usize>> {
+        bursts(entries, &timeline::of(entries))
+    }
+
     #[test]
     fn shots_close_together_from_one_camera_are_a_burst() {
         let entries = [
@@ -124,19 +129,19 @@ mod tests {
             shot("f.jpg", "pixel", 20),
             shot("g.jpg", "canon", 30),
         ];
-        assert_eq!(bursts(&entries), [vec![0, 1], vec![3, 4]]);
+        assert_eq!(found(&entries), [vec![0, 1], vec![3, 4]]);
         let mut video = shot("v.mp4", "pixel", 21);
         video.facts.kind = MediaKind::Video;
         let mut undated = shot("u.jpg", "pixel", 21);
         undated.facts.local = None;
-        assert_eq!(bursts(&[shot("f.jpg", "pixel", 20), video, undated]), Vec::<Vec<usize>>::new());
+        assert_eq!(found(&[shot("f.jpg", "pixel", 20), video, undated]), Vec::<Vec<usize>>::new());
     }
 
     #[test]
     fn a_virtual_copy_is_no_second_shot() {
         let photo = shot("a.jpg", "pixel", 0);
         let copy = photo.copied(1, Meta::default());
-        assert_eq!(bursts(&[photo, copy]), Vec::<Vec<usize>>::new());
+        assert_eq!(found(&[photo, copy]), Vec::<Vec<usize>>::new());
     }
 
     fn rejected(mut entry: Entry, names: &[&str]) -> Entry {

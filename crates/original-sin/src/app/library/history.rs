@@ -4,9 +4,9 @@
 //! keeps what it removed, so the same step can be redone.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use sin_catalog::{Albums, Area, Edit, Meta};
+use sin_catalog::{Albums, Area, Edit, Held, Meta, Moves, Query};
 use sin_core::ContentHash;
 
 use super::family::Shared;
@@ -28,7 +28,7 @@ pub(crate) enum Guess {
 /// One change, as the photo metadata, albums and guesses it replaced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Step {
-    pub metas: Vec<(usize, Meta)>,
+    pub metas: Vec<(usize, Held<Meta>)>,
     pub albums: Option<Albums>,
     pub guesses: Vec<Guess>,
     /// How albums made or deleted were shared.
@@ -37,7 +37,7 @@ pub(crate) struct Step {
 
 impl Step {
     #[must_use]
-    pub(crate) const fn metas(metas: Vec<(usize, Meta)>) -> Self {
+    pub(crate) const fn metas(metas: Vec<(usize, Held<Meta>)>) -> Self {
         Self { metas, albums: None, guesses: Vec::new(), shares: Vec::new() }
     }
 
@@ -86,13 +86,12 @@ impl Step {
         self.shares.retain(|_| has_same_albums);
     }
 
-    fn relocate(&mut self, from: &Path, to: &Path) {
-        if let Some(albums) = &mut self.albums {
-            albums.relocate(from, to);
-        }
-        for share in self.shares.iter_mut().filter_map(|(_, share)| share.as_mut()) {
-            share.relocate(from, to);
-        }
+    fn move_on(&mut self, moves: &mut Moves) {
+        self.albums.iter_mut().for_each(|albums| albums.follow(moves));
+        self.shares
+            .iter_mut()
+            .filter_map(|(_, share)| share.as_mut())
+            .for_each(|s| s.follow(moves));
     }
 }
 
@@ -116,11 +115,9 @@ impl History {
         self.redo.retain(|step| !step.is_empty());
     }
 
-    /// Has the albums kept in every step follow a photo to its new path.
-    pub(crate) fn relocate(&mut self, from: &Path, to: &Path) {
-        for step in self.undo.iter_mut().chain(&mut self.redo) {
-            step.relocate(from, to);
-        }
+    /// Has the albums kept in every step follow photos to their new paths.
+    pub(crate) fn move_on(&mut self, moves: &mut Moves) {
+        self.undo.iter_mut().chain(&mut self.redo).for_each(|step| step.move_on(moves));
     }
 
     #[must_use]
@@ -133,10 +130,11 @@ impl History {
         !self.redo.is_empty()
     }
 
+    /// Forgets every step. They are freed away from here, as that takes
+    /// longer than the window may wait when they changed many photos.
     pub fn clear(&mut self) {
-        self.undo.clear();
-        self.redo.clear();
-        self.last = None;
+        let steps = std::mem::take(self);
+        rayon::spawn(move || drop(steps));
     }
 }
 
@@ -188,15 +186,13 @@ impl Library {
 
     /// Puts a guess back as it was, and returns it as it is now.
     fn restore_guess(&mut self, guess: Guess) -> Option<Guess> {
-        match guess {
-            Guess::Words(content, off) => {
-                Some(Guess::Words(content, self.things.put_off(content, off)))
-            }
+        let (things, faces) = (&mut self.things, &mut self.faces.index);
+        Some(match guess {
+            Guess::Words(content, off) => Guess::Words(content, things.put_off(content, off)),
             Guess::Apart(content, area, apart) => {
-                let was = self.faces.index.set_apart(content, area, apart)?;
-                Some(Guess::Apart(content, area, was))
+                Guess::Apart(content, area, faces.set_apart(content, area, apart)?)
             }
-        }
+        })
     }
 
     fn refresh(&mut self, step: &Step) -> Vec<Cmd> {
@@ -234,9 +230,23 @@ impl Library {
         });
         self.name_places_of(moved.map(|&(at, _)| at).collect());
         self.catalog.recount(&mut self.overview, &step.metas);
-        self.reselect();
+        if !self.stays(step) {
+            self.reselect();
+        }
         self.sync_drafts();
         self.save(step)
+    }
+
+    /// Whether the photos shown, and their order, are surely what they were
+    /// before the step.
+    fn stays(&self, step: &Step) -> bool {
+        let is_plain = self.highlights.is_none() && self.asked.is_none() && !self.by_description;
+        let same_albums = step.albums.is_none() && step.guesses.is_empty();
+        let query = Query::parse(&self.query);
+        is_plain
+            && same_albums
+            && self.read_question().is_none_or(|question| !question.sure)
+            && self.catalog.stays((&self.collection, &query, self.sort), &step.metas)
     }
 
     /// Writes what `step` changed: sidecars and albums.

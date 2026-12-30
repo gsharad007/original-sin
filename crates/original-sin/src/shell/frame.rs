@@ -4,16 +4,27 @@ use std::time::Duration;
 
 use eframe::egui;
 
-use super::Shell;
+use super::{Shell, clock};
 use crate::app::library::colours;
 use crate::view;
+
+/// How long taking in what background work found may hold up one frame.
+const FRAME: Duration = Duration::from_millis(4);
 
 impl Shell {
     /// Takes what came in, also while the window is minimised: work goes
     /// on, and a phone at home is still answered.
+    ///
+    /// As much is taken in as one frame has the time for, and the rest with
+    /// the next, so that much coming in at once is no hitch.
     pub(super) fn take(&mut self, ctx: &egui::Context) {
-        while let Ok(msg) = self.inbox.try_recv() {
+        let has_time = clock::span(FRAME);
+        let next = |shell: &Self| has_time().then(|| shell.inbox.try_recv().ok()).flatten();
+        while let Some(msg) = next(self) {
             self.apply(msg, ctx);
+        }
+        if !has_time() {
+            ctx.request_repaint();
         }
     }
 
@@ -53,7 +64,7 @@ impl Shell {
         if self.loader.set_server(&self.app.map.server) {
             self.gallery.forget_tiles();
         }
-        match self.loader.set_colours(&self.app.library.screen) {
+        match self.loader.set_colours(&self.app.library.screen, ctx) {
             Some(Ok(())) => self.gallery.forget_photos(),
             Some(Err(why)) => self.apply(colours::Msg::Unusable(why).into(), ctx),
             None => {}

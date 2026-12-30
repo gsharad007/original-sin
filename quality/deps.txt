@@ -895,7 +895,12 @@ sin-backup	zlib-rs
 sin-backup	zmij
 sin-backup	zune-core
 sin-backup	zune-jpeg
+sin-catalog	crossbeam-deque
+sin-catalog	crossbeam-epoch
+sin-catalog	crossbeam-utils
 sin-catalog	deranged
+sin-catalog	either
+sin-catalog	foldhash
 sin-catalog	itoa
 sin-catalog	memchr
 sin-catalog	num-conv
@@ -903,6 +908,8 @@ sin-catalog	powerfmt
 sin-catalog	proc-macro2
 sin-catalog	quick-xml
 sin-catalog	quote
+sin-catalog	rayon
+sin-catalog	rayon-core
 sin-catalog	serde
 sin-catalog	serde_core
 sin-catalog	serde_derive
@@ -1140,9 +1147,13 @@ sin-cloud	cfg_aliases
 sin-cloud	constant_time_eq
 sin-cloud	cpufeatures
 sin-cloud	crc32fast
+sin-cloud	crossbeam-deque
+sin-cloud	crossbeam-epoch
+sin-cloud	crossbeam-utils
 sin-cloud	crypto-common
 sin-cloud	deranged
 sin-cloud	digest
+sin-cloud	either
 sin-cloud	equivalent
 sin-cloud	find-msvc-tools
 sin-cloud	flate2
@@ -1179,6 +1190,8 @@ sin-cloud	quick-xml
 sin-cloud	quote
 sin-cloud	r-efi
 sin-cloud	rand_core
+sin-cloud	rayon
+sin-cloud	rayon-core
 sin-cloud	ring
 sin-cloud	rustls
 sin-cloud	rustls-pki-types
@@ -4599,9 +4612,13 @@ sin-update	cfg_aliases
 sin-update	constant_time_eq
 sin-update	cpufeatures
 sin-update	crc32fast
+sin-update	crossbeam-deque
+sin-update	crossbeam-epoch
+sin-update	crossbeam-utils
 sin-update	crypto-common
 sin-update	deranged
 sin-update	digest
+sin-update	either
 sin-update	equivalent
 sin-update	find-msvc-tools
 sin-update	flate2
@@ -4638,6 +4655,8 @@ sin-update	quick-xml
 sin-update	quote
 sin-update	r-efi
 sin-update	rand_core
+sin-update	rayon
+sin-update	rayon-core
 sin-update	ring
 sin-update	rustls
 sin-update	rustls-pki-types

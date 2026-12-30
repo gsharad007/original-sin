@@ -5,13 +5,12 @@
 //! each shared album holds.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use std::mem::take;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Albums;
+use crate::Moves;
 
 mod people;
 
@@ -147,12 +146,10 @@ impl Shares {
         self.albums.remove(album)
     }
 
-    /// Follows a photo to its new path, so that it is neither sent again nor
-    /// sent back to who added it.
-    pub fn relocate(&mut self, from: &Path, to: &Path) {
-        for share in self.albums.values_mut() {
-            share.relocate(from, to);
-        }
+    /// Follows photos to their new paths, so that they are neither sent again
+    /// nor sent back to who added them.
+    pub fn follow(&mut self, moves: &Moves) {
+        self.albums.values_mut().for_each(|share| share.follow(moves));
     }
 
     /// Takes in another copy of the record, such as one a sync service
@@ -233,14 +230,15 @@ impl Share {
         }
     }
 
-    /// Follows a photo to its new path, whether it was sent or received.
-    pub fn relocate(&mut self, from: &Path, to: &Path) {
-        let (from, to) = (Albums::key(from), Albums::key(to));
-        if let Some(sent) = self.sent.remove(&from) {
-            self.sent_copy(&to, &sent.id, &sent.look);
+    /// Follows photos to their new paths, whether they were sent or received.
+    pub fn follow(&mut self, moves: &Moves) {
+        let went = self.sent.extract_if(.., |key, _| moves.to(key).is_some());
+        for (from, sent) in went.collect::<Vec<_>>() {
+            let to = moves.to(&from).unwrap_or(&from);
+            self.sent_copy(to, &sent.id, &sent.look);
         }
-        for key in self.received.values_mut().filter(|key| **key == from) {
-            key.clone_from(&to);
+        for key in self.received.values_mut() {
+            moves.to(key).into_iter().for_each(|to| key.clone_from(to));
         }
     }
 

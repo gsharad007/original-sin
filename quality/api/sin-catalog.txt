@@ -648,7 +648,6 @@ pub fn sin_catalog::events::Event::fmt(&self, &mut core::fmt::Formatter<'_>) -> 
 impl core::marker::StructuralPartialEq for sin_catalog::events::Event
 pub const sin_catalog::events::FEWEST: usize
 pub const sin_catalog::events::GAP_SECONDS: i64
-pub fn sin_catalog::events::find(&[sin_catalog::Entry]) -> alloc::vec::Vec<sin_catalog::events::Event>
 pub mod sin_catalog::gpx
 pub struct sin_catalog::gpx::Clock
 pub sin_catalog::gpx::Clock::ahead_of_utc: i64
@@ -835,6 +834,8 @@ impl core::clone::Clone for sin_catalog::map::Cluster
 pub fn sin_catalog::map::Cluster::clone(&self) -> Self
 impl core::cmp::PartialEq for sin_catalog::map::Cluster
 pub fn sin_catalog::map::Cluster::eq(&self, &Self) -> bool
+impl core::default::Default for sin_catalog::map::Cluster
+pub fn sin_catalog::map::Cluster::default() -> Self
 impl core::fmt::Debug for sin_catalog::map::Cluster
 pub fn sin_catalog::map::Cluster::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_catalog::map::Cluster
@@ -845,7 +846,9 @@ pub sin_catalog::map::MapView::zoom: f64
 impl sin_catalog::map::MapView
 pub fn sin_catalog::map::MapView::fit(&[sin_core::place::Place], (f64, f64)) -> Self
 pub fn sin_catalog::map::MapView::from_screen(&self, (f64, f64), (f64, f64)) -> (f64, f64)
+pub fn sin_catalog::map::MapView::level(&self) -> u8
 pub fn sin_catalog::map::MapView::panned(self, f64, f64) -> Self
+pub fn sin_catalog::map::MapView::spot(&self, &sin_catalog::map::Cluster, (f64, f64)) -> (f64, f64)
 pub fn sin_catalog::map::MapView::tiles(&self, (f64, f64)) -> alloc::vec::Vec<sin_catalog::map::TileSpot>
 pub fn sin_catalog::map::MapView::to_screen(&self, sin_core::place::Place, (f64, f64)) -> (f64, f64)
 pub fn sin_catalog::map::MapView::zoomed(self, f64, (f64, f64), (f64, f64)) -> Self
@@ -859,10 +862,23 @@ impl core::fmt::Debug for sin_catalog::map::MapView
 pub fn sin_catalog::map::MapView::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_catalog::map::MapView
 impl core::marker::StructuralPartialEq for sin_catalog::map::MapView
+pub struct sin_catalog::map::Placed
+impl sin_catalog::map::Placed
+pub fn sin_catalog::map::Placed::clusters(&self, u8, f64) -> alloc::vec::Vec<sin_catalog::map::Cluster>
+pub const fn sin_catalog::map::Placed::is_empty(&self) -> bool
+pub const fn sin_catalog::map::Placed::len(&self) -> usize
+impl core::clone::Clone for sin_catalog::map::Placed
+pub fn sin_catalog::map::Placed::clone(&self) -> Self
+impl core::default::Default for sin_catalog::map::Placed
+pub fn sin_catalog::map::Placed::default() -> Self
+impl core::fmt::Debug for sin_catalog::map::Placed
+pub fn sin_catalog::map::Placed::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct sin_catalog::map::TileKey
 pub sin_catalog::map::TileKey::x: u32
 pub sin_catalog::map::TileKey::y: u32
 pub sin_catalog::map::TileKey::z: u8
+impl sin_catalog::map::TileKey
+pub fn sin_catalog::map::TileKey::outer(self) -> core::option::Option<(Self, (u8, u8))>
 impl core::clone::Clone for sin_catalog::map::TileKey
 pub fn sin_catalog::map::TileKey::clone(&self) -> Self
 impl core::cmp::Eq for sin_catalog::map::TileKey
@@ -894,7 +910,6 @@ impl core::marker::StructuralPartialEq for sin_catalog::map::TileSpot
 pub const sin_catalog::map::MAX_ZOOM: f64
 pub const sin_catalog::map::MIN_ZOOM: f64
 pub const sin_catalog::map::TILE_SIZE: f64
-pub fn sin_catalog::map::clusters(&[(usize, sin_core::place::Place)], &sin_catalog::map::MapView, (f64, f64), f64) -> alloc::vec::Vec<sin_catalog::map::Cluster>
 pub fn sin_catalog::map::project(f64, f64, f64) -> (f64, f64)
 pub fn sin_catalog::map::unproject(f64, f64, f64) -> (f64, f64)
 pub mod sin_catalog::naming
@@ -994,8 +1009,7 @@ impl sin_catalog::places::Gazetteer
 pub fn sin_catalog::places::Gazetteer::from_text(&str) -> Self
 pub const fn sin_catalog::places::Gazetteer::is_empty(&self) -> bool
 pub const fn sin_catalog::places::Gazetteer::len(&self) -> usize
-pub fn sin_catalog::places::Gazetteer::name_of(&self, sin_core::place::Place) -> core::option::Option<sin_catalog::PlaceName>
-pub fn sin_catalog::places::Gazetteer::nearest(&self, sin_core::place::Place) -> core::option::Option<(&sin_catalog::places::Town, f64)>
+pub fn sin_catalog::places::Gazetteer::name_of(&self, sin_core::place::Place) -> core::option::Option<sin_catalog::Held<sin_catalog::PlaceName>>
 pub fn sin_catalog::places::Gazetteer::new(alloc::vec::Vec<sin_catalog::places::Town>) -> Self
 pub fn sin_catalog::places::Gazetteer::to_text(&self) -> alloc::string::String
 impl core::clone::Clone for sin_catalog::places::Gazetteer
@@ -1043,7 +1057,6 @@ impl core::marker::StructuralPartialEq for sin_catalog::quality::Quality
 pub const sin_catalog::quality::BLURRY: u16
 pub const sin_catalog::quality::BURST_GAP: i64
 pub fn sin_catalog::quality::best_of(&[usize], &[sin_catalog::Entry]) -> core::option::Option<usize>
-pub fn sin_catalog::quality::bursts(&[sin_catalog::Entry]) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
 pub mod sin_catalog::question
 pub enum sin_catalog::question::Wants
 pub sin_catalog::question::Wants::Count
@@ -1170,12 +1183,12 @@ pub fn sin_catalog::shares::Share::set_people(&mut self, alloc::collections::btr
 pub fn sin_catalog::shares::Share::untold(&self) -> alloc::vec::Vec<alloc::string::String>
 pub fn sin_catalog::shares::Share::unwanted(&self) -> alloc::vec::Vec<alloc::string::String>
 impl sin_catalog::shares::Share
+pub fn sin_catalog::shares::Share::follow(&mut self, &sin_catalog::Moves)
 pub fn sin_catalog::shares::Share::forget_gone(&mut self, &[sin_catalog::shares::Member], &alloc::collections::btree::set::BTreeSet<alloc::string::String>)
 pub fn sin_catalog::shares::Share::merge(&mut self, Self)
 pub fn sin_catalog::shares::Share::new(alloc::collections::btree::set::BTreeSet<alloc::string::String>, bool) -> Self
 pub fn sin_catalog::shares::Share::plan(&self, &[sin_catalog::shares::Member], &alloc::collections::btree::set::BTreeSet<alloc::string::String>) -> sin_catalog::shares::Plan
 pub fn sin_catalog::shares::Share::received_file(&mut self, &str, &str)
-pub fn sin_catalog::shares::Share::relocate(&mut self, &std::path::Path, &std::path::Path)
 pub fn sin_catalog::shares::Share::removed(&mut self, &str)
 pub fn sin_catalog::shares::Share::replaced(&self, &sin_catalog::shares::Plan) -> alloc::vec::Vec<alloc::string::String>
 pub fn sin_catalog::shares::Share::sent_copy(&mut self, &str, &str, &str)
@@ -1195,13 +1208,13 @@ impl<'de> serde_core::de::Deserialize<'de> for sin_catalog::shares::Share
 pub fn sin_catalog::shares::Share::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub struct sin_catalog::shares::Shares
 impl sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::follow(&mut self, &sin_catalog::Moves)
 pub fn sin_catalog::shares::Shares::from_json(&str) -> Self
 pub fn sin_catalog::shares::Shares::get(&self, &str) -> core::option::Option<&sin_catalog::shares::Share>
 pub fn sin_catalog::shares::Shares::is_empty(&self) -> bool
 pub fn sin_catalog::shares::Shares::merge(&mut self, Self)
 pub fn sin_catalog::shares::Shares::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 pub fn sin_catalog::shares::Shares::read(&str) -> core::option::Option<Self>
-pub fn sin_catalog::shares::Shares::relocate(&mut self, &std::path::Path, &std::path::Path)
 pub fn sin_catalog::shares::Shares::rename(&mut self, &str, &str)
 pub fn sin_catalog::shares::Shares::set(&mut self, &str, sin_catalog::shares::Share)
 pub fn sin_catalog::shares::Shares::stop(&mut self, &str) -> core::option::Option<sin_catalog::shares::Share>
@@ -1277,7 +1290,6 @@ pub const sin_catalog::trips::AWAY_KM: f64
 pub const sin_catalog::trips::FEWEST: usize
 pub const sin_catalog::trips::FEWEST_AWAY: usize
 pub const sin_catalog::trips::GAP_SECONDS: i64
-pub fn sin_catalog::trips::find(&[sin_catalog::Entry]) -> alloc::vec::Vec<sin_catalog::trips::Trip>
 pub mod sin_catalog::when
 pub enum sin_catalog::when::When
 pub sin_catalog::when::When::At(sin_core::moment::LocalSecond)
@@ -1586,6 +1598,7 @@ pub fn sin_catalog::Albums::add<'a>(&mut self, &str, impl core::iter::traits::co
 pub fn sin_catalog::Albums::albums_of(&self, &std::path::Path) -> alloc::vec::Vec<&str>
 pub fn sin_catalog::Albums::contains(&self, &str, &std::path::Path) -> bool
 pub fn sin_catalog::Albums::count(&self, &str) -> usize
+pub fn sin_catalog::Albums::follow(&mut self, &mut sin_catalog::Moves)
 pub fn sin_catalog::Albums::forget(&mut self, &std::path::Path) -> alloc::vec::Vec<alloc::string::String>
 pub fn sin_catalog::Albums::forget_search(&mut self, &str)
 pub fn sin_catalog::Albums::from_json(&str) -> Self
@@ -1595,7 +1608,6 @@ pub fn sin_catalog::Albums::members(&self, &str) -> alloc::vec::Vec<std::path::P
 pub fn sin_catalog::Albums::merge(&mut self, Self)
 pub fn sin_catalog::Albums::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 pub fn sin_catalog::Albums::read(&str) -> core::option::Option<Self>
-pub fn sin_catalog::Albums::relocate(&mut self, &std::path::Path, &std::path::Path) -> bool
 pub fn sin_catalog::Albums::remove<'a>(&mut self, &str, impl core::iter::traits::collect::IntoIterator<Item = &'a std::path::Path>)
 pub fn sin_catalog::Albums::save_search(&mut self, &str, &str) -> bool
 pub fn sin_catalog::Albums::search(&self, &str) -> core::option::Option<&str>
@@ -1679,18 +1691,18 @@ pub fn sin_catalog::Catalog::gain(&mut self, &sin_core::keepsakes::Gains)
 pub fn sin_catalog::Catalog::get(&self, usize) -> core::option::Option<&sin_catalog::Entry>
 pub const fn sin_catalog::Catalog::is_empty(&self) -> bool
 pub const fn sin_catalog::Catalog::len(&self) -> usize
+pub fn sin_catalog::Catalog::let_go(self)
 pub fn sin_catalog::Catalog::new(alloc::vec::Vec<sin_catalog::Entry>, sin_catalog::Albums) -> Self
 pub fn sin_catalog::Catalog::original_of(&self, usize) -> core::option::Option<usize>
-pub fn sin_catalog::Catalog::relocate(&mut self, &std::path::Path, std::path::PathBuf) -> core::option::Option<usize>
 pub fn sin_catalog::Catalog::remove(&mut self, &[std::path::PathBuf]) -> alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>
 pub fn sin_catalog::Catalog::remove_copies(&mut self, &[(std::path::PathBuf, u16)]) -> alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>
 pub fn sin_catalog::Catalog::restore(&mut self, alloc::vec::Vec<(sin_catalog::Entry, alloc::vec::Vec<alloc::string::String>)>)
 impl sin_catalog::Catalog
-pub fn sin_catalog::Catalog::apply(&mut self, &[usize], &sin_catalog::Edit) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
-pub fn sin_catalog::Catalog::rename_keyword(&mut self, &sin_catalog::Tag, &sin_catalog::Tag) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
-pub fn sin_catalog::Catalog::rename_person(&mut self, &str, &str) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
-pub fn sin_catalog::Catalog::replace_meta(&mut self, usize, sin_catalog::Meta) -> core::option::Option<sin_catalog::Meta>
-pub fn sin_catalog::Catalog::shift_dates(&mut self, &[usize], i64) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
+pub fn sin_catalog::Catalog::apply(&mut self, &[usize], &sin_catalog::Edit) -> alloc::vec::Vec<(usize, sin_catalog::Held<sin_catalog::Meta>)>
+pub fn sin_catalog::Catalog::rename_keyword(&mut self, &sin_catalog::Tag, &sin_catalog::Tag) -> alloc::vec::Vec<(usize, sin_catalog::Held<sin_catalog::Meta>)>
+pub fn sin_catalog::Catalog::rename_person(&mut self, &str, &str) -> alloc::vec::Vec<(usize, sin_catalog::Held<sin_catalog::Meta>)>
+pub fn sin_catalog::Catalog::replace_meta(&mut self, usize, impl core::convert::Into<sin_catalog::Held<sin_catalog::Meta>>) -> core::option::Option<sin_catalog::Held<sin_catalog::Meta>>
+pub fn sin_catalog::Catalog::shift_dates(&mut self, &[usize], i64) -> alloc::vec::Vec<(usize, sin_catalog::Held<sin_catalog::Meta>)>
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::best_of_bursts(&self, bool) -> alloc::collections::btree::set::BTreeSet<usize>
 pub fn sin_catalog::Catalog::bursts(&self) -> &[alloc::vec::Vec<usize>]
@@ -1698,6 +1710,9 @@ pub fn sin_catalog::Catalog::copies(&self) -> &sin_catalog::Copies
 pub fn sin_catalog::Catalog::events(&self) -> &[sin_catalog::events::Event]
 pub fn sin_catalog::Catalog::stacks(&self) -> &sin_catalog::stacks::Stacks
 pub fn sin_catalog::Catalog::trips(&self) -> &[sin_catalog::trips::Trip]
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::count_change(&self, &mut sin_catalog::Overview, (&[sin_catalog::Entry], &[sin_catalog::Entry]))
+pub fn sin_catalog::Catalog::recount(&self, &mut sin_catalog::Overview, &[(usize, sin_catalog::Held<sin_catalog::Meta>)])
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::duplicates(&self) -> alloc::collections::btree::set::BTreeSet<usize>
 pub fn sin_catalog::Catalog::learn_pictures(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_core::hash::ContentHash)>)
@@ -1708,17 +1723,19 @@ impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::forget_likeness(&mut self)
 pub fn sin_catalog::Catalog::highlights(&self, &[usize]) -> alloc::vec::Vec<usize>
 pub const fn sin_catalog::Catalog::is_likened(&self) -> bool
-pub fn sin_catalog::Catalog::liken<P>(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<P>, impl core::ops::function::Fn(&P, &P) -> bool)
+pub fn sin_catalog::Catalog::liken<P: core::marker::Sync>(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<P>, impl core::ops::function::Fn(&P, &P) -> bool + core::marker::Sync)
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::groups(&self, &sin_catalog::Collection) -> core::option::Option<&[alloc::vec::Vec<usize>]>
+pub fn sin_catalog::Catalog::months(&self, &[usize]) -> alloc::vec::Vec<core::option::Option<sin_catalog::when::Days>>
+pub fn sin_catalog::Catalog::placed(&self, &[usize]) -> sin_catalog::map::Placed
 pub fn sin_catalog::Catalog::select(&self, &sin_catalog::Collection, &sin_catalog::Query, sin_catalog::Sort) -> alloc::vec::Vec<usize>
 impl sin_catalog::Catalog
-pub fn sin_catalog::Catalog::judge(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<sin_catalog::quality::Quality>)
+pub fn sin_catalog::Catalog::judge(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> core::option::Option<sin_catalog::quality::Quality> + core::marker::Sync)
 pub fn sin_catalog::Catalog::learn_looks(&mut self, &std::collections::hash::map::HashMap<sin_core::hash::ContentHash, sin_core::hash::VisualHash>) -> usize
 pub fn sin_catalog::Catalog::name_places(&mut self, &sin_catalog::places::Gazetteer)
 pub fn sin_catalog::Catalog::name_places_of(&mut self, impl core::iter::traits::collect::IntoIterator<Item = usize>, &sin_catalog::places::Gazetteer)
-pub fn sin_catalog::Catalog::read(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
-pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>)
+pub fn sin_catalog::Catalog::read(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String> + core::marker::Sync)
+pub fn sin_catalog::Catalog::see(&mut self, impl core::ops::function::Fn(sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String> + core::marker::Sync)
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::kept_nowhere_else(&self, &[usize]) -> alloc::vec::Vec<usize>
 pub fn sin_catalog::Catalog::put_back(&self, &[usize]) -> alloc::vec::Vec<(std::path::PathBuf, std::path::PathBuf)>
@@ -1727,10 +1744,13 @@ impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::marks(&self, &[usize]) -> alloc::vec::Vec<sin_catalog::picks::Mark>
 impl sin_catalog::Catalog
 pub fn sin_catalog::Catalog::overview(&self) -> sin_catalog::Overview
-pub fn sin_catalog::Catalog::recount(&self, &mut sin_catalog::Overview, &[(usize, sin_catalog::Meta)])
 impl sin_catalog::Catalog
-pub fn sin_catalog::Catalog::reject_spares(&mut self, alloc::vec::Vec<(usize, usize)>) -> alloc::vec::Vec<(usize, sin_catalog::Meta)>
+pub fn sin_catalog::Catalog::reject_spares(&mut self, alloc::vec::Vec<(usize, usize)>) -> alloc::vec::Vec<(usize, sin_catalog::Held<sin_catalog::Meta>)>
 pub fn sin_catalog::Catalog::spares(&self, impl core::ops::function::Fn(&std::path::Path) -> bool) -> alloc::vec::Vec<(usize, usize)>
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::relocate(&mut self, alloc::vec::Vec<(std::path::PathBuf, std::path::PathBuf)>, &mut sin_catalog::Overview) -> sin_catalog::Relocated
+impl sin_catalog::Catalog
+pub fn sin_catalog::Catalog::stays(&self, (&sin_catalog::Collection, &sin_catalog::Query, sin_catalog::Sort), &[(usize, sin_catalog::Held<sin_catalog::Meta>)]) -> bool
 impl core::clone::Clone for sin_catalog::Catalog
 pub fn sin_catalog::Catalog::clone(&self) -> Self
 impl core::default::Default for sin_catalog::Catalog
@@ -1825,9 +1845,9 @@ pub fn sin_catalog::develop::Develop::hash<__H: core::hash::Hasher>(&self, &mut 
 impl core::marker::StructuralPartialEq for sin_catalog::develop::Develop
 pub struct sin_catalog::Entry
 pub sin_catalog::Entry::copy: u16
-pub sin_catalog::Entry::facts: sin_core::facts::Facts
-pub sin_catalog::Entry::meta: sin_catalog::Meta
-pub sin_catalog::Entry::place_name: core::option::Option<sin_catalog::PlaceName>
+pub sin_catalog::Entry::facts: sin_catalog::Held<sin_core::facts::Facts>
+pub sin_catalog::Entry::meta: sin_catalog::Held<sin_catalog::Meta>
+pub sin_catalog::Entry::place_name: core::option::Option<sin_catalog::Held<sin_catalog::PlaceName>>
 pub sin_catalog::Entry::quality: core::option::Option<sin_catalog::quality::Quality>
 pub sin_catalog::Entry::things: alloc::vec::Vec<alloc::string::String>
 pub sin_catalog::Entry::writing: alloc::vec::Vec<alloc::string::String>
@@ -1835,7 +1855,7 @@ impl sin_catalog::Entry
 pub fn sin_catalog::Entry::camera(&self) -> core::option::Option<&str>
 pub fn sin_catalog::Entry::camera_name(&self) -> core::option::Option<&str>
 pub fn sin_catalog::Entry::caption(&self) -> core::option::Option<&str>
-pub fn sin_catalog::Entry::copied(&self, u16, sin_catalog::Meta) -> Self
+pub fn sin_catalog::Entry::copied(&self, u16, impl core::convert::Into<sin_catalog::Held<sin_catalog::Meta>>) -> Self
 pub fn sin_catalog::Entry::date(&self) -> core::option::Option<time::date::Date>
 pub fn sin_catalog::Entry::days(&self) -> core::option::Option<sin_catalog::when::Days>
 pub fn sin_catalog::Entry::folder(&self) -> &std::path::Path
@@ -1850,7 +1870,7 @@ pub fn sin_catalog::Entry::lens(&self) -> core::option::Option<&str>
 pub fn sin_catalog::Entry::local(&self) -> core::option::Option<sin_core::moment::LocalSecond>
 pub fn sin_catalog::Entry::moment(&self) -> core::option::Option<i64>
 pub fn sin_catalog::Entry::name(&self) -> alloc::string::String
-pub const fn sin_catalog::Entry::new(sin_core::facts::Facts, sin_catalog::Meta) -> Self
+pub fn sin_catalog::Entry::new(impl core::convert::Into<sin_catalog::Held<sin_core::facts::Facts>>, impl core::convert::Into<sin_catalog::Held<sin_catalog::Meta>>) -> Self
 pub fn sin_catalog::Entry::path(&self) -> &std::path::Path
 pub fn sin_catalog::Entry::place(&self) -> core::option::Option<sin_core::place::Place>
 pub fn sin_catalog::Entry::roughly(&self) -> core::option::Option<sin_catalog::When>
@@ -1892,6 +1912,29 @@ pub fn sin_catalog::Face::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt
 impl core::hash::Hash for sin_catalog::Face
 pub fn sin_catalog::Face::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for sin_catalog::Face
+pub struct sin_catalog::Held<T>(_)
+impl<'a, T: serde_core::de::Deserialize<'a>> serde_core::de::Deserialize<'a> for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::deserialize<D: serde_core::de::Deserializer<'a>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+impl<T: core::clone::Clone> core::ops::deref::DerefMut for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::deref_mut(&mut self) -> &mut T
+impl<T: core::cmp::Eq> core::cmp::Eq for sin_catalog::Held<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::eq(&self, &Self) -> bool
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq<T> for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::eq(&self, &T) -> bool
+impl<T: core::default::Default> core::default::Default for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::default() -> Self
+impl<T: core::fmt::Debug> core::fmt::Debug for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: serde_core::ser::Serialize> serde_core::ser::Serialize for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<T> core::clone::Clone for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::clone(&self) -> Self
+impl<T> core::convert::From<T> for sin_catalog::Held<T>
+pub fn sin_catalog::Held<T>::from(T) -> Self
+impl<T> core::ops::deref::Deref for sin_catalog::Held<T>
+pub type sin_catalog::Held<T>::Target = T
+pub fn sin_catalog::Held<T>::deref(&self) -> &T
 pub struct sin_catalog::Making
 pub sin_catalog::Making::app: alloc::string::String
 pub sin_catalog::Making::damaged: bool
@@ -1948,6 +1991,13 @@ pub fn sin_catalog::Meta::default() -> Self
 impl core::fmt::Debug for sin_catalog::Meta
 pub fn sin_catalog::Meta::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_catalog::Meta
+pub struct sin_catalog::Moves
+impl sin_catalog::Moves
+pub fn sin_catalog::Moves::of<P: core::convert::AsRef<std::path::Path> + core::marker::Sync>(&[(P, P)]) -> Self
+impl core::default::Default for sin_catalog::Moves
+pub fn sin_catalog::Moves::default() -> Self
+impl core::fmt::Debug for sin_catalog::Moves
+pub fn sin_catalog::Moves::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct sin_catalog::Original
 pub sin_catalog::Original::content: sin_core::hash::ContentHash
 pub sin_catalog::Original::develop: sin_catalog::develop::Develop
@@ -2112,6 +2162,14 @@ pub fn sin_catalog::Relatives::default() -> Self
 impl core::fmt::Debug for sin_catalog::Relatives
 pub fn sin_catalog::Relatives::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_catalog::Relatives
+pub struct sin_catalog::Relocated
+pub sin_catalog::Relocated::made: alloc::vec::Vec<(std::path::PathBuf, std::path::PathBuf)>
+pub sin_catalog::Relocated::moves: sin_catalog::Moves
+pub sin_catalog::Relocated::refused: alloc::vec::Vec<(std::path::PathBuf, std::path::PathBuf)>
+impl core::default::Default for sin_catalog::Relocated
+pub fn sin_catalog::Relocated::default() -> Self
+impl core::fmt::Debug for sin_catalog::Relocated
+pub fn sin_catalog::Relocated::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct sin_catalog::Rotation(_)
 impl sin_catalog::Rotation
 pub fn sin_catalog::Rotation::degrees(self) -> u16
@@ -2136,13 +2194,13 @@ impl core::marker::Copy for sin_catalog::Rotation
 impl core::marker::StructuralPartialEq for sin_catalog::Rotation
 pub struct sin_catalog::Shares
 impl sin_catalog::shares::Shares
+pub fn sin_catalog::shares::Shares::follow(&mut self, &sin_catalog::Moves)
 pub fn sin_catalog::shares::Shares::from_json(&str) -> Self
 pub fn sin_catalog::shares::Shares::get(&self, &str) -> core::option::Option<&sin_catalog::shares::Share>
 pub fn sin_catalog::shares::Shares::is_empty(&self) -> bool
 pub fn sin_catalog::shares::Shares::merge(&mut self, Self)
 pub fn sin_catalog::shares::Shares::names(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
 pub fn sin_catalog::shares::Shares::read(&str) -> core::option::Option<Self>
-pub fn sin_catalog::shares::Shares::relocate(&mut self, &std::path::Path, &std::path::Path)
 pub fn sin_catalog::shares::Shares::rename(&mut self, &str, &str)
 pub fn sin_catalog::shares::Shares::set(&mut self, &str, sin_catalog::shares::Share)
 pub fn sin_catalog::shares::Shares::stop(&mut self, &str) -> core::option::Option<sin_catalog::shares::Share>

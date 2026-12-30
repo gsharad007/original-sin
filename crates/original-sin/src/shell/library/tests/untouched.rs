@@ -117,7 +117,7 @@ fn originals_stay_as_they_were_and_what_is_made_of_them_says_how() {
     let (root, folder) = (originals.root.path(), out.path());
     let (rotation, develop) = edits();
     let meta = Meta { rotation, develop, caption: Some("Tide".into()), ..Meta::default() };
-    let edited = NAMES.map(|name| (name.into(), 0, meta.clone()));
+    let edited = NAMES.map(|name| (name.into(), 0, meta.clone().into()));
     assert!(save(Save::Meta(root.into(), edited.into(), None)).is_ok());
     let items = originals.items();
     done(exporting(root, folder));

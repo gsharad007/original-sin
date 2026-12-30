@@ -15,7 +15,6 @@ use sin_imaging::picture;
 use sin_library::organise;
 use sin_output::export::{ExportItem, ExportOptions};
 use sin_output::sheet::{self, Layout, SheetItem};
-use sin_sight::faces::Candidate;
 use sin_sight::looks::Looks;
 use sin_sight::quality::Qualities;
 use sin_sight::writing::Writing;
@@ -96,7 +95,7 @@ fn photo_details(command: Cmd, cancel: Cancel, post: Post) {
         }
         Cmd::ReadMaking(asking) => detach(move || remaking::read(asking, &post)),
         Cmd::Sample { root, path, point } => detach(move || sample(&root, path, point, &post)),
-        Cmd::GroupFaces(asked, faces) => detach(move || group_faces(asked, &faces, &post)),
+        Cmd::GroupFaces(faces) => detach(move || group_faces(&faces, &post)),
         Cmd::FindRedEyes { root, path, turns } => {
             detach(move || red_eyes(&root, path, turns, &post));
         }
@@ -155,20 +154,25 @@ fn read((root, again): (&Path, bool), cancel: &Cancel, post: &Post) {
     let report = |progress| post.send(load::Msg::Progress(progress));
     let cached = sin_library::Cached { folder: cache.as_deref(), again };
     let found = sin_library::open(root, cached, cancel, &report)
-        .map(|opened| Found {
-            opened,
-            again,
-            merged,
-            shares: sin_library::load_shares(root),
-            gazetteer: cache.as_deref().and_then(sin_cloud::places::load),
-            faces: cache.as_deref().map(sin_sight::faces::Faces::load).unwrap_or_default(),
-            things: cache.as_deref().map(sin_sight::things::Things::load).unwrap_or_default(),
-            writing: cache.as_deref().map(Writing::load).unwrap_or_default(),
-            qualities: cache.as_deref().map(Qualities::load).unwrap_or_default(),
-            points: cache.as_deref().map(sin_sight::points::Points::load).unwrap_or_default(),
-        })
+        .map(|opened| Found { opened, again, merged, ..known(root, cache.as_deref()) }.readied())
         .map_err(|_| load::STOPPED.to_owned());
     post.send(load::Msg::Done(root.to_path_buf(), Box::new(found)));
+}
+
+/// What the library keeps of its shared albums, and the cache of its photos.
+fn known(root: &Path, cache: Option<&Path>) -> Found {
+    let shares = sin_library::load_shares(root);
+    let Some(cache) = cache else { return Found { shares, ..Found::default() } };
+    Found {
+        shares,
+        gazetteer: sin_cloud::places::load(cache),
+        faces: sin_sight::faces::Faces::load(cache),
+        things: sin_sight::things::Things::load(cache),
+        writing: Writing::load(cache),
+        qualities: Qualities::load(cache),
+        points: sin_sight::points::Points::load(cache),
+        ..Found::default()
+    }
 }
 
 /// Judges the photos and keeps what was found in the cache, with what
@@ -384,8 +388,9 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
     tell_unkept(saved, post);
 }
 
-fn group_faces(asked: u64, faces: &[Candidate], post: &Post) {
-    post.send(faces::Msg::Grouped(asked, sin_sight::faces::group(faces)));
+fn group_faces(faces: &faces::Gathering, post: &Post) {
+    let groups = sin_sight::faces::group(&faces.candidates());
+    post.send(faces::Msg::Grouped(faces.asked, groups));
 }
 
 /// The face recogniser, its model downloaded once into the cache.

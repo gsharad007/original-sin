@@ -29,6 +29,7 @@ egui_extras = { version = "0.38", features = ["file", "image"] }
 csv = "1"
 egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+rayon = "1"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 sin-catalog = { path = "../sin-catalog" }
 sin-cloud = { path = "../sin-cloud" }

@@ -2,13 +2,16 @@
 //! named by where they went. Home is where photos were taken on the most
 //! days, year by year, so a move is followed.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
+use foldhash::{HashMap, HashMapExt as _};
 use sin_core::Place;
 
 use crate::entry::{Entry, PlaceName};
 use crate::events;
 use crate::places::distance_km;
+use crate::spread::picked;
+use crate::timeline::Taken;
 use sin_cast::SaturatingFrom;
 
 /// Photos taken further than this from home, in kilometres, were taken away.
@@ -70,25 +73,18 @@ struct Photo<'a> {
     name: Option<&'a PlaceName>,
 }
 
-/// The trips among `entries`, oldest first. Photos with no time of their
-/// own are left out, and so are virtual copies.
+/// The trips among photos taken at these times, oldest first. Virtual
+/// copies are left out.
 #[must_use]
-pub fn find(entries: &[Entry]) -> Vec<Trip> {
-    let mut dated: Vec<(i64, Option<Place>, Option<&PlaceName>)> = entries
-        .iter()
-        .filter(|entry| !entry.is_copy() && !entry.is_trashed())
-        .filter_map(|entry| Some((entry.taken()?, entry.place(), entry.place_name.as_ref())))
-        .collect();
-    dated.sort_unstable_by_key(|(at, ..)| *at);
+pub(crate) fn find(entries: &[Entry], taken: &[Taken]) -> Vec<Trip> {
+    let dated: Vec<(i64, Option<Place>, Option<&PlaceName>)> = picked(taken, |_, &(taken, at)| {
+        let entry = entries.get(at).filter(|entry| !entry.is_copy())?;
+        Some((taken, entry.place(), entry.place_name.as_deref()))
+    });
     let homes = Homes::find(dated.iter().filter_map(|&(at, place, _)| Some((at, place?))));
-    let photos: Vec<Photo<'_>> = dated
-        .into_iter()
-        .map(|(at, place, name)| Photo {
-            at,
-            from_home: place.and_then(|p| homes.from(at, p)),
-            name,
-        })
-        .collect();
+    let photos = picked(&dated, |_, &(at, place, name)| {
+        Some(Photo { at, from_home: place.and_then(|p| homes.from(at, p)), name })
+    });
     let home_country = home_country(&photos);
     runs(&photos).into_iter().filter_map(|run| run.trip(&photos, home_country)).collect()
 }
@@ -106,15 +102,19 @@ type Cell = (i64, i64);
 /// each cell they were on average.
 #[derive(Default)]
 struct Tally {
-    /// Each year, cell and day photos were placed in, once each.
-    days: Vec<(i32, Cell, i64)>,
+    /// Each cell and day photos were placed in, but for those next to one
+    /// another once each.
+    days: Vec<(Cell, i64)>,
     sums: HashMap<Cell, (f64, f64, f64)>,
 }
 
 impl Tally {
     fn take(&mut self, at: i64, place: Place) {
         let cell = cell(place);
-        self.days.push((events::day(at).year(), cell, at.div_euclid(DAY)));
+        let day = (cell, at.div_euclid(DAY));
+        if self.days.last() != Some(&day) {
+            self.days.push(day);
+        }
         let sum = self.sums.entry(cell).or_default();
         *sum = (sum.0 + place.latitude(), sum.1 + place.longitude(), sum.2 + 1.0);
     }
@@ -125,11 +125,14 @@ impl Tally {
 
     /// Each year, with how many days photos were placed on and on how
     /// many days in each cell.
-    fn years(&mut self) -> Vec<Placed> {
-        self.days.sort_unstable();
-        self.days.dedup();
+    fn years(&self) -> Vec<Placed> {
+        let year = |day: i64| events::day(day * DAY).year();
+        let days = self.days.iter().map(|&(cell, day)| (year(day), cell, day));
+        let mut days: Vec<(i32, Cell, i64)> = days.collect();
+        days.sort_unstable();
+        days.dedup();
         let mut years = Vec::new();
-        for year in self.days.chunk_by(|a, b| a.0 == b.0) {
+        for year in days.chunk_by(|a, b| a.0 == b.0) {
             let mut placed: Vec<i64> = year.iter().map(|&(_, _, day)| day).collect();
             placed.sort_unstable();
             placed.dedup();
@@ -276,7 +279,7 @@ fn name(names: &[&PlaceName], home_country: Option<&str>) -> Option<String> {
 
 /// Each key with how often it came, most first, then by name.
 fn by_count<'a>(keys: impl Iterator<Item = &'a str>) -> Vec<(&'a str, usize)> {
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut counts: HashMap<&str, usize> = HashMap::new();
     for key in keys {
         *counts.entry(key).or_default() += 1;
     }

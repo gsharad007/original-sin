@@ -9,11 +9,11 @@ mod outside;
 
 use std::path::PathBuf;
 
-use sin_catalog::{Catalog, Meta};
+use sin_catalog::{Catalog, Held, Meta};
 
 use super::Library;
 use super::load::Found;
-use super::organise::{Identity, Renaming};
+use super::organise::Identity;
 use crate::app::tasks::Kind;
 pub(super) use outside::told;
 
@@ -50,40 +50,51 @@ impl Library {
     }
 
     /// Counts these photos' details as on their way to disk.
-    pub(super) fn saving(&mut self, items: &[(PathBuf, u16, Meta)]) {
+    pub(super) fn saving(&mut self, items: &[(PathBuf, u16, Held<Meta>)]) {
         self.tasks.add(Kind::Save, items.len());
         self.changing(items.iter().map(|(path, copy, _)| Change::Photo((path.clone(), *copy))));
     }
 
-    /// Puts what was changed since the reading began into what was read.
-    pub(super) fn keep_changes(&mut self, found: &mut Found) {
-        for change in std::mem::take(&mut self.changed) {
-            self.keep(change, found);
+    /// What was read, with what was changed since the reading began, and
+    /// its photos counted again if that may have changed the counts.
+    pub(super) fn with_changes(&mut self, mut found: Found) -> Found {
+        let changes = std::mem::take(&mut self.changed);
+        let is_relearnt = changes.iter().any(|c| matches!(c, Change::Things | Change::Faces));
+        let photos = found.opened.catalog.len();
+        let before = Vec::from_iter(changes.into_iter().filter_map(|c| self.keep(c, &mut found)));
+        if is_relearnt || photos != found.opened.catalog.len() {
+            return found.readied();
         }
+        found.recounted(&before)
     }
 
-    fn keep(&self, change: Change, found: &mut Found) {
-        let read = &mut found.opened.catalog;
+    /// Changes this in what was read; gives the photo it was a change to,
+    /// with what was read of it.
+    fn keep(&self, change: Change, found: &mut Found) -> Option<(usize, Held<Meta>)> {
         match change {
-            Change::Photo(photo) => self.keep_photo(read, &photo),
-            Change::Albums => read.albums.clone_from(&self.catalog.albums),
+            Change::Photo(photo) => return self.keep_photo(&mut found.opened.catalog, &photo),
+            Change::Albums => found.opened.catalog.albums.clone_from(&self.catalog.albums),
             Change::Shares => found.shares.clone_from(&self.shares),
             Change::Things => found.things.clone_from(&self.things),
             Change::Faces => found.faces.clone_from(&self.faces.index),
         }
+        None
     }
 
     /// Says of the photo in `read` what is said of it here, with a virtual
     /// copy made since added.
-    fn keep_photo(&self, read: &mut Catalog, (path, copy): &Identity) {
+    fn keep_photo(
+        &self,
+        read: &mut Catalog,
+        (path, copy): &Identity,
+    ) -> Option<(usize, Held<Meta>)> {
         let here = self.catalog.find_copy(path, *copy).and_then(|at| self.catalog.get(at));
         let there = read.find_copy(path, *copy).or_else(|| {
             let photo = read.find(path)?;
             read.add_copy(photo)
         });
-        if let Some((entry, at)) = here.zip(there) {
-            drop(read.replace_meta(at, entry.meta.clone()));
-        }
+        let (entry, at) = here.zip(there)?;
+        read.replace_meta(at, entry.meta.clone()).map(|before| (at, before))
     }
 
     /// The photos chosen now, to choose again in another catalog.
@@ -130,7 +141,9 @@ impl Library {
     /// Goes on renaming these photos, if any are left.
     fn rename_again(&mut self, photos: Vec<usize>) {
         let renaming = self.organising.renaming.take().filter(|_| !photos.is_empty());
-        self.organising.renaming = renaming.map(|renaming| Renaming { photos, ..renaming });
+        if let Some(renaming) = renaming {
+            self.rename_as(photos, renaming.template);
+        }
     }
 }
 

@@ -146,6 +146,11 @@ impl Gallery {
         waits.filter(|wait| *wait > 0.0).min_by(f64::total_cmp)
     }
 
+    /// The picture for exactly `key` if it is here, without asking for it.
+    pub fn here(&self, key: &Key) -> Option<&TextureHandle> {
+        self.textures.get(key)
+    }
+
     /// Whether the picture for exactly `key` is here.
     pub fn holds(&self, key: &Key) -> bool {
         self.textures.contains_key(key)

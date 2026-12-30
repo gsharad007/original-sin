@@ -5,6 +5,7 @@ use sin_core::ContentHash;
 use sin_library::organise::Job;
 use sin_output::export::Format;
 use sin_output::watermark::{Corner, Watermark};
+use sin_sight::faces::{Faces as Index, Searched, Spotted};
 
 use super::writer::{Save, Unsaved};
 use super::*;
@@ -218,8 +219,11 @@ fn location_histories_are_read_from_json_and_joined_with_tracks() {
 fn a_failed_sidecar_write_names_the_photo() {
     let folder = tempfile::tempdir().expect("temp");
     std::fs::create_dir(folder.path().join("a.jpg.xmp")).expect("blocker");
-    let result =
-        save(Save::Meta(folder.path().into(), vec![("a.jpg".into(), 0, Meta::default())], None));
+    let result = save(Save::Meta(
+        folder.path().into(),
+        vec![("a.jpg".into(), 0, Meta::default().into())],
+        None,
+    ));
     assert!(result.is_err_and(|why| why.contains("a.jpg")));
     std::fs::write(folder.path().join("file"), b"x").expect("file");
     let albums = save(Save::Albums(folder.path().join("file"), Albums::default()));
@@ -309,17 +313,20 @@ fn faces_are_found_even_without_the_recognition_model() {
 fn faces_are_grouped_in_the_background() {
     let (post, inbox) = post();
     let signature = sin_faces::Signature::made_up(0.0).expect("signature");
-    let candidates: Vec<_> = ["a.jpg", "b.jpg"]
-        .into_iter()
-        .map(|photo| Candidate {
-            photo: photo.into(),
-            area: sin_catalog::Area { x: 5000, y: 5000, w: 1000, h: 1000 },
-            signature: signature.clone(),
-            name: None,
-            apart: false,
-        })
-        .collect();
-    run_here(Cmd::GroupFaces(3, candidates), post);
+    let face = Spotted {
+        area: sin_catalog::Area { x: 5000, y: 5000, w: 1000, h: 1000 },
+        signature: Some(signature),
+        apart: false,
+    };
+    let mut gathering = faces::Gathering { asked: 3, photos: vec![], faces: Index::default() };
+    for (photo, byte) in [("a.jpg", 1), ("b.jpg", 2)] {
+        let content = ContentHash::from_bytes([byte; 32]);
+        let searched = Searched { recognised: true, faces: vec![face.clone()] };
+        gathering.faces.extend([(content, searched)]);
+        let facts = sin_core::Facts::bare(photo.into(), sin_core::MediaKind::Photo, content);
+        gathering.photos.push((facts.into(), Meta::default().into()));
+    }
+    run_here(Cmd::GroupFaces(gathering), post);
     let faces::Msg::Grouped(3, groups) = faces_message(&inbox) else { panic!("not grouped") };
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].faces.len(), 2);
@@ -339,7 +346,7 @@ fn the_writer_moves_photos_with_their_sidecars_in_turn() {
     let (post, inbox) = post();
     let writer = Writer::start(post);
     let meta = Meta { favorite: true, ..Meta::default() };
-    writer.write((root.path().into(), None), vec![("a.png".into(), 0, meta)]);
+    writer.write((root.path().into(), None), vec![("a.png".into(), 0, meta.into())]);
     writer.organise(
         (root.path().into(), None),
         Job::Relocate(vec![("a.png".into(), "trip/a.png".into())]),

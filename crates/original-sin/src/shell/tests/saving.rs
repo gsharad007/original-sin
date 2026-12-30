@@ -14,7 +14,7 @@ fn saving() -> (tempfile::TempDir, Shell) {
         .map(|n| {
             let name = PathBuf::from(format!("{n}.jpg"));
             std::fs::write(root.join(&name), n.to_string()).expect("a photo");
-            (name, 0, meta.clone())
+            (name, 0, meta.clone().into())
         })
         .collect();
     let mut shell = shell();
@@ -61,7 +61,7 @@ fn a_backup_has_all_that_was_said_before_it_began() {
 /// Has the shell save that these photos are favourites.
 fn favour(shell: &mut Shell, root: &Path, names: &[&str]) {
     let meta = sin_catalog::Meta { favorite: true, ..Default::default() };
-    let items = names.iter().map(|name| (name.into(), 0, meta.clone())).collect();
+    let items = names.iter().map(|name| (name.into(), 0, meta.clone().into())).collect();
     let write = library::Cmd::Write { root: root.into(), items };
     shell.run(Cmd::Library(write), &egui::Context::default());
 }

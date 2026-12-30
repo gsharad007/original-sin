@@ -30,7 +30,7 @@ fn paris() -> Entry {
         ..Meta::default()
     };
     let mut paris = entry("2023/paris.jpg", Some("2023:05:14 10:00:00"), meta);
-    paris.place_name = Some(PlaceName { city: "Paris".into(), country: "France".into() });
+    paris.place_name = Some(PlaceName { city: "Paris".into(), country: "France".into() }.into());
     paris.facts.camera = Camera::parse("Pixel");
     paris
 }
@@ -44,6 +44,12 @@ fn catalog() -> Catalog {
     albums.add("Trip", [Path::new("2023/paris.jpg")]);
     albums.save_search("Five", "rating>=5");
     Catalog::new(vec![rome, undated, paris(), old], albums)
+}
+
+/// Moves one photo; whether that was made.
+fn moved(catalog: &mut Catalog, from: &str, to: &str) -> bool {
+    let relocated = catalog.relocate(vec![(from.into(), to.into())], &mut Overview::default());
+    relocated.refused.is_empty()
 }
 
 fn names(catalog: &Catalog, chosen: &[usize]) -> Vec<String> {
@@ -121,14 +127,13 @@ fn trips_take_the_names_of_their_places_once_named() {
 fn moved_photos_keep_their_place_and_albums() {
     let mut catalog = catalog();
     let at = catalog.find(Path::new("2023/paris.jpg")).expect("paris");
-    let moved = catalog.relocate(Path::new("2023/paris.jpg"), "trips/paris.jpg".into());
-    assert_eq!(moved, Some(at));
+    assert!(moved(&mut catalog, "2023/paris.jpg", "trips/paris.jpg"));
     assert_eq!(catalog.find(Path::new("trips/paris.jpg")), Some(at));
     assert_eq!(catalog.find(Path::new("2023/paris.jpg")), None);
     assert!(catalog.albums.contains("Trip", Path::new("trips/paris.jpg")));
-    assert_eq!(catalog.relocate(Path::new("gone.jpg"), "x.jpg".into()), None);
-    let taken = catalog.relocate(Path::new("2019/old.jpg"), "trips/paris.jpg".into());
-    assert_eq!(taken, None, "a path already in the catalog");
+    assert!(!moved(&mut catalog, "gone.jpg", "x.jpg"));
+    let is_moved = moved(&mut catalog, "2019/old.jpg", "trips/paris.jpg");
+    assert!(!is_moved, "a path already in the catalog");
     assert!(catalog.find(Path::new("2019/old.jpg")).is_some());
 }
 
@@ -163,7 +168,7 @@ fn virtual_copies_move_with_their_photo_and_go_alone() {
     let paris = catalog.find(Path::new("2023/paris.jpg")).expect("paris");
     let first = catalog.add_copy(paris).expect("copy");
     catalog.add_copy(first).expect("second copy");
-    catalog.relocate(Path::new("2023/paris.jpg"), "trips/paris.jpg".into());
+    assert!(moved(&mut catalog, "2023/paris.jpg", "trips/paris.jpg"));
     assert_eq!(paths_of(&catalog, "trips/paris.jpg"), [0, 1, 2]);
     let removed =
         catalog.remove_copies(&[("trips/paris.jpg".into(), 1), ("trips/paris.jpg".into(), 0)]);
@@ -385,6 +390,7 @@ fn places_are_named_from_a_gazetteer() {
 }
 
 mod alike;
+mod changes;
 mod found;
 mod renaming;
 mod roughly;

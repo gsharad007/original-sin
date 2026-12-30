@@ -127,7 +127,7 @@ fn the_raw_file_kept_with_a_photo_is_no_copy_of_it() {
 #[test]
 fn spare_copies_are_rejected_and_what_was_said_of_them_goes_to_the_best() {
     let said = |entry: Entry, edits: &[Edit]| {
-        let meta = edits.iter().fold(entry.meta.clone(), |meta, edit| edit.applied(&meta));
+        let meta = edits.iter().fold(entry.meta.clone(), |meta, edit| edit.applied(&meta).into());
         Entry { meta, ..entry }
     };
     let tag = Edit::AddTag(Tag::parse("sea").expect("tag"));

@@ -14,7 +14,7 @@ fn photo(people: &[&str], place: bool, caption: Option<&str>) -> Entry {
     let meta = Meta { people, caption: caption.map(str::to_owned), ..Meta::default() };
     let mut entry = Entry::new(Facts { local, ..bare }, meta);
     let rome = PlaceName { city: "Rome".into(), country: "Italy".into() };
-    entry.place_name = place.then_some(rome);
+    entry.place_name = place.then_some(rome.into());
     entry
 }
 

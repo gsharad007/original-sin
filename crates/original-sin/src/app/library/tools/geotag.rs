@@ -2,7 +2,7 @@
 //! history was when they were taken.
 
 use sin_catalog::gpx::Track;
-use sin_catalog::{Edit, Entry, Meta};
+use sin_catalog::{Edit, Entry, Held, Meta};
 use sin_core::UtcSecond;
 use time::OffsetDateTime;
 
@@ -60,7 +60,7 @@ impl Library {
         track: &Track,
         typed: Option<i64>,
         tally: &mut Tally,
-    ) -> Vec<(usize, Meta)> {
+    ) -> Vec<(usize, Held<Meta>)> {
         let Some(entry) = self.catalog.get(at) else { return Vec::new() };
         if entry.place().is_some() {
             tally.kept += 1;

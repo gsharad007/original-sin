@@ -39,7 +39,9 @@ impl Library {
             [one] => format!("Made {}, with edits of its own.", self.named(*one)),
             _ => format!("Made {} virtual copies, each with edits of its own.", made.len()),
         });
-        self.recount();
+        let copies: Vec<Entry> =
+            made.iter().filter_map(|&at| self.catalog.get(at)).cloned().collect();
+        self.catalog.count_change(&mut self.overview, (&[], &copies));
         self.reselect();
         self.selected = made.iter().copied().collect();
         self.anchor = Some(first);
@@ -88,8 +90,7 @@ impl Library {
             going.iter().any(|(path, copy)| *copy == entry.copy && path == entry.path())
         });
         let removed = self.catalog.remove_copies(&going);
-        self.moved_on(next);
-        removed
+        self.went(next, removed)
     }
 
     /// Whether every chosen photo is a virtual copy, so binning them

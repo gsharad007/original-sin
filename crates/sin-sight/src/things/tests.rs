@@ -37,14 +37,14 @@ fn a_wrong_word_is_forgotten_and_stays_forgotten() {
     assert!(things.needs(cat), "taking a word off is not naming");
     let mut newer = newer;
     newer.extend([(cat, vec![seen("cat", 90), seen("baby", 50)])]);
-    assert!(things.take(newer), "the newer search had the words still on");
+    assert!(things.take(&newer), "the newer search had the words still on");
     assert_eq!(
         (things.words(dog), things.words(cat)),
         (vec!["dog".to_owned()], vec!["cat".to_owned()])
     );
     assert_eq!(things.put_off(dog, before), ["sofa"]);
     assert_eq!(things.words(dog), ["dog", "sofa"]);
-    assert!(!things.clone().take(things.clone()));
+    assert!(!things.clone().take(&things));
 }
 
 #[test]
