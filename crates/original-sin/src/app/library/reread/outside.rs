@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use sin_catalog::Meta;
+use sin_catalog::{Held, Meta};
 use sin_engine::Reuse;
 use sin_library::{Opened, Retold};
 
@@ -48,7 +48,7 @@ impl Library {
 
     fn take_retold(&mut self, told: Retold) -> Vec<Cmd> {
         let photos = told.photos.into_iter();
-        let before: Vec<(usize, Meta)> =
+        let before: Vec<(usize, Held<Meta>)> =
             photos.filter_map(|(path, copy, meta)| self.say_anew((path, copy), meta)).collect();
         let albums = told.albums.filter(|albums| *albums != self.catalog.albums);
         self.shares = told.shares.unwrap_or_else(|| std::mem::take(&mut self.shares));
@@ -63,13 +63,17 @@ impl Library {
 
     /// Says this of a photo instead; gives what was said, if that was not
     /// the same.
-    fn say_anew(&mut self, (path, copy): (PathBuf, u16), meta: Meta) -> Option<(usize, Meta)> {
+    fn say_anew(
+        &mut self,
+        (path, copy): (PathBuf, u16),
+        meta: Meta,
+    ) -> Option<(usize, Held<Meta>)> {
         let at = self.catalog.find_copy(&path, copy)?;
         let is_new = self.catalog.get(at)?.meta != meta;
         is_new.then(|| self.catalog.replace_meta(at, meta)).flatten().map(|before| (at, before))
     }
 
-    fn show_retold(&mut self, before: &[(usize, Meta)]) -> Vec<Cmd> {
+    fn show_retold(&mut self, before: &[(usize, Held<Meta>)]) -> Vec<Cmd> {
         self.name_places_of(before.iter().map(|(at, _)| *at).collect());
         self.catalog.recount(&mut self.overview, before);
         self.reselect();

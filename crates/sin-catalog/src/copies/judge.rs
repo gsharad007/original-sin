@@ -1,8 +1,10 @@
 //! What a photo is to a better one, and which of a group is the best.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
+use foldhash::HashSet;
+use rayon::prelude::*;
 use sin_core::{ContentHash, Dimensions, Facts};
 
 use super::{Copies, Kin};
@@ -33,13 +35,12 @@ impl Judge<'_> {
     /// The groups put in order, the surest copies first, with what each
     /// photo in them is.
     pub(crate) fn sorted(&self, mut groups: Vec<Vec<usize>>) -> Copies {
-        for group in &mut groups {
+        let kin = groups.par_iter_mut().flat_map_iter(|group| {
             group.sort_by_cached_key(|&at| Reverse(self.rank(at)));
-        }
-        let kin = groups.iter().flat_map(|group| self.within(group)).collect();
-        let copies = Copies { groups: Vec::new(), kin };
-        groups.sort_by_key(|group| (copies.least(group), group.iter().min().copied()));
-        Copies { groups, ..copies }
+            self.within(group)
+        });
+        let kin = kin.collect();
+        Copies::default().with(Copies { groups, kin })
     }
 
     /// What makes a photo the one to keep: what the user said of it, the

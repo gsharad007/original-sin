@@ -13,6 +13,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
+use sin_catalog::Held;
 use sin_core::ContentHash;
 use sin_engine::{Cancel, Cancelled};
 use sin_things::{Namer, Seen};
@@ -25,8 +26,8 @@ use sin_imaging::picture::thumbnail;
 /// taken off photos.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Things {
-    known: HashMap<ContentHash, Vec<Seen>>,
-    off: HashMap<ContentHash, Vec<String>>,
+    known: Held<HashMap<ContentHash, Held<Vec<Seen>>>>,
+    off: Held<HashMap<ContentHash, Vec<String>>>,
 }
 
 /// One line per photo: its content hash, then a `word=percent` field for
@@ -39,21 +40,21 @@ impl Kept for Things {
     fn read(text: &str) -> Self {
         let (off, known): (Vec<&str>, Vec<&str>) = text.lines().partition(|l| l.starts_with('-'));
         Self {
-            known: known.into_iter().filter_map(parse_line).collect(),
-            off: off.into_iter().filter_map(parse_off).collect(),
+            known: known.into_iter().filter_map(parse_line).collect::<HashMap<_, _>>().into(),
+            off: off.into_iter().filter_map(parse_off).collect::<HashMap<_, _>>().into(),
         }
     }
 
     fn text(&self) -> Result<String, std::fmt::Error> {
         let mut text = String::new();
-        for (content, seen) in &self.known {
+        for (content, seen) in self.known.iter() {
             write!(text, "{content}")?;
-            for Seen { word, sure } in seen {
+            for Seen { word, sure } in seen.iter() {
                 write!(text, "\t{word}={sure}")?;
             }
             text.push('\n');
         }
-        for (content, words) in &self.off {
+        for (content, words) in self.off.iter() {
             writeln!(text, "-{content}\t{}", words.join("\t"))?;
         }
         Ok(text)
@@ -62,8 +63,9 @@ impl Kept for Things {
 
 impl Things {
     /// The words the photo with this content was named with, if it was named.
+    #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<&[Seen]> {
-        self.known.get(&content).map(Vec::as_slice)
+        self.known.get(&content).map(|seen| seen.as_slice())
     }
 
     /// The words for a photo, surest first, less those taken off; none if
@@ -100,7 +102,7 @@ impl Things {
 
     /// Adds the words of some photos, replacing what was known of them.
     pub fn extend(&mut self, named: impl IntoIterator<Item = (ContentHash, Vec<Seen>)>) {
-        self.known.extend(named);
+        self.known.extend(named.into_iter().map(|(photo, seen)| (photo, seen.into())));
     }
 
     /// Takes `word` off a photo a model got wrong, for good. Returns the
@@ -126,13 +128,14 @@ impl Things {
     /// Takes the photos a newer search named, keeping what is known here,
     /// words taken off included. Returns whether the two differed on a
     /// photo both know, or on the words taken off, so this is saved again.
-    pub fn take(&mut self, newer: Self) -> bool {
-        let mut differed = self.off != newer.off;
-        for (content, seen) in newer.known {
-            match self.known.get(&content) {
-                Some(known) => differed |= *known != seen,
-                None => drop(self.known.insert(content, seen)),
-            }
+    pub fn take(&mut self, newer: &Self) -> bool {
+        let known = |content: &ContentHash| self.known.get(content);
+        let differs = |(content, seen)| known(content).is_some_and(|known| known != seen);
+        let differed = self.off != newer.off || newer.known.iter().any(differs);
+        let fresh = newer.known.iter().filter(|(content, _)| known(content).is_none());
+        let fresh: Vec<_> = fresh.map(|(content, seen)| (*content, seen.clone())).collect();
+        if !fresh.is_empty() {
+            self.known.extend(fresh);
         }
         differed
     }
@@ -150,11 +153,11 @@ impl Things {
     }
 }
 
-fn parse_line(line: &str) -> Option<(ContentHash, Vec<Seen>)> {
+fn parse_line(line: &str) -> Option<(ContentHash, Held<Vec<Seen>>)> {
     let mut fields = line.split('\t');
     let content = ContentHash::parse_hex(fields.next()?)?;
     let seen = fields.map(parse_seen).collect::<Option<Vec<_>>>()?;
-    Some((content, seen))
+    Some((content, seen.into()))
 }
 
 fn parse_off(line: &str) -> Option<(ContentHash, Vec<String>)> {

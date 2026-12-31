@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use sin_catalog::Albums;
+use sin_catalog::{Albums, Moves};
 
 use super::notes::{self, Notes};
 use super::photos;
@@ -50,12 +50,16 @@ fn join_albums(root: &Path, housed: &Housed<'_>, known: &HashSet<PathBuf>) -> io
 }
 
 fn joined(mut albums: Albums, housed: &Housed<'_>, known: &HashSet<PathBuf>) -> Albums {
-    for (from, to) in housed {
-        let names = albums.albums_of(from).into_iter().map(ToOwned::to_owned);
-        let names: Vec<String> = names.filter(|_| known.contains(*from)).collect();
-        albums.relocate(from, to);
+    let named = |from: &Path| -> Vec<String> {
+        albums.albums_of(from).into_iter().map(ToOwned::to_owned).collect()
+    };
+    let stay = housed.keys().filter(|from| known.contains(**from));
+    let stay: Vec<(&Path, Vec<String>)> = stay.map(|&from| (from, named(from))).collect();
+    let moves: Vec<_> = housed.iter().map(|(&from, &to)| (from, to)).collect();
+    albums.follow(&mut Moves::of(&moves));
+    for (from, names) in stay {
         for name in names {
-            albums.add(&name, [*from]);
+            albums.add(&name, [from]);
         }
     }
     albums

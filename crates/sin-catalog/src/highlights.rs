@@ -6,11 +6,15 @@
 //! one of each burst or set of look-alikes; and never what was rejected,
 //! nor, unless loved, blurry photos, shut eyes, screenshots or documents.
 
-use std::collections::{BTreeSet, HashMap};
+use std::cmp::Reverse;
+
+use foldhash::{HashMap, HashMapExt as _, HashSet};
+use rayon::slice::ParallelSliceMut as _;
+use sin_cast::{NearestFrom, SaturatingFrom};
 
 use crate::entry::Entry;
 use crate::meta::Flag;
-use sin_cast::{NearestFrom, SaturatingFrom};
+use crate::spread::picked;
 
 /// The fewest highlights a set gives, when it has that many photos.
 pub const FEWEST: usize = 12;
@@ -57,10 +61,33 @@ fn loved(entry: &Entry) -> bool {
     meta.favorite || meta.flag == Flag::Picked || meta.rating.stars() >= LOVED_STARS
 }
 
-/// Better photos sort later: by score, then open eyes, then sharpness.
-fn rank(entry: &Entry) -> (i32, bool, u16) {
-    let quality = entry.quality.unwrap_or_default();
-    (score(entry), !quality.has_closed_eyes(), quality.sharpness)
+/// A photo that may be a highlight, with what decides whether it is.
+struct Candidate {
+    at: usize,
+    /// Better photos sort later: by score, then open eyes, then sharpness.
+    rank: (i32, bool, u16),
+    is_loved: bool,
+    /// When it was taken; photos that do not say come last.
+    moment: (bool, Option<i64>),
+}
+
+impl Candidate {
+    /// None for a photo that was rejected.
+    fn of(at: usize, entry: &Entry) -> Option<Self> {
+        let quality = entry.quality.unwrap_or_default();
+        let moment = entry.moment();
+        (!entry.is_rejected()).then(|| Self {
+            at,
+            rank: (score(entry), !quality.has_closed_eyes(), quality.sharpness),
+            is_loved: loved(entry),
+            moment: (moment.is_none(), moment),
+        })
+    }
+
+    /// Better photos sort later, and the earlier of two alike.
+    const fn order(&self) -> ((i32, bool, u16), Reverse<usize>) {
+        (self.rank, Reverse(self.at))
+    }
 }
 
 /// The highlights of `chosen`, in its order. `alike` are sets of photos
@@ -68,78 +95,53 @@ fn rank(entry: &Entry) -> (i32, bool, u16) {
 #[must_use]
 pub fn pick(entries: &[Entry], chosen: &[usize], alike: &[Vec<usize>]) -> Vec<usize> {
     let wanted = how_many(chosen.len());
-    let candidates = one_of_each(entries, chosen, alike);
-    let mut loved: Vec<usize> =
-        candidates.iter().copied().filter(|&at| entries.get(at).is_some_and(loved)).collect();
-    loved.sort_by_key(|&at| std::cmp::Reverse((entries.get(at).map(rank), std::cmp::Reverse(at))));
-    loved.truncate(wanted);
-    let mut kept: BTreeSet<usize> = loved.into_iter().collect();
-    let mut extra = best_of_each_stretch(entries, &candidates, wanted, &kept);
-    extra.sort_by_key(|&at| std::cmp::Reverse((entries.get(at).map(rank), std::cmp::Reverse(at))));
-    extra.truncate(wanted.saturating_sub(kept.len()));
-    kept.extend(extra);
+    let open = picked(chosen, |_, &at| Candidate::of(at, entries.get(at)?));
+    let mut candidates = one_of_each(open, alike);
+    let loved = candidates.iter().filter(|photo| photo.is_loved).collect();
+    let mut kept: HashSet<usize> = best(loved, wanted).collect();
+    candidates.par_sort_unstable_by_key(|photo| (photo.moment, photo.at));
+    let extra = best_of_each_stretch(&candidates, wanted, &kept);
+    kept.extend(best(extra, wanted.saturating_sub(kept.len())));
     chosen.iter().copied().filter(|at| kept.contains(at)).collect()
 }
 
-/// The photos of `chosen` that are not rejected, keeping only the best of
-/// each set of alike photos.
-fn one_of_each(entries: &[Entry], chosen: &[usize], alike: &[Vec<usize>]) -> Vec<usize> {
-    let set_of: HashMap<usize, usize> = alike
-        .iter()
-        .enumerate()
-        .flat_map(|(set, members)| members.iter().map(move |&member| (member, set)))
-        .collect();
-    let open: Vec<usize> = chosen
-        .iter()
-        .copied()
-        .filter(|&at| entries.get(at).is_some_and(|e| !e.is_rejected()))
-        .collect();
-    let best = best_of_each(entries, &open, &set_of);
-    open.into_iter()
-        .filter(|at| set_of.get(at).is_none_or(|set| best.get(set) == Some(at)))
-        .collect()
+/// The best `most` of these photos.
+fn best(mut photos: Vec<&Candidate>, most: usize) -> impl Iterator<Item = usize> {
+    photos.sort_unstable_by_key(|photo| Reverse(photo.order()));
+    photos.into_iter().take(most).map(|photo| photo.at)
 }
 
-/// The best of `open` in each set, by rank, the earlier of two alike.
-fn best_of_each(
-    entries: &[Entry],
-    open: &[usize],
-    set_of: &HashMap<usize, usize>,
-) -> HashMap<usize, usize> {
-    let key = |at: usize| (entries.get(at).map(rank), std::cmp::Reverse(at));
-    let mut best: HashMap<usize, usize> = HashMap::new();
-    for &at in open {
-        let Some(&set) = set_of.get(&at) else { continue };
-        if best.get(&set).is_none_or(|&was| key(at) > key(was)) {
-            best.insert(set, at);
-        }
+/// These photos, keeping only the best of each set of alike photos.
+fn one_of_each(mut open: Vec<Candidate>, alike: &[Vec<usize>]) -> Vec<Candidate> {
+    let sets = alike.iter().enumerate();
+    let set_of: HashMap<usize, usize> =
+        sets.flat_map(|(set, members)| members.iter().map(move |&member| (member, set))).collect();
+    let mut best = HashMap::new();
+    for photo in &open {
+        let Some(&set) = set_of.get(&photo.at) else { continue };
+        let kept = best.entry(set).or_insert_with(|| photo.order());
+        *kept = photo.order().max(*kept);
     }
-    best
+    let is_best = |photo: &Candidate, set: &usize| best.get(set) == Some(&photo.order());
+    open.retain(|photo| set_of.get(&photo.at).is_none_or(|set| is_best(photo, set)));
+    open
 }
 
 /// The best photo of each of `wanted` stretches of time, each holding as
 /// many photos as the next or one fewer, that holds none of `kept`; none
 /// of a stretch whose best counts against itself.
-fn best_of_each_stretch(
-    entries: &[Entry],
-    candidates: &[usize],
+fn best_of_each_stretch<'a>(
+    by_time: &'a [Candidate],
     wanted: usize,
-    kept: &BTreeSet<usize>,
-) -> Vec<usize> {
-    let mut by_time = candidates.to_vec();
-    by_time.sort_by_key(|&at| (entries.get(at).map(|e| (e.moment().is_none(), e.moment())), at));
+    kept: &HashSet<usize>,
+) -> Vec<&'a Candidate> {
     let stretches = wanted.min(by_time.len());
     let bounds = |stretch: usize| stretch * by_time.len() / stretches.max(1);
     (0..stretches)
         .map(|stretch| by_time.get(bounds(stretch)..bounds(stretch + 1)).unwrap_or_default())
-        .filter(|stretch| !stretch.iter().any(|at| kept.contains(at)))
-        .filter_map(|stretch| {
-            stretch
-                .iter()
-                .copied()
-                .max_by_key(|&at| (entries.get(at).map(rank), std::cmp::Reverse(at)))
-        })
-        .filter(|&at| entries.get(at).is_some_and(|e| score(e) >= 0))
+        .filter(|stretch| !stretch.iter().any(|photo| kept.contains(&photo.at)))
+        .filter_map(|stretch| stretch.iter().max_by_key(|photo| photo.order()))
+        .filter(|Candidate { rank: (score, ..), .. }| *score >= 0)
         .collect()
 }
 

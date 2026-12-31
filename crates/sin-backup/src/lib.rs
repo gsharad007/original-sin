@@ -17,17 +17,18 @@
 //! `Other folders/D/Photos`.
 #![forbid(unsafe_code)]
 
-use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use sin_engine::{Cancel, Unfinished, is_unfinished};
+use sin_engine::{Cancel, Unfinished, is_unfinished, several};
 use walkdir::WalkDir;
 
 mod copying;
+mod disk;
 mod restore;
 mod rewrites;
 
 use copying::{Done, free_place, renew};
+use disk::Disk;
 pub use restore::{Found, KEPT_FOLDER, Lot, Order, Way, bring_back, compare, housed};
 use rewrites::Rewrites;
 
@@ -74,7 +75,7 @@ pub struct Plan<'a> {
     pub scans: Option<&'a Path>,
 }
 
-/// Backs the library up, file by file, until done or stopped: its own
+/// Backs the library up, a few files at once, until done or stopped: its own
 /// folder, then the `others` added to it. One not there, such as a disk
 /// not plugged in, is named in the summary as not backed up.
 ///
@@ -93,31 +94,33 @@ pub fn back_up(
     summary.failed.extend(missing.into_iter().map(|folder| (folder, NOT_THERE.to_owned())));
     let files = all_files(&places, &mut summary);
     let rewrites = Rewrites::load(plan);
-    let own = plan.backup.join(OWN_FOLDER);
-    fs::create_dir_all(&own).map_err(|why| format!("The backup folder takes no files: {why}"))?;
-    let unfinished = Unfinished::begun(plan.backup, &own);
-    let all = each(files, (cancel, report), |(at, relative)| {
+    let disk = Disk::holding(plan.backup)?;
+    let unfinished = Unfinished::begun(plan.backup, disk.own());
+    let one = |unfinished: &mut Unfinished, (at, relative): &(usize, PathBuf)| {
         // WHY: where a disk was mounted there may be an empty folder, which must not be filled
-        summary.lost |= !summary.lost && !own.is_dir();
-        let Some((from, to)) = places.get(at).filter(|_| !summary.lost) else { return };
+        let (from, to) = places.get(*at).filter(|_| !disk.is_gone())?;
         let place = Plan { library: from, backup: to, ..plan };
-        let outcome = back_up_one(rewrites.plan(place, &relative), &relative, &unfinished);
-        summary.count(shown((at, from), relative), outcome);
-    });
-    summary.stopped = !all;
+        let outcome = back_up_one(rewrites.plan(place, relative), relative, unfinished);
+        (!disk.is_gone()).then(|| (shown((*at, from), relative.clone()), outcome))
+    };
+    let done = each(&files, (cancel, report), || unfinished.beside(), one);
+    (summary.stopped, summary.lost) = (done.len() < files.len(), disk.was_gone());
+    done.into_iter().flatten().for_each(|(file, outcome)| summary.count(file, outcome));
     rewrites.compared(&summary);
     Ok(summary)
 }
 
-/// Does it to each file in turn, until stopped; whether it was not.
-fn each<T>(files: Vec<T>, (cancel, report): Watched<'_>, mut work: impl FnMut(T)) -> bool {
-    let (total, mut finished) = (files.len(), 0);
-    for (file, done) in files.into_iter().zip(1..).take_while(|_| !cancel.is_requested()) {
-        work(file);
-        report(done, total);
-        finished = done;
-    }
-    finished == total
+/// Does it to the files, a few at once, until stopped: what came of each,
+/// in their order, those not begun left out. Each thread has what `begin`
+/// gives it.
+fn each<I: Sync, W, T: Send>(
+    files: &[I],
+    (cancel, report): Watched<'_>,
+    begin: impl Fn() -> W + Sync,
+    work: impl Fn(&mut W, &I) -> T + Sync,
+) -> Vec<T> {
+    let (is_over, tell) = (|| cancel.is_requested(), |done| report(done, files.len()));
+    several(files, (&is_over, &tell), begin, work)
 }
 
 /// Every file of each folder, with which folder it is in; what could not

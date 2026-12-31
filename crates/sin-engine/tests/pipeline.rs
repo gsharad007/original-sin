@@ -101,6 +101,17 @@ fn absolution_never_overwrites_an_existing_file() {
 }
 
 #[test]
+fn a_cancelled_import_copies_nothing_more() {
+    let fixture = fixture();
+    let jobs = jobs_of(run(&fixture));
+    let roots = choose_roots(fixture.library.path(), fixture.takeout.path()).unwrap();
+    let cancel = Cancel::default();
+    cancel.request();
+    let outcomes = absolve(&roots, (&jobs, &Rewritten::default(), NOTHING), &cancel, &quiet);
+    assert!(!jobs.is_empty() && outcomes.is_empty(), "{outcomes:?}");
+}
+
+#[test]
 fn a_cancelled_scan_stops() {
     let fixture = fixture();
     let roots = choose_roots(fixture.library.path(), fixture.takeout.path()).unwrap();

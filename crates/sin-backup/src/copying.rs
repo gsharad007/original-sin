@@ -5,6 +5,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::Duration;
 
 use sin_engine::{Unfinished, publish};
@@ -37,7 +38,7 @@ pub(crate) fn renew(
     let (source, target) = files;
     let facts = fs::metadata(source).map_err(|e| e.to_string())?;
     let Ok(there) = fs::metadata(target) else { return add(files, unfinished) };
-    if same_file(&facts, &there) && (!deep || same_content(source, target)?) {
+    if same_file(&facts, &there) && (!deep || is_same(files, unfinished)?) {
         return Ok(Done::Unchanged);
     }
     let partial = copied(source, target, unfinished)?;
@@ -128,11 +129,20 @@ pub(crate) fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     a.len() == b.len() && near
 }
 
+fn is_same((source, target): (&Path, &Path), unfinished: &Unfinished) -> Result<bool, String> {
+    let _turn = unfinished.turn();
+    same_content(source, target)
+}
+
 /// Whether the backup's copy holds what the library's file does. A copy
-/// that cannot be read, as on a disk going bad, does not.
+/// that cannot be read, as on a disk going bad, does not. The two are read
+/// at once, as they are on two disks.
 pub(crate) fn same_content(source: &Path, copy: &Path) -> Result<bool, String> {
-    let ours = hash_file(source)?;
-    Ok(hash_file(copy).is_ok_and(|theirs| theirs == ours))
+    thread::scope(|scope| {
+        let theirs = scope.spawn(|| hash_file(copy));
+        let ours = hash_file(source)?;
+        Ok(theirs.join().is_ok_and(|theirs| theirs.is_ok_and(|theirs| theirs == ours)))
+    })
 }
 
 #[cfg(test)]

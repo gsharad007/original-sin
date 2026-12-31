@@ -52,7 +52,7 @@ impl Desk {
     }
 
     fn write(&self, name: &str, copy: u16, meta: &Meta) -> Vec<String> {
-        let item = (self.photo(name), copy, meta.clone());
+        let item = (self.photo(name), copy, meta.clone().into());
         let failed = write(&self.root(), Some(&crate::scans(&self.cache())), &[item]);
         failed.into_iter().map(|(_, why)| why).collect()
     }

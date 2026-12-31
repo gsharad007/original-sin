@@ -137,15 +137,15 @@ impl Findings {
     fn previewing(self, before: Option<&Path>) -> (Self, Vec<Cmd>) {
         let another = self.selected.clone().filter(|path| Some(path.as_path()) != before);
         let Some(path) = another else { return (self, vec![]) };
-        let (beside, better) = self.asked_for(self.better_than(&path));
+        let (beside, other) = self.asked_for(self.beside(&path));
         let measured = self.compared_pictures(&path);
         let (preview, mut wanted) = self.asked_for(Some(path));
-        wanted.extend(better);
+        wanted.extend(other);
         wanted.extend(measured);
         (Self { looks: Looks { preview, beside, sharpness: None }, ..self }, wanted)
     }
 
-    /// The preview of a Takeout file still to be read, and what reads it.
+    /// The preview of a file still to be read, and what reads it.
     fn asked_for(&self, path: Option<PathBuf>) -> (Preview, Vec<Cmd>) {
         let Some(path) = path.filter(|path| is_previewable(path)) else {
             return (Preview::Nothing, vec![]);

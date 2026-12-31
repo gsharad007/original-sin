@@ -4,16 +4,23 @@
 //! are made, and the crop and red-eye brushes work on it. Videos play
 //! here, with their sound, and can be trimmed.
 
-use eframe::egui::{self, Color32, CursorIcon, Rect, Sense, Stroke, TextureHandle, Vec2};
-use sin_catalog::{Develop, Entry};
+use eframe::egui::{self, Color32, CursorIcon, Rect, Sense, Stroke, Vec2};
+use sin_catalog::Entry;
 
-use super::{crop, faces, keys, picture, strip};
+use super::tile::Scene;
+use super::{crop, faces, keys, strip};
 use crate::app::Msg;
 use crate::app::library::retouch::{self, Brush};
 use crate::app::library::{Library, Viewer, Zoom, viewer};
-use crate::gallery::{Gallery, Key};
+use crate::gallery::Gallery;
 use crate::view::reach::{self, Surface};
 use sin_cast::NearestFrom;
+
+mod closely;
+mod photo;
+mod sharp;
+#[cfg(test)]
+pub(super) mod testing;
 
 /// Where a photo was drawn, for the brushes.
 struct Drawn {
@@ -34,13 +41,14 @@ pub(super) fn show(
 ) -> Vec<Msg> {
     let mut picked = Vec::new();
     let area = ui.available_rect_before_wrap();
-    let response = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG);
-    preload(library, view, gallery);
+    let response = ui.allocate_rect(area, Sense::CLICK.union(Sense::DRAG));
     let panes = panes(area, 1 + view.compare.len());
     let Some((&first, others)) = panes.split_first() else { return picked };
-    let main = draw(library, gallery, ui, (view.at, view), first);
+    let scene = Scene { library, gallery, ui };
+    scene.preload(view, first);
+    let main = scene.photo((view.at, view), first);
     for (&other, &pane) in view.compare.iter().zip(others) {
-        draw(library, gallery, ui, (other, view), pane);
+        scene.photo((other, view), pane);
     }
     picked.extend(handled(library, view, (&response, &main, first), ui));
     picked.extend(outlines(library, view.at, &main, &response, ui));
@@ -78,8 +86,9 @@ fn outlines(
     main: &Drawn,
     response: &egui::Response,
     ui: &egui::Ui,
-) -> Option<Msg> {
-    let rect = main.rect.filter(|_| library.faces.boxes && library.retouch.brush.is_none())?;
+) -> Vec<Msg> {
+    let shown = library.faces.boxes && library.retouch.brush.is_none();
+    let Some(rect) = main.rect.filter(|_| shown) else { return Vec::new() };
     let recipe = library.shown_develop(at);
     let drawn = faces::Drawn { size: main.size, turns: main.turns, recipe: &recipe, rect };
     faces::outlines(library, at, &drawn, response, ui)
@@ -90,26 +99,6 @@ fn advance(next_at: f64, ui: &egui::Ui) -> Option<Msg> {
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
     let now = ui.input(|input| input.time);
     (now >= next_at).then(|| viewer::Msg::Advance(now).into())
-}
-
-/// What to draw for a photo: the video's picture as it plays, else the
-/// photo with its edits, else its thumbnail while that loads.
-fn picture_of<'a>(
-    library: &Library,
-    gallery: &'a Gallery,
-    (at, view): (usize, &Viewer),
-    recipe: &Develop,
-) -> Option<&'a TextureHandle> {
-    let entry = library.catalog.get(at)?;
-    let playing = gallery
-        .video
-        .as_ref()
-        .filter(|showing| at == view.at && Some(&showing.path) == library.video_in_view().as_ref());
-    let full = Key::full_with(entry, recipe.clone());
-    playing
-        .and_then(|showing| showing.texture.as_ref())
-        .or_else(|| gallery.get(&full))
-        .or_else(|| gallery.get(&Key::thumb(entry)))
 }
 
 /// One pane per photo: whole, side by side, or two by two.
@@ -127,69 +116,6 @@ fn panes(area: Rect, count: usize) -> Vec<Rect> {
             [a, b, c, d].into_iter().take(count).map(|pane| pane.shrink(2.0)).collect()
         }
     }
-}
-
-/// Asks for the photos either side before the one on screen, so stepping
-/// shows them at once. The loader works newest wish first, so the photo on
-/// screen, asked for after these, still comes first.
-fn preload(library: &Library, view: &Viewer, gallery: &Gallery) {
-    for steps in [1, -1] {
-        let near = library.following(view.at, steps).and_then(|at| library.catalog.get(at));
-        if let Some(entry) = near.filter(|e| !e.is_video()) {
-            gallery.want(&Key::full(entry));
-        }
-    }
-}
-
-/// Draws one photo with the edits the viewer shows for it.
-fn draw(
-    library: &Library,
-    gallery: &Gallery,
-    ui: &mut egui::Ui,
-    (at, view): (usize, &Viewer),
-    area: Rect,
-) -> Drawn {
-    let nothing = Drawn { fitted: 1.0, rect: None, size: Vec2::ZERO, turns: 0 };
-    let Some(entry) = library.catalog.get(at) else { return nothing };
-    let (rotation, recipe) = (entry.meta.rotation, library.shown_develop(at));
-    let Some(texture) = picture_of(library, gallery, (at, view), &recipe) else {
-        picture::placeholder(ui, area.shrink(40.0), if entry.is_video() { "" } else { "\u{2026}" });
-        return nothing;
-    };
-    let size = texture.resolution_vec2();
-    let ratio = full_size_ratio(entry, &recipe, size);
-    let fitted = whole(picture::turned(texture, rotation), area.size(), ratio);
-    let scale = match view.zoom {
-        Zoom::Fit => fitted,
-        Zoom::Scale(scale) => scale * ratio,
-    };
-    let centre = area.center() + Vec2::new(view.pan.0, view.pan.1);
-    let painter_ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
-    picture::paint(&painter_ui, texture, centre, scale, rotation);
-    let rect = Rect::from_center_size(centre, picture::turned(texture, rotation) * scale);
-    Drawn { fitted: fitted / ratio, rect: Some(rect), size, turns: rotation.turns() }
-}
-
-/// The scale at which the whole photo shows, up to its own size: a small
-/// stand-in fills the place the photo takes once it has loaded, so that
-/// nothing jumps.
-fn whole(texture: Vec2, area: Vec2, ratio: f32) -> f32 {
-    picture::fit_scale(texture, area, ratio.max(1.0))
-}
-
-/// How many photo pixels one texture pixel stands for, so 100% means the
-/// photo's own size even while only a thumbnail is loaded, or a crop.
-fn full_size_ratio(entry: &Entry, recipe: &Develop, texture: Vec2) -> f32 {
-    let Some(shape) = entry.facts.shape else { return 1.0 };
-    let (width, height) = (pixels(shape.width()), pixels(shape.height()));
-    let [left, top, right, bottom] = recipe.mapping(1.0, 1.0).crop().map(fraction);
-    let (across, down) = (right - left, bottom - top);
-    let landscape = texture.x / across >= texture.y / down;
-    let (width, height) =
-        if landscape == (width >= height) { (width, height) } else { (height, width) };
-    let longest = (width * across).max(height * down);
-    let shown = texture.x.max(texture.y);
-    if shown > 0.0 { longest / shown } else { 1.0 }
 }
 
 fn fraction(value: f64) -> f32 {
@@ -373,10 +299,6 @@ fn cross(at: egui::Pos2, ui: &egui::Ui) {
     ui.painter().line_segment([at - Vec2::Y * 8.0, at + Vec2::Y * 8.0], line);
 }
 
-fn pixels(count: u32) -> f32 {
-    f32::nearest_from(count)
-}
-
 fn gestures(
     (response, pane): (&egui::Response, Rect),
     ui: &egui::Ui,
@@ -425,14 +347,5 @@ mod tests {
             [viewer::Msg::ZoomBy { factor: 2.0, fitted: 0.5 }, viewer::Msg::Pan(-100.0, -50.0)];
         assert_eq!(zoomed, expected);
         assert_eq!(zoomed_at(Vec2::ZERO, 0.4, (&view, 0.5)), [viewer::Msg::Zoom(Zoom::Fit)]);
-    }
-
-    #[test]
-    fn a_stand_in_takes_the_place_the_photo_will() {
-        let (area, thumb) = (Vec2::new(800.0, 600.0), Vec2::new(240.0, 160.0));
-        for photo in [Vec2::new(6000.0, 4000.0), Vec2::new(480.0, 320.0)] {
-            let stand_in = thumb * whole(thumb, area, photo.x / thumb.x);
-            assert!((stand_in - photo * whole(photo, area, 1.0)).length() < 0.01, "{photo:?}");
-        }
     }
 }

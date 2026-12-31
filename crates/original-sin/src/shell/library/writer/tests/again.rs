@@ -40,7 +40,7 @@ impl Blocked {
 
     fn write(&self, name: &str, meta: Meta) {
         let place = (self.root.path().into(), None);
-        self.writer.write(place, vec![(name.into(), 0, meta)]);
+        self.writer.write(place, vec![(name.into(), 0, meta.into())]);
     }
 }
 

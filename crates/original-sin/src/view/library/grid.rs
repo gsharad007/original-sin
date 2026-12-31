@@ -4,13 +4,12 @@
 use std::sync::Arc;
 
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, ScrollArea, vec2};
-use sin_catalog::when::whole_month;
-use sin_catalog::{Collection, Entry, SortKey};
+use sin_catalog::{Collection, SortKey};
 
 use super::copies;
 use super::fixed::pane;
 use super::keys;
-use super::layout::{GAP, HEADING, Layout, Period, Row, squares};
+use super::layout::{GAP, HEADING, Layout, Row, squares};
 use super::tile::Scene;
 use crate::app::Msg;
 use crate::app::library::{Library, browse};
@@ -75,7 +74,7 @@ fn laid_out(library: &Library, (columns, side): (usize, f32), ui: &egui::Ui) -> 
 
 fn new_layout(library: &Library, squares: (usize, f32)) -> Layout {
     if by_date(library) {
-        Layout::by_period(&periods(library), squares)
+        Layout::by_period(&library.catalog.months(&library.shown), squares)
     } else if let Some(runs) = grouped(library).then(|| copies::runs(library)).flatten() {
         Layout::by_run(runs, squares)
     } else {
@@ -91,12 +90,6 @@ fn by_date(library: &Library) -> bool {
 /// Whether the photos are shown in groups that belong together.
 const fn grouped(library: &Library) -> bool {
     matches!(library.collection, Collection::Duplicates | Collection::Bursts)
-}
-
-/// The month each photo was taken in, or what is known of when it was.
-fn periods(library: &Library) -> Vec<Period> {
-    let entries = library.shown.iter().map(|&at| library.catalog.get(at));
-    entries.map(|entry| entry.and_then(Entry::days).map(whole_month)).collect()
 }
 
 /// A scroll area that brings the focused photo into view when the focus

@@ -1,17 +1,16 @@
-use image::{Rgba, RgbaImage};
-use sin_catalog::develop::{Point, Spot};
+use image::{DynamicImage, Rgba, RgbaImage};
+use sin_catalog::develop::{Develop, Point, Spot};
 
 use super::*;
-use crate::develop::{on_bytes, widened};
+use crate::develop::developed;
 
 fn spot(x: f64, y: f64, radius: f64) -> Spot {
     Spot::new(x, y, radius).expect("spot")
 }
 
 fn mended(pixels: &RgbaImage, patch: Patch) -> RgbaImage {
-    let mut pixels = pixels.clone();
-    on_bytes(&mut pixels, |pixels| mend(pixels, patch));
-    pixels
+    let recipe = Develop { patches: vec![patch], ..Develop::default() };
+    developed(&DynamicImage::ImageRgba8(pixels.clone()), &recipe, None)
 }
 
 #[test]
@@ -54,7 +53,8 @@ fn the_source_found_avoids_busy_parts() {
         }
     }
     plain.put_pixel(100, 100, Rgba([0, 0, 0, 255]));
-    let source = best_source(&widened(&plain), (100.5, 100.5), 8.0);
+    let source =
+        best_source(&DynamicImage::ImageRgba8(plain.clone()).into_rgba16(), (100.5, 100.5), 8.0);
     assert!(source.0 + 8.0 < 115.0 || source.0 - 8.0 > 155.0, "{source:?}");
     let healed = mended(&plain, Patch::heal(spot(0.5025, 0.5025, 0.04)));
     assert_eq!(healed.get_pixel(100, 100).0, [120, 120, 120, 255]);

@@ -99,8 +99,8 @@ pub(super) fn rows(library: &Library, section: Section, range: Range<usize>) -> 
     let o = &library.overview;
     match section {
         Section::Timeline => {
-            let years = o.years.iter().rev().flat_map(|year| self::year(library, year));
-            part(roughly(library).chain(years), range, |row| row)
+            let years = o.years.iter().flat_map(|year| self::year(library, year));
+            part(years.chain(roughly(library)), range, |row| row)
         }
         Section::Places => nested(o.countries.iter(), range, |found| country(library, found)),
         Section::Trips => part(o.trips.iter().rev(), range, |trip| self::trip(library, trip)),
@@ -190,10 +190,10 @@ fn roughly(library: &Library) -> impl Iterator<Item = Row> {
         .map(|&(when, count)| Row::new(library, when.to_string(), count, Collection::Roughly(when)))
 }
 
-/// A year, which shows all of it, then its months.
+/// A year, which shows all of it, then its months, the latest first.
 fn year(library: &Library, year: &Year) -> Vec<Row> {
     let whole = Row::new(library, year.year.to_string(), year.count, Collection::Year(year.year));
-    let months = year.months.iter().map(|&(month, count)| {
+    let months = year.months.iter().rev().map(|&(month, count)| {
         let shows = Collection::Month(year.year, month);
         Row::new(library, month_name(month).to_owned(), count, shows).under()
     });

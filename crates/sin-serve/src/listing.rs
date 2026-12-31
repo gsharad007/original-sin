@@ -58,7 +58,7 @@ impl From<&Entry> for Photo {
 }
 
 fn about(entry: &Entry) -> String {
-    let place = entry.place_name.as_ref().map(PlaceName::label);
+    let place = entry.place_name.as_deref().map(PlaceName::label);
     let said = [entry.when_text(), place, entry.caption().map(str::to_owned)];
     said.into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ")
 }

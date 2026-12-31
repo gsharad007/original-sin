@@ -81,8 +81,10 @@ fn opened(root: &Path) -> Result<Catalog, Box<dyn Error>> {
 /// Each photo and virtual copy, with its bytes and all that is said of it.
 fn shown(catalog: &Catalog) -> Vec<(PathBuf, u16, ContentHash, Meta)> {
     let each = catalog.entries().iter();
-    each.map(|entry| (entry.path().to_owned(), entry.copy, entry.facts.content, entry.meta.clone()))
-        .collect()
+    each.map(|entry| {
+        (entry.path().to_owned(), entry.copy, entry.facts.content, Meta::clone(&entry.meta))
+    })
+    .collect()
 }
 
 #[test]

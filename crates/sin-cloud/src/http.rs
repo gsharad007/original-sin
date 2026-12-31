@@ -148,6 +148,8 @@ pub enum Failure {
     Io(String),
     /// The user stopped the work.
     Cancelled,
+    /// The user did not finish signing in within the time given.
+    Late,
 }
 
 impl std::fmt::Display for Failure {
@@ -160,6 +162,7 @@ impl std::fmt::Display for Failure {
             Self::Format(why) => write!(f, "unexpected answer: {why}"),
             Self::Io(why) => write!(f, "could not save: {why}"),
             Self::Cancelled => f.write_str("cancelled"),
+            Self::Late => f.write_str("the sign-in was not finished in the browser in time"),
         }
     }
 }

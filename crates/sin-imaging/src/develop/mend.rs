@@ -5,16 +5,18 @@
 //! copied, so the edge disappears.
 
 use image::imageops;
+use sin_cast::{NearestFrom, pixel_count};
 use sin_catalog::develop::{Mend, Patch};
 
 use super::effects::smoothstep;
-use super::{Deep, Level, bilinear, each_in_circle, pixel_count};
+use super::red_eye::each_in_circle;
+use super::{Deep, Level, bilinear};
 use crate::channels::paired;
 
 /// Places round a circle where light and colour are compared.
 const AROUND: usize = 24;
 /// The part of the radius that is covered fully; the rest fades out.
-const SOLID: f64 = 0.7;
+const SOLID: f32 = 0.7;
 
 /// Covers one patch's spot.
 pub(super) fn mend(pixels: &mut Deep, patch: Patch) {
@@ -113,9 +115,7 @@ impl Ring {
         for (&(px, py), difference) in self.places.iter().zip(&self.differences) {
             let weight = 1.0 / (dx - px).hypot(dy - py).powi(2).max(1e-6);
             weights += weight;
-            for (sum, part) in total.iter_mut().zip(difference) {
-                *sum += weight * part;
-            }
+            total = paired(total, *difference, |sum, part| weight.mul_add(part, sum));
         }
         total.map(|sum| sum / weights)
     }
@@ -130,7 +130,7 @@ fn cover(
     shift: Option<&Ring>,
 ) {
     each_in_circle(pixels, ((cx, cy), radius), |pixel, offset, distance| {
-        let weight = 1.0 - smoothstep(SOLID, 1.0, distance);
+        let weight = 1.0 - f64::from(smoothstep(SOLID, 1.0, f32::nearest_from(distance)));
         blend(pixel, covering(taken, shift, offset), weight);
     });
 }
@@ -146,8 +146,8 @@ fn covering(taken: &Taken, shift: Option<&Ring>, offset: (f64, f64)) -> [f64; 3]
 
 fn blend(pixel: &mut [u16; 4], new: [f64; 3], weight: f64) {
     for (value, new) in pixel.iter_mut().zip(new) {
-        let old = value.level();
-        *value = u16::of((new - old).mul_add(weight, old));
+        let old = f64::from(value.level());
+        *value = u16::of(f32::nearest_from((new - old).mul_add(weight, old)));
     }
 }
 

@@ -139,3 +139,18 @@ fn two_pictures_with_one_identifier_are_paired_by_name_or_not_at_all() {
     assert_eq!(stacks.cover_of(2), None, "a HEIC and a JPEG of one name");
     assert_eq!(stacks.cover_of(5), Some(4), "the edited copy is named otherwise");
 }
+
+#[test]
+fn a_partner_by_name_and_by_identifier_is_kept_once() {
+    let stacks = Stacks::find(&[live("IMG_0001.HEIC", 1), live("IMG_0001.MOV", 1)]);
+    assert_eq!(stacks.partners(0), [1]);
+}
+
+#[test]
+fn a_stack_is_parted_only_when_its_cover_goes_without_a_partner() {
+    let entries = [file("a.jpg", 1, None), file("a.dng", 1, None), file("b.jpg", 1, None)];
+    let stacks = Stacks::find(&entries);
+    assert!(stacks.are_parted(|at| at == 0));
+    assert!(!stacks.are_parted(|at| at == 1), "the cover stays");
+    assert!(!stacks.are_parted(|at| at == 2) && !stacks.are_parted(|_| true));
+}

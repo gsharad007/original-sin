@@ -119,6 +119,7 @@ pub enum sin_cloud::http::Failure
 pub sin_cloud::http::Failure::Cancelled
 pub sin_cloud::http::Failure::Format(alloc::string::String)
 pub sin_cloud::http::Failure::Io(alloc::string::String)
+pub sin_cloud::http::Failure::Late
 pub sin_cloud::http::Failure::Network(alloc::string::String)
 pub sin_cloud::http::Failure::Status(u16, alloc::string::String)
 impl core::clone::Clone for sin_cloud::http::Failure
@@ -204,7 +205,7 @@ impl core::marker::StructuralPartialEq for sin_cloud::oauth::Client
 pub struct sin_cloud::oauth::Pending
 impl sin_cloud::oauth::Pending
 pub fn sin_cloud::oauth::Pending::begin(&sin_cloud::oauth::Client, &str) -> core::result::Result<(Self, alloc::string::String), sin_cloud::http::Failure>
-pub fn sin_cloud::oauth::Pending::finish(self, &dyn sin_cloud::http::Transport, &sin_cloud::oauth::Client, core::time::Duration) -> core::result::Result<sin_cloud::oauth::Tokens, sin_cloud::http::Failure>
+pub fn sin_cloud::oauth::Pending::finish(self, &dyn sin_cloud::http::Transport, &sin_cloud::oauth::Client, (core::time::Duration, &core::sync::atomic::AtomicBool)) -> core::result::Result<sin_cloud::oauth::Tokens, sin_cloud::http::Failure>
 pub struct sin_cloud::oauth::Session
 impl sin_cloud::oauth::Session
 pub fn sin_cloud::oauth::Session::access(&mut self, &dyn sin_cloud::http::Transport) -> core::result::Result<alloc::string::String, sin_cloud::http::Failure>

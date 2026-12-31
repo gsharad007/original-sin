@@ -51,6 +51,25 @@ fn effects_turn_on_from_their_sliders_and_boxes() {
 }
 
 #[test]
+fn a_double_click_on_a_slider_puts_it_back_to_rest() {
+    let mut harness = editing_a();
+    for _ in 0..3 {
+        nudge(&mut harness, "Exposure", Key::ArrowRight);
+    }
+    assert_eq!(recipe(&harness).exposure, 3);
+    let slider = harness.get_by_role_and_label(Role::Slider, "Exposure").rect();
+    let at = slider.left_center() + egui::vec2(12.0, 0.0);
+    harness.ctx.options_mut(|options| options.input_options.max_double_click_delay = 2.0);
+    harness.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false, true, false] {
+        let (button, modifiers) = (egui::PointerButton::Primary, egui::Modifiers::NONE);
+        harness.event(egui::Event::PointerButton { pos: at, button, pressed, modifiers });
+    }
+    harness.run();
+    assert_eq!(recipe(&harness).exposure, 0);
+}
+
+#[test]
 fn the_focal_brush_keeps_the_clicked_part_in_colour() {
     let mut harness = editing_a();
     open(&mut harness, "Effects");

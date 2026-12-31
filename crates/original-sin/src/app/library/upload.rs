@@ -68,13 +68,15 @@ impl Library {
         }
     }
 
-    /// Uploads copies of the chosen photos, or of every shown photo.
+    /// Uploads copies of the photo in the viewer, of the chosen photos, or
+    /// of every shown photo when none is chosen.
     pub(super) fn start_upload(&mut self, root: PathBuf) -> Vec<Cmd> {
-        let items = self.export_items(&self.batch());
-        if items.is_empty() {
-            self.notice = Some("There are no photos here to upload.".to_owned());
+        let batch = self.taken();
+        if let Some(why) = self.nothing_to("upload", &batch) {
+            self.notice = Some(why);
             return Vec::new();
         }
+        let items = self.export_items(&batch);
         let uploading = Uploading {
             root,
             items,
@@ -82,15 +84,14 @@ impl Library {
             title: self.share_title(),
             signing: Signing::default(),
         };
-        let total = uploading.items.len();
-        self.start(Kind::Upload, total, Cmd::Upload(Box::new(uploading)))
+        self.start_copies(&batch, (Kind::Upload, Cmd::Upload(Box::new(uploading))))
     }
 
     fn uploaded(&mut self, uploaded: Result<Uploaded, String>) -> Vec<Cmd> {
-        self.tasks.finish(Kind::Upload);
+        let aside = self.finished_aside(Kind::Upload);
         match uploaded {
             Ok(uploaded) => {
-                self.notice = Some(told(&uploaded));
+                self.notice = Some(told(&uploaded) + &aside);
                 let open = !uploaded.stopped && uploaded.sent > 0;
                 open.then(|| Cmd::OpenPath(uploaded.link.into())).into_iter().collect()
             }

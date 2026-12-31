@@ -88,7 +88,7 @@ impl Finished {
             copied: done.len(),
             failed: failed.len(),
             left_out: planned.saturating_sub(self.outcomes.len()),
-            full: self.outcomes.last().is_some_and(Outcome::is_out_of_room),
+            full: self.outcomes.iter().any(Outcome::is_out_of_room),
             bytes: done.iter().map(|o| o.job.bytes).sum(),
             details_kept: done
                 .iter()

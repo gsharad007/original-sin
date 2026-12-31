@@ -6,6 +6,9 @@ use super::*;
 use crate::tests::rewritten::rewrite;
 use crate::tests::{places, run, write};
 
+#[cfg(unix)]
+mod shut;
+
 /// A library and its backup, made just now.
 fn backed_up() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let (top, library, backup) = places();
@@ -59,7 +62,7 @@ fn a_lost_library_comes_back_whole_into_an_empty_folder() {
     assert_eq!(lots(&found), [3, 0, 0, 0]);
     assert_eq!((found.missing.bytes, found.known), (7 + 6 + 2, true));
     let summary = brought(way(&anew, &backup), &found.missing.files);
-    assert_eq!((summary.added, summary.failed), (3, Vec::new()));
+    assert_eq!((summary.added, summary.stopped, summary.failed), (3, false, Vec::new()));
     assert_eq!(fs::read(anew.join(".original-sin/albums.json")).expect("albums"), b"{}");
     let time = |root: &Path| fs::metadata(root.join("2024/a.jpg")).and_then(|m| m.modified()).ok();
     assert_eq!(time(&anew), time(&library));

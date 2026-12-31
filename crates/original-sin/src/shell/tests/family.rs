@@ -90,6 +90,7 @@ fn trip(root: &Path, folder: &str) -> Updating {
         longest_side: None,
         format: Format::Png,
         watermark: None,
+        effort: sin_output::export::Effort::default(),
     };
     let albums = vec![Outgoing { name: "Trip".into(), share, photos, away: BTreeSet::new() }];
     Updating { root: root.to_path_buf(), albums, options, signing: signed_in() }

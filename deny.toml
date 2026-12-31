@@ -10,7 +10,6 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant comes through eframe's Linux accessibility bus; drop it when accesskit_unix does" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names comes through eframe's Linux accessibility bus; drop it when accesskit_unix does" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive comes through eframe's Linux accessibility bus; drop it when accesskit_unix does" },
-  { id = "RUSTSEC-2026-0724", reason = "zbus comes through eframe's Linux accessibility bus, only the user's own programs reach it, and only the screen reader's link is lost; drop it when accesskit_unix takes zbus 6.9" },
 ]
 
 [licenses]
@@ -48,6 +47,7 @@ skip = [
   "block2",
   "cpufeatures",
   "downcast-rs",
+  "foldhash",
   "getrandom",
   "hashbrown",
   "itertools",

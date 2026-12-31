@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use rayon::prelude::*;
 use sin_catalog::{Entry, naming};
 use sin_library::organise::Job;
 
@@ -79,40 +80,47 @@ impl Library {
         };
         let template =
             template.map_or_else(|| "{date}-{seq}".to_owned(), |s| s.to_string_lossy().into());
-        self.organising.renaming = Some(Renaming { photos, template });
+        self.rename_as(photos, template);
     }
 
-    /// Each photo's path and the one the typed pattern gives it, keeping
-    /// its extension. Files stacked with a photo take its new name, each
-    /// with its own extension, so they stay together.
-    pub fn new_names(&self) -> Vec<(PathBuf, PathBuf)> {
-        let Some(renaming) = &self.organising.renaming else { return Vec::new() };
-        let mut names = Vec::new();
-        for (seq, &at) in renaming.photos.iter().enumerate() {
-            let Some(entry) = self.catalog.get(at) else { continue };
+    /// Asks for these photos to be named by the pattern.
+    pub(in crate::app::library) fn rename_as(&mut self, photos: Vec<usize>, template: String) {
+        let names = self.new_names(&photos, &template);
+        let problem = self.rename_problem(&names);
+        self.organising.renaming = Some(Renaming { photos, template, names, problem });
+    }
+
+    /// Each photo's path and the one the pattern gives it, keeping its
+    /// extension. Files stacked with a photo take its new name, each with
+    /// its own extension, so they stay together.
+    fn new_names(&self, photos: &[usize], template: &str) -> Vec<(PathBuf, PathBuf)> {
+        let named = photos.par_iter().enumerate().map(|(place, &at)| {
+            let Some(entry) = self.catalog.get(at) else { return Vec::new() };
             let extension = entry.path().extension().unwrap_or_default().to_string_lossy();
-            let name = naming::file_name(&renaming.template, entry, seq + 1, &extension);
+            let name = naming::file_name(template, entry, place + 1, &extension);
             let renamed = entry.path().with_file_name(name);
             let partners = self.with_partners(vec![at], false).into_iter().filter(|&p| p != at);
-            names.extend(partners.filter_map(|p| self.catalog.get(p)).map(|partner| {
+            let partners = partners.filter_map(|p| self.catalog.get(p)).map(|partner| {
                 let extension = partner.path().extension().unwrap_or_default();
                 (partner.path().to_path_buf(), renamed.with_extension(extension))
-            }));
+            });
+            let mut names: Vec<_> = partners.collect();
             names.push((entry.path().to_path_buf(), renamed));
-        }
-        names
+            names
+        });
+        named.flatten_iter().collect()
     }
 
-    /// Why the typed pattern cannot be used, if it cannot.
-    pub fn rename_problem(&self) -> Option<String> {
-        let names = self.new_names();
-        let mut seen = HashSet::new();
+    /// Why these names cannot be given, if they cannot.
+    fn rename_problem(&self, names: &[(PathBuf, PathBuf)]) -> Option<String> {
+        let mut seen = HashSet::with_capacity(names.len());
         if let Some((_, twice)) = names.iter().find(|(_, to)| !seen.insert(to)) {
             let name = twice.file_name().unwrap_or_default().to_string_lossy();
             return Some(format!("Two photos would both be {name}. Add {{seq}} to number them."));
         }
-        let taken = names.iter().find(|(from, to)| from != to && self.catalog.find(to).is_some());
-        if let Some((_, to)) = taken {
+        let is_taken =
+            |(from, to): &&(PathBuf, PathBuf)| from != to && self.catalog.find(to).is_some();
+        if let Some((_, to)) = names.par_iter().find_first(is_taken) {
             return Some(format!("{} is already in the library.", to.display()));
         }
         names.iter().all(|(from, to)| from == to).then(|| "Nothing would change.".to_owned())

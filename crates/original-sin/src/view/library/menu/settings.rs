@@ -2,7 +2,7 @@ use eframe::egui::{self};
 
 use crate::app::Msg;
 use crate::app::library::colours::Colours;
-use crate::app::library::{Library, THUMB_LIMITS, colours, folders, load};
+use crate::app::library::{Library, THUMB_LIMITS, colours, folders, load, pace};
 use crate::text;
 
 /// The library's folders: its own and those added from elsewhere, each of
@@ -71,6 +71,42 @@ pub(super) fn cache(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
             chosen.clicked().then(|| load::Msg::CacheLimit(limit).into())
         })
         .collect()
+}
+
+/// Quick or fine, for each step where one costs the other.
+pub(super) fn speed(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
+    let pace = library.pace;
+    let editing = (pace.editing, pace::FINEST, "Sharper");
+    let editing = pace_slider(("Photo while a slider moves", EDITING), editing, ui);
+    let copies = (pace.copies, pace::SMALLEST, "Smaller files");
+    let copies = pace_slider(("Making PNG and AVIF copies", COPIES), copies, ui);
+    let picked = [editing.map(pace::Msg::Editing), copies.map(pace::Msg::Copies)];
+    picked.into_iter().flatten().map(Msg::from).collect()
+}
+
+const EDITING: &str = "Keeps up with the slider, or stays sharp and follows more slowly. \
+    It is always sharp once the slider rests.";
+
+const COPIES: &str = "Faster makes a PNG in a third of the time, and a third larger. Smaller files \
+    takes ten times as long over a PNG for a twelfth less, and half as long again over an AVIF \
+    for a twentieth less. They look the same, and other kinds are always made at full speed.";
+
+/// A slider from the quickest place to the last, saying what each end is;
+/// the place it is moved to.
+fn pace_slider(
+    (label, hover): (&str, &str),
+    (mut place, last, most): (u8, u8, &str),
+    ui: &mut egui::Ui,
+) -> Option<u8> {
+    let named = ui.label(label);
+    let slider = egui::Slider::new(&mut place, 0..=last).show_value(false);
+    let moved = ui.horizontal(|ui| {
+        ui.weak("Faster");
+        let moved = ui.add(slider).labelled_by(named.id).on_hover_text(hover).changed();
+        ui.weak(most);
+        moved
+    });
+    moved.inner.then_some(place)
 }
 
 /// What the screen shows, for photos to be turned into: most show sRGB,

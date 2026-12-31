@@ -3,9 +3,13 @@ use std::path::Path;
 use sin_core::{Facts, MediaKind, Place};
 use time::Date;
 
-use crate::meta::{Flag, Meta};
+use crate::held::Held;
+use crate::meta::{Flag, Meta, Tag};
 use crate::quality::Quality;
 use crate::when::{Days, When, iso_text};
+
+/// Room enough for what is said of most photos.
+const HAYSTACK: usize = 256;
 
 /// The town and country a photo was taken in.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -32,11 +36,11 @@ impl PlaceName {
 #[derive(Clone, Debug)]
 pub struct Entry {
     /// What was read from the file.
-    pub facts: Facts,
+    pub facts: Held<Facts>,
     /// What the user keeps about it.
-    pub meta: Meta,
+    pub meta: Held<Meta>,
     /// The town and country of its place, if known.
-    pub place_name: Option<PlaceName>,
+    pub place_name: Option<Held<PlaceName>>,
     /// Words for what the photo shows, as a model on this computer named
     /// them; never written anywhere but the cache.
     pub things: Vec<String>,
@@ -55,10 +59,10 @@ pub struct Entry {
 impl Entry {
     /// A photo of these facts and this record, nothing else known of it.
     #[must_use]
-    pub const fn new(facts: Facts, meta: Meta) -> Self {
+    pub fn new(facts: impl Into<Held<Facts>>, meta: impl Into<Held<Meta>>) -> Self {
         Self {
-            facts,
-            meta,
+            facts: facts.into(),
+            meta: meta.into(),
             place_name: None,
             things: Vec::new(),
             writing: Vec::new(),
@@ -70,8 +74,8 @@ impl Entry {
     /// A virtual copy of the photo, numbered `copy`, with `meta` of its
     /// own; what was found in the file it shares.
     #[must_use]
-    pub fn copied(&self, copy: u16, meta: Meta) -> Self {
-        Self { meta, copy, ..self.clone() }
+    pub fn copied(&self, copy: u16, meta: impl Into<Held<Meta>>) -> Self {
+        Self { meta: meta.into(), copy, ..self.clone() }
     }
 
     /// Whether the user rejected it.
@@ -219,17 +223,23 @@ impl Entry {
 
     /// Everything a free-text search looks through, lower-cased.
     pub fn haystack(&self) -> String {
-        let mut words = vec![self.facts.path.to_string_lossy().into_owned()];
-        words.extend(self.caption().map(str::to_owned));
-        words.extend(self.meta.note.clone());
-        words.extend(self.meta.tags.iter().map(ToString::to_string));
-        words.extend(self.meta.people.iter().map(|f| f.name.clone()));
-        words.extend(self.place_name.as_ref().map(PlaceName::label));
-        words.extend(self.camera().map(str::to_owned));
-        words.extend(self.lens().map(str::to_owned));
-        words.extend(self.things.iter().cloned());
-        words.extend(self.writing.iter().cloned());
-        words.join("\n").to_lowercase()
+        let path = self.facts.path.to_string_lossy();
+        let place = self.place_name.as_ref().map(|name| name.label());
+        let meta = &self.meta;
+        let said = [Some(&*path), self.caption(), meta.note.as_deref()].into_iter();
+        let named = meta.tags.iter().map(Tag::as_str).chain(meta.people.iter().map(|f| &*f.name));
+        let taken = [place.as_deref(), self.camera(), self.lens()].into_iter();
+        let read = self.things.iter().chain(&self.writing).map(String::as_str);
+        let mut words = String::with_capacity(HAYSTACK);
+        for word in said.flatten().chain(named).chain(taken.flatten()).chain(read) {
+            words.push_str(word);
+            words.push('\n');
+        }
+        if !words.is_ascii() {
+            return words.to_lowercase();
+        }
+        words.make_ascii_lowercase();
+        words
     }
 }
 
@@ -240,7 +250,6 @@ mod tests {
     use sin_core::{Camera, ContentHash, LocalSecond, UtcSecond};
 
     use super::*;
-    use crate::meta::Tag;
 
     fn entry() -> Entry {
         let facts = Facts {
@@ -299,11 +308,13 @@ mod tests {
         let mut entry = entry();
         entry.meta.caption = Some("At the Lake".into());
         entry.meta.tags.extend(Tag::parse("Sea/Waves"));
-        entry.place_name = Some(PlaceName { city: "Nice".into(), country: "France".into() });
+        entry.place_name = Some(PlaceName { city: "Nice".into(), country: "France".into() }.into());
         let hay = entry.haystack();
         for word in ["beach.jpg", "sea/waves", "nice, france", "pixel 8", "at the lake"] {
             assert!(hay.contains(word), "{word}");
         }
+        entry.meta.note = Some("\u{c9}t\u{c9}".into());
+        assert!(entry.haystack().contains("\u{e9}t\u{e9}"), "letters of any language");
         assert_eq!(
             PlaceName { city: "Atlantis".into(), country: String::new() }.label(),
             "Atlantis"

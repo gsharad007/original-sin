@@ -8,6 +8,7 @@ use sin_engine::Thoroughness;
 use crate::app::App;
 use crate::app::keymap::Keymap;
 use crate::app::library::colours::Colours;
+use crate::app::library::pace::Pace;
 use crate::app::library::rights::CopyDetails;
 use crate::app::library::{Library, Looks};
 use crate::model::{Model, Screen, Setup};
@@ -59,6 +60,7 @@ const TEMPLATES: &str = "rights-templates";
 const CODES: &str = "short-codes";
 const PAIRS: &str = "stack-pairs";
 const LOOKS: &str = "looks";
+const PACE: &str = "speed-or-quality";
 const KEYS: &str = "keys";
 const LIKENESS: &str = "likeness";
 const BACK_UP_IMPORTS: &str = "back-up-imports";
@@ -88,6 +90,7 @@ fn restore_library(library: &mut Library, get: impl Fn(&str) -> Option<String>) 
     }
     library.alikes.likeness = get(LIKENESS).map(|key| Likeness::from_key(&key)).unwrap_or_default();
     library.looks = get(LOOKS).map(|text| Looks::from_text(&text)).unwrap_or_default();
+    library.pace = get(PACE).map(|text| Pace::from_text(&text)).unwrap_or_default();
     library.screen = get(SCREEN).map(|text| colours(&text)).unwrap_or_default();
     library.copy_details =
         get(COPY_DETAILS).map(|key| CopyDetails::from_key(&key)).unwrap_or_default();
@@ -137,21 +140,28 @@ pub(crate) fn app_pairs(app: &App) -> Vec<(&'static str, String)> {
         (CLIENT_ID, app.drive.client.id.clone()),
         (CLIENT_SECRET, app.drive.client.secret.clone()),
         (TILE_SERVER, app.map.server.clone()),
-        (THUMB_SIZE, app.library.thumb_size.to_string()),
-        (THUMB_LIMIT, app.library.thumb_limit.to_string()),
-        (BACKUPS, backups::text(&app.library.backups)),
-        (SCREEN, colours_text(&app.library.screen)),
-        (LIKENESS, app.library.alikes.likeness.key().to_owned()),
-        (COPY_DETAILS, app.library.copy_details.key().to_owned()),
-        (TEMPLATES, templates::text(&app.library.templates)),
-        (CODES, app.library.codes.kept.clone()),
         (KEYS, app.keymap.to_text()),
-        (LOOKS, app.library.looks.to_text()),
-        (PRESETS, presets_text(&app.library.retouch.presets)),
     ]);
+    pairs.extend(library_pairs(&app.library));
     pairs.extend(home::pairs(&app.home));
     pairs.extend(switches(app).map(|(name, on)| (name, if on { "on" } else { "off" }.to_owned())));
     pairs
+}
+
+fn library_pairs(library: &Library) -> [(&'static str, String); 11] {
+    [
+        (THUMB_SIZE, library.thumb_size.to_string()),
+        (THUMB_LIMIT, library.thumb_limit.to_string()),
+        (BACKUPS, backups::text(&library.backups)),
+        (SCREEN, colours_text(&library.screen)),
+        (LIKENESS, library.alikes.likeness.key().to_owned()),
+        (COPY_DETAILS, library.copy_details.key().to_owned()),
+        (TEMPLATES, templates::text(&library.templates)),
+        (CODES, library.codes.kept.clone()),
+        (LOOKS, library.looks.to_text()),
+        (PACE, library.pace.to_text()),
+        (PRESETS, presets_text(&library.retouch.presets)),
+    ]
 }
 
 const fn switches(app: &App) -> [(&'static str, bool); 5] {

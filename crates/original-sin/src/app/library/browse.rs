@@ -104,7 +104,7 @@ impl Library {
 
     /// Works out the shown photos again, keeping the selection that is still shown.
     pub(crate) fn reselect(&mut self) {
-        self.shown = self.worked_out_shown();
+        self.show_again();
         self.answer_question();
         self.arranged += 1;
         let mut visible = vec![false; self.catalog.entries().len()];
@@ -123,6 +123,12 @@ impl Library {
             Collection::Duplicates => self.catalog.copies().best(),
             _ => BTreeSet::new(),
         };
+    }
+
+    fn show_again(&mut self) {
+        let before = std::mem::take(&mut self.shown);
+        self.shown = self.worked_out_shown();
+        self.keep_place(&before);
     }
 
     /// The photos to show: those of the collection that match the search
@@ -195,7 +201,7 @@ impl Library {
         let creator = meta.and_then(|m| m.creator.clone()).unwrap_or_default();
         let copyright = meta.and_then(|m| m.copyright.clone()).unwrap_or_default();
         let note = meta.and_then(|m| m.note.clone()).unwrap_or_default();
-        let degrees = |of: fn(Place) -> f64| place.map(|p| format!("{:.6}", of(p)));
+        let degrees = |of: fn(Place) -> f64| place.map(|p| super::placing::shown(of(p)));
         let (latitude, longitude) = (degrees(Place::latitude), degrees(Place::longitude));
         [
             (Field::Creator, creator),

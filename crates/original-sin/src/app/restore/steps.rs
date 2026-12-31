@@ -2,17 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
-use sin_backup::{Found, Summary};
+use sin_backup::Summary;
 
-use super::{Cmd, Look, Msg, Report, Restore, Route};
+use super::{Cmd, Msg, Report, Restore, Route};
 use crate::app::library::backup::{Place, failures, files};
 use crate::app::library::load;
 use crate::app::tasks::Kind;
 use crate::app::{App, Cmd as AppCmd};
-use crate::model::{self as merge, Screen, Side};
-
-/// What the status line calls the comparison before a restore.
-const COMPARING: &str = "Comparing with the backup";
+use crate::model::{self as merge, Side};
 
 impl App {
     pub(in crate::app) fn restore_step(&mut self, msg: Msg) -> Vec<AppCmd> {
@@ -36,29 +33,6 @@ impl App {
         }
     }
 
-    /// Compares what the dialog now asks to.
-    fn look_again(&mut self, msg: Msg) -> Option<Cmd> {
-        let restore = self.restore.as_mut()?;
-        match msg {
-            Msg::Picked(end, folder) => restore.take(end, folder),
-            _ => restore.deep = true,
-        }
-        self.compare_backup()
-    }
-
-    /// Takes in how the two compare. If that was stopped, or another folder
-    /// was picked meanwhile, those now in the dialog are compared.
-    fn compared(&mut self, look: &Look, result: Result<Option<Found>, String>) -> Option<Cmd> {
-        self.library.tasks.finish(Kind::Restore);
-        let restore = self.restore.as_mut()?;
-        let found = result.transpose().filter(|_| restore.look().as_ref() == Some(look));
-        if found.is_none() {
-            return self.compare_backup();
-        }
-        restore.found = found;
-        None
-    }
-
     /// Opens the dialog with what is known of this library's backup, and
     /// compares the two if that is enough to.
     fn open_restore(&mut self) -> Option<Cmd> {
@@ -78,34 +52,14 @@ impl App {
 
     /// Why a restore cannot start now, if it cannot.
     fn no_restore_now(&self) -> Option<String> {
-        let busy = self.importing().then(|| "Finish the import first.".to_owned());
+        let busy = self.is_importing().then(|| "Finish the import first.".to_owned());
         busy.or_else(|| self.library.tasks.why_not(Kind::Restore))
-    }
-
-    const fn importing(&self) -> bool {
-        !matches!(self.merge.screen, Screen::Setup(_) | Screen::Finished(_))
-    }
-
-    /// Compares the two folders, once the comparison of those before them
-    /// has stopped.
-    fn compare_backup(&mut self) -> Option<Cmd> {
-        let look = self.restore.as_ref()?.look()?;
-        if self.library.tasks.is_running(Kind::Restore) {
-            return Some(self.stop_restore());
-        }
-        self.library.tasks.start_named(Kind::Restore, COMPARING, 0);
-        Some(Cmd::Compare(look))
     }
 
     /// Closes the dialog, stopping the comparison if it goes on.
     fn close_restore(&mut self) -> Option<Cmd> {
         self.restore = None;
         self.library.tasks.is_running(Kind::Restore).then(|| self.stop_restore())
-    }
-
-    pub(in crate::app) fn stop_restore(&mut self) -> Cmd {
-        self.library.tasks.stopping(Kind::Restore);
-        Cmd::Stop
     }
 
     /// Brings back what was asked for, once that has been agreed to.
@@ -145,7 +99,7 @@ impl App {
     fn show_restored(&mut self, library: PathBuf) -> Vec<AppCmd> {
         if self.library.root.as_ref() == Some(&library) {
             self.read_restored()
-        } else if self.importing() {
+        } else if self.is_importing() {
             Vec::new()
         } else {
             self.open_restored(library)

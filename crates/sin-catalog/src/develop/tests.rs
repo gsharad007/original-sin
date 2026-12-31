@@ -75,21 +75,23 @@ fn grades_change_colour() {
 }
 
 #[test]
-fn deep_tables_agree_with_the_byte_tables_and_keep_levels_apart() {
+fn fine_tables_agree_with_the_byte_tables_and_keep_levels_apart() {
     let curve = Curve::new([[64, 40], [192, 220]]);
     let develop = Develop { exposure: 30, contrast: 40, shadows: 50, curve, ..Develop::default() };
-    let (bytes, deep) = (develop.tables(&flat()), develop.deep_tables(&flat()));
-    assert!(deep.iter().all(|table| table.len() == 65_536) && deep[0] == deep[2]);
-    for level in 0..=255_u16 {
-        let narrowed = (u32::from(deep[1][usize::from(level) * 257]) + 128) / 257;
-        assert!(narrowed.abs_diff(u32::from(bytes[1][usize::from(level)])) <= 1, "{level}");
+    let (bytes, fine) = (develop.level_tables(&flat()), develop.fine_tables(&flat()));
+    assert!(fine.iter().all(|table| table.len() == 4097) && fine[0] == fine[2]);
+    for (level, byte) in bytes[1].iter().enumerate() {
+        let (at, past) =
+            (level * 4096 / 255, f32::from(u16::try_from(level * 4096 % 255).expect("small")));
+        let next = fine[1][(at + 1).min(4096)];
+        let read = (next - fine[1][at]).mul_add(past / 255.0, fine[1][at]);
+        assert!((read - byte).abs() < 0.05, "{level}: {read}, not {byte}");
     }
-    let middle: std::collections::BTreeSet<u16> =
-        deep[0][257 * 100..=257 * 108].iter().copied().collect();
-    assert!(middle.len() > 1000, "eight middle levels spread over {}", middle.len());
+    assert!(fine[0].windows(2).all(|pair| pair[0] <= pair[1]), "tables never fold over");
+    assert!(fine[0][1600..1730].windows(2).all(|pair| pair[0] < pair[1]), "middle levels apart");
     let colour = Develop { auto_colour: true, ..Develop::default() };
-    let deep = colour.deep_tables(&blue_cast());
-    assert!(deep[2][120 * 257] > 64_000 && deep[0][120 * 257] < 52_000, "each channel its own");
+    let fine = colour.fine_tables(&blue_cast());
+    assert!(fine[2][1928] > 249.0 && fine[0][1928] < 202.0, "each channel its own");
 }
 
 #[test]
@@ -114,7 +116,7 @@ fn crops_and_spots_stay_inside_the_picture() {
     let (x, y) = develop.source_point((0.5, 0.5), (400.0, 200.0));
     assert!((x - 0.5).abs() < 1e-9 && (y - 0.25).abs() < 1e-9);
     let mapping = develop.mapping(400.0, 200.0);
-    assert!(mapping.is_level() && (mapping.zoom() - 1.0).abs() < 1e-9);
+    assert!((mapping.zoom() - 1.0).abs() < 1e-9);
     let edges = mapping.crop();
     assert!(edges.iter().zip([0.25, 0.0, 0.75, 0.5]).all(|(a, b)| (a - b).abs() < 1e-9));
     assert_eq!(mapping.source((0.0, 0.0)), (100.0, 0.0));
@@ -252,8 +254,8 @@ fn a_picked_white_balance_goes_into_each_channels_table() {
     assert!(!balanced.needs_the_cpu() && !balanced.tone_is_untouched());
     let tables = balanced.tables(&flat());
     assert!(tables[0][150] < 150 && tables[2][150] > 150, "red down, blue up");
-    let deep = balanced.deep_tables(&flat());
-    assert!(deep[0][150 * 257] < deep[1][150 * 257] && deep[2][150 * 257] > deep[1][150 * 257]);
+    let fine = balanced.fine_tables(&flat());
+    assert!(fine[0][2400] < fine[1][2400] && fine[2][2400] > fine[1][2400]);
     Adjust::Neutral(None).apply(&mut balanced);
     assert!(balanced.is_untouched());
 }
@@ -268,13 +270,13 @@ fn corrections_bend_the_mapping_both_ways() {
         ..Develop::default()
     };
     let mapping = develop.mapping(600.0, 400.0);
-    assert!(!mapping.is_plain() && mapping.is_level() == develop.straighten.eq(&0));
+    assert_eq!(develop.cropped((600, 400)), None);
     assert!(mapping.zoom() > 1.0);
     for point in [(0.0, 0.0), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
         let back = mapping.place(mapping.source(point));
         assert!((back.0 - point.0).abs() < 1e-6 && (back.1 - point.1).abs() < 1e-6, "{point:?}");
     }
-    assert!(Develop::default().mapping(10.0, 10.0).is_plain());
+    assert_eq!(Develop::default().cropped((10, 9)), Some(((0, 0), (10, 9))));
 }
 
 #[test]
@@ -399,4 +401,46 @@ fn colour_bands_are_cleared_together() {
     assert_eq!(develop.bands.get(3, Part::Saturation), 40);
     Adjust::ClearBands.apply(&mut develop);
     assert!(develop.is_untouched());
+}
+
+#[test]
+fn only_what_moves_the_photos_points_changes_its_shape() {
+    let plain = Develop::default();
+    let corrected = |change: fn(&mut optics::Optics)| {
+        let mut optics = optics::Optics::default();
+        change(&mut optics);
+        Develop { optics, ..Develop::default() }
+    };
+    let alike = [
+        Develop { exposure: 9, noise: 40, sharpen: 20, ..Develop::default() },
+        corrected(|optics| optics.red_fringe = 9),
+        corrected(|optics| optics.vignetting = 9),
+    ];
+    assert!(alike.iter().all(|other| other.is_shaped_as(&plain)));
+    let shaped = [
+        Develop { crop: Crop::new(0.0, 0.0, 0.5, 1.0), ..Develop::default() },
+        Develop { straighten: 9, ..Develop::default() },
+        corrected(|optics| optics.distortion = 9),
+        corrected(|optics| optics.vertical = 9),
+        corrected(|optics| optics.horizontal = 9),
+        corrected(|optics| optics.profile = profile::Profile::read("-;-;-;1 1.5").map(Box::new)),
+    ];
+    assert!(shaped.iter().all(|other| !other.is_shaped_as(&plain)));
+}
+
+#[test]
+fn a_crop_alone_keeps_whole_pixels_inside_the_picture() {
+    let cropped = |crop: [f64; 4], camera| {
+        let [left, top, right, bottom] = crop;
+        let develop = Develop { crop: Crop::new(left, top, right, bottom), ..Develop::default() };
+        develop.cropped(camera)
+    };
+    let middle = cropped([0.25, 0.1, 0.75, 0.9], (4000, 3000));
+    assert_eq!(middle, Some(((1000, 300), (2000, 2400))));
+    let end = cropped([0.5, 0.5, 1.0, 1.0], (101, 203));
+    assert_eq!(end, Some(((51, 102), (50, 101))), "rounded, but not past the last pixel");
+    let start = cropped([0.0, 0.0, 0.5, 1.0], (4000, 3000));
+    assert_eq!(start, Some(((0, 0), (2000, 3000))));
+    let turned = Develop { straighten: 9, ..Develop::default() };
+    assert_eq!(turned.cropped((4000, 3000)), None);
 }

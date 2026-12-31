@@ -179,7 +179,7 @@ fn photos_that_share_a_sidecar_are_written_in_the_order_given() {
     fs::write(&jpeg, b"jpeg").expect("jpeg");
     fs::write(desk.photo("shot.xmp"), "").expect("shared");
     for last in [1, 5] {
-        let items = [(raw.clone(), 0, rated(3)), (jpeg.clone(), 0, rated(last))];
+        let items = [(raw.clone(), 0, rated(3).into()), (jpeg.clone(), 0, rated(last).into())];
         assert_eq!(write(&desk.root(), None, &items), []);
         assert_eq!(read_meta(&desk.root(), &raw), rated(last));
     }

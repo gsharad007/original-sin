@@ -11,7 +11,9 @@ use sin_core::ContentHash;
 
 use crate::embed::embed;
 use sin_imaging::files::create_free;
-use sin_imaging::picture::{developed_thumbnail, encode_jpeg, rotated};
+use sin_imaging::picture::{
+    LARGE_THUMB_SIDE, developed_thumbnail_at, encode_jpeg, fitted, rotated,
+};
 
 /// A photo for a contact sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,9 +108,21 @@ pub fn compose(
 }
 
 fn tile(root: &Path, item: &SheetItem, cell: u32, cache: Option<&Path>) -> Option<RgbaImage> {
-    let small = developed_thumbnail(root, &item.relative, item.content, cache, &item.develop)?;
+    // WHY: the usual thumbnail is about as large as a cell, and shrunk by so little it would blur
+    let larger = (&item.develop, LARGE_THUMB_SIDE);
+    let photo = (root, item.relative.as_path());
+    let small = developed_thumbnail_at(photo, (item.content, cache), larger)?;
     let turned = rotated(DynamicImage::ImageRgba8(small), item.rotation);
-    Some(turned.resize(cell, cell, FilterType::Triangle).to_rgba8())
+    Some(filling(&turned, cell))
+}
+
+/// The photo as large as a cell of this size has room for.
+fn filling(photo: &DynamicImage, cell: u32) -> RgbaImage {
+    let fit = fitted(photo.clone(), cell);
+    if fit.width().max(fit.height()) == cell {
+        return fit.into_rgba8();
+    }
+    fit.resize(cell, cell, FilterType::CatmullRom).into_rgba8()
 }
 
 /// Saves the sheet in the folder as a JPEG that says how it was made,
@@ -159,6 +173,14 @@ mod tests {
         assert_eq!(said.as_ref().and_then(Layout::from_making), Some(layout));
         let vast = Layout { columns: 4_000_000_000, ..layout }.making(&items);
         assert_eq!(Layout::from_making(&vast), None);
+    }
+
+    #[test]
+    fn a_photo_fills_its_cell_whatever_its_size() {
+        for (width, height) in [(10, 5), (40, 20), (300, 150)] {
+            let photo = DynamicImage::new_rgb8(width, height);
+            assert_eq!(filling(&photo, 40).dimensions(), (40, 20));
+        }
     }
 
     #[test]

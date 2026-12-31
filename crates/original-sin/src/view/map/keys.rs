@@ -4,7 +4,7 @@
 use eframe::egui::{Rect, Ui};
 use sin_catalog::map::Cluster;
 
-use super::screen;
+use super::markers::Marker;
 use crate::app::{Msg, map};
 use crate::view::keys::here;
 
@@ -18,7 +18,7 @@ const PANS: [(&str, (f64, f64)); 4] = [
 ];
 const ZOOMS: [(&str, f64); 2] = [("map.nearer", 1.0), ("map.further", -1.0)];
 
-pub(super) fn pressed(ui: &Ui, area: Rect, groups: &[Cluster]) -> Vec<Msg> {
+pub(super) fn pressed(ui: &Ui, area: Rect, groups: &[Marker<'_>]) -> Vec<Msg> {
     let near = here(ui, "map.show").then(|| nearest(area, groups)).flatten();
     let near = near.map(|group| map::Msg::Show(group.members.clone()));
     moves(ui, area).into_iter().chain(near).map(Msg::from).collect()
@@ -34,7 +34,7 @@ fn moves(ui: &Ui, area: Rect) -> Vec<map::Msg> {
     pans.chain(zooms).chain(here(ui, "map.fit").then_some(map::Msg::Fit(size))).collect()
 }
 
-fn nearest(area: Rect, groups: &[Cluster]) -> Option<&Cluster> {
-    let far = |group: &&Cluster| screen(area, group.x, group.y).distance(area.center());
-    groups.iter().min_by(|a, b| far(a).total_cmp(&far(b)))
+fn nearest<'a>(area: Rect, groups: &[Marker<'a>]) -> Option<&'a Cluster> {
+    let far = |(centre, _): &&Marker<'_>| centre.distance(area.center());
+    groups.iter().min_by(|a, b| far(a).total_cmp(&far(b))).map(|(_, group)| *group)
 }

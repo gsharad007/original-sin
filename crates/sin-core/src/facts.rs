@@ -77,7 +77,7 @@ impl MediaKind {
 }
 
 /// What was read from one photo or video.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Facts {
     /// Where the file is, within its folder.
     pub path: PathBuf,

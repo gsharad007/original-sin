@@ -6,9 +6,9 @@ mod geotag;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use sin_catalog::Collection;
 use sin_catalog::gpx::Track;
 use sin_catalog::places::Gazetteer;
+use sin_catalog::{Collection, Entry};
 use sin_core::{ContentHash, MediaKind, VisualHash};
 use sin_library::PicasaImport;
 use sin_output::export::Format;
@@ -18,6 +18,7 @@ use super::history::Step;
 use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 
+mod copies;
 mod export;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,7 +138,8 @@ impl Library {
             return Vec::new();
         }
         match tool {
-            Tool::Export | Tool::ContactSheet | Tool::Gallery | Tool::Geotag => vec![picker(tool)],
+            Tool::Export => self.ask_export(),
+            Tool::ContactSheet | Tool::Gallery | Tool::Geotag => vec![picker(tool)],
             Tool::Upload => self.start_upload(root),
             Tool::Picasa => self.start(Kind::Picasa, 0, Cmd::ReadPicasa { root }),
             Tool::LookAlikes => self.find_look_alikes(root),
@@ -175,29 +177,15 @@ impl Library {
     }
 
     fn finish_job(&mut self, kind: Kind, notice: String) {
-        self.tasks.finish(kind);
-        self.notice = Some(notice);
-    }
-
-    /// The chosen photos in the order shown, or every shown photo.
-    pub(super) fn batch(&self) -> Vec<usize> {
-        let chosen = self.targets();
-        if chosen.len() > 1 {
-            self.shown.iter().copied().filter(|at| chosen.contains(at)).collect()
-        } else {
-            self.shown.clone()
-        }
+        let aside = self.finished_aside(kind);
+        self.notice = Some(notice + &aside);
     }
 
     fn picked(&mut self, purpose: Purpose, folder: PathBuf) -> Vec<Cmd> {
         let Some(root) = self.root.clone() else { return Vec::new() };
-        let batch = self.batch();
+        let batch = self.taken();
         match purpose {
-            Purpose::Export => {
-                let items = self.export_items(&batch);
-                let options = self.export_options(folder);
-                self.start(Kind::Export, items.len(), Cmd::Export { root, items, options })
-            }
+            Purpose::Export => self.start_export((root, folder), &batch),
             Purpose::ContactSheet => {
                 let (items, again) = (self.sheet_items(&batch), None);
                 self.start(Kind::Sheet, items.len(), Cmd::Sheet { root, items, folder, again })
@@ -229,12 +217,21 @@ impl Library {
         self.remember(Step { metas: changed, ..Step::albums(albums, shares) })
     }
 
+    /// The photos whose looks are not known yet.
+    fn uncompared(&self) -> impl Iterator<Item = &Entry> {
+        let is_new = |e: &&Entry| e.facts.kind == MediaKind::Photo && e.facts.visual.is_none();
+        self.catalog.entries().iter().filter(is_new)
+    }
+
+    /// Whether every photo has been compared with the others by its looks.
+    #[must_use]
+    pub fn is_compared(&self) -> bool {
+        self.uncompared().next().is_none()
+    }
+
     fn find_look_alikes(&mut self, root: PathBuf) -> Vec<Cmd> {
-        let entries = self.catalog.entries().iter();
-        let photos: Vec<_> = entries
-            .filter(|e| e.facts.kind == MediaKind::Photo && e.facts.visual.is_none())
-            .map(|e| (e.path().to_path_buf(), e.facts.content))
-            .collect();
+        let photos = self.uncompared().map(|e| (e.path().to_path_buf(), e.facts.content));
+        let photos: Vec<_> = photos.collect();
         if photos.is_empty() {
             self.show_look_alikes();
             return Vec::new();
@@ -294,7 +291,6 @@ impl Library {
 /// track is the last of them.
 const fn picker(tool: Tool) -> Cmd {
     match tool {
-        Tool::Export => Cmd::PickFolder(Purpose::Export),
         Tool::ContactSheet => Cmd::PickFolder(Purpose::ContactSheet),
         Tool::Gallery => Cmd::PickFolder(Purpose::Gallery),
         _ => Cmd::PickGpx,

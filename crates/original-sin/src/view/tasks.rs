@@ -55,18 +55,25 @@ fn the_rest(others: &[&Task], ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// A task's name, how far it has got, and the button that stops it.
 fn row(task: &Task, ui: &mut egui::Ui) -> Option<Msg> {
-    line(ui, NAME, task.name);
+    let (name, unit) = said(task);
+    line(ui, NAME, name);
     let mut bar = ProgressBar::new(fraction(task.done, task.total))
         .desired_width(PROGRESS)
         .animate(task.total == 0);
     if task.total > 0 {
-        bar = bar.text(format!("{} of {}", text::count(task.done), text::count(task.total)));
+        let (done, total) = (text::count(task.done), text::count(task.total));
+        bar = bar.text(format!("{done} of {total}{unit}"));
     }
     ui.add(bar);
     let label = if task.stopping { "Stopping\u{2026}" } else { "Stop" };
     let can = task.kind.stoppable() && !task.stopping;
     let stop = Button::new(label).small().min_size(vec2(STOP, 0.0));
     ui.add_enabled(can, stop).clicked().then(|| tasks::Msg::Stop(task.kind).into())
+}
+
+/// What a task is called now, and what it is counted in.
+const fn said(task: &Task) -> (&'static str, &'static str) {
+    if task.fetching { ("Downloading the model", " MB") } else { (task.name, "") }
 }
 
 fn fraction(done: usize, total: usize) -> f32 {

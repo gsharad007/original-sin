@@ -35,6 +35,7 @@ fn what_was_found_is_saved_and_read_back() {
     assert!(!back.needs(hash(1), false));
     assert!(back.needs(hash(3), false));
     assert!(back.get(hash(2)).is_some_and(|s| s.faces.len() == 2));
+    assert_eq!([1, 2, 3].map(|photo| back.are_on(hash(photo))), [false, true, false]);
 }
 
 #[test]

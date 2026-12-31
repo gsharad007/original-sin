@@ -9,7 +9,7 @@ use sin_catalog::{Area, Develop};
 
 use super::crop;
 use crate::app::Msg;
-use crate::app::library::{Library, faces};
+use crate::app::library::{Field, Library, faces, looks};
 use crate::view::reach;
 use sin_cast::NearestFrom;
 
@@ -92,27 +92,33 @@ fn fraction(value: f64) -> f32 {
 }
 
 /// Boxes round the faces on the photo in the viewer, named or not. A click
-/// on an unnamed face picks it, so the next name typed goes on it.
+/// on an unnamed face picks it and goes to where its name is typed.
 pub(super) fn outlines(
     library: &Library,
     at: usize,
     drawn: &Drawn<'_>,
     response: &egui::Response,
     ui: &egui::Ui,
-) -> Option<Msg> {
+) -> Vec<Msg> {
     let painter = ui.painter_at(response.rect);
     let hover = response.hover_pos();
-    let mut picked = None;
+    let mut picked = Vec::new();
     for (area, name) in library.faces_on(at) {
         let Some(rect) = on_picture(area, drawn) else { continue };
         let chosen = library.faces.picked.is_some_and(|picked| picked == area);
         let over = hover.is_some_and(|p| rect.contains(p));
         outline(&painter, rect, name, (chosen, over));
         if name.is_none() && pressed(ui, (rect, area)) {
-            picked = Some(faces::Msg::Pick((!chosen).then_some(area)).into());
+            picked = pick((!chosen).then_some(area));
         }
     }
     picked
+}
+
+/// Picks the face to be named next, or none.
+fn pick(area: Option<Area>) -> Vec<Msg> {
+    let write = area.map(|_| looks::Msg::Write(Field::Person).into());
+    std::iter::once(faces::Msg::Pick(area).into()).chain(write).collect()
 }
 
 /// Whether an unnamed face was clicked, by the pointer or by its letters.
@@ -127,7 +133,7 @@ fn outline(painter: &Painter, rect: Rect, name: Option<&str>, (chosen, over): (b
     painter.rect_stroke(rect, 4.0, Stroke::new(width, color), StrokeKind::Outside);
     let label = match (name, chosen) {
         (Some(name), _) => Some(name.to_owned()),
-        (None, true) => Some("Type their name under Info".to_owned()),
+        (None, true) => Some("Type their name".to_owned()),
         (None, false) => over.then(|| "Click to name".to_owned()),
     };
     if let Some(label) = label {

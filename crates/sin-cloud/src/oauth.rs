@@ -4,8 +4,9 @@
 //! this computer, and the code it carries is swapped for tokens. PKCE means an
 //! intercepted code is useless.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -19,6 +20,10 @@ const TOKEN: &str = "https://oauth2.googleapis.com/token";
 /// read and changed again, but nothing else in Drive can be changed.
 pub const DRIVE: &str =
     "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file";
+/// How long a connection has to say what it wants.
+const PATIENCE: Duration = Duration::from_secs(1);
+/// The most bytes read of what it says.
+const LONGEST: u64 = 16_384;
 const DONE_PAGE: &str = "<!doctype html><title>Original Sin</title><body style=\"font:16px sans-serif;margin:3em\"><h2>Signed in</h2><p>You can close this tab and go back to Original Sin.</p>";
 
 /// The OAuth client the user created in Google Cloud ("Desktop app" type).
@@ -118,14 +123,15 @@ impl Pending {
     ///
     /// # Errors
     ///
-    /// Fails when the browser does not come back in time, or Google refuses the code.
+    /// Fails when the browser does not come back in time or `stop` is set
+    /// first, or Google refuses the code.
     pub fn finish(
         self,
         transport: &dyn Transport,
         client: &Client,
-        wait: Duration,
+        (wait, stop): (Duration, &AtomicBool),
     ) -> Result<Tokens, Failure> {
-        let code = self.receive(wait)?;
+        let code = self.receive(wait, stop)?;
         let fields = [
             ("code", code.as_str()),
             ("client_id", client.id.trim()),
@@ -137,22 +143,23 @@ impl Pending {
         parse_tokens(&transport.fetch(&Request::form(TOKEN, &fields))?)
     }
 
-    fn receive(&self, wait: Duration) -> Result<String, Failure> {
+    fn receive(&self, wait: Duration, stop: &AtomicBool) -> Result<String, Failure> {
         self.listener.set_nonblocking(true)?;
         let deadline = crate::clock::instant() + wait;
-        while crate::clock::instant() < deadline {
+        let is_waiting = || !stop.load(Ordering::Relaxed) && crate::clock::instant() < deadline;
+        while is_waiting() {
             if let Some(code) = self.accept_once()? {
                 return Ok(code);
             }
         }
-        Err(Failure::Cancelled)
+        Err(if stop.load(Ordering::Relaxed) { Failure::Cancelled } else { Failure::Late })
     }
 
     /// The code from one browser that called back, or none after a short
     /// wait when none has.
     fn accept_once(&self) -> Result<Option<String>, Failure> {
         match self.listener.accept() {
-            Ok((stream, _)) => self.answer(stream),
+            Ok((stream, _)) => self.answer(&stream),
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(100));
                 Ok(None)
@@ -161,10 +168,11 @@ impl Pending {
         }
     }
 
-    fn answer(&self, mut stream: TcpStream) -> Result<Option<String>, Failure> {
-        stream.set_nonblocking(false)?;
-        let mut line = String::new();
-        BufReader::new(&stream).read_line(&mut line)?;
+    /// The code a browser brings, if it does. Browsers also open connections
+    /// they may never use, so one that says nothing in time, or breaks, is
+    /// left for the next.
+    fn answer(&self, mut stream: &TcpStream) -> Result<Option<String>, Failure> {
+        let Ok(line) = request_line(stream) else { return Ok(None) };
         let found = code_from_request(&line, &self.state);
         let page = match &found {
             Ok(_) => DONE_PAGE.to_owned(),
@@ -174,13 +182,22 @@ impl Pending {
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
             page.len()
         );
-        stream.write_all(reply.as_bytes())?;
+        drop(stream.write_all(reply.as_bytes()));
         match found {
             Ok(code) => Ok(Some(code)),
             Err(Failure::Status(..)) => Ok(None),
             Err(other) => Err(other),
         }
     }
+}
+
+/// The first line a browser sends.
+fn request_line(stream: &TcpStream) -> std::io::Result<String> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(PATIENCE))?;
+    let mut line = String::new();
+    BufReader::new(stream).take(LONGEST).read_line(&mut line)?;
+    Ok(line)
 }
 
 fn query_string(pairs: &[(&str, &str)]) -> String {
@@ -361,19 +378,36 @@ mod tests {
             TOKEN,
             r#"{"access_token":"a","refresh_token":"r","expires_in":3600}"#,
         )]);
-        let tokens = pending.finish(&script, &client, Duration::from_secs(10)).expect("tokens");
+        let waiting = (Duration::from_secs(10), &AtomicBool::new(false));
+        let tokens = pending.finish(&script, &client, waiting).expect("tokens");
         browser.join().expect("browser");
         assert_eq!(tokens.access_token, "a");
         assert!(script.sent().iter().any(|r| format!("{r:?}").contains("c0de")));
     }
 
     #[test]
-    fn waiting_too_long_gives_up() {
-        let (pending, _) = Pending::begin(&Client::default(), DRIVE).expect("begin");
-        let script = Script::new(&[]);
-        let result = pending.finish(&script, &Client::default(), Duration::from_millis(150));
-        assert_eq!(result, Err(Failure::Cancelled));
+    fn waiting_too_long_or_stopping_gives_up() {
+        for (stopped, why) in [(false, Failure::Late), (true, Failure::Cancelled)] {
+            let (pending, _) = Pending::begin(&Client::default(), DRIVE).expect("begin");
+            let waiting = (Duration::from_millis(150), &AtomicBool::new(stopped));
+            let result = pending.finish(&Script::new(&[]), &Client::default(), waiting);
+            assert_eq!(result, Err(why));
+        }
         assert!(!Client::default().is_set());
+    }
+
+    #[test]
+    fn connections_that_say_nothing_or_break_are_passed_over() {
+        let (pending, _) = Pending::begin(&Client::default(), DRIVE).expect("begin");
+        let address = pending.redirect.trim_start_matches("http://").to_owned();
+        let idle = TcpStream::connect(&address).expect("connect");
+        drop(TcpStream::connect(&address).expect("connect"));
+        let state = pending.state.clone();
+        let browser = browse(pending.redirect.clone(), state);
+        let code = pending.receive(Duration::from_secs(20), &AtomicBool::new(false));
+        browser.join().expect("browser");
+        assert_eq!(code, Ok("c0de".to_owned()));
+        drop(idle);
     }
 
     #[test]

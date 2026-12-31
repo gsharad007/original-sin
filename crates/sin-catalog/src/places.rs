@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use sin_core::Place;
 
 use crate::entry::PlaceName;
+use crate::held::Held;
 use sin_cast::SaturatingFrom;
 
 const EARTH_RADIUS_KM: f64 = 6371.0;
@@ -24,10 +25,25 @@ pub struct Town {
     pub longitude: f64,
 }
 
+/// A town whose name every photo taken in it shares.
+#[derive(Clone, Debug)]
+struct Spot {
+    name: Held<PlaceName>,
+    latitude: f64,
+    longitude: f64,
+}
+
+impl From<Town> for Spot {
+    fn from(town: Town) -> Self {
+        let Town { name: city, country, latitude, longitude } = town;
+        Self { name: PlaceName { city, country }.into(), latitude, longitude }
+    }
+}
+
 /// A grid of one-degree cells, so a lookup only measures nearby towns.
 #[derive(Clone, Debug, Default)]
 pub struct Gazetteer {
-    towns: Vec<Town>,
+    towns: Vec<Spot>,
     cells: HashMap<(i32, i32), Vec<usize>>,
 }
 
@@ -60,7 +76,7 @@ impl Gazetteer {
         for (at, town) in towns.iter().enumerate() {
             cells.entry(cell_of(town.latitude, town.longitude)).or_default().push(at);
         }
-        Self { towns, cells }
+        Self { towns: towns.into_iter().map(Spot::from).collect(), cells }
     }
 
     /// How many towns it holds.
@@ -77,8 +93,7 @@ impl Gazetteer {
 
     /// The town nearest `place`, if one is within a degree's cell of it, with
     /// its distance in kilometres.
-    #[must_use]
-    pub fn nearest(&self, place: Place) -> Option<(&Town, f64)> {
+    fn nearest(&self, place: Place) -> Option<(&Spot, f64)> {
         let here = (place.latitude(), place.longitude());
         let found =
             around(cell_of(here.0, here.1)).filter_map(|cell| self.cells.get(&cell)).flatten();
@@ -90,10 +105,9 @@ impl Gazetteer {
 
     /// The town and country of `place`: the nearest town, if within 40 km.
     #[must_use]
-    pub fn name_of(&self, place: Place) -> Option<PlaceName> {
+    pub fn name_of(&self, place: Place) -> Option<Held<PlaceName>> {
         let (town, distance) = self.nearest(place)?;
-        (distance <= MAX_DISTANCE_KM)
-            .then(|| PlaceName { city: town.name.clone(), country: town.country.clone() })
+        (distance <= MAX_DISTANCE_KM).then(|| town.name.clone())
     }
 
     /// Compact text form for the cache: one town per line, tab separated.
@@ -102,7 +116,8 @@ impl Gazetteer {
         self.towns
             .iter()
             .try_fold(String::new(), |mut out, t| {
-                writeln!(out, "{}\t{}\t{:.5}\t{:.5}", t.name, t.country, t.latitude, t.longitude)
+                let PlaceName { city, country } = &*t.name;
+                writeln!(out, "{city}\t{country}\t{:.5}\t{:.5}", t.latitude, t.longitude)
                     .map(|()| out)
             })
             .unwrap_or_default()
@@ -182,7 +197,10 @@ mod tests {
         let name = gazetteer.name_of(near_paris).expect("name");
         assert_eq!(name.label(), "Paris, France");
         let near_versailles = Place::try_new(48.80, 2.12, None).expect("place");
-        assert_eq!(gazetteer.name_of(near_versailles).map(|n| n.city), Some("Versailles".into()));
+        assert_eq!(
+            gazetteer.name_of(near_versailles).map(|n| n.city.clone()),
+            Some("Versailles".into())
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Photos beside the one in view. Stepping changes that one and leaves
 //! those beside it, zoomed and panned alike.
 
+use super::standing::Standing;
 use crate::app::library::Library;
 
 /// How many photos the viewer shows at once when comparing.
@@ -23,7 +24,7 @@ impl Library {
         if (1..MOST_COMPARED).contains(&chosen.len()) {
             return chosen;
         }
-        self.neighbour(at, 1).filter(|&next| next != at).into_iter().collect()
+        self.following(at, 1).filter(|&next| next != at).into_iter().collect()
     }
 
     /// The photos beside the one in view.
@@ -34,14 +35,23 @@ impl Library {
     /// The photo `steps` on from `at`, over those it is compared with, so
     /// that none is shown twice.
     pub fn following(&self, at: usize, steps: isize) -> Option<usize> {
-        let compared = self.compared();
-        if compared.is_empty() {
-            return self.neighbour(at, steps);
+        let standing = self.standing(at)?;
+        let before = self.shown.get(..standing.step(0)?)?;
+        let after = self.shown.get(standing.step(1)?..)?;
+        let next = self.passing((before, after), steps);
+        next.or_else(|| matches!(standing, Standing::At(_)).then_some(at))
+    }
+
+    /// The photo so many steps along those before or after one, over those
+    /// it is compared with, stopping at the ends.
+    fn passing(&self, (before, after): (&[usize], &[usize]), steps: isize) -> Option<usize> {
+        let apart = |other: &usize| !self.compared().contains(other);
+        let most = steps.unsigned_abs();
+        if steps.is_positive() {
+            after.iter().copied().filter(apart).take(most).last()
+        } else {
+            before.iter().rev().copied().filter(apart).take(most).last()
         }
-        let apart = |other: &usize| *other == at || !compared.contains(other);
-        let shown: Vec<usize> = self.shown.iter().copied().filter(apart).collect();
-        let position = shown.iter().position(|&other| other == at)?;
-        shown.get(position.saturating_add_signed(steps).min(shown.len() - 1)).copied()
     }
 
     /// The first photo shown that is not beside the one in view.

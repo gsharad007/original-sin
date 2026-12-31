@@ -111,3 +111,16 @@ fn camera_clocks_are_typed_in_hours() {
     assert_eq!(seconds_as_i64(-1e12), -86_400);
     assert_eq!((typed_clock(""), typed_clock("soon"), typed_clock("NaN")), (None, None, None));
 }
+
+#[test]
+fn a_track_places_all_that_is_shown_or_the_two_or_more_chosen() {
+    let placed = |chosen: usize| {
+        let names = ["a.jpg", "b.jpg", "c.jpg"];
+        let mut library = opened(names.map(|name| entry(name, "2024:03:01 10:00:00")).into());
+        library.selected = library.shown.iter().rev().take(chosen).copied().collect();
+        let commands = geotag(&mut library, timeline());
+        let [Cmd::Write { items, .. }] = &commands[..] else { panic!("{commands:?}") };
+        items.len()
+    };
+    assert_eq!([0, 1, 2, 3].map(placed), [3, 3, 2, 3]);
+}

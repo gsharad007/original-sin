@@ -1,3 +1,5 @@
+mod people;
+
 use sin_core::Person;
 
 use super::*;
@@ -126,18 +128,6 @@ fn edits_change_only_what_they_name() {
     let trimmed = Edit::RemoveTag(Tag::parse("Trips").expect("tag")).applied(&meta);
     assert!(trimmed.tags.is_empty());
     assert!(Edit::Caption(Some("  ".into())).applied(&meta).caption.is_none());
-}
-
-#[test]
-fn people_are_added_once_and_removed_by_name() {
-    let face = Face { name: " Ada ".into(), area: None };
-    let meta = Edit::AddPerson(face.clone()).applied(&Meta::default());
-    let meta = Edit::AddPerson(face).applied(&meta);
-    assert_eq!(meta.names().into_iter().collect::<Vec<_>>(), ["Ada"]);
-    assert!(meta.has_person("ada"));
-    assert_eq!(Edit::RemovePerson("ADA".into()).applied(&meta).people, Vec::<Face>::new());
-    let blank = Edit::AddPerson(Face { name: " ".into(), area: None });
-    assert!(blank.applied(&Meta::default()).is_empty());
 }
 
 #[test]

@@ -11,7 +11,7 @@ use crate::app::library::testing::entry;
 fn placed(name: &str, when: &str, (latitude, longitude): (f64, f64), town: &str) -> Entry {
     let mut photo = entry(name, when);
     photo.facts.place = Place::try_new(latitude, longitude, None);
-    photo.place_name = Some(PlaceName { city: town.into(), country: "Somewhere".into() });
+    photo.place_name = Some(PlaceName { city: town.into(), country: "Somewhere".into() }.into());
     photo
 }
 

@@ -479,7 +479,8 @@ fn either(mine: Option<&String>, other: Option<&String>) -> Option<String> {
 
 fn add_person(meta: &mut Meta, face: &Face) {
     let name = face.name.trim();
-    let known = meta.people.iter().any(|f| f.name == name && f.area == face.area);
+    let same = |known: &Face| face.area.is_none() || known.area == face.area;
+    let known = meta.people.iter().any(|known| known.name == name && same(known));
     if !name.is_empty() && !known {
         meta.people.push(Face { name: name.to_owned(), area: face.area });
     }

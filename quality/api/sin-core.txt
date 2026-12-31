@@ -328,8 +328,11 @@ pub const fn sin_core::Facts::is_from_camera(&self) -> bool
 pub fn sin_core::Facts::merits_over(&self, &Self) -> alloc::vec::Vec<sin_core::Merit>
 impl core::clone::Clone for sin_core::Facts
 pub fn sin_core::Facts::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_core::Facts
+pub fn sin_core::Facts::eq(&self, &Self) -> bool
 impl core::fmt::Debug for sin_core::Facts
 pub fn sin_core::Facts::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for sin_core::Facts
 pub struct sin_core::Fraction(_)
 impl sin_core::Fraction
 pub const fn sin_core::Fraction::from_thousandths(u16) -> Self

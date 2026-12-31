@@ -28,7 +28,8 @@ pub(super) fn show(library: &Library, recipe: &Develop, ui: &mut egui::Ui) -> Ve
     picked
 }
 
-/// A button for each preset, to give it, and one to forget it.
+/// A button for each preset, to give it, and one to forget it; then one to
+/// bring back the last forgotten.
 fn kept(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut picked = Vec::new();
     for (at, preset) in library.retouch.presets.iter().enumerate() {
@@ -42,5 +43,13 @@ fn kept(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     if library.retouch.presets.is_empty() {
         ui.label(muted("No presets yet."));
     }
+    picked.extend(forgotten(library, ui));
     picked
+}
+
+/// The way back for the preset forgotten last.
+fn forgotten(library: &Library, ui: &mut egui::Ui) -> Option<Msg> {
+    let (_, gone) = library.retouch.forgotten.last()?;
+    let back = ui.button(format!("Bring back \u{201c}{}\u{201d}", gone.name));
+    back.clicked().then(|| send(Edit::BringBackPreset))
 }

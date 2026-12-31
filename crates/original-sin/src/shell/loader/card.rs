@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use image::{DynamicImage, RgbaImage};
+use image::{DynamicImage, GenericImageView as _, RgbaImage};
 use sin_catalog::Develop;
 use sin_core::ContentHash;
 use sin_gpu::{Gpu, Photo};
@@ -26,11 +26,18 @@ const KEPT: usize = 3;
 /// view: a card built into the processor shares the computer's memory.
 const KEPT_BYTES: u64 = 768 << 20;
 
-type Kept = ((PathBuf, ContentHash), Arc<Photo>);
+type Kept = ((PathBuf, ContentHash, u32), Arc<Photo>);
 
-/// Whether the card drew faster, for edits without and with sharpening:
-/// sharpening asks far more of a card than of the CPU.
-type Winners = [Option<bool>; 2];
+/// Whether the card drew faster, for each [`kind`] of edit.
+type Winners = [Option<bool>; 4];
+
+/// Which kind of edit this is for a photo of this size: without or with
+/// sharpening, which asks far more of a card than of the CPU, and with each
+/// pixel as it was or, when the photo is turned or bent, blended from its
+/// neighbours, which asks more of the CPU.
+fn kind(recipe: &Develop, size: (u32, u32)) -> usize {
+    usize::from(recipe.sharpen > 0) + 2 * usize::from(recipe.cropped(size).is_none())
+}
 
 #[derive(Default)]
 pub(super) struct Card {
@@ -88,7 +95,7 @@ impl Card {
             let photo = self.uploaded(gpu, name, base)?;
             develop::developed_on(gpu, &photo, base, recipe, Some(side))
         };
-        let kind = usize::from(recipe.sharpen > 0);
+        let kind = kind(recipe, base.dimensions());
         let winner = self.winners().get(kind).copied().flatten();
         match winner {
             Some(true) => card().unwrap_or_else(cpu),
@@ -124,7 +131,7 @@ impl Card {
         (path, content): (&Path, ContentHash),
         base: &DynamicImage,
     ) -> Option<Arc<Photo>> {
-        let name = (path.to_path_buf(), content);
+        let name = (path.to_path_buf(), content, base.width());
         let kept = self.photos().iter().find(|(n, _)| *n == name).map(|(_, p)| Arc::clone(p));
         if kept.is_some() {
             return kept;
@@ -146,8 +153,8 @@ impl Card {
         self.photos().len()
     }
 
-    /// Whether the card drew faster, for edits without and with
-    /// sharpening, once each has been timed.
+    /// Whether the card drew faster, for each kind of edit once it has been
+    /// timed.
     #[cfg(test)]
     pub(super) fn faster(&self) -> Winners {
         *self.winners()
@@ -214,10 +221,24 @@ mod tests {
         let tidy = Develop { straighten: 20, ..Develop::default() };
         let drawn = card.developed(named(0), &base, &tidy, 64);
         assert_eq!(drawn.dimensions(), (8, 8));
-        assert!(card.faster()[0].is_some() && card.faster()[1].is_none());
+        assert_eq!(card.faster().map(|winner| winner.is_some()), [false, false, true, false]);
         let sharp = Develop { sharpen: 40, ..tidy };
         assert_eq!(card.developed(named(1), &base, &sharp, 64).dimensions(), (8, 8));
-        assert!(card.faster()[1].is_some());
+        assert_eq!(card.faster().map(|winner| winner.is_some()), [false, false, true, true]);
+    }
+
+    #[test]
+    fn edits_that_ask_as_much_of_the_card_are_of_one_kind() {
+        let size = (300, 200);
+        let bright = Develop { exposure: 9, ..Develop::default() };
+        let half = sin_catalog::develop::Crop::new(0.0, 0.0, 0.5, 1.0);
+        let edits = [
+            Develop { crop: half, ..bright.clone() },
+            Develop { sharpen: 9, ..Develop::default() },
+            Develop { straighten: 9, ..bright },
+            Develop { straighten: 9, sharpen: 9, ..Develop::default() },
+        ];
+        assert_eq!(edits.map(|edit| kind(&edit, size)), [0, 1, 2, 3]);
     }
 
     fn the_card_keeps_only_the_last_few_photos() {
@@ -226,7 +247,7 @@ mod tests {
         if card.name().is_none() {
             return;
         }
-        *card.winners() = [Some(true); 2];
+        *card.winners() = [Some(true); 4];
         let base = DynamicImage::new_rgba8(8, 8);
         let tidy = Develop { straighten: 20, ..Develop::default() };
         for n in 0..5 {
@@ -253,6 +274,6 @@ mod tests {
         let base = DynamicImage::new_rgba8(4, 4);
         let bright = Develop { exposure: 30, ..Develop::default() };
         assert_eq!(card.developed(named(1), &base, &bright, 64).dimensions(), (4, 4));
-        assert!(card.name().is_none() && card.kept() == 0 && card.faster() == [None; 2]);
+        assert!(card.name().is_none() && card.kept() == 0 && card.faster() == [None; 4]);
     }
 }

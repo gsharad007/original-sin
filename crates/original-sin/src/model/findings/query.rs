@@ -39,7 +39,7 @@ impl Findings {
     #[must_use]
     pub fn next_pending(&self, after: Option<&Path>) -> Option<PathBuf> {
         let after = after.and_then(|path| self.position(path));
-        let start = after.map_or(0, |after| self.visible.partition_point(|&at| at <= after));
+        let start = after.map_or(0, |after| self.row_after(after));
         let (before, below) = self.visible.split_at_checked(start)?;
         let is_open = |at: &&usize| matches!(self.actions.get(**at), Some(Action::Decide { .. }));
         let next = below.iter().chain(before).find(is_open)?;
@@ -73,7 +73,8 @@ impl Findings {
     /// Which row of the list shows the file at `path`.
     #[must_use]
     pub fn row_of(&self, path: &Path) -> Option<usize> {
-        self.visible.binary_search(&self.position(path)?).ok()
+        let at = self.position(path)?;
+        self.visible.binary_search_by_key(&self.rank(at), |&other| self.rank(other)).ok()
     }
 
     /// The better version in the Takeout of the file at `path`, if that is
@@ -93,6 +94,15 @@ impl Findings {
             Verdict::Review { candidates, .. } => candidates.first().cloned(),
             _ => None,
         }
+    }
+
+    /// What the file in doubt at `path` is compared with, as previews know it:
+    /// the better version in the Takeout by its path within it, or a library
+    /// photo by its whole path.
+    #[must_use]
+    pub fn beside(&self, path: &Path) -> Option<PathBuf> {
+        let library = || Some(self.request.library.join(self.compared_with(path)?));
+        self.better_than(path).or_else(library)
     }
 
     /// How many files in doubt are the same photo as a library's and no

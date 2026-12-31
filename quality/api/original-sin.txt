@@ -226,6 +226,7 @@ pub original_sin::model::Findings::selected: core::option::Option<std::path::Pat
 pub original_sin::model::Findings::tally: original_sin::model::Tally
 pub original_sin::model::Findings::visible: alloc::vec::Vec<usize>
 impl original_sin::model::Findings
+pub fn original_sin::model::Findings::beside(&self, &std::path::Path) -> core::option::Option<std::path::PathBuf>
 pub fn original_sin::model::Findings::better_than(&self, &std::path::Path) -> core::option::Option<std::path::PathBuf>
 pub fn original_sin::model::Findings::compared_with(&self, &std::path::Path) -> core::option::Option<std::path::PathBuf>
 pub fn original_sin::model::Findings::is_picked(&self, &std::path::Path) -> bool
@@ -418,6 +419,7 @@ pub fn original_sin::model::UnderWay::fmt(&self, &mut core::fmt::Formatter<'_>) 
 impl core::marker::Copy for original_sin::model::UnderWay
 impl core::marker::StructuralPartialEq for original_sin::model::UnderWay
 pub fn original_sin::model::gains_of(&sin_engine::scan::Scan, &[sin_core::plan::Action]) -> sin_core::keepsakes::Gains
+pub fn original_sin::model::is_drawn_as_it_is(&std::path::Path) -> bool
 pub fn original_sin::model::is_previewable(&std::path::Path) -> bool
 pub fn original_sin::model::update(original_sin::model::Model, original_sin::model::Msg) -> (original_sin::model::Model, alloc::vec::Vec<original_sin::model::Cmd>)
 pub mod original_sin::shell

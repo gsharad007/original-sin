@@ -120,6 +120,23 @@ fn the_window_draws_every_tab_and_takes_background_messages() {
 }
 
 #[test]
+fn a_photo_in_a_folder_added_to_the_library_opens_in_the_library() {
+    let folders = tempfile::tempdir().expect("temp");
+    let [root, added, other] = ["library", "added", "other"].map(|name| {
+        let folder = folders.path().join(name);
+        std::fs::create_dir(&folder).expect("folder");
+        folder
+    });
+    sin_library::folders::add(&root, &added).expect("added");
+    let mut shell = shell();
+    drop(shell.app.step(merge::Msg::Picked(Side::Library, root).into()));
+    drop(shell.open_given(added.join("a.jpg")));
+    assert_eq!((&shell.app.visiting, shell.app.tab), (&None, Tab::Library));
+    drop(shell.open_given(other.join("b.jpg")));
+    assert_eq!(shell.app.visiting, Some(other));
+}
+
+#[test]
 fn settings_are_saved_for_the_next_launch() {
     let mut shell = shell();
     drop(shell.app.step(merge::Msg::Picked(Side::Library, "/photos".into()).into()));
@@ -140,7 +157,7 @@ fn edits_are_written_beside_the_photo_and_saved_is_reported() {
     shell.run(
         Cmd::Library(library::Cmd::Write {
             root: folder.path().into(),
-            items: vec![("a.jpg".into(), 0, meta.clone()), ("a.jpg".into(), 1, meta)],
+            items: vec![("a.jpg".into(), 0, meta.clone().into()), ("a.jpg".into(), 1, meta.into())],
         }),
         &ctx,
     );
@@ -177,7 +194,7 @@ fn cancelling_reaches_the_running_work() {
     shell.run(Cmd::Merge(merge::Cmd::Cancel), &ctx);
     assert!(shell.merge_cancel.is_requested());
     shell.run(Cmd::Drive(crate::app::drive::Cmd::Cancel), &ctx);
-    assert!(shell.drive_stop.load(Ordering::Relaxed));
+    assert!(shell.drive_stop.is_requested());
     let none = library::Cmd::MakeThumbnails(library::Making {
         root: "/lib".into(),
         photos: Vec::new(),
@@ -234,6 +251,7 @@ fn an_export_runs_in_the_background_and_says_what_it_saved() {
         longest_side: None,
         format: sin_output::export::Format::Png,
         watermark: None,
+        effort: sin_output::export::Effort::default(),
     };
     let export = library::Cmd::Export { root: folder.path().into(), items: Vec::new(), options };
     shell.run(Cmd::Library(export), &egui::Context::default());
@@ -332,6 +350,7 @@ fn uploading(
         longest_side: None,
         format,
         watermark: None,
+        effort: sin_output::export::Effort::default(),
     };
     let signing = signed_in();
     library::upload::Uploading { root, items: vec![item], options, title: "Trip".into(), signing }

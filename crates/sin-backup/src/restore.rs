@@ -94,7 +94,9 @@ pub fn compare(way: Way<'_>, deep: bool, watched: Watched<'_>) -> Result<Option<
     let (files, unread) = held(way.backup);
     let (away, known) = (look.homes.away.clone(), is_known(way.backup));
     let mut found = Found { unread, away, known, ..Found::default() };
-    let all = each(files, watched, |file| found.count(look.at(&file), file));
+    let fates = each(&files, watched, || (), |(), file| look.at(file));
+    let all = fates.len() == files.len();
+    fates.into_iter().zip(files).for_each(|(fate, file)| found.count(fate, file));
     Ok(all.then_some(found))
 }
 
@@ -135,23 +137,22 @@ pub fn bring_back(
     watched: Watched<'_>,
 ) -> Result<Summary, String> {
     let homes = Homes::of(way)?;
-    let mut summary = Summary::default();
     let unfinished = Unfinished::begun(way.library, &way.library.join(RECORDS));
-    let back = |file: &Path, is_missing: bool| {
+    let back = |unfinished: &mut Unfinished, (file, is_missing): &(&PathBuf, bool)| {
         let (from, to) = (way.backup.join(file), homes.of_file(file));
         let kept = || free_place(&way.library.join(KEPT_FOLDER), stamp, file);
-        if is_missing {
-            add((&from, &to), &unfinished)
+        if *is_missing {
+            add((&from, &to), unfinished)
         } else {
-            renew((&from, &to), (true, &unfinished), kept)
+            renew((&from, &to), (true, unfinished), kept)
         }
     };
     let missing = order.missing.iter().map(|file| (file, true));
     let files = missing.chain(order.replacing.iter().map(|file| (file, false)));
-    let all = each(files.collect(), watched, |(file, is_missing)| {
-        summary.count(file.clone(), back(file, is_missing));
-    });
-    summary.stopped = !all;
+    let files: Vec<(&PathBuf, bool)> = files.collect();
+    let done = each(&files, watched, || unfinished.beside(), back);
+    let mut summary = Summary { stopped: done.len() < files.len(), ..Summary::default() };
+    files.into_iter().zip(done).for_each(|((file, _), what)| summary.count(file.clone(), what));
     Ok(summary)
 }
 

@@ -2,7 +2,7 @@
 //! history was when they were taken.
 
 use sin_catalog::gpx::Track;
-use sin_catalog::{Edit, Entry, Meta};
+use sin_catalog::{Edit, Entry, Held, Meta};
 use sin_core::UtcSecond;
 use time::OffsetDateTime;
 
@@ -33,13 +33,21 @@ impl Library {
         }
     }
 
+    /// The chosen photos in the order shown, or every one shown when fewer
+    /// than two are chosen, as a track places a whole trip.
+    fn along(&self) -> Vec<usize> {
+        let chosen = self.targets();
+        let is_wanted = |at: &usize| chosen.len() < 2 || chosen.contains(at);
+        self.shown.iter().copied().filter(is_wanted).collect()
+    }
+
     /// Places each chosen photo without a place where the track was when
     /// it was taken; photos that have a place keep it.
     pub(super) fn apply_track(&mut self) -> Vec<Cmd> {
         let Some(track) = self.track.clone() else { return Vec::new() };
         let typed = typed_clock(self.draft(Field::Clock));
         let (mut tally, mut changed) = (Tally::default(), Vec::new());
-        for at in self.batch() {
+        for at in self.along() {
             changed.extend(self.place_on_track(at, &track, typed, &mut tally));
         }
         self.notice = Some(tally.notice());
@@ -52,7 +60,7 @@ impl Library {
         track: &Track,
         typed: Option<i64>,
         tally: &mut Tally,
-    ) -> Vec<(usize, Meta)> {
+    ) -> Vec<(usize, Held<Meta>)> {
         let Some(entry) = self.catalog.get(at) else { return Vec::new() };
         if entry.place().is_some() {
             tally.kept += 1;

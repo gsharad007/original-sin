@@ -1,7 +1,7 @@
 //! Copies and look-alikes: which photos are shown together, and what each
 //! is to the best of them.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 mod judge;
@@ -56,6 +56,30 @@ impl Copies {
     #[must_use]
     pub fn least(&self, group: &[usize]) -> Option<Kin> {
         group.iter().filter_map(|at| self.kin.get(at)).map(|(kin, _)| *kin).max()
+    }
+}
+
+impl Copies {
+    /// The groups as `moved` says where each photo is now, and apart from
+    /// them those some of whose photos are gone, as they are left.
+    pub(crate) fn moved(self, moved: impl Fn(usize) -> Option<usize>) -> (Self, Vec<Vec<usize>>) {
+        let left = |group: &Vec<usize>| group.iter().filter_map(|&at| moved(at)).collect();
+        let is_whole = |group: &Vec<usize>| group.iter().all(|&at| moved(at).is_some());
+        let (whole, broken): (Vec<_>, Vec<_>) = self.groups.iter().partition(|g| is_whole(g));
+        let apart: HashSet<usize> = broken.iter().copied().flatten().copied().collect();
+        let kin = self.kin.into_iter().filter(|(at, _)| !apart.contains(at));
+        let kin = kin.filter_map(|(at, (kin, better))| Some((moved(at)?, (kin, moved(better)?))));
+        let whole = whole.into_iter().map(left).collect();
+        (Self { groups: whole, kin: kin.collect() }, broken.into_iter().map(left).collect())
+    }
+
+    /// These groups and those, the surest copies first.
+    pub(crate) fn with(mut self, more: Self) -> Self {
+        self.kin.extend(more.kin);
+        self.groups.extend(more.groups);
+        let mut groups = std::mem::take(&mut self.groups);
+        groups.sort_by_cached_key(|group| (self.least(group), group.iter().min().copied()));
+        Self { groups, kin: self.kin }
     }
 }
 

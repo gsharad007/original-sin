@@ -77,6 +77,7 @@ fn answer(restore: &Restore, task: Option<&Task>, ui: &mut egui::Ui) -> Vec<Rest
         (Some(task), _) => comparing(task, ui),
         (None, Some(Ok(found))) => return compared(restore, found, ui),
         (None, Some(Err(why))) => drop(ui.label(RichText::new(why).color(theme::DANGER))),
+        (None, None) if restore.stopped => return stopped(ui),
         (None, None) => drop(ui.label(muted(GUIDE))),
     }
     Vec::new()
@@ -88,6 +89,12 @@ fn comparing(task: &Task, ui: &mut egui::Ui) {
     ui.label("Comparing the two. Nothing is copied yet.");
     ui.add(ProgressBar::new(share).animate(task.total == 0));
     ui.label(muted(format!("{done} of {total} files")));
+}
+
+fn stopped(ui: &mut egui::Ui) -> Vec<Restoring> {
+    ui.label("Stopped before the two were compared.");
+    let again = ui.button("Compare again").clicked();
+    again.then_some(Restoring::Again).into_iter().collect()
 }
 
 /// How the two compare, and which files to bring back.

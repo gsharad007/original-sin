@@ -1,19 +1,22 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
-use eframe::egui::load::{SizeHint, TexturePoll};
-use eframe::egui::{self, Panel, RichText, ScrollArea, TextureOptions};
-use sin_core::{Choice, Facts};
+use eframe::egui::{self, Panel, RichText, ScrollArea};
+use sin_cast::NearestFrom;
+use sin_core::{Action, Choice, Facts, Judgement};
 
 use super::describe::describe;
+use super::findings::moved_to;
 use super::keys::{here, with_key};
 use super::library::fixed::{cell, line};
+use super::narrow::beside;
 use super::widgets::{badge, card, muted, path_label, positive, stressed};
-use crate::model::{Findings, Msg, Preview, Stance, is_previewable};
+use crate::model::{Findings, Msg, Preview, Stance, is_drawn_as_it_is};
 use crate::text;
 use crate::theme;
 
-const RESERVED_BELOW_IMAGES: f32 = 270.0;
+const RESERVED_BELOW_IMAGES: f32 = 294.0;
+const QUEUED: f32 = 26.0;
 
 pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
@@ -24,24 +27,45 @@ pub(super) fn show(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn queue(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     let mut messages = Vec::new();
-    ScrollArea::vertical().show_rows(ui, 26.0, findings.visible.len(), |ui, range| {
+    let row = findings.selected.as_deref().and_then(|path| findings.row_of(path));
+    let moved = moved_to("queued-row", row, ui);
+    ScrollArea::vertical().show_rows(ui, QUEUED, findings.visible.len(), |ui, range| {
+        follow(moved, range.start, ui);
         let shown = findings.visible.get(range).unwrap_or_default();
-        for (judgement, action) in shown.iter().filter_map(|&index| findings.row(index)) {
-            let row = describe(judgement, action, findings.told(&judgement.takeout));
-            let name = judgement
-                .takeout
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let picked = findings.selected.as_deref() == Some(judgement.takeout.as_path());
-            ui.horizontal(|ui| {
-                badge(ui, row.label, theme::bucket_color(row.bucket));
-                let click = ui.selectable_label(picked, name).clicked();
-                messages.extend(click.then(|| Msg::Select(judgement.takeout.clone())));
-            });
-        }
+        let rows = shown.iter().filter_map(|&index| findings.row(index));
+        messages.extend(rows.filter_map(|row| queued(findings, row, ui)));
     });
     messages
+}
+
+/// A photo in the queue, with what is to be done with it.
+fn queued(
+    findings: &Findings,
+    (judgement, action): (&Judgement, &Action),
+    ui: &mut egui::Ui,
+) -> Option<Msg> {
+    let row = describe(judgement, action, findings.told(&judgement.takeout));
+    let name = judgement.takeout.file_name().unwrap_or_default().to_string_lossy();
+    let picked = findings.selected.as_deref() == Some(judgement.takeout.as_path());
+    let clicked = ui.horizontal(|ui| {
+        badge(ui, row.label, theme::bucket_color(row.bucket));
+        ui.selectable_label(picked, name).clicked()
+    });
+    clicked.inner.then(|| Msg::Select(judgement.takeout.clone()))
+}
+
+/// Brings the row just picked into view, whether or not it is drawn.
+fn follow(moved: Option<usize>, first: usize, ui: &egui::Ui) {
+    let Some(row) = moved else { return };
+    ui.scroll_to_rect(place((row, first), ui.max_rect(), ui.spacing().item_spacing.y), None);
+}
+
+/// Where a row is, or would be, among those drawn from the `first` on, which
+/// are this far apart.
+fn place((row, first): (usize, usize), drawn: egui::Rect, gap: f32) -> egui::Rect {
+    let below = f32::nearest_from(row) - f32::nearest_from(first);
+    let top = below.mul_add(QUEUED + gap, drawn.top());
+    egui::Rect::from_x_y_ranges(drawn.x_range(), top..=top + QUEUED)
 }
 
 fn booth(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
@@ -49,20 +73,28 @@ fn booth(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
         let is_settled = findings.tally.undecided == 0;
         let says = if is_settled { text::ALL_SETTLED } else { text::NONE_LISTED };
         ui.label(RichText::new(says).heading());
-        return bulk(findings, ui);
+        return beside(findings, ui).into_iter().chain(bulk(findings, ui)).collect();
     };
     let mut messages = shortcuts(findings, &path, ui);
     messages.extend(comparison(findings, &path, ui));
+    line(ui, ui.available_width(), RichText::new(why(findings, &path)).strong());
     messages.extend(choices(findings, &path, ui));
     messages.extend(bulk(findings, ui));
     messages
+}
+
+/// Why the photo is up for a decision, as the table says it.
+fn why(findings: &Findings, path: &Path) -> String {
+    let row = findings.position(path).and_then(|at| findings.row(at));
+    let row = row.map(|(judgement, action)| describe(judgement, action, findings.told(path)));
+    row.map(|row| format!("Why it is in doubt: {}.", row.detail)).unwrap_or_default()
 }
 
 fn shortcuts(findings: &Findings, path: &Path, ui: &egui::Ui) -> Vec<Msg> {
     let keep = here(ui, "review.keep").then_some(Msg::Decide(Choice::KeepOriginal));
     let import = here(ui, "review.import").then_some(Msg::Decide(Choice::ImportTakeout));
     let skip = here(ui, "review.later").then(|| next(findings, path)).flatten();
-    [keep, import, skip].into_iter().flatten().collect()
+    [keep, import, skip].into_iter().flatten().chain(beside(findings, ui)).collect()
 }
 
 fn next(findings: &Findings, path: &Path) -> Option<Msg> {
@@ -70,10 +102,9 @@ fn next(findings: &Findings, path: &Path) -> Option<Msg> {
 }
 
 fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
-    let original = findings.compared_with(path);
-    let original = original.as_deref().and_then(|other| compared(findings, path, other));
+    let (original, other) = (compared(findings, path), findings.beside(path));
     let incoming = findings.takeout_facts(path);
-    let both = incoming.zip(original.as_ref().map(|(facts, _)| *facts));
+    let both = incoming.zip(original);
     let notes =
         both.map(|(new, old)| notes(new, old, findings.looks.sharpness)).unwrap_or_default();
     let is_poorer = findings.better_than(path).is_some();
@@ -81,8 +112,10 @@ fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
     let height = (ui.available_height() - RESERVED_BELOW_IMAGES).max(120.0);
     ui.columns_const(|[left, right]| {
         let [theirs, mine] = notes;
-        let taken = incoming.map(|facts| (facts, Picture::Takeout(&findings.looks.preview, path)));
-        side(left, title, original, &mine, height);
+        let taken = incoming.map(|facts| (facts, (&findings.looks.preview, path)));
+        let known = original.zip(other.as_deref());
+        let known = known.map(|(facts, path)| (facts, (&findings.looks.beside, path)));
+        side(left, title, known, &mine, height);
         side(right, text::FROM_TAKEOUT, taken, &theirs, height);
     });
     Vec::new()
@@ -90,19 +123,11 @@ fn comparison(findings: &Findings, path: &Path, ui: &mut egui::Ui) -> Vec<Msg> {
 
 /// What the file in doubt is compared with: a library photo, or a better
 /// version of it in the Takeout.
-fn compared<'a>(
-    findings: &'a Findings,
-    path: &Path,
-    other: &'a Path,
-) -> Option<(&'a Facts, Picture<'a>)> {
-    if findings.better_than(path).is_some() {
-        return Some((
-            findings.takeout_facts(other)?,
-            Picture::Takeout(&findings.looks.beside, other),
-        ));
-    }
-    let facts = findings.library_facts(other)?;
-    Some((facts, Picture::File(findings.request.library.join(facts.path()))))
+fn compared<'a>(findings: &'a Findings, path: &Path) -> Option<&'a Facts> {
+    findings.better_than(path).map_or_else(
+        || findings.library_facts(&findings.compared_with(path)?),
+        |better| findings.takeout_facts(&better),
+    )
 }
 
 /// What the new copy has over the original, and what the original has over
@@ -124,10 +149,8 @@ fn known_of(one: &Facts, other: &Facts) -> impl Iterator<Item = &'static str> {
     thrown.into_iter().chain(merits).chain(edited)
 }
 
-enum Picture<'a> {
-    File(PathBuf),
-    Takeout(&'a Preview, &'a Path),
-}
+/// A file's preview, once it is of that file, and the file.
+type Picture<'a> = (&'a Preview, &'a Path);
 
 fn side(
     ui: &mut egui::Ui,
@@ -142,10 +165,7 @@ fn side(
         // WHY: as high before the picture is there as after, so that nothing below moves
         ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
             ui.set_min_size(egui::vec2(ui.available_width(), height));
-            match picture {
-                Picture::File(full) => file_preview(ui, &full, height),
-                Picture::Takeout(preview, path) => takeout_preview(ui, preview, path, height),
-            }
+            previewed(ui, title, picture, height);
         });
         path_label(ui, facts.path());
         line(ui, ui.available_width(), muted(facts_line(facts)));
@@ -159,12 +179,14 @@ fn noted(ui: &mut egui::Ui, note: &str) {
     }
 }
 
-fn takeout_preview(ui: &mut egui::Ui, preview: &Preview, path: &Path, height: f32) {
+fn previewed(ui: &mut egui::Ui, slot: &str, (preview, path): Picture<'_>, height: f32) {
     let bounds = egui::vec2(ui.available_width(), height);
     match preview {
         Preview::Ready(of, bytes) if of == path => {
-            let uri = format!("bytes://takeout/{}", path.display());
-            forget_previous(ui, "takeout", &uri);
+            // WHY: the window tells how to draw it by its ending, and what it cannot draw is a JPEG
+            let ending = if is_drawn_as_it_is(path) { "" } else { ".jpg" };
+            let uri = format!("bytes://{}{ending}", path.display());
+            forget_previous(ui, slot, &uri);
             let image = egui::Image::from_bytes(uri, egui::load::Bytes::Shared(Arc::clone(bytes)));
             ui.add(image.max_size(bounds).corner_radius(8));
         }
@@ -184,27 +206,6 @@ fn forget_previous(ui: &egui::Ui, slot: &str, uri: &str) {
         ui.ctx().forget_image(&old);
     }
     ui.data_mut(|data| data.insert_temp(key, uri.to_owned()));
-}
-
-fn file_preview(ui: &mut egui::Ui, full: &Path, height: f32) {
-    if !is_previewable(full) {
-        ui.label(muted(text::NO_PREVIEW));
-        return;
-    }
-    let uri = format!("file://{}", full.display().to_string().replace('\\', "/"));
-    forget_previous(ui, "original", &uri);
-    match ui.ctx().try_load_texture(&uri, TextureOptions::default(), SizeHint::default()) {
-        Ok(TexturePoll::Ready { texture }) => {
-            let bounds = egui::vec2(ui.available_width(), height);
-            ui.add(egui::Image::from_texture(texture).max_size(bounds).corner_radius(8));
-        }
-        Ok(TexturePoll::Pending { .. }) => {
-            ui.spinner();
-        }
-        Err(_) => {
-            ui.label(muted(text::NO_PREVIEW));
-        }
-    }
 }
 
 fn facts_line(facts: &Facts) -> String {
@@ -237,23 +238,22 @@ fn stance_of(findings: &Findings, path: &Path) -> Option<Stance> {
     findings.actions.get(findings.position(path)?).map(Stance::of)
 }
 
-/// Settling all that are left at once, dim when none are.
+/// Settling many of those left at once, each with how many: the choices
+/// that go by what is known of a photo first. Dim when there are none.
 fn bulk(findings: &Findings, ui: &mut egui::Ui) -> Vec<Msg> {
     ui.separator();
-    let (undecided, richer) = (findings.tally.undecided > 0, findings.richer_pending());
-    let same = findings.same_pending();
-    let label = format!("{} ({richer})", text::IMPORT_RICHER);
-    let kept = format!("{} ({same})", text::KEEP_SAME);
+    let all = findings.tally.undecided;
     let buttons = [
-        (text::KEEP_ALL, undecided, Msg::DecideAll(Choice::KeepOriginal)),
-        (text::IMPORT_ALL, undecided, Msg::DecideAll(Choice::ImportTakeout)),
-        (label.as_str(), richer > 0, Msg::ImportAllRicher),
-        (kept.as_str(), same > 0, Msg::KeepAllSame),
+        (text::IMPORT_RICHER, findings.richer_pending(), Msg::ImportAllRicher),
+        (text::KEEP_SAME, findings.same_pending(), Msg::KeepAllSame),
+        (text::KEEP_ALL, all, Msg::DecideAll(Choice::KeepOriginal)),
+        (text::IMPORT_ALL, all, Msg::DecideAll(Choice::ImportTakeout)),
     ];
     let row = |ui: &mut egui::Ui| {
-        let clicked = buttons
-            .into_iter()
-            .filter(|(label, able, _)| ui.add_enabled(*able, egui::Button::new(*label)).clicked());
+        let clicked = buttons.into_iter().filter(|(label, count, _)| {
+            let label = format!("{label} ({})", text::count(*count));
+            ui.add_enabled(*count > 0, egui::Button::new(label)).clicked()
+        });
         clicked.map(|(.., msg)| msg).collect()
     };
     ui.horizontal_wrapped(row).inner
@@ -264,6 +264,16 @@ mod tests {
     use sin_core::{ContentHash, Dimensions, MediaKind};
 
     use super::*;
+
+    #[test]
+    fn a_row_is_found_above_and_below_those_drawn() {
+        let drawn = egui::Rect::from_min_max(egui::pos2(5.0, 10.0), egui::pos2(90.0, 70.0));
+        let found = [5, 2, 1].map(|row| place((row, 2), drawn, 3.0));
+        let tops = [3.0, 0.0, -1.0].map(|below: f32| below.mul_add(QUEUED + 3.0, 10.0));
+        assert_eq!(found.map(|rect| rect.top()), tops);
+        assert!(found.iter().all(|rect| (rect.height() - QUEUED).abs() < 0.01));
+        assert_eq!(found.map(|rect| (rect.left(), rect.right())), [(5.0, 90.0); 3]);
+    }
 
     fn shot(path: &str, width: u32) -> Facts {
         let content = ContentHash::from_bytes([1; 32]);

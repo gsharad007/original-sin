@@ -11,7 +11,9 @@ use crate::app::library::remake;
 use crate::app::library::testing::opened;
 
 mod firsts;
-use firsts::{clip_and_tune, exports, growing_up, originals, pictures, slideshow_and_trim};
+use firsts::{
+    clip_and_tune, exports, growing_up, joined_and_split, originals, pages, slideshow_and_trim,
+};
 
 /// The library as it is on the disk now.
 fn library(root: &Path) -> crate::app::library::Library {
@@ -110,8 +112,13 @@ fn growing_up_videos_are_made_again_to_the_byte() {
 }
 
 #[test]
-fn pictures_and_pages_are_made_again_to_the_byte() {
-    makes_the_same(pictures, 7);
+fn pages_and_collages_are_made_again_to_the_byte() {
+    makes_the_same(pages, 3);
+}
+
+#[test]
+fn photos_joined_into_one_and_split_are_made_again_to_the_byte() {
+    makes_the_same(joined_and_split, 4);
 }
 
 #[test]

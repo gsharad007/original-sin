@@ -9,37 +9,49 @@ use std::time::Duration;
 use sin_cloud::drive::{Drive, Fetched, RemoteFile};
 use sin_cloud::http::Transport;
 use sin_cloud::oauth::{Client, DRIVE, Pending, Session};
+use sin_engine::Cancel;
 
-use super::system::open_path;
+use super::system::try_open;
 use super::{Post, cache_folder, detach};
 use crate::app::drive::{Cmd, Msg};
 
 const SIGN_IN_WAIT: Duration = Duration::from_mins(5);
 
-pub(super) fn run(command: Cmd, post: Post, stop: &Arc<AtomicBool>, web: Arc<dyn Transport>) {
-    let stop = Arc::clone(stop);
-    match command {
-        Cmd::SignIn(client) => {
-            detach(move || post.send(Msg::SignedIn(sign_in(web.as_ref(), &client))));
-        }
-        Cmd::List { session, folder } => {
-            detach(move || post.send(Msg::Listed(list(web.as_ref(), session, &folder, &stop))));
-        }
-        Cmd::Download { session, files, folder, account } => {
-            let into = staging(&folder, &account);
-            detach(move || {
-                let job = Download { session, files: &files, into, stop: &stop };
-                post.send(Msg::Downloaded(download(web.as_ref(), job, &post)));
-            });
-        }
-        Cmd::Cancel => stop.store(true, std::sync::atomic::Ordering::Relaxed),
+/// Does the command with a flag of its own in `stop`, so that work asked to
+/// stop does not go on when more is started.
+pub(super) fn run(command: Cmd, post: Post, stop: &mut Cancel, web: Arc<dyn Transport>) {
+    if matches!(command, Cmd::Cancel) {
+        return stop.request();
     }
+    *stop = Cancel::default();
+    let stop = stop.clone();
+    detach(move || work(command, web.as_ref(), (&stop, &post)));
 }
 
-pub(super) fn sign_in(web: &dyn Transport, client: &Client) -> Result<(Session, String), String> {
+/// Does the work, and tells what it brought once it is done or was stopped.
+fn work(command: Cmd, web: &dyn Transport, (stop, post): (&Cancel, &Post)) {
+    post.send(match command {
+        Cmd::SignIn(client) => Msg::SignedIn(sign_in(web, &client, stop)),
+        Cmd::List { session, folder } => Msg::Listed(list(web, session, &folder, stop.flag())),
+        Cmd::Download { session, files, folder, account } => {
+            let into = staging(&folder, &account);
+            let job = Download { session, files: &files, into, stop: stop.flag() };
+            Msg::Downloaded(download(web, job, post))
+        }
+        Cmd::Cancel => return,
+    });
+}
+
+pub(super) fn sign_in(
+    web: &dyn Transport,
+    client: &Client,
+    stop: &Cancel,
+) -> Result<(Session, String), String> {
     let (pending, url) = Pending::begin(client, DRIVE).map_err(|e| e.to_string())?;
-    open_path(std::path::Path::new(&url));
-    let tokens = pending.finish(web, client, SIGN_IN_WAIT).map_err(|e| e.to_string())?;
+    try_open(std::path::Path::new(&url))
+        .map_err(|why| format!("the browser did not open: {why}"))?;
+    let waiting = (SIGN_IN_WAIT, stop.flag());
+    let tokens = pending.finish(web, client, waiting).map_err(|e| e.to_string())?;
     let mut drive = Drive::new(web, Session::new(client.clone(), tokens));
     let account = drive.who().map_err(|e| e.to_string())?;
     Ok((drive.into_session(), account))

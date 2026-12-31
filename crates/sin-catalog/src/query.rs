@@ -52,7 +52,8 @@ struct Seen<'a> {
 
 impl Seen<'_> {
     fn says(&self, word: &str) -> bool {
-        self.words.get_or_init(|| self.entry.haystack()).contains(word)
+        let words = self.words.get_or_init(|| self.entry.haystack());
+        memchr::memmem::find(words.as_bytes(), word.as_bytes()).is_some()
     }
 }
 

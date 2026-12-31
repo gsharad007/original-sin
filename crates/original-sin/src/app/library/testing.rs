@@ -57,11 +57,39 @@ pub(crate) fn found(entries: Vec<Entry>, folders: Vec<(PathBuf, bool)>) -> load:
     }
 }
 
+impl Library {
+    /// Shows this catalog, as when it is read, with what is known of its
+    /// photos.
+    pub(crate) fn adopt(&mut self, catalog: Catalog, gazetteer: Option<Gazetteer>) {
+        let read = found(Vec::new(), Vec::new());
+        let known = load::Found {
+            opened: sin_library::Opened { catalog, ..read.opened },
+            gazetteer,
+            faces: self.faces.index.clone(),
+            things: self.things.clone(),
+            writing: self.writing.clone(),
+            qualities: self.qualities.clone(),
+            points: self.points.clone(),
+            ..load::Found::default()
+        };
+        let known = known.readied();
+        self.gazetteer = known.gazetteer.or_else(|| self.gazetteer.take());
+        self.show_read(known.opened.catalog, known.overview.unwrap_or_default());
+    }
+}
+
 /// An open library of these entries, in no album.
 pub(crate) fn opened(entries: Vec<Entry>) -> Library {
     let mut library = Library { root: Some("/lib".into()), ..Library::default() };
     library.adopt(Catalog::new(entries, Albums::default()), None);
     library
+}
+
+/// Reads the open library again and finds these in it.
+pub(crate) fn read(library: &mut Library, entries: Vec<Entry>) {
+    drop(library.load(load::Msg::Reload));
+    let found = Box::new(Ok(found(entries, vec![])));
+    drop(library.load(load::Msg::Done("/lib".into(), found)));
 }
 
 /// An open library of `names` with the `chosen` ones selected.

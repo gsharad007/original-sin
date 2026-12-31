@@ -15,7 +15,6 @@ use sin_imaging::picture;
 use sin_library::organise;
 use sin_output::export::{ExportItem, ExportOptions};
 use sin_output::sheet::{self, Layout, SheetItem};
-use sin_sight::faces::Candidate;
 use sin_sight::looks::Looks;
 use sin_sight::quality::Qualities;
 use sin_sight::writing::Writing;
@@ -27,6 +26,7 @@ use crate::app::library::judging::Judging;
 use crate::app::library::load::{self, Found};
 use crate::app::library::{Cmd, Details, alikes, judging, retouch, things, tools};
 use crate::app::tasks::{self, Kind};
+use downloading::Downloading;
 
 mod writer;
 pub(super) use backing::run_once_saved;
@@ -45,7 +45,7 @@ pub(super) fn run(command: Cmd, post: Post, cancel: Cancel, web: Arc<dyn Transpo
             detach(move || export(&root, &items, &options, &cancel, &post));
         }
         Cmd::Sheet { root, items, folder, again } => {
-            detach(move || sheets(&root, &items, (&folder, again), &post));
+            detach(move || sheets(&root, &items, (&folder, again), &cancel, &post));
         }
         Cmd::ReadPicasa { root } => detach(move || picasa(&root, &post)),
         Cmd::ReadPictures(reading) => detach(move || read_pictures(&reading, &cancel, &post)),
@@ -95,7 +95,7 @@ fn photo_details(command: Cmd, cancel: Cancel, post: Post) {
         }
         Cmd::ReadMaking(asking) => detach(move || remaking::read(asking, &post)),
         Cmd::Sample { root, path, point } => detach(move || sample(&root, path, point, &post)),
-        Cmd::GroupFaces(asked, faces) => detach(move || group_faces(asked, &faces, &post)),
+        Cmd::GroupFaces(faces) => detach(move || group_faces(&faces, &post)),
         Cmd::FindRedEyes { root, path, turns } => {
             detach(move || red_eyes(&root, path, turns, &post));
         }
@@ -154,20 +154,25 @@ fn read((root, again): (&Path, bool), cancel: &Cancel, post: &Post) {
     let report = |progress| post.send(load::Msg::Progress(progress));
     let cached = sin_library::Cached { folder: cache.as_deref(), again };
     let found = sin_library::open(root, cached, cancel, &report)
-        .map(|opened| Found {
-            opened,
-            again,
-            merged,
-            shares: sin_library::load_shares(root),
-            gazetteer: cache.as_deref().and_then(sin_cloud::places::load),
-            faces: cache.as_deref().map(sin_sight::faces::Faces::load).unwrap_or_default(),
-            things: cache.as_deref().map(sin_sight::things::Things::load).unwrap_or_default(),
-            writing: cache.as_deref().map(Writing::load).unwrap_or_default(),
-            qualities: cache.as_deref().map(Qualities::load).unwrap_or_default(),
-            points: cache.as_deref().map(sin_sight::points::Points::load).unwrap_or_default(),
-        })
-        .map_err(|_| "stopped".to_owned());
+        .map(|opened| Found { opened, again, merged, ..known(root, cache.as_deref()) }.readied())
+        .map_err(|_| load::STOPPED.to_owned());
     post.send(load::Msg::Done(root.to_path_buf(), Box::new(found)));
+}
+
+/// What the library keeps of its shared albums, and the cache of its photos.
+fn known(root: &Path, cache: Option<&Path>) -> Found {
+    let shares = sin_library::load_shares(root);
+    let Some(cache) = cache else { return Found { shares, ..Found::default() } };
+    Found {
+        shares,
+        gazetteer: sin_cloud::places::load(cache),
+        faces: sin_sight::faces::Faces::load(cache),
+        things: sin_sight::things::Things::load(cache),
+        writing: Writing::load(cache),
+        qualities: Qualities::load(cache),
+        points: sin_sight::points::Points::load(cache),
+        ..Found::default()
+    }
 }
 
 /// Judges the photos and keeps what was found in the cache, with what
@@ -234,16 +239,18 @@ fn export(
     let total = items.len();
     let report = post.done_of(Kind::Export, total);
     let results = sin_output::export::export(root, items, options, cancel, &report);
-    let saved = results.iter().filter(|r| r.is_ok()).count();
-    let first_error = results
-        .iter()
-        .find_map(|r| r.as_ref().err())
-        .map(|e| format!(" First problem: {e}"))
-        .unwrap_or_default();
+    let (saved, problem) = how_saved(&results);
     post.send(tools::Msg::Finished(
         Kind::Export,
-        format!("Exported {saved} of {total} to {}.{first_error}", options.folder.display()),
+        format!("Exported {saved} of {total} to {}.{problem}", options.folder.display()),
     ));
+}
+
+/// How many files were saved, and what to tell of the first that was not.
+fn how_saved<T, E: std::fmt::Display>(results: &[Result<T, E>]) -> (usize, String) {
+    let problem = results.iter().find_map(|result| result.as_ref().err());
+    let problem = problem.map(|why| format!(" First problem: {why}")).unwrap_or_default();
+    (results.iter().filter(|result| result.is_ok()).count(), problem)
 }
 
 /// Makes the sheets in the folder: pages of these photos, or again the one
@@ -252,6 +259,7 @@ fn sheets(
     root: &Path,
     items: &[SheetItem],
     (folder, again): (&Path, Option<(String, Layout)>),
+    cancel: &Cancel,
     post: &Post,
 ) {
     let (name, layout) = again.unzip();
@@ -260,18 +268,22 @@ fn sheets(
     let per_page = usize::try_from(layout.columns).unwrap_or(5) * rows;
     let cache = cache_folder();
     let mut made = Vec::new();
-    for (page, chunk) in items.chunks(per_page.max(1)).enumerate() {
+    let pages = items.chunks(per_page.max(1)).take_while(|_| !cancel.is_requested());
+    for (page, chunk) in pages.enumerate() {
         let image = sheet::compose(root, chunk, layout, cache.as_deref());
         let numbered = || format!("contact-sheet-{:02}.jpg", page + 1);
         let name = name.clone().unwrap_or_else(numbered);
         made.push(sheet::save(&image, (folder, &name), &layout.making(chunk)));
-        post.send(tasks::Msg::Progress(Kind::Sheet, (page + 1) * per_page, items.len()));
+        let done = ((page + 1) * per_page).min(items.len());
+        post.send(tasks::Msg::Progress(Kind::Sheet, done, items.len()));
     }
-    let saved = made.iter().filter(|r| r.is_ok()).count();
-    post.send(tools::Msg::Finished(
-        Kind::Sheet,
-        format!("Saved {saved} contact sheets in {}.", folder.display()),
-    ));
+    post.send(tools::Msg::Finished(Kind::Sheet, sheets_told(&made, folder)));
+}
+
+fn sheets_told<T, E: std::fmt::Display>(made: &[Result<T, E>], folder: &Path) -> String {
+    let (saved, problem) = how_saved(made);
+    let sheets = if saved == 1 { "contact sheet" } else { "contact sheets" };
+    format!("Saved {saved} {sheets} in {}.{problem}", folder.display())
 }
 
 fn analyse(root: &Path, photos: &[(PathBuf, ContentHash)], cancel: &Cancel, post: &Post) {
@@ -356,7 +368,8 @@ fn places(web: &dyn Transport, post: &Post) {
 fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
     let Hunt { root, photos, mut known } = hunt;
     let cache = cache_folder();
-    let recognizer = recognizer(web, cache.as_deref());
+    let model = (Kind::Faces, sin_cloud::models::FACE_MODEL_MEGABYTES);
+    let recognizer = recognizer(&Downloading::new((web, cancel), post, model), cache.as_deref());
     let note = recognizer.as_ref().err().map(|error| format!("They were not told apart: {error}."));
     let recognizer = recognizer.ok();
     let wanted: Vec<_> = photos
@@ -375,8 +388,9 @@ fn find_faces(hunt: Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post)
     tell_unkept(saved, post);
 }
 
-fn group_faces(asked: u64, faces: &[Candidate], post: &Post) {
-    post.send(faces::Msg::Grouped(asked, sin_sight::faces::group(faces)));
+fn group_faces(faces: &faces::Gathering, post: &Post) {
+    let groups = sin_sight::faces::group(&faces.candidates());
+    post.send(faces::Msg::Grouped(faces.asked, groups));
 }
 
 /// The face recogniser, its model downloaded once into the cache.
@@ -391,7 +405,8 @@ fn recognizer(web: &dyn Transport, cache: Option<&Path>) -> Result<Recognizer, S
 /// Names what the photos show, downloading the model the first time.
 fn find_things(hunt: things::Hunt, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
     let cache = cache_folder();
-    let namer = namer(web, cache.as_deref());
+    let model = (Kind::Things, sin_cloud::models::THINGS_MODEL_MEGABYTES);
+    let namer = namer(&Downloading::new((web, cancel), post, model), cache.as_deref());
     name_things(hunt, namer, (cache.as_deref(), cancel), post);
 }
 
@@ -430,6 +445,7 @@ fn namer(web: &dyn Transport, cache: Option<&Path>) -> Result<Namer, String> {
 mod backing;
 pub(super) mod describing;
 mod dialogs;
+mod downloading;
 mod family;
 mod printing;
 mod reading;

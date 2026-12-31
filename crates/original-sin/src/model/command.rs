@@ -88,11 +88,12 @@ pub enum Cmd {
     PickFolder(Side),
     /// Asks the user for a Takeout zip.
     PickZip,
-    /// Reads a Takeout file to preview.
+    /// Reads a file to preview.
     LoadPreview {
         /// What is merged.
         request: ScanRequest,
-        /// The file, within the Takeout.
+        /// The file: its path within the Takeout, or the whole path of one
+        /// in the library.
         path: PathBuf,
     },
     /// Measures how sharp two photos are.

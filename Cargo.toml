@@ -60,3 +60,7 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 opt-level = 2
+
+# WHY: its tests draw every frame of whole videos; a higher level would build all that it takes from the crates below once more, in minutes
+[profile.dev.package.sin-video]
+opt-level = 1

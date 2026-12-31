@@ -4,11 +4,11 @@
 //! is taken, the photo stays where it was. Deleting goes only through the
 //! system's trash, where it can be put back. A sidecar named for the stem
 //! (`IMG_1.xmp`) that another file shares, as a raw and a JPEG of one shot
-//! do, is copied rather than moved, and left behind when the photo is binned.
+//! do, is copied rather than moved, and left behind when the photo is binned;
+//! when the last of them follows, the copy that went before serves it too.
 //! The sidecars of a photo's virtual copies (`IMG_1.JPG.copy2.xmp`) go
 //! wherever it goes, and a copy alone is binned by binning its sidecar.
 
-use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -93,7 +93,8 @@ fn relocate(places: Places<'_>, from: &Path, to: &Path) -> Result<(), String> {
         return Err(format!("{} is gone", from.display()));
     }
     let carried = beside(&source).map_err(|e| e.to_string())?.carried(&source, &target);
-    let destinations = std::iter::once(&target).chain(carried.iter().map(|c| &c.to));
+    let new = carried.iter().filter(|sidecar| sidecar.way.is_new()).map(|sidecar| &sidecar.to);
+    let destinations = std::iter::once(&target).chain(new);
     if let Some(taken) = destinations.into_iter().find(|path| path.exists()) {
         return Err(format!("{} is already there", shown(root, taken)));
     }
@@ -102,26 +103,6 @@ fn relocate(places: Places<'_>, from: &Path, to: &Path) -> Result<(), String> {
     }
     move_new(&source, &target).map_err(|e| format!("{}: {e}", from.display()))?;
     carry(&carried).inspect_err(|_| drop(move_new(&target, &source)))
-}
-
-/// Moves or copies each sidecar; on a failure, puts back those already moved.
-/// Puts back the sidecars already carried, as far as it can.
-fn undo(carried: &[Carried]) {
-    for back in carried {
-        drop(if back.copy { fs::remove_file(&back.to) } else { move_new(&back.to, &back.from) });
-    }
-}
-
-fn carry(carried: &[Carried]) -> Result<(), String> {
-    for (done, sidecar) in carried.iter().enumerate() {
-        let result =
-            if sidecar.copy { copy_new(&sidecar.from, &sidecar.to) } else { sidecar.shift() };
-        if let Err(error) = result {
-            undo(carried.get(..done).unwrap_or_default());
-            return Err(format!("{}: {error}", sidecar.from.display()));
-        }
-    }
-    Ok(())
 }
 
 fn throw_away(places: Places<'_>, photo: &Path, bin: Bin<'_>) -> Result<(), String> {
@@ -153,95 +134,8 @@ fn shown(root: &Path, path: &Path) -> String {
     path.strip_prefix(root).unwrap_or(path).display().to_string()
 }
 
-/// A sidecar found beside a photo, by its exact name.
-struct Sidecar {
-    name: OsString,
-    /// Named for the photo's stem (`IMG_1.xmp`) rather than its whole name.
-    stem: bool,
-    /// What follows the photo's name or stem and a dot: `xmp` or `XMP` as
-    /// found, or `copy2.xmp` for a virtual copy's.
-    ending: String,
-}
-
-/// The photo's sidecars, and whether another file shares its stem.
-struct Beside {
-    sidecars: Vec<Sidecar>,
-    shared: bool,
-}
-
-struct Carried {
-    from: PathBuf,
-    to: PathBuf,
-    copy: bool,
-}
-
-impl Carried {
-    fn shift(&self) -> io::Result<()> {
-        move_new(&self.from, &self.to)
-    }
-}
-
-/// Reads the photo's folder for its sidecars, comparing names exactly, so a
-/// folder that ignores case does not count one file twice.
-fn beside(photo: &Path) -> io::Result<Beside> {
-    let folder = photo.parent().unwrap_or_else(|| Path::new("."));
-    let name = photo.file_name().unwrap_or_default();
-    let stem = photo.file_stem().unwrap_or_default();
-    let mut found = Beside { sidecars: Vec::new(), shared: false };
-    for entry in fs::read_dir(folder)? {
-        let other = entry?.file_name();
-        match sidecar_named(&other, name, stem) {
-            Some(sidecar) => found.sidecars.push(sidecar),
-            None => found.shared |= other != name && Path::new(&other).file_stem() == Some(stem),
-        }
-    }
-    Ok(found)
-}
-
-/// The file as a sidecar of the photo `name`, if it is one: its own, or
-/// one of its virtual copies'.
-fn sidecar_named(other: &OsStr, name: &OsStr, stem: &OsStr) -> Option<Sidecar> {
-    let copy = crate::sidecar::copy_named(other).filter(|(photo, _)| OsStr::new(photo) == name);
-    if let Some((_, copy)) = copy {
-        let ending = format!("copy{copy}.xmp");
-        return Some(Sidecar { name: other.to_os_string(), stem: false, ending });
-    }
-    ["xmp", "XMP"].into_iter().find_map(|extension| {
-        let stem_style = if other == dotted(name, extension) {
-            false
-        } else if other == dotted(stem, extension) {
-            true
-        } else {
-            return None;
-        };
-        Some(Sidecar { name: other.to_os_string(), stem: stem_style, ending: extension.into() })
-    })
-}
-
-fn dotted(base: &OsStr, extension: &str) -> OsString {
-    let mut full = base.to_os_string();
-    full.push(".");
-    full.push(extension);
-    full
-}
-
-impl Beside {
-    /// Where each sidecar of the photo at `source` goes when the photo goes
-    /// to `target`.
-    fn carried(&self, source: &Path, target: &Path) -> Vec<Carried> {
-        let here = source.parent().unwrap_or_else(|| Path::new(""));
-        let there = target.parent().unwrap_or_else(|| Path::new(""));
-        let sidecar = |sidecar: &Sidecar| {
-            let base = if sidecar.stem { target.file_stem() } else { target.file_name() };
-            Carried {
-                from: here.join(&sidecar.name),
-                to: there.join(dotted(base.unwrap_or_default(), &sidecar.ending)),
-                copy: sidecar.stem && self.shared,
-            }
-        };
-        self.sidecars.iter().map(sidecar).collect()
-    }
-}
+mod carried;
+use carried::{beside, carry};
 
 /// Moves a file to a path that must not exist yet. A hard link fails
 /// rather than replace; where links are not possible, the path is checked
@@ -278,7 +172,7 @@ pub(crate) mod tests {
         root
     }
 
-    fn there(root: &tempfile::TempDir, file: &str) -> bool {
+    pub(super) fn there(root: &tempfile::TempDir, file: &str) -> bool {
         root.path().join(file).is_file()
     }
 
@@ -323,6 +217,24 @@ pub(crate) mod tests {
         assert_eq!(*binned.borrow(), [root.path().join("IMG_3.CR2")], "the JPEG still needs it");
         assert_eq!(relocation(&root, "IMG_3.JPG", "best/IMG_3.JPG"), Ok(()));
         assert!(there(&root, "best/IMG_3.xmp") && there(&root, "IMG_3.xmp"));
+    }
+
+    #[test]
+    fn a_pair_that_shares_a_sidecar_moves_whole() {
+        let root = library(&["IMG_1.CR2", "IMG_1.JPG", "IMG_1.xmp", "trip/IMG_2.xmp"]);
+        let pair = |to: &str| {
+            let moves = ["CR2", "JPG"].map(|kind| {
+                (PathBuf::from(format!("IMG_1.{kind}")), PathBuf::from(format!("{to}.{kind}")))
+            });
+            carry_out(root.path(), &Job::Relocate(moves.into()), &|_| Ok(()))
+        };
+        let refused = pair("trip/IMG_2");
+        assert!(refused.iter().all(|(_, outcome)| outcome.is_err()), "another photo's sidecar");
+        assert!(there(&root, "IMG_1.xmp") && !there(&root, "trip/IMG_2.JPG"));
+        let moved = pair("trip/IMG_1");
+        assert!(moved.iter().all(|(_, outcome)| outcome.is_ok()), "{moved:?}");
+        assert!(["CR2", "JPG", "xmp"].iter().all(|k| there(&root, &format!("trip/IMG_1.{k}"))));
+        assert!(!there(&root, "IMG_1.xmp"), "no one needs it there any more");
     }
 
     #[test]
@@ -415,46 +327,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn moving_onto_an_existing_file_fails_without_harm() {
-        let root = library(&["a.jpg", "b.jpg"]);
-        let (a, b) = (root.path().join("a.jpg"), root.path().join("b.jpg"));
-        assert_eq!(move_new(&a, &b).map_err(|e| e.kind()), Err(io::ErrorKind::AlreadyExists));
-        assert!(a.is_file() && b.is_file());
-        assert!(copy_new(&a, &b).is_err());
-    }
-
-    #[test]
     fn a_sidecar_that_cannot_follow_puts_everything_back() {
         let root = library(&["a.jpg", "a.cr2"]);
         fs::create_dir(root.path().join("a.xmp")).expect("a folder where a sidecar would be");
         let failed = relocation(&root, "a.jpg", "trip/a.jpg");
         assert!(failed.is_err_and(|why| why.contains("a.xmp")));
         assert!(there(&root, "a.jpg") && !there(&root, "trip/a.jpg"));
-    }
-
-    #[test]
-    fn sidecars_already_carried_go_back_when_a_later_one_fails() {
-        let root = library(&["a.jpg.xmp", "a.xmp"]);
-        let at = |name: &str| root.path().join(name);
-        let carried = [
-            Carried { from: at("a.jpg.xmp"), to: at("b.jpg.xmp"), copy: false },
-            Carried { from: at("a.xmp"), to: at("b.xmp"), copy: true },
-            Carried { from: at("gone.xmp"), to: at("c.xmp"), copy: true },
-        ];
-        assert!(carry(&carried).is_err_and(|why| why.contains("gone.xmp")));
-        assert!(there(&root, "a.jpg.xmp") && there(&root, "a.xmp"));
-        assert!(!there(&root, "b.jpg.xmp") && !there(&root, "b.xmp"));
-    }
-
-    #[test]
-    fn what_cannot_be_linked_is_renamed_but_never_over_a_file() {
-        let root = library(&["taken.jpg"]);
-        let folder = root.path().join("folder");
-        fs::create_dir(&folder).expect("folder");
-        let taken = move_new(&folder, &root.path().join("taken.jpg"));
-        assert_eq!(taken.map_err(|e| e.kind()), Err(io::ErrorKind::AlreadyExists));
-        assert!(move_new(&folder, &root.path().join("moved")).is_ok());
-        assert!(root.path().join("moved").is_dir());
     }
 
     #[test]

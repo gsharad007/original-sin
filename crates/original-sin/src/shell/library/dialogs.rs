@@ -18,7 +18,7 @@ pub(super) fn ask(command: Cmd, post: Post) {
         Cmd::PickMade(asking) => detach(move || pick_file_made(asking, &post)),
         Cmd::FindMusic => detach(move || find_music(&post)),
         Cmd::PickProfile => detach(move || pick_screen_profile(&post)),
-        Cmd::OpenPath(path) => detach(move || open_path(&path)),
+        Cmd::OpenPath(path) => detach(move || open_path(&path, &post)),
         // WHY: writes, organising and thumbnails go to the shell's own workers
         _ => {}
     }

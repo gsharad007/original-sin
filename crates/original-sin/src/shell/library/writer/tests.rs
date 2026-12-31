@@ -17,7 +17,7 @@ fn photos(root: &Path, count: usize) -> Vec<Item> {
     names
         .map(|name| {
             std::fs::write(root.join(&name), b"photo").expect("a photo");
-            (name, 0, starred())
+            (name, 0, starred().into())
         })
         .collect()
 }

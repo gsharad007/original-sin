@@ -19,7 +19,6 @@ mod updates;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
@@ -111,7 +110,7 @@ pub struct Shell {
     phone_stop: Cancel,
     home: home::Home,
     restore_stop: Cancel,
-    drive_stop: Arc<AtomicBool>,
+    drive_stop: Cancel,
     web: Arc<dyn sin_cloud::http::Transport>,
     writer: library::Writer,
     gallery: Gallery,
@@ -138,11 +137,21 @@ impl Shell {
             settings::restore_app(|key| cc.storage.and_then(|storage| storage.get_string(key)));
         let mut shell = Self::with_app(app, &cc.egui_ctx);
         shell.find_card(&cc.egui_ctx);
-        let opened = given.map(|path| shell.app.open_path(path.clone(), path.is_dir()));
+        let opened = given.map(|path| shell.open_given(path));
         for command in opened.unwrap_or_default().into_iter().chain(shell.app.start()) {
             shell.run(command, &cc.egui_ctx);
         }
         shell
+    }
+
+    /// Opens what was named on the command line, in the library if that has
+    /// it. The folders added to the library are not known before it is read,
+    /// so they are looked up.
+    fn open_given(&mut self, path: PathBuf) -> Vec<Cmd> {
+        let library = self.app.library_root();
+        self.app.added = library.map(|root| sin_library::folders::load(&root)).unwrap_or_default();
+        let is_folder = path.is_dir();
+        self.app.open_path(path, is_folder)
     }
 
     /// Looks for a graphics card to draw edits with, as `SIN_GPU` allows.
@@ -172,7 +181,7 @@ impl Shell {
             phone_stop: Cancel::default(),
             home: home::Home::default(),
             restore_stop: Cancel::default(),
-            drive_stop: Arc::new(AtomicBool::new(false)),
+            drive_stop: Cancel::default(),
             web,
             writer: library::Writer::start(post.clone()),
             describer: library::describing::reader(post, library::describing::in_cache),
@@ -200,8 +209,7 @@ impl Shell {
             Cmd::Merge(command) => merge::run(command, post, &mut self.merge_cancel),
             Cmd::Library(command) => self.run_library(command, post),
             Cmd::Drive(command) => {
-                self.drive_stop.store(false, Ordering::Relaxed);
-                drive::run(command, post, &self.drive_stop, Arc::clone(&self.web));
+                drive::run(command, post, &mut self.drive_stop, Arc::clone(&self.web));
             }
             Cmd::Phone(command) => phone::run(command, post, &mut self.phone_stop),
             Cmd::Home(command) => self.home.run(command, (post, &self.app)),

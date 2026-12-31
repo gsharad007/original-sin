@@ -3,8 +3,7 @@
 use std::path::PathBuf;
 
 use super::{Effect, Msg};
-use crate::app::{App, Cmd, Msg as AppMsg, Tab};
-use crate::model::{Msg as Merge, Screen};
+use crate::app::{App, Cmd, Tab};
 
 impl App {
     pub(in crate::app) fn home_step(&mut self, msg: Msg) -> Vec<Cmd> {
@@ -26,11 +25,6 @@ impl App {
         Vec::new()
     }
 
-    /// Whether an import has got past choosing what to import.
-    const fn is_importing(&self) -> bool {
-        !matches!(self.merge.screen, Screen::Setup(_) | Screen::Finished(_))
-    }
-
     /// Shows the import that has to end before another can begin.
     fn one_at_a_time(&mut self) -> Vec<Cmd> {
         self.library.notice = Some("Finish or cancel this import first.".to_owned());
@@ -40,8 +34,6 @@ impl App {
 
     fn import_sent(&mut self, folder: PathBuf) -> Vec<Cmd> {
         self.phone.hand_over(folder.clone());
-        let mut commands = self.merge_step(Merge::Restart);
-        commands.extend(self.step(AppMsg::UseSource(folder)));
-        commands
+        self.use_source(folder)
     }
 }

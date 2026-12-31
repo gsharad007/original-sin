@@ -95,7 +95,7 @@
   let picks = {};
   try { picks = JSON.parse(localStorage.getItem(place)) || {}; } catch { /* kept only while the page is open */ }
   let at = 0;
-  let startX = null;
+  let start = null;
   function show(index) {
     at = (index + photos.length) % photos.length;
     const photo = photos[at];
@@ -173,13 +173,18 @@
   box.querySelector(".prev").addEventListener("click", (event) => { event.stopPropagation(); show(at - 1); });
   box.querySelector(".next").addEventListener("click", (event) => { event.stopPropagation(); show(at + 1); });
   box.addEventListener("click", () => { box.hidden = true; });
-  box.addEventListener("touchstart", (event) => { startX = event.touches[0].clientX; });
+  box.addEventListener("touchstart", (event) => {
+    const single = event.touches.length === 1 && (window.visualViewport?.scale ?? 1) === 1;
+    start = single ? event.touches[0] : null;
+  });
   box.addEventListener("touchend", (event) => {
-    const moved = startX === null ? 0 : event.changedTouches[0].clientX - startX;
-    startX = null;
-    if (Math.abs(moved) > 40) {
+    if (start === null) return;
+    const across = event.changedTouches[0].clientX - start.clientX;
+    const down = event.changedTouches[0].clientY - start.clientY;
+    start = null;
+    if (Math.abs(across) > 40 && Math.abs(across) > 2 * Math.abs(down)) {
       event.preventDefault();
-      show(at + (moved < 0 ? 1 : -1));
+      show(at + (across < 0 ? 1 : -1));
     }
   });
   document.addEventListener("keydown", (event) => {

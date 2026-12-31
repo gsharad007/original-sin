@@ -5,20 +5,13 @@ use sin_catalog::{Edit, Rating};
 use super::super::tests::trip;
 use super::*;
 use crate::app::library::retouch::Msg as Retouch;
-use crate::app::library::testing::{entry, found, library};
-use crate::app::library::{edit, load, viewer};
+use crate::app::library::testing::{entry, library, read};
+use crate::app::library::{edit, viewer};
 
 const WHEN: &str = "2024:03:01 10:00:00";
 
 fn at(library: &Library, name: &str) -> usize {
     library.catalog.find(Path::new(name)).expect("there")
-}
-
-/// Reads the library again and finds these in it.
-fn read(library: &mut Library, entries: Vec<Entry>) {
-    drop(library.load(load::Msg::Reload));
-    let found = Box::new(Ok(found(entries, vec![])));
-    drop(library.load(load::Msg::Done("/lib".into(), found)));
 }
 
 /// Three stars for a photo.

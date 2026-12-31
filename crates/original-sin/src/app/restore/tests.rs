@@ -1,3 +1,5 @@
+mod stopping;
+
 use super::*;
 use crate::app::library::{self, Status};
 use crate::app::tasks::{self, Kind};

@@ -127,7 +127,7 @@ fn the_raw_file_kept_with_a_photo_is_no_copy_of_it() {
 #[test]
 fn spare_copies_are_rejected_and_what_was_said_of_them_goes_to_the_best() {
     let said = |entry: Entry, edits: &[Edit]| {
-        let meta = edits.iter().fold(entry.meta.clone(), |meta, edit| edit.applied(&meta));
+        let meta = edits.iter().fold(entry.meta.clone(), |meta, edit| edit.applied(&meta).into());
         Entry { meta, ..entry }
     };
     let tag = Edit::AddTag(Tag::parse("sea").expect("tag"));
@@ -183,4 +183,15 @@ fn one_copy_is_always_kept_even_if_the_best_was_rejected() {
     assert_eq!(catalog.spares(|path| path != away), [], "unless it is not there");
     assert_eq!(catalog.apply(&[second], &reject).len(), 1);
     assert_eq!(catalog.spares(|_| true), [], "the last one stays");
+}
+
+#[test]
+fn what_the_photos_of_whole_groups_are_moves_along_and_the_rest_is_left_to_look_at() {
+    let copies = Copies {
+        groups: vec![vec![0, 1], vec![2, 3]],
+        kin: HashMap::from([(1, (Kin::Same, 0)), (3, (Kin::Alike, 2))]),
+    };
+    let (whole, broken) = copies.moved(|at| at.checked_sub(1));
+    assert_eq!((whole.groups, broken), (vec![vec![1, 2]], vec![vec![0]]));
+    assert_eq!(whole.kin, HashMap::from([(2, (Kin::Alike, 1))]));
 }

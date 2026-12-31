@@ -159,12 +159,13 @@ fn import(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
 
 fn step(app: &App, ui: &mut egui::Ui) -> Vec<Msg> {
     let setting_up = matches!(app.merge.screen, Screen::Setup(_));
-    let mut picked = Vec::new();
+    if !setting_up {
+        super::sources::left(app, ui);
+    }
+    let mut picked: Vec<Msg> =
+        super::screen(&app.merge.screen, ui).into_iter().map(Msg::Merge).collect();
     if setting_up {
         picked.extend(super::sources::show(app, ui));
-    }
-    picked.extend(super::screen(&app.merge.screen, ui).into_iter().map(Msg::Merge));
-    if setting_up {
         picked.extend(super::sources::online(&app.drive, ui));
     }
     picked

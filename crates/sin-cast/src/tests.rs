@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 
-use super::{NearestFrom, SaturatingFrom, pixel_count};
+use super::{NearestFrom, SaturatingFrom, nearest_whole, pixel_count};
 
 #[test]
 fn floats_past_the_ends_give_the_ends_and_nan_gives_zero() {
@@ -31,6 +31,11 @@ proptest! {
     #[test]
     fn a_float_in_range_keeps_its_whole_part(value in -32_768.0_f64..32_767.0) {
         prop_assert!((f64::from(i16::saturating_from(value)) - value.trunc()).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn the_nearest_whole_number_is_within_a_half(value in -4_000_000.0_f32..4_000_000.0) {
+        prop_assert!((f64::from(nearest_whole(value)) - f64::from(value)).abs() <= 0.5);
     }
 
     #[test]

@@ -33,9 +33,12 @@ fn each_is_counted_and_found_no_more_closely_than_is_known() {
     assert_eq!(roughly, [("1980s".to_owned(), 1), ("About 1987".to_owned(), 1)]);
     let shown = |collection| pick_from(&catalog, &collection).len();
     assert_eq!(shown(Collection::Year(1987)), 4);
+    assert_eq!([1980, 1989].map(|year| shown(Collection::Year(year))), [0, 0], "nor of its ends");
     assert_eq!(shown(Collection::Month(1987, 6)), 2);
     assert_eq!(shown(Collection::Roughly(overview.roughly[0].0)), 1);
     assert_eq!(shown(Collection::OnThisDay(1, 1)), 0, "none is known to be of New Year");
+    let near = [(6, 14), (6, 13), (5, 14)].map(|(month, day)| Collection::OnThisDay(month, day));
+    assert_eq!(near.map(shown), [1, 0, 0]);
     assert_eq!(shown(Collection::Undated), 0);
 }
 

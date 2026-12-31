@@ -9,6 +9,7 @@ pub mod colour;
 pub mod develop;
 pub mod files;
 pub mod heif;
+pub mod jpeg;
 pub mod kept;
 pub mod picture;
 pub mod previews;

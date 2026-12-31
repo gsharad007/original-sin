@@ -120,7 +120,10 @@ fn a_photo_moved_or_added_has_its_place_named_at_once() {
     assert_eq!(library.overview.countries, [], "no town is near");
     drop(library.undo());
     let place = Place::try_new(48.8, 2.3, None);
-    let added = sin_core::Facts { place, ..entry("b.jpg", "2024:01:01 10:00:00").facts };
+    let added = sin_core::Facts {
+        place,
+        ..sin_core::Facts::clone(&entry("b.jpg", "2024:01:01 10:00:00").facts)
+    };
     assert!(library.add_file(added).is_some());
     library.recount();
     assert_eq!(library.overview.countries[0].count, 2);
@@ -154,4 +157,26 @@ fn what_could_not_be_kept_is_said_beside_what_was_found() {
     let said = library.notice.take().unwrap_or_default();
     assert!(said.starts_with("Found 2 faces. It could not be kept"), "{said}");
     assert!(said.ends_with(": the disk is full"), "{said}");
+}
+
+#[test]
+fn a_tool_that_needs_a_folder_asks_for_the_one_it_is_for() {
+    let mut library = library(&["a.jpg"]);
+    for (tool, purpose) in
+        [(Tool::ContactSheet, Purpose::ContactSheet), (Tool::Gallery, Purpose::Gallery)]
+    {
+        assert_eq!(run(&mut library, Msg::Run(tool)), [Cmd::PickFolder(purpose)]);
+    }
+}
+
+#[test]
+fn photos_are_compared_once_the_looks_of_each_are_known() {
+    let mut photo = entry("a.jpg", "2024:03:01 10:00:00");
+    let is_compared = |photo: &sin_catalog::Entry| {
+        crate::app::library::testing::opened(vec![photo.clone()]).is_compared()
+    };
+    photo.facts.visual = None;
+    assert!(!is_compared(&photo));
+    photo.facts.visual = Some(sin_core::VisualHash::from_bits(1));
+    assert!(is_compared(&photo));
 }

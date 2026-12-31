@@ -125,6 +125,7 @@ fn failures_read_as_sentences() {
     );
     assert!(Failure::from(io::Error::other("disk")).to_string().contains("disk"));
     assert_eq!(Failure::Cancelled.to_string(), "cancelled");
+    assert!(Failure::Late.to_string().ends_with("in time"));
     assert!(Failure::Network("dns".into()).to_string().contains("dns"));
     assert!(Failure::Format("json".into()).to_string().contains("json"));
     assert!(USER_AGENT.starts_with("OriginalSin/"));

@@ -43,6 +43,7 @@ fn a_person_renamed_to_someone_there_is_named_once_and_keeps_their_faces() {
         now.sort_by(|a, b| a.name.cmp(&b.name));
         assert_eq!(now, expected);
     }
+    assert_eq!(catalog().rename_person("Ada", "Ada L.").len(), 1, "alone on a photo");
 }
 
 /// An outer album shows the photos of those within it, virtual copies too.
