@@ -430,6 +430,9 @@ fn decode_coeff_abss_level_greater2(
     bit
 }
 pub fn decode_coeff_abs_level_remaining(ctx: &mut DecodeSliceContext, c_rice_param: u8) -> i32 {
+    // Coefficients have 16 bits; a corrupt stream can hold far larger ones,
+    // which are cut here so that no sum made with them overflows.
+    const LARGEST: i64 = 1 << 24;
     debug_more!("# decode_coeff_abs_level_remaining");
 
     // 1. Decode Prefix (Unary bypass)
@@ -443,20 +446,20 @@ pub fn decode_coeff_abs_level_remaining(ctx: &mut DecodeSliceContext, c_rice_par
     }
 
     // 2. Decode Suffix based on prefix length
-    let value: i32 = if prefix <= 3 {
+    let value: i64 = if prefix <= 3 {
         // Truncated Rice part
         let codeword = ctx.cabac.decode_fl_bypass(c_rice_param);
-        (prefix << c_rice_param) + codeword as i32
+        (i64::from(prefix) << c_rice_param) + i64::from(codeword)
     } else {
         // Exp-Golomb part (prefix-3)
         // libde265 math: (((1 << (prefix-3)) + 2) << cRiceParam) + codeword
         let n_bits = (prefix - 3 + i32::from(c_rice_param)) as usize;
         let codeword = ctx.cabac.decode_fl_bypass(n_bits as u8);
-        (((1 << (prefix - 3)) + 2) << c_rice_param) + codeword as i32
+        (((1_i64 << (prefix - 3)) + 2) << c_rice_param) + i64::from(codeword)
     };
 
     debug_more!("$1 coeff_abs_level_remaining={}", value);
-    value
+    value.min(LARGEST) as i32
 }
 
 #[allow(clippy::too_many_lines)]

@@ -10,6 +10,7 @@ use crate::hevc_decoder::nal_unit_headers::SliceType;
 use crate::hevc_decoder::quadtree::sao::SaoInfo;
 use crate::hevc_decoder::band::Band;
 use crate::hevc_decoder::nal_unit_parsers::decode_slice_header;
+use crate::hevc_decoder::neighbor_tracker::BlockMap;
 use crate::hevc_decoder::quadtree::coding_unit::{read_coding_tree_unit, read_coding_unit};
 use crate::hevc_decoder::raw_frame::RawFrame;
 use crate::hevc_decoder::utils::extract_rbsp_with_epb;
@@ -35,9 +36,10 @@ pub enum CtuStatus {
     EndOfSubstream
 }
 
+/// Decode the only slice of a picture into a new frame.
 pub fn decode_slice(
-    nal: &NalUnit, hevc_decoder: &mut HevcDecoder, raw_frame: &mut RawFrame
-) -> Result<(), NalError> {
+    nal: &NalUnit, hevc_decoder: &mut HevcDecoder
+) -> Result<RawFrame, NalError> {
     // positions of removed emulation prevention bytes, needed to locate the
     // WPP substreams
     let mut epb_positions = Vec::new();
@@ -59,8 +61,11 @@ pub fn decode_slice(
             ))
         })?
         .as_ref()
-        .unwrap();
-    let sps = sps_storage[pps.sps_id as usize].as_ref().unwrap();
+        .ok_or(NalError::GenericStr("PPS not found"))?;
+    let sps = sps_storage
+        .get(pps.sps_id as usize)
+        .and_then(Option::as_ref)
+        .ok_or(NalError::GenericStr("SPS not found"))?;
 
     // 1. Initial QP
     let slice_qp = (26 + pps.init_qp_minus26 + slice_header.slice_qp_delta) as i8;
@@ -72,7 +77,9 @@ pub fn decode_slice(
         SliceType::B => 2
     };
     // Dependent slices inherit the previous CABAC state, independent ones reset.
-    let payload_start = &clean_rbsp[slice_header.cabac_start_position..];
+    let payload_start = clean_rbsp
+        .get(slice_header.cabac_start_position..)
+        .ok_or(NalError::GenericStr("The slice ends in its header"))?;
     let mut cabac = CabacDecoder::new(payload_start, i32::from(slice_qp), init_type);
 
     if slice_header.dependent_slice_segment_flag {
@@ -95,11 +102,22 @@ pub fn decode_slice(
     let start_ctu_addr = slice_header.slice_segment_address as usize;
     let total_ctus = width_in_ctus * (sps.pic_height_in_ctbs_y as usize);
 
-    // 4. State of this slice's CTUs
+    // 4. The picture, of the size this slice's own SPS gives
+    hevc_decoder.take_samples(sps)?;
+    hevc_decoder.sps_id = pps.sps_id as usize;
+    hevc_decoder.width = sps.pic_width_in_luma_samples as usize;
+    hevc_decoder.height = sps.pic_height_in_luma_samples as usize;
+    let mut frame = RawFrame::from_sps(sps);
+    let raw_frame = &mut frame;
+    let block_map = hevc_decoder.neighbor_tracker.insert(BlockMap::new(
+        hevc_decoder.width,
+        hevc_decoder.height,
+        2
+    ));
+
+    // State of this slice's CTUs
     let height_in_ctus = sps.pic_height_in_ctbs_y as usize;
     let mut sao_buffer = vec![SaoInfo::default(); width_in_ctus * height_in_ctus];
-
-    let block_map = hevc_decoder.neighbor_tracker.as_mut().unwrap();
 
     // 5. Decode the CTUs: one decoder per CTU row in parallel (WPP) when
     // possible, else all CTUs in order.
@@ -110,6 +128,9 @@ pub fn decode_slice(
             || pps.tiles_enabled_flag
             || !pps.entropy_coding_sync_enabled_flag
             || !start_ctu_addr.is_multiple_of(width_in_ctus)
+            // a corrupt slice may list more rows than the picture has
+            || slice_header.entry_point_offsets.len()
+                >= height_in_ctus - start_ctu_addr / width_in_ctus
         {
             None
         } else {
@@ -193,8 +214,6 @@ pub fn decode_slice(
             }
         }
     }
-    let neighbor_tracker = hevc_decoder.neighbor_tracker.as_ref().unwrap();
-
     // apply deblocking
     if !slice_header.slice_deblocking_filter_disabled_flag {
         // perf wise
@@ -205,7 +224,7 @@ pub fn decode_slice(
         // but its negligible imo
         deblock_frame(
             raw_frame,
-            neighbor_tracker,
+            block_map,
             DeblockParams {
                 beta_offset_div2: slice_header.slice_beta_offset_div2,
                 tc_offset_div2:   slice_header.slice_tc_offset_div2,
@@ -225,7 +244,7 @@ pub fn decode_slice(
             hevc_decoder.max_threads
         );
     }
-    Ok(())
+    Ok(frame)
 }
 /// Start a CTU row from the CABAC contexts saved after CTU 1 of the row above
 /// (WPP, spec 9.3.1), or from the initial contexts for 1-CTU-wide pictures.
@@ -326,9 +345,7 @@ pub fn finish_ctu(
         // Section 7.3.8.1: end_of_sub_stream_one_bit
         let eoss_bit = ctx.cabac.decode_terminate();
         if eoss_bit == 0 {
-            // debug assert for tracing makes it easier to step into function
-            // the return looses the context
-            debug_assert!(false, "ERROR: end_of_sub_stream_one_bit was 0!");
+            // corrupt streams reach this, so it is an error, not an assertion
             return Err(NalError::Generic(
                 "end_of_sub_stream_one_bit was 0!".to_string()
             ));

@@ -20,6 +20,8 @@ use zune_heic::zune_core::options::DecoderOptions;
 
 use crate::colour;
 
+#[cfg(test)]
+mod damaged;
 mod small;
 pub use small::small;
 
@@ -68,6 +70,7 @@ fn exact(bytes: &[u8]) -> Option<DynamicImage> {
         .set_hevc_max_mdat_size(MOST_DATA)
         .set_num_threads(threads());
     let mut decoder = HeifDecoder::new_with_options(ZCursor::new(bytes), options);
+    decoder.set_max_pixels(usize::try_from(MOST_PIXELS).unwrap_or(usize::MAX));
     let pixels = decoder.decode().ok()?;
     let width = u32::try_from(decoder.width()?).ok()?;
     let height = u32::try_from(decoder.height()?).ok()?;

@@ -4,7 +4,7 @@ use crate::hevc_decoder::bitstream::BitReader;
 use crate::hevc_decoder::nal_parser::{NalError, NalUnit};
 use crate::hevc_decoder::nal_unit_headers::{ChromaFormat, Sps, SpsRangeExtension};
 use crate::hevc_decoder::nal_unit_parsers::{
-    decode_profile_data, parse_scaling_list_data, parse_short_term_ref_pic_set, parse_vui
+    at_most, decode_profile_data, parse_scaling_list_data, parse_short_term_ref_pic_set, parse_vui
 };
 
 #[allow(clippy::too_many_lines,clippy::field_reassign_with_default)]
@@ -103,7 +103,7 @@ pub fn decode_sps(nal: &NalUnit) -> Result<Sps, NalError> {
     }
 
     // --- Bit Depth ---
-    sps.bit_depth_luma = r.read_ue()? as u8 + 8;
+    sps.bit_depth_luma = at_most(r.read_ue()?, 8, "bit_depth_luma_minus8")? as u8 + 8;
     if sps.bit_depth_luma > MAX_LUMA_BITDEPTH {
         return Err(NalError::ParameterOutOfRange {
             limit: MAX_LUMA_BITDEPTH.into(),
@@ -112,7 +112,7 @@ pub fn decode_sps(nal: &NalUnit) -> Result<Sps, NalError> {
         });
     }
 
-    sps.bit_depth_chroma = r.read_ue()? as u8 + 8;
+    sps.bit_depth_chroma = at_most(r.read_ue()?, 8, "bit_depth_chroma_minus8")? as u8 + 8;
     if sps.bit_depth_chroma > MAX_LUMA_BITDEPTH {
         return Err(NalError::ParameterOutOfRange {
             limit: MAX_LUMA_BITDEPTH.into(),
@@ -127,7 +127,8 @@ pub fn decode_sps(nal: &NalUnit) -> Result<Sps, NalError> {
         )));
     }
 
-    sps.log2_max_pic_order_cnt_lsb = (r.read_ue()? as u8) + 4;
+    sps.log2_max_pic_order_cnt_lsb =
+        at_most(r.read_ue()?, 12, "log2_max_pic_order_cnt_lsb_minus4")? as u8 + 4;
 
     // --- Sub-layer ordering info ---
     let sps_sub_layer_ordering_info_present_flag = r.read_flag()?;
@@ -155,12 +156,23 @@ pub fn decode_sps(nal: &NalUnit) -> Result<Sps, NalError> {
     }
 
     // --- CTB & Transform Sizes ---
-    sps.log2_min_luma_coding_block_size = (r.read_ue()? + 3) as u8;
-    sps.log2_diff_max_min_luma_coding_block_size = r.read_ue()? as u8;
-    sps.log2_min_transform_block_size = (r.read_ue()? + 2) as u8;
-    sps.log2_diff_max_min_transform_block_size = (r.read_ue()?) as u8;
-    sps.max_transform_hierarchy_depth_inter = r.read_ue()?;
-    sps.max_transform_hierarchy_depth_intra = r.read_ue()?;
+    sps.log2_min_luma_coding_block_size =
+        at_most(r.read_ue()?, 3, "log2_min_luma_coding_block_size_minus3")? as u8 + 3;
+    sps.log2_diff_max_min_luma_coding_block_size =
+        at_most(r.read_ue()?, 3, "log2_diff_max_min_luma_coding_block_size")? as u8;
+    sps.log2_min_transform_block_size =
+        at_most(r.read_ue()?, 3, "log2_min_luma_transform_block_size_minus2")? as u8 + 2;
+    sps.log2_diff_max_min_transform_block_size =
+        at_most(r.read_ue()?, 3, "log2_diff_max_min_luma_transform_block_size")? as u8;
+    check_block_sizes(&sps)?;
+    let deepest = u64::from(
+        sps.log2_min_luma_coding_block_size + sps.log2_diff_max_min_luma_coding_block_size
+            - sps.log2_min_transform_block_size
+    );
+    sps.max_transform_hierarchy_depth_inter =
+        at_most(r.read_ue()?, deepest, "max_transform_hierarchy_depth_inter")?;
+    sps.max_transform_hierarchy_depth_intra =
+        at_most(r.read_ue()?, deepest, "max_transform_hierarchy_depth_intra")?;
 
     // --- Scaling List ---
     sps.scaling_list_enabled_flag = r.read_flag()?;
@@ -178,13 +190,15 @@ pub fn decode_sps(nal: &NalUnit) -> Result<Sps, NalError> {
     if sps.pcm_enabled_flag {
         sps.pcm_sample_bit_depth_luma = (r.get_bits(4)? + 1) as u8;
         sps.pcm_sample_bit_depth_chroma = (r.get_bits(4)? + 1) as u8;
-        sps.log2_min_pcm_luma_coding_block_size = (r.read_ue()? + 3) as u8;
-        sps.log2_diff_max_min_pcm_luma_coding_block_size = r.read_ue()? as u8;
+        sps.log2_min_pcm_luma_coding_block_size =
+            at_most(r.read_ue()?, 2, "log2_min_pcm_luma_coding_block_size_minus3")? as u8 + 3;
+        sps.log2_diff_max_min_pcm_luma_coding_block_size =
+            at_most(r.read_ue()?, 2, "log2_diff_max_min_pcm_luma_coding_block_size")? as u8;
         sps.pcm_loop_filter_disable_flag = r.read_flag()?;
     }
 
     // --- Reference Picture Sets ---
-    sps.num_short_term_ref_pic_sets = r.read_ue()?;
+    sps.num_short_term_ref_pic_sets = at_most(r.read_ue()?, 64, "num_short_term_ref_pic_sets")?;
 
     // Track POC deltas across loop iterations for inter-RPS prediction
     let mut num_delta_pocs = [0usize; 65];
@@ -200,7 +214,7 @@ pub fn decode_sps(nal: &NalUnit) -> Result<Sps, NalError> {
 
     let long_term_ref_pics_present_flag = r.read_flag()?;
     if long_term_ref_pics_present_flag {
-        sps.num_long_term_ref_pics_sps = r.read_ue()?;
+        sps.num_long_term_ref_pics_sps = at_most(r.read_ue()?, 32, "num_long_term_ref_pics_sps")?;
         for _ in 0..(sps.num_long_term_ref_pics_sps) {
             r.get_bits(sps.log2_max_pic_order_cnt_lsb)?;
             r.read_flag()?; // used_by_curr_pic_lt_sps_flag
@@ -270,4 +284,42 @@ pub fn decode_sps(nal: &NalUnit) -> Result<Sps, NalError> {
     debug_more!(false=>"{:#?}", sps);
 
     Ok(sps)
+}
+
+/// The rules of 7.4.3.2.1 on block and picture sizes that the slice decoder
+/// counts on: which blocks lie inside which, and pictures made of whole
+/// smallest coding blocks.
+impl Sps {
+    /// Luma samples of a picture. Both sides are at most 65,536 (see
+    /// `check_block_sizes`), so this only saturates on 32-bit machines.
+    pub(crate) fn samples(&self) -> usize {
+        (self.pic_width_in_luma_samples as usize)
+            .saturating_mul(self.pic_height_in_luma_samples as usize)
+    }
+}
+
+fn check_block_sizes(sps: &Sps) -> Result<(), NalError> {
+    let min_cb = sps.log2_min_luma_coding_block_size;
+    let ctb = min_cb + sps.log2_diff_max_min_luma_coding_block_size;
+    let min_tb = sps.log2_min_transform_block_size;
+    let max_tb = min_tb + sps.log2_diff_max_min_transform_block_size;
+    if !(4..=6).contains(&ctb) {
+        return Err(NalError::Generic(format!("CtbLog2SizeY {ctb} is not in 4..=6")));
+    }
+    if min_tb >= min_cb || max_tb > ctb.min(5) {
+        return Err(NalError::Generic(format!(
+            "Transform blocks of 2^{min_tb} to 2^{max_tb} do not fit coding blocks of 2^{min_cb} to 2^{ctb}"
+        )));
+    }
+    // Level 7.2, the highest there is, allows sides of up to 33,776 samples
+    let whole = |size: u64| {
+        (1..=65_536).contains(&size) && size.trailing_zeros() >= u32::from(min_cb)
+    };
+    let (width, height) = (sps.pic_width_in_luma_samples, sps.pic_height_in_luma_samples);
+    if !whole(width) || !whole(height) {
+        return Err(NalError::Generic(format!(
+            "A picture of {width}x{height} is too large, or not made of whole coding blocks of 2^{min_cb}"
+        )));
+    }
+    Ok(())
 }

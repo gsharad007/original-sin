@@ -1,15 +1,17 @@
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use zune_core::bytestream::ZByteReaderTrait;
 
-use crate::decoder::{HeifDecoder, ImageLayout};
+use crate::decoder::{HeifDecoder, ImageLayout, extent_start};
 use crate::errors::HeicErrors;
 use crate::header_structs::ItemProperty;
 
-pub struct ParameterSets {
-    pub vps: Option<Vec<u8>>,
-    pub sps: Option<Vec<u8>>,
-    pub pps: Option<Vec<u8>>
+#[derive(Clone, Copy, Default)]
+pub struct ParameterSets<'a> {
+    pub vps: Option<&'a [u8]>,
+    pub sps: Option<&'a [u8]>,
+    pub pps: Option<&'a [u8]>
 }
 pub struct HevcSample<'a> {
     pub item_id: u32,
@@ -17,9 +19,9 @@ pub struct HevcSample<'a> {
     // Parameter Sets (Usually extracted from the hvcC property)
     // We use Vec<u8> here because they are tiny and usually need to
     // be reconstructed with Annex B start codes (00 00 00 01) anyway.
-    pub vps: Option<Vec<u8>>,
-    pub sps: Option<Vec<u8>>,
-    pub pps: Option<Vec<u8>>,
+    pub vps: Option<&'a [u8]>,
+    pub sps: Option<&'a [u8]>,
+    pub pps: Option<&'a [u8]>,
 
     // The zero-copy slices pointing directly into the MDAT buffer!
     // If the item wasn't fragmented, this will just have len() == 1.
@@ -47,21 +49,9 @@ impl<T: ZByteReaderTrait> HeifDecoder<T> {
                 })?;
 
         let mut extents = Vec::with_capacity(item_iloc.extents.len());
+        let mut bytes_left = mdat.raw_data.len();
         for extent in &item_iloc.extents {
-            let absolute_offset = match item_iloc.construction_method {
-                0 => item_iloc.base_offset + extent.offset,
-                1 => {
-                    let idat_off = meta.idat.as_ref().ok_or(HeicErrors::Generic {
-                        msg: "Missing idat offset".into()
-                    })?;
-                    idat_off.position + item_iloc.base_offset + extent.offset
-                }
-                _ => {
-                    return Err(HeicErrors::Generic {
-                        msg: "Unsupported construction method".into()
-                    });
-                }
-            };
+            let absolute_offset = extent_start(meta, item_iloc, extent)?;
             let start = absolute_offset
                 .checked_sub(mdat.start_offset)
                 .ok_or(HeicErrors::Generic {
@@ -73,6 +63,10 @@ impl<T: ZByteReaderTrait> HeifDecoder<T> {
                 .ok_or(HeicErrors::Generic {
                     msg: "Extent goes out of MDAT bounds!".into()
                 })?;
+            // extents of an item do not overlap
+            bytes_left = bytes_left.checked_sub(slice.len()).ok_or(HeicErrors::Generic {
+                msg: format!("Item {item_id} has more data than the file")
+            })?;
             extents.push(slice);
         }
         Ok(extents)
@@ -94,19 +88,34 @@ impl<T: ZByteReaderTrait> HeifDecoder<T> {
             msg: "Missing ipco".into()
         })?;
 
-        let get_hvcc_for_item = |target_id: u32| -> Option<ParameterSets> {
+        // parameter sets by property: tiles share them, and boxes are long
+        let mut read: BTreeMap<usize, ParameterSets> = BTreeMap::new();
+        let mut parameter_sets_of = |target_id: u32| -> Option<ParameterSets> {
             let entry = ipma.entries.iter().find(|e| e.item_id == target_id)?;
             entry.associations.iter().find_map(|assoc| {
                 let index = usize::from(assoc.property_index).checked_sub(1)?;
                 match ipco.properties.get(index) {
-                    Some(ItemProperty::HvcC { payload }) => Some(extract_hevc_parameter_sets(payload)),
+                    Some(ItemProperty::HvcC { payload }) => Some(
+                        *read.entry(index).or_insert_with(|| extract_hevc_parameter_sets(payload))
+                    ),
                     _ => None
                 }
             })
         };
+        // The parameter sets of the image (grid) item, for tiles without
+        let of_image = parameter_sets_of(layout.item_id).unwrap_or_default();
 
-        let mut samples = Vec::with_capacity(layout.tile_ids.len());
+        // Items may share data, but a corrupt file could name all of it for
+        // each of thousands
+        let mut bytes_left =
+            self.mdat_section.as_ref().map_or(0, |mdat| mdat.raw_data.len()).saturating_add(1 << 27);
+        let mut samples = Vec::new();
+        let mut seen = BTreeSet::new();
         for &item_id in &layout.tile_ids {
+            // decoded once, and written to every position it has
+            if !seen.insert(item_id) {
+                continue;
+            }
             let item_type = self.get_item_type(item_id);
             if &item_type != b"hvc1" {
                 return Err(HeicErrors::Generic {
@@ -116,18 +125,16 @@ impl<T: ZByteReaderTrait> HeifDecoder<T> {
                     )
                 });
             }
-            // The item's own parameter sets; tiles without them fall back to
-            // the ones of the image (grid) item.
-            let parameter_sets = get_hvcc_for_item(item_id)
+            let parameter_sets = parameter_sets_of(item_id)
                 .filter(|ps| ps.vps.is_some() || ps.sps.is_some() || ps.pps.is_some())
-                .or_else(|| (item_id != layout.item_id).then(|| get_hvcc_for_item(layout.item_id)).flatten())
-                .unwrap_or(ParameterSets {
-                    vps: None,
-                    sps: None,
-                    pps: None
-                });
+                .unwrap_or(of_image);
 
             let extents = self.item_extents(item_id)?;
+            for extent in &extents {
+                bytes_left = bytes_left.checked_sub(extent.len()).ok_or(HeicErrors::Generic {
+                    msg: "Tiles have far more data than the file".into()
+                })?;
+            }
 
             samples.push(HevcSample {
                 item_id,
@@ -190,9 +197,9 @@ impl<T: ZByteReaderTrait> HeifDecoder<T> {
                         // cheap: parameter sets are small, extents are slices
                         let sample = HevcSample {
                             item_id: sample.item_id,
-                            vps:     sample.vps.clone(),
-                            sps:     sample.sps.clone(),
-                            pps:     sample.pps.clone(),
+                            vps:     sample.vps,
+                            sps:     sample.sps,
+                            pps:     sample.pps,
                             extents: sample.extents.clone()
                         };
                         if let Err(e) = callback(sample) {
@@ -216,7 +223,7 @@ impl<T: ZByteReaderTrait> HeifDecoder<T> {
 }
 
 /// Extracts the raw VPS, SPS, and PPS NAL units from an HEVC Configuration Record.
-pub fn extract_hevc_parameter_sets(hvcc_payload: &[u8]) -> ParameterSets {
+pub fn extract_hevc_parameter_sets(hvcc_payload: &[u8]) -> ParameterSets<'_> {
     let mut vps = None;
     let mut sps = None;
     let mut pps = None;
@@ -259,7 +266,7 @@ pub fn extract_hevc_parameter_sets(hvcc_payload: &[u8]) -> ParameterSets {
             }
 
             // Extract the pure NAL unit bytes!
-            let nalu = hvcc_payload[offset..offset + nalu_length].to_vec();
+            let nalu = &hvcc_payload[offset..offset + nalu_length];
             offset += nalu_length;
 
             // HEVC NAL Unit Types: 32 = VPS, 33 = SPS, 34 = PPS

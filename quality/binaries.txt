@@ -18,6 +18,7 @@ crates/sin-imaging/tests/fixtures/halved.jpg test picture made for the tests bes
 crates/sin-imaging/tests/fixtures/hlg.heic test picture made for the tests beside it, with no personal metadata
 crates/sin-imaging/tests/fixtures/progressive.jpg test picture made for the tests beside it, with no personal metadata
 crates/sin-imaging/tests/fixtures/restarted.jpg test picture made for the tests beside it, with no personal metadata
+crates/sin-imaging/tests/fixtures/sliced.heic test picture made for the tests beside it, with no personal metadata
 crates/sin-imaging/tests/fixtures/square.jpg test picture made for the tests beside it, with no personal metadata
 crates/sin-imaging/tests/fixtures/thumbed.heic test picture made for the tests beside it, with no personal metadata
 crates/sin-imaging/tests/fixtures/turned.heic test picture made for the tests beside it, with no personal metadata
@@ -40,6 +41,10 @@ fuzz/corpus/loose_files/huge-gif-2 fuzz seed input for the target of its folder
 fuzz/corpus/loose_files/huge-gif-3 fuzz seed input for the target of its folder
 fuzz/corpus/loose_files/plain fuzz seed input for the target of its folder
 fuzz/corpus/loose_files/video fuzz seed input for the target of its folder
+fuzz/corpus/pictures/alpha.heic fuzz seed input for the target of its folder
+fuzz/corpus/pictures/c444.heic fuzz seed input for the target of its folder
+fuzz/corpus/pictures/deep.heic fuzz seed input for the target of its folder
+fuzz/corpus/pictures/grid.heic fuzz seed input for the target of its folder
 fuzz/corpus/pictures/halved.jpg fuzz seed input for the target of its folder
 fuzz/corpus/pictures/plain.bmp fuzz seed input for the target of its folder
 fuzz/corpus/pictures/plain.gif fuzz seed input for the target of its folder
@@ -50,7 +55,14 @@ fuzz/corpus/pictures/plain.tiff fuzz seed input for the target of its folder
 fuzz/corpus/pictures/plain.webp fuzz seed input for the target of its folder
 fuzz/corpus/pictures/progressive.jpg fuzz seed input for the target of its folder
 fuzz/corpus/pictures/restarted.jpg fuzz seed input for the target of its folder
+fuzz/corpus/pictures/scaling.heic fuzz seed input for the target of its folder
+fuzz/corpus/pictures/sliced.heic fuzz seed input for the target of its folder
 fuzz/corpus/pictures/square.jpg fuzz seed input for the target of its folder
+fuzz/corpus/pictures/tskip.heic fuzz seed input for the target of its folder
+fuzz/corpus/pictures/turned.heic fuzz seed input for the target of its folder
+fuzz/corpus/pictures/unci-420.heic fuzz seed input for the target of its folder
+fuzz/corpus/pictures/unci-tiles.heic fuzz seed input for the target of its folder
+fuzz/corpus/pictures/unci-zlib.heic fuzz seed input for the target of its folder
 fuzz/corpus/raw_files/endless-recursion fuzz seed input for the target of its folder
 fuzz/corpus/raw_files/made-canon-lossless.cr3 fuzz seed input for the target of its folder
 fuzz/corpus/raw_files/made-canon-tiles.cr3 fuzz seed input for the target of its folder

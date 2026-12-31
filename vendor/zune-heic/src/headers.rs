@@ -9,13 +9,9 @@ use crate::header_structs::{
     IlocSection, InfeSection, IpcoSection, IpmaAssociation, IpmaEntry, IpmaSection, IprpSection,
     IrefEntry, IrefSection, ItemProperty, MetaSection, PitmSection,
 };
-use crate::utils::read_sized_int;
+use crate::utils::{MAX_ENTRIES, read_sized_int};
 
 const MAX_SIZE: usize = 10 * 1024 * 1024;
-/// Most entries (items, properties, references) accepted in one box, like
-/// libheif's security limits (`MAX_CHILDREN_PER_BOX`, `MAX_ILOC_ITEMS`). A
-/// 200 MP photo has over 800 items.
-const MAX_ENTRIES: u32 = 20_000;
 
 /// Capacity to reserve for `count` entries of at least `min_entry_size`
 /// bytes each, when only `bytes_left` bytes remain: a corrupt count then
@@ -435,6 +431,13 @@ pub fn decode_iloc<R: ZByteReaderTrait>(
 
         bytes_left = subtract_value(bytes_left, base_offset_size.saturating_add(4) as usize)?;
 
+        // an extent without any field is the whole file, so one is enough;
+        // more would cost memory without costing the file a byte
+        if offset_size == 0 && length_size == 0 && index_size == 0 && extent_count > 1 {
+            return Err(HeicErrors::Generic {
+                msg: format!("Item {item_id} has {extent_count} extents without a position"),
+            });
+        }
         let mut extents = Vec::with_capacity(extent_count as usize);
 
         for _ in 0..extent_count {
@@ -581,6 +584,11 @@ pub fn decode_iref<R: ZByteReaderTrait>(
             to_item_ids.push(to_id);
         }
 
+        if references.len() >= MAX_ENTRIES as usize {
+            return Err(HeicErrors::Generic {
+                msg: format!("More than {MAX_ENTRIES} references in IREF section (possibly corrupt)"),
+            });
+        }
         references.push(IrefEntry {
             reference_type: *child_header.get_box_type(),
             from_item_id,

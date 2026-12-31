@@ -1,4 +1,3 @@
-use alloc::string::ToString;
 use zune_core::log::warn;
 
 use crate::debug_more;
@@ -6,7 +5,7 @@ use crate::hevc_decoder::DEBUG_MORE;
 use crate::hevc_decoder::bitstream::BitReader;
 use crate::hevc_decoder::nal_parser::{NalError, NalUnit};
 use crate::hevc_decoder::nal_unit_headers::{ChromaFormat, Pps, PpsRangeExtension, Sps};
-use crate::hevc_decoder::nal_unit_parsers::parse_scaling_list_data;
+use crate::hevc_decoder::nal_unit_parsers::{at_most, parse_scaling_list_data, within};
 
 #[allow(clippy::too_many_lines,clippy::field_reassign_with_default)]
 pub fn decode_pps(nal: &NalUnit, sps: &[Option<Sps>]) -> Result<Pps, NalError> {
@@ -52,8 +51,8 @@ pub fn decode_pps(nal: &NalUnit, sps: &[Option<Sps>]) -> Result<Pps, NalError> {
     pps.sign_data_hiding_enabled_flag = r.read_flag()?;
     pps.cabac_init_present_flag = r.read_flag()?;
 
-    pps.num_ref_idx_l0_default_active = r.read_ue_u8()? + 1;
-    pps.num_ref_idx_l1_default_active = r.read_ue_u8()? + 1;
+    pps.num_ref_idx_l0_default_active = r.read_ue_u8()?.saturating_add(1);
+    pps.num_ref_idx_l1_default_active = r.read_ue_u8()?.saturating_add(1);
 
     if pps.num_ref_idx_l0_default_active >= HEVC_MAX_REFS
         || pps.num_ref_idx_l1_default_active >= HEVC_MAX_REFS
@@ -65,21 +64,17 @@ pub fn decode_pps(nal: &NalUnit, sps: &[Option<Sps>]) -> Result<Pps, NalError> {
         });
     }
 
-    pps.init_qp_minus26 = r.read_se()?;
+    pps.init_qp_minus26 = within(r.read_se()?, -26, 25, "init_qp_minus26")?;
     pps.constrained_intra_pred_flag = r.read_flag()?;
     pps.transform_skip_enabled_flag = r.read_flag()?;
     pps.cu_qp_delta_enabled_flag = r.read_flag()?;
 
     if pps.cu_qp_delta_enabled_flag {
-        pps.diff_cu_qp_delta_depth = r.read_ue()? as u8;
-    }
-
-    if pps.diff_cu_qp_delta_depth > sps.log2_diff_max_min_luma_coding_block_size {
-        return Err(NalError::ParameterOutOfRange {
-            limit: sps.log2_diff_max_min_luma_coding_block_size.into(),
-            value: pps.diff_cu_qp_delta_depth.into(),
-            field: "pps.diff_cu_qp_delta_depth"
-        });
+        pps.diff_cu_qp_delta_depth = at_most(
+            r.read_ue()?,
+            sps.log2_diff_max_min_luma_coding_block_size.into(),
+            "pps.diff_cu_qp_delta_depth"
+        )? as u8;
     }
 
     pps.cb_qp_offset = r.read_se()?;
@@ -110,8 +105,10 @@ pub fn decode_pps(nal: &NalUnit, sps: &[Option<Sps>]) -> Result<Pps, NalError> {
     pps.entropy_coding_sync_enabled_flag = r.read_flag()?;
 
     if pps.tiles_enabled_flag {
-        pps.num_tile_columns = r.read_ue()? + 1;
-        pps.num_tile_rows = r.read_ue()? + 1;
+        pps.num_tile_columns =
+            at_most(r.read_ue()?, sps.pic_width_in_ctbs_y - 1, "num_tile_columns_minus1")? + 1;
+        pps.num_tile_rows =
+            at_most(r.read_ue()?, sps.pic_height_in_ctbs_y - 1, "num_tile_rows_minus1")? + 1;
         pps.uniform_spacing_flag = r.read_flag()?;
 
         if !pps.uniform_spacing_flag {
@@ -202,17 +199,15 @@ pub fn decode_pps(nal: &NalUnit, sps: &[Option<Sps>]) -> Result<Pps, NalError> {
             
 
             if pps.transform_skip_enabled_flag {
-                let v = r.read_ue()? as u8;
                 let log_2_max_transform_size = (sps.log2_min_transform_block_size
                     + sps.log2_diff_max_min_transform_block_size)
                     - 2;
-
-                if v > log_2_max_transform_size {
-                    return Err(NalError::Generic(
-                        "Invalid PPS Header range-extension".to_string()
-                    ));
-                }
-                log2_max_transform_skip_block_size = v + 2;
+                let v = at_most(
+                    r.read_ue()?,
+                    log_2_max_transform_size.into(),
+                    "log2_max_transform_skip_block_size_minus2"
+                )?;
+                log2_max_transform_skip_block_size = v as u8 + 2;
             }
 
             let cross_component_prediction_enabled_flag = r.read_flag()?;
@@ -233,25 +228,13 @@ pub fn decode_pps(nal: &NalUnit, sps: &[Option<Sps>]) -> Result<Pps, NalError> {
             }
 
             if chroma_qp_offset_list_enabled_flag {
-                let max_v = sps.log2_diff_max_min_luma_coding_block_size;
-                let v = r.read_ue()? as u8;
-
-                if v > max_v {
-                    return Err(NalError::Generic(format!(
-                        "PPS header invalid diff_cu_chroma_qp_offset_depth={max_v} should be greater than {v}"
-                    )));
-                }
-
-                diff_cu_chroma_qp_offset_depth = v;
-
-                let v = r.read_ue()? as u8;
-
-                if v > 5 {
-                    return Err(NalError::Generic(format!(
-                        "PPS header invalid chroma_qp_offset_list_len = {v} should be less than 5"
-                    )));
-                }
-                chroma_qp_offset_list_len = v + 1;
+                diff_cu_chroma_qp_offset_depth = at_most(
+                    r.read_ue()?,
+                    sps.log2_diff_max_min_luma_coding_block_size.into(),
+                    "diff_cu_chroma_qp_offset_depth"
+                )? as u8;
+                chroma_qp_offset_list_len =
+                    at_most(r.read_ue()?, 5, "chroma_qp_offset_list_len_minus1")? as u8 + 1;
 
                 for i in 0..chroma_qp_offset_list_len {
                     let s_v = r.read_se()?;
@@ -274,28 +257,16 @@ pub fn decode_pps(nal: &NalUnit, sps: &[Option<Sps>]) -> Result<Pps, NalError> {
                 }
             }
 
-            let u = r.read_ue()? as u8;
-
-            if u > sps.bit_depth_luma.saturating_sub(10) {
-                return Err(NalError::Generic(format!(
-                    "INVALID PPS header bit_depth_luma {} > {}",
-                    sps.bit_depth_luma.saturating_sub(10),
-                    u
-                )));
-            }
-            let log2_sao_offset_scale_luma = u;
-
-            let u = r.read_ue()? as u8;
-
-            if u > sps.bit_depth_chroma.saturating_sub(10) {
-                return Err(NalError::Generic(format!(
-                    "INVALID PPS header bit_depth_chroma {} > {}",
-                    sps.bit_depth_luma.saturating_sub(10),
-                    u
-                )));
-            }
-
-            let log2_sao_offset_scale_chroma = u;
+            let log2_sao_offset_scale_luma = at_most(
+                r.read_ue()?,
+                sps.bit_depth_luma.saturating_sub(10).into(),
+                "log2_sao_offset_scale_luma"
+            )? as u8;
+            let log2_sao_offset_scale_chroma = at_most(
+                r.read_ue()?,
+                sps.bit_depth_chroma.saturating_sub(10).into(),
+                "log2_sao_offset_scale_chroma"
+            )? as u8;
 
             let range_ext = PpsRangeExtension {
                 cb_qp_offset_list,
@@ -317,14 +288,14 @@ pub fn decode_pps(nal: &NalUnit, sps: &[Option<Sps>]) -> Result<Pps, NalError> {
     let log2_ctb_size_y =
         sps.log2_min_luma_coding_block_size + (sps.log2_diff_max_min_luma_coding_block_size);
     pps.log2_min_cu_qp_delta_size = log2_ctb_size_y - pps.diff_cu_qp_delta_depth;
-    derive_tile_id_map(&mut pps, sps);
+    derive_tile_id_map(&mut pps, sps)?;
 
     debug_more!(false=>"{:#?}", pps);
 
     Ok(pps)
 }
 
-pub fn derive_tile_id_map(pps: &mut Pps, sps: &Sps) {
+pub fn derive_tile_id_map(pps: &mut Pps, sps: &Sps) -> Result<(), NalError> {
     let pic_width_in_ctbs = sps.pic_width_in_ctbs_y as usize;
     let pic_height_in_ctbs = sps.pic_height_in_ctbs_y as usize;
     let total_ctbs = pic_width_in_ctbs * pic_height_in_ctbs;
@@ -333,7 +304,7 @@ pub fn derive_tile_id_map(pps: &mut Pps, sps: &Sps) {
     pps.tile_id_rs = vec![0; total_ctbs];
 
     if !pps.tiles_enabled_flag {
-        return; // All CTBs stay ID 0
+        return Ok(()); // All CTBs stay ID 0
     }
 
     // 1. Calculate tile column boundaries
@@ -364,6 +335,11 @@ pub fn derive_tile_id_map(pps: &mut Pps, sps: &Sps) {
         row_bd[pps.num_tile_rows as usize] = pic_height_in_ctbs;
     }
 
+    // the last column and row take what the others leave, at least one CTB
+    if !col_bd.is_sorted_by(|a, b| a < b) || !row_bd.is_sorted_by(|a, b| a < b) {
+        return Err(NalError::GenericStr("Tile columns or rows do not fit the picture"));
+    }
+
     // 3. Fill the tile_id_rs map
     for j in 0..pps.num_tile_rows as usize {
         for i in 0..pps.num_tile_columns as usize {
@@ -378,4 +354,5 @@ pub fn derive_tile_id_map(pps: &mut Pps, sps: &Sps) {
             }
         }
     }
+    Ok(())
 }

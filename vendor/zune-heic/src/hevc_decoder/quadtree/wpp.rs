@@ -173,6 +173,15 @@ impl WppRows<'_> {
         let first_error: Mutex<Option<NalError>> = Mutex::new(None);
         let tracker_dims = (block_map.width_in_units, block_map.height_in_units, block_map.log2_unit_size);
 
+        /// Marks a row as done when dropped, by a panic too: the thread of
+        /// the row below would else wait for it for ever.
+        struct Done<'a>(&'a AtomicUsize);
+        impl Drop for Done<'_> {
+            fn drop(&mut self) {
+                self.0.store(usize::MAX, Ordering::Release);
+            }
+        }
+
         std::thread::scope(|scope| {
             for _ in 0..threads {
                 scope.spawn(|| {
@@ -182,6 +191,8 @@ impl WppRows<'_> {
                             break;
                         }
                         let y = self.first_row + k;
+                        // wakes up the row below, whatever happens
+                        let _done = Done(&progress[y]);
                         let row = bands[y].lock().unwrap().take();
                         if !abort.load(Ordering::Relaxed)
                             && let Some(row) = row
@@ -191,8 +202,6 @@ impl WppRows<'_> {
                             abort.store(true, Ordering::Relaxed);
                             first_error.lock().unwrap().get_or_insert(e);
                         }
-                        // wake up the row below, whatever happened
-                        progress[y].store(usize::MAX, Ordering::Release);
                     }
                 });
             }

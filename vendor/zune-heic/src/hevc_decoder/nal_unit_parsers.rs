@@ -21,6 +21,29 @@ pub use vps::decode_vps;
 // ============================================================================
 // Helper Functions
 // ============================================================================
+/// `value` if it is at most `limit`, else an error naming the syntax element
+/// `field`: a corrupt stream may hold any value.
+fn at_most(value: u64, limit: u64, field: &'static str) -> Result<u64, NalError> {
+    if value > limit {
+        return Err(NalError::ParameterOutOfRange {
+            limit: limit.cast_signed(),
+            value: value.cast_signed(),
+            field
+        });
+    }
+    Ok(value)
+}
+
+/// `value` if it is in `least..=most`, else an error naming the syntax
+/// element `field`.
+fn within(value: i64, least: i64, most: i64, field: &'static str) -> Result<i64, NalError> {
+    if value < least || value > most {
+        let limit = if value < least { least } else { most };
+        return Err(NalError::ParameterOutOfRange { limit, value, field });
+    }
+    Ok(value)
+}
+
 fn decode_profile_data(
     profile_present: bool, level_present: bool, r: &mut BitReader
 ) -> Result<Option<ProfileTierLevel>, NalError> {
@@ -99,7 +122,8 @@ pub fn parse_scaling_list_data(r: &mut BitReader) -> Result<ScalingLists, NalErr
 
                 if size_id > 1 {
                     // Read DC coefficient for 16x16 and 32x32
-                    let dc_coef_minus8 = r.read_se()?;
+                    let dc_coef_minus8 =
+                        within(r.read_se()?, -7, 247, "scaling_list_dc_coef_minus8")?;
                     let dc_val = (dc_coef_minus8 + 8) as u8;
                     if size_id == 2 {
                         sl.dc16[matrix_id] = dc_val;
@@ -110,7 +134,7 @@ pub fn parse_scaling_list_data(r: &mut BitReader) -> Result<ScalingLists, NalErr
                 }
 
                 for i in 0..coef_num {
-                    let delta = r.read_se()?;
+                    let delta = within(r.read_se()?, -128, 127, "scaling_list_delta_coef")?;
                     next_coef = (next_coef + (delta as i32) + 256) % 256;
 
                     // Map to 2D using the diagonal scan order
@@ -173,7 +197,9 @@ fn parse_short_term_ref_pic_set(
         let _sign_data_rps_minus1 = r.read_flag()?;
         let _abs_delta_rps_minus1 = r.read_ue()?;
 
-        let ref_rps_idx = st_rps_idx - 1 - delta_idx_minus1;
+        let ref_rps_idx = (st_rps_idx - 1)
+            .checked_sub(delta_idx_minus1)
+            .ok_or(NalError::GenericStr("delta_idx_minus1 is out of range"))?;
         let mut current_delta_pocs = 0;
 
         for _ in 0..=num_delta_pocs[ref_rps_idx] {
@@ -188,8 +214,8 @@ fn parse_short_term_ref_pic_set(
         }
         num_delta_pocs[st_rps_idx] = current_delta_pocs;
     } else {
-        let num_negative_pics = r.read_ue()? as usize;
-        let num_positive_pics = r.read_ue()? as usize;
+        let num_negative_pics = at_most(r.read_ue()?, 16, "num_negative_pics")? as usize;
+        let num_positive_pics = at_most(r.read_ue()?, 16, "num_positive_pics")? as usize;
 
         for _ in 0..num_negative_pics {
             r.read_ue()?; // delta_poc_s0_minus1
@@ -380,6 +406,9 @@ pub fn decode_slice_header(
 
     // 2. Initial Flags
     sh.first_slice_segment_in_pic_flag = r.read_flag()?;
+    if !sh.first_slice_segment_in_pic_flag {
+        return Err(NalError::GenericStr("Pictures of several slices are not supported"));
+    }
 
     let nal_unit_type = nal.nal_type as u8;
     let is_irap = (16..=23).contains(&nal_unit_type);
@@ -421,6 +450,11 @@ pub fn decode_slice_header(
         let pic_size_in_ctbs_y = sps.pic_width_in_ctbs_y * sps.pic_height_in_ctbs_y;
         let address_length = ceil_log2(pic_size_in_ctbs_y);
         sh.slice_segment_address = r.get_bits(address_length)?;
+        at_most(
+            sh.slice_segment_address,
+            pic_size_in_ctbs_y.saturating_sub(1),
+            "slice_segment_address"
+        )?;
     }
 
     if !sh.dependent_slice_segment_flag {
@@ -477,11 +511,13 @@ pub fn decode_slice_header(
 
         // 8. QP Delta (se(v))
         sh.slice_qp_delta = r.read_se()?;
+        // SliceQpY (7-54), with 8-bit samples only
+        within(26 + pps.init_qp_minus26 + sh.slice_qp_delta, 0, 51, "slice_qp_delta")?;
 
         // 8.5 Chroma QP Offsets (se(v))
         if pps.slice_chroma_qp_offsets_present_flag {
-            sh.slice_cb_qp_offset = r.read_se()? as i8;
-            sh.slice_cr_qp_offset = r.read_se()? as i8;
+            sh.slice_cb_qp_offset = within(r.read_se()?, -12, 12, "slice_cb_qp_offset")? as i8;
+            sh.slice_cr_qp_offset = within(r.read_se()?, -12, 12, "slice_cr_qp_offset")? as i8;
         } else {
             sh.slice_cb_qp_offset = 0;
             sh.slice_cr_qp_offset = 0;
@@ -509,8 +545,10 @@ pub fn decode_slice_header(
             if deblocking_filter_override_flag {
                 sh.slice_deblocking_filter_disabled_flag = r.read_flag()?;
                 if !sh.slice_deblocking_filter_disabled_flag {
-                    sh.slice_beta_offset_div2 = r.read_se()? as i8;
-                    sh.slice_tc_offset_div2 = r.read_se()? as i8;
+                    sh.slice_beta_offset_div2 =
+                        within(r.read_se()?, -6, 6, "slice_beta_offset_div2")? as i8;
+                    sh.slice_tc_offset_div2 =
+                        within(r.read_se()?, -6, 6, "slice_tc_offset_div2")? as i8;
                 }
             }
         }

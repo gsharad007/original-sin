@@ -312,9 +312,9 @@ impl<'a> CabacDecoder<'a> {
         let mut prefix = 0u32;
         while self.decode_bypass() == 1 {
             prefix += 1;
-            if prefix > 32 {
-                break;
-            } // Safety break
+            if prefix > 31 {
+                return u32::MAX; // no valid value is this long
+            }
         }
 
         if prefix == 0 {

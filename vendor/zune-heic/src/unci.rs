@@ -158,7 +158,7 @@ fn align_up(x: u64, alignment: u32) -> u64 {
     if alignment == 0 || x.is_multiple_of(alignment) {
         x
     } else {
-        x + (alignment - x % alignment)
+        x.saturating_add(alignment - x % alignment)
     }
 }
 
@@ -362,6 +362,16 @@ impl UnciHeader {
     /// sense (and that libheif mishandles).
     fn check(&self, width: u32, height: u32) -> Result<(), HeicErrors> {
         self.colour()?;
+        // like libheif; every pixel or row is a walk over all components
+        if self.components.len() > 256 {
+            return Err(error("Uncompressed image with more than 256 components"));
+        }
+        // sizes in bits of a row, and sums of them, stay far below u64::MAX
+        if [self.pixel_size, self.row_align, self.tile_align].iter().any(|&size| size > 1 << 28)
+            || width.max(height) > 1 << 24
+        {
+            return Err(error("Uncompressed image with impossible sizes"));
+        }
         for c in &self.components {
             if c.bit_depth > 16 {
                 return Err(error(format!(
@@ -770,7 +780,10 @@ impl<'a> Source<'a> {
                     .ok_or_else(|| error("no icef entry for tile index"))?;
                 let unit = slice(data, offset, unit_size)
                     .ok_or_else(|| error("incomplete data in unci image"))?;
-                let tile = decompress(*compression, unit, *max_bytes)?;
+                // some padding at most, for each tile is inflated
+                let limit = usize::try_from(size.saturating_mul(2).saturating_add(1 << 16))
+                    .map_or(*max_bytes, |limit| limit.min(*max_bytes));
+                let tile = decompress(*compression, unit, limit)?;
                 if (tile.len() as u64) < size {
                     return Err(error("Uncompressed tile data is too short"));
                 }
@@ -792,7 +805,8 @@ fn decompress(kind: [u8; 4], data: &[u8], limit: usize) -> Result<Vec<u8>, HeicE
     use zune_inflate::{DeflateDecoder, DeflateOptions};
     let options = DeflateOptions::default()
         .set_limit(limit)
-        .set_size_hint(limit.min(1 << 20));
+        // not more than the data may need: a file can hold very many units
+        .set_size_hint(limit.min(1 << 20).min(data.len().saturating_mul(8).max(64)));
     let inflate_error = |e: zune_inflate::errors::InflateDecodeErrors| {
         error(format!("unci decompression failed: {:?}", e.error))
     };
@@ -855,7 +869,7 @@ impl<'a> BitReader<'a> {
         }
         let byte = self.pos >> 3;
         let shift = (self.pos & 7) as u32;
-        self.pos += n as usize;
+        self.pos = self.pos.saturating_add(n as usize);
         if shift == 0 && n == 8 {
             return u32::from(self.data.get(byte).copied().unwrap_or(0));
         }
@@ -866,13 +880,13 @@ impl<'a> BitReader<'a> {
         ((u64::from_be_bytes(buf) << shift) >> (64 - n)) as u32
     }
     fn skip_bits(&mut self, n: u32) {
-        self.pos += n as usize;
+        self.pos = self.pos.saturating_add(n as usize);
     }
     fn skip_bytes(&mut self, n: u64) {
         self.pos = self.pos.saturating_add((n as usize).saturating_mul(8));
     }
     fn skip_to_byte_boundary(&mut self) {
-        self.pos = (self.pos + 7) & !7;
+        self.pos = self.pos.saturating_add(7) & !7;
     }
     /// Index of the byte the position is in
     fn byte_index(&self) -> usize {
@@ -966,10 +980,10 @@ impl TileDecoder<'_> {
                         (u64::from(e.padded_bits()) * u64::from(e.tile_w)).div_ceil(8),
                         h.row_align,
                     );
-                    tile_size += row * u64::from(e.tile_h);
+                    tile_size = tile_size.saturating_add(row.saturating_mul(u64::from(e.tile_h)));
                 }
                 let tile_size = align_up(tile_size, h.tile_align);
-                let data = source.get(tile_index, tile_size * tile_index, tile_size)?;
+                let data = source.get(tile_index, tile_size.saturating_mul(tile_index), tile_size)?;
                 let mut bits = BitReader::new(&data);
                 for e in entries {
                     let (x0, y0) = (out_x0 / e.sub.0, out_y0 / e.sub.1);
@@ -1004,8 +1018,8 @@ impl TileDecoder<'_> {
                     bits_per_row += bits_per_pixel;
                 }
                 let row = align_up(bits_per_row.div_ceil(8), h.row_align);
-                let tile_size = align_up(row * u64::from(self.tile_h), h.tile_align);
-                let data = source.get(tile_index, tile_size * tile_index, tile_size)?;
+                let tile_size = align_up(row.saturating_mul(u64::from(self.tile_h)), h.tile_align);
+                let data = source.get(tile_index, tile_size.saturating_mul(tile_index), tile_size)?;
                 let mut bits = BitReader::new(&data);
                 for y in 0..self.tile_h {
                     bits.mark_row_start();
@@ -1039,8 +1053,8 @@ impl TileDecoder<'_> {
                     bits_per_row = bits_per_row.next_multiple_of(8);
                 }
                 let row = align_up(bits_per_row.div_ceil(8), h.row_align);
-                let tile_size = align_up(row * u64::from(self.tile_h), h.tile_align);
-                let data = source.get(tile_index, tile_size * tile_index, tile_size)?;
+                let tile_size = align_up(row.saturating_mul(u64::from(self.tile_h)), h.tile_align);
+                let data = source.get(tile_index, tile_size.saturating_mul(tile_index), tile_size)?;
                 let mut bits = BitReader::new(&data);
                 for y in 0..self.tile_h {
                     for e in entries {
@@ -1065,10 +1079,10 @@ impl TileDecoder<'_> {
                         e.padded_bits()
                     };
                     let row = (u64::from(bits) * u64::from(e.tile_w)).div_ceil(8);
-                    tile_size += row * u64::from(e.tile_h);
+                    tile_size = tile_size.saturating_add(row.saturating_mul(u64::from(e.tile_h)));
                 }
                 let tile_size = align_up(tile_size, h.tile_align);
-                let data = source.get(tile_index, tile_size * tile_index, tile_size)?;
+                let data = source.get(tile_index, tile_size.saturating_mul(tile_index), tile_size)?;
                 let mut bits = BitReader::new(&data);
                 let mut chroma_done = false;
                 for e in entries {
@@ -1111,10 +1125,10 @@ impl TileDecoder<'_> {
                         (u64::from(e.padded_bits()) * u64::from(self.tile_w)).div_ceil(8),
                         h.row_align,
                     );
-                    let size = align_up(row * u64::from(self.tile_h), h.tile_align);
+                    let size = align_up(row.saturating_mul(u64::from(self.tile_h)), h.tile_align);
                     if e.channel.is_some() {
                         let data =
-                            source.get(tile_index, component_start + size * tile_index, size)?;
+                            source.get(tile_index, component_start.saturating_add(size.saturating_mul(tile_index)), size)?;
                         let mut bits = BitReader::new(&data);
                         for y in 0..e.tile_h {
                             bits.mark_row_start();
@@ -1122,7 +1136,7 @@ impl TileDecoder<'_> {
                             bits.handle_row_alignment(h.row_align);
                         }
                     }
-                    component_start += size * self.num_tiles;
+                    component_start = component_start.saturating_add(size.saturating_mul(self.num_tiles));
                 }
             }
             other => {

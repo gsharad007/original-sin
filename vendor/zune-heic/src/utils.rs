@@ -3,6 +3,13 @@ use zune_isobmff::FourCC;
 
 use crate::errors::HeicErrors;
 
+/// Sizes and offsets past this are corrupt. Below it neither a sum of two of
+/// them nor a move of the reader, which takes an `i64`, overflows.
+pub(crate) const MAX_OFFSET: u64 = 1 << 62;
+
+/// More entries than the boxes of any real file have
+pub(crate) const MAX_ENTRIES: u32 = 20_000;
+
 pub(crate) fn read_sized_int<R: ZByteReaderTrait>(
     reader: &mut ZReader<R>, size: u8
 ) -> Result<u64, HeicErrors> {

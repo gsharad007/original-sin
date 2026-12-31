@@ -33,7 +33,10 @@ impl<'src> BitReader<'src> {
             return;
         }
 
-        if let Some(bytes) = self.src.get(self.position..self.position + 4) {
+        // four bytes only fit when at most 32 bits are left
+        if self.bits_left <= 32
+            && let Some(bytes) = self.src.get(self.position..self.position + 4)
+        {
             let chunk = u32::from_be_bytes(bytes.try_into().unwrap());
 
             // 1. Check if the chunk itself has 0x03
@@ -148,7 +151,10 @@ impl<'src> BitReader<'src> {
     /// Read and consume `n` bits, returned right-aligned in a u64.
     #[inline(always)]
     pub fn get_bits(&mut self, n: u8) -> Result<u64, &'static str> {
-        debug_assert!(n > 0 && n <= 56);
+        debug_assert!(n <= 56);
+        if n == 0 {
+            return Ok(0);
+        }
         if self.bits_left < n {
             self.refill();
         }
@@ -218,8 +224,6 @@ impl<'src> BitReader<'src> {
 
     pub fn read_ue_u8(&mut self) -> Result<u8, NalError> {
         let val = self.read_ue()?;
-        debug_assert!(val < u8::MAX.into());
-
         if val > u8::MAX.into() {
             let msg =
                 format!("exp golomb decode for u8 failed, value {val} larger than u8::MAX(255)");

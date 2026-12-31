@@ -1,5 +1,7 @@
 use alloc::{string::ToString, vec, vec::Vec};
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
+use core::sync::atomic::AtomicUsize;
 
 use zune_core::bytestream::{ZByteReaderTrait, ZReader, ZSeekFrom};
 use zune_core::colorspace::ColorSpace;
@@ -10,6 +12,7 @@ use zune_isobmff::{BoxHeader, BoxSize};
 use crate::colour::{ColourInfo, Conversion};
 use crate::errors::HeicErrors;
 use crate::header_structs::{
+    IlocExtent, IlocItem,
     ColourInformation, FtypHeader, ItemProperty, MDatSection, MetaSection,
 };
 use crate::headers::{decode_ftyp, decode_meta};
@@ -18,7 +21,7 @@ use crate::hevc_decoder::nal_parser::NalFraming;
 use crate::processor::HevcSample;
 use crate::transform::{self, CleanAperture, Transform};
 use crate::unci::{UnciColour, UnciHeader};
-use crate::utils::Lock;
+use crate::utils::{Lock, MAX_OFFSET};
 
 
 /// One coded image (the primary image, or one grid tile) and what zune-heic
@@ -64,6 +67,8 @@ pub struct HeifDecoder<T> {
     pub(crate) exif_data: Option<Vec<u8>>,
     pub(crate) icc_data: Option<Vec<u8>>,
     pub(crate) options: DecoderOptions,
+    /// Largest image decoded, in pixels
+    pub(crate) max_pixels: usize,
     /// The primary image
     pub(crate) primary: Option<ImageLayout>,
     /// Its alpha plane (an auxiliary image), if it has one
@@ -155,10 +160,20 @@ where
             exif_data: None,
             icc_data: None,
             read_headers: false,
+            max_pixels: usize::MAX,
             primary: None,
             alpha: None,
             alpha_premultiplied: false,
         }
+    }
+
+    /// Set the size of the largest image decoded, in pixels: a small file can
+    /// ask for gigabytes. Unlimited by default, but for the largest width and
+    /// height of the options.
+    ///
+    /// It holds for the image as it is coded, before any rotation or crop.
+    pub fn set_max_pixels(&mut self, pixels: usize) {
+        self.max_pixels = pixels;
     }
 
     /// Parse the file structure: everything except the image data itself.
@@ -190,6 +205,14 @@ where
         }
         loop {
             let header = BoxHeader::read(&mut self.stream)?;
+            if let BoxSize::Absolute(size) = header.get_total_size()
+                && *size > MAX_OFFSET
+            {
+                return Err(HeicErrors::ParseError {
+                    box_type: *header.get_box_type(),
+                    msg: format!("Impossible box size {size}"),
+                });
+            }
 
             match &header.get_box_type().0 {
                 b"ftyp" => {
@@ -385,6 +408,13 @@ where
             }
         }
 
+        // each kind is there once at most in a real file, and each costs a copy
+        if steps.len() > 8 {
+            return Err(HeicErrors::Generic {
+                msg: format!("Item {item_id} is transformed {} times", steps.len()),
+            });
+        }
+
         let item_type = self.get_item_type(item_id);
         let layout = match &item_type {
             b"grid" => {
@@ -419,14 +449,7 @@ where
                 let extent = grid_item.extents.first().ok_or(HeicErrors::Generic {
                     msg: "Grid item has no data".into(),
                 })?;
-                let mut offset = grid_item.base_offset + extent.offset;
-                // construction method 1: relative to the 'idat' box
-                if grid_item.construction_method == 1 {
-                    let idat = meta.idat.as_ref().ok_or(HeicErrors::Generic {
-                        msg: "Item uses idat construction but idat box not found".into(),
-                    })?;
-                    offset += idat.position;
-                }
+                let offset = extent_start(meta, grid_item, extent)?;
                 self.stream.seek(ZSeekFrom::Start(offset))?;
 
                 // version, flags, rows - 1, columns - 1, output width and height
@@ -517,6 +540,14 @@ where
                 ),
             });
         }
+        if layout.width.checked_mul(layout.height).is_none_or(|pixels| pixels > self.max_pixels) {
+            return Err(HeicErrors::Generic {
+                msg: format!(
+                    "Image of {}x{} pixels has more than the maximum of {}",
+                    layout.width, layout.height, self.max_pixels
+                ),
+            });
+        }
         trace!("Image size {}x{}", layout.width, layout.height);
         Ok(())
     }
@@ -572,7 +603,11 @@ where
             warn!("Ignoring alpha image {alpha_id} of unsupported type {alpha_type:?}");
             return;
         }
-        match self.read_layout(alpha_id) {
+        let layout = self.read_layout(alpha_id).and_then(|layout| {
+            self.check_dimensions(&layout)?;
+            Ok(layout)
+        });
+        match layout {
             Ok(layout) => {
                 trace!("Alpha plane in item {alpha_id}");
                 self.alpha = Some(layout);
@@ -693,6 +728,11 @@ where
         let primary = self.primary.clone().unwrap();
         let colorspace = self.colorspace.unwrap();
         let channels = colorspace.num_components();
+        if channels == 0 {
+            return Err(HeicErrors::Generic {
+                msg: "Image without colour channels".to_string(),
+            });
+        }
 
         match (&self.alpha, colorspace) {
             (Some(alpha), ColorSpace::RGBA) => {
@@ -808,16 +848,24 @@ where
                 // conversions built so far, shared by all tiles (usually just one)
                 let conversions: Lock<Vec<(ColourInfo, Conversion)>> = Lock::new(Vec::new());
                 let row_threads = Self::row_threads(layout);
+                // Tiles cover the canvas, but for the rest of the last ones, so
+                // far more samples than that are never seen
+                let samples = w.saturating_mul(h).saturating_mul(4).saturating_add(1 << 26);
+                let samples_left = Arc::new(AtomicUsize::new(samples));
 
                 self.for_each_picture(layout, |sample: HevcSample| -> Result<(), HeicErrors> {
                     let (frame, tile_w, tile_h, colour) =
-                        Self::decode_picture(&sample, row_threads, &item_nclx)?;
+                        Self::decode_picture(&sample, row_threads, &samples_left, &item_nclx)?;
                     let conv = conversions.with(|built| {
                         if let Some((_, conv)) = built.iter().find(|(info, _)| *info == colour) {
                             return conv.clone();
                         }
                         let conv = Conversion::new(colour);
-                        built.push((colour, conv.clone()));
+                        // tables of 128 KiB: a corrupt file may give every
+                        // tile colours of its own
+                        if built.len() < 16 {
+                            built.push((colour, conv.clone()));
+                        }
                         conv
                     });
 
@@ -951,7 +999,8 @@ where
     /// its colour description (like libheif: the item's nclx box, else the
     /// HEVC VUI).
     fn decode_picture(
-        sample: &HevcSample, row_threads: usize, item_nclx: &BTreeMap<u32, ColourInfo>,
+        sample: &HevcSample, row_threads: usize, samples_left: &Arc<AtomicUsize>,
+        item_nclx: &BTreeMap<u32, ColourInfo>,
     ) -> Result<(crate::hevc_decoder::RawFrame, usize, usize, ColourInfo), HeicErrors> {
         fn parameter_set<'a>(set: Option<&'a [u8]>, name: &str) -> Result<&'a [u8], HeicErrors> {
             set.ok_or(HeicErrors::Generic { msg: format!("{name} not found") })
@@ -959,9 +1008,10 @@ where
 
         let mut decoder: HevcDecoder = HevcDecoder::new();
         decoder.set_max_threads(row_threads);
-        decoder.parse_extradata(parameter_set(sample.vps.as_deref(), "vps")?, NalFraming::RawBytes)?;
-        decoder.parse_extradata(parameter_set(sample.sps.as_deref(), "sps")?, NalFraming::RawBytes)?;
-        decoder.parse_extradata(parameter_set(sample.pps.as_deref(), "pps")?, NalFraming::RawBytes)?;
+        decoder.set_samples_left(samples_left.clone());
+        decoder.parse_extradata(parameter_set(sample.vps, "vps")?, NalFraming::RawBytes)?;
+        decoder.parse_extradata(parameter_set(sample.sps, "sps")?, NalFraming::RawBytes)?;
+        decoder.parse_extradata(parameter_set(sample.pps, "pps")?, NalFraming::RawBytes)?;
 
         let frame = decoder.decode(sample)?.ok_or(HeicErrors::Generic {
             msg: "decode failure, no frame found".to_string(),
@@ -1050,7 +1100,7 @@ where
     /// [`hevc_max_mdat_size`](DecoderOptions::hevc_max_mdat_size).
     fn check_mdat_size(&self, payload_start: u64, payload_size: u64) -> Result<(), HeicErrors> {
         let start = self.mdat_section.as_ref().map_or(payload_start, |m| m.start_offset);
-        let total = (payload_start + payload_size).saturating_sub(start);
+        let total = payload_start.saturating_add(payload_size).saturating_sub(start);
         if total > self.options.hevc_max_mdat_size() as u64 {
             return Err(HeicErrors::Generic {
                 msg: format!(
@@ -1069,7 +1119,7 @@ where
         let layout = self.primary.as_ref()?;
         let iprp = self.meta_section.as_ref()?.iprp.as_ref()?;
         let (ipma, ipco) = (iprp.ipma.as_ref()?, iprp.ipco.as_ref()?);
-        let sps_of = |item_id: u32| -> Option<Vec<u8>> {
+        let sps_of = |item_id: u32| -> Option<&[u8]> {
             let entry = ipma.entries.iter().find(|e| e.item_id == item_id)?;
             entry.associations.iter().find_map(|assoc| {
                 let index = usize::from(assoc.property_index).checked_sub(1)?;
@@ -1083,7 +1133,7 @@ where
         };
         let first = *layout.tile_ids.first()?;
         let sps = sps_of(first).or_else(|| sps_of(layout.item_id))?;
-        sps_chroma_format_idc(&sps)
+        sps_chroma_format_idc(sps)
     }
 
     /// Internal method to find and load EXIF data into the struct.
@@ -1123,20 +1173,7 @@ where
         }
 
         // 3. Calculate absolute file offset
-        let absolute_offset = match exif_iloc.construction_method {
-            0 => exif_iloc.base_offset + position.offset,
-            1 => {
-                let idat_off = meta.idat.as_ref().ok_or(HeicErrors::Generic {
-                    msg: "idat offset required for EXIF but not found".into(),
-                })?;
-                idat_off.position + exif_iloc.base_offset + position.offset
-            }
-            _ => {
-                return Err(HeicErrors::Generic {
-                    msg: "Unsupported construction method".into(),
-                });
-            }
-        };
+        let absolute_offset = extent_start(meta, exif_iloc, position)?;
 
         // Remember where the reader is currently so we can put it back!
         let original_position = self.stream.position()?;
@@ -1155,9 +1192,10 @@ where
 
         if exif_data_length > 0 {
             trace!("Exif data length: ({exif_data_length} bytes)");
-            let mut exif_bytes = vec![0; exif_data_length];
-            for i in 0..exif_data_length {
-                exif_bytes[i] = self.stream.read_fixed_bytes_or_error::<1>()?[0];
+            // grown while reading: the length may be corrupt
+            let mut exif_bytes = Vec::new();
+            for _ in 0..exif_data_length {
+                exif_bytes.push(self.stream.read_u8_err()?);
             }
             // STORE IT IN THE STRUCT!
             self.exif_data = Some(exif_bytes);
@@ -1219,9 +1257,9 @@ where
                     msg: format!("{what} not found")
                 };
                 let parameter_sets = [
-                    sample.vps.as_deref().ok_or_else(|| missing("vps"))?,
-                    sample.sps.as_deref().ok_or_else(|| missing("sps"))?,
-                    sample.pps.as_deref().ok_or_else(|| missing("pps"))?
+                    sample.vps.ok_or_else(|| missing("vps"))?,
+                    sample.sps.ok_or_else(|| missing("sps"))?,
+                    sample.pps.ok_or_else(|| missing("pps"))?
                 ];
 
                 let mut decoder = HevcDecoder::new();
@@ -1343,7 +1381,7 @@ where
         let iprp = self.meta_section.as_ref()?.iprp.as_ref()?;
 
         // 2. Iterate through the properties in 'ipco'
-        for item in &iprp.ipco.as_ref().unwrap().properties {
+        for item in &iprp.ipco.as_ref()?.properties {
             if let ItemProperty::Colr(c) = item {
                 if let ColourInformation::IccProfile {
                     profile_type: _,
@@ -1397,6 +1435,37 @@ where
 //         );
 //     }
 // }
+
+/// Position of an item's extent in the file.
+pub(crate) fn extent_start(
+    meta: &MetaSection, item: &IlocItem, extent: &IlocExtent,
+) -> Result<u64, HeicErrors> {
+    let origin = match item.construction_method {
+        // relative to the start of the file
+        0 => 0,
+        // relative to the start of the idat payload
+        1 => {
+            meta.idat
+                .as_ref()
+                .ok_or(HeicErrors::Generic {
+                    msg: "Item uses idat construction but idat box not found".into(),
+                })?
+                .position
+        }
+        _ => {
+            return Err(HeicErrors::Generic {
+                msg: "Unsupported construction method".into(),
+            });
+        }
+    };
+    item.base_offset
+        .checked_add(extent.offset)
+        .and_then(|offset| offset.checked_add(origin))
+        .filter(|&offset| offset <= MAX_OFFSET)
+        .ok_or(HeicErrors::Generic {
+            msg: format!("Impossible position of item {}", item.item_id),
+        })
+}
 
 /// `chroma_format_idc` from an SPS NAL unit (with its 2-byte header), or
 /// `None` if it is too short.

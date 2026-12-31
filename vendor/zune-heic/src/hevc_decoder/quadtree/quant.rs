@@ -31,12 +31,12 @@ pub fn decode_cu_qp_delta(ctx: &mut DecodeSliceContext) -> Result<i32, NalError>
         // 3. Decode the Suffix if prefix reached 5
         if abs_qp_delta == 5 {
             let suffix_val = ctx.cabac.decode_bypass_eg0();
-            abs_qp_delta += suffix_val;
             if suffix_val >= 250 {
                 return Err(NalError::Generic(format!(
                     "CABAC Max bin >=250 {suffix_val}"
                 )));
             }
+            abs_qp_delta += suffix_val;
         }
     }
 
@@ -53,6 +53,16 @@ pub fn decode_cu_qp_delta(ctx: &mut DecodeSliceContext) -> Result<i32, NalError>
     let final_delta = if sign_flag == 1 { -(abs_qp_delta as i32) } else { abs_qp_delta as i32 };
 
     debug_more!("Final cu_qp_delta: {}", final_delta);
+
+    // CuQpDeltaVal (7.4.9.14): beyond it the QP would leave its tables
+    let widened = 3 * (i32::from(ctx.sps.bit_depth_luma) - 8);
+    if !(-(26 + widened)..=25 + widened).contains(&final_delta) {
+        return Err(NalError::ParameterOutOfRange {
+            limit: i64::from(25 + widened),
+            value: i64::from(final_delta),
+            field: "cu_qp_delta_abs"
+        });
+    }
     Ok(final_delta)
 }
 pub fn decode_quantization_parameters(

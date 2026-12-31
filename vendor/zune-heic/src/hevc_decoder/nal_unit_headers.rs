@@ -22,7 +22,7 @@ pub struct Vps {
     pub max_dec_pic_buffering: Vec<u32>,
     pub max_num_reorder_pics: Vec<u32>,
 }
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ProfileTierLevel {
     pub profile_space: u8,
     pub tier_flag: u8,
@@ -35,7 +35,7 @@ pub struct ProfileTierLevel {
     pub level_idc: u8,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Vui {
     pub aspect_ratio_idc: u8,
     pub sar_width: u16,
@@ -59,7 +59,7 @@ pub struct Vui {
     pub log2_max_mv_length_vertical: u64,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Sps {
     pub vps_id: u64,
     pub sps_id: u64,
@@ -134,7 +134,7 @@ pub struct Sps {
     pub sub_width_c: u8,
     pub sub_height_c: u8,
 }
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SpsRangeExtension {
     pub transform_skip_rotation_enabled_flag: bool,
     pub transform_skip_context_enabled_flag: bool,
@@ -165,7 +165,7 @@ impl ChromaFormat {
         }
     }
 }
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[allow(clippy::upper_case_acronyms)]
 pub enum VuiVideoFormat {
     Component,
@@ -321,7 +321,7 @@ const SCAN_8X8: [usize; 64] = [
     28, 21, 14,  7, 57, 50, 43, 36, 29, 22, 15, 58, 51, 44, 37, 30,
     23, 59, 52, 45, 38, 31, 60, 53, 46, 39, 61, 54, 47, 62, 55, 63
 ];
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ScalingLists {
     // 4x4 matrices (6 of them, 16 samples each)
     pub size0: [[u8; 16]; 6],
