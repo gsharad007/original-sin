@@ -56,10 +56,12 @@ time = { version = "0.3", default-features = false, features = ["std"] }
 cucumber = "0.23"
 egui_kittest = { version = "0.38", features = ["eframe"] }
 futures = "0.3"
+kamadak-exif = "0.6"
 moxcms = "0.8"
 sin-engine = { path = "../sin-engine", features = ["fixture"] }
 sin-faces = { path = "../sin-faces", features = ["fixture"] }
 sin-fixtures = { path = "../sin-fixtures" }
+sin-raw = { path = "../sin-raw", features = ["fixture"] }
 tempfile = "3"
 
 [lints]
@@ -67,6 +69,10 @@ workspace = true
 
 [[test]]
 name = "flow"
+harness = false
+
+[[bench]]
+name = "workload"
 harness = false
 
 [build-dependencies]

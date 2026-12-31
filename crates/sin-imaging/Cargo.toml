@@ -15,6 +15,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 imagesize = "0.15"
 jpeg-decoder = "0.3"
 kamadak-exif = "0.6"
+memchr = "2"
 moxcms = "0.8"
 rayon = "1"
 sin-avif = { path = "../sin-avif" }

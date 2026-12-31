@@ -3746,6 +3746,7 @@ dependencies = [
  "egui_kittest",
  "futures",
  "image",
+ "kamadak-exif",
  "moxcms",
  "rayon",
  "rfd",
@@ -3763,6 +3764,7 @@ dependencies = [
  "sin-imaging",
  "sin-library",
  "sin-output",
+ "sin-raw",
  "sin-serve",
  "sin-sight",
  "sin-stitch",
@@ -5145,6 +5147,7 @@ dependencies = [
  "imagesize",
  "jpeg-decoder",
  "kamadak-exif",
+ "memchr",
  "moxcms",
  "rayon",
  "sin-avif",
@@ -5220,6 +5223,7 @@ name = "sin-raw"
 version = "0.1.0"
 dependencies = [
  "image",
+ "memchr",
  "rayon",
  "sin-cast",
 ]
