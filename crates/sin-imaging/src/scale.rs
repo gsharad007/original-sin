@@ -3,16 +3,18 @@
 //! Resizing runs SIMD convolution through `fast_image_resize`, many times
 //! faster than the `image` crate's filters at the same quality. JPEGs far
 //! larger than needed are decoded at a half, a quarter or an eighth of
-//! their size by `jpeg-decoder`, which skips most of the work.
+//! their size, which skips most of the work: here where they are of the
+//! usual kind, else by `jpeg-decoder`.
 
-use fast_image_resize::images::{Image, ImageRef};
+use fast_image_resize::images::{CroppedImage, Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::imageops;
 use image::metadata::Orientation;
 use image::{DynamicImage, GrayImage, RgbImage, RgbaImage};
 use jpeg_decoder::{Decoder, PixelFormat};
 
-use crate::colour;
+use crate::develop::Part;
+use crate::{colour, small};
 
 fn options() -> ResizeOptions {
     ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
@@ -32,16 +34,29 @@ pub fn resized(image: &DynamicImage, width: u32, height: u32) -> DynamicImage {
 /// Pixels with transparency resized to exactly `width` by `height`.
 #[must_use]
 pub fn resized_rgba(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
-    let (width, height) = (width.max(1), height.max(1));
-    let fast = || {
-        let source =
-            ImageRef::new(image.width(), image.height(), image.as_raw(), PixelType::U8x4).ok()?;
-        let mut out = Image::new(width, height, PixelType::U8x4);
-        Resizer::new().resize(&source, &mut out, &options()).ok()?;
-        RgbaImage::from_raw(width, height, out.into_vec())
-    };
-    fast()
-        .unwrap_or_else(|| imageops::resize(image, width, height, imageops::FilterType::CatmullRom))
+    resized_part(image, Part::all(image.dimensions()), (width, height))
+}
+
+/// As [`resized_rgba`], only part of the picture, as if there were no more
+/// of it.
+#[must_use]
+pub fn resized_part(image: &RgbaImage, part: Part, size: (u32, u32)) -> RgbaImage {
+    let size = (size.0.max(1), size.1.max(1));
+    quickly(image, part, size).unwrap_or_else(|| {
+        let (left, top) = part.corner;
+        let part = imageops::crop_imm(image, left, top, part.size.0, part.size.1);
+        imageops::resize(&*part, size.0, size.1, imageops::FilterType::CatmullRom)
+    })
+}
+
+fn quickly(image: &RgbaImage, part: Part, (width, height): (u32, u32)) -> Option<RgbaImage> {
+    let ((left, top), (across, down)) = (part.corner, part.size);
+    let whole =
+        ImageRef::new(image.width(), image.height(), image.as_raw(), PixelType::U8x4).ok()?;
+    let part = CroppedImage::new(&whole, left, top, across, down).ok()?;
+    let mut out = Image::new(width, height, PixelType::U8x4);
+    Resizer::new().resize(&part, &mut out, &options()).ok()?;
+    RgbaImage::from_raw(width, height, out.into_vec())
 }
 
 /// The size of `width` by `height` scaled to fit in a square of `side`,
@@ -82,9 +97,7 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
     if u32::from(whole.width.max(whole.height)) < side.saturating_mul(2) {
         return None;
     }
-    let request = u16::try_from(side).unwrap_or(u16::MAX);
-    let scaled = decoder.scale(request, request).ok()?;
-    let image = pixels_of(&mut decoder, scaled)?;
+    let image = jpeg_pixels(&mut decoder, (bytes, side))?;
     let profile = colour::source(bytes, decoder.icc_profile());
     let mut image = colour::into_srgb(image, profile.as_ref());
     if let Some(orientation) = decoder.exif_data().and_then(Orientation::from_exif_chunk) {
@@ -100,10 +113,17 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
 pub fn jpeg_unturned(bytes: &[u8], side: u32) -> Option<(DynamicImage, Option<Vec<u8>>)> {
     let mut decoder = Decoder::new(bytes);
     decoder.read_info().ok()?;
-    let request = u16::try_from(side).unwrap_or(u16::MAX);
-    let scaled = decoder.scale(request, request).ok()?;
-    let image = pixels_of(&mut decoder, scaled)?;
+    let image = jpeg_pixels(&mut decoder, (bytes, side))?;
     Some((image, decoder.icc_profile()))
+}
+
+/// The pixels of a JPEG no smaller than `side`, in its own colours.
+fn jpeg_pixels(decoder: &mut Decoder<&[u8]>, (bytes, side): (&[u8], u32)) -> Option<DynamicImage> {
+    small::decoded(bytes, side).and_then(small::Small::picture).or_else(|| {
+        let request = u16::try_from(side).unwrap_or(u16::MAX);
+        let scaled = decoder.scale(request, request).ok()?;
+        pixels_of(decoder, scaled)
+    })
 }
 
 /// The decoded pixels, when they are grey or colour, eight bits a channel.

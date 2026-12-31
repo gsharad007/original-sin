@@ -20,6 +20,9 @@ use zune_heic::zune_core::options::DecoderOptions;
 
 use crate::colour;
 
+mod small;
+pub use small::small;
+
 /// The largest picture decoded, in pixels. A small file cannot ask for
 /// gigabytes: past this it is refused.
 const MOST_PIXELS: u64 = heic_rs::DEFAULT_MAX_PIXELS;

@@ -105,7 +105,7 @@ fn nothing_happens_without_effects() {
 #[test]
 fn wide_blurs_are_read_back_smoothly_at_any_size() {
     let small = Tile::filled((Part::all((30, 20)), (30, 20)), false, |_, row| {
-        row.fill([70.0, 80.0, 90.0, 255.0]);
+        row.into_iter().zip([70.0, 80.0, 90.0, 255.0]).for_each(|(line, level)| line.fill(level));
     });
     let mut tile = Tile::filled((Part::all((120, 80)), (120, 80)), false, |_, _| {});
     blurred(&small, 3.0).over(&mut tile, |_, _, soft| soft);

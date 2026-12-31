@@ -1,6 +1,6 @@
 //! A small picture spread over a big one.
 
-use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_cast::{NearestFrom, parted};
 
 use crate::develop::tile::{Tile, recoloured};
 
@@ -44,8 +44,7 @@ impl<const N: usize> Field<N> {
     /// The values `y` rows down the field at each of `places`, blended from
     /// the four round it, in `out`; past an edge, the edge's carry on.
     pub(super) fn along(&self, y: f32, places: &Columns, out: &mut [Vec<f32>; N]) {
-        let y = y.max(0.0);
-        let (row, share) = (usize::saturating_from(y), y.fract());
+        let (row, share) = parted(y.max(0.0));
         for (plane, out) in self.planes.iter().zip(out) {
             let last = (plane.len() / self.width).saturating_sub(1);
             let line = |row: usize| plane.chunks(self.width).nth(row.min(last)).unwrap_or_default();
@@ -62,11 +61,7 @@ impl<const N: usize> Field<N> {
 /// Where pixels whose middles are at `middles` are read from along a field
 /// with `step` as many pixels as they have.
 pub(super) fn across_at(middles: &[f32], step: f32) -> Columns {
-    let place = |middle: &f32| {
-        let at = middle.mul_add(step, -0.5).max(0.0);
-        (usize::saturating_from(at), at.fract())
-    };
-    middles.iter().map(place).collect()
+    middles.iter().map(|middle| parted(middle.mul_add(step, -0.5).max(0.0))).collect()
 }
 
 /// A line's value this far from the one in a column to the next.

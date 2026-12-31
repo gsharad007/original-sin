@@ -12,7 +12,7 @@
 use sin_cast::{SaturatingFrom, pixel_count};
 use sin_catalog::develop::{Develop, Mapping, Reading};
 
-use super::camera::Camera;
+use super::camera::{Camera, Row as _};
 use super::tile::{Part, Tile};
 use crate::channels::between;
 
@@ -173,9 +173,7 @@ impl<const N: usize> Places<N> {
         let mut places = Vec::new();
         Tile::filled((self.part, whole), camera.is_clear(), |y, row| {
             self.along(y, &mut places);
-            for (pixel, place) in row.iter_mut().zip(&places) {
-                *pixel = read(&source, *place);
-            }
+            row.put(places.iter().map(|place| read(&source, *place)));
         })
     }
 

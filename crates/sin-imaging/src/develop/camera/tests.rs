@@ -6,8 +6,11 @@ use super::*;
 
 fn read(picture: DynamicImage, from: (i64, i64)) -> [[f32; 4]; 6] {
     let camera = Camera::new(Cow::Owned(picture), &Develop::default());
-    let mut out = [[-1.0; 4]; 6];
-    camera.read(from, &mut out);
+    let (mut out, mut apart) = ([[-1.0; 4]; 6], [[-1.0; 6]; 4]);
+    camera.read(from, out.as_mut_slice());
+    camera.read(from, apart.each_mut().map(<[f32; 6]>::as_mut_slice));
+    let again = std::array::from_fn(|at| apart.map(|line| line[at]));
+    assert_eq!(out, again, "the same with the colours apart");
     out
 }
 

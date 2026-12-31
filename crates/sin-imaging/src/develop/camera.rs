@@ -1,12 +1,14 @@
 //! The camera picture, read a row at a time whatever its depth.
 
 use std::borrow::Cow;
+use std::iter::repeat;
 
 use image::{DynamicImage, ImageBuffer, Pixel};
 use rayon::prelude::*;
 use sin_cast::SaturatingFrom;
 use sin_catalog::develop::Develop;
 
+use super::tile::Apart;
 use super::{Deep, Level, mend, red_eye};
 
 /// The camera picture, red-eye and patches already put right.
@@ -36,13 +38,62 @@ impl<'a> Camera<'a> {
 
     /// The levels of the pixels from column `left` of row `row` on, in
     /// `out`. Past an edge, the pixels at the edge carry on.
-    pub(super) fn read(&self, (left, row): (i64, i64), out: &mut [[f32; 4]]) {
+    pub(super) fn read(&self, (left, row): (i64, i64), out: impl Row) {
         match self.picture() {
             DynamicImage::ImageRgb8(picture) => carried(line(picture, row), left, out, opaque),
             DynamicImage::ImageRgba8(picture) => carried(line(picture, row), left, out, clear),
             DynamicImage::ImageRgb16(picture) => carried(line(picture, row), left, out, opaque),
             DynamicImage::ImageRgba16(picture) => carried(line(picture, row), left, out, clear),
             _ => {}
+        }
+    }
+
+    /// Row `row` at 16 bits a channel, read by way of `levels`.
+    fn deepen(&self, (row, out): (usize, &mut [u16]), levels: &mut [[f32; 4]]) {
+        self.read((0, i64::saturating_from(row)), &mut *levels);
+        let slots = out.iter_mut().zip(levels.as_flattened());
+        slots.for_each(|(slot, level)| *slot = Level::of(*level));
+    }
+}
+
+/// Where a row's red, green and blue, and what hides its pixels, are put.
+pub(super) trait Row: Sized {
+    /// How many pixels it has room for.
+    fn across(&self) -> usize;
+    /// Its first `at` pixels, and the rest.
+    fn split(self, at: usize) -> (Self, Self);
+    fn put(self, pixels: impl Iterator<Item = [f32; 4]>);
+}
+
+impl Row for &mut [[f32; 4]] {
+    fn across(&self) -> usize {
+        self.len()
+    }
+
+    fn split(self, at: usize) -> (Self, Self) {
+        self.split_at_mut(at)
+    }
+
+    fn put(self, pixels: impl Iterator<Item = [f32; 4]>) {
+        self.iter_mut().zip(pixels).for_each(|(slot, pixel)| *slot = pixel);
+    }
+}
+
+impl Row for Apart<'_> {
+    fn across(&self) -> usize {
+        self[0].len()
+    }
+
+    fn split(self, at: usize) -> (Self, Self) {
+        let [red, green, blue, alpha] = self.map(|line| line.split_at_mut(at));
+        ([red.0, green.0, blue.0, alpha.0], [red.1, green.1, blue.1, alpha.1])
+    }
+
+    fn put(self, pixels: impl Iterator<Item = [f32; 4]>) {
+        let [red, green, blue, alpha] = self;
+        let slots = red.iter_mut().zip(green).zip(blue).zip(alpha);
+        for ((((red, green), blue), alpha), pixel) in slots.zip(pixels) {
+            [*red, *green, *blue, *alpha] = pixel;
         }
     }
 }
@@ -73,15 +124,8 @@ fn deepened(picture: &DynamicImage) -> Deep {
     let mut out = Deep::new(picture.width(), picture.height());
     let across = usize::saturating_from(picture.width()).max(1);
     let rows = out.par_chunks_mut(4 * across).enumerate();
-    rows.for_each_init(
-        || vec![[0.0; 4]; across],
-        |levels, (row, out)| {
-            camera.read((0, i64::saturating_from(row)), levels);
-            out.iter_mut()
-                .zip(levels.as_flattened())
-                .for_each(|(slot, level)| *slot = Level::of(*level));
-        },
-    );
+    let empty = || vec![[0.0; 4]; across];
+    rows.for_each_init(empty, |levels, row| camera.deepen(row, levels));
     out
 }
 
@@ -109,14 +153,16 @@ fn line<P: Pixel, const N: usize>(
 
 /// A row read from column `left` on, its first and last pixels carried on
 /// past its ends.
-fn carried<P>(line: &[P], left: i64, out: &mut [[f32; 4]], read: impl Fn(&P) -> [f32; 4]) {
-    let before = usize::saturating_from(left.saturating_neg()).min(out.len());
+fn carried<P>(line: &[P], left: i64, out: impl Row, read: impl Fn(&P) -> [f32; 4]) {
+    let edge = |pixel: Option<&P>| repeat(pixel.map(&read).unwrap_or_default());
     let inside = line.get(usize::saturating_from(left)..).unwrap_or_default();
-    let (ahead, out) = out.split_at_mut(before);
-    let (out, beyond) = out.split_at_mut(inside.len().min(out.len()));
-    ahead.fill(line.first().map(&read).unwrap_or_default());
-    out.iter_mut().zip(inside).for_each(|(slot, pixel)| *slot = read(pixel));
-    beyond.fill(line.last().map(&read).unwrap_or_default());
+    let before = usize::saturating_from(left.saturating_neg()).min(out.across());
+    let length = inside.len().min(out.across() - before);
+    let (ahead, out) = out.split(before);
+    let (out, beyond) = out.split(length);
+    ahead.put(edge(line.first()));
+    out.put(inside.iter().map(&read));
+    beyond.put(edge(line.last()));
 }
 
 #[cfg(test)]

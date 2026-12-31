@@ -1,12 +1,12 @@
 use super::*;
+use crate::develop::camera::Row as _;
 
 /// A tile whose colours say where on the picture each pixel is.
 fn chart(part: Part, whole: (u32, u32)) -> Tile {
     Tile::filled((part, whole), true, |y, row| {
-        for (pixel, x) in row.iter_mut().zip(part.corner.0..) {
-            let level = |value: u32| f32::nearest_from(value % 256);
-            *pixel = [level(x), level(y), level(x / 256 + y), level(x + y)];
-        }
+        let levels = (part.corner.0..part.corner.0 + part.size.0)
+            .map(|x| [x, y, x / 256 + y, x + y].map(|value| f32::nearest_from(value % 256)));
+        row.put(levels);
     })
 }
 

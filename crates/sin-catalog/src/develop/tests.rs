@@ -97,10 +97,10 @@ fn fine_tables_agree_with_the_byte_tables_and_keep_levels_apart() {
 #[test]
 fn grades_keep_the_fractions_of_deep_levels() {
     let grade = Develop { warmth: 40, saturation: 30, ..Develop::default() }.grade();
-    let whole = grade.apply_levels([100.0, 61.0, 31.0]).map(|l| l.clamp(0.0, 255.0).round());
+    let whole = grade.mix().apply([100.0, 61.0, 31.0]).map(|l| l.clamp(0.0, 255.0).round());
     assert_eq!(whole, grade.apply([100, 61, 31]).map(f32::from));
-    let finer = grade.apply_levels([100.25, 61.0, 31.0]);
-    assert!(finer[0] > grade.apply_levels([100.0, 61.0, 31.0])[0], "fractions are kept");
+    let finer = grade.mix().apply([100.25, 61.0, 31.0]);
+    assert!(finer[0] > grade.mix().apply([100.0, 61.0, 31.0])[0], "fractions are kept");
 }
 
 #[test]

@@ -14,6 +14,9 @@ use image::metadata::Orientation;
 use image::{
     DynamicImage, GenericImageView as _, ImageDecoder, ImageFormat, ImageReader, RgbaImage,
 };
+use imagesize::{ImageSize, blob_size};
+use memchr::memmem;
+use rayon::prelude::*;
 use sin_catalog::{Develop, Rotation};
 use sin_core::{ContentHash, MediaKind, VisualHash};
 
@@ -30,6 +33,8 @@ const MAX_PREVIEWS: usize = 256;
 /// How big a copy of a camera's own JPEG a raw file's colours are fitted
 /// to, across.
 const LOOK_SIDE: u32 = 768;
+/// How many pixels are counted at a time on each core.
+const COUNTED: usize = 1 << 16;
 
 /// Decodes a photo and applies its own orientation. A raw file is
 /// developed from its sensor data where that is read, else shows the
@@ -70,6 +75,17 @@ fn decode_plain(bytes: &[u8]) -> Option<DynamicImage> {
     upright(decoder, bytes, orientation)
 }
 
+/// As [`decode_preview`], at no less than `side` across, where it is much
+/// bigger.
+fn preview_at(bytes: &[u8], jpeg: &[u8], side: u32) -> Option<DynamicImage> {
+    let whole = blob_size(jpeg).ok()?;
+    let is_worth_it = whole.width.max(whole.height) >= 2 * usize::saturating_from(side);
+    let (image, profile) = is_worth_it.then(|| scale::jpeg_unturned(jpeg, side)).flatten()?;
+    let mut image = colour::into_srgb(image, colour::source(bytes, profile).as_ref());
+    image.apply_orientation(container_orientation(bytes).unwrap_or(Orientation::NoTransforms));
+    Some(image)
+}
+
 /// The JPEG a raw file carries, in sRGB, turned as the raw file says.
 fn decode_preview(bytes: &[u8]) -> Option<DynamicImage> {
     let preview = embedded_preview(bytes)?;
@@ -98,7 +114,7 @@ fn upright(
 /// with no colour matrix are fitted to.
 fn camera_look(bytes: &[u8]) -> Option<sin_raw::Look> {
     let jpeg = embedded_preview(bytes)?;
-    let size = imagesize::blob_size(jpeg).ok()?;
+    let size = blob_size(jpeg).ok()?;
     let size = (u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?);
     let (image, profile) = scale::jpeg_unturned(jpeg, LOOK_SIDE)?;
     let picture = colour::into_srgb(image, colour::source(bytes, profile).as_ref()).to_rgb8();
@@ -116,9 +132,10 @@ fn container_orientation(bytes: &[u8]) -> Option<Orientation> {
 /// nor are bytes of it that only start like a JPEG.
 #[must_use]
 pub fn embedded_preview(bytes: &[u8]) -> Option<&[u8]> {
-    let starts =
-        bytes.windows(3).enumerate().filter(|(_, w)| *w == [0xFF, 0xD8, 0xFF]).map(|(at, _)| at);
+    // WHY: a file is looked through for two bytes far sooner than for three that may overlap
+    let starts = memmem::find_iter(bytes, &[0xD8, 0xFF]).filter_map(|at| at.checked_sub(1));
     starts
+        .filter(|&at| bytes.get(at) == Some(&0xFF))
         .filter_map(|at| Some((shown_pixels(bytes.get(at..)?)?, at)))
         .take(MAX_PREVIEWS)
         .max_by_key(|(pixels, at)| (*pixels, std::cmp::Reverse(*at)))
@@ -273,8 +290,16 @@ pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
     if MediaKind::is_raw(path) {
         return raw_at(bytes, side).or_else(|| decode_plain(bytes));
     }
-    let plain = !heif::is_heif(bytes) && !sin_avif::is_avif(bytes);
-    plain.then(|| scale::jpeg_at(bytes, side)).flatten().or_else(|| decode(bytes, path))
+    let is_coded_whole = heif::is_heif(bytes) || sin_avif::is_avif(bytes);
+    let smaller = if is_coded_whole { heif_at(bytes, side) } else { scale::jpeg_at(bytes, side) };
+    smaller.or_else(|| decode(bytes, path))
+}
+
+/// The small picture a HEIC file keeps of its photo, which is a thumbnail of
+/// it where that is big enough; none for other pictures of it.
+fn heif_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
+    let is_thumbnail = side <= LARGE_THUMB_SIDE && !sin_avif::is_avif(bytes);
+    is_thumbnail.then(|| heif::small(bytes, side)).flatten()
 }
 
 /// A raw file at about `side` across. A thumbnail is made from the JPEG
@@ -282,14 +307,14 @@ pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
 /// pictures are developed, from 2 by 2 blocks of the sensor where that is
 /// enough.
 fn raw_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
-    let preview = embedded_preview(bytes).and_then(|jpeg| imagesize::blob_size(jpeg).ok());
-    let big_enough =
-        preview.is_some_and(|size| size.width.max(size.height) >= usize::saturating_from(side));
-    if side <= LARGE_THUMB_SIDE && big_enough {
-        decode_preview(bytes)
-    } else {
-        sin_raw::develop(bytes, Some(side), || camera_look(bytes)).or_else(|| decode_preview(bytes))
+    let is_big_enough =
+        |size: ImageSize| size.width.max(size.height) >= usize::saturating_from(side);
+    let preview = (side <= LARGE_THUMB_SIDE).then(|| embedded_preview(bytes)).flatten();
+    let preview = preview.filter(|jpeg| blob_size(jpeg).is_ok_and(is_big_enough));
+    if let Some(jpeg) = preview {
+        return preview_at(bytes, jpeg, side).or_else(|| decode_preview(bytes));
     }
+    sin_raw::develop(bytes, Some(side), || camera_look(bytes)).or_else(|| decode_preview(bytes))
 }
 
 /// A small picture of the photo with its edits.
@@ -352,25 +377,41 @@ pub struct Histogram {
     pub luma: [u32; 256],
 }
 
-/// One more pixel at `level`.
-fn counted(levels: &mut [u32; 256], level: u8) {
-    if let Some(count) = levels.get_mut(usize::from(level)) {
-        *count += 1;
+impl Histogram {
+    const EMPTY: Self = Self { red: [0; 256], green: [0; 256], blue: [0; 256], luma: [0; 256] };
+
+    fn of(pixels: &[[u8; 4]]) -> Self {
+        let mut found = Self::EMPTY;
+        for pixel in pixels {
+            found.count(*pixel);
+        }
+        found
+    }
+
+    /// One more pixel.
+    fn count(&mut self, [r, g, b, _]: [u8; 4]) {
+        let Self { red, green, blue, luma: light } = self;
+        for (levels, level) in [(red, r), (green, g), (blue, b), (light, luma(r, g, b))] {
+            levels.get_mut(usize::from(level)).into_iter().for_each(|count| *count += 1);
+        }
+    }
+
+    /// The pixels of both.
+    fn with(mut self, other: &Self) -> Self {
+        let Self { red, green, blue, luma } = &mut self;
+        let all = [(red, &other.red), (green, &other.green), (blue, &other.blue)];
+        for (levels, more) in all.into_iter().chain([(luma, &other.luma)]) {
+            levels.iter_mut().zip(more).for_each(|(count, more)| *count += more);
+        }
+        self
     }
 }
 
 /// How many of the picture's pixels sit at each level.
 #[must_use]
 pub fn histogram(image: &RgbaImage) -> Histogram {
-    let mut found = Histogram { red: [0; 256], green: [0; 256], blue: [0; 256], luma: [0; 256] };
-    for pixel in image.pixels() {
-        let [r, g, b, _] = pixel.0;
-        counted(&mut found.red, r);
-        counted(&mut found.green, g);
-        counted(&mut found.blue, b);
-        counted(&mut found.luma, luma(r, g, b));
-    }
-    found
+    let bands = image.as_raw().as_chunks::<4>().0.par_chunks(COUNTED);
+    bands.map(Histogram::of).reduce(|| Histogram::EMPTY, |one, other| one.with(&other))
 }
 
 /// The average colour of the square `reach` pixels either side of a point

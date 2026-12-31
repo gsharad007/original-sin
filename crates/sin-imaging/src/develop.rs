@@ -27,7 +27,7 @@ pub use chain::Drawing;
 pub use tile::Part;
 
 use image::{DynamicImage, GenericImageView as _, ImageBuffer, Pixel, Primitive, Rgba, RgbaImage};
-use sin_cast::{SaturatingFrom, pixel_count};
+use sin_cast::{nearest_byte, nearest_short, pixel_count};
 use sin_catalog::develop::{Develop, Levels};
 use sin_gpu::{Gpu, Photo, Plan};
 
@@ -46,22 +46,26 @@ pub trait Level: Primitive + Send + Sync {
 }
 
 impl Level for u8 {
+    #[inline]
     fn level(self) -> f32 {
         f32::from(self)
     }
 
+    #[inline]
     fn of(level: f32) -> Self {
-        Self::saturating_from(level.clamp(0.0, 255.0) + 0.5)
+        nearest_byte(level)
     }
 }
 
 impl Level for u16 {
+    #[inline]
     fn level(self) -> f32 {
         f32::from(self) / 257.0
     }
 
+    #[inline]
     fn of(level: f32) -> Self {
-        Self::saturating_from((level * 257.0).clamp(0.0, 65_535.0) + 0.5)
+        nearest_short(level * 257.0)
     }
 }
 

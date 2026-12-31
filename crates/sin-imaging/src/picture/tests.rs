@@ -104,7 +104,11 @@ fn a_cameras_raw_file_develops_in_the_colours_of_its_own_jpeg() {
         assert!(near(&shown, (x, y), wanted, 8), "{x}, {y}: {wanted:?}");
     }
     let size = |image: Option<DynamicImage>| image.map(|image| (image.width(), image.height()));
-    assert_eq!(size(decode_at(&raw, Path::new("a.arw"), 32)), Some((64, 48)), "a thumbnail");
+    let small = [(32, (32, 24)), (33, (64, 48))];
+    for (side, expected) in small {
+        let found = size(decode_at(&raw, Path::new("a.arw"), side));
+        assert_eq!(found, Some(expected), "the camera's JPEG, no smaller than {side}");
+    }
     assert_eq!(size(decode_at(&raw, Path::new("a.arw"), 2000)), Some((128, 96)));
     let picture = RgbImage::from_pixel(64, 48, Rgb([90, 90, 90]));
     let unlike = || Some(sin_raw::Look { picture, size: (128, 96) });

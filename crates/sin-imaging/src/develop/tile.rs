@@ -64,6 +64,9 @@ impl Part {
 /// A row of a tile's red, green and blue.
 pub(super) type Row<'a> = [&'a mut [f32]; 3];
 
+/// A row's red, green and blue, and what hides its pixels.
+pub(super) type Apart<'a> = [&'a mut [f32]; 4];
+
 /// Some of a picture and where on it that lies: a plane of levels from 0 to
 /// 255, with fractions, for each colour.
 pub(super) struct Tile {
@@ -80,18 +83,15 @@ impl Tile {
     pub(super) fn filled(
         (part, whole): (Part, (u32, u32)),
         is_clear: bool,
-        mut fill: impl FnMut(u32, &mut [[f32; 4]]),
+        mut fill: impl FnMut(u32, Apart<'_>),
     ) -> Self {
-        let width = usize::saturating_from(part.size.0);
         let plane = || Vec::with_capacity(pixels_in(part.size));
         let (mut rgb, mut alpha) = ([plane(), plane(), plane()], is_clear.then(plane));
-        let mut row = vec![[0.0; 4]; width];
+        let mut row = [(); 4].map(|()| vec![0.0; usize::saturating_from(part.size.0)]);
         for y in 0..part.size.1 {
-            fill(part.corner.1 + y, &mut row);
-            for (plane, channel) in rgb.iter_mut().chain(&mut alpha).zip(0..) {
-                let level = |pixel: &[f32; 4]| pixel.get(channel).copied().unwrap_or_default();
-                plane.extend(row.iter().map(level));
-            }
+            fill(part.corner.1 + y, row.each_mut().map(Vec::as_mut_slice));
+            let planes = rgb.iter_mut().chain(&mut alpha);
+            planes.zip(&row).for_each(|(plane, row)| plane.extend_from_slice(row));
         }
         Self { rgb, alpha, part, whole }
     }
@@ -168,28 +168,18 @@ pub(super) fn recoloured<const N: usize>(
     let [red, green, blue] = row;
     for from in (0..columns.len()).step_by(LANES) {
         let places = taken(columns, from);
-        let values = turned(beside.map(|line| taken(line, from)));
+        let values = beside.map(|line| taken(line, from));
         let mut lanes = [taken(red, from), taken(green, from), taken(blue, from)];
         for lane in 0..LANES {
             let rgb = [lanes[0][lane], lanes[1][lane], lanes[2][lane]];
-            [lanes[0][lane], lanes[1][lane], lanes[2][lane]] =
-                change(places[lane], rgb, values[lane]);
+            let mut own = [0.0; N];
+            own.iter_mut().zip(&values).for_each(|(own, line)| *own = line[lane]);
+            [lanes[0][lane], lanes[1][lane], lanes[2][lane]] = change(places[lane], rgb, own);
         }
         put(red, from, &lanes[0]);
         put(green, from, &lanes[1]);
         put(blue, from, &lanes[2]);
     }
-}
-
-/// The values of some lines, those at one place on them together.
-#[inline]
-#[expect(clippy::indexing_slicing, reason = "both indexes run below the arrays' lengths")]
-fn turned<const N: usize>(lines: [[f32; LANES]; N]) -> [[f32; N]; LANES] {
-    let mut places = [[0.0; N]; LANES];
-    for at in 0..N * LANES {
-        places[at % LANES][at / LANES] = lines[at / LANES][at % LANES];
-    }
-    places
 }
 
 /// The values of a line from `from` on, nought past its end.

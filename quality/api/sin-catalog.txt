@@ -195,7 +195,7 @@ pub sin_catalog::develop::Bands::hue: [i8; 8]
 pub sin_catalog::develop::Bands::lightness: [i8; 8]
 pub sin_catalog::develop::Bands::saturation: [i8; 8]
 impl sin_catalog::develop::Bands
-pub fn sin_catalog::develop::Bands::apply(&self, [f32; 3]) -> [f32; 3]
+pub fn sin_catalog::develop::Bands::blend(&self) -> sin_catalog::develop::Blend
 pub fn sin_catalog::develop::Bands::get(&self, usize, sin_catalog::develop::Part) -> i8
 pub fn sin_catalog::develop::Bands::is_none(&self) -> bool
 pub fn sin_catalog::develop::Bands::set(&mut self, usize, sin_catalog::develop::Part, i8)
@@ -212,6 +212,17 @@ impl core::hash::Hash for sin_catalog::develop::Bands
 pub fn sin_catalog::develop::Bands::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for sin_catalog::develop::Bands
 impl core::marker::StructuralPartialEq for sin_catalog::develop::Bands
+pub struct sin_catalog::develop::Blend(_)
+impl sin_catalog::develop::Blend
+pub fn sin_catalog::develop::Blend::apply(&self, [f32; 3]) -> [f32; 3]
+impl core::clone::Clone for sin_catalog::develop::Blend
+pub fn sin_catalog::develop::Blend::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Blend
+pub fn sin_catalog::develop::Blend::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Blend
+pub fn sin_catalog::develop::Blend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Blend
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Blend
 pub struct sin_catalog::develop::Crop
 impl sin_catalog::develop::Crop
 pub fn sin_catalog::develop::Crop::edges(self) -> [f64; 4]
@@ -352,8 +363,8 @@ impl core::marker::StructuralPartialEq for sin_catalog::develop::Fitted
 pub struct sin_catalog::develop::Grade
 impl sin_catalog::develop::Grade
 pub fn sin_catalog::develop::Grade::apply(&self, [u8; 3]) -> [u8; 3]
-pub fn sin_catalog::develop::Grade::apply_levels(&self, [f32; 3]) -> [f32; 3]
 pub fn sin_catalog::develop::Grade::is_neutral(&self) -> bool
+pub const fn sin_catalog::develop::Grade::mix(&self) -> sin_catalog::develop::Mix
 pub const fn sin_catalog::develop::Grade::parts(&self) -> (f32, f32, sin_catalog::develop::Finish)
 impl core::clone::Clone for sin_catalog::develop::Grade
 pub fn sin_catalog::develop::Grade::clone(&self) -> Self
@@ -420,6 +431,17 @@ impl core::fmt::Debug for sin_catalog::develop::Mapping
 pub fn sin_catalog::develop::Mapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_catalog::develop::Mapping
 impl core::marker::StructuralPartialEq for sin_catalog::develop::Mapping
+pub struct sin_catalog::develop::Mix
+impl sin_catalog::develop::Mix
+pub const fn sin_catalog::develop::Mix::apply(&self, [f32; 3]) -> [f32; 3]
+impl core::clone::Clone for sin_catalog::develop::Mix
+pub fn sin_catalog::develop::Mix::clone(&self) -> Self
+impl core::cmp::PartialEq for sin_catalog::develop::Mix
+pub fn sin_catalog::develop::Mix::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_catalog::develop::Mix
+pub fn sin_catalog::develop::Mix::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_catalog::develop::Mix
+impl core::marker::StructuralPartialEq for sin_catalog::develop::Mix
 pub struct sin_catalog::develop::Neutral
 impl sin_catalog::develop::Neutral
 pub fn sin_catalog::develop::Neutral::gains(self) -> [f64; 3]
