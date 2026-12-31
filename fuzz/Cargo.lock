@@ -2598,8 +2598,6 @@ checksum = "c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18"
 [[package]]
 name = "zune-heic"
 version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39779e890ffa3ff185045eee0ebcfbd0438f06ba4356340b88c90a957b7a7e69"
 dependencies = [
  "zune-core",
  "zune-inflate",

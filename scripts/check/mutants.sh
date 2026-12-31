@@ -20,7 +20,7 @@ if [ "${1:-}" = "--diff" ]; then
   base=${2:-origin/main}
   git rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "skip: base $base is not a commit (a new branch or a forced push); the deep job mutates every held crate"; exit 0; }
   mkdir -p target
-  git diff "$base" -- '*.rs' > target/mutants.diff
+  git diff "$base" -- '*.rs' ':!vendor' > target/mutants.diff
   mutate --workspace --in-diff target/mutants.diff "${shard[@]}" --output target/mutants
   exit
 fi

@@ -1,0 +1,23 @@
+[package]
+name = "zune-heic"
+version = "0.5.1"
+rust-version = "1.89.0"
+authors = ["caleb <etemesicaleb@gmail.com>"]
+edition = "2024"
+repository = "https://github.com/etemesi254/zune-image/tree/dev/crates/zune-heic"
+license = "MIT OR Apache-2.0 OR Zlib"
+description = "A fast, correct and safe HEIF/HEIC decoder, with its own HEVC decoder"
+publish = false
+
+[dependencies]
+zune-core = "0.5.3"
+zune-inflate = { version = "0.2", default-features = false, features = ["zlib"] }
+brotli-decompressor = { version = "6.3.0", optional = true }
+zune-isobmff = "0.5"
+
+[features]
+simd = []
+std = ["zune-core/std", "zune-inflate/std"]
+brotli = ["std", "dep:brotli-decompressor"]
+default = ["std"]
+dump-tiles = []
