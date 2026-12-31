@@ -4,24 +4,33 @@
 //! blue are filled in by how far they are from green nearby, places of
 //! about the same green counting most, which keeps edges clean.
 
-use rayon::prelude::*;
-
 use super::super::super::filter::Pattern;
-use super::Mosaic;
+use super::{LANES, Mosaic, Planes, Row, put, shares};
+
+mod green;
+mod lanes;
+use green::Green;
+use lanes::{Block, lanes};
 
 /// How often the filter repeats.
 const REPEAT: usize = 6;
 /// How far out red and blue are looked for.
 const REACH: isize = 2;
+/// How many places that is, from one side to the other.
+const ACROSS: usize = 5;
 /// The change in light that counts as an edge.
 const EDGE: f32 = 0.02;
 
-/// Every pixel's three colours, row by row.
-pub(super) fn filled(mosaic: &Mosaic<'_>) -> Vec<f32> {
-    let (green, near) = (Green::of(mosaic), near_colours(&mosaic.pattern));
-    let filling = &Filling { mosaic, green, near };
-    let row = |y: usize| (0..mosaic.width).flat_map(move |x| filling.pixel((x, y)));
-    (0..mosaic.height).into_par_iter().flat_map_iter(row).collect()
+/// The picture with every pixel's three colours.
+pub(super) fn filled(mosaic: Mosaic) -> Planes {
+    let (width, height) = (mosaic.width, mosaic.height);
+    let (green, near) = (Green::of(&mosaic), near_colours(&mosaic.pattern));
+    let sees = [0, 2].map(|colour| {
+        let seen = [0, 1, 2].map(|own| f32::from(u8::from(own == colour)));
+        mosaic.pattern.spread(seen, width)
+    });
+    let filling = Filling { mosaic, green, near, sees };
+    Planes { width, height, fill: Box::new(move |y, row| filling.fill(y, row)) }
 }
 
 /// Where a colour is found near a place, and how much it counts by how
@@ -50,14 +59,52 @@ fn nearness(squared: isize) -> f32 {
     (-squared / 5.0).exp()
 }
 
-/// What red and blue are filled in from.
-struct Filling<'a> {
-    mosaic: &'a Mosaic<'a>,
-    green: Green,
-    near: Vec<[Near; 2]>,
+/// How much each place counts, row by row from the far corner.
+fn all_nearness() -> [[f32; ACROSS]; ACROSS] {
+    let steps = [-REACH, -1, 0, 1, REACH];
+    steps.map(|dy| steps.map(|dx| nearness(dx * dx + dy * dy)))
 }
 
-impl Filling<'_> {
+/// What red and blue are filled in from.
+struct Filling {
+    mosaic: Mosaic,
+    green: Green,
+    near: Vec<[Near; 2]>,
+    /// Along each row until the filter repeats, one where red is seen and
+    /// nought elsewhere, then the same for blue.
+    sees: [Vec<Vec<f32>>; 2],
+}
+
+/// One row of the sensor: its light, green, and where red and blue are
+/// seen on it. All are empty for a row past its edges.
+type Line<'a> = [&'a [f32]; 4];
+
+impl Filling {
+    /// Every pixel of row `y`: many at once, but one by one at the ends,
+    /// where some of what is around them is off the sensor.
+    fn fill(&self, y: usize, row: &mut Row) {
+        let lines = [0, 1, 2, 3, 4].map(|down| (y + down).checked_sub(2).map(|y| self.line(y)));
+        let (lines, nearness) = (lines.map(Option::unwrap_or_default), all_nearness());
+        let (many, single) = shares(self.mosaic.width);
+        for start in many {
+            let pixels = lanes(&lines.map(|line| block(line, start - 2)), &nearness);
+            for (out, light) in row.iter_mut().zip(pixels) {
+                out.iter_mut().skip(start).zip(light).for_each(|(slot, light)| *slot = light);
+            }
+        }
+        single.for_each(|x| put(row, x, self.pixel((x, y))));
+    }
+
+    /// The row this far down the sensor.
+    fn line(&self, y: usize) -> Line<'_> {
+        let light = self.mosaic.line(y);
+        let sees = self.sees.each_ref().map(|rows| {
+            let row = rows.get(y % REPEAT).filter(|_| !light.is_empty());
+            row.map_or_else(<&[f32]>::default, Vec::as_slice)
+        });
+        [light, self.green.line(y), sees[0], sees[1]]
+    }
+
     /// The three colours of the pixel at `x`, `y`.
     fn pixel(&self, (x, y): (usize, usize)) -> [f32; 3] {
         let own = self.green.at(x, y);
@@ -96,91 +143,12 @@ impl Filling<'_> {
     }
 }
 
-/// Green at every place, seen or filled in.
-struct Green {
-    width: usize,
-    light: Vec<f32>,
-}
-
-impl Green {
-    fn of(mosaic: &Mosaic<'_>) -> Self {
-        let row = |y: usize| (0..mosaic.width).map(move |x| green(mosaic, (x, y)));
-        let light = (0..mosaic.height).into_par_iter().flat_map_iter(row).collect();
-        Self { width: mosaic.width, light }
-    }
-
-    fn at(&self, x: usize, y: usize) -> f32 {
-        self.light.get(y * self.width + x).copied().unwrap_or_default()
-    }
-}
-
-/// Green at `x`, `y`: as read where the filter lets it through, else from
-/// the greens to both sides and above and below, whichever change less
-/// counting more.
-fn green(mosaic: &Mosaic<'_>, (x, y): (usize, usize)) -> f32 {
-    if mosaic.colour(x, y) == 1 {
-        return mosaic.light.get(y * mosaic.width + x).copied().unwrap_or_default();
-    }
-    let (level, flat) = (between(mosaic, (x, y), false), between(mosaic, (x, y), true));
-    let (across, down) = (weight(level.1), weight(flat.1));
-    level.0.mul_add(across, flat.0 * down) / (across + down)
-}
-
-/// How much one way counts, by how much green changes along it.
-fn weight(change: f32) -> f32 {
-    let change = change + EDGE / 8.0;
-    1.0 / (change * change)
-}
-
-/// Green at `x`, `y` between the nearest greens in its row (its column
-/// when `upright`), and how much it changes there and just beside.
-fn between(mosaic: &Mosaic<'_>, (x, y): (usize, usize), upright: bool) -> (f32, f32) {
-    let line = |step: isize| {
-        let (x, y) = (x.cast_signed(), y.cast_signed());
-        pair(mosaic, if upright { (x + step, y) } else { (x, y + step) }, upright)
-    };
-    let own = line(0);
-    let beside = f32::midpoint(line(-1).slope(), line(1).slope());
-    (own.middle(), own.slope() + beside)
-}
-
-/// Across, then down, from the sensor's corner or a place on it.
-type Place = (isize, isize);
-
-/// The nearest greens before and after a place along a line, and how far
-/// off they are.
-struct Pair {
-    before: (f32, f32),
-    after: (f32, f32),
-}
-
-impl Pair {
-    /// Green at the place, straight between the two.
-    fn middle(&self) -> f32 {
-        let ((a, near), (b, far)) = (self.before, self.after);
-        a.mul_add(far, b * near) / (near + far)
-    }
-
-    /// How much green changes each step.
-    fn slope(&self) -> f32 {
-        (self.after.0 - self.before.0).abs() / (self.before.1 + self.after.1)
-    }
-}
-
-fn pair(mosaic: &Mosaic<'_>, place: Place, upright: bool) -> Pair {
-    let seek = |way: isize| nearest(mosaic, place, if upright { (0, way) } else { (way, 0) });
-    let (before, after) = (seek(-1), seek(1));
-    let only = before.or(after).unwrap_or((0.0, 1.0));
-    Pair { before: before.unwrap_or(only), after: after.unwrap_or(only) }
-}
-
-/// The nearest green one way along a line, and how far off it is.
-fn nearest(mosaic: &Mosaic<'_>, (x, y): Place, (dx, dy): Place) -> Option<(f32, f32)> {
-    let step = |step: isize| (step, (x + dx * step, y + dy * step));
-    let around = |v: isize| v.rem_euclid(6).unsigned_abs();
-    let sees_green = |&(_, (x, y)): &(isize, Place)| mosaic.colour(around(x), around(y)) == 1;
-    let (step, (x, y)) = (1..=3).map(step).find(sees_green)?;
-    Some((mosaic.seen(x, y)?, f32::from(i8::try_from(step).ok()?)))
+/// Some places of a line from `start` on, noughts where it has none.
+fn block(line: Line<'_>, start: usize) -> Block {
+    line.map(|values| {
+        let values = values.get(start..).and_then(|rest| rest.first_chunk());
+        values.copied().unwrap_or([0.0; LANES + 4])
+    })
 }
 
 #[cfg(test)]

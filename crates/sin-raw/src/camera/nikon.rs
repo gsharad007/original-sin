@@ -6,8 +6,11 @@
 //! says which table, the first predictions, the curve and the black
 //! level.
 
+use sin_cast::SaturatingFrom;
+
+use super::super::bits::Reader;
 use super::super::filter::Pattern;
-use super::super::ljpeg::{Bits, Table};
+use super::super::ljpeg::Table;
 use super::super::sensor::{self, Readings};
 use super::super::tiff::{self, Ifd, Order};
 use super::{Camera, by_colour, edge, maker_note, packed, strips, words};
@@ -125,7 +128,7 @@ impl Scheme {
     /// Every reading, row by row.
     fn decode(&self, data: &[u8], (width, height): (usize, usize)) -> Option<Vec<u16>> {
         let mut table = table(self.table)?;
-        let mut bits = Bits::plain(data);
+        let mut bits = Reader::new(data);
         let mut first = self.first;
         let mut out = Vec::with_capacity(width * height);
         for row in 0..height {
@@ -141,7 +144,7 @@ impl Scheme {
     /// One row's readings, its first two predicted from those two rows up.
     fn row(
         &self,
-        (table, bits): (&Table, &mut Bits<'_>),
+        (table, bits): (&Table, &mut Reader<'_>),
         first: &mut [i32; 2],
         width: usize,
         out: &mut Vec<u16>,
@@ -257,12 +260,12 @@ fn table_after_split(index: usize) -> Option<Table> {
 /// One difference: its length less its shift in bits, the shift putting
 /// back the low bits as a half step; with the top bit clear it is below
 /// nought, as in JPEG.
-fn difference(symbol: u8, bits: &mut Bits<'_>) -> i32 {
+fn difference(symbol: u8, bits: &mut Reader<'_>) -> i32 {
     let (length, shift) = (symbol & 15, symbol >> 4);
     if length == 0 {
         return 0;
     }
-    let kept = bits.bits(length.saturating_sub(shift));
+    let kept = i32::saturating_from(bits.bits(u32::from(length.saturating_sub(shift))));
     let mut value = ((kept << 1) + 1) << shift >> 1;
     if value & (1 << (length - 1)) == 0 {
         value -= (1 << length) - i32::from(shift == 0);

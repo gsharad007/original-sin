@@ -8,6 +8,11 @@ use super::ljpeg;
 use super::tiff::{Ifd, Order};
 use sin_cast::{NearestFrom, SaturatingFrom};
 
+mod light;
+mod stored;
+use light::light;
+use stored::{Piece, uncompressed};
+
 /// No sensor may have more pixels than this: a 200-megapixel back.
 pub(crate) const MOST_PIXELS: usize = 200_000_000;
 
@@ -103,10 +108,9 @@ impl Readings {
         if (left, top, width, height) == (0, 0, self.width, self.height) {
             return Some(self);
         }
-        let pattern = self.pattern.from((left, top));
-        let samples = (top..top + height)
-            .flat_map(|y| self.samples.iter().skip(y * self.width + left).take(width).copied())
-            .collect();
+        let rows = self.samples.chunks(self.width).skip(top).take(height);
+        let samples = rows.filter_map(|row| row.get(left..left + width)).collect::<Vec<_>>();
+        let (pattern, samples) = (self.pattern.from((left, top)), samples.concat());
         Some(Self { width, height, pattern, samples })
     }
 
@@ -114,16 +118,7 @@ impl Readings {
     /// up to white, from nought to one.
     pub(super) fn sensor(self, black: [f32; 3], white: f32) -> Sensor {
         let Self { width, height, pattern, samples } = self;
-        let light = samples
-            .par_chunks(width)
-            .enumerate()
-            .flat_map_iter(|(y, row)| {
-                row.iter().enumerate().map(move |(x, &value)| {
-                    let black = black.get(pattern.colour(x, y)).copied().unwrap_or_default();
-                    ((f32::from(value) - black) / (white - black).max(1.0)).clamp(0.0, 1.0)
-                })
-            })
-            .collect();
+        let light = light(&samples, (&pattern.spread(black, width), white));
         Sensor { width, height, layout: Layout::Filtered(pattern), light }
     }
 
@@ -137,13 +132,9 @@ impl Readings {
 
     /// `counts` with the readings of `rows` added, the first of them row `top`.
     fn tallied(&self, mut counts: [Vec<u32>; 3], top: usize, rows: &[u16]) -> [Vec<u32>; 3] {
-        for (index, &value) in rows.iter().enumerate() {
-            let (x, y) = (index % self.width, top + index / self.width);
-            let slot = counts
-                .get_mut(self.pattern.colour(x, y))
-                .and_then(|c| c.get_mut(usize::from(value)));
-            if let Some(count) = slot {
-                *count += 1;
+        for (y, row) in (top..).zip(rows.chunks(self.width)) {
+            for (&value, colour) in row.iter().zip(self.pattern.along(y)) {
+                add(counts.get_mut(colour).and_then(|count| count.get_mut(usize::from(value))));
             }
         }
         counts
@@ -197,7 +188,7 @@ pub(super) fn read(file: &[u8], order: Order, ifd: &Ifd<'_>) -> Option<Sensor> {
     let pieces = pieces(file, ifd, &shape)?;
     let samples = samples(ifd.number_at(COMPRESSION, 0)?, (order, &pieces), &shape)?;
     let (samples, shape) = active(ifd, samples, shape);
-    let light = levels.light(&samples, &shape);
+    let light = levels.light(samples, &shape);
     Some(Sensor { width: shape.width, height: shape.height, layout, light })
 }
 
@@ -254,16 +245,6 @@ impl Shape {
     }
 }
 
-/// One tile or strip: where it sits in the picture, its size in pixels
-/// and its bytes.
-struct Piece<'f> {
-    left: usize,
-    top: usize,
-    wide: usize,
-    long: usize,
-    bytes: &'f [u8],
-}
-
 /// The pieces the data is stored in, tiles or strips.
 fn pieces<'f>(file: &'f [u8], ifd: &Ifd<'_>, shape: &Shape) -> Option<Vec<Piece<'f>>> {
     let bytes_of = |offset: u64, count: u64| {
@@ -295,41 +276,6 @@ fn grid(ifd: &Ifd<'_>, shape: &Shape) -> Option<(usize, usize, u16, u16)> {
         STRIP_OFFSETS,
         STRIP_BYTES,
     ))
-}
-
-/// Samples stored as they are: a byte, two bytes in the file's order,
-/// or packed most significant bit first, each row starting on a byte.
-fn uncompressed(order: Order, pieces: &[Piece<'_>], shape: &Shape) -> Vec<u16> {
-    let mut out = vec![0_u16; shape.row() * shape.height];
-    for piece in pieces {
-        let row_bytes =
-            (piece.wide * shape.samples * usize::saturating_from(shape.bits)).div_ceil(8);
-        let count = piece.wide.min(shape.width.saturating_sub(piece.left)) * shape.samples;
-        for y in 0..piece.long.min(shape.height.saturating_sub(piece.top)) {
-            let Some(row) = piece.bytes.get(y * row_bytes..(y + 1) * row_bytes) else { break };
-            let target = (piece.top + y) * shape.row() + piece.left * shape.samples;
-            for (index, slot) in out.iter_mut().skip(target).take(count).enumerate() {
-                *slot = unpack(row, order, shape.bits, index);
-            }
-        }
-    }
-    out
-}
-
-/// The sample at `index` in a row of `bits`-bit samples.
-fn unpack(row: &[u8], order: Order, bits: u32, index: usize) -> u16 {
-    match bits {
-        8 => row.get(index).map_or(0, |&byte| u16::from(byte)),
-        16 => order.u16(row, index * 2).unwrap_or(0),
-        _ => {
-            let start = index * usize::saturating_from(bits);
-            (0..usize::saturating_from(bits)).fold(0, |value, bit| {
-                let at = start + bit;
-                let set = row.get(at / 8).is_some_and(|byte| byte >> (7 - at % 8) & 1 == 1);
-                (value << 1) | u16::from(set)
-            })
-        }
-    }
 }
 
 /// Samples packed as lossless JPEG, one stream per tile or strip, whose
@@ -389,26 +335,19 @@ impl Levels {
     }
 
     /// Every sample as light: straightened, less its black, over the range.
-    fn light(&self, samples: &[u16], shape: &Shape) -> Vec<f32> {
-        samples
-            .iter()
-            .enumerate()
-            .map(|(index, &raw)| {
-                let value = self
-                    .table
-                    .get(usize::from(raw))
-                    .or_else(|| self.table.last())
-                    .copied()
-                    .unwrap_or(raw);
-                let (pixel, sample) = (index / shape.samples, index % shape.samples);
-                let (x, y) = (pixel % shape.width, pixel / shape.width);
-                let cell = ((y % self.repeat.0) * self.repeat.1 + x % self.repeat.1)
-                    * shape.samples
-                    + sample;
-                let black = self.black.get(cell).copied().unwrap_or_default();
-                ((f32::from(value) - black) / (self.white - black).max(1.0)).clamp(0.0, 1.0)
-            })
-            .collect()
+    fn light(&self, mut samples: Vec<u16>, shape: &Shape) -> Vec<f32> {
+        if let Some(last) = self.table.last() {
+            let straight = |raw: u16| *self.table.get(usize::from(raw)).unwrap_or(last);
+            samples.par_iter_mut().for_each(|sample| *sample = straight(*sample));
+        }
+        light(&samples, (&self.blacks(shape), self.white))
+    }
+
+    /// What no light reads along each row, until that repeats.
+    fn blacks(&self, shape: &Shape) -> Vec<Vec<f32>> {
+        let along = |cells: &[f32]| cells.iter().copied().cycle().take(shape.row()).collect();
+        let rows = self.black.chunks(self.repeat.1 * shape.samples);
+        rows.take(shape.height).map(along).collect()
     }
 }
 
@@ -425,11 +364,10 @@ fn active(ifd: &Ifd<'_>, samples: Vec<u16>, shape: Shape) -> (Vec<u16>, Shape) {
     {
         return (samples, shape);
     }
-    let rows = (top..bottom).flat_map(|y| {
-        let start = y * shape.row() + left * shape.samples;
-        samples.iter().skip(start).take((right - left) * shape.samples).copied()
-    });
-    (rows.collect(), Shape { width: right - left, height: bottom - top, ..shape })
+    let rows = samples.chunks(shape.row()).skip(top).take(bottom - top);
+    let lit = rows.filter_map(|row| row.get(left * shape.samples..right * shape.samples));
+    let lit = lit.collect::<Vec<_>>().concat();
+    (lit, Shape { width: right - left, height: bottom - top, ..shape })
 }
 
 /// The reading at the head of the pile that a full sensor leaves in the
@@ -450,6 +388,12 @@ fn pile(counts: &[u32]) -> Option<usize> {
         above += u64::from(count);
     }
     None
+}
+
+const fn add(count: Option<&mut u32>) {
+    if let Some(count) = count {
+        *count += 1;
+    }
 }
 
 #[cfg(test)]

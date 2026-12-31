@@ -57,8 +57,14 @@ fn seeing(colour: [f32; 3], pattern: Pattern, (width, height): (usize, usize)) -
     Sensor { width, height, layout: Layout::Filtered(pattern), light }
 }
 
-fn pixels(planes: &Planes) -> Vec<[f32; 3]> {
-    planes.rgb.as_chunks::<3>().0.to_vec()
+/// Every pixel of a picture, row by row.
+pub(super) fn pixels(planes: &Planes) -> Vec<[f32; 3]> {
+    let row = |y: usize| {
+        let mut row = [(); 3].map(|()| vec![0.0; planes.width]);
+        (planes.fill)(y, &mut row);
+        (0..planes.width).map(move |x| row.each_ref().map(|colour| colour[x]))
+    };
+    (0..planes.height).flat_map(row).collect()
 }
 
 #[test]
@@ -96,10 +102,36 @@ fn a_smooth_ramp_is_filled_in_exactly_inside_the_edges() {
     let sensor =
         Sensor { width, height, layout: Layout::Filtered(Pattern::Bayer([[1, 0], [2, 1]])), light };
     let planes = demosaic(sensor, [1.0; 3], false);
+    let pixels = pixels(&planes);
     for y in 2..height - 2 {
         for x in 2..width - 2 {
-            let at = (y * width + x) * 3;
-            assert!(planes.rgb[at..at + 3].iter().all(|&v| close(v, ramp(x, y))), "({x}, {y})");
+            assert!(pixels[y * width + x].iter().all(|&v| close(v, ramp(x, y))), "({x}, {y})");
+        }
+    }
+}
+
+/// A sensor whose readings have no pattern to them.
+fn speckled((width, height): (usize, usize)) -> Sensor {
+    let mut state = 7_u32;
+    let mut next = |_| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        f32::nearest_from(state >> 8) / 16_777_216.0
+    };
+    let light = (0..width * height).map(&mut next).collect();
+    Sensor { width, height, layout: Layout::Filtered(BAYER), light }
+}
+
+#[test]
+fn many_pixels_at_once_come_out_as_one_by_one() {
+    // WHY: a row this long is worked in lanes, and each of these four columns one by one
+    let whole = speckled((39, 7));
+    let made = pixels(&demosaic(whole.clone(), [1.1, 1.0, 1.3], false));
+    for left in [0, 6, 14, 20, 28] {
+        let rows = whole.light.chunks(39).flat_map(|row| row[left..left + 11].to_vec());
+        let part = Sensor { width: 11, light: rows.collect(), ..whole.clone() };
+        let part = pixels(&demosaic(part, [1.1, 1.0, 1.3], false));
+        for (x, y) in (2..9).flat_map(|x| (0..7).map(move |y| (x, y))) {
+            assert_eq!(made[y * 39 + left + x], part[y * 11 + x], "{x} {y} from {left}");
         }
     }
 }
@@ -114,8 +146,9 @@ fn a_linear_raw_is_balanced_and_clipped() {
     };
     let planes = demosaic(sensor, [2.0, 1.0, 1.5], true);
     assert_eq!((planes.width, planes.height), (2, 1));
-    let expected = [0.5, 0.5, 1.0, 0.2, 0.2, 0.45];
-    assert!(planes.rgb.iter().zip(expected).all(|(&a, b)| close(a, b)), "{:?}", planes.rgb);
+    let (made, expected) = (pixels(&planes), [[0.5, 0.5, 1.0], [0.2, 0.2, 0.45]]);
+    let made = made.as_flattened().iter().zip(expected.as_flattened());
+    assert!(made.into_iter().all(|(&a, &b)| close(a, b)));
 }
 
 #[test]
@@ -125,15 +158,14 @@ fn rendering_runs_from_black_to_white_and_brightens_with_exposure() {
         to_srgb: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
         tone: tone_table(0.0),
     };
-    let planes =
-        Planes { width: 3, height: 1, rgb: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.18, 0.18, 0.18] };
+    let greys = |_, row: &mut Row| row.fill(vec![0.0, 1.0, 0.18]);
+    let planes = Planes { width: 3, height: 1, fill: Box::new(greys) };
     let picture = rendered(&planes, &same).expect("a picture");
     assert_eq!(&picture.as_raw()[..6], &[0, 0, 0, 65_535, 65_535, 65_535]);
     let grey = picture.as_raw()[6];
     assert!((100 * 257..140 * 257).contains(&grey), "{grey}");
     let brighter = rendered(&planes, &Colour { tone: tone_table(1.0), ..same }).expect("a picture");
     assert!(brighter.as_raw()[6] > grey);
-    assert!(rendered(&Planes { width: 2, height: 2, rgb: vec![0.0; 3] }, &same).is_none());
     let table = tone_table(0.0);
     assert!(table.windows(2).all(|pair| pair[0] <= pair[1]));
     let shadows: std::collections::BTreeSet<u16> = table[..256].iter().copied().collect();

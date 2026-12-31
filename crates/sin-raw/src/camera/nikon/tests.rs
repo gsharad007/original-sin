@@ -158,7 +158,7 @@ fn lossy_rows_change_table_at_the_split_and_pass_through_the_curve() {
 
 #[test]
 fn differences_shifted_by_lossy_tables_put_back_a_half_step() {
-    let difference_of = |symbol: u8, bytes: &[u8]| difference(symbol, &mut Bits::plain(bytes));
+    let difference_of = |symbol: u8, bytes: &[u8]| difference(symbol, &mut Reader::new(bytes));
     assert_eq!(difference_of(0, &[0xFF]), 0);
     assert_eq!(difference_of(3, &[0b1010_0000]), 5);
     assert_eq!(difference_of(3, &[0b0100_0000]), -5);
