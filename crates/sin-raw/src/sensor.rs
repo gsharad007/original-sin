@@ -88,8 +88,7 @@ impl Readings {
         pattern: Pattern,
         samples: Vec<u16>,
     ) -> Option<Self> {
-        let fits = width >= 2 && height >= 2 && width.checked_mul(height)? <= MOST_PIXELS;
-        let whole = fits && samples.len() == width * height;
+        let whole = is_sensor((width, height)) && samples.len() == width * height;
         whole.then_some(Self { width, height, pattern, samples })
     }
 
@@ -173,10 +172,17 @@ pub(super) fn main_and_raw<'a, 'b>(
     Some((found.first()?, raw, shape_of(raw)?))
 }
 
-/// The width and height a directory gives its image.
+/// The width and height a directory gives its image, if a sensor could
+/// have them.
 pub(super) fn shape_of(raw: &Ifd<'_>) -> Option<(usize, usize)> {
     let size = |tag: u16| usize::try_from(raw.number_at(tag, 0)?).ok();
-    Some((size(256)?, size(257)?))
+    Some((size(256)?, size(257)?)).filter(|&shape| is_sensor(shape))
+}
+
+/// Whether a sensor could be so large: some pixels, but not too many.
+fn is_sensor((width, height): (usize, usize)) -> bool {
+    let pixels = width.checked_mul(height);
+    width >= 2 && height >= 2 && pixels.is_some_and(|pixels| pixels <= MOST_PIXELS)
 }
 
 /// The sensor data of the directory, read from the file.

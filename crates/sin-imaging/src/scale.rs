@@ -75,6 +75,15 @@ pub fn fit(width: u32, height: u32, side: u32) -> (u32, u32) {
     (scaled(width), scaled(height))
 }
 
+/// The most pixels a byte of a JPEG stands for: past what a picture of one
+/// colour comes to.
+const MOST_IN_A_BYTE: usize = 1024;
+
+/// Whether a JPEG of so many bytes could be as large as it says.
+fn holds(bytes: &[u8], (width, height): (u16, u16)) -> bool {
+    usize::from(width) * usize::from(height) / MOST_IN_A_BYTE <= bytes.len()
+}
+
 /// `image` scaled down to fit in a square of `side`; never enlarged.
 #[must_use]
 pub fn fitted(image: &DynamicImage, side: u32) -> Option<DynamicImage> {
@@ -93,7 +102,7 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
     }
     let mut decoder = Decoder::new(bytes);
     decoder.read_info().ok()?;
-    let whole = decoder.info()?;
+    let whole = decoder.info().filter(|whole| holds(bytes, (whole.width, whole.height)))?;
     if u32::from(whole.width.max(whole.height)) < side.saturating_mul(2) {
         return None;
     }
@@ -113,6 +122,7 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
 pub fn jpeg_unturned(bytes: &[u8], side: u32) -> Option<(DynamicImage, Option<Vec<u8>>)> {
     let mut decoder = Decoder::new(bytes);
     decoder.read_info().ok()?;
+    decoder.info().filter(|whole| holds(bytes, (whole.width, whole.height)))?;
     let image = jpeg_pixels(&mut decoder, (bytes, side))?;
     Some((image, decoder.icc_profile()))
 }
@@ -227,6 +237,16 @@ mod tests {
         let length = u16::try_from(2 + 6 + tiff.len()).expect("small");
         let app1 = [&[0xFF, 0xE1], length.to_be_bytes().as_slice(), b"Exif\0\0", &tiff].concat();
         [&jpeg[..2], &app1, &jpeg[2..]].concat()
+    }
+
+    #[test]
+    fn a_jpeg_too_short_for_its_size_is_left_but_one_colour_is_not() {
+        let plain = encode_jpeg(&RgbImage::from_pixel(1600, 1600, Rgb([255; 3])).into(), 90);
+        assert!(jpeg_at(&plain, 200).is_some() && jpeg_unturned(&plain, 200).is_some());
+        assert!(holds(&[0; 100], (1024, 100)) && !holds(&[0; 100], (1024, 101)));
+        let frame = plain.windows(2).position(|pair| pair == [0xFF, 0xC0]).expect("a frame");
+        let huge = [&plain[..frame + 5], &[0xFF; 4], &plain[frame + 9..]].concat();
+        assert!(jpeg_at(&huge, 200).is_none() && jpeg_unturned(&huge, 200).is_none());
     }
 
     #[test]

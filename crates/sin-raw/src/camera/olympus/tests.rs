@@ -98,3 +98,9 @@ fn a_file_cut_short_is_refused() {
     assert!(file(vec![vec![1; 100]]).read().is_none());
     assert!(file(vec![vec![1; 100], vec![1; 4]]).read().is_none());
 }
+
+#[test]
+fn a_file_of_a_size_no_sensor_has_is_refused() {
+    let sized = |size| Single { size, ..file(vec![vec![1; 4096], vec![1; 4]]) }.read();
+    assert!([(0, LONG), (WIDE, 0), (1 << 31, 1 << 31)].map(sized).iter().all(Option::is_none));
+}
