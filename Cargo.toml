@@ -45,9 +45,10 @@ too_many_lines = "allow"
 unimplemented = "warn"
 unwrap_used = "warn"
 
+# WHY: every test runs with overflow checks on before it runs as shipped, and all fuzzing does, so that what ships need not pay for them; quality/deviations.txt has the record
 [profile.release]
-overflow-checks = true
-lto = "thin"
+overflow-checks = false
+lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true

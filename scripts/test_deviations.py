@@ -12,6 +12,7 @@ from deviations import (
     ruff_ignores,
     rules,
     tidy_removals,
+    unchecked,
     yaml_off,
 )
 
@@ -101,6 +102,17 @@ class Required(unittest.TestCase):
             }
         }
         self.assertEqual(lint_allows(config), {"rust:unused", "clippy:redundant_pub_crate"})
+
+    def test_each_build_without_overflow_checks_needs_a_record(self) -> None:
+        packages = {"package": {"some": {"overflow-checks": False}, "other": {"opt-level": 2}}}
+        config = {
+            "profile": {"release": {"overflow-checks": False}, "dev": packages, "bench": {"overflow-checks": True}}
+        }
+        self.assertEqual(unchecked(config), {"cargo:overflow-checks-release", "cargo:overflow-checks-dev"})
+        self.assertEqual(
+            unchecked({"profile": {"dev": {"debug": False}}}, "fuzz-"), {"cargo:overflow-checks-fuzz-release"}
+        )
+        self.assertEqual(unchecked({"profile": {"release": {"overflow-checks": True}}}), set())
 
     def test_each_markdown_rule_turned_off_needs_a_record(self) -> None:
         config = {"plugins": {"md013": {"enabled": False}, "md041": {"enabled": True}, "md001": {}}}
