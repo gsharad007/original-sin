@@ -53,6 +53,10 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# WHY: it uses unsafe code and stops at damaged files too soon to be fuzzed, so it keeps its overflow checks
+[profile.release.package.zune-heic]
+overflow-checks = true
+
 # WHY: full DWARF for every dependency fills the disk; line tables keep backtraces
 [profile.dev]
 debug = "line-tables-only"
