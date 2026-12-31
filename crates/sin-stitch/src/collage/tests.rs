@@ -172,3 +172,20 @@ fn every_choice_reads_back_and_a_crowd_with_one_gone_is_made_as_the_rest_alone()
     };
     assert!(of(&all) == of(&there), "to the pixel");
 }
+
+#[test]
+fn a_tossed_photo_lies_about_its_spot_with_a_shadow_below_it() {
+    let green = Rgba([0, 200, 0, 255]);
+    let mut canvas = RgbaImage::from_pixel(240, 220, green);
+    let photo = RgbaImage::from_pixel(10, 5, Rgba([0, 0, 250, 255]));
+    let spot = pile::Spot { centre: (120.0, 110.0), tilt: 0.0, side: 160 };
+    pile::toss(&mut canvas, &[photo], &[spot]);
+    // WHY: 160 by 86 pixels with its border, and a shadow two pixels off
+    let at = |x, y| *canvas.get_pixel(x, y);
+    let (white, shade) = (Rgba([255; 4]), Rgba([0, 133, 0, 255]));
+    assert_eq!([at(39, 110), at(40, 110), at(199, 110)], [green, white, white]);
+    assert_eq!([at(120, 66), at(120, 67), at(120, 152)], [green, white, white]);
+    assert_eq!([at(200, 110), at(201, 110), at(202, 110)], [shade, shade, green]);
+    assert_eq!([at(120, 153), at(120, 154), at(120, 155)], [shade, shade, green]);
+    assert!(near(at(120, 110), [0, 0, 250]));
+}

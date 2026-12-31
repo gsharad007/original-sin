@@ -365,3 +365,6 @@ fn on([before, here, next]: [f32; 3]) -> f32 {
 const fn after([_, here, next]: [f32; 3]) -> f32 {
     f32::midpoint(here, next)
 }
+
+#[cfg(test)]
+mod tests;

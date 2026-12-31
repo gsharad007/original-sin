@@ -167,6 +167,16 @@ mod tests {
     }
 
     #[test]
+    fn only_a_part_past_the_edge_is_left_to_the_slower_way() {
+        let image = stripes(40, 20).into_rgba8();
+        let part = |corner| Part { corner, size: (30, 15) };
+        let quick = quickly(&image, part((10, 5)), (15, 8)).expect("quick");
+        assert_eq!(quick, resized_part(&image, part((10, 5)), (15, 8)));
+        assert!(quickly(&image, part((11, 5)), (15, 8)).is_none());
+        assert_eq!(resized_part(&image, part((11, 5)), (15, 8)).dimensions(), (15, 8));
+    }
+
+    #[test]
     fn resizing_keeps_colour_and_transparency() {
         let red = RgbaImage::from_pixel(64, 64, Rgba([200, 10, 10, 255]));
         let small = resized(&DynamicImage::ImageRgba8(red), 16, 8).to_rgba8();

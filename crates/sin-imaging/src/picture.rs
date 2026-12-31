@@ -298,8 +298,7 @@ pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
 /// The small picture a HEIC file keeps of its photo, which is a thumbnail of
 /// it where that is big enough; none for other pictures of it.
 fn heif_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
-    let is_thumbnail = side <= LARGE_THUMB_SIDE && !sin_avif::is_avif(bytes);
-    is_thumbnail.then(|| heif::small(bytes, side)).flatten()
+    (side <= LARGE_THUMB_SIDE).then(|| heif::small(bytes, side)).flatten()
 }
 
 /// A raw file at about `side` across. A thumbnail is made from the JPEG

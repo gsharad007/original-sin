@@ -76,6 +76,8 @@ mod tests {
     /// A 640 x 480 gradient with a red block, and a picture of it 320 across.
     const THUMBED: &[u8] = include_bytes!("../../tests/fixtures/thumbed.heic");
     const TURNED: &[u8] = include_bytes!("../../tests/fixtures/turned.heic");
+    /// 64 by 48 pixels, half of them see-through, and a picture of it 32 across.
+    const CLEAR: &[u8] = include_bytes!("../../tests/fixtures/clear.heic");
 
     #[test]
     fn the_small_picture_kept_in_a_file_shows_the_photo() {
@@ -92,6 +94,9 @@ mod tests {
     fn one_too_small_or_missing_is_not_used() {
         assert!(small(THUMBED, 321).is_none(), "320 across is not enough");
         assert!(small(TURNED, 1).is_none(), "none is kept");
+        let clear = Context::open(CLEAR).expect("opens");
+        assert_eq!(sources(&clear.meta.refs, clear.meta.primary, RefKind::Thmb).len(), 1);
+        assert!(small(CLEAR, 1).is_none(), "it says nothing of what is see-through");
         assert!(small(b"not a picture", 1).is_none());
         assert!(small(&THUMBED[..THUMBED.len() / 2], 1).is_none(), "cut short");
     }

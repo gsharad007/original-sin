@@ -56,7 +56,7 @@ impl Coded {
     /// Reads the details that are wanted, and passes the others.
     fn details(&self, bits: &mut Reader<'_>, found: &mut Slowest) -> Option<()> {
         let mut at = 1;
-        while at < self.steps.len() {
+        while self.steps.get(at).is_some() {
             let (run, value, is_end) = self.next(bits)?;
             self.put(found, (at + run, value));
             at = reached(is_end, at + run + 1);
@@ -146,4 +146,46 @@ fn whole(detail: &Table, ahead: u32, taken: u32) -> Option<(u32, u8)> {
     let (run, size) = parts(symbol)?;
     let next = taken + length + u32::from(size);
     (next <= GLANCE).then_some((next, if symbol == 0 { END } else { run + 1 }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Codes for a detail of one bit, the end of a block, a detail of two
+    /// bits after a nought, sixteen noughts and a code JPEG has no use for.
+    fn detail() -> Table {
+        Table::new(&[1, 1, 1, 1, 1], &[0x01, 0x00, 0x12, 0xF0, 0x20]).expect("a table")
+    }
+
+    #[test]
+    fn a_glance_holds_whole_codes_up_to_the_end_of_a_block() {
+        let glances = [
+            // WHY: six details of one bit, each a code of one and a bit of its own
+            (0b0101_0101_0101, (12, 6)),
+            (0b0110_1111_1111, (4, 1 + END)),
+            (0b1101_1101_1111, (7, 2 + END)),
+            // WHY: the second code of two bits has not all of them
+            (0b1101_1111_0110, (9, 18)),
+            (0b0111_1101_0101, (2, 1)),
+            (0b1111_1000_0000, (0, 0)),
+            (0b1001_0101_0101, (2, END)),
+        ];
+        for (bits, expected) in glances {
+            assert_eq!(glance(&detail(), bits), expected, "{bits:012b}");
+        }
+        let sixteens = Table::new(&[1], &[0xF0]).expect("a table");
+        assert_eq!(glance(&sixteens, 0), (7, 112), "an eighth would be taken for the end");
+    }
+
+    #[test]
+    fn whole_glances_are_passed_unless_they_leave_the_block() {
+        let (level, detail) = (detail(), detail());
+        let glances = (0..1 << GLANCE).map(|bits| glance(&detail, bits)).collect();
+        let coded = Coded { level, detail, steps: vec![1], glances };
+        let mut bits = Reader::new(&[0b0101_0101, 0b0101_1000]);
+        assert_eq!(coded.glanced(&mut bits, 59), None, "six more leave it");
+        assert_eq!(coded.glanced(&mut bits, 58), Some(64));
+        assert_eq!(coded.glanced(&mut bits, 63), Some(64), "its end is no step");
+    }
 }
