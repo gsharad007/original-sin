@@ -62,6 +62,22 @@ fn small_pictures_are_as_the_usual_decoder_makes_them() {
 }
 
 #[test]
+fn a_small_picture_keeps_its_size_and_its_colours() {
+    let small = |is_grey, pixels: &[u8]| Small { size: (2, 1), is_grey, pixels: pixels.to_vec() };
+    let colours = small(false, &[1, 2, 3, 4, 5, 6]).picture().expect("whole");
+    assert_eq!(colours.as_rgb8().map(|rgb| rgb.get_pixel(1, 0).0), Some([4, 5, 6]));
+    let greys = small(true, &[7, 8]).picture().expect("whole");
+    assert_eq!(greys.as_luma8().map(|grey| grey.get_pixel(1, 0).0), Some([8]));
+    assert!(small(true, &[7]).picture().is_none(), "cut short");
+}
+
+#[test]
+fn a_share_is_whole_rows_and_whole_pieces() {
+    let found = [(5, 7), (6, 4), (7, 7), (14, 7), (1, 9)].map(|(one, other)| rows(one, other));
+    assert_eq!(found, [5, 3, 1, 2, 1]);
+}
+
+#[test]
 fn grey_pictures_are_as_the_usual_decoder_makes_them() {
     let mut bytes = Vec::new();
     let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 90);

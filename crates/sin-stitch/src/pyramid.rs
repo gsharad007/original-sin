@@ -213,7 +213,7 @@ impl Plane {
     /// A line blurred down.
     fn down(&self, y: isize, out: &mut [f32]) {
         let [first, second, middle, fourth, last] =
-            [-2, -1, 0, 1, 2].map(|step| self.line(y + step));
+            [y - 2, y - 1, y, y + 1, y + 2].map(|y| self.line(y));
         let lines = first.iter().zip(second).zip(middle).zip(fourth).zip(last);
         for (value, ((((a, b), c), d), e)) in out.iter_mut().zip(lines) {
             *value = weighed([*a, *b, *c, *d, *e]);

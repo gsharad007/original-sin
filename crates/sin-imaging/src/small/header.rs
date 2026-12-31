@@ -174,3 +174,6 @@ impl<'a> Said<'a> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

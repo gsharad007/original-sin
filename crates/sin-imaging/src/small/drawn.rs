@@ -121,3 +121,15 @@ fn turned([light, blue, red]: [u8; 3]) -> [u8; 3] {
     let green = light - 360_857 * blue - 748_830 * red;
     [level(light + 1_470_104 * red), level(green), level(light + 1_858_077 * blue)]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_are_rounded_to_the_nearest_level() {
+        let found = [[100, 128, 128], [100, 129, 128], [100, 128, 129], [100, 126, 130]];
+        let expected = [[100, 100, 100], [100, 100, 102], [101, 99, 100], [103, 99, 96]];
+        assert_eq!(found.map(turned), expected);
+    }
+}

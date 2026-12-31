@@ -83,3 +83,22 @@ fn contrast(plane: &Plane) -> Plane {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn contrast_is_how_far_a_pixel_is_from_those_around_it() {
+        let shades = (0_u8..35).map(|at| f32::from(at.wrapping_mul(97) % 41) / 41.0);
+        let plane = Plane { width: 7, height: 5, values: shades.collect() };
+        let found = contrast(&plane);
+        for (at, found) in found.values.iter().enumerate() {
+            let (x, y) = plane.place(at);
+            let beside = plane.at(x - 1, y) + plane.at(x + 1, y);
+            let around = beside + plane.at(x, y - 1) + plane.at(x, y + 1);
+            let expected = 4.0_f32.mul_add(-plane.at(x, y), around).abs();
+            assert!((found - expected).abs() < 1e-6, "{found}, not {expected}, at {x} {y}");
+        }
+    }
+}

@@ -129,8 +129,7 @@ impl<'a> Drawing<'a> {
     fn is_nearest(&self, photo: usize, (point, pixel): (Point, (u32, u32))) -> bool {
         let own = self.nearness(photo, point);
         let is_nearer = |other: usize| {
-            let order = self.nearness(other, point).total_cmp(&own);
-            order.is_lt() || (order.is_eq() && other < photo)
+            self.nearness(other, point).total_cmp(&own).then(other.cmp(&photo)).is_lt()
         };
         let mut others = self.patches.iter().enumerate().filter(|(other, _)| *other != photo);
         !others.any(|(other, patch)| {
@@ -178,3 +177,6 @@ fn between(picture: &Deep, tables: &[Vec<u16>; 3], (x, y): Point) -> [f32; 3] {
 fn narrow(value: f64) -> f32 {
     f32::nearest_from(value)
 }
+
+#[cfg(test)]
+mod tests;

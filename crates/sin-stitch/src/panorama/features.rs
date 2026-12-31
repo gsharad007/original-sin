@@ -116,7 +116,8 @@ impl Light {
     }
 
     fn value(&self, x: f64, y: f64) -> f64 {
-        let (column, row) = (whole(x).min(self.size.0 - 1), whole(y).min(self.size.1 - 1));
+        let within = |at: f64, side: u32| u32::saturating_from(at).min(side - 1);
+        let (column, row) = (within(x, self.size.0), within(y, self.size.1));
         let across = usize::saturating_from(self.size.0);
         let at = usize::saturating_from(row) * across + usize::saturating_from(column);
         self.values.get(at).copied().unwrap_or_default()
@@ -319,3 +320,6 @@ fn to_f64(value: i64) -> f64 {
 fn narrow(value: f64) -> f32 {
     f32::nearest_from(value)
 }
+
+#[cfg(test)]
+mod tests;

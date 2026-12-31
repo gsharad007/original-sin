@@ -134,3 +134,16 @@ fn put<const N: usize>(plane: &mut [u8], stride: usize, pixels: [[u8; N]; N]) {
         row.first_chunk_mut().into_iter().for_each(|slot| *slot = pixels);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_has_two_bits_for_every_block_at_least() {
+        let parts = vec![(2, 2), (1, 1), (1, 1)];
+        let layout = Layout { scale: 1, size: (6, 4), across: 3, down: 2, parts, most: (2, 2) };
+        // WHY: six units of six blocks take 72 bits
+        assert!(layout.may_come_from(&[0; 9]) && !layout.may_come_from(&[0; 8]));
+    }
+}

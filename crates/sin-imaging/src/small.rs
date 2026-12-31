@@ -61,8 +61,7 @@ fn filled(
     let restart = if header.restart == 0 { layout.units() } else { header.restart };
     let pieces = pieces(header.data);
     (pieces.len() == layout.units().div_ceil(restart)).then_some(())?;
-    // WHY: each share is whole pieces and whole rows, so that it is written on its own
-    let rows = restart / common(restart, layout.across);
+    let rows = rows(restart, layout.across);
     let pieces = pieces.par_chunks(rows * layout.across / restart);
     let shares = layout.shared(planes, rows).into_par_iter().zip(pieces);
     shares.map(|(mut share, pieces)| shared(&mut share, coded, (restart, pieces))).collect()
@@ -78,6 +77,12 @@ fn shared(
     (0..units).step_by(restart).zip(pieces).try_for_each(|(first, piece)| {
         read(share, coded, (first..(first + restart).min(units), piece))
     })
+}
+
+/// The fewest rows of `across` units that are whole pieces too, so that each
+/// share of so many is written on its own.
+const fn rows(restart: usize, across: usize) -> usize {
+    restart / common(restart, across)
 }
 
 /// The greatest number that divides both.

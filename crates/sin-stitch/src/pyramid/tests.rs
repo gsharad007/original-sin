@@ -42,6 +42,7 @@ fn near(found: &Plane, expected: &Plane, what: &str) {
 
 #[test]
 fn whole_lines_come_out_as_value_by_value() {
+    assert_eq!(weighed([0.0, 0.0, 1.0, 0.0, 0.0]), 0.375);
     for (width, height) in [(1, 1), (2, 3), (3, 2), (4, 5), (5, 4), (13, 9), (16, 7), (33, 6)] {
         let plane = speckled(width, height);
         let named = |what: &str| format!("{width} by {height} {what}");
