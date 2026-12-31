@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use rayon::slice::ParallelSliceMut as _;
 
+use super::folders::InFolders;
 use super::{Catalog, Collection, Sort, SortKey, keep_groups_together};
 use crate::entry::Entry;
 use crate::map::{Placed, part_of_world};
@@ -67,10 +68,10 @@ impl Catalog {
     pub(super) fn order(&self, chosen: &mut [usize], sort: Sort) {
         match sort.key {
             SortKey::Date => self.order_by(chosen, Entry::moment),
-            SortKey::Name => self.order_by(chosen, |entry| entry.name().to_lowercase()),
+            SortKey::Name => self.order_by(chosen, Entry::lowered_name),
             SortKey::Rating => self.order_by(chosen, |entry| (entry.meta.rating, entry.moment())),
             SortKey::Size => self.order_by(chosen, |entry| entry.facts.bytes),
-            SortKey::Folder => self.order_by(chosen, Entry::path),
+            SortKey::Folder => self.order_by(chosen, |entry| InFolders::of(entry.path())),
         }
         if sort.descending {
             chosen.reverse();

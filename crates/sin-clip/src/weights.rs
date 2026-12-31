@@ -65,6 +65,10 @@ impl Weights {
 /// The tensor's numbers in row-major order, wherever its strides put them.
 fn gather(numbers: &[f32], place: &Place) -> Option<ArrayD<f32>> {
     let count: usize = place.shape.iter().product();
+    if is_in_order(place) {
+        let kept = numbers.get(place.offset..)?.get(..count)?.to_vec();
+        return ArrayD::from_shape_vec(IxDyn(&place.shape), kept).ok();
+    }
     let mut out = Vec::with_capacity(count);
     let mut index = vec![0_usize; place.shape.len()];
     for _ in 0..count {
@@ -80,6 +84,16 @@ fn gather(numbers: &[f32], place: &Place) -> Option<ArrayD<f32>> {
         }
     }
     ArrayD::from_shape_vec(IxDyn(&place.shape), out).ok()
+}
+
+/// Whether the numbers lie one after another as they are read.
+fn is_in_order(place: &Place) -> bool {
+    let mut step = 1;
+    place.shape.iter().zip(&place.stride).rev().all(|(size, stride)| {
+        let is_next = *stride == step;
+        step *= size;
+        is_next
+    })
 }
 
 fn missing(name: &str) -> Error {

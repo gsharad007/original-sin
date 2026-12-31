@@ -72,6 +72,10 @@ impl Facts {
     /// is not in one.
     #[must_use]
     pub fn name_before_trash(&self) -> Option<&str> {
+        // WHY: asked of every photo whenever some are chosen, and taking a path apart is far slower than a look at it
+        if self.path.to_str().is_some_and(|path| !path.contains(TRASHED)) {
+            return None;
+        }
         before_trash(self.path.file_name()?.to_str()?)
     }
 }
