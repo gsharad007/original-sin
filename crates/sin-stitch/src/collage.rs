@@ -8,7 +8,6 @@ mod pile;
 use std::fs;
 use std::path::Path;
 
-use image::imageops;
 use image::{DynamicImage, Rgba, RgbaImage};
 
 use sin_catalog::{Making, Original};
@@ -18,8 +17,9 @@ use sin_engine::Cancel;
 pub use self::arrange::{Cell, grid, mosaic};
 pub use self::pile::{Spot, spots};
 use sin_cast::SaturatingFrom;
-use sin_imaging::develop::developed;
+use sin_imaging::develop::{Part, developed};
 use sin_imaging::kept::each_counted;
+use sin_imaging::laid::lay;
 use sin_imaging::picture::{decode_at, encode_jpeg, rotated};
 use sin_output::embed::embed;
 use sin_output::sheet::SheetItem;
@@ -187,13 +187,13 @@ pub fn compose(photos: &[RgbaImage], options: CollageOptions) -> RgbaImage {
         Style::Grid => grid(photos.len(), size, gap),
         Style::Mosaic => mosaic(&photos.iter().map(shape_of).collect::<Vec<_>>(), size, gap),
         Style::Pile => {
-            pile::lay(&mut canvas, photos, &spots(photos.len(), size));
+            pile::toss(&mut canvas, photos, &spots(photos.len(), size));
             return canvas;
         }
     };
     for (photo, cell) in photos.iter().zip(cells) {
         let fitted = filled(photo, cell.width, cell.height);
-        imageops::overlay(&mut canvas, &fitted, i64::from(cell.x), i64::from(cell.y));
+        lay(&mut canvas, &fitted, (i64::from(cell.x), i64::from(cell.y)));
     }
     canvas
 }
@@ -210,8 +210,8 @@ pub fn filled(photo: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     let (crop_w, crop_h) = if w * sh > h * sw { (h * sw / sh, h) } else { (w, w * sh / sw) };
     let (crop_w, crop_h) = (narrow(crop_w).max(1), narrow(crop_h).max(1));
     let (x, y) = ((photo.width() - crop_w) / 2, (photo.height() - crop_h) / 2);
-    let middle = imageops::crop_imm(photo, x, y, crop_w, crop_h).to_image();
-    sin_imaging::scale::resized_rgba(&middle, width, height)
+    let middle = Part { corner: (x, y), size: (crop_w, crop_h) };
+    sin_imaging::scale::resized_part(photo, middle, (width, height))
 }
 
 /// Saves the collage in the library's Collages folder under a new name,

@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
-use image::imageops::{self, FilterType};
+use image::imageops::FilterType;
 use image::{DynamicImage, Rgba, RgbaImage};
 use rayon::prelude::*;
 use sin_catalog::{Develop, Making, Original, Rotation};
@@ -11,6 +11,7 @@ use sin_core::ContentHash;
 
 use crate::embed::embed;
 use sin_imaging::files::create_free;
+use sin_imaging::laid::lay;
 use sin_imaging::picture::{
     LARGE_THUMB_SIDE, developed_thumbnail_at, encode_jpeg, fitted, rotated,
 };
@@ -102,7 +103,7 @@ pub fn compose(
         let Some(tile) = tile else { continue };
         let x = layout.gap + (index % columns) * step + (layout.cell - tile.width()) / 2;
         let y = layout.gap + (index / columns) * step + (layout.cell - tile.height()) / 2;
-        imageops::overlay(&mut page, &tile, i64::from(x), i64::from(y));
+        lay(&mut page, &tile, (i64::from(x), i64::from(y)));
     }
     page
 }

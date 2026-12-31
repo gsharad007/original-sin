@@ -70,14 +70,16 @@ fn exposed(rgb: [f32; 3]) -> f32 {
 
 /// How much each value differs from the four beside it.
 fn contrast(plane: &Plane) -> Plane {
-    let values = (0..plane.values.len())
-        .into_par_iter()
-        .map(|at| {
-            let (x, y) = plane.place(at);
-            let around =
-                plane.at(x - 1, y) + plane.at(x + 1, y) + plane.at(x, y - 1) + plane.at(x, y + 1);
-            4.0_f32.mul_add(-plane.at(x, y), around).abs()
-        })
-        .collect();
-    Plane { values, ..plane.clone() }
+    Plane::by_lines((plane.width, plane.height), |y, out| {
+        let y = y.cast_signed();
+        let [above, line, below] = [y - 1, y, y + 1].map(|y| plane.line(y));
+        let (first, last) = (line.first().copied(), line.last().copied());
+        let before = first.into_iter().chain(line.iter().copied());
+        let after = line.iter().skip(1).copied().chain(last);
+        let beside = before.zip(after).zip(above.iter().zip(below));
+        let values = out.iter_mut().zip(line).zip(beside);
+        for ((slot, value), ((before, after), (above, below))) in values {
+            *slot = 4.0_f32.mul_add(-value, before + after + above + below).abs();
+        }
+    })
 }
