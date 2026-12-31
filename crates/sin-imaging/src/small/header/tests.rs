@@ -52,7 +52,7 @@ fn colours_are_told_by_their_names_then_by_who_wrote_the_file() {
     assert_eq!(other(&[JFIF, PLAIN, (0xE0, b"JFXX\0")]), Some(Colours::Ycc));
     assert_eq!(other(&[(0xEE, b"Adobe\0d\0\0\0\0\x01")]), Some(Colours::Ycc));
     assert_eq!(other(&[(0xEE, b"Adobe\0d\0\0\0\0\x02")]), None);
-    assert_eq!(other(&[(0xEE, b"Others\0\0\0\0\0")]), Some(Colours::Ycc));
+    assert_eq!(other(&[(0xEE, b"Others\0\0\0\0\0\0")]), Some(Colours::Ycc));
     assert_eq!(other(&[(0xF0, b"")]), None, "kept for other kinds of JPEG");
 }
 
