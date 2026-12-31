@@ -58,8 +58,8 @@ impl Blend {
     fn moved(&self, [hue, saturation, lightness]: [f32; 3]) -> [f32; 3] {
         let [turn, more, light] = self.at(hue);
         let saturation = (saturation * (1.0 + more)).clamp(0.0, 1.0);
-        let towards = if light > 0.0 { 255.0 - lightness } else { lightness };
-        let lightness = (light * 0.5 * saturation).mul_add(towards, lightness);
+        let [up, down] = [light.max(0.0), light.min(0.0)].map(|light| light * 0.5 * saturation);
+        let lightness = up.mul_add(255.0 - lightness, down.mul_add(lightness, lightness));
         from_hsl(turn.mul_add(MOST_TURN, hue), saturation, lightness)
     }
 
@@ -82,10 +82,10 @@ impl Blend {
 #[inline]
 fn hue_of([r, g, b]: [f32; 3], high: f32, chroma: f32) -> f32 {
     let red = (g - b) / chroma;
-    let red = if red < 0.0 { red + 6.0 } else { red };
+    let red = if red.is_sign_negative() { red + 6.0 } else { red };
     let (green, blue) = ((b - r) / chroma + 2.0, (r - g) / chroma + 4.0);
-    let others = if (high - g).abs() < f32::EPSILON { green } else { blue };
-    let sector = if (high - r).abs() < f32::EPSILON { red } else { others };
+    let others = if g >= high { green } else { blue };
+    let sector = if r >= high { red } else { others };
     sector * 60.0
 }
 
@@ -93,7 +93,7 @@ fn hue_of([r, g, b]: [f32; 3], high: f32, chroma: f32) -> f32 {
 #[inline]
 fn saturation_of(chroma: f32, lightness: f32) -> f32 {
     let reach = 255.0 - (2.0f32.mul_add(lightness, -255.0)).abs();
-    if reach > 1e-3 { (chroma / reach).min(1.0) } else { 0.0 }
+    if reach > 0.0 { (chroma / reach).min(1.0) } else { 0.0 }
 }
 
 /// Hue in degrees, up to a turn past either end, saturation from 0 to 1
@@ -102,18 +102,16 @@ fn saturation_of(chroma: f32, lightness: f32) -> f32 {
 fn from_hsl(hue: f32, saturation: f32, lightness: f32) -> [f32; 3] {
     let chroma = (255.0 - (2.0f32.mul_add(lightness, -255.0)).abs()) * saturation;
     let sector = once_round(hue) / 60.0;
-    let pair = (sector * 0.5).floor().mul_add(-2.0, sector);
-    let second = chroma * (1.0 - (pair - 1.0).abs());
     let low = lightness - chroma / 2.0;
-    let within = |far: f32, share: f32, other: f32| if far < 1.0 { share } else { other };
-    let level = |far: f32| within(far, chroma, within(far - 1.0, second, 0.0)) + low;
+    // WHY: each colour is at its most up to one sector away from its own, and gone two away
+    let level = |far: f32| chroma.mul_add((2.0 - far).clamp(0.0, 1.0), low);
     [level(3.0 - (sector - 3.0).abs()), level((sector - 2.0).abs()), level((sector - 4.0).abs())]
 }
 
 /// A hue up to a turn past either end, from 0 to 360.
 #[inline]
 fn once_round(hue: f32) -> f32 {
-    let up = if hue < 0.0 { hue + 360.0 } else { hue };
+    let up = if hue.is_sign_negative() { hue + 360.0 } else { hue };
     if up >= 360.0 { up - 360.0 } else { up }
 }
 

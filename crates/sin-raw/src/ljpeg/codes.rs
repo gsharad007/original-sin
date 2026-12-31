@@ -46,8 +46,7 @@ impl Table {
         let lengths = self.offset.iter_mut().zip(&mut self.largest).skip(1);
         for ((offset, largest), &count) in lengths.zip(counts) {
             let count = i32::from(count);
-            (*offset, *largest) =
-                if count > 0 { (index - code, code + count - 1) } else { (0, -1) };
+            (*offset, *largest) = (index - code, code + count - 1);
             (code, index) = ((code + count) << 1, index + count);
         }
     }
@@ -75,7 +74,7 @@ impl Table {
     #[must_use]
     pub fn first(&self, ahead: u32) -> Option<(u32, u8)> {
         match self.short.get(usize::saturating_from(ahead >> (32 - SHORT)))? {
-            (0, _) => self.search(ahead, SHORT + 1..=LONGEST),
+            (0, _) => self.search(ahead, SHORT..=LONGEST),
             &(length, symbol) => Some((u32::from(length), symbol)),
         }
     }

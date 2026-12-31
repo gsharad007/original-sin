@@ -13,7 +13,8 @@ pub(super) struct Green {
 
 impl Green {
     pub(super) fn of(mosaic: &Mosaic) -> Self {
-        let places = (0..REPEAT * REPEAT).map(|at| (at % REPEAT, at / REPEAT));
+        // WHY: the filter is the same every REPEAT places along a row
+        let places = (0..REPEAT * REPEAT).map(|at| (at, at / REPEAT));
         let greens: Vec<_> = places.map(|place| greens(mosaic, place)).collect();
         let mut light = mosaic.light.clone();
         light.par_chunks_mut(mosaic.width.max(1)).enumerate().for_each(|(y, row)| {
@@ -42,38 +43,42 @@ type Greens = [[[(isize, f32); 2]; 3]; 2];
 /// The greens around a place of the filter, unless one is missing.
 fn greens(mosaic: &Mosaic, place: (usize, usize)) -> Option<Greens> {
     let mut greens = [[[(0, 0.0); 2]; 3]; 2];
-    for (lines, line) in greens.iter_mut().zip([(1, 0), (0, 1)]) {
+    for (lines, turned) in greens.iter_mut().zip([|(a, b)| (a, b), |(a, b)| (b, a)]) {
         for (pair, step) in lines.iter_mut().zip([-1, 0, 1]) {
-            let ends = [-1, 1].map(|way| end(mosaic, place, (line, step, way)));
+            let ends = [-1, 1].map(|way| end(mosaic, place, (turned((0, step)), turned((way, 0)))));
             *pair = [ends[0]?, ends[1]?];
         }
     }
     Some(greens)
 }
 
-/// Where the nearest green lies one way along a line so many steps beside a
-/// place.
+/// Where the nearest green lies one way along a line that goes past a place
+/// so far beside it.
 fn end(
     mosaic: &Mosaic,
     (x, y): (usize, usize),
-    ((dx, dy), step, way): (Place, isize, isize),
+    ((right, below), way): (Place, Place),
 ) -> Option<(isize, f32)> {
-    let place = (x.cast_signed() + dy * step, y.cast_signed() + dx * step);
-    let far = steps_to_green(mosaic, place, (dx * way, dy * way))?;
-    let (along, down) = (dy * step + dx * way * far, dx * step + dy * way * far);
+    let far = steps_to_green(mosaic, (x.cast_signed() + right, y.cast_signed() + below), way)?;
+    let (along, down) = (right + way.0 * far, below + way.1 * far);
     Some((down * mosaic.width.cast_signed() + along, steps(far)))
 }
 
 /// Fills in green along a row at each place where the filter is as it is
 /// at `x`, unless it is seen there.
 fn fill(mosaic: &Mosaic, (x, y): (usize, usize), (greens, row): (Option<&Greens>, &mut [f32])) {
-    let is_within = |at: usize, size: usize| at >= 4 && at + 4 < size;
-    let greens = greens.filter(|_| is_within(y, mosaic.height));
+    let greens = greens.filter(|_| is_inside(y, mosaic.height));
     let row = if mosaic.colour(x, y) == 1 { &mut [] } else { row };
     for (x, slot) in row.iter_mut().enumerate().skip(x).step_by(REPEAT) {
-        let near = greens.filter(|_| is_within(x, mosaic.width));
+        let near = greens.filter(|_| is_inside(x, mosaic.width));
         *slot = near.map_or_else(|| green(mosaic, (x, y)), |greens| known(mosaic, (x, y), greens));
     }
+}
+
+/// Whether every green a place is worked out from is on the sensor, three
+/// away along a line one beside it at the furthest.
+const fn is_inside(at: usize, size: usize) -> bool {
+    at >= 4 && at + 4 < size
 }
 
 /// Green at `x`, `y`, given where the greens it is worked out from lie.
@@ -91,8 +96,8 @@ fn known(mosaic: &Mosaic, (x, y): (usize, usize), greens: &Greens) -> f32 {
 /// Green at `x`, `y` from the greens to both sides and above and below.
 fn green(mosaic: &Mosaic, (x, y): (usize, usize)) -> f32 {
     let (x, y) = (x.cast_signed(), y.cast_signed());
-    let level = [-1, 0, 1].map(|step| pair(mosaic, (x, y + step), false));
-    let flat = [-1, 0, 1].map(|step| pair(mosaic, (x + step, y), true));
+    let level = [(x, y - 1), (x, y), (x, y + 1)].map(|place| pair(mosaic, place, false));
+    let flat = [(x - 1, y), (x, y), (x + 1, y)].map(|place| pair(mosaic, place, true));
     evened(between(level), between(flat))
 }
 
@@ -169,22 +174,4 @@ fn steps(far: isize) -> f32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::super::super::super::filter::{Pattern, tests::XTRANS};
-    use super::*;
-
-    #[test]
-    fn green_from_places_known_beforehand_is_as_when_they_are_looked_for() {
-        let (width, height) = (31, 26);
-        let light = (0..width * height)
-            .map(|at| steps(isize::try_from(at * 37 % 101).unwrap_or(0)) / 101.0);
-        let pattern = Pattern::XTrans(XTRANS);
-        let mosaic = Mosaic { width, height, pattern, light: light.collect() };
-        let filled = Green::of(&mosaic);
-        for (x, y) in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {
-            let seen = mosaic.colour(x, y) == 1;
-            let wanted = if seen { mosaic.line(y)[x] } else { green(&mosaic, (x, y)) };
-            assert_eq!(filled.at(x, y), wanted, "{x} {y}");
-        }
-    }
-}
+mod tests;

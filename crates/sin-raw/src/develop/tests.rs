@@ -111,20 +111,41 @@ fn a_smooth_ramp_is_filled_in_exactly_inside_the_edges() {
 }
 
 /// A sensor whose readings have no pattern to them.
-fn speckled((width, height): (usize, usize)) -> Sensor {
+fn speckled(pattern: Pattern, (width, height): (usize, usize)) -> Sensor {
     let mut state = 7_u32;
     let mut next = |_| {
         state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
         f32::nearest_from(state >> 8) / 16_777_216.0
     };
     let light = (0..width * height).map(&mut next).collect();
-    Sensor { width, height, layout: Layout::Filtered(BAYER), light }
+    Sensor { width, height, layout: Layout::Filtered(pattern), light }
+}
+
+#[test]
+fn a_small_picture_averages_each_block_of_the_filter() {
+    for (pattern, block, across) in [(BAYER, 2, 7), (Pattern::XTrans(XTRANS), 3, 5)] {
+        let sensor = speckled(pattern, (across * block + 1, 4 * block));
+        let (width, light) = (sensor.width, sensor.light.clone());
+        let small = demosaic(sensor, [1.0; 3], true);
+        assert_eq!((small.width, small.height), (across, 4));
+        for (at, pixel) in pixels(&small).into_iter().enumerate() {
+            let places = (0..block * block).map(|cell| (cell % block, cell / block));
+            let places = places.map(|(x, y)| (at % across * block + x, at / across * block + y));
+            let mean = |colour| {
+                let own = places.clone().filter(|&(x, y)| pattern.colour(x, y) == colour);
+                let seen: Vec<f32> = own.map(|(x, y)| light[y * width + x]).collect();
+                seen.iter().sum::<f32>() / f32::nearest_from(seen.len())
+            };
+            let is_near = pixel.iter().zip([0, 1, 2].map(mean)).all(|(&a, b)| close(a, b));
+            assert!(is_near, "{pattern:?} at {at}");
+        }
+    }
 }
 
 #[test]
 fn many_pixels_at_once_come_out_as_one_by_one() {
     // WHY: a row this long is worked in lanes, and each of these four columns one by one
-    let whole = speckled((39, 7));
+    let whole = speckled(BAYER, (39, 7));
     let made = pixels(&demosaic(whole.clone(), [1.1, 1.0, 1.3], false));
     for left in [0, 6, 14, 20, 28] {
         let rows = whole.light.chunks(39).flat_map(|row| row[left..left + 11].to_vec());

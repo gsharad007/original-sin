@@ -122,3 +122,24 @@ fn mixed<T, const N: usize>(row: &mut [T], channels: &[Vec<f32>; 4], scale: impl
         pixel.iter_mut().zip(channels).for_each(|(slot, light)| *slot = scale(*light));
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opacity_is_taken_out_of_colours_but_where_nothing_shows() {
+        let mut opacity = [-0.5, 0.0, 0.5, 1.5];
+        kept_within(&mut opacity);
+        assert_eq!(opacity, [0.0, 0.0, 0.5, 1.0]);
+        let mut colour = [0.25; 4];
+        divided(&mut colour, &opacity);
+        assert_eq!(colour, [0.25, 0.25, 0.5, 0.25]);
+    }
+
+    #[test]
+    fn rows_have_room_for_a_pair_past_the_last_pixel() {
+        let drawing = Drawing { tiles: Vec::new(), tile: (5, 1), columns: 1, size: (5, 1) };
+        assert!(drawing.lines().channels.iter().all(|channel| channel.len() == 7));
+    }
+}

@@ -57,3 +57,25 @@ pub(super) fn uncompressed(order: Order, pieces: &[Piece<'_>], shape: &Shape) ->
     });
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pieces_keep_to_their_own_place() {
+        let bytes: Vec<u8> = (1..=36).collect();
+        let shape = Shape { width: 4, height: 3, samples: 3, bits: 8 };
+        // WHY: the second has a row more than it is long, and the third's place is left be
+        let piece = |left, top, long, bytes| Piece { left, top, wide: 2, long, bytes };
+        let pieces =
+            [piece(0, 0, 3, &bytes[..18]), piece(2, 0, 2, &bytes[18..]), piece(2, 2, 1, &[])];
+        let found = uncompressed(Order::Little, &pieces, &shape);
+        let expected = [
+            [1, 2, 3, 4, 5, 6, 19, 20, 21, 22, 23, 24],
+            [7, 8, 9, 10, 11, 12, 25, 26, 27, 28, 29, 30],
+            [13, 14, 15, 16, 17, 18, 0, 0, 0, 0, 0, 0],
+        ];
+        assert_eq!(found, expected.concat());
+    }
+}

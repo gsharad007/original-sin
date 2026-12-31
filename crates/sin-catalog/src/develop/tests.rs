@@ -95,6 +95,20 @@ fn fine_tables_agree_with_the_byte_tables_and_keep_levels_apart() {
 }
 
 #[test]
+fn a_grade_weighs_each_colour_against_the_brightness_of_all() {
+    let near = |found: [f32; 3], expected: [f32; 3]| {
+        let is_near = found.iter().zip(expected).all(|(a, b)| (a - b).abs() < 0.01);
+        assert!(is_near, "{found:?}, not {expected:?}");
+    };
+    // WHY: the brightness of this one is 82.05, by the weights of BT.601
+    let rgb = [100.0, 50.0, 200.0];
+    let sepia = Develop { finish: Finish::Sepia, ..Develop::default() }.grade().mix();
+    near(sepia.apply(rgb), [95.7935, 79.9475, 62.358]);
+    let half = Develop { saturation: -50, ..Develop::default() }.grade().mix();
+    near(half.apply(rgb), [91.025, 66.025, 141.025]);
+}
+
+#[test]
 fn grades_keep_the_fractions_of_deep_levels() {
     let grade = Develop { warmth: 40, saturation: 30, ..Develop::default() }.grade();
     let whole = grade.mix().apply([100.0, 61.0, 31.0]).map(|l| l.clamp(0.0, 255.0).round());

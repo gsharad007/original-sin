@@ -60,6 +60,24 @@ fn colour() -> impl Strategy<Value = [f32; 3]> {
     prop_oneof![any, whole, alike]
 }
 
+#[test]
+fn only_greys_are_left_be() {
+    let turned = Bands { hue: [100; 8], ..Bands::default() }.blend();
+    let faint = [5e-4, 0.0, 0.0];
+    assert_eq!(turned.apply(faint), faint, "as good as grey");
+    let slight = [1e-3, 0.0, 0.0];
+    assert_ne!(turned.apply(slight), slight, "has a hue");
+}
+
+#[test]
+fn black_and_white_have_no_saturation() {
+    let found = [(0.0, 0.0), (0.0, 255.0), (10.0, 5.0), (100.0, 127.5)]
+        .map(|(chroma, lightness)| saturation_of(chroma, lightness));
+    let expected = [0.0, 0.0, 1.0, 100.0 / 255.0];
+    let is_near = found.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-6);
+    assert!(is_near, "{found:?}, not {expected:?}");
+}
+
 proptest! {
     #[test]
     fn a_colour_comes_out_as_it_does_step_by_step(

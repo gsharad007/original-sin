@@ -41,6 +41,17 @@ fn draw(style: Style) -> Collage {
 }
 
 #[test]
+fn a_space_is_filled_with_the_middle_of_a_photo() {
+    let lit = |is_middle| if is_middle { Rgba([255; 4]) } else { Rgba([0, 0, 0, 255]) };
+    let wide = RgbaImage::from_fn(41, 20, |x, _| lit((10..30).contains(&x)));
+    let tall = RgbaImage::from_fn(20, 41, |_, y| lit((10..30).contains(&y)));
+    for photo in [wide, tall] {
+        let found = filled(&photo, 20, 20);
+        assert!(found.pixels().all(|pixel| pixel.0 == [255; 4]));
+    }
+}
+
+#[test]
 fn grids_and_mosaics_fill_their_spaces_in_order() {
     for style in [Style::Grid, Style::Mosaic] {
         let collage = draw(style).picture;

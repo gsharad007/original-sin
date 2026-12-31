@@ -276,6 +276,16 @@ mod tests {
     }
 
     #[test]
+    fn photos_are_put_in_order_by_their_names_whatever_their_letters() {
+        let mut entry = entry();
+        entry.facts.path = PathBuf::from("2024/Beach Day.JPG");
+        assert_eq!(entry.lowered_name(), "beach day.jpg");
+        entry.copy = 2;
+        assert_eq!(entry.lowered_name(), entry.name().to_lowercase());
+        assert!(entry.lowered_name().ends_with("(copy 2)"));
+    }
+
+    #[test]
     fn an_entry_falls_back_from_its_own_metadata_to_the_file() {
         let mut entry = entry();
         assert_eq!(entry.caption(), None);

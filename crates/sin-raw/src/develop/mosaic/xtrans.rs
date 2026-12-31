@@ -61,7 +61,8 @@ fn nearness(squared: isize) -> f32 {
 
 /// How much each place counts, row by row from the far corner.
 fn all_nearness() -> [[f32; ACROSS]; ACROSS] {
-    let steps = [-REACH, -1, 0, 1, REACH];
+    // WHY: how far off a place is, whichever way
+    let steps = [REACH, 1, 0, 1, REACH];
     steps.map(|dy| steps.map(|dx| nearness(dx * dx + dy * dy)))
 }
 

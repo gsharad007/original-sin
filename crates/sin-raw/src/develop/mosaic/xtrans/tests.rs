@@ -63,6 +63,17 @@ fn a_colour_keeps_to_its_side_of_an_edge() {
 }
 
 #[test]
+fn all_but_the_ends_of_a_row_are_worked_on_many_at_once() {
+    let shared = |width: usize| {
+        let (many, single) = shares(width);
+        (many.collect::<Vec<_>>(), single.collect::<Vec<_>>())
+    };
+    assert_eq!(shared(37), (vec![2, 18], vec![0, 1, 34, 35, 36]));
+    assert_eq!(shared(19), (vec![], (0..19).collect()));
+    assert_eq!(shared(1), (vec![], vec![0]));
+}
+
+#[test]
 fn many_pixels_at_once_come_out_as_one_by_one() {
     let mut state = 7_u32;
     let mut reading = |_| {

@@ -167,6 +167,11 @@ mod tests {
         assert_eq!(page.dimensions(), (2 * 44 + 4, 2 * 44 + 4));
         assert!(page.get_pixel(24, 24).0[0] > 200 && page.get_pixel(24, 24).0[1] < 60);
         assert_eq!(page.get_pixel(68, 24).0, [255; 4]);
+        let ink = page.enumerate_pixels().filter(|(_, y, pixel)| *y >= 44 && pixel.0[1] < 128);
+        let (across, down): (Vec<_>, Vec<_>) = ink.map(|(x, y, _)| (x, y)).unzip();
+        let ends = |at: &[u32]| (at.iter().min().copied(), at.iter().max().copied());
+        assert_eq!(ends(&across), (Some(4), Some(43)), "the third is below the first");
+        assert_eq!(ends(&down), (Some(58), Some(77)), "in the middle of its cell");
         let saved = save(&page, (root.path(), "sheet.jpg"), &layout.making(&items)).expect("save");
         assert_eq!(image::image_dimensions(&saved).expect("dims"), page.dimensions());
         let said = sin_catalog::xmp::making_in(&fs::read(saved).expect("read"));

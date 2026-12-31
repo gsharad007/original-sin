@@ -81,3 +81,17 @@ fn tinted(green: &[f32; LANES], Sums { sum, total }: &Sums) -> [f32; LANES] {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_colour_seen_nowhere_near_is_as_green() {
+        let (mut sum, mut total) = ([0.0; LANES], [0.0; LANES]);
+        (sum[1], total[1]) = (0.5, 2.0);
+        let mut expected = [0.5; LANES];
+        expected[1] = 0.75;
+        assert_eq!(tinted(&[0.5; LANES], &Sums { sum, total }), expected);
+    }
+}

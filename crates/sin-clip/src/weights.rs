@@ -109,15 +109,20 @@ mod tests {
     use super::*;
     use crate::pickle::Kind;
 
+    fn place(offset: usize, shape: &[usize], stride: &[usize]) -> Place {
+        let (shape, stride) = (shape.to_vec(), stride.to_vec());
+        Place { storage: "0".into(), kind: Kind::Float, offset, shape, stride }
+    }
+
+    #[test]
+    fn only_tensors_kept_as_they_are_read_are_copied_whole() {
+        assert!(is_in_order(&place(7, &[4, 2, 3], &[6, 3, 1])));
+        assert!(!is_in_order(&place(0, &[3, 2], &[1, 3])), "turned");
+        assert!(!is_in_order(&place(0, &[2, 3], &[4, 1])), "part of a wider one");
+    }
+
     #[test]
     fn strided_tensors_are_gathered_in_order() {
-        let place = |offset, shape: &[usize], stride: &[usize]| Place {
-            storage: "0".into(),
-            kind: Kind::Float,
-            offset,
-            shape: shape.to_vec(),
-            stride: stride.to_vec(),
-        };
         let numbers: Vec<f32> = (0_u8..6).map(f32::from).collect();
         let plain = gather(&numbers, &place(0, &[2, 3], &[3, 1])).expect("plain");
         assert_eq!(plain.iter().copied().collect::<Vec<_>>(), [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);

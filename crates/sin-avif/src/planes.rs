@@ -48,22 +48,8 @@ impl Chroma {
     /// pixels it covers.
     pub(super) fn line(&self, y: usize, ([u, v], spare): ([&mut [f32]; 2], &mut Vec<f32>)) {
         let place = sited(y, self.shifts.1, self.size.1);
-        self.blended((&self.u, place), (u, spare));
-        self.blended((&self.v, place), (v, spare));
-    }
-
-    fn blended(
-        &self,
-        (plane, (down, above, below)): (&Samples, (f32, usize, usize)),
-        (out, spare): (&mut [f32], &mut Vec<f32>),
-    ) {
-        self.spread((plane, above), out);
-        if down > 0.0 {
-            spare.resize(out.len(), 0.0);
-            self.spread((plane, below), spare);
-            let both = out.iter_mut().zip(spare);
-            both.for_each(|(top, bottom)| *top = (*bottom - *top).mul_add(down, *top));
-        }
+        blended(place, (u, spare), |y, out| self.spread((&self.u, y), out));
+        blended(place, (v, spare), |y, out| self.spread((&self.v, y), out));
     }
 
     /// A row of a colour plane blended across to as many samples as luma
@@ -76,6 +62,21 @@ impl Chroma {
         plane.line(y, &mut coded);
         coded.extend(coded.last().copied());
         doubled(&coded, out);
+    }
+}
+
+/// The row at a place between two others, which `row` draws.
+fn blended(
+    (down, above, below): (f32, usize, usize),
+    (out, spare): (&mut [f32], &mut Vec<f32>),
+    mut row: impl FnMut(usize, &mut [f32]),
+) {
+    row(above, out);
+    if down > 0.0 {
+        spare.resize(out.len(), 0.0);
+        row(below, spare);
+        let both = out.iter_mut().zip(spare);
+        both.for_each(|(top, bottom)| *top = (*bottom - *top).mul_add(down, *top));
     }
 }
 
@@ -112,9 +113,45 @@ pub(super) fn chroma(picture: &Picture) -> Option<Chroma> {
         PixelLayout::I422 => (1, 0),
         PixelLayout::I444 => (0, 0),
     };
-    let half = |side: u32, by: usize| (usize::saturating_from(side) + by) >> by;
-    let size = (half(picture.width(), shifts.0), half(picture.height(), shifts.1));
+    let size = (halved(picture.width(), shifts.0), halved(picture.height(), shifts.1));
     let [u, v] = [PlanarImageComponent::U, PlanarImageComponent::V]
         .map(|component| Samples::of(picture, component));
     Some(Chroma { u, v, shifts, size })
+}
+
+/// How many samples cover a side halved `times` times, once at most.
+fn halved(side: u32, times: usize) -> usize {
+    (usize::saturating_from(side) + times) >> times
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_lie_midway_between_the_pixels_they_cover() {
+        let four = [0, 1, 2, 3, 6, 7].map(|at| sited(at, 1, 4));
+        let expected =
+            [(0.0, 0, 0), (0.25, 0, 1), (0.75, 0, 1), (0.25, 1, 2), (0.75, 2, 3), (0.25, 3, 3)];
+        assert_eq!(four, expected);
+        assert_eq!(sited(5, 0, 9), (0.0, 5, 5), "not halved");
+        assert_eq!([halved(5, 1), halved(6, 1), halved(5, 0)], [3, 3, 5]);
+    }
+
+    #[test]
+    fn a_row_between_two_is_blended_from_both() {
+        let mut asked = Vec::new();
+        let mut found = |place| {
+            let mut out = [0.0; 3];
+            blended(place, (&mut out, &mut Vec::new()), |y, row| {
+                asked.push(y);
+                row.fill(f32::nearest_from(y * 100));
+            });
+            out
+        };
+        assert_eq!(found((0.25, 1, 2)), [125.0; 3]);
+        assert_eq!(found((0.75, 1, 2)), [175.0; 3]);
+        assert_eq!(found((0.0, 4, 5)), [400.0; 3]);
+        assert_eq!(asked, [1, 2, 1, 2, 4], "a row right on another needs no more");
+    }
 }
