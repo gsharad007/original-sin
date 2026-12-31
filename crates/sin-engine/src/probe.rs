@@ -128,8 +128,8 @@ fn offset_seconds(text: &str) -> Option<i64> {
         None => (-1, text.strip_prefix('-')?),
     };
     let (hours, minutes) = rest.split_once(':')?;
-    let (hours, minutes) = (hours.parse::<i64>().ok()?, minutes.parse::<i64>().ok()?);
-    (hours <= 14 && minutes < 60).then_some(sign * (hours * 3600 + minutes * 60))
+    let (hours, minutes) = (hours.parse::<u8>().ok()?, minutes.parse::<u8>().ok()?);
+    (hours <= 14 && minutes < 60).then(|| sign * 60 * (60 * i64::from(hours) + i64::from(minutes)))
 }
 
 fn camera(exif: &exif::Exif) -> Option<Camera> {
@@ -329,7 +329,8 @@ mod tests {
         assert_eq!(offset_seconds("+09:00"), Some(9 * 3600));
         assert_eq!(offset_seconds(" -03:30\0"), Some(-(3 * 3600 + 1800)));
         assert_eq!(offset_seconds("+14:00"), Some(14 * 3600));
-        for wrong in ["+15:00", "+09:60", "09:00", "+0900", "", "+aa:bb", "   :  "] {
+        let far = "+-9223372036854775807:00";
+        for wrong in ["+15:00", "+09:60", "09:00", "+0900", "", "+aa:bb", "   :  ", "+-9:00", far] {
             assert_eq!(offset_seconds(wrong), None, "{wrong}");
         }
     }

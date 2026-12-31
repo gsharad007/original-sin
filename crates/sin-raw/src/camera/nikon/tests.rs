@@ -157,6 +157,17 @@ fn lossy_rows_change_table_at_the_split_and_pass_through_the_curve() {
 }
 
 #[test]
+fn differences_that_only_ever_grow_stay_at_the_brightest() {
+    let curve = (0..=u16::MAX).take(CURVE).collect();
+    let scheme = Scheme { table: 2, split: 0, first: [[i32::MAX - 6; 2]; 2], curve };
+    let mut writer = Writer::default();
+    (0..6).for_each(|_| put(&mut writer, &codes(2), 5));
+    assert_eq!(scheme.decode(&writer.bytes, (6, 1)), Some(vec![0x3fff; 6]));
+    let first = [[i32::MAX - 1; 2]; 2];
+    assert_eq!(Scheme { first, ..scheme }.decode(&writer.bytes, (2, 1)), Some(vec![0x3fff; 2]));
+}
+
+#[test]
 fn differences_shifted_by_lossy_tables_put_back_a_half_step() {
     let difference_of = |symbol: u8, bytes: &[u8]| difference(symbol, &mut Reader::new(bytes));
     assert_eq!(difference_of(0, &[0xFF]), 0);

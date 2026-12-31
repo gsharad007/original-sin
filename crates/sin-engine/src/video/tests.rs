@@ -215,3 +215,10 @@ fn a_real_mov_from_ffmpeg_gives_its_live_photo_identifier() {
     let bytes = std::fs::read(&clip).expect("clip");
     assert_eq!(said(&sniffed(&bytes, 4096).expect("moov")).live, LiveId::parse(id));
 }
+
+#[test]
+fn a_video_from_a_year_no_calendar_has_says_no_time() {
+    let made = |seconds: u64| recorded(&[&[1, 0, 0, 0][..], &seconds.to_be_bytes()].concat());
+    assert_eq!(made(1_700_000_000 + 2_082_844_800), Some(UtcSecond::from_unix(1_700_000_000)));
+    assert_eq!([i64::MAX.unsigned_abs(), 400_000_000_000].map(made), [None; 2]);
+}

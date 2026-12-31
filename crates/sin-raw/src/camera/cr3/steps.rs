@@ -1,6 +1,8 @@
 //! How coarsely a band's numbers were kept: each is a count of steps, and
 //! the steps are given by a number, six of which double them.
 
+use sin_cast::SaturatingFrom;
+
 use super::super::super::bits::Reader;
 use super::codes::{Codes, Limits, Size, signed};
 use super::lines::{Kind, Lines};
@@ -63,9 +65,10 @@ const fn from_file(number: i32) -> i32 {
 fn merged(numbers: &[i32], across: usize, halvings: u32) -> Vec<i32> {
     let (rows, down) = (1 << halvings, numbers.len() / across);
     let number = |x: usize, y: usize| numbers.get(y.min(down - 1) * across + x);
-    let sum = |x: usize, y: usize| (y..y + rows).filter_map(|y| number(x, y)).sum::<i32>();
+    let known = |x: usize, y: usize| number(x, y).copied().map(i64::from);
+    let sum = |x: usize, y: usize| (y..y + rows).filter_map(|y| known(x, y)).sum::<i64>();
     let places = (0..down).step_by(rows).flat_map(|y| (0..across).map(move |x| (x, y)));
-    places.map(|(x, y)| step(sum(x, y) / (1 << halvings))).collect()
+    places.map(|(x, y)| step(i32::saturating_from(sum(x, y) / (1 << halvings)))).collect()
 }
 
 /// How a band's steps are given.

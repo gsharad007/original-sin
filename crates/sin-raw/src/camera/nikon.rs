@@ -158,10 +158,10 @@ impl Scheme {
                 (&mut first[1], &mut last[1])
             };
             if column < 2 {
-                *start += difference;
+                *start = start.saturating_add(difference);
                 *now = *start;
             } else {
-                *now += difference;
+                *now = now.saturating_add(difference);
             }
             let at = usize::try_from((*now).clamp(0, 0x3fff)).ok()?;
             out.push(*self.curve.get(at)?);

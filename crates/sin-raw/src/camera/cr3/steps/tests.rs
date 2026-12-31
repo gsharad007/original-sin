@@ -33,6 +33,7 @@ fn a_tiles_steps_serve_each_level() {
 fn rows_past_the_end_take_the_last_ones_steps() {
     assert_eq!(merged(&[10, 16, 28], 1, 1), [step(13), step(28)]);
     assert_eq!(merged(&[10, 16, 28], 1, 2), [step(20)]);
+    assert_eq!(merged(&[i32::MAX, i32::MAX, i32::MIN], 1, 1), [step(96), step(0)], "at the widest");
 }
 
 #[test]

@@ -172,7 +172,13 @@ fn recorded(mvhd: &[u8]) -> Option<UtcSecond> {
         _ => return None,
     };
     let unix = seconds - FROM_1904;
-    (unix > EARLIEST).then(|| UtcSecond::from_unix(unix))
+    told(unix).filter(|_| unix > EARLIEST)
+}
+
+/// The universal time so many seconds after 1970; none past the years a
+/// calendar has, which only a broken file says.
+pub(crate) fn told(seconds: i64) -> Option<UtcSecond> {
+    Timestamp::from_second(seconds).ok().map(|_| UtcSecond::from_unix(seconds))
 }
 
 /// How far ahead of universal time this zone's clocks were then, in
