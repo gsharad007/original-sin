@@ -183,7 +183,8 @@ mod tests {
 
     #[test]
     fn photos_come_out_turned_once_not_twice() {
-        let image = decode(TURNED).expect("decodes");
+        let image = exact(TURNED).expect("the exact decoder reads it, not the fallback");
+        assert_eq!(decode(TURNED).as_ref(), Some(&image));
         assert_eq!(image.dimensions(), (64, 96), "the stored rotation is applied once");
         let (left, right) = (image.get_pixel(2, 48), image.get_pixel(61, 48));
         assert!(left[2] > 200 && right[0] > 200, "the red top turned to the right");
