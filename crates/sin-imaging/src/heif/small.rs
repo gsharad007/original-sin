@@ -76,7 +76,7 @@ mod tests {
     /// A 640 x 480 gradient with a red block, and a picture of it 320 across.
     const THUMBED: &[u8] = include_bytes!("../../tests/fixtures/thumbed.heic");
     const TURNED: &[u8] = include_bytes!("../../tests/fixtures/turned.heic");
-    /// 64 by 48 pixels, half of them see-through, and a picture of it 32 across.
+    /// 256 by 128 pixels, half of them see-through, and a picture of it 128 across.
     const CLEAR: &[u8] = include_bytes!("../../tests/fixtures/clear.heic");
 
     #[test]

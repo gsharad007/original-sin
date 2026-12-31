@@ -31,3 +31,16 @@ fn a_photo_weighs_nothing_where_it_does_not_reach() {
     assert_eq!([weight(0, 60), weight(1, 60), weight(1, 90)], [1.0, 0.0, 1.0]);
     assert_eq!([weight(0, 139), weight(1, 139)], [0.0, 0.0], "past the edge of both");
 }
+
+#[test]
+fn how_near_a_photos_middle_is_goes_by_how_far_it_reaches() {
+    let plan = plan();
+    let drawing = Drawing::new(&plan);
+    let (across, down) = plan.laid[0].lens.reach();
+    let points = [(0.0, 0.0), (across, 0.0), (0.0, -down), (across / 4.0, down / 2.0)];
+    let found = points.map(|(u, v)| drawing.nearness(0, (u - 20.0, v)));
+    assert!(found.iter().zip([0.0, 1.0, 1.0, 0.5]).all(|(a, b)| (a - b).abs() < 1e-9), "{found:?}");
+    let holds = |u, v| drawing.holds(0, (u - 20.0, v));
+    assert!(holds(0.0, 29.0) && holds(47.0, 0.0));
+    assert!(!holds(47.0, 29.0), "a photo's corners are bent out of the cylinder's");
+}
