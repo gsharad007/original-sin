@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# usage: .githooks/commit-msg <file> (git runs it; scripts/install-hooks.sh turns it on)
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+scripts/hooks.sh commit-msg "$@"

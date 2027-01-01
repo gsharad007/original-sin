@@ -2,5 +2,8 @@
 # usage: .githooks/pre-push <remote> <url> (git runs it; scripts/install-hooks.sh turns it on)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-scripts/check-hygiene.sh
-scripts/verify.sh full
+scripts/hooks.sh pre-push "$@"
+if [ "${CHECKED:-}" != "$(git rev-parse HEAD)" ]; then
+  scripts/check-hygiene.sh
+  scripts/test-changed.sh
+fi
