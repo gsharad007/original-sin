@@ -49,6 +49,31 @@ impl Pattern {
         colour.map_or(1, |&colour| usize::from(colour))
     }
 
+    /// The colours along row `y` from the left, without end.
+    pub(super) fn along(&self, y: usize) -> impl Iterator<Item = usize> {
+        let row = match self {
+            Self::Bayer(rows) => rows.get(y % 2).map(<[u8; 2]>::as_slice),
+            Self::XTrans(rows) => rows.get(y % 6).map(<[u8; 6]>::as_slice),
+        };
+        row.unwrap_or_default().iter().cycle().map(|&colour| usize::from(colour))
+    }
+
+    /// The value its colour has at each place of a row `width` long, for
+    /// each row until the filter repeats.
+    pub(super) fn spread(&self, values: [f32; 3], width: usize) -> Vec<Vec<f32>> {
+        let value = |colour: usize| values.get(colour).copied().unwrap_or_default();
+        let row = |y: usize| self.along(y).take(width).map(value).collect();
+        (0..self.repeat()).map(row).collect()
+    }
+
+    /// How many rows down the filter repeats.
+    const fn repeat(&self) -> usize {
+        match self {
+            Self::Bayer(_) => 2,
+            Self::XTrans(_) => 6,
+        }
+    }
+
     /// The filter as it falls on the part of the sensor from `left`, `top`.
     pub(super) fn from(self, (left, top): (usize, usize)) -> Self {
         match self {

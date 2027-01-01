@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 use serde::de::IgnoredAny;
-use sin_core::{Extras, Google, MediaKind, UtcSecond, untitled};
+use sin_core::{Extras, Google, MediaKind, UtcSecond, untitled, year_of};
 
 use crate::sidecar::{self, Stamp};
 
@@ -72,27 +72,6 @@ pub(crate) enum Beside {
     Photo(Told),
 }
 
-/// The words Google puts before the year to name the folder of a year.
-const YEARS: [&str; 9] = [
-    "Photos from ",
-    "Photos de ",
-    "Fotos von ",
-    "Fotos aus ",
-    "Fotos de ",
-    "Fotos del ",
-    "Foto del ",
-    "Foto's uit ",
-    "Foton fr\u{e5}n ",
-];
-
-/// Whether an album of this title is only the photos of a year.
-fn is_year(title: &str) -> bool {
-    YEARS
-        .iter()
-        .filter_map(|words| title.strip_prefix(words))
-        .any(|year| year.len() == 4 && year.bytes().all(|digit| digit.is_ascii_digit()))
-}
-
 /// What the photo's file says of it besides when it was taken.
 pub(crate) fn told(json: &str) -> Told {
     let raw: RawTold = serde_json::from_str(json).unwrap_or_default();
@@ -142,7 +121,7 @@ pub(crate) fn beside(json: &str, is_albums: bool) -> Option<Beside> {
     }
     let title = album(json).or_else(|| title_alone(json).filter(|_| is_albums))?;
     let title = title.trim();
-    (!title.is_empty() && !is_year(title)).then(|| Beside::Album(title.to_owned()))
+    (!title.is_empty() && year_of(title).is_none()).then(|| Beside::Album(title.to_owned()))
 }
 
 /// The title of the album the file is about, if it is about one.

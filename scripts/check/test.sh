@@ -12,6 +12,8 @@ mapfile -t own < <(awk '/^\[/ { t = /^\[\[test\]\]/; name = "" } t && $1 == "nam
 filter="all()"
 named=()
 for test in "${own[@]}"; do filter="$filter - binary($test)"; named+=(--test "$test"); done
+# WHY: a release links the whole app as one, minutes for each test program; test-shipped.sh tests that build
+export CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO:-thin}
 cargo=(--workspace --all-features --locked)
 run() {
   cargo nextest run --no-fail-fast "${cargo[@]}" "$@" -E "$filter"

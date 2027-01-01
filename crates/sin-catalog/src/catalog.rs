@@ -34,6 +34,7 @@ mod thrown;
 mod alike;
 mod changed;
 mod copies;
+mod folders;
 mod select;
 
 mod spans;

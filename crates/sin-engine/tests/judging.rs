@@ -172,7 +172,7 @@ fn a_corrupt_cache_file_is_ignored() {
 fn a_quick_scan_says_the_same_after_a_deep_one_as_before() {
     let (world, cache) = (world(), TempDir::new().unwrap());
     put(world.library.path(), "2024/S.jpg", &encode(&gradient(400, 300)));
-    put(world.takeout.path(), "Photos from 2024/S.jpg", &encode(&gradient(200, 150)));
+    put(world.takeout.path(), "Photos from 2024/T.jpg", &encode(&gradient(200, 150)));
     let verdict = |depth| {
         let cache_folder = Some(cache.path().into());
         let options = ScanOptions { cache_folder, ..ScanOptions::new(depth) };

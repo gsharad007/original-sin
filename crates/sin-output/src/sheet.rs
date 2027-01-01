@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
-use image::imageops::{self, FilterType};
+use image::imageops::FilterType;
 use image::{DynamicImage, Rgba, RgbaImage};
 use rayon::prelude::*;
 use sin_catalog::{Develop, Making, Original, Rotation};
@@ -11,6 +11,7 @@ use sin_core::ContentHash;
 
 use crate::embed::embed;
 use sin_imaging::files::create_free;
+use sin_imaging::laid::lay;
 use sin_imaging::picture::{
     LARGE_THUMB_SIDE, developed_thumbnail_at, encode_jpeg, fitted, rotated,
 };
@@ -102,7 +103,7 @@ pub fn compose(
         let Some(tile) = tile else { continue };
         let x = layout.gap + (index % columns) * step + (layout.cell - tile.width()) / 2;
         let y = layout.gap + (index / columns) * step + (layout.cell - tile.height()) / 2;
-        imageops::overlay(&mut page, &tile, i64::from(x), i64::from(y));
+        lay(&mut page, &tile, (i64::from(x), i64::from(y)));
     }
     page
 }
@@ -166,6 +167,11 @@ mod tests {
         assert_eq!(page.dimensions(), (2 * 44 + 4, 2 * 44 + 4));
         assert!(page.get_pixel(24, 24).0[0] > 200 && page.get_pixel(24, 24).0[1] < 60);
         assert_eq!(page.get_pixel(68, 24).0, [255; 4]);
+        let ink = page.enumerate_pixels().filter(|(_, y, pixel)| *y >= 44 && pixel.0[1] < 128);
+        let (across, down): (Vec<_>, Vec<_>) = ink.map(|(x, y, _)| (x, y)).unzip();
+        let ends = |at: &[u32]| (at.iter().min().copied(), at.iter().max().copied());
+        assert_eq!(ends(&across), (Some(4), Some(43)), "the third is below the first");
+        assert_eq!(ends(&down), (Some(58), Some(77)), "in the middle of its cell");
         let saved = save(&page, (root.path(), "sheet.jpg"), &layout.making(&items)).expect("save");
         assert_eq!(image::image_dimensions(&saved).expect("dims"), page.dimensions());
         let said = sin_catalog::xmp::making_in(&fs::read(saved).expect("read"));

@@ -13,6 +13,7 @@ libfuzzer-sys = "0.4"
 sin-core = { path = "../crates/sin-core" }
 sin-engine = { path = "../crates/sin-engine" }
 sin-avif = { path = "../crates/sin-avif" }
+sin-imaging = { path = "../crates/sin-imaging" }
 sin-raw = { path = "../crates/sin-raw" }
 tempfile = "3"
 
@@ -44,4 +45,27 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "pictures"
+path = "fuzz_targets/pictures.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]
+
+[patch.crates-io]
+zune-heic = { path = "../vendor/zune-heic" }
+
+# WHY: the app is released without overflow checks, so every target runs with them; one profile for all, so that what they share is built once
+[profile.release]
+debug-assertions = true
+overflow-checks = true
+
+# WHY: the AV1 decoder is too slow to get anywhere with its own checks on
+[profile.release.package.re_rav1d]
+debug-assertions = false
+
+# WHY: with all that fuzzing adds to it, this crate takes over ten minutes to optimise in full
+[profile.release.package.sin-imaging]
+opt-level = 1

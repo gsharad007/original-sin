@@ -1,6 +1,8 @@
 use serde::Deserialize;
 use sin_core::{Google, Place, UtcSecond};
 
+use crate::video::told;
+
 #[derive(Deserialize)]
 struct Raw {
     #[serde(rename = "photoTakenTime")]
@@ -20,7 +22,7 @@ pub(crate) struct Stamp {
 
 impl Stamp {
     pub(crate) fn second(self) -> Option<UtcSecond> {
-        self.timestamp.parse().ok().map(UtcSecond::from_unix)
+        self.timestamp.parse().ok().and_then(told)
     }
 }
 
@@ -88,6 +90,15 @@ mod tests {
             found.is_trashed
         };
         assert_eq!(["true", "false", "\"yes\"", "null"].map(trashed), [true, false, false, false]);
+    }
+
+    #[test]
+    fn a_time_no_calendar_has_is_no_time() {
+        let taken = |timestamp: i64| {
+            parse(&format!(r#"{{"photoTakenTime":{{"timestamp":"{timestamp}"}}}}"#)).taken
+        };
+        assert_eq!([i64::MIN, i64::MAX, 300_000_000_000].map(taken), [None; 3]);
+        assert_eq!(taken(-86_400), Some(UtcSecond::from_unix(-86_400)));
     }
 
     #[test]

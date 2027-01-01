@@ -111,6 +111,16 @@ impl Entry {
         if self.is_copy() { format!("{name} (copy {})", self.copy) } else { name }
     }
 
+    /// The [name](Self::name) in small letters, which photos are put in order
+    /// by.
+    pub(crate) fn lowered_name(&self) -> String {
+        if self.is_copy() {
+            return self.name().to_lowercase();
+        }
+        let name = self.facts.path.file_name().unwrap_or_default();
+        name.to_string_lossy().to_lowercase()
+    }
+
     /// The folder it is in, relative to the library.
     #[must_use]
     pub fn folder(&self) -> &Path {
@@ -263,6 +273,16 @@ mod tests {
             )
         };
         Entry::new(facts, Meta::default())
+    }
+
+    #[test]
+    fn photos_are_put_in_order_by_their_names_whatever_their_letters() {
+        let mut entry = entry();
+        entry.facts.path = PathBuf::from("2024/Beach Day.JPG");
+        assert_eq!(entry.lowered_name(), "beach day.jpg");
+        entry.copy = 2;
+        assert_eq!(entry.lowered_name(), entry.name().to_lowercase());
+        assert!(entry.lowered_name().ends_with("(copy 2)"));
     }
 
     #[test]

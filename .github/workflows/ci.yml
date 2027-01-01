@@ -97,7 +97,6 @@ jobs:
       - run: scripts/test-photos.sh
         env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
       - run: scripts/check/commits.sh "$BASE"
-      - run: scripts/check/selftest.sh
       - run: scripts/check/toolchain.sh
       - run: scripts/check/msrv.sh
       - run: scripts/check/levels.sh
@@ -121,6 +120,35 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && hashFiles('fuzz/artifacts/**') != ''
         with: { name: fuzz-crashes, path: fuzz/artifacts, retention-days: 7 }
+  # WHY: trying every check on planted faults takes hours, and with the checks of full it ran past the six a job may take
+  selftest:
+    name: linux-selftest
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    env: { RUSTC_WRAPPER: sccache, SCCACHE_GHA_ENABLED: "true" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: scripts/setup.sh
+      - run: scripts/system-deps.sh
+      - run: scripts/setup-lean.sh
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with: { version: "v0.22.0" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: "cargo-fuzz@0.13.2,cargo-public-api@0.53.0,cargo-deny@0.22.3,cargo-audit@0.23.0,cargo-machete@0.9.1,cargo-mutants@27.1.0,cargo-nextest@0.9.154,rust-code-analysis-cli@0.0.25,cargo-llvm-cov@0.9.4,cargo-semver-checks@0.52.0,cargo-vet@0.10.3"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-models
+          key: test-models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
+      - run: scripts/check/selftest.sh
   mutants:
     name: linux-mutants-${{ matrix.part }}
     if: github.event_name == 'push'

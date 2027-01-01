@@ -1,11 +1,14 @@
 use std::fs::{self, File};
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
-use sin_core::{CopyJob, Facts, Library, MediaKind, Root, Roots, Takeout};
+use sin_core::{CopyJob, Facts, Library, Root, Roots, Takeout};
 
+use crate::cache::file_for;
 use crate::cancel::Cancel;
+use crate::index::copied;
 use crate::listing::Item;
 use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs};
 use crate::progress::{Phase, Progress, Report};
@@ -13,6 +16,11 @@ use crate::rewritten::Rewritten;
 use crate::several::several;
 use crate::source::Opener;
 use crate::unfinished::{Unfinished, publish};
+use crate::zipped::Archives;
+
+mod disk;
+
+use disk::{item_of, make_way, restore_time, write_stream};
 
 /// The library's own folder, where what is being copied is on record.
 const OWN_FOLDER: &str = ".original-sin";
@@ -62,13 +70,39 @@ pub type Keep<'a> = &'a (dyn Fn(&CopyJob, &Facts) -> io::Result<bool> + Sync);
 /// Each copy gets its name only once it is whole, so that nothing half made
 /// is left when the work is cut off; what was not kept beside it by then
 /// another import still brings.
-/// It reports progress and stops when asked, or when the disk is full. A
-/// photo an earlier version wrote into is known by its first hash.
+/// It reports progress and stops when asked, or when the disk is full. What
+/// the copies say of themselves is kept in the folder `scans`, if any, as a
+/// scan keeps it, so that the library need not read them again. A photo an
+/// earlier version wrote into is known by its first hash.
 pub fn absolve(
     roots: &Roots,
-    (jobs, known, keep): (&[CopyJob], &Rewritten, Keep<'_>),
+    (jobs, scans, keep): (&[CopyJob], Option<&Path>, Keep<'_>),
     cancel: &Cancel,
     report: Report<'_>,
+) -> Vec<Outcome> {
+    let (known, read) = (scans.map(Rewritten::load).unwrap_or_default(), Mutex::default());
+    let outcomes =
+        copied_all(roots, (jobs, Told { known: &known, keep, read: &read }), (cancel, report));
+    let read = read.into_inner().unwrap_or_else(PoisonError::into_inner);
+    // WHY: what could not be kept is only read again
+    drop(scans.map(|scans| copied(&file_for(scans, roots.library().chosen()), &read)));
+    outcomes
+}
+
+/// What is told of the copies.
+#[derive(Clone, Copy)]
+struct Told<'a> {
+    known: &'a Rewritten,
+    /// Keeps what the Takeout says of them.
+    keep: Keep<'a>,
+    /// Each as a scan would list it, and what it says of itself.
+    read: &'a Mutex<Vec<(Item, Facts)>>,
+}
+
+fn copied_all(
+    roots: &Roots,
+    (jobs, told): (&[CopyJob], Told<'_>),
+    (cancel, report): (&Cancel, Report<'_>),
 ) -> Vec<Outcome> {
     let (library, takeout) = (roots.library(), roots.takeout());
     let own = library.path().join(OWN_FOLDER);
@@ -76,12 +110,12 @@ pub fn absolve(
     let is_full = AtomicBool::new(false);
     let is_over = || cancel.is_requested() || is_full.load(Ordering::Relaxed);
     let tell = |done| report(Progress { phase: Phase::Copying, done, total: jobs.len() });
+    let archives = Archives::default();
     let begin = || Copying {
         places: (library, takeout),
-        known,
-        keep,
+        told,
         unfinished: unfinished.beside(),
-        opener: Opener::default(),
+        opener: Opener::of(&archives),
     };
     several(jobs, (&is_over, &tell), begin, |copying, job| {
         let outcome = Outcome { job: job.clone(), result: copying.copy_one(job) };
@@ -99,12 +133,10 @@ impl Outcome {
     }
 }
 
-/// Where one thread copies files to and from, which an earlier version
-/// wrote into, and what keeps what the Takeout says of them.
+/// Where one thread copies files to and from, and what is told of them.
 struct Copying<'a> {
     places: (&'a Root<Library>, &'a Root<Takeout>),
-    known: &'a Rewritten,
-    keep: Keep<'a>,
+    told: Told<'a>,
     unfinished: Unfinished,
     opener: Opener,
 }
@@ -130,10 +162,11 @@ impl Copying<'_> {
         self.write(job, partial)?.sync_all()?;
         let copy = self.verified(job, partial)?;
         restore_time(partial, job)?;
+        let item = item_of(job, &fs::metadata(partial)?);
         publish(partial, target)?;
-        let details_kept =
-            if tells(job) { (self.keep)(job, &copy).map_err(CopyError::Details)? } else { false };
-        Ok(Copied { details_kept })
+        let is_kept = if tells(job) { (self.told.keep)(job, &copy) } else { Ok(false) };
+        self.told.read.lock().unwrap_or_else(PoisonError::into_inner).push((item, copy));
+        Ok(Copied { details_kept: is_kept.map_err(CopyError::Details)? })
     }
 
     /// Writes the bytes of the file from the Takeout as `partial`, not yet
@@ -145,54 +178,22 @@ impl Copying<'_> {
     }
 
     /// What the copy says of itself, once its bytes are found to be the
-    /// right ones. It is only read for that when the Takeout says something
-    /// of it.
+    /// right ones.
     fn verified(&self, job: &CopyJob, target: &Path) -> Result<Facts, CopyError> {
-        let item = item_of(job);
-        let told = tells(job).then_some(&item);
-        let (keep, sniff) = (told.is_some_and(keeps_in_memory), told.is_some_and(sniffs));
-        let (actual, kept, moov) = hash_keep_and_sniff(&mut File::open(target)?, keep, sniff)?;
-        if self.known.first(actual) != job.content {
-            return Err(CopyError::Mismatch);
-        }
-        Ok(describe(&item, job.content, kept.as_deref(), moov.as_deref()))
+        let mut file = File::open(target)?;
+        let item = item_of(job, &file.metadata()?);
+        let size = (item.bytes, keeps_in_memory(&item));
+        let (actual, kept, moov) = hash_keep_and_sniff(&mut file, size, sniffs(&item))?;
+        let is_right = self.told.known.first(actual) == job.content;
+        let copy = || describe(&item, job.content, kept.as_deref(), moov.as_deref());
+        is_right.then(copy).ok_or(CopyError::Mismatch)
     }
-}
-
-/// Makes the folder a copy goes in, and fails when something has its name.
-fn make_way(target: &Path) -> io::Result<()> {
-    target.parent().map_or(Ok(()), fs::create_dir_all)?;
-    let is_taken = fs::symlink_metadata(target).is_ok();
-    if is_taken { Err(io::ErrorKind::AlreadyExists.into()) } else { Ok(()) }
 }
 
 /// Whether the Takeout says when or where the file was taken, or gives it
 /// a caption.
 const fn tells(job: &CopyJob) -> bool {
     job.taken.is_some() || job.place.is_some() || job.caption.is_some()
-}
-
-/// The copy, as a scan would list it.
-fn item_of(job: &CopyJob) -> Item {
-    let extension = job.to.extension().and_then(|e| e.to_str()).unwrap_or_default();
-    Item {
-        relative: job.to.clone(),
-        kind: MediaKind::from_extension(extension).unwrap_or(MediaKind::Photo),
-        folder: job.to.parent().map(PathBuf::from).unwrap_or_default(),
-        bytes: job.bytes,
-        modified: job.stamp.map(crate::clock::Changed::from_second),
-        crc: 0,
-    }
-}
-
-/// Writes a new file, never into one that is there.
-fn write_stream(reader: &mut dyn Read, partial: &Path) -> io::Result<File> {
-    let mut out = File::create_new(partial)?;
-    io::copy(reader, &mut out).map(|_| out)
-}
-
-fn restore_time(target: &Path, job: &CopyJob) -> io::Result<()> {
-    job.stamp.map_or(Ok(()), |stamp| crate::clock::set_modified(target, stamp.unix()))
 }
 
 #[cfg(test)]

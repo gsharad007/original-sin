@@ -126,6 +126,17 @@ fn a_card_holds_the_whole_photo_over_a_dim_copy_of_it() {
 }
 
 #[test]
+fn a_photo_lies_in_the_middle_of_its_card() {
+    let shown = |size| {
+        let card = frames::card(&solid([200, 100, 0], size), (64, 48), None);
+        move |x: usize, y: usize| card.pixels[3 * (y * 64 + x)] > 150
+    };
+    let (tall, wide) = (shown((20, 40)), shown((40, 10)));
+    assert_eq!([19, 20, 43, 44].map(|x| tall(x, 24)), [false, true, true, false]);
+    assert_eq!([15, 16, 31, 32].map(|y| wide(32, y)), [false, true, true, false]);
+}
+
+#[test]
 fn zooms_go_between_the_whole_card_and_its_middle() {
     let ramp = RgbaImage::from_fn(64, 48, |x, _| Rgba([byte_of(x * 255 / 63), 0, 0, 255]));
     let reds = |zoom_in, progress| {

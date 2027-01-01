@@ -5,10 +5,9 @@
 //! so fine detail changes over at once and broad light gently, and where
 //! one picture gives way to another does not show.
 
-use image::Rgb;
 use rayon::prelude::*;
 
-use sin_cast::SaturatingFrom;
+use sin_cast::nearest_short;
 use sin_output::made::Deep;
 
 /// A pyramid stops once its shorter side is no longer than this.
@@ -67,11 +66,10 @@ impl Blend {
         let weights = gaussian(weight, self.scales());
         for (sums, channel) in self.sums.iter_mut().zip(channels) {
             let details = laplacian(channel, weights.len());
-            for (scale, ((sum, detail), weight)) in
-                sums.iter_mut().zip(details).zip(&weights).enumerate()
-            {
+            let sums = sums.iter_mut().zip(details).zip(&weights).enumerate();
+            sums.for_each(|(scale, ((sum, detail), weight))| {
                 sum.add_at(shrunk(corner, scale), &detail, Some(weight));
-            }
+            });
         }
         for (scale, (total, weight)) in self.weights.iter_mut().zip(&weights).enumerate() {
             total.add_at(shrunk(corner, scale), weight, None);
@@ -86,14 +84,23 @@ impl Blend {
                 sums.into_iter().zip(&weights).map(|(sum, weight)| sum.divided(weight)).collect(),
             )
         });
-        Deep::from_fn(self.width, self.height, |x, y| {
-            let at =
-                usize::try_from(u64::from(y) * u64::from(self.width) + u64::from(x)).unwrap_or(0);
-            Rgb(channels
-                .each_ref()
-                .map(|channel| sample(channel.values.get(at).copied().unwrap_or_default())))
-        })
+        joined((self.width, self.height), channels)
     }
+}
+
+/// A picture of three channels from 0 to 1.
+fn joined((width, height): (u32, u32), [red, green, blue]: [Plane; 3]) -> Deep {
+    let mut picture = Deep::new(width, height);
+    let row = red.row();
+    let lines = red.values.par_chunks(row).zip(green.values.par_chunks(row));
+    let lines = lines.zip(blue.values.par_chunks(row)).zip(picture.par_chunks_mut(3 * row));
+    lines.for_each(|(((red, green), blue), line)| {
+        let lights = red.iter().zip(green).zip(blue);
+        for (pixel, ((red, green), blue)) in line.as_chunks_mut().0.iter_mut().zip(lights) {
+            *pixel = [sample(*red), sample(*green), sample(*blue)];
+        }
+    });
+    picture
 }
 
 /// `corner` at the given scale.
@@ -114,24 +121,17 @@ pub(crate) fn depth(mut width: u32, mut height: u32) -> usize {
 }
 
 /// The picture's three channels, from 0 to 1, in the window at `corner`.
-pub(crate) fn channels(
-    picture: &Deep,
-    (x, y): (u32, u32),
-    (width, height): (u32, u32),
-) -> [Plane; 3] {
-    let mut planes = [0; 3].map(|_| Plane::zero(width, height));
-    let row = usize::try_from(width).unwrap_or(0);
-    for (channel, plane) in planes.iter_mut().enumerate() {
-        plane.values.par_chunks_mut(row.max(1)).enumerate().for_each(|(down, line)| {
-            let down = u32::try_from(down).unwrap_or(0);
-            for (across, value) in (0..).zip(line.iter_mut()) {
-                let pixel = picture.get_pixel(x + across, y + down);
-                let level = pixel.0.get(channel).copied().unwrap_or_default();
-                *value = f32::from(level) / f32::from(u16::MAX);
-            }
-        });
-    }
-    planes
+pub(crate) fn channels(picture: &Deep, corner: (u32, u32), size: (u32, u32)) -> [Plane; 3] {
+    let whole = |side: u32| usize::try_from(side).unwrap_or(0);
+    let row = 3 * whole(picture.width());
+    [0, 1, 2].map(|channel| {
+        Plane::by_lines(size, |down, out| {
+            let start = (whole(corner.1) + down) * row + 3 * whole(corner.0) + channel;
+            let levels = picture.as_raw().get(start..).unwrap_or_default().iter().step_by(3);
+            let slots = out.iter_mut().zip(levels);
+            slots.for_each(|(slot, level)| *slot = f32::from(*level) / f32::from(u16::MAX));
+        })
+    })
 }
 
 /// The plane and each smaller scale of it, blurred and halved.
@@ -165,7 +165,7 @@ fn collapse(mut details: Vec<Plane>) -> Plane {
 
 /// A 16-bit sample of a value from 0 to 1.
 pub(crate) fn sample(value: f32) -> u16 {
-    u16::saturating_from((value.clamp(0.0, 1.0) * f32::from(u16::MAX)).round())
+    nearest_short(value * f32::from(u16::MAX))
 }
 
 impl Plane {
@@ -182,6 +182,13 @@ impl Plane {
         usize::try_from(self.width).unwrap_or(0).max(1)
     }
 
+    /// Line `y`, the edge's beyond the plane.
+    pub(crate) fn line(&self, y: isize) -> &[f32] {
+        let last = usize::try_from(self.height).unwrap_or(0).saturating_sub(1);
+        let start = usize::try_from(y).unwrap_or(0).min(last) * self.row();
+        self.values.get(start..start + self.row()).unwrap_or_default()
+    }
+
     /// The value at `(x, y)`, the edge's beyond the plane.
     pub(crate) fn at(&self, x: i64, y: i64) -> f32 {
         let x = x.clamp(0, i64::from(self.width) - 1);
@@ -196,38 +203,62 @@ impl Plane {
         (i64::try_from(at % row).unwrap_or(0), i64::try_from(at / row).unwrap_or(0))
     }
 
+    /// Blurred across and down.
+    pub(crate) fn blurred(&self) -> Self {
+        let size = (self.width, self.height);
+        let across = Self::by_lines(size, |y, out| smoothed(self.line(y.cast_signed()), out));
+        Self::by_lines(size, |y, out| across.down(y.cast_signed(), out))
+    }
+
+    /// A line blurred down.
+    fn down(&self, y: isize, out: &mut [f32]) {
+        let [first, second, middle, fourth, last] =
+            [y - 2, y - 1, y, y + 1, y + 2].map(|y| self.line(y));
+        let lines = first.iter().zip(second).zip(middle).zip(fourth).zip(last);
+        for (value, ((((a, b), c), d), e)) in out.iter_mut().zip(lines) {
+            *value = weighed([*a, *b, *c, *d, *e]);
+        }
+    }
+
     /// Blurred and halved.
     fn reduced(&self) -> Self {
         let (width, height) = (self.width.div_ceil(2), self.height.div_ceil(2));
-        let across = Self::from_fn(width, self.height, |x, y| {
-            BLUR.iter().zip(-2..).map(|(weight, step)| weight * self.at(2 * x + step, y)).sum()
+        let across = Self::by_lines((width, self.height), |y, out| {
+            halved(self.line(y.cast_signed()), out);
         });
-        Self::from_fn(width, height, |x, y| {
-            BLUR.iter().zip(-2..).map(|(weight, step)| weight * across.at(x, 2 * y + step)).sum()
-        })
+        Self::by_lines((width, height), |y, out| across.down(2 * y.cast_signed(), out))
     }
 
     /// Doubled to `width` by `height` and blurred, as a pyramid expands.
     fn expanded(&self, width: u32, height: u32) -> Self {
-        let across = Self::from_fn(width, self.height, |x, y| between(x, |at| self.at(at, y)));
-        Self::from_fn(width, height, |x, y| between(y, |at| across.at(x, at)))
+        let across = Self::by_lines((width, self.height), |y, out| {
+            doubled(self.line(y.cast_signed()), out);
+        });
+        Self::by_lines((width, height), |y, out| {
+            let half = (y / 2).cast_signed();
+            let near = [half - 1, half, half + 1].map(|y| across.line(y));
+            // WHY: one loop for each, not one that calls either, so that many values are worked out at once
+            if y % 2 == 0 { joined_by(near, out, on) } else { joined_by(near, out, after) }
+        })
     }
 
-    pub(crate) fn from_fn(width: u32, height: u32, value: impl Fn(i64, i64) -> f32 + Sync) -> Self {
+    /// A plane whose lines `fill` fills in, on every core.
+    pub(crate) fn by_lines(
+        (width, height): (u32, u32),
+        fill: impl Fn(usize, &mut [f32]) + Sync,
+    ) -> Self {
         let mut plane = Self::zero(width, height);
         let row = plane.row();
-        plane.values.par_chunks_mut(row).enumerate().for_each(|(y, line)| {
-            let y = i64::try_from(y).unwrap_or(0);
-            for (x, slot) in (0..).zip(line.iter_mut()) {
-                *slot = value(x, y);
-            }
-        });
+        plane.values.par_chunks_mut(row).enumerate().for_each(|(y, line)| fill(y, line));
         plane
     }
 
     fn zip_with(&self, other: &Self, op: impl Fn(f32, f32) -> f32 + Sync) -> Self {
-        let values = self.values.par_iter().zip(&other.values).map(|(&a, &b)| op(a, b)).collect();
-        Self { values, ..self.clone() }
+        Self::by_lines((self.width, self.height), |y, out| {
+            let y = y.cast_signed();
+            let both = self.line(y).iter().zip(other.line(y));
+            out.iter_mut().zip(both).for_each(|(slot, (&a, &b))| *slot = op(a, b));
+        })
     }
 
     fn less(&self, other: &Self) -> Self {
@@ -252,24 +283,88 @@ impl Plane {
         let lines = self.values.par_chunks_mut(row).skip(usize::try_from(y).unwrap_or(usize::MAX));
         lines.zip(values.values.par_chunks(values.row())).enumerate().for_each(
             |(down, (line, values))| {
-                let Some(line) = line.get_mut(left..) else { return };
-                let weights =
-                    weights.and_then(|weights| weights.values.chunks(weights.row()).nth(down));
-                for (at, (sum, value)) in line.iter_mut().zip(values).enumerate() {
-                    let weight = |weights: &[f32]| weights.get(at).copied().unwrap_or_default();
-                    *sum += weights.map_or(*value, |weights| value * weight(weights));
+                let sums = line.get_mut(left..).unwrap_or_default().iter_mut().zip(values);
+                if let Some(weights) = weights {
+                    let weights = weights.line(down.cast_signed());
+                    sums.zip(weights).for_each(|((sum, value), weight)| *sum += value * weight);
+                } else {
+                    sums.for_each(|(sum, value)| *sum += value);
                 }
             },
         );
     }
 }
 
-/// The value at `at` on a line twice as long as the one `value` reads.
-fn between(at: i64, value: impl Fn(i64) -> f32) -> f32 {
-    let half = at.div_euclid(2);
-    if at % 2 == 0 {
-        6.0_f32.mul_add(value(half), value(half - 1) + value(half + 1)) / 8.0
-    } else {
-        f32::midpoint(value(half), value(half + 1))
+/// A line blurred and halved, its ends carried on.
+fn halved(line: &[f32], out: &mut [f32]) {
+    let pairs = line.as_chunks::<2>().0;
+    let inside = out.iter_mut().skip(1).zip(pairs.array_windows());
+    inside.for_each(|(value, [[a, b], [c, d], [e, _]])| *value = weighed([*a, *b, *c, *d, *e]));
+    for x in (0..out.len().min(1)).chain(pairs.len().saturating_sub(1)..out.len()) {
+        let near = around(line, 2 * x);
+        out.get_mut(x).into_iter().for_each(|value| *value = weighed(near));
     }
 }
+
+/// A line blurred, its ends carried on.
+fn smoothed(line: &[f32], out: &mut [f32]) {
+    let inside = out.iter_mut().skip(2).zip(line.array_windows());
+    inside.for_each(|(value, near)| *value = weighed(*near));
+    for x in (0..out.len().min(2)).chain(out.len().saturating_sub(2)..out.len()) {
+        let near = around(line, x);
+        out.get_mut(x).into_iter().for_each(|value| *value = weighed(near));
+    }
+}
+
+/// The values from two before `x` to two after it, the ends' beyond them.
+fn around(line: &[f32], x: usize) -> [f32; 5] {
+    let last = line.len().saturating_sub(1);
+    [-2, -1, 0, 1, 2].map(|step| {
+        let at = x.saturating_add_signed(step).min(last);
+        line.get(at).copied().unwrap_or_default()
+    })
+}
+
+/// Five values weighed as [`BLUR`] says.
+#[inline]
+fn weighed(near: [f32; 5]) -> f32 {
+    BLUR.iter().zip(near).fold(0.0, |sum, (weight, value)| sum + weight * value)
+}
+
+/// A line made twice as long, its ends carried on.
+fn doubled(line: &[f32], out: &mut [f32]) {
+    let inside = out.as_chunks_mut::<2>().0.iter_mut().skip(1).zip(line.array_windows());
+    inside.for_each(|(two, near)| *two = [on(*near), after(*near)]);
+    let (first, last) = (line.first().copied(), line.last().copied());
+    let ends = [(0, first), (line.len().saturating_sub(1), last)];
+    for (at, end) in ends {
+        let near = |at: usize| line.get(at).copied().or(end).unwrap_or_default();
+        let before = at.checked_sub(1).map_or_else(|| near(0), near);
+        let near = [before, near(at), near(at + 1)];
+        let two = out.get_mut(2 * at..).unwrap_or_default().iter_mut();
+        two.zip([on(near), after(near)]).for_each(|(slot, value)| *slot = value);
+    }
+}
+
+/// Three lines made one, their values at each place joined by `join`.
+fn joined_by([before, here, next]: [&[f32]; 3], out: &mut [f32], join: impl Fn([f32; 3]) -> f32) {
+    let near = before.iter().zip(here).zip(next);
+    out.iter_mut()
+        .zip(near)
+        .for_each(|(slot, ((before, here), next))| *slot = join([*before, *here, *next]));
+}
+
+/// The value on the second of three, on a line twice as long.
+#[inline]
+fn on([before, here, next]: [f32; 3]) -> f32 {
+    6.0_f32.mul_add(here, before + next) / 8.0
+}
+
+/// The value between the second of three and the third.
+#[inline]
+const fn after([_, here, next]: [f32; 3]) -> f32 {
+    f32::midpoint(here, next)
+}
+
+#[cfg(test)]
+mod tests;

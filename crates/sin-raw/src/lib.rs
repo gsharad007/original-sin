@@ -30,6 +30,13 @@ mod tiff;
 use image::metadata::Orientation;
 use image::{DynamicImage, imageops};
 
+/// Coded data as every kind of JPEG keeps it.
+pub mod coded {
+    pub use crate::bits::Reader;
+    pub use crate::ljpeg::codes::{Table, pieces};
+    pub use crate::ljpeg::extended;
+}
+
 pub use boxes::boxes;
 pub use details::details;
 use develop::{Colour, Picture};

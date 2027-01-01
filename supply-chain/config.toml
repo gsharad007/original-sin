@@ -19,6 +19,9 @@ url = "https://raw.githubusercontent.com/divviup/libprio-rs/main/supply-chain/au
 [imports.zcash]
 url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml"
 
+[policy.zune-heic]
+audit-as-crates-io = true
+
 [[exemptions.accesskit]]
 version = "0.25.2"
 criteria = "safe-to-deploy"
@@ -2492,7 +2495,7 @@ version = "0.8.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus]]
-version = "5.19.2"
+version = "5.19.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus-lockstep]]
@@ -2504,7 +2507,7 @@ version = "0.5.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_macros]]
-version = "5.19.2"
+version = "5.19.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_names]]

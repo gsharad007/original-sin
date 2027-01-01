@@ -5,7 +5,7 @@
 //! of its photos or, in some exports, only the file about each, the photo
 //! itself being in the folder of its year.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -50,7 +50,7 @@ pub(crate) fn gather(root: &Path, listing: &Listing, read: &Read) -> Gains {
 /// When each photo was taken and whether it is in a bin, as the file beside
 /// it says.
 fn details(read: &Read) -> impl Iterator<Item = (&Path, Extras)> {
-    let noted: BTreeSet<&Path> = read.notes.iter().map(|note| note.photo.as_path()).collect();
+    let noted: HashSet<&Path> = read.notes.iter().map(|note| note.photo.as_path()).collect();
     let trashed = only_trashed(&read.facts);
     let told = read.facts.iter();
     let told = told.filter(move |facts| facts.is_trashed() || noted.contains(facts.path()));
@@ -61,7 +61,9 @@ fn details(read: &Read) -> impl Iterator<Item = (&Path, Extras)> {
 }
 
 /// The title of each folder that is an album.
-fn titles<'a>(loose: &'a [(&Path, Beside)]) -> BTreeMap<&'a Path, &'a str> {
+type Titles<'a> = HashMap<&'a Path, &'a str>;
+
+fn titles<'a>(loose: &'a [(&Path, Beside)]) -> Titles<'a> {
     let titles = loose.iter().filter_map(|(folder, beside)| match beside {
         Beside::Album(title) => Some((*folder, title.as_str())),
         Beside::Photo(_) => None,
@@ -73,7 +75,7 @@ fn titles<'a>(loose: &'a [(&Path, Beside)]) -> BTreeMap<&'a Path, &'a str> {
 /// said in.
 fn listed<'a>(
     loose: &[(&Path, Beside)],
-    titles: &BTreeMap<&Path, &str>,
+    titles: &Titles<'_>,
     shots: &Shots<'a>,
 ) -> Vec<(&'a Path, Extras)> {
     let photos = loose.iter().filter_map(|(folder, beside)| {
@@ -88,21 +90,21 @@ fn listed<'a>(
 
 /// All that is said of each photo of which anything is.
 fn joined<'a>(said: impl Iterator<Item = (&'a Path, Extras)>) -> Gains {
-    let mut gains = Gains::new();
+    let mut gains = HashMap::<&Path, Extras>::new();
     for (photo, extras) in said.filter(|(_, extras)| !extras.is_empty()) {
-        gains.entry(photo.to_path_buf()).or_default().join(extras);
+        gains.entry(photo).or_default().join(extras);
     }
-    gains
+    gains.into_iter().map(|(photo, extras)| (photo.to_path_buf(), extras)).collect()
 }
 
 /// What each file says that is beside none of the photos, by its folder.
 fn loose<'a>(root: &Path, listing: &'a Listing, notes: &[Note]) -> Vec<(&'a Path, Beside)> {
-    let taken: BTreeSet<&Path> = notes.iter().map(|note| note.file.as_path()).collect();
+    let taken: HashSet<&Path> = notes.iter().map(|note| note.file.as_path()).collect();
     let all = listing.sidecars.iter();
     let files: Vec<(&Path, &Path)> = all.filter(|(_, file)| !taken.contains(file)).collect();
     let read =
         |opener: &mut Opener, (folder, file)| Some((folder, read(opener, root, (folder, file))?));
-    files.into_par_iter().map_init(Opener::default, read).flatten().collect()
+    files.into_par_iter().map_init(|| Opener::of(&listing.archives), read).flatten().collect()
 }
 
 fn read(opener: &mut Opener, root: &Path, (folder, file): (&Path, &Path)) -> Option<Beside> {

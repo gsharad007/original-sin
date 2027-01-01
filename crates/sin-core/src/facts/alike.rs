@@ -3,6 +3,7 @@
 
 use super::Facts;
 use crate::camera::Camera;
+use crate::edited::mark_in;
 use crate::moment::Fraction;
 
 /// How many hundredths of the other's pixels a better copy has.
@@ -59,17 +60,16 @@ impl Facts {
     #[must_use]
     pub fn is_edited(&self) -> bool {
         let stem = self.path.file_stem();
-        stem.is_some_and(|stem| stem.to_string_lossy().contains("-edited"))
+        stem.is_some_and(|stem| mark_in(&stem.to_string_lossy()).is_some())
     }
 
-    /// Whether the two are videos started at the same second, by compatible
-    /// cameras.
+    /// Whether the two are videos started at the same second, as they or
+    /// Google say, by compatible cameras.
     #[must_use]
     pub fn recorded_alike(&self, other: &Self) -> bool {
         !self.is_photo()
             && !other.is_photo()
-            && self.taken_utc().is_some()
-            && self.taken_utc() == other.taken_utc()
+            && self.seconds().any(|second| other.seconds().any(|then| then == second))
             && Camera::is_compatible(self.camera.as_ref(), other.camera.as_ref())
     }
 

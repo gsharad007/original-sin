@@ -188,24 +188,44 @@ impl Grade {
 
     /// The pixel, graded.
     pub fn apply(&self, rgb: [u8; 3]) -> [u8; 3] {
-        self.apply_levels(rgb.map(f32::from)).map(byte)
+        self.mix().apply(rgb.map(f32::from)).map(byte)
     }
 
-    /// As [`Self::apply`], for levels from 0 to 255 with fractions, as a
-    /// picture of more than 8 bits a channel has them. The result is not
-    /// clamped.
+    /// The grade as sums alone, ready for many colours.
+    #[must_use]
+    pub const fn mix(&self) -> Mix {
+        let Self { saturation, warmth, .. } = *self;
+        let (own, grey, more) = match self.finish {
+            Finish::Colour => (saturation, [1.0; 3], [warmth, 0.0, -warmth]),
+            Finish::BlackWhite => (0.0, [1.0; 3], [0.0; 3]),
+            Finish::Sepia => (0.0, [1.07, 0.95, 0.76], [8.0, 2.0, 0.0]),
+        };
+        Mix { own, grey, more }
+    }
+}
+
+/// What each colour of a pixel is made of: how far it is from the pixel's
+/// brightness, the brightness, and light added.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mix {
+    own: f32,
+    grey: [f32; 3],
+    more: [f32; 3],
+}
+
+impl Mix {
+    /// A colour in levels from 0 to 255 with fractions, as a picture of
+    /// more than 8 bits a channel has them, graded. It is not clamped.
     #[inline]
     #[must_use]
-    pub fn apply_levels(&self, [r, g, b]: [f32; 3]) -> [f32; 3] {
-        let grey = 0.114f32.mul_add(b, 0.299f32.mul_add(r, 0.587 * g));
-        match self.finish {
-            Finish::BlackWhite => [grey; 3],
-            Finish::Sepia => [grey.mul_add(1.07, 8.0), grey.mul_add(0.95, 2.0), grey * 0.76],
-            Finish::Colour => {
-                let mix = |c: f32| (c - grey).mul_add(self.saturation, grey);
-                [mix(r) + self.warmth, mix(g), mix(b) - self.warmth]
-            }
-        }
+    pub const fn apply(&self, [r, g, b]: [f32; 3]) -> [f32; 3] {
+        let light = 0.114f32.mul_add(b, 0.299f32.mul_add(r, 0.587 * g));
+        let ([red, green, blue], more) = (self.grey, self.more);
+        [
+            (r - light).mul_add(self.own, light * red) + more[0],
+            (g - light).mul_add(self.own, light * green) + more[1],
+            (b - light).mul_add(self.own, light * blue) + more[2],
+        ]
     }
 }
 

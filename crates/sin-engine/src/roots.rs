@@ -28,5 +28,6 @@ pub fn choose_roots(library: &Path, takeout: &Path) -> Result<Roots, RootsFailur
         path.canonicalize()
             .map_err(|source| RootsFailure::Unreachable { path: path.to_path_buf(), source })
     };
-    Ok(Roots::try_new(open(library)?, open(takeout)?)?)
+    let roots = Roots::try_new(open(library)?, open(takeout)?)?;
+    Ok(roots.with_library_chosen_as(library.to_path_buf()))
 }

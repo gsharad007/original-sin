@@ -13,6 +13,7 @@ mod features;
 mod fit;
 mod layout;
 mod lens;
+mod patch;
 mod render;
 
 use std::path::Path;

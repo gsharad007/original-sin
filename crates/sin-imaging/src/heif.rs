@@ -20,6 +20,11 @@ use zune_heic::zune_core::options::DecoderOptions;
 
 use crate::colour;
 
+#[cfg(test)]
+mod damaged;
+mod small;
+pub use small::small;
+
 /// The largest picture decoded, in pixels. A small file cannot ask for
 /// gigabytes: past this it is refused.
 const MOST_PIXELS: u64 = heic_rs::DEFAULT_MAX_PIXELS;
@@ -65,6 +70,7 @@ fn exact(bytes: &[u8]) -> Option<DynamicImage> {
         .set_hevc_max_mdat_size(MOST_DATA)
         .set_num_threads(threads());
     let mut decoder = HeifDecoder::new_with_options(ZCursor::new(bytes), options);
+    decoder.set_max_pixels(usize::try_from(MOST_PIXELS).unwrap_or(usize::MAX));
     let pixels = decoder.decode().ok()?;
     let width = u32::try_from(decoder.width()?).ok()?;
     let height = u32::try_from(decoder.height()?).ok()?;
@@ -177,7 +183,8 @@ mod tests {
 
     #[test]
     fn photos_come_out_turned_once_not_twice() {
-        let image = decode(TURNED).expect("decodes");
+        let image = exact(TURNED).expect("the exact decoder reads it, not the fallback");
+        assert_eq!(decode(TURNED).as_ref(), Some(&image));
         assert_eq!(image.dimensions(), (64, 96), "the stored rotation is applied once");
         let (left, right) = (image.get_pixel(2, 48), image.get_pixel(61, 48));
         assert!(left[2] > 200 && right[0] > 200, "the red top turned to the right");

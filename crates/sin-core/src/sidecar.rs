@@ -1,3 +1,5 @@
+use crate::edited::unmarked;
+
 const SUPPLEMENTAL: &str = "supplemental-metadata";
 /// Where Google cuts a sidecar's name, before `.json` and any number, in
 /// UTF-16 units.
@@ -93,7 +95,7 @@ fn number_start(base: &str) -> Option<usize> {
 
 fn without_edited(media: &str) -> Option<String> {
     let (stem, extension) = media.rsplit_once('.')?;
-    Some(format!("{}.{extension}", stem.strip_suffix("-edited")?))
+    Some(format!("{}.{extension}", unmarked(stem)?))
 }
 
 fn renumbered(media: &str) -> Option<(String, &str)> {
@@ -140,6 +142,15 @@ mod tests {
             assert!(is_sidecar_for(media, "a.jpg.supplemental-metadata(2).json"), "{media}");
             assert!(!is_sidecar_for(media, "a.jpg.supplemental-metadata.json"), "{media}");
         }
+    }
+
+    #[test]
+    fn an_edited_one_has_the_originals_sidecar_in_any_language() {
+        for media in ["a-bearbeitet.jpg", "a-ha editado.jpg", "a-modifi\u{e9}.jpg"] {
+            assert!(is_sidecar_for(media, "a.jpg.supplemental-metadata.json"), "{media}");
+        }
+        assert!(is_sidecar_for("a-bewerkt(2).jpg", "a.jpg.supplemental-metadata(2).json"));
+        assert!(!is_sidecar_for("a-b.jpg", "a.jpg.supplemental-metadata.json"));
     }
 
     #[test]

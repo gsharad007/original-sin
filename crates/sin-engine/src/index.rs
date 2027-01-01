@@ -9,10 +9,10 @@ use sin_core::{Facts, UtcSecond, is_tucked_away};
 use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
 use crate::clock::Changed;
+use crate::listed::Listed;
 use crate::listing::{Item, these};
 use crate::progress::{Phase, Progress, Report};
 use crate::read::{Reuse, Side, Source};
-use crate::scan::Listed;
 use crate::unreadable::Unreadable;
 
 /// What reading one folder found.
@@ -37,7 +37,7 @@ pub struct Memory<'a> {
     pub again: bool,
 }
 
-fn is_browsable(item: &Item) -> bool {
+pub(crate) fn is_browsable(item: &Item) -> bool {
     !is_tucked_away(&item.relative)
 }
 
@@ -55,8 +55,8 @@ pub fn index(
     report: Report<'_>,
 ) -> Result<Index, Cancelled> {
     report(Progress { phase: Phase::Listing, done: 0, total: 0 });
-    let mut listed = Listed::open(root, memory.folder);
-    listed.listing.media.retain(is_browsable);
+    let kept = memory.folder.map(|folder| scan_file(root, folder));
+    let mut listed = Listed::open(root, kept).browsed();
     let source = Source {
         phase: Phase::ReadingLibrary,
         side: Side::Library,
@@ -64,6 +64,7 @@ pub fn index(
         listing: &listed.listing,
         cache: &listed.cache,
         again: memory.again,
+        look: None,
     };
     let mut read = source.read(cancel, report)?;
     let unkept = listed.remember(&read.facts);
@@ -101,6 +102,7 @@ pub fn held_now(root: &Path, cache_folder: &Path, photos: &[PathBuf]) -> Vec<Fac
         listing: &these(root, photos),
         cache: &Cache::load(Some(&scan_file(root, cache_folder))),
         again: false,
+        look: None,
     };
     source.read(&Cancel::default(), &|_| {}).map(|read| read.facts).unwrap_or_default()
 }
@@ -118,6 +120,14 @@ pub fn moved(root: &Path, cache_folder: &Path, files: &[(PathBuf, PathBuf)]) -> 
     let file = scan_file(root, cache_folder);
     let mut cache = Cache::load(Some(&file));
     if cache.moved(files) { cache.save(&file) } else { Ok(()) }
+}
+
+/// Keeps what was read of copies as they were checked, so that the library
+/// need not read them again. Nothing is kept beside what an older version
+/// left, which the next scan replaces.
+pub(crate) fn copied(file: &Path, copies: &[(Item, Facts)]) -> io::Result<()> {
+    let before = Cache::load(Some(file));
+    before.with(copies).map_or(Ok(()), |cache| cache.save(file))
 }
 
 fn stamp(facts: &mut [Facts], items: &[Item]) {

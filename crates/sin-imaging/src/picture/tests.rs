@@ -42,6 +42,21 @@ fn a_dng_is_developed_and_its_preview_kept_for_thumbnails() {
     assert_eq!(size(decode_at(b"nothing", Path::new("a.dng"), 64)), None);
 }
 
+#[test]
+fn a_heic_photo_is_read_as_the_picture_kept_of_it_where_that_is_enough() {
+    let bytes = include_bytes!("../../tests/fixtures/thumbed.heic");
+    let across = |side| decode_at(bytes, Path::new("a.heic"), side).map(|image| image.width());
+    assert_eq!([256, 320, 321].map(across), [Some(320), Some(320), Some(640)]);
+}
+
+#[test]
+fn a_preview_is_read_smaller_only_where_it_is_twice_as_large() {
+    let preview = jpeg(100, 50);
+    let small = preview_at(&[], &preview, 50).expect("twice as large");
+    assert!((50..100).contains(&small.width()), "{} across", small.width());
+    assert!(preview_at(&[], &preview, 51).is_none());
+}
+
 /// A scene of a grey ramp above blocks of colour, in linear sRGB.
 fn scene(x: u32, y: u32) -> [f64; 3] {
     const BLOCKS: [[f64; 3]; 4] =
@@ -104,7 +119,11 @@ fn a_cameras_raw_file_develops_in_the_colours_of_its_own_jpeg() {
         assert!(near(&shown, (x, y), wanted, 8), "{x}, {y}: {wanted:?}");
     }
     let size = |image: Option<DynamicImage>| image.map(|image| (image.width(), image.height()));
-    assert_eq!(size(decode_at(&raw, Path::new("a.arw"), 32)), Some((64, 48)), "a thumbnail");
+    let small = [(32, (32, 24)), (33, (64, 48))];
+    for (side, expected) in small {
+        let found = size(decode_at(&raw, Path::new("a.arw"), side));
+        assert_eq!(found, Some(expected), "the camera's JPEG, no smaller than {side}");
+    }
     assert_eq!(size(decode_at(&raw, Path::new("a.arw"), 2000)), Some((128, 96)));
     let picture = RgbImage::from_pixel(64, 48, Rgb([90, 90, 90]));
     let unlike = || Some(sin_raw::Look { picture, size: (128, 96) });

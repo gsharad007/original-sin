@@ -41,6 +41,17 @@ fn draw(style: Style) -> Collage {
 }
 
 #[test]
+fn a_space_is_filled_with_the_middle_of_a_photo() {
+    let lit = |is_middle| if is_middle { Rgba([255; 4]) } else { Rgba([0, 0, 0, 255]) };
+    let wide = RgbaImage::from_fn(41, 20, |x, _| lit((10..30).contains(&x)));
+    let tall = RgbaImage::from_fn(20, 41, |_, y| lit((10..30).contains(&y)));
+    for photo in [wide, tall] {
+        let found = filled(&photo, 20, 20);
+        assert!(found.pixels().all(|pixel| pixel.0 == [255; 4]));
+    }
+}
+
+#[test]
 fn grids_and_mosaics_fill_their_spaces_in_order() {
     for style in [Style::Grid, Style::Mosaic] {
         let collage = draw(style).picture;
@@ -160,4 +171,21 @@ fn every_choice_reads_back_and_a_crowd_with_one_gone_is_made_as_the_rest_alone()
         render(root.path(), items, CollageOptions::default(), &Cancel::default(), &|_| {})
     };
     assert!(of(&all) == of(&there), "to the pixel");
+}
+
+#[test]
+fn a_tossed_photo_lies_about_its_spot_with_a_shadow_below_it() {
+    let green = Rgba([0, 200, 0, 255]);
+    let mut canvas = RgbaImage::from_pixel(240, 220, green);
+    let photo = RgbaImage::from_pixel(10, 5, Rgba([0, 0, 250, 255]));
+    let spot = pile::Spot { centre: (120.0, 110.0), tilt: 0.0, side: 160 };
+    pile::toss(&mut canvas, &[photo], &[spot]);
+    // WHY: 160 by 86 pixels with its border, and a shadow two pixels off
+    let at = |x, y| *canvas.get_pixel(x, y);
+    let (white, shade) = (Rgba([255; 4]), Rgba([0, 133, 0, 255]));
+    assert_eq!([at(39, 110), at(40, 110), at(199, 110)], [green, white, white]);
+    assert_eq!([at(120, 66), at(120, 67), at(120, 152)], [green, white, white]);
+    assert_eq!([at(200, 110), at(201, 110), at(202, 110)], [shade, shade, green]);
+    assert_eq!([at(120, 153), at(120, 154), at(120, 155)], [shade, shade, green]);
+    assert!(near(at(120, 110), [0, 0, 250]));
 }

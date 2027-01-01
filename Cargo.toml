@@ -1,5 +1,6 @@
 [workspace]
 members = ["crates/*"]
+exclude = ["vendor"]
 resolver = "3"
 
 [workspace.package]
@@ -45,9 +46,14 @@ too_many_lines = "allow"
 unimplemented = "warn"
 unwrap_used = "warn"
 
+# WHY: the published one stops the app at damaged HEIC files; vendor/zune-heic/CHANGES.md says what is changed
+[patch.crates-io]
+zune-heic = { path = "vendor/zune-heic" }
+
+# WHY: every test runs with overflow checks on before it runs as shipped, and all fuzzing does, so that what ships need not pay for them; quality/deviations.txt has the record
 [profile.release]
-overflow-checks = true
-lto = "thin"
+overflow-checks = false
+lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true

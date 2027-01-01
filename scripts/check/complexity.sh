@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 # shellcheck source=scripts/lib.sh
 source scripts/lib.sh
-mapfile -t rust < <(tracked '*.rs' ':!**/tests/**' ':!**/tests.rs' ':!**/benches/**' ':!fuzz/**')
+mapfile -t rust < <(tracked '*.rs' ':!**/tests/**' ':!**/tests.rs' ':!**/benches/**' ':!fuzz/**' ':!vendor/**')
 mapfile -t cpp < <(tracked '*.h' '*.hpp' '*.inl' '*.c' '*.cc' '*.cpp' '*.cxx' ':!**/ThirdParty/**' ':!**/Tests/**' ':!*.spec.cpp')
 [ $((${#rust[@]} + ${#cpp[@]})) -gt 0 ] || { echo "skip: no Rust or C++ code"; exit 0; }
 need lizard

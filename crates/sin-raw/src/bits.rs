@@ -1,8 +1,11 @@
 //! Bits read from sensor data packed end to end, the highest bit of each
 //! byte first.
 
+use sin_cast::SaturatingFrom;
+
 /// Reads bits in turn, and noughts past the end of the data.
-pub(super) struct Reader<'a> {
+#[derive(Debug)]
+pub struct Reader<'a> {
     data: &'a [u8],
     at: usize,
     /// The bits read ahead, the next one highest, and how many there are.
@@ -11,11 +14,14 @@ pub(super) struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    pub(super) const fn new(data: &'a [u8]) -> Self {
+    /// Reads `data` from its start.
+    #[must_use]
+    pub const fn new(data: &'a [u8]) -> Self {
         Self { data, at: 0, held: 0, count: 0 }
     }
 
     /// Holds at least 56 bits.
+    #[inline]
     fn fill(&mut self) {
         let eight = self.data.get(self.at..).and_then(<[u8]>::first_chunk::<8>);
         let next = eight.map_or_else(|| self.last(), |eight| u64::from_be_bytes(*eight));
@@ -33,6 +39,20 @@ impl<'a> Reader<'a> {
         u64::from_be_bytes(eight)
     }
 
+    /// The next 32 bits, without passing them.
+    #[inline]
+    pub fn ahead(&mut self) -> u32 {
+        self.fill();
+        u32::saturating_from(self.held >> 32)
+    }
+
+    /// Whether more bits have been passed than there are.
+    #[must_use]
+    pub fn is_past_the_end(&self) -> bool {
+        let read = self.at.saturating_mul(8);
+        read.saturating_sub(usize::saturating_from(self.count)) > self.data.len().saturating_mul(8)
+    }
+
     /// The next `count` bits, up to 32, without passing them.
     pub(super) fn peek(&mut self, count: u32) -> u32 {
         if self.count < 32 {
@@ -42,7 +62,8 @@ impl<'a> Reader<'a> {
     }
 
     /// Passes bits just peeked at.
-    pub(super) const fn pass(&mut self, count: u32) {
+    #[inline]
+    pub const fn pass(&mut self, count: u32) {
         self.held <<= count;
         self.count = self.count.saturating_sub(count);
     }

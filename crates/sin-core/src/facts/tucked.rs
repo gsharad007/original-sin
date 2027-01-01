@@ -12,9 +12,10 @@ pub fn is_tucked_away(file: &Path) -> bool {
 }
 
 fn is_own(folder: &OsStr) -> bool {
-    let name = folder.to_string_lossy().to_lowercase();
-    let is_zip = Path::new(&name).extension() == Some(OsStr::new("zip"));
-    name.starts_with('.') || name == "@eadir" || name == "$recycle.bin" || is_zip
+    let is_called = |name: &str| folder.eq_ignore_ascii_case(name);
+    let is_zip = Path::new(folder).extension().is_some_and(|end| end.eq_ignore_ascii_case("zip"));
+    let is_hidden = folder.as_encoded_bytes().starts_with(b".");
+    is_hidden || is_zip || is_called("@eadir") || is_called("$recycle.bin")
 }
 
 #[cfg(test)]

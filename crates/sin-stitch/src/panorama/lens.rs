@@ -64,6 +64,14 @@ pub(super) struct Lens {
     height: f64,
 }
 
+/// Where a line down the cylinder falls on the photo: how far across, and
+/// by how much it is drawn out.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Column {
+    x: f64,
+    cos: f64,
+}
+
 impl Lens {
     /// The lens of a photo this size, its focal length given in 35 mm terms.
     pub(super) fn new((width, height): (u32, u32), full_frame: Option<f64>) -> Self {
@@ -87,9 +95,18 @@ impl Lens {
     /// The pixel that falls at `(u, v)` on the cylinder, within the photo
     /// or not.
     pub(super) fn back(self, (u, v): (f64, f64)) -> (f64, f64) {
+        self.on(self.column(u), v)
+    }
+
+    /// The line of the cylinder at `u` across it.
+    pub(super) fn column(self, u: f64) -> Column {
         let angle = (u / self.focal).clamp(-WIDEST, WIDEST);
-        let (x, y) = self.middle();
-        (self.focal.mul_add(angle.tan(), x), v / angle.cos() + y)
+        Column { x: self.focal.mul_add(angle.tan(), self.middle().0), cos: angle.cos() }
+    }
+
+    /// The pixel that falls at `v` down a line of the cylinder.
+    pub(super) fn on(self, column: Column, v: f64) -> (f64, f64) {
+        (column.x, v / column.cos + self.middle().1)
     }
 
     /// Whether the photo holds a pixel at `(x, y)`.

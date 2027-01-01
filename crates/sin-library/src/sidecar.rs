@@ -73,8 +73,17 @@ pub fn read_meta(root: &Path, relative: &Path) -> Meta {
 /// What the photo's sidecar holds or, if it has none, what the photo says.
 #[must_use]
 pub fn read_meta_or(root: &Path, relative: &Path, said: Option<&Said>) -> Meta {
-    fs::read_to_string(sidecar_of(root, relative))
-        .map_or_else(|_| said.map(Meta::told).unwrap_or_default(), |text| xmp::read(&text))
+    read_meta_or_else(root, relative, || said.map(Meta::told).unwrap_or_default())
+}
+
+/// As [`read_meta_or`], reading the photo itself only if it has no sidecar.
+pub(crate) fn read_meta_or_own(root: &Path, relative: &Path) -> Meta {
+    let own = || said_by(&root.join(relative)).as_ref().map(Meta::told).unwrap_or_default();
+    read_meta_or_else(root, relative, own)
+}
+
+fn read_meta_or_else(root: &Path, relative: &Path, own: impl FnOnce() -> Meta) -> Meta {
+    fs::read_to_string(sidecar_of(root, relative)).map_or_else(|_| own(), |text| xmp::read(&text))
 }
 
 /// The largest photo read to see whether it says anything.

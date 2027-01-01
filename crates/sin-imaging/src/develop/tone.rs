@@ -1,7 +1,7 @@
 //! Tone and colour: a table for each channel, then the colour step, then
 //! each band of hues.
 
-use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_cast::{NearestFrom, SaturatingFrom, parted};
 use sin_catalog::develop::{Bands, Develop, Grade, Levels};
 
 use super::chain::Tool;
@@ -42,10 +42,12 @@ impl Tool for Tone<'_> {
             toned(plane, table);
         }
         if let Some(grade) = &self.grade {
-            tile.each(|_, rgb| each(grade.apply_levels(rgb), held));
+            let mix = grade.mix();
+            tile.each(|_, rgb| each(mix.apply(rgb), held));
         }
         if let Some(bands) = self.bands {
-            tile.each(|_, rgb| bands.apply(rgb));
+            let blend = bands.blend();
+            tile.each(|_, rgb| blend.apply(rgb));
         }
     }
 }
@@ -67,9 +69,9 @@ fn stepped(table: &[f32]) -> Vec<[f32; 2]> {
 
 /// A table read `at` entries along it, between the two nearest.
 fn read(table: &[[f32; 2]], at: f32) -> f32 {
-    let index = usize::saturating_from(at);
+    let (index, share) = parted(at);
     let [here, step] = table.get(index).copied().unwrap_or_default();
-    (at - f32::nearest_from(index)).mul_add(step, here)
+    share.mul_add(step, here)
 }
 
 /// How many pixels sit at each 8-bit level of red, green and blue.

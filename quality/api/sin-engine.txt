@@ -185,20 +185,6 @@ pub fn sin_engine::Reuse::default() -> Self
 impl core::fmt::Debug for sin_engine::Reuse
 pub fn sin_engine::Reuse::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_engine::Reuse
-pub struct sin_engine::Rewritten
-impl sin_engine::Rewritten
-pub fn sin_engine::Rewritten::first(&self, sin_core::hash::ContentHash) -> sin_core::hash::ContentHash
-pub fn sin_engine::Rewritten::load(&std::path::Path) -> Self
-impl core::clone::Clone for sin_engine::Rewritten
-pub fn sin_engine::Rewritten::clone(&self) -> Self
-impl core::cmp::Eq for sin_engine::Rewritten
-impl core::cmp::PartialEq for sin_engine::Rewritten
-pub fn sin_engine::Rewritten::eq(&self, &Self) -> bool
-impl core::default::Default for sin_engine::Rewritten
-pub fn sin_engine::Rewritten::default() -> Self
-impl core::fmt::Debug for sin_engine::Rewritten
-pub fn sin_engine::Rewritten::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for sin_engine::Rewritten
 pub struct sin_engine::Scan
 pub sin_engine::Scan::judgements: alloc::vec::Vec<sin_core::verdict::Judgement>
 pub sin_engine::Scan::keepsakes: sin_core::keepsakes::Keepsakes
@@ -264,7 +250,7 @@ impl core::fmt::Debug for sin_engine::Written
 pub fn sin_engine::Written::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_engine::Written
 pub const sin_engine::MOST_DECODED_BYTES: u64
-pub fn sin_engine::absolve(&sin_core::roots::Roots, (&[sin_core::plan::CopyJob], &sin_engine::Rewritten, sin_engine::Keep<'_>), &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> alloc::vec::Vec<sin_engine::Outcome>
+pub fn sin_engine::absolve(&sin_core::roots::Roots, (&[sin_core::plan::CopyJob], core::option::Option<&std::path::Path>, sin_engine::Keep<'_>), &sin_engine::Cancel, &'_ (dyn core::ops::function::Fn(sin_engine::Progress) + core::marker::Sync)) -> alloc::vec::Vec<sin_engine::Outcome>
 pub fn sin_engine::choose_roots(&std::path::Path, &std::path::Path) -> core::result::Result<sin_core::roots::Roots, sin_engine::RootsFailure>
 pub fn sin_engine::clock_here(sin_core::moment::UtcSecond) -> core::option::Option<sin_core::moment::LocalSecond>
 pub fn sin_engine::compared_with(&sin_core::verdict::Judgement) -> &[std::path::PathBuf]

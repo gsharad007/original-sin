@@ -8,8 +8,8 @@ use sin_catalog::{Albums, Meta, Shares};
 use sin_core::MediaKind;
 
 use crate::sidecar::{
-    albums_file, copy_named, fresh_albums, fresh_shares, is_whole, read_meta_of, read_meta_or,
-    said_by, shares_file,
+    albums_file, copy_named, fresh_albums, fresh_shares, is_whole, read_meta_of, read_meta_or_own,
+    shares_file,
 };
 
 /// What is said now of a library that was written by another program.
@@ -61,14 +61,7 @@ fn retold_by(root: &Path, sidecar: &Path) -> Vec<(PathBuf, u16, Meta)> {
         return meta.map(|meta| (photo, copy, meta)).into_iter().collect();
     }
     let photos = photos_of(folder, sidecar).into_iter().map(|name| place(&name));
-    photos.map(|photo| (photo.clone(), 0, meta(root, &photo))).collect()
-}
-
-/// What is said of a photo, by itself if it has no sidecar any more.
-fn meta(root: &Path, photo: &Path) -> Meta {
-    let has_sidecar = crate::sidecar_of(root, photo).is_file();
-    let said = if has_sidecar { None } else { said_by(&root.join(photo)) };
-    read_meta_or(root, photo, said.as_ref())
+    photos.map(|photo| (photo.clone(), 0, read_meta_or_own(root, &photo))).collect()
 }
 
 /// The photos in the folder a sidecar is named after, by their whole names

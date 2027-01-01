@@ -6,9 +6,7 @@ use std::fs;
 use std::sync::Mutex;
 
 use sin_cast::SaturatingFrom;
-use sin_engine::{
-    Cancel, Phase, Progress, Rewritten, ScanOptions, Thoroughness, absolve, choose_roots, scan,
-};
+use sin_engine::{Cancel, Phase, Progress, ScanOptions, Thoroughness, absolve, choose_roots, scan};
 use tempfile::TempDir;
 
 mod support;
@@ -56,7 +54,9 @@ fn looking_counts_up_to_the_photos_that_were_examined() {
     let world = world();
     put(world.library.path(), "L.jpg", &encode(&gradient(200, 150)));
     put(world.takeout.path(), "T.jpg", &encode(&gradient(120, 100)));
-    let (_, log) = scan_logged(&world, Thoroughness::Deep);
+    put(world.takeout.path(), "U.jpg", &encode(&gradient(90, 200)));
+    let (found, log) = scan_logged(&world, Thoroughness::Deep);
+    assert!(found.library[0].visual.is_some(), "looked at when it was read");
     assert_eq!(seen(&log, Phase::Looking), ((1..=2).collect(), BTreeSet::from([2])));
 }
 
@@ -69,8 +69,7 @@ fn copying_counts_up_from_one() {
     let log = Mutex::new(Vec::new());
     let jobs = jobs_of(run_quick(&roots));
     let tell = |progress| log.lock().unwrap().push(progress);
-    let outcomes =
-        absolve(&roots, (&jobs, &Rewritten::default(), NOTHING), &Cancel::default(), &tell);
+    let outcomes = absolve(&roots, (&jobs, None, NOTHING), &Cancel::default(), &tell);
     assert_eq!(outcomes.len(), 2);
     assert_eq!(seen(&log, Phase::Copying), ((1..=2).collect(), BTreeSet::from([2])));
 }
