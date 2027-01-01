@@ -7,6 +7,8 @@ commits since the last release; a person sorts them into the sections below, and
 
 ## [Unreleased]
 
+## [0.1.0] - 2027-01-01
+
 ### Added
 
 - A photo library manager: browse, rate, tag, caption, map and search photos, with XMP sidecars
