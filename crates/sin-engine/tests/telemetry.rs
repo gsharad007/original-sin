@@ -6,9 +6,7 @@ use std::fs;
 use std::sync::Mutex;
 
 use sin_cast::SaturatingFrom;
-use sin_engine::{
-    Cancel, Phase, Progress, Rewritten, ScanOptions, Thoroughness, absolve, choose_roots, scan,
-};
+use sin_engine::{Cancel, Phase, Progress, ScanOptions, Thoroughness, absolve, choose_roots, scan};
 use tempfile::TempDir;
 
 mod support;
@@ -71,8 +69,7 @@ fn copying_counts_up_from_one() {
     let log = Mutex::new(Vec::new());
     let jobs = jobs_of(run_quick(&roots));
     let tell = |progress| log.lock().unwrap().push(progress);
-    let outcomes =
-        absolve(&roots, (&jobs, &Rewritten::default(), NOTHING), &Cancel::default(), &tell);
+    let outcomes = absolve(&roots, (&jobs, None, NOTHING), &Cancel::default(), &tell);
     assert_eq!(outcomes.len(), 2);
     assert_eq!(seen(&log, Phase::Copying), ((1..=2).collect(), BTreeSet::from([2])));
 }

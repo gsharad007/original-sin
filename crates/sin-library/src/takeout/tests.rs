@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use sin_catalog::Meta;
 use sin_core::{Action, Decisions, Layout, LocalSecond, MediaKind, Place, Plan, UtcSecond};
-use sin_engine::{Cancel, Rewritten, ScanOptions, Thoroughness, absolve, choose_roots, scan};
+use sin_engine::{Cancel, ScanOptions, Thoroughness, absolve, choose_roots, scan};
 use tempfile::TempDir;
 
 use super::*;
@@ -46,9 +46,8 @@ fn copy(library: &Path, takeout: &Path, actions: &[Action]) -> Vec<bool> {
         .iter()
         .filter_map(|action| if let Action::Copy(job) = action { Some(job.clone()) } else { None })
         .collect();
-    let rewritten = Rewritten::default();
     let keep = |job: &_, copy: &_| keep_details(library, job, copy);
-    let outcomes = absolve(&roots, (&jobs, &rewritten, &keep), &Cancel::default(), &|_| {});
+    let outcomes = absolve(&roots, (&jobs, None, &keep), &Cancel::default(), &|_| {});
     outcomes.into_iter().map(|outcome| outcome.result.expect("copied").details_kept).collect()
 }
 

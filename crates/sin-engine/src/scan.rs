@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
-use sin_core::{Facts, Judgement, Keepsakes, Roots};
+use sin_core::{Facts, Judgement, Keepsakes, Root, Roots};
 
+use crate::cache::file_for;
 use crate::cancel::{Cancel, Cancelled};
 use crate::deepen::Look;
 use crate::keepsakes::gather;
@@ -106,11 +107,13 @@ pub fn scan(
 
 /// What is in both folders.
 fn listed(roots: &Roots, options: &ScanOptions) -> (Listed, Listed) {
-    let open = |root, only: &[PathBuf]| {
-        Listed::only(root, options.cache_folder.as_deref(), only).telling_empty(root)
-    };
-    let (library, takeout) = (roots.library().path(), roots.takeout().path());
-    rayon::join(|| open(library, &[]), || open(takeout, &options.only))
+    let (library, takeout) = (roots.library(), roots.takeout());
+    rayon::join(|| in_one(library, options, &[]), || in_one(takeout, options, &options.only))
+}
+
+fn in_one<Side>(root: &Root<Side>, options: &ScanOptions, only: &[PathBuf]) -> Listed {
+    let kept = options.cache_folder.as_deref().map(|folder| file_for(folder, root.chosen()));
+    Listed::only(root.path(), kept, only).telling_empty(root.path())
 }
 
 fn read_both(

@@ -174,10 +174,10 @@ fn absolve_in_background(
     cancel: &Cancel,
     post: &Post,
 ) {
-    let known = scans_folder().map(|scans| sin_engine::Rewritten::load(&scans)).unwrap_or_default();
+    let scans = scans_folder();
     let keep: sin_engine::Keep<'_> =
         &|job, copy| sin_library::takeout::keep_details(&request.library, job, copy);
-    let copies = (jobs, &known, keep);
+    let copies = (jobs, scans.as_deref(), keep);
     let outcomes = roots_of(request)
         .map(|roots| sin_engine::absolve(&roots, copies, cancel, &progress_to(post)))
         .unwrap_or_default();

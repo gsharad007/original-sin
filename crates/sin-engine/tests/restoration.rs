@@ -7,9 +7,7 @@ use std::sync::Mutex;
 
 use sin_core::{CopyJob, Facts, Roots, UtcSecond, Verdict};
 use sin_engine::fixture::{with_app1, with_empty_exif};
-use sin_engine::{
-    Cancel, CopyError, Keep, Outcome, Rewritten, ScanOptions, Thoroughness, absolve, scan,
-};
+use sin_engine::{Cancel, CopyError, Keep, Outcome, ScanOptions, Thoroughness, absolve, scan};
 
 mod support;
 use support::{
@@ -48,8 +46,7 @@ fn copied_with(takeout: (&[u8], &[u8]), keep: Keep<'_>) -> (World, Roots, Vec<Ou
 fn copied_from(world: World, keep: Keep<'_>) -> (World, Roots, Vec<Outcome>) {
     let roots = roots(world.library.path(), world.takeout.path());
     let jobs = jobs_of(run_quick(&roots));
-    let outcomes =
-        absolve(&roots, (&jobs, &Rewritten::default(), keep), &Cancel::default(), &quiet);
+    let outcomes = absolve(&roots, (&jobs, None, keep), &Cancel::default(), &quiet);
     (world, roots, outcomes)
 }
 
@@ -82,7 +79,7 @@ fn only_a_file_the_takeout_says_something_of_has_details_to_keep() {
             job.place = job.place.filter(|_| place);
             job.caption = job.caption.take().filter(|_| caption);
         }
-        let how: (&[CopyJob], _, Keep<'_>) = (&jobs, &Rewritten::default(), &|_, _| Ok(true));
+        let how: (&[CopyJob], _, Keep<'_>) = (&jobs, None, &|_, _| Ok(true));
         let outcomes = absolve(&roots, how, &Cancel::default(), &quiet);
         outcomes[0].result.as_ref().expect("copied").details_kept
     };
@@ -179,7 +176,7 @@ fn copying_leaves_an_old_file_that_only_looks_half_made() {
     let file = std::fs::File::create(&left).expect("made");
     file.set_modified(std::time::UNIX_EPOCH).expect("dated");
     drop(file);
-    let how: (&[CopyJob], _, Keep<'_>) = (&jobs, &Rewritten::default(), &|_, _| Ok(true));
+    let how: (&[CopyJob], _, Keep<'_>) = (&jobs, None, &|_, _| Ok(true));
     let outcomes = absolve(&roots, how, &Cancel::default(), &quiet);
     assert!(outcomes[0].result.is_ok() && left.exists());
 }

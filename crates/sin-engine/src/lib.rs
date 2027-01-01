@@ -61,7 +61,7 @@ pub use probe::exif_in;
 pub use progress::{Phase, Progress};
 pub use read::Reuse;
 pub use report::write_report;
-pub use rewritten::{Rewritten, hash_of};
+pub use rewritten::hash_of;
 pub use roots::{RootsFailure, choose_roots};
 pub use said::said_in;
 pub use scan::{Scan, ScanOptions, Thoroughness, scan};

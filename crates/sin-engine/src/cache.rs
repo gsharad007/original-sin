@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use sin_core::{ContentHash, Facts, MediaKind, UtcSecond};
+use sin_core::{ContentHash, Facts, MediaKind, UtcSecond, is_tucked_away};
 
 use crate::clock::Changed;
 use crate::listing::Item;
@@ -130,11 +130,28 @@ impl Cache {
         true
     }
 
+    /// With these files too; nothing to save if there are none, or if an older
+    /// version kept the others.
+    pub(crate) fn with(mut self, files: &[(Item, Facts)]) -> Option<Self> {
+        let entries = files.iter().map(|(item, facts)| (key_of(item), record_of(facts)));
+        self.entries.extend(entries);
+        (self.older.is_none() && !files.is_empty()).then_some(self)
+    }
+
     pub(crate) fn remembering(items: &[Item], facts: &[Facts]) -> Self {
         let by_path = items.iter().map(|item| (item.relative.as_path(), item));
         let by_path: HashMap<&Path, &Item> = by_path.collect();
         let entry = |f: &Facts| Some((key_of(by_path.get(f.path())?), record_of(f)));
         Self { entries: facts.iter().filter_map(entry).collect(), ..Self::default() }
+    }
+
+    /// With what `before` kept of the files that are tucked away, which
+    /// browsing a library leaves out and the next scan reads.
+    pub(crate) fn with_tucked(mut self, before: &Self) -> Self {
+        let is_tucked = |key: &Key| is_tucked_away(Path::new(&key.path)) && before.older.is_none();
+        let tucked = before.entries.iter().filter(|(key, _)| is_tucked(key));
+        self.entries.extend(tucked.map(|(key, record)| (key.clone(), record.clone())));
+        self
     }
 
     /// With what `before` kept of the files that are none of `only` nor in

@@ -501,6 +501,7 @@ impl core::fmt::Debug for sin_core::Plan
 pub fn sin_core::Plan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct sin_core::Root<Side>
 impl<Side> sin_core::Root<Side>
+pub fn sin_core::Root<Side>::chosen(&self) -> &std::path::Path
 pub fn sin_core::Root<Side>::path(&self) -> &std::path::Path
 impl<Side: core::fmt::Debug> core::fmt::Debug for sin_core::Root<Side>
 pub fn sin_core::Root<Side>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -511,6 +512,7 @@ impl sin_core::Roots
 pub const fn sin_core::Roots::library(&self) -> &sin_core::Root<sin_core::Library>
 pub const fn sin_core::Roots::takeout(&self) -> &sin_core::Root<sin_core::Takeout>
 pub fn sin_core::Roots::try_new(std::path::PathBuf, std::path::PathBuf) -> core::result::Result<Self, sin_core::RootsError>
+pub fn sin_core::Roots::with_library_chosen_as(self, std::path::PathBuf) -> Self
 impl core::clone::Clone for sin_core::Roots
 pub fn sin_core::Roots::clone(&self) -> Self
 impl core::fmt::Debug for sin_core::Roots

@@ -4,8 +4,7 @@ use std::fs;
 
 use sin_core::{Action, Decisions, Layout, Plan, Verdict};
 use sin_engine::{
-    Cancel, Cancelled, Rewritten, ScanOptions, Thoroughness, absolve, choose_roots, scan,
-    write_report,
+    Cancel, Cancelled, ScanOptions, Thoroughness, absolve, choose_roots, scan, write_report,
 };
 use tempfile::TempDir;
 
@@ -107,7 +106,7 @@ fn a_cancelled_import_copies_nothing_more() {
     let roots = choose_roots(fixture.library.path(), fixture.takeout.path()).unwrap();
     let cancel = Cancel::default();
     cancel.request();
-    let outcomes = absolve(&roots, (&jobs, &Rewritten::default(), NOTHING), &cancel, &quiet);
+    let outcomes = absolve(&roots, (&jobs, None, NOTHING), &cancel, &quiet);
     assert!(!jobs.is_empty() && outcomes.is_empty(), "{outcomes:?}");
 }
 
@@ -158,8 +157,7 @@ fn a_photo_an_earlier_version_wrote_into_is_copied_into_another_library() {
     };
     let jobs = jobs_of(support::run_with(&roots, &options));
     assert_eq!(jobs[0].content, first, "known by its first hash");
-    let known = Rewritten::load(cache.path());
-    let copied = absolve(&roots, (&jobs, &known, NOTHING), &Cancel::default(), &quiet);
+    let copied = absolve(&roots, (&jobs, Some(cache.path()), NOTHING), &Cancel::default(), &quiet);
     assert!(copied[0].result.is_ok(), "{copied:?}");
     assert_eq!(fs::read(world.library.path().join(&jobs[0].to)).unwrap(), now);
 }
