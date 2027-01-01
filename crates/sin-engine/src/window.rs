@@ -156,6 +156,19 @@ mod tests {
     }
 
     #[test]
+    fn what_fills_the_window_is_read_past_it() {
+        let folder = tempfile::tempdir().expect("temp");
+        let path = folder.path().join("a");
+        std::fs::write(&path, vec![7; 2 * WINDOW]).expect("written");
+        let held_after = |size: usize| {
+            let mut window = Window::on(&path);
+            assert_eq!(window.read(&mut vec![0; size]).expect("read"), size);
+            window.held.len()
+        };
+        assert_eq!((held_after(WINDOW), held_after(WINDOW - 1)), (0, WINDOW));
+    }
+
+    #[test]
     fn a_file_that_is_gone_is_told_of_when_it_is_read() {
         let mut gone = Window::on(Path::new("/definitely/not/here"));
         assert_eq!(gone.read(&mut [0; 4]).expect_err("gone").kind(), io::ErrorKind::NotFound);

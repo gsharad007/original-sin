@@ -37,7 +37,7 @@ fn set_clock(fact: &mut Facts, named: Option<Named>, utc: UtcSecond) {
 /// universal time proves nothing: some programs name files by that.
 fn is_clock_at(clock: LocalSecond, utc: UtcSecond) -> bool {
     let offset = clock.unix().saturating_sub(utc.unix()).saturating_abs();
-    let is_offset = (QUARTER - LATE..=WIDEST + LATE).contains(&offset);
+    let is_offset = (LATE + 1..=WIDEST + LATE).contains(&offset);
     is_offset && (offset + LATE) % QUARTER <= 2 * LATE
 }
 

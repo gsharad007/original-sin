@@ -105,7 +105,14 @@ fn free(places: &Places, name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
+    use std::io::Write;
+
+    use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
+
     use super::*;
+    use crate::source::Opener;
 
     fn placed(raw: &[&str]) -> Vec<(String, usize)> {
         let raw = raw.iter().enumerate().map(|(at, name)| (at, (*name).to_owned()));
@@ -133,5 +140,23 @@ mod tests {
         let raw = (0..100_000).map(|at| (at, format!("T\\{at}.jpg")));
         let places = named(raw).0;
         assert!((0..100_000).all(|at| places.get(&format!("T/{at}.jpg")) == Some(&at)));
+    }
+
+    #[test]
+    fn a_zip_taken_apart_once_is_read_without_its_list() {
+        let folder = tempfile::tempdir().expect("temp");
+        let path = folder.path().join("a.zip");
+        let mut writer = ZipWriter::new(File::create(&path).expect("made"));
+        writer.start_file("a.jpg", SimpleFileOptions::default()).expect("begun");
+        writer.write_all(b"photo").expect("written");
+        let length = writer.finish().expect("whole").metadata().expect("told").len();
+        let shared = Archives::default();
+        shared.keep(&path, Zip::open(&path).expect("whole"));
+        File::options().write(true).open(&path).expect("open").set_len(length - 1).expect("cut");
+        let read = |zips: &Archives| {
+            Opener::of(zips).read_all(folder.path(), Path::new("a.zip/a.jpg")).ok()
+        };
+        assert_eq!(read(&shared).as_deref(), Some(&b"photo"[..]));
+        assert_eq!(read(&Archives::default()), None, "the end of the list is gone");
     }
 }
