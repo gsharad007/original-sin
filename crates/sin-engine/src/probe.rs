@@ -11,7 +11,9 @@ use crate::video::{self, Sniffer};
 use sin_cast::SaturatingFrom;
 
 const MAX_PHOTO_BYTES: u64 = 268_435_456;
-const CHUNK_BYTES: usize = 262_144;
+pub(crate) const CHUNK_BYTES: usize = 262_144;
+/// The most memory set aside for a photo by what is only said of its size.
+const LIKELY_MOST: u64 = 33_554_432;
 /// How much of a photo is read for its details, which JPEG and TIFF keep at
 /// the start.
 const START_BYTES: u64 = 524_288;
@@ -19,15 +21,15 @@ const START_BYTES: u64 = 524_288;
 /// A file's hash, its bytes when kept, and a video's `moov` box when found.
 pub(crate) type Hashed = (ContentHash, Option<Vec<u8>>, Option<Vec<u8>>);
 
-/// Hashes what `reader` gives, keeping the bytes when asked and catching a
-/// video's `moov` box on the way when asked.
+/// Hashes what `reader` gives, keeping the bytes, `size` of them as far as is
+/// known, when asked, and catching a video's `moov` box on the way when asked.
 pub(crate) fn hash_keep_and_sniff(
     reader: &mut dyn Read,
-    keep: bool,
+    (size, keep): (u64, bool),
     sniff: bool,
 ) -> io::Result<Hashed> {
     let mut hasher = blake3::Hasher::new();
-    let mut kept = keep.then(Vec::new);
+    let mut kept = keep.then(|| Vec::with_capacity(usize::saturating_from(size.min(LIKELY_MOST))));
     let mut sniffer = sniff.then(Sniffer::default);
     let mut chunk = vec![0u8; CHUNK_BYTES];
     loop {
@@ -266,10 +268,14 @@ mod tests {
     #[test]
     fn hashing_keeps_the_bytes_only_when_asked() {
         let data = vec![7u8; CHUNK_BYTES * 2 + 5];
-        let (hash, kept, _) = hash_keep_and_sniff(&mut data.as_slice(), true, false).expect("read");
+        let (hash, kept, _) =
+            hash_keep_and_sniff(&mut data.as_slice(), (1, true), false).expect("read");
         assert_eq!(kept.as_deref(), Some(data.as_slice()));
         assert_eq!(hash, ContentHash::from_bytes(*blake3::hash(&data).as_bytes()));
-        assert_eq!(hash_keep_and_sniff(&mut data.as_slice(), false, false).expect("read").1, None);
+        assert_eq!(
+            hash_keep_and_sniff(&mut data.as_slice(), (1, false), false).expect("read").1,
+            None
+        );
     }
 
     #[test]

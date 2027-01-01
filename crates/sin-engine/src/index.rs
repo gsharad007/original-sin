@@ -9,10 +9,10 @@ use sin_core::{Facts, UtcSecond, is_tucked_away};
 use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
 use crate::clock::Changed;
+use crate::listed::Listed;
 use crate::listing::{Item, these};
 use crate::progress::{Phase, Progress, Report};
 use crate::read::{Reuse, Side, Source};
-use crate::scan::Listed;
 use crate::unreadable::Unreadable;
 
 /// What reading one folder found.
@@ -64,6 +64,7 @@ pub fn index(
         listing: &listed.listing,
         cache: &listed.cache,
         again: memory.again,
+        look: None,
     };
     let mut read = source.read(cancel, report)?;
     let unkept = listed.remember(&read.facts);
@@ -101,6 +102,7 @@ pub fn held_now(root: &Path, cache_folder: &Path, photos: &[PathBuf]) -> Vec<Fac
         listing: &these(root, photos),
         cache: &Cache::load(Some(&scan_file(root, cache_folder))),
         again: false,
+        look: None,
     };
     source.read(&Cancel::default(), &|_| {}).map(|read| read.facts).unwrap_or_default()
 }

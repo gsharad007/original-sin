@@ -20,6 +20,7 @@ mod index;
 mod jpeg;
 mod keepsakes;
 mod ledger;
+mod listed;
 mod listing;
 mod motion;
 mod pixels;
@@ -42,6 +43,7 @@ mod unreadable;
 mod video;
 mod visual;
 mod whole;
+mod window;
 mod written;
 mod zipped;
 

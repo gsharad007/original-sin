@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::path::Path;
 
 use crate::alike::Alike;
@@ -12,9 +12,10 @@ mod trashed;
 use trashed::Held;
 pub use trashed::only_trashed;
 
-type Moments<'a> = BTreeMap<LocalSecond, Vec<&'a Facts>>;
+// WHY: a tree of paths takes two of them apart at every step to a file
+type Moments<'a> = HashMap<LocalSecond, Vec<&'a Facts>>;
 /// The verdict on each Takeout file judged so far, by its path.
-type Verdicts<'a> = BTreeMap<&'a Path, Verdict>;
+type Verdicts<'a> = HashMap<&'a Path, Verdict>;
 
 /// A verdict on each Takeout file, in the Takeout's order: covered by the
 /// library, a copy of another Takeout file, to import, or for the user to
@@ -46,10 +47,7 @@ pub fn judge(library: &[Facts], takeout: &[Facts]) -> Vec<Judgement> {
     in_input_order(takeout, verdicts)
 }
 
-fn in_input_order<'a>(
-    takeout: &'a [Facts],
-    mut verdicts: BTreeMap<&'a Path, Verdict>,
-) -> Vec<Judgement> {
+fn in_input_order(takeout: &[Facts], mut verdicts: Verdicts<'_>) -> Vec<Judgement> {
     takeout
         .iter()
         .filter_map(|facts| {
@@ -67,12 +65,12 @@ fn canonical_rank(facts: &Facts) -> (bool, bool, usize, &Path) {
     (facts.is_trashed(), !on_timeline, facts.path.as_os_str().len(), facts.path())
 }
 
-fn collapse_copies(takeout: &[Facts]) -> (Vec<&Facts>, BTreeMap<&Path, Verdict>) {
-    let groups = takeout.iter().fold(BTreeMap::<ContentHash, Vec<&Facts>>::new(), |mut acc, f| {
+fn collapse_copies(takeout: &[Facts]) -> (Vec<&Facts>, Verdicts<'_>) {
+    let groups = takeout.iter().fold(HashMap::<ContentHash, Vec<&Facts>>::new(), |mut acc, f| {
         acc.entry(f.content).or_default().push(f);
         acc
     });
-    let mut verdicts = BTreeMap::new();
+    let mut verdicts = Verdicts::new();
     let reps = groups
         .into_values()
         .filter_map(|mut group| {
@@ -91,8 +89,8 @@ fn collapse_copies(takeout: &[Facts]) -> (Vec<&Facts>, BTreeMap<&Path, Verdict>)
 
 /// The files by all they hold: their bytes, the clip in them and what they
 /// were copied from. The first file goes before others.
-fn by_content<'a>(files: &[&'a Facts]) -> BTreeMap<ContentHash, &'a Facts> {
-    files.iter().rev().fold(BTreeMap::new(), |mut found, facts| {
+fn by_content<'a>(files: &[&'a Facts]) -> HashMap<ContentHash, &'a Facts> {
+    files.iter().rev().fold(HashMap::new(), |mut found, facts| {
         let held = facts.clip.iter().chain(&facts.aliases).chain([&facts.content]);
         found.extend(held.map(|hash| (*hash, *facts)));
         found
@@ -108,8 +106,8 @@ fn by_moment<'a>(files: impl Iterator<Item = &'a Facts>) -> Moments<'a> {
     })
 }
 
-fn by_second<'a>(files: &[&'a Facts]) -> BTreeMap<UtcSecond, Vec<&'a Facts>> {
-    let mut seconds = BTreeMap::<_, Vec<_>>::new();
+fn by_second<'a>(files: &[&'a Facts]) -> HashMap<UtcSecond, Vec<&'a Facts>> {
+    let mut seconds = HashMap::<_, Vec<_>>::new();
     for facts in files.iter().filter(|facts| !facts.is_photo()) {
         seconds.entry(facts.taken_utc()).or_default().push(*facts);
     }
@@ -120,7 +118,7 @@ fn by_second<'a>(files: &[&'a Facts]) -> BTreeMap<UtcSecond, Vec<&'a Facts>> {
 /// user can tell a smaller version of it from a part cut out of it.
 fn recording_verdict(
     facts: &Facts,
-    recordings: &BTreeMap<UtcSecond, Vec<&Facts>>,
+    recordings: &HashMap<UtcSecond, Vec<&Facts>>,
 ) -> Option<Verdict> {
     let same =
         recordings.get(&facts.taken_utc()?)?.iter().filter(|other| facts.recorded_alike(other));

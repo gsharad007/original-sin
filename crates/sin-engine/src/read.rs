@@ -2,27 +2,27 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rayon::prelude::*;
-use sin_core::{ContentHash, Facts, Google};
+use sin_core::Facts;
 
 use crate::beside;
 use crate::cache::Cache;
 use crate::cancel::{Cancel, Cancelled};
-use crate::clock::Changed;
-use crate::export::is_bin;
 use crate::keepsakes::Note;
 use crate::listing::{Item, Listing};
 use crate::probe::{describe, hash_keep_and_sniff, keeps_in_memory, sniffs, start_of};
 use crate::progress::{Phase, Progress, Report};
-use crate::sidecar;
 use crate::source::Opener;
 use crate::unreadable::Unreadable;
+use crate::visual::{Decode, visual_hash_of};
 
 mod kept;
 mod reuse;
+mod told;
 
 use kept::{completed, unmixed, untold};
 use reuse::How;
 pub use reuse::Reuse;
+use told::{noted, told};
 
 pub(crate) struct Read {
     pub facts: Vec<Facts>,
@@ -59,6 +59,8 @@ pub(crate) struct Source<'a> {
     pub cache: &'a Cache,
     /// Whether to read every file again, known or not.
     pub again: bool,
+    /// Opens the pictures, to note what each photo that is read looks like.
+    pub look: Option<Decode>,
 }
 
 impl Source<'_> {
@@ -75,7 +77,7 @@ impl Source<'_> {
             .listing
             .media
             .par_iter()
-            .map_init(Opener::default, one)
+            .map_init(|| Opener::of(&self.listing.archives), one)
             .collect::<Result<_, _>>()?;
         Ok(sorted(results))
     }
@@ -104,7 +106,7 @@ impl Source<'_> {
         let found = self.read_whole(opener, item)?;
         Ok(match kept {
             Some(kept) if kept.content == found.content => {
-                (Facts { visual: kept.visual, ..found }, How::Read)
+                (Facts { visual: found.visual.or(kept.visual), ..found }, How::Read)
             }
             Some(_) => (found, How::Altered),
             None => (found, How::Read),
@@ -113,9 +115,13 @@ impl Source<'_> {
 
     fn read_whole(&self, opener: &mut Opener, item: &Item) -> std::io::Result<Facts> {
         let (content, kept, moov) = opener.read_with(self.root, &item.relative, |reader| {
-            hash_keep_and_sniff(reader, keeps_in_memory(item), sniffs(item))
+            hash_keep_and_sniff(reader, (item.bytes, keeps_in_memory(item)), sniffs(item))
         })?;
-        Ok(describe(item, self.cache.first(content), kept.as_deref(), moov.as_deref()))
+        let picture = self.look.zip(kept.as_deref());
+        let picture = picture.and_then(|(decode, bytes)| decode(bytes, &item.relative));
+        let visual = picture.as_ref().map(visual_hash_of);
+        let found = describe(item, self.cache.first(content), kept.as_deref(), moov.as_deref());
+        Ok(Facts { visual, ..found })
     }
 
     /// What was kept of a photo with what an older version did not read of
@@ -157,21 +163,6 @@ impl Source<'_> {
         let found = self.listing.untitled_sidecar_of(item).and_then(read);
         found.filter(|(_, text)| beside::tells_of(text, &item.relative))
     }
-}
-
-fn noted(item: &Item, content: ContentHash, (file, text): (PathBuf, &str)) -> Note {
-    let (photo, folder) = (item.relative.clone(), item.folder.clone());
-    Note { photo, folder, content, file, told: beside::told(text) }
-}
-
-/// The facts of a Takeout file with what the file beside it says. With none,
-/// one in the folder of the bin is in the bin.
-fn told(facts: Facts, item: &Item, beside: Option<&str>) -> Facts {
-    let is_trashed = beside.is_none() && is_bin(&item.folder);
-    let binned = || Google { is_trashed, ..Google::default() };
-    let google = beside.map_or_else(binned, sidecar::parse);
-    let google = (google != Google::default()).then(|| Box::new(google));
-    Facts { google, modified: item.modified.map(Changed::second), ..facts }
 }
 
 /// What was read of a file, and what the file beside it says.

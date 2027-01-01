@@ -4,12 +4,13 @@ use std::sync::OnceLock;
 
 use sin_core::{MediaKind, UtcSecond, untitled};
 use walkdir::{DirEntry, WalkDir};
+use zip::read::ZipFileEntry;
 
 use crate::clock::Changed;
 use crate::export::{Sidecars, whole};
 use crate::source::is_zip;
 use crate::unreadable::Unreadable;
-use crate::zipped::Zip;
+use crate::zipped::{Archives, Zip};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Item {
@@ -27,6 +28,8 @@ pub(crate) struct Listing {
     pub media: Vec<Item>,
     pub sidecars: Sidecars,
     pub unreadable: Vec<Unreadable>,
+    /// The zips that were listed, still open.
+    pub archives: Archives,
     namesakes: Namesakes,
 }
 
@@ -92,25 +95,27 @@ impl Listing {
     fn with_archive(mut self, archive: &Path, root: &Path, relative: &Path) -> Self {
         let prefix = if archive == root { Path::new("") } else { relative };
         match Zip::open(archive) {
-            Ok(mut zip) => self.take_entries(&mut zip, (archive, prefix)),
+            Ok(zip) => self.take_zip(zip, (archive, prefix)),
             Err(error) => self.unreadable.push(Unreadable::new(archive, &error)),
         }
         self
     }
 
-    fn take_entries(&mut self, zip: &mut Zip, (archive, prefix): (&Path, &Path)) {
+    fn take_zip(&mut self, mut zip: Zip, (archive, prefix): (&Path, &Path)) {
         let mut failed = std::mem::take(&mut zip.unreachable);
         for (name, index) in zip.files().into_iter().filter(|(name, _)| !is_of_a_mac(name)) {
-            match zip.handle.by_index_raw(index) {
+            // WHY: what the zip's own list says is enough, and looking at each file in it takes a disk that turns minutes
+            match zip.handle.by_index_data(index) {
                 Ok(entry) => self.take_entry(&entry, &prefix.join(&name)),
                 Err(error) => failed.push(format!("{name:?} in it: {error}")),
             }
         }
         self.unreadable.extend(failed.iter().map(|why| Unreadable::new(archive, why)));
+        self.archives.keep(archive, zip);
     }
 
     /// Lists a file of a zip.
-    fn take_entry<R: std::io::Read>(&mut self, entry: &zip::read::ZipFile<'_, R>, relative: &Path) {
+    fn take_entry(&mut self, entry: &ZipFileEntry<'_>, relative: &Path) {
         let modified = entry.last_modified().and_then(|at| {
             let time = (at.hour(), at.minute(), at.second());
             UtcSecond::from_civil(i32::from(at.year()), at.month(), at.day(), time)

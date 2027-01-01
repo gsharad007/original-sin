@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -13,6 +13,11 @@ use crate::rewritten::Rewritten;
 use crate::several::several;
 use crate::source::Opener;
 use crate::unfinished::{Unfinished, publish};
+use crate::zipped::Archives;
+
+mod disk;
+
+use disk::{make_way, restore_time, write_stream};
 
 /// The library's own folder, where what is being copied is on record.
 const OWN_FOLDER: &str = ".original-sin";
@@ -76,12 +81,13 @@ pub fn absolve(
     let is_full = AtomicBool::new(false);
     let is_over = || cancel.is_requested() || is_full.load(Ordering::Relaxed);
     let tell = |done| report(Progress { phase: Phase::Copying, done, total: jobs.len() });
+    let archives = Archives::default();
     let begin = || Copying {
         places: (library, takeout),
         known,
         keep,
         unfinished: unfinished.beside(),
-        opener: Opener::default(),
+        opener: Opener::of(&archives),
     };
     several(jobs, (&is_over, &tell), begin, |copying, job| {
         let outcome = Outcome { job: job.clone(), result: copying.copy_one(job) };
@@ -151,19 +157,12 @@ impl Copying<'_> {
         let item = item_of(job);
         let told = tells(job).then_some(&item);
         let (keep, sniff) = (told.is_some_and(keeps_in_memory), told.is_some_and(sniffs));
-        let (actual, kept, moov) = hash_keep_and_sniff(&mut File::open(target)?, keep, sniff)?;
-        if self.known.first(actual) != job.content {
-            return Err(CopyError::Mismatch);
-        }
-        Ok(describe(&item, job.content, kept.as_deref(), moov.as_deref()))
+        let size = (job.bytes, keep);
+        let (actual, kept, moov) = hash_keep_and_sniff(&mut File::open(target)?, size, sniff)?;
+        let is_right = self.known.first(actual) == job.content;
+        let copy = || describe(&item, job.content, kept.as_deref(), moov.as_deref());
+        is_right.then(copy).ok_or(CopyError::Mismatch)
     }
-}
-
-/// Makes the folder a copy goes in, and fails when something has its name.
-fn make_way(target: &Path) -> io::Result<()> {
-    target.parent().map_or(Ok(()), fs::create_dir_all)?;
-    let is_taken = fs::symlink_metadata(target).is_ok();
-    if is_taken { Err(io::ErrorKind::AlreadyExists.into()) } else { Ok(()) }
 }
 
 /// Whether the Takeout says when or where the file was taken, or gives it
@@ -183,16 +182,6 @@ fn item_of(job: &CopyJob) -> Item {
         modified: job.stamp.map(crate::clock::Changed::from_second),
         crc: 0,
     }
-}
-
-/// Writes a new file, never into one that is there.
-fn write_stream(reader: &mut dyn Read, partial: &Path) -> io::Result<File> {
-    let mut out = File::create_new(partial)?;
-    io::copy(reader, &mut out).map(|_| out)
-}
-
-fn restore_time(target: &Path, job: &CopyJob) -> io::Result<()> {
-    job.stamp.map_or(Ok(()), |stamp| crate::clock::set_modified(target, stamp.unix()))
 }
 
 #[cfg(test)]

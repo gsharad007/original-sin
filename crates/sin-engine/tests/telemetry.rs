@@ -56,7 +56,9 @@ fn looking_counts_up_to_the_photos_that_were_examined() {
     let world = world();
     put(world.library.path(), "L.jpg", &encode(&gradient(200, 150)));
     put(world.takeout.path(), "T.jpg", &encode(&gradient(120, 100)));
-    let (_, log) = scan_logged(&world, Thoroughness::Deep);
+    put(world.takeout.path(), "U.jpg", &encode(&gradient(90, 200)));
+    let (found, log) = scan_logged(&world, Thoroughness::Deep);
+    assert!(found.library[0].visual.is_some(), "looked at when it was read");
     assert_eq!(seen(&log, Phase::Looking), ((1..=2).collect(), BTreeSet::from([2])));
 }
 

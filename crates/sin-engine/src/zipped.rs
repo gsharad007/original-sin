@@ -1,22 +1,24 @@
 //! A zip of an export and what its files are called, by which each can be
 //! found at once.
 
-use std::collections::HashMap;
-use std::fs::File;
-use std::io::{self, BufReader};
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use zip::ZipArchive;
 
 use crate::source::inner_name;
+use crate::window::Window;
 
 const HIDDEN: &str = "files in it have the very same name, and only the last of each can be read";
 
 /// An open zip.
+#[derive(Debug)]
 pub(crate) struct Zip {
-    pub handle: ZipArchive<BufReader<File>>,
+    pub handle: ZipArchive<Window>,
     /// Where the file of each name is.
-    places: Places,
+    places: Arc<Places>,
     /// What cannot be read of it, and why.
     pub unreachable: Vec<String>,
 }
@@ -25,14 +27,19 @@ type Places = HashMap<String, usize>;
 
 impl Zip {
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
-        let handle =
-            ZipArchive::new(BufReader::new(File::open(path)?)).map_err(io::Error::other)?;
+        let handle = ZipArchive::new(Window::on(path)).map_err(io::Error::other)?;
         let raw = |at| Some((at, handle.name_for_index(at)?.ok()?.into_owned()));
         let (places, misplaced) = named((0..handle.len()).filter_map(raw));
         let misplaced = misplaced.iter().map(|name| format!("{name:?} in it is no place in a zip"));
         let hidden = handle.has_duplicate_names().then(|| HIDDEN.to_owned());
         let unreachable = misplaced.chain(hidden).collect();
-        Ok(Self { handle, places, unreachable })
+        Ok(Self { handle, places: Arc::new(places), unreachable })
+    }
+
+    /// The same zip for another to read, without taking it apart again.
+    fn another(&self) -> Self {
+        let places = Arc::clone(&self.places);
+        Self { handle: self.handle.clone(), places, unreachable: vec![] }
     }
 
     pub(crate) fn place(&self, name: &str) -> Option<usize> {
@@ -45,6 +52,28 @@ impl Zip {
         let mut files: Vec<_> = files.collect();
         files.sort_unstable_by_key(|(_, at)| *at);
         files
+    }
+}
+
+/// The zips open in one piece of work, shared by all its threads: a large one
+/// takes long to take apart.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Archives(Arc<Mutex<BTreeMap<PathBuf, Zip>>>);
+
+impl Archives {
+    pub(crate) fn keep(&self, path: &Path, zip: Zip) {
+        let mut zips = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        zips.insert(path.to_path_buf(), zip);
+    }
+
+    /// The zip at `path` for one thread to read.
+    pub(crate) fn zip(&self, path: &Path) -> io::Result<Zip> {
+        let mut zips = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(zip) = zips.get(path) {
+            return Ok(zip.another());
+        }
+        let zip = Zip::open(path)?;
+        Ok(zips.entry(path.to_path_buf()).or_insert(zip).another())
     }
 }
 

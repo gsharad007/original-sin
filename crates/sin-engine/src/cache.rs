@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sin_core::{ContentHash, Facts, MediaKind, UtcSecond};
 
 use crate::clock::Changed;
@@ -28,9 +28,9 @@ use record::{Key, Record, facts_of, item_of, key_of, record_of, text_of};
 /// second was kept, and of a Takeout only what its files say of themselves.
 const VERSION: u32 = 13;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 struct Stored {
-    version: u32,
+    _version: u32,
     entries: Vec<(Key, Record)>,
 }
 
@@ -150,10 +150,15 @@ impl Cache {
         before.older.is_none().then_some(self)
     }
 
+    /// Whether it holds the same as `before` did, which need not be kept over
+    /// again.
+    pub(crate) fn is_kept_in(&self, before: &Self) -> bool {
+        before.older.is_none() && !self.entries.is_empty() && self.entries == before.entries
+    }
+
     pub(crate) fn save(&self, file: &Path) -> std::io::Result<()> {
-        let entries = self.entries.clone().into_iter().collect();
-        let stored = Stored { version: VERSION, entries };
-        let bytes = postcard::to_stdvec(&stored).map_err(std::io::Error::other)?;
+        let entries: Vec<(&Key, &Record)> = self.entries.iter().collect();
+        let bytes = postcard::to_stdvec(&(VERSION, entries)).map_err(std::io::Error::other)?;
         crate::whole::write(file, &bytes)
     }
 }

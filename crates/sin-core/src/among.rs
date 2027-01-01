@@ -2,7 +2,7 @@
 //! against the library.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::facts::Facts;
@@ -27,11 +27,14 @@ pub fn judge_among(takeout: &[Facts], judgements: Vec<Judgement>) -> Vec<Judgeme
     with(judged, &held, |of| Verdict::Redundant { of: of.to_path_buf() })
 }
 
+/// Another file for each of some, by its path.
+type Others<'a> = HashMap<&'a Path, &'a Path>;
+
 /// The judgements, with the verdict that another file gives each one found
 /// to have one.
 fn with<'a>(
     mut judged: Vec<Judgement>,
-    find: &dyn Fn(&[Judgement]) -> BTreeMap<&'a Path, &'a Path>,
+    find: &dyn Fn(&[Judgement]) -> Others<'a>,
     verdict: impl Fn(&Path) -> Verdict,
 ) -> Vec<Judgement> {
     let found = find(&judged);
@@ -45,7 +48,7 @@ fn with<'a>(
 
 /// The new clips that a photo to import holds, or else one in doubt, with
 /// the photo.
-fn clips_held<'a>(takeout: &'a [Facts], judgements: &[Judgement]) -> BTreeMap<&'a Path, &'a Path> {
+fn clips_held<'a>(takeout: &'a [Facts], judgements: &[Judgement]) -> Others<'a> {
     let new = new_files(takeout, judgements);
     let doubted = files(takeout, judgements, |v| matches!(v, Verdict::Review { .. }));
     let holders = doubted.iter().chain(&new);
@@ -57,7 +60,7 @@ fn clips_held<'a>(takeout: &'a [Facts], judgements: &[Judgement]) -> BTreeMap<&'
 
 /// The new photos that only their looks can tell from one another.
 #[must_use]
-pub fn met_again(takeout: &[Facts], judgements: &[Judgement]) -> BTreeSet<PathBuf> {
+pub fn met_again(takeout: &[Facts], judgements: &[Judgement]) -> HashSet<PathBuf> {
     let meetings = meetings(takeout, judgements).into_iter().flatten();
     meetings.filter(|facts| facts.is_photo()).map(|facts| facts.path.clone()).collect()
 }
@@ -73,7 +76,7 @@ fn files<'a>(
     is_wanted: impl Fn(&Verdict) -> bool,
 ) -> Vec<&'a Facts> {
     let wanted = judgements.iter().filter(|judgement| is_wanted(&judgement.verdict));
-    let wanted: BTreeSet<&Path> = wanted.map(|judgement| judgement.takeout.as_path()).collect();
+    let wanted: HashSet<&Path> = wanted.map(|judgement| judgement.takeout.as_path()).collect();
     takeout.iter().filter(|facts| wanted.contains(facts.path())).collect()
 }
 
@@ -83,7 +86,7 @@ type Meeting = (Option<LocalSecond>, Option<UtcSecond>, bool);
 
 /// The new files that met at one moment, the best of each lot first.
 fn meetings<'a>(takeout: &'a [Facts], judgements: &[Judgement]) -> Vec<Vec<&'a Facts>> {
-    let mut lots = BTreeMap::<Meeting, Vec<&Facts>>::new();
+    let mut lots = HashMap::<Meeting, Vec<&Facts>>::new();
     for (meeting, facts) in new_files(takeout, judgements).into_iter().filter_map(meeting) {
         lots.entry(meeting).or_default().push(facts);
     }
@@ -109,8 +112,8 @@ fn worth(facts: &Facts) -> (bool, bool, u64, u64, Reverse<&Path>) {
 }
 
 /// The new files of which there is a better version, with the best.
-fn poorer<'a>(meetings: &[Vec<&'a Facts>]) -> BTreeMap<&'a Path, &'a Path> {
-    let mut poorer = BTreeMap::new();
+fn poorer<'a>(meetings: &[Vec<&'a Facts>]) -> Others<'a> {
+    let mut poorer = Others::new();
     for lot in meetings {
         for (at, facts) in lot.iter().enumerate() {
             let better = lot.iter().take(at).find(|better| is_version(facts, better));

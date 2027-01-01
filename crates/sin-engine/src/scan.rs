@@ -1,17 +1,18 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use sin_core::{Facts, Judgement, Keepsakes, Roots};
 
-use crate::cache::{Cache, file_for};
 use crate::cancel::{Cancel, Cancelled};
 use crate::deepen::Look;
 use crate::keepsakes::gather;
 use crate::ledger::Ledger;
-use crate::listing::{Listing, list, these};
+use crate::listed::Listed;
+use crate::listing::Listing;
 use crate::progress::{Phase, Progress, Report};
 use crate::read::{Read, Reuse, Side, Source};
 use crate::unreadable::Unreadable;
 use crate::visual::{Decode, plain};
+use crate::zipped::Archives;
 
 /// How hard a scan looks for copies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,48 +71,6 @@ pub struct Scan {
     pub unkept: Option<String>,
 }
 
-pub(crate) struct Listed {
-    pub(crate) listing: Listing,
-    pub(crate) cache: Cache,
-    cache_file: Option<PathBuf>,
-    /// The only files of the folder that were listed; none if all were.
-    only: Vec<PathBuf>,
-}
-
-impl Listed {
-    /// Only these files of the folder, or all of it if there are none.
-    fn only(root: &Path, cache_folder: Option<&Path>, files: &[PathBuf]) -> Self {
-        if files.is_empty() {
-            return Self::open(root, cache_folder);
-        }
-        let cache_file = cache_folder.map(|folder| file_for(folder, root));
-        let cache = Cache::load(cache_file.as_deref());
-        Self { listing: these(root, files), cache, cache_file, only: files.to_vec() }
-    }
-
-    pub(crate) fn open(root: &Path, cache_folder: Option<&Path>) -> Self {
-        let cache_file = cache_folder.map(|folder| file_for(folder, root));
-        let cache = Cache::load(cache_file.as_deref());
-        Self { listing: list(root), cache, cache_file, only: Vec::new() }
-    }
-
-    /// With each photo and video that holds nothing among those that could
-    /// not be read.
-    fn telling_empty(mut self, root: &Path) -> Self {
-        let empty = self.listing.empty(root);
-        self.listing.unreadable.extend(empty);
-        self
-    }
-
-    /// Keeps what was read for next time, or says why it could not.
-    pub(crate) fn remember(&self, facts: &[Facts]) -> Option<String> {
-        let file = self.cache_file.as_ref()?;
-        let read = Cache::remembering(&self.listing.media, facts);
-        let saved = read.beside(&self.cache, &self.only)?.save(file);
-        saved.err().map(|error| format!("{}: {error}", file.display()))
-    }
-}
-
 /// Compares the Takeout with the library and says what to do with each file.
 ///
 /// # Errors
@@ -127,11 +86,12 @@ pub fn scan(
     let (library, mut takeout) = listed(roots, options);
     takeout.listing.media.retain(|item| item.bytes > 0);
     let (mut library_read, mut takeout_read) =
-        read_both((roots, options.again), (&library, &takeout), cancel, report)?;
+        read_both((roots, options), (&library, &takeout), cancel, report)?;
     let ledger = Ledger::load(roots.library().path());
     library_read.facts.iter_mut().for_each(|f| f.aliases = ledger.sources_of(&f.content));
     let facts = (library_read.facts.as_mut_slice(), takeout_read.facts.as_mut_slice());
-    let judgements = compare(facts, (roots, options), cancel, report)?;
+    let archives = &takeout.listing.archives;
+    let judgements = compare(facts, (roots, options, archives), cancel, report)?;
     let unkept = [library.remember(&library_read.facts), takeout.remember(&takeout_read.facts)];
     let unkept = unkept.into_iter().flatten().next();
     let reuse = std::mem::take(&mut library_read.reuse).with(takeout_read.reuse.clone());
@@ -154,18 +114,21 @@ fn listed(roots: &Roots, options: &ScanOptions) -> (Listed, Listed) {
 }
 
 fn read_both(
-    (roots, again): (&Roots, bool),
+    (roots, options): (&Roots, &ScanOptions),
     (library, takeout): (&Listed, &Listed),
     cancel: &Cancel,
     report: Report<'_>,
 ) -> Result<(Read, Read), Cancelled> {
+    // WHY: a deep scan looks at the whole library, which on a slow disk takes as long to read again
+    let look = (options.depth == Thoroughness::Deep).then_some(options.decode);
     let library_source = Source {
         phase: Phase::ReadingLibrary,
         side: Side::Library,
         root: roots.library().path(),
         listing: &library.listing,
         cache: &library.cache,
-        again,
+        again: options.again,
+        look,
     };
     let takeout_source = Source {
         phase: Phase::ReadingTakeout,
@@ -173,19 +136,20 @@ fn read_both(
         root: roots.takeout().path(),
         listing: &takeout.listing,
         cache: &takeout.cache,
-        again,
+        again: options.again,
+        look: None,
     };
     Ok((library_source.read(cancel, report)?, takeout_source.read(cancel, report)?))
 }
 
 fn compare(
     both: (&mut [Facts], &mut [Facts]),
-    (roots, options): (&Roots, &ScanOptions),
+    (roots, options, archives): (&Roots, &ScanOptions, &Archives),
     cancel: &Cancel,
     report: Report<'_>,
 ) -> Result<Vec<Judgement>, Cancelled> {
     report(Progress { phase: Phase::Comparing, done: 0, total: both.1.len() });
-    let look = Look { roots, decode: options.decode, cancel, report };
+    let look = Look { roots, archives, decode: options.decode, cancel, report };
     look.compare(both, options.depth)
 }
 
