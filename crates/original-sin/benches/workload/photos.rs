@@ -13,6 +13,7 @@ use super::{Bench, Done, raw};
 
 /// The sides the viewer keeps a photo at and fits it to the screen.
 const VIEWED: u32 = 3840;
+const IN_A_WINDOW: u32 = 2000;
 
 pub(super) fn run(bench: &Bench) -> Done {
     let folder = tempfile::tempdir()?;
@@ -32,6 +33,7 @@ fn jpeg(bench: &Bench, root: &Path) -> Done {
     let small = thumbnail(root, photo, content, None).ok_or("no thumbnail")?;
     bench.time("read jpeg", || decode(&bytes, photo))?;
     bench.time("show jpeg", || base(root, photo, VIEWED))?;
+    bench.time("show jpeg, in a window", || base(root, photo, IN_A_WINDOW))?;
     bench.time("thumb jpeg", || thumbnail(root, photo, content, None))?;
     let cache = root.join("cache");
     keep_thumbnail((root, photo), content, &cache).then_some(()).ok_or("not kept")?;

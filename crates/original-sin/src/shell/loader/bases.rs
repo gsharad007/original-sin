@@ -19,9 +19,11 @@ const DECODED_BYTES: usize = 384 << 20;
 /// side.
 const SCALED: usize = 7;
 
-/// A photo is decoded no smaller than this, and at steps of so many pixels, so
-/// that a window made a little larger does not have it decoded again.
-const LEAST_SIDE: u32 = 2048;
+/// A photo is decoded no smaller than this, and past it at steps of so many
+/// pixels, so that a window made a little larger does not have it decoded
+/// again. It is half of what most phones take, as a JPEG is read far quicker
+/// at half its size.
+const LEAST_SIDE: u32 = 2000;
 const STEP: u32 = 1024;
 
 struct Base {
@@ -92,7 +94,7 @@ impl Bases {
         (look, side): (&Look, u32),
         decode: impl FnOnce(u32) -> Option<DynamicImage>,
     ) -> Option<Arc<DynamicImage>> {
-        let side = source_side(look, side).max(LEAST_SIDE).next_multiple_of(STEP);
+        let side = decoded_side(source_side(look, side));
         let kept = self.decoded.find(|base| base.is_of(look) && base.side >= side);
         kept.or_else(|| Some(self.keep((look, side), decode(side)?)))
     }
@@ -117,6 +119,11 @@ fn make_room(held: &mut VecDeque<Base>, more: Base, is_too_much: impl Fn(&VecDeq
 
 fn bytes(held: &VecDeque<Base>) -> usize {
     held.iter().map(|base| base.picture.as_bytes().len()).sum()
+}
+
+/// How many pixels across a photo is decoded at for so many to be needed.
+const fn decoded_side(needed: u32) -> u32 {
+    if needed <= LEAST_SIDE { LEAST_SIDE } else { needed.next_multiple_of(STEP) }
 }
 
 /// How many pixels across the camera picture need be for what its edits
@@ -160,6 +167,13 @@ mod tests {
             assert_eq!(kept.width(), 1 << 14);
             assert_eq!(bases.decoded.lock().len(), left);
         }
+    }
+
+    #[test]
+    fn a_window_takes_half_of_a_phones_photo_and_a_large_screen_all_of_it() {
+        let sides = [300, 2000, 2001, 2048, 2049, 3840].map(decoded_side);
+        assert_eq!(sides, [2000, 2000, 2048, 2048, 3072, 4096]);
+        assert!([4000, 4032, 4080].iter().all(|phone| phone / 2 >= decoded_side(1920)));
     }
 
     #[test]

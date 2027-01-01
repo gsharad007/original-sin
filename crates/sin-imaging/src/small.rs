@@ -16,6 +16,7 @@ use sin_raw::coded::{Reader, pieces};
 mod blocks;
 mod drawn;
 mod header;
+pub(crate) mod levels;
 mod light;
 mod planes;
 

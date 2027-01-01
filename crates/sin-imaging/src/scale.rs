@@ -14,6 +14,7 @@ use image::{DynamicImage, GrayImage, RgbImage, RgbaImage};
 use jpeg_decoder::{Decoder, PixelFormat};
 
 use crate::develop::Part;
+use crate::small::levels::only_levels;
 use crate::{colour, small};
 
 fn options() -> ResizeOptions {
@@ -129,11 +130,23 @@ pub fn jpeg_unturned(bytes: &[u8], side: u32) -> Option<(DynamicImage, Option<Ve
 
 /// The pixels of a JPEG no smaller than `side`, in its own colours.
 fn jpeg_pixels(decoder: &mut Decoder<&[u8]>, (bytes, side): (&[u8], u32)) -> Option<DynamicImage> {
-    small::decoded(bytes, side).and_then(small::Small::picture).or_else(|| {
-        let request = u16::try_from(side).unwrap_or(u16::MAX);
-        let scaled = decoder.scale(request, request).ok()?;
-        pixels_of(decoder, scaled)
-    })
+    let whole = decoder.info().map_or(0, |whole| whole.width.max(whole.height));
+    let is_eighth_enough = u32::from(whole) / 8 >= side;
+    small::decoded(bytes, side)
+        .and_then(small::Small::picture)
+        .or_else(|| is_eighth_enough.then(|| coarse_pixels(bytes, side)).flatten())
+        .or_else(|| usual_pixels(decoder, side))
+}
+
+/// An eighth of a JPEG coded coarse to fine.
+fn coarse_pixels(bytes: &[u8], side: u32) -> Option<DynamicImage> {
+    usual_pixels(&mut Decoder::new(&*only_levels(bytes)?), side)
+}
+
+fn usual_pixels(decoder: &mut Decoder<&[u8]>, side: u32) -> Option<DynamicImage> {
+    let request = u16::try_from(side).unwrap_or(u16::MAX);
+    let scaled = decoder.scale(request, request).ok()?;
+    pixels_of(decoder, scaled)
 }
 
 /// The decoded pixels, when they are grey or colour, eight bits a channel.
