@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rayon::prelude::*;
-use sin_core::{Doubt, Facts, Judgement, Roots, Verdict};
+use sin_core::{Facts, Judgement, Roots, Verdict};
 
 use crate::cancel::{Cancel, Cancelled};
 use crate::motion;
@@ -16,15 +16,12 @@ use crate::source::Opener;
 use crate::visual::{Decode, visual_hash_of};
 use crate::zipped::Archives;
 
+mod pairs;
+
+use pairs::Chosen;
+
 /// The library's files, then the Takeout's.
 type Both<'a> = (&'a mut [Facts], &'a mut [Facts]);
-
-/// Files on each side, by their paths within it.
-#[derive(Default)]
-struct Chosen {
-    library: HashSet<PathBuf>,
-    takeout: HashSet<PathBuf>,
-}
 
 /// How pictures are looked at in one scan.
 pub(crate) struct Look<'a> {
@@ -54,10 +51,11 @@ impl Look<'_> {
     }
 
     /// The verdicts, having looked at the pairs of photos that would be one
-    /// shot by their times and cameras: only their pictures can tell.
+    /// shot by their times and cameras, or may be by their names: only their
+    /// pictures can tell.
     fn confirmed(&self, (library, takeout): Both<'_>) -> Result<Vec<Judgement>, Cancelled> {
         let unseen = judged_seeing((library, takeout), &Chosen::default());
-        let pairs = same_moment(&unseen);
+        let pairs = Chosen::of((library, takeout), &unseen);
         if pairs.takeout.is_empty() {
             return Ok(unseen);
         }
@@ -128,21 +126,6 @@ fn unseen_of<'a>(files: &'a mut [Facts], chosen: &HashSet<PathBuf>) -> Vec<&'a m
         .iter_mut()
         .filter(|facts| facts.is_photo() && facts.visual.is_none() && chosen.contains(&facts.path))
         .collect()
-}
-
-/// The Takeout's files taken at the moment of one library photo, and those
-/// photos.
-fn same_moment(judgements: &[Judgement]) -> Chosen {
-    judgements.iter().fold(Chosen::default(), |mut chosen, judgement| {
-        if let Verdict::Review { doubt, candidates } = &judgement.verdict
-            && matches!(doubt, Doubt::Burst | Doubt::BinnedThere)
-            && let [only] = candidates.as_slice()
-        {
-            chosen.library.insert(only.clone());
-            chosen.takeout.insert(judgement.takeout.clone());
-        }
-        chosen
-    })
 }
 
 /// The verdicts knowing what only the photos in `seen` look like. What an

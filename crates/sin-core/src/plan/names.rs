@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use super::days::Days;
 use super::groups::is_clip_of;
 use super::portable::portable;
 use super::{CopyJob, Item};
@@ -13,6 +14,7 @@ use crate::layout::Layout;
 /// Gives copies names that no other file has.
 pub(super) struct Naming {
     pub layout: Layout,
+    pub days: Days,
     pub taken: HashSet<String>,
 }
 
@@ -43,7 +45,8 @@ impl Naming {
 
     /// Where a copy of the file goes, by a name no other has.
     pub(super) fn place(&mut self, facts: &Facts) -> PathBuf {
-        let wanted = self.layout.folder(facts.calendar_date()).join(playable(facts.path()));
+        let wanted =
+            self.days.place(self.layout, facts.calendar_date()).join(playable(facts.path()));
         let to = unique_destination(wanted, |name| self.taken.contains(name));
         self.taken.insert(name_key(&to));
         to
@@ -56,7 +59,7 @@ pub(super) fn job(facts: &Facts, to: PathBuf) -> CopyJob {
         from: facts.path.clone(),
         to,
         stamp: facts.stamp(),
-        taken: facts.taken_utc(),
+        taken: facts.taken_utc().or(facts.named),
         clock: facts.local,
         content: facts.content,
         bytes: facts.bytes,

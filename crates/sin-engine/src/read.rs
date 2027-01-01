@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use jiff::tz::TimeZone;
 use rayon::prelude::*;
 use sin_core::Facts;
 
@@ -22,7 +23,7 @@ mod told;
 use kept::{completed, unmixed, untold};
 use reuse::How;
 pub use reuse::Reuse;
-use told::{noted, told};
+use told::{Found, noted, told};
 
 pub(crate) struct Read {
     pub facts: Vec<Facts>,
@@ -79,7 +80,11 @@ impl Source<'_> {
             .par_iter()
             .map_init(|| Opener::of(&self.listing.archives), one)
             .collect::<Result<_, _>>()?;
-        Ok(sorted(results))
+        let mut read = sorted(results);
+        if self.side == Side::Takeout {
+            crate::named::settle(&mut read.facts, &TimeZone::system());
+        }
+        Ok(read)
     }
 
     fn read_one(
@@ -146,22 +151,23 @@ impl Source<'_> {
         }
         let beside = self.beside(opener, item);
         let content = facts.content;
-        let facts = told(facts, item, beside.as_ref().map(|(_, text)| text.as_str()));
-        let note = beside.map(|(file, text)| noted(item, content, (file, &text)));
+        let facts = told(facts, item, beside.as_ref());
+        let note = beside.and_then(|found| noted(item, content, found));
         Known { facts: if self.cache.is_mixed() { untold(facts) } else { facts }, note, how }
     }
 
-    /// The file about this one, and what it says.
-    fn beside(&self, opener: &mut Opener, item: &Item) -> Option<(PathBuf, String)> {
-        let mut read = |file: PathBuf| {
+    /// The file about this one, or about the picture it is the clip of.
+    fn beside(&self, opener: &mut Opener, item: &Item) -> Option<Found> {
+        let mut read = |file: PathBuf, is_own| {
             let text = opener.read_all(self.root, &file).ok()?;
-            Some((file, String::from_utf8_lossy(&text).into_owned()))
+            Some(Found { file, text: String::from_utf8_lossy(&text).into_owned(), is_own })
         };
         if let Some(file) = self.listing.sidecar_of(item) {
-            return read(file);
+            return read(file, true);
         }
-        let found = self.listing.untitled_sidecar_of(item).and_then(read);
-        found.filter(|(_, text)| beside::tells_of(text, &item.relative))
+        let untitled = self.listing.untitled_sidecar_of(item).and_then(|file| read(file, true));
+        let own = untitled.filter(|found| beside::tells_of(&found.text, &item.relative));
+        own.or_else(|| read(self.listing.pictures_sidecar_of(item)?, false))
     }
 }
 
@@ -180,6 +186,6 @@ fn sorted(results: Vec<Result<Known, Unreadable>>) -> Read {
     for result in results {
         read.take(result);
     }
-    crate::clocks::settle(&mut read.facts, &jiff::tz::TimeZone::system());
+    crate::clocks::settle(&mut read.facts, &TimeZone::system());
     read
 }

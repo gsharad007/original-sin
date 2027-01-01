@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::alike::Alike;
@@ -6,6 +6,7 @@ use crate::facts::{Facts, is_tucked_away};
 use crate::hash::ContentHash;
 use crate::moment::{LocalSecond, UtcSecond};
 use crate::verdict::{Doubt, Judgement, Verdict};
+use crate::year::year_around;
 
 mod trashed;
 
@@ -57,12 +58,13 @@ fn in_input_order(takeout: &[Facts], mut verdicts: Verdicts<'_>) -> Vec<Judgemen
         .collect()
 }
 
-fn canonical_rank(facts: &Facts) -> (bool, bool, usize, &Path) {
-    let on_timeline = facts
-        .path
-        .components()
-        .any(|part| part.as_os_str().to_string_lossy().starts_with("Photos from "));
-    (facts.is_trashed(), !on_timeline, facts.path.as_os_str().len(), facts.path())
+/// What makes one of several copies stand for the rest, the least first: one
+/// in use, that something beside its bytes says the time of, in the folder of
+/// its year.
+fn canonical_rank(facts: &Facts) -> (bool, bool, bool, usize, &Path) {
+    let told = facts.google.as_ref().and_then(|google| google.taken).or(facts.named);
+    let is_apart = year_around(facts.path()).is_none();
+    (facts.is_trashed(), told.is_none(), is_apart, facts.path.as_os_str().len(), facts.path())
 }
 
 fn collapse_copies(takeout: &[Facts]) -> (Vec<&Facts>, Verdicts<'_>) {
@@ -109,9 +111,9 @@ fn by_moment<'a>(files: impl Iterator<Item = &'a Facts>) -> Moments<'a> {
 fn by_second<'a>(files: &[&'a Facts]) -> HashMap<UtcSecond, Vec<&'a Facts>> {
     let mut seconds = HashMap::<_, Vec<_>>::new();
     for facts in files.iter().filter(|facts| !facts.is_photo()) {
-        seconds.entry(facts.taken_utc()).or_default().push(*facts);
+        facts.seconds().for_each(|second| seconds.entry(second).or_default().push(*facts));
     }
-    seconds.into_iter().filter_map(|(utc, facts)| Some((utc?, facts))).collect()
+    seconds
 }
 
 /// The verdict on a video started when one of the library was: only the
@@ -120,9 +122,11 @@ fn recording_verdict(
     facts: &Facts,
     recordings: &HashMap<UtcSecond, Vec<&Facts>>,
 ) -> Option<Verdict> {
-    let same =
-        recordings.get(&facts.taken_utc()?)?.iter().filter(|other| facts.recorded_alike(other));
-    let candidates: Vec<_> = same.map(|other| other.path.clone()).collect();
+    let then = facts.seconds().filter_map(|second| recordings.get(&second)).flatten();
+    let mut same: Vec<_> = then.filter(|other| facts.recorded_alike(other)).collect();
+    let mut seen = HashSet::new();
+    same.retain(|other| seen.insert(other.path()));
+    let candidates: Vec<_> = same.iter().map(|other| other.path.clone()).collect();
     (!candidates.is_empty()).then_some(Verdict::Review { doubt: Doubt::Recording, candidates })
 }
 
@@ -174,3 +178,6 @@ fn lookalike_verdict(facts: &Facts, looks: &Alike<&Facts>) -> Option<Verdict> {
         candidates: twins.iter().map(|twin| twin.path.clone()).collect(),
     })
 }
+
+#[cfg(test)]
+mod tests;

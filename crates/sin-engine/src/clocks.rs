@@ -18,9 +18,9 @@ use crate::video::offset_then;
 /// How far from a video, in seconds, photos are looked for.
 const NEAR: i64 = 12 * 3600;
 /// The furthest any clock is from universal time.
-const WIDEST: i64 = 14 * 3600;
+pub(crate) const WIDEST: i64 = 14 * 3600;
 /// Clocks are offset from universal time in quarter hours.
-const QUARTER: i64 = 900;
+pub(crate) const QUARTER: i64 = 900;
 
 /// When a file whose clock is known was taken, in universal time, and how
 /// far ahead its clock was.
@@ -86,7 +86,7 @@ pub fn clock_here(utc: UtcSecond) -> Option<LocalSecond> {
     clock_in(utc, &TimeZone::system())
 }
 
-fn clock_in(utc: UtcSecond, zone: &TimeZone) -> Option<LocalSecond> {
+pub(crate) fn clock_in(utc: UtcSecond, zone: &TimeZone) -> Option<LocalSecond> {
     let offset = offset_then(utc, zone)?;
     Some(LocalSecond::from_unix(utc.unix() + offset))
 }

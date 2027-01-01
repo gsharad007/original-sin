@@ -112,6 +112,14 @@ fn a_sidecar_time_wins_over_the_modification_time() {
 }
 
 #[test]
+fn a_time_has_its_year_unless_it_is_out_of_range() {
+    let eve = sin_core::LocalSecond::parse_exif("2023:12:31 23:59:59").expect("time");
+    assert_eq!(eve.year(), Some(2023));
+    assert_eq!(sin_core::LocalSecond::from_unix(eve.unix() + 1).year(), Some(2024));
+    assert_eq!(sin_core::LocalSecond::from_unix(i64::MAX).year(), None);
+}
+
+#[test]
 fn undated_photos_are_filed_by_their_stamp() {
     let stamped = Facts { utc: UtcSecond::from_civil(2023, 7, 4, (12, 0, 0)), ..photo(1, 1, 1) };
     let date = stamped.calendar_date().expect("date");

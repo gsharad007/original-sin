@@ -74,6 +74,12 @@ impl LocalSecond {
     pub fn date(self) -> Option<Date> {
         date_of(self.0)
     }
+
+    /// The year of this time; none if it is out of range.
+    #[must_use]
+    pub fn year(self) -> Option<i32> {
+        self.date().map(Date::year)
+    }
 }
 
 impl UtcSecond {

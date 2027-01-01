@@ -8,11 +8,13 @@ use crate::moment::{LocalSecond, UtcSecond};
 use crate::place::Place;
 use crate::verdict::{Doubt, Judgement, Verdict};
 
+mod days;
 mod groups;
 mod item;
 mod names;
 mod portable;
 
+use days::Days;
 use groups::Groups;
 pub use groups::is_clip_of;
 use item::Item;
@@ -40,7 +42,8 @@ pub struct CopyJob {
     pub to: PathBuf,
     /// The time to set as the copy's last change.
     pub stamp: Option<UtcSecond>,
-    /// When the Takeout says it was taken, to keep beside the copy.
+    /// When the Takeout says it was taken, if only by the file's name, to
+    /// keep beside the copy.
     pub taken: Option<UtcSecond>,
     /// When it was taken, by the clock its folder is named by.
     pub clock: Option<LocalSecond>,
@@ -119,7 +122,7 @@ impl Plan {
         layout: Layout,
     ) -> Self {
         let taken = library.iter().map(|facts| name_key(facts.path())).collect();
-        let mut naming = Naming { layout, taken };
+        let mut naming = Naming { layout, days: Days::of(library), taken };
         let facts = takeout.iter().map(|facts| (facts.path.as_os_str(), facts)).collect();
         let mut items: Vec<Item> = judgements.into_iter().map(Item::of).collect();
         naming.name(items.iter_mut().filter(|item| item.verdict == Verdict::Import), &facts);

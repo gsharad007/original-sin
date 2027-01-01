@@ -23,6 +23,7 @@ mod ledger;
 mod listed;
 mod listing;
 mod motion;
+mod named;
 mod pixels;
 mod preview;
 mod probe;

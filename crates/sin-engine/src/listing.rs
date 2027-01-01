@@ -138,6 +138,16 @@ impl Listing {
         (endings.len() == 1).then(|| file.to_path_buf())
     }
 
+    /// The file about the picture that this clip is of, where it has none of
+    /// its own: Google writes one for both halves of a Live Photo, called
+    /// after the picture.
+    pub(crate) fn pictures_sidecar_of(&self, item: &Item) -> Option<PathBuf> {
+        let name = item.relative.file_name()?.to_string_lossy();
+        let mut pictures = pictures_of(&name).filter(|_| item.kind == MediaKind::Video);
+        let file = pictures.find_map(|picture| self.sidecars.about(&item.folder, &picture));
+        file.map(Path::to_path_buf)
+    }
+
     fn namesakes(&self) -> HashMap<PathBuf, BTreeSet<String>> {
         let mut found = HashMap::<_, BTreeSet<_>>::new();
         for item in self.media.iter().filter(|item| self.sidecar_of(item).is_none()) {
@@ -154,6 +164,15 @@ impl Listing {
         let empty = self.media.iter().filter(|item| item.bytes == 0);
         empty.map(|item| Unreadable::new(root.join(&item.relative), &"it is empty")).collect()
     }
+}
+
+/// What the picture may be called whose clip is called this: a motion photo's
+/// has one more ending, and a Live Photo's another.
+fn pictures_of(clip: &str) -> impl Iterator<Item = String> {
+    let stem = clip.rsplit_once('.').map_or(clip, |(stem, _)| stem);
+    let live = ["HEIC", "heic", "JPG", "jpg", "JPEG", "jpeg"];
+    let live = live.into_iter().map(move |ending| format!("{stem}.{ending}"));
+    std::iter::once(format!("{clip}.jpg")).chain(live)
 }
 
 /// The folder and name of a file without its ending.

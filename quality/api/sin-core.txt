@@ -32,6 +32,7 @@ pub enum sin_core::Dated
 pub sin_core::Dated::Changed
 pub sin_core::Dated::Google
 pub sin_core::Dated::Itself
+pub sin_core::Dated::Name
 pub sin_core::Dated::Unknown
 pub sin_core::Dated::Zone
 impl core::clone::Clone for sin_core::Dated
@@ -124,6 +125,21 @@ impl core::fmt::Debug for sin_core::Merit
 pub fn sin_core::Merit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for sin_core::Merit
 impl core::marker::StructuralPartialEq for sin_core::Merit
+pub enum sin_core::Named
+pub sin_core::Named::At(sin_core::LocalSecond)
+pub sin_core::Named::On(sin_core::LocalSecond)
+pub sin_core::Named::Universal(sin_core::UtcSecond)
+impl sin_core::Named
+pub fn sin_core::Named::by(&str) -> core::option::Option<Self>
+impl core::clone::Clone for sin_core::Named
+pub fn sin_core::Named::clone(&self) -> Self
+impl core::cmp::Eq for sin_core::Named
+impl core::cmp::PartialEq for sin_core::Named
+pub fn sin_core::Named::eq(&self, &Self) -> bool
+impl core::fmt::Debug for sin_core::Named
+pub fn sin_core::Named::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_core::Named
+impl core::marker::StructuralPartialEq for sin_core::Named
 pub enum sin_core::RootsError
 pub sin_core::RootsError::Overlap
 impl core::cmp::Eq for sin_core::RootsError
@@ -297,6 +313,7 @@ pub sin_core::Facts::kind: sin_core::MediaKind
 pub sin_core::Facts::live: core::option::Option<sin_core::LiveId>
 pub sin_core::Facts::local: core::option::Option<sin_core::LocalSecond>
 pub sin_core::Facts::modified: core::option::Option<sin_core::UtcSecond>
+pub sin_core::Facts::named: core::option::Option<sin_core::UtcSecond>
 pub sin_core::Facts::path: std::path::PathBuf
 pub sin_core::Facts::place: core::option::Option<sin_core::Place>
 pub sin_core::Facts::said: core::option::Option<alloc::boxed::Box<sin_core::Said>>
@@ -427,6 +444,7 @@ pub fn sin_core::LocalSecond::date(self) -> core::option::Option<time::date::Dat
 pub const fn sin_core::LocalSecond::from_unix(i64) -> Self
 pub fn sin_core::LocalSecond::parse_exif(&str) -> core::option::Option<Self>
 pub const fn sin_core::LocalSecond::unix(self) -> i64
+pub fn sin_core::LocalSecond::year(self) -> core::option::Option<i32>
 impl core::clone::Clone for sin_core::LocalSecond
 pub fn sin_core::LocalSecond::clone(&self) -> Self
 impl core::cmp::Eq for sin_core::LocalSecond
@@ -592,5 +610,7 @@ pub fn sin_core::only_trashed(&[sin_core::Facts]) -> std::collections::hash::set
 pub fn sin_core::sidecar_names(&str) -> impl core::iter::traits::iterator::Iterator<Item = alloc::string::String> + use<'_>
 pub fn sin_core::untitled(&str) -> core::option::Option<(alloc::string::String, &str)>
 pub fn sin_core::untitled_sidecar_names(&str) -> impl core::iter::traits::iterator::Iterator<Item = alloc::string::String> + use<'_>
+pub fn sin_core::year_around(&std::path::Path) -> core::option::Option<i32>
+pub fn sin_core::year_of(&str) -> core::option::Option<i32>
 pub type sin_core::Decisions = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Choice>
 pub type sin_core::Gains = alloc::collections::btree::map::BTreeMap<std::path::PathBuf, sin_core::Extras>

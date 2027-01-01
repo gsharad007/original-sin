@@ -33,6 +33,8 @@ pub enum Dated {
     /// Google says when it was taken, put on the clock it was likely taken
     /// by.
     Google,
+    /// Only the file's name says when.
+    Name,
     /// Nothing says so: it is when the file was last changed.
     Changed,
     /// Nothing is known.
@@ -47,6 +49,12 @@ impl Facts {
         self.google.as_ref().and_then(|google| google.taken).or(self.utc)
     }
 
+    /// The universal times it was taken, as the file and Google say: they
+    /// may differ.
+    pub(crate) fn seconds(&self) -> impl Iterator<Item = UtcSecond> {
+        self.utc.into_iter().chain(self.google.as_ref().and_then(|google| google.taken))
+    }
+
     /// What its date rests on.
     #[must_use]
     pub fn dated(&self) -> Dated {
@@ -55,8 +63,8 @@ impl Facts {
             (Some(_), _) if !self.clock_guessed => Dated::Itself,
             (_, Some(_)) if by_google => Dated::Google,
             (_, Some(_)) => Dated::Zone,
-            (_, None) if self.modified.is_some() => Dated::Changed,
-            _ => Dated::Unknown,
+            _ if self.named.is_some() => Dated::Name,
+            _ => self.modified.map_or(Dated::Unknown, |_| Dated::Changed),
         }
     }
 
@@ -121,7 +129,9 @@ mod tests {
         let google = |taken| Some(Box::new(Google { taken, ..Google::default() }));
         let changed = Facts { modified: second, google: google(None), ..file("a.jpg") };
         assert_eq!((file("a.jpg").dated(), changed.dated()), (Dated::Unknown, Dated::Changed));
-        let zone = Facts { utc: second, local, clock_guessed: true, ..changed };
+        let named = Facts { named: second, local, clock_guessed: true, ..changed };
+        assert_eq!((named.dated(), named.stamp()), (Dated::Name, second));
+        let zone = Facts { utc: second, ..named };
         assert_eq!(zone.dated(), Dated::Zone);
         let told = Facts { google: google(second), ..zone };
         assert_eq!(told.dated(), Dated::Google);
