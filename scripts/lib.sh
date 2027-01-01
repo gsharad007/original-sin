@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: source scripts/lib.sh (tracked lists files git sees that exist; need fails when a tool is missing; fetched downloads a file once and checks its hash; exported names a path for later steps)
+# usage: source scripts/lib.sh (tracked lists files git sees that exist; need fails when a tool is missing; as_owner runs git as the repo owner; fetched downloads a file once and checks its hash; exported names a path for later steps)
 set -euo pipefail
 for bin in .tools/bin .tools/Scripts quality/node/node_modules/.bin "$HOME/go/bin"; do
   case $bin in /*) ;; *) bin="$PWD/$bin" ;; esac
@@ -18,6 +18,12 @@ need() {
   for tool in "$@"; do
     command -v "$tool" > /dev/null || { echo "$tool is missing: scripts/setup.sh installs it"; exit 1; }
   done
+}
+as_owner() {
+  local ref=origin/main owner
+  git rev-parse --verify --quiet "$ref^{commit}" > /dev/null || ref=HEAD
+  owner=$(git log -1 --format='%an%x09%ae' "$ref" 2> /dev/null) || { echo "no commit to take the owner from: make the first commit by hand"; exit 2; }
+  git -c user.name="${owner%%$'\t'*}" -c user.email="${owner#*$'\t'}" "$@"
 }
 crates_at_least() {
   [ -f quality/levels.txt ] || return 0

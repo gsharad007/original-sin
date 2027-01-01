@@ -56,6 +56,7 @@ jobs:
       - run: scripts/check/skips.sh
       - run: scripts/check/spaces.sh
       - run: scripts/check/wiring.sh
+      - run: scripts/check/changelog.sh
       - run: scripts/check/secrets.sh
       - run: scripts/check/spelling.sh
       - run: scripts/check/toml.sh
