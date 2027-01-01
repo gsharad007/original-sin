@@ -51,7 +51,7 @@ fn is_within(path: &Path, folders: &[PathBuf]) -> bool {
 
 /// Does this with each photo's own, many at a time. Photos that may share
 /// a sidecar, as a raw photo and its JPEG do, go one after another.
-fn side_by_side<'a, T: Send, U: Send>(
+pub(crate) fn side_by_side<'a, T: Send, U: Send>(
     items: impl Iterator<Item = (&'a Path, T)>,
     each: impl Fn(T) -> Option<U> + Sync,
 ) -> Vec<U> {

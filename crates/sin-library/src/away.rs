@@ -25,8 +25,8 @@ pub use housed::house;
 pub(crate) use keeping::Keeping;
 use notes::Notes;
 pub(crate) use strays::Strays;
-pub(crate) use waiting::settle;
 pub use waiting::{Failed, write};
+pub(crate) use waiting::{settle, side_by_side};
 
 /// One photo or virtual copy and what is said of it.
 pub type Item = (PathBuf, u16, Held<Meta>);
