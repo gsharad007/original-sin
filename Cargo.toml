@@ -49,6 +49,8 @@ unwrap_used = "warn"
 # WHY: the published one stops the app at damaged HEIC files; vendor/zune-heic/CHANGES.md says what is changed
 [patch.crates-io]
 zune-heic = { path = "vendor/zune-heic" }
+# WHY: the published one fails under overflow checks where the C it is ported from wraps; vendor/re_rav1d/CHANGES.md says what is changed
+re_rav1d = { path = "vendor/re_rav1d" }
 
 # WHY: every test runs with overflow checks on before it runs as shipped, and all fuzzing does, so that what ships need not pay for them; quality/deviations.txt has the record
 [profile.release]
