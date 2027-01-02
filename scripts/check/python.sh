@@ -16,5 +16,7 @@ done
 ruff format --check "${files[@]}" || bad=1
 ruff check "${files[@]}" || bad=1
 pyright "${files[@]}" || bad=1
-python3 -I -B -m unittest discover -s scripts -p 'test_*.py' || bad=1
+# WHY: in a hook git names the repo, index and author in the environment, which would steer the repos the tests make
+mapfile -t hook < <(git rev-parse --local-env-vars; compgen -e GIT_AUTHOR_; compgen -e GIT_COMMITTER_)
+env "${hook[@]/#/--unset=}" python3 -I -B -m unittest discover -s scripts -p 'test_*.py' || bad=1
 exit $bad

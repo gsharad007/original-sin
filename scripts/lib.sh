@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: source scripts/lib.sh (tracked lists files git sees that exist; need fails when a tool is missing; as_owner runs git as the repo owner; fetched downloads a file once and checks its hash; exported names a path for later steps)
+# usage: source scripts/lib.sh (tracked lists files git sees that exist; need fails when a tool is missing; default_base names the default branch; as_owner runs git as the repo owner; fetched downloads a file once and checks its hash; exported names a path for later steps)
 set -euo pipefail
 for bin in .tools/bin .tools/Scripts quality/node/node_modules/.bin "$HOME/go/bin"; do
   case $bin in /*) ;; *) bin="$PWD/$bin" ;; esac
@@ -19,9 +19,20 @@ need() {
     command -v "$tool" > /dev/null || { echo "$tool is missing: scripts/setup.sh installs it"; exit 1; }
   done
 }
+default_base() {
+  local ref
+  for ref in origin/HEAD origin/main origin/master "$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2> /dev/null)"; do
+    if [ -n "$ref" ] && git rev-parse --verify --quiet "$ref^{commit}" > /dev/null; then
+      echo "$ref"
+      return
+    fi
+  done
+  echo 0000000000000000000000000000000000000000
+}
 as_owner() {
-  local ref=origin/main owner
-  git rev-parse --verify --quiet "$ref^{commit}" > /dev/null || ref=HEAD
+  local ref owner
+  ref=$(default_base)
+  case $ref in *[!0]*) ;; *) ref=HEAD ;; esac
   owner=$(git log -1 --format='%an%x09%ae' "$ref" 2> /dev/null) || { echo "no commit to take the owner from: make the first commit by hand"; exit 2; }
   git -c user.name="${owner%%$'\t'*}" -c user.email="${owner#*$'\t'}" "$@"
 }
