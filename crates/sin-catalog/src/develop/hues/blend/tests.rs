@@ -6,7 +6,8 @@ use super::*;
 
 /// A colour changed one step after another, as its hue asks for.
 fn stepped(bands: &Bands, [r, g, b]: [f32; 3]) -> [f32; 3] {
-    let (high, low) = (r.max(g).max(b), r.min(g).min(b));
+    let high = [r, g, b].into_iter().fold(f32::MIN, f32::max);
+    let low = [r, g, b].into_iter().fold(f32::MAX, f32::min);
     let (chroma, lightness) = (high - low, f32::midpoint(high, low));
     if chroma < 1e-3 {
         return [r, g, b];
