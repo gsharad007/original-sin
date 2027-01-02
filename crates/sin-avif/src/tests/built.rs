@@ -27,8 +27,19 @@ fn count(n: usize) -> [u8; 2] {
 /// `primary` shown, items referring to others by `links`, and those in
 /// `sized` 64 x 48 by `ispe`.
 fn built(primary: u16, items: &[Item], links: &[Link<'_>], sized: &[u16]) -> Vec<u8> {
+    built_sized(primary, items, links, sized, (64, 48))
+}
+
+/// As `built`, with those in `sized` of the size `size`.
+fn built_sized(
+    primary: u16,
+    items: &[Item],
+    links: &[Link<'_>],
+    sized: &[u16],
+    size: (u32, u32),
+) -> Vec<u8> {
     let pitm = boxed(*b"pitm", &[&[0, 0, 0, 0][..], &primary.to_be_bytes()].concat());
-    let inside = [pitm, stored(items).concat(), iref(links), iprp(sized)].concat();
+    let inside = [pitm, stored(items).concat(), iref(links), iprp(sized, size)].concat();
     let meta = boxed(*b"meta", &[&[0; 4][..], &inside].concat());
     [boxed(*b"ftyp", b"avif\0\0\0\0mif1"), meta].concat()
 }
@@ -58,9 +69,9 @@ fn iref(links: &[Link<'_>]) -> Vec<u8> {
     boxed(*b"iref", &iref)
 }
 
-/// Properties giving the items `sized` a size of 64 x 48.
-fn iprp(sized: &[u16]) -> Vec<u8> {
-    let ispe = [&[0; 4][..], &64_u32.to_be_bytes(), &48_u32.to_be_bytes()].concat();
+/// Properties giving the items `sized` the size `width` x `height`.
+fn iprp(sized: &[u16], (width, height): (u32, u32)) -> Vec<u8> {
+    let ispe = [&[0; 4][..], &width.to_be_bytes(), &height.to_be_bytes()].concat();
     let items = u32::try_from(sized.len()).expect("few").to_be_bytes();
     let mut ipma = [&[0, 0, 0, 0][..], &items].concat();
     for id in sized {
@@ -113,4 +124,13 @@ fn grids_that_do_not_add_up_are_refused() {
     let mut wide = grid_of(2, 2, (128, 96));
     wide[0] = 1;
     assert!(refused(wide, &all, &all), "a version not known");
+}
+
+#[test]
+fn a_grid_of_tiles_too_large_to_count_is_refused() {
+    let items = std::iter::once((1, *b"grid", grid_of(2, 2, (128, 96))));
+    let items: Vec<_> = items.chain((2..=5).map(|id| (id, *b"av01", av1()))).collect();
+    let links: [Link<'_>; 1] = [(*b"dimg", 1, &[2, 3, 4, 5])];
+    let file = built_sized(1, &items, &links, &[2, 3, 4, 5], (u32::MAX, u32::MAX));
+    assert!(decode(&file).is_none());
 }
