@@ -1,0 +1,73 @@
+[package]
+edition = "2021"
+rust-version = "1.79"
+name = "re_rav1d"
+version = "0.1.3"
+authors = ["Rav1d Developers", "Prossimo"]
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Rust port of the dav1d AV1 decoder"
+license = "BSD-2-Clause"
+repository = "https://github.com/memorysafety/rav1d"
+build = false
+
+[lib]
+name = "re_rav1d"
+path = "lib.rs"
+
+[dependencies.assert_matches]
+version = "1.5.0"
+
+[dependencies.atomig]
+version = "0.4.0"
+features = ["derive"]
+
+[dependencies.av-data]
+version = "0.4.2"
+
+[dependencies.bitflags]
+version = "2.4.0"
+
+[dependencies.cfg-if]
+version = "1.0.0"
+
+[dependencies.libc]
+version = "0.2"
+
+[dependencies.parking_lot]
+version = "0.12.2"
+
+[dependencies.paste]
+version = "1.0.14"
+
+[dependencies.raw-cpuid]
+version = "11.0.1"
+
+[dependencies.static_assertions]
+version = "1"
+
+[dependencies.strum]
+version = "0.26"
+features = ["derive"]
+
+[dependencies.to_method]
+version = "1.1.0"
+
+[dependencies.zerocopy]
+version = "0.7.32"
+features = ["derive"]
+
+[features]
+# WHY: the assembly and its build script are not kept here; these stay named so that the code's cfgs are known
+asm = []
+asm_arm64_dotprod = ["asm"]
+asm_arm64_i8mm = ["asm"]
+bitdepth_16 = []
+bitdepth_8 = []
+default = ["bitdepth_8", "bitdepth_16"]
+
+# WHY: as published it is built with its warnings hidden, as every registry crate is
+[lints.rust]
+warnings = "allow"

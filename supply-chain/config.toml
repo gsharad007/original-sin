@@ -19,6 +19,9 @@ url = "https://raw.githubusercontent.com/divviup/libprio-rs/main/supply-chain/au
 [imports.zcash]
 url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml"
 
+[policy.re_rav1d]
+audit-as-crates-io = true
+
 [policy.zune-heic]
 audit-as-crates-io = true
 

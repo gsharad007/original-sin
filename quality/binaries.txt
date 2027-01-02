@@ -3,6 +3,7 @@ crates/sin-avif/tests/fixtures/alpha.avif test picture made for the tests beside
 crates/sin-avif/tests/fixtures/animated.avif test picture made for the tests beside it, with no personal metadata
 crates/sin-avif/tests/fixtures/clean.avif test picture made for the tests beside it, with no personal metadata
 crates/sin-avif/tests/fixtures/deep.avif test picture made for the tests beside it, with no personal metadata
+crates/sin-avif/tests/fixtures/golomb.avif damaged picture a fuzz run made from the ones beside it, with no personal metadata
 crates/sin-avif/tests/fixtures/flipped.avif test picture made for the tests beside it, with no personal metadata
 crates/sin-avif/tests/fixtures/grey.avif test picture made for the tests beside it, with no personal metadata
 crates/sin-avif/tests/fixtures/grid.avif test picture made for the tests beside it, with no personal metadata

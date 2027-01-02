@@ -1,0 +1,26 @@
+# WHY: Scorecard scans with osv-scanner; these are the advisories quality/deviations.txt accepts for deny.toml, until the same day
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0542"
+effectiveUntil = 2027-12-16
+reason = "humantime is unmaintained; it comes only through a dev-dependency"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0436"
+effectiveUntil = 2027-12-16
+reason = "paste is unmaintained; it is a build-time macro"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+effectiveUntil = 2027-12-16
+reason = "zvariant is unmaintained; it comes through eframe accessibility on Linux"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+effectiveUntil = 2027-12-16
+reason = "zbus_names is unmaintained; it comes through eframe accessibility on Linux"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+effectiveUntil = 2027-12-16
+reason = "zvariant_derive is unmaintained; it comes through eframe accessibility on Linux"
