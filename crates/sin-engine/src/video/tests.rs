@@ -44,6 +44,11 @@ fn zone(hours: i8) -> TimeZone {
     TimeZone::fixed(Offset::constant(hours))
 }
 
+/// 2023-05-14 10:20:30 as seconds, the time the Apple keys give.
+fn clock() -> i64 {
+    UtcSecond::from_civil(2023, 5, 14, (10, 20, 30)).expect("date").unix()
+}
+
 #[test]
 fn a_zones_offset_is_the_one_it_had_then() {
     let utc = UtcSecond::from_unix(1_700_000_000);
@@ -102,7 +107,7 @@ fn an_iphone_video_says_its_own_clock_place_and_model() {
     ];
     let moov = [mvhd(1_684_084_830), apple(&keys, false)].concat();
     let said = said(&moov);
-    let clock = UtcSecond::from_civil(2023, 5, 14, (10, 20, 30)).expect("date").unix();
+    let clock = clock();
     assert_eq!(said.local, Some(LocalSecond::from_unix(clock)), "its own clock, not this one");
     assert_eq!(said.utc, Some(UtcSecond::from_unix(clock + 7 * 3600)));
     assert_eq!(said.place, Place::try_new(37.7858, -122.4064, Some(10.0)));
@@ -129,7 +134,7 @@ fn a_creation_date_without_an_offset_keeps_the_universal_time_from_mvhd() {
     let keys = [("com.apple.quicktime.creationdate", "2023-05-14T10:20:30")];
     let mp4_meta = boxed(b"udta", &apple(&keys, true));
     let said = said(&[mvhd(1_700_000_000), mp4_meta].concat());
-    let clock = UtcSecond::from_civil(2023, 5, 14, (10, 20, 30)).expect("date").unix();
+    let clock = clock();
     assert_eq!(said.local, Some(LocalSecond::from_unix(clock)));
     assert_eq!(said.utc, Some(UtcSecond::from_unix(1_700_000_000)));
     let zulu = civil("2023-05-14T10:20:30Z").expect("parsed");

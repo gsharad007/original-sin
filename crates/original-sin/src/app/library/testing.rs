@@ -99,3 +99,26 @@ pub(crate) fn choosing(names: &[&str], chosen: &[&str]) -> Library {
     library.selected = chosen.iter().map(at).collect();
     library
 }
+
+/// Asserts that the photo at `path` joined the library and has the focus,
+/// with nothing selected.
+pub(crate) fn added_in_focus(library: &Library, path: &std::path::Path) -> usize {
+    let at = library.catalog.find(path).expect("added");
+    assert_eq!((library.focus, library.selected.len()), (Some(at), 0));
+    at
+}
+
+/// Asserts that a video saved at `path` under the library was told as
+/// `what`, and the library read again.
+pub(crate) fn told_saved(library: &Library, commands: &[Cmd], what: &str, path: &std::path::Path) {
+    let root = library.root.as_ref().expect("a library");
+    assert!(matches!(commands, [Cmd::Open { root: read, .. }] if read == root));
+    let told = path.display().to_string();
+    assert_eq!(library.notice, Some(format!("Saved the {what} as {told}.")));
+}
+
+/// Asserts that one photo was written, and that the first is now at `place`.
+pub(crate) fn placed_one(library: &Library, commands: &[Cmd], place: sin_core::Place) {
+    assert!(matches!(commands, [Cmd::Write { items, .. }] if items.len() == 1));
+    assert_eq!(library.catalog.entries()[0].meta.place, Some(place));
+}

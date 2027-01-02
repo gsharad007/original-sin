@@ -90,8 +90,7 @@ fn the_map_is_moved_and_photos_placed_and_shown() {
     assert!(view.zoom > before.zoom);
     strike(&mut harness, &[Key::End]);
     press(&mut harness, "Place 1 photo in the middle");
-    let library = &harness.state().app.library;
-    let placed = library.current().and_then(|at| library.catalog.get(at)?.place()).expect("placed");
+    let placed = placed_at(&harness);
     assert!((placed.longitude() - view.longitude).abs() < 0.01);
     strike(&mut harness, &[Key::Num0, Key::Enter]);
     assert_eq!(harness.state().app.tab, Tab::Library);

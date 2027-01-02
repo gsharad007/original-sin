@@ -7,7 +7,7 @@ use sin_core::{Place, UtcSecond};
 
 use super::*;
 use crate::app::library::Field;
-use crate::app::library::testing::{entry, library};
+use crate::app::library::testing::{entry, library, placed_one};
 
 fn run(library: &mut Library, msg: Msg) -> Vec<Cmd> {
     library.tool(msg)
@@ -55,8 +55,7 @@ fn a_track_places_photos_taken_along_it() {
     drop(run(&mut library, Msg::Track(Ok(Track::new(vec![TrackPoint { at, place }])))));
     *library.draft_mut(Field::Clock) = "1".into();
     let commands = run(&mut library, Msg::ApplyTrack);
-    assert!(matches!(&commands[..], [Cmd::Write { items, .. }] if items.len() == 1));
-    assert_eq!(library.catalog.entries()[0].meta.place, Some(place));
+    placed_one(&library, &commands, place);
 }
 
 #[test]

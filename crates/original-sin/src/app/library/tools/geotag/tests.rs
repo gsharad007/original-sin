@@ -2,7 +2,7 @@ use sin_core::{Place, UtcSecond};
 
 use super::*;
 use crate::app::library::Field;
-use crate::app::library::testing::{entry, library, opened};
+use crate::app::library::testing::{entry, library, opened, placed_one};
 use crate::app::library::tools::Msg;
 
 /// A phone's timeline: in Barcelona, two hours ahead of universal time,
@@ -34,8 +34,7 @@ fn geotag(library: &mut Library, track: Track) -> Vec<Cmd> {
 fn with_no_clock_typed_photos_are_put_on_the_clocks_the_history_recorded() {
     let mut library = library(&["a.jpg"]);
     let commands = geotag(&mut library, timeline());
-    assert!(matches!(&commands[..], [Cmd::Write { items, .. }] if items.len() == 1));
-    assert_eq!(library.catalog.entries()[0].meta.place, Some(barcelona()));
+    placed_one(&library, &commands, barcelona());
     assert_eq!(library.notice.as_deref(), Some("Placed 1 photo from the track."));
 }
 
