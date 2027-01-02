@@ -62,9 +62,10 @@ zune-heic = { path = "../vendor/zune-heic" }
 debug-assertions = true
 overflow-checks = true
 
-# WHY: the AV1 decoder is too slow to get anywhere with its own checks on
+# WHY: the AV1 decoder is too slow to get anywhere with its own checks on, and it ports C arithmetic that wraps by design, as the released app runs it
 [profile.release.package.re_rav1d]
 debug-assertions = false
+overflow-checks = false
 
 # WHY: with all that fuzzing adds to it, this crate takes over ten minutes to optimise in full
 [profile.release.package.sin-imaging]
