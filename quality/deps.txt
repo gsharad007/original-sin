@@ -241,7 +241,6 @@ original-sin	moxcms
 original-sin	mutate_once
 original-sin	naga
 original-sin	naga-types
-original-sin	nasm-rs
 original-sin	ndarray
 original-sin	ndk
 original-sin	ndk-context
@@ -645,7 +644,6 @@ sin-avif	maybe-rayon
 sin-avif	memchr
 sin-avif	miniz_oxide
 sin-avif	moxcms
-sin-avif	nasm-rs
 sin-avif	new_debug_unreachable
 sin-avif	no_std_io2
 sin-avif	nom
@@ -2153,7 +2151,6 @@ sin-imaging	moxcms
 sin-imaging	mutate_once
 sin-imaging	naga
 sin-imaging	naga-types
-sin-imaging	nasm-rs
 sin-imaging	ndk-sys
 sin-imaging	new_debug_unreachable
 sin-imaging	nix
@@ -2445,7 +2442,6 @@ sin-library	moxcms
 sin-library	mutate_once
 sin-library	naga
 sin-library	naga-types
-sin-library	nasm-rs
 sin-library	ndarray
 sin-library	ndk-sys
 sin-library	new_debug_unreachable
@@ -2974,7 +2970,6 @@ sin-output	moxcms
 sin-output	mutate_once
 sin-output	naga
 sin-output	naga-types
-sin-output	nasm-rs
 sin-output	ndk-sys
 sin-output	new_debug_unreachable
 sin-output	nix
@@ -3384,7 +3379,6 @@ sin-serve	moxcms
 sin-serve	mutate_once
 sin-serve	naga
 sin-serve	naga-types
-sin-serve	nasm-rs
 sin-serve	ndk-sys
 sin-serve	new_debug_unreachable
 sin-serve	nix
@@ -3702,7 +3696,6 @@ sin-sight	moxcms
 sin-sight	mutate_once
 sin-sight	naga
 sin-sight	naga-types
-sin-sight	nasm-rs
 sin-sight	ndarray
 sin-sight	ndk-sys
 sin-sight	new_debug_unreachable
@@ -4021,7 +4014,6 @@ sin-stitch	moxcms
 sin-stitch	mutate_once
 sin-stitch	naga
 sin-stitch	naga-types
-sin-stitch	nasm-rs
 sin-stitch	ndk-sys
 sin-stitch	new_debug_unreachable
 sin-stitch	nix
@@ -4858,7 +4850,6 @@ sin-video	moxcms
 sin-video	mutate_once
 sin-video	naga
 sin-video	naga-types
-sin-video	nasm-rs
 sin-video	ndarray
 sin-video	ndk-sys
 sin-video	new_debug_unreachable
