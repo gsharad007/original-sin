@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use std::path::PathBuf;
 
 use sin_core::{ContentHash, Facts, MediaKind};
@@ -86,6 +88,15 @@ fn one_of_each_burst_comes_the_sharpest_with_open_eyes() {
     entries[3].quality = Some(Quality { sharpness: 70, faces: 1, eyes_closed: 0 });
     let picked = pick(&entries, &all(&entries), &[vec![0, 1, 2, 3, 4]]);
     assert_eq!(picked, [3]);
+}
+
+#[test]
+fn of_two_as_good_the_one_with_open_eyes_comes() {
+    let mut entries = [0, 1].map(|at| photo(JULY + at));
+    entries[0].meta.rating = Rating::new(2).expect("rating");
+    entries[0].quality = Some(Quality { sharpness: 90, faces: 1, eyes_closed: 1 });
+    assert_eq!(score(&entries[0]), score(&entries[1]));
+    assert_eq!(pick(&entries, &[0, 1], &[vec![0, 1]]), [1]);
 }
 
 #[test]

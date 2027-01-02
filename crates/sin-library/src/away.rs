@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use sin_catalog::{Entry, Meta};
+use sin_catalog::{Entry, Held, Meta};
 use sin_core::{Facts, Said};
 use sin_engine::remembered;
 
@@ -25,11 +25,11 @@ pub use housed::house;
 pub(crate) use keeping::Keeping;
 use notes::Notes;
 pub(crate) use strays::Strays;
-pub(crate) use waiting::settle;
 pub use waiting::{Failed, write};
+pub(crate) use waiting::{settle, side_by_side};
 
 /// One photo or virtual copy and what is said of it.
-pub type Item = (PathBuf, u16, Meta);
+pub type Item = (PathBuf, u16, Held<Meta>);
 
 /// An added folder, and whether it is there.
 type Added = (PathBuf, bool);

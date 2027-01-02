@@ -21,6 +21,9 @@ use super::{Cmd, Library};
 use crate::app::tasks::Kind;
 use crate::text;
 
+mod people;
+pub(crate) use people::addresses;
+
 #[derive(Debug)]
 pub enum Msg {
     /// Open the dialog for sharing this album.
@@ -124,12 +127,12 @@ impl Library {
 
     fn share_album(&mut self) -> Vec<Cmd> {
         let Some(album) = self.sharing.album.take() else { return Vec::new() };
-        let people = addresses(&self.sharing.people);
-        if people.is_empty() {
-            self.notice = Some("Write the email address of at least one person.".to_owned());
+        if let Some(why) = self.sharing.problem() {
+            self.notice = Some(why);
             self.sharing.album = Some(album);
             return Vec::new();
         }
+        let people = addresses(&self.sharing.people);
         let mut share = self.shares.get(&album).cloned().unwrap_or_default();
         share.set_people(people, self.sharing.can_add);
         self.shares.set(&album, share);
@@ -306,12 +309,6 @@ pub(crate) fn merge_updates(
         received |= albums.add(&name, photos.iter().map(PathBuf::as_path));
     }
     received
-}
-
-/// The addresses in a text, split at commas, semicolons and spaces.
-pub(crate) fn addresses(text: &str) -> BTreeSet<String> {
-    let words = text.split([',', ';', ' ', '\n', '\t']).map(str::trim);
-    words.filter(|word| word.contains('@')).map(str::to_lowercase).collect()
 }
 
 fn name_of(path: &std::path::Path) -> String {

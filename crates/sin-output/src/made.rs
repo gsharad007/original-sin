@@ -15,14 +15,13 @@ use exif::experimental::Writer;
 use exif::{Context, Field, In, Tag, Value};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
-use image::codecs::jpeg::JpegEncoder;
-use image::{ImageBuffer, Rgb, RgbImage};
+use image::{DynamicImage, ImageBuffer, Rgb, RgbImage};
 use rayon::prelude::*;
 use sin_catalog::{Develop, Making, Original, Rotation};
 use sin_core::{Camera, ContentHash, Dimensions, Facts, LocalSecond, MediaKind, Place, UtcSecond};
 
 use sin_imaging::files::create_free;
-use sin_imaging::picture::{decode, rotated};
+use sin_imaging::picture::{decode, encode_jpeg, rotated};
 
 /// A picture of 16 bits a channel, with no alpha.
 pub type Deep = ImageBuffer<Rgb<u16>, Vec<u16>>;
@@ -213,10 +212,10 @@ fn jpeg(picture: &Deep, details: &[Field], (packet, making): Said<'_>) -> io::Re
     let samples = picture.as_raw().par_iter().map(|&sample| eight_bit(sample)).collect();
     let eight = RgbImage::from_raw(picture.width(), picture.height(), samples)
         .ok_or_else(|| io::Error::other("the picture's size"))?;
-    let mut bytes = Vec::new();
-    JpegEncoder::new_with_quality(&mut bytes, QUALITY)
-        .encode_image(&eight)
-        .map_err(|error| io::Error::other(error.to_string()))?;
+    let bytes = encode_jpeg(&DynamicImage::ImageRgb8(eight), QUALITY);
+    if bytes.is_empty() {
+        return Err(io::Error::other("the picture is too large for a JPEG"));
+    }
     let bytes = crate::embed::embed(&bytes, packet, making).map_err(io::Error::other)?;
     if details.is_empty() {
         return Ok(bytes);

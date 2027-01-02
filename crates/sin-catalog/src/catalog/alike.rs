@@ -1,8 +1,8 @@
-use std::collections::{HashMap, HashSet};
-
+use foldhash::{HashMap, HashMapExt as _, HashSet};
 use sin_core::ContentHash;
 
 use super::Catalog;
+use super::copies::Photo;
 use crate::duplicates;
 use crate::entry::Entry;
 use crate::highlights;
@@ -14,24 +14,36 @@ impl Catalog {
     /// then among the copies and look-alikes. `point` gives what the model
     /// made of a photo, if it has looked at it, and `alike` compares two.
     /// Videos, virtual copies and files stacked together are not compared.
-    pub fn liken<P>(
+    pub fn liken<P: Sync>(
         &mut self,
         point: impl Fn(ContentHash) -> Option<P>,
-        alike: impl Fn(&P, &P) -> bool,
+        alike: impl Fn(&P, &P) -> bool + Sync,
     ) {
         let looked: Vec<(i64, usize, P)> = self.looked(point).collect();
         let times = looked.iter().enumerate().map(|(local, (taken, ..))| (*taken, local));
         let stacks = self.stacks();
         let cover = |at: usize| stacks.cover_of(at).unwrap_or(at);
-        let likened = duplicates::nearby(times.collect()).into_iter().filter_map(|(one, other)| {
-            let ((_, a, one), (_, b, other)) = (looked.get(one)?, looked.get(other)?);
-            let content = |at: usize| self.entries.get(at).map(|entry| entry.facts.content);
-            let (first, second) = (content(*a)?, content(*b)?);
-            let worth = cover(*a) != cover(*b) && first != second;
-            (worth && alike(one, other)).then_some((first, second))
+        let content = |local: usize| {
+            let (_, at, _) = looked.get(local)?;
+            self.entries.get(*at).map(|entry| entry.facts.content)
+        };
+        let likened = duplicates::nearby(times.collect(), |one, other| {
+            let differ = content(one) != content(other);
+            let pair = looked.get(one).zip(looked.get(other)).filter(|_| differ);
+            let likes = |a: &P, b: &P| alike(a, b);
+            pair.is_some_and(|((_, a, x), (_, b, y))| cover(*a) != cover(*b) && likes(x, y))
         });
-        self.likened = Some(likened.collect());
-        self.found.copies.take();
+        let contents = |(one, other)| Some((content(one)?, content(other)?));
+        let likened = likened.into_iter().filter_map(contents).collect();
+        self.now_likened(likened);
+    }
+
+    /// Keeps the copies found while no photo is or was a near-duplicate.
+    fn now_likened(&mut self, likened: Vec<(ContentHash, ContentHash)>) {
+        if !likened.is_empty() || self.likened.as_ref().is_some_and(|before| !before.is_empty()) {
+            self.found.copies.take();
+        }
+        self.likened = Some(likened);
     }
 
     /// When each dated photo was taken, where it is, and what `point` gives
@@ -65,14 +77,14 @@ impl Catalog {
         self.likened.iter().flatten().flat_map(|&(a, b)| [(a, b), (b, a)]).collect()
     }
 
-    /// The groups [`Self::liken`] found, by position.
-    pub(super) fn likened_groups(&self) -> Vec<Vec<usize>> {
+    /// The groups [`Self::liken`] found among these, by position.
+    pub(super) fn likened_groups(&self, photos: &[Photo<'_>]) -> Vec<Vec<usize>> {
         let Some(likened) = self.likened.as_ref().filter(|pairs| !pairs.is_empty()) else {
             return Vec::new();
         };
         let mut first: HashMap<ContentHash, usize> = HashMap::new();
-        for (at, entry) in self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy()) {
-            first.entry(entry.facts.content).or_insert(at);
+        for (at, entry) in photos {
+            first.entry(entry.facts.content).or_insert(*at);
         }
         let pairs = likened.iter().filter_map(|(a, b)| Some((*first.get(a)?, *first.get(b)?)));
         duplicates::paired(self.entries.len(), pairs)
@@ -114,7 +126,7 @@ impl Catalog {
         let times =
             photos.iter().enumerate().filter_map(|(local, (_, e))| Some((e.taken()?, local)));
         let likened = self.likened_pairs();
-        let same = |&(a, b): &(usize, usize)| {
+        let same = |a: usize, b: usize| {
             let (Some(&(_, one)), Some(&(_, other))) = (photos.get(a), photos.get(b)) else {
                 return false;
             };
@@ -128,6 +140,6 @@ impl Catalog {
                     .is_some_and(|(x, y)| (x - y).abs() <= quality::BURST_GAP);
             looks || burst || likened.contains(&(one.facts.content, other.facts.content))
         };
-        duplicates::nearby(times.collect()).into_iter().filter(same).collect()
+        duplicates::nearby(times.collect(), same)
     }
 }

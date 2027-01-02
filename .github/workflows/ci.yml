@@ -1,17 +1,17 @@
 name: ci
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
-    - cron: "17 4 * * 1"
+    - cron: "17 4 * * *"
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
@@ -19,23 +19,26 @@ env:
   RUST_BACKTRACE: 1
   BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event_name == 'push' && github.ref_name != github.event.repository.default_branch && format('origin/{0}', github.event.repository.default_branch) || github.event.forced && '0000000000000000000000000000000000000000000000000000000000000000' || github.event.before || 'HEAD' }}
 jobs:
-  pr:
-    name: linux-pr
-    if: github.event_name == 'pull_request'
+  due:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      due: ${{ steps.due.outputs.due }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
-      - run: scripts/check/commits.sh "$BASE"
-      - run: scripts/check/pr.sh
+        with: { persist-credentials: false }
+      - id: due
+        run: scripts/nightly-due.sh
         env:
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
   fast:
     name: linux-fast
-    if: github.event_name != 'pull_request'
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -56,6 +59,7 @@ jobs:
       - run: scripts/check/skips.sh
       - run: scripts/check/spaces.sh
       - run: scripts/check/wiring.sh
+      - run: scripts/check/changelog.sh
       - run: scripts/check/secrets.sh
       - run: scripts/check/spelling.sh
       - run: scripts/check/toml.sh
@@ -70,7 +74,95 @@ jobs:
       - run: scripts/check/pins.sh
   full:
     name: linux-full
-    if: github.event_name != 'pull_request'
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 360 || 60 }}
+    # WHY: sccache keeps compiled crates in the Actions cache, so branches reuse them where rust-cache only saves on main
+    env: { RUSTC_WRAPPER: sccache, SCCACHE_GHA_ENABLED: "true" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: scripts/setup.sh
+      - run: scripts/system-deps.sh
+      - run: scripts/setup-lean.sh
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with: { version: "v0.22.0" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+          cache-on-failure: true
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: "cargo-fuzz@0.13.2,cargo-public-api@0.53.0,cargo-deny@0.22.3,cargo-audit@0.23.0,cargo-machete@0.9.1,cargo-mutants@27.1.0,cargo-nextest@0.9.154,rust-code-analysis-cli@0.0.25,cargo-llvm-cov@0.9.4,cargo-semver-checks@0.52.0,cargo-vet@0.10.3"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-models
+          key: test-models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
+      - run: scripts/check/commits.sh "$BASE"
+      - run: scripts/check/clippy.sh
+      - if: github.event_name == 'push'
+        run: scripts/check/test.sh --debug
+      - if: github.event_name == 'pull_request'
+        run: scripts/check/test.sh --affected "$BASE"
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: scripts/check/test.sh
+      - run: scripts/check/doc.sh
+  checks:
+    name: linux-checks
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    # WHY: sccache keeps compiled crates in the Actions cache, so branches reuse them where rust-cache only saves on main
+    env: { RUSTC_WRAPPER: sccache, SCCACHE_GHA_ENABLED: "true" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: scripts/setup.sh
+      - run: scripts/system-deps.sh
+      - run: scripts/setup-lean.sh
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with: { version: "v0.22.0" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+          cache-on-failure: true
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: "cargo-fuzz@0.13.2,cargo-public-api@0.53.0,cargo-deny@0.22.3,cargo-audit@0.23.0,cargo-machete@0.9.1,cargo-mutants@27.1.0,cargo-nextest@0.9.154,rust-code-analysis-cli@0.0.25,cargo-llvm-cov@0.9.4,cargo-semver-checks@0.52.0,cargo-vet@0.10.3"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-models
+          key: test-models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
+      - run: scripts/check/toolchain.sh
+      - run: scripts/check/levels.sh
+      - run: scripts/check/unsafe.sh
+      - run: scripts/check/purity.sh
+      - run: scripts/check/fuzz.sh 10
+      - run: scripts/check/ratchet.sh
+      - run: scripts/check/machete.sh
+      - run: scripts/check/deny.sh
+      - run: scripts/check/audit.sh
+      - run: scripts/check/vet.sh
+      - run: scripts/check/semver.sh
+      - run: scripts/check/snapshots.sh
+      - run: scripts/check/loom.sh
+      - run: scripts/check/lean.sh
+      - run: scripts/check/mutants.sh --diff "$BASE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && hashFiles('fuzz/artifacts/**') != ''
+        with: { name: fuzz-crashes, path: fuzz/artifacts, retention-days: 7 }
+  slow:
+    name: linux-slow
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 360
     # WHY: sccache keeps compiled crates in the Actions cache, so branches reuse them where rust-cache only saves on main
@@ -86,7 +178,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref_name == github.event.repository.default_branch }}
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+          cache-on-failure: true
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: "cargo-fuzz@0.13.2,cargo-public-api@0.53.0,cargo-deny@0.22.3,cargo-audit@0.23.0,cargo-machete@0.9.1,cargo-mutants@27.1.0,cargo-nextest@0.9.154,rust-code-analysis-cli@0.0.25,cargo-llvm-cov@0.9.4,cargo-semver-checks@0.52.0,cargo-vet@0.10.3"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -96,57 +189,33 @@ jobs:
       - run: scripts/models.sh
       - run: scripts/test-photos.sh
         env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
-      - run: scripts/check/commits.sh "$BASE"
-      - run: scripts/check/selftest.sh
-      - run: scripts/check/toolchain.sh
+      # WHY: these build the workspace over again under another toolchain or instrumentation, too slow for each change
       - run: scripts/check/msrv.sh
-      - run: scripts/check/levels.sh
-      - run: scripts/check/unsafe.sh
-      - run: scripts/check/clippy.sh
-      - run: scripts/check/purity.sh
-      - run: scripts/check/test.sh
-      - run: scripts/check/doc.sh
-      - run: scripts/check/fuzz.sh 10
       - run: scripts/check/coverage.sh
-      - run: scripts/check/ratchet.sh
-      - run: scripts/check/machete.sh
-      - run: scripts/check/deny.sh
-      - run: scripts/check/audit.sh
-      - run: scripts/check/vet.sh
-      - run: scripts/check/semver.sh
-      - run: scripts/check/snapshots.sh
       - run: scripts/check/miri.sh
-      - run: scripts/check/loom.sh
-      - run: scripts/check/lean.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure() && hashFiles('fuzz/artifacts/**') != ''
-        with: { name: fuzz-crashes, path: fuzz/artifacts, retention-days: 7 }
-  mutants:
-    name: linux-mutants-${{ matrix.part }}
-    if: github.event_name == 'push'
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3]
+  # WHY: trying every check on planted faults takes hours, so a change proves only the checks it touched; the nightly run proves all
+  selftest:
+    name: linux-selftest
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 360
-    permissions:
-      contents: read
-      actions: read
-    # WHY: sccache keeps compiled crates in the Actions cache, so branches reuse them where rust-cache only saves on main
     env: { RUSTC_WRAPPER: sccache, SCCACHE_GHA_ENABLED: "true" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
-      - run: scripts/setup-rust.sh
+      - run: scripts/setup.sh
       - run: scripts/system-deps.sh
+      - run: scripts/setup-lean.sh
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with: { version: "v0.22.0" }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: false
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
-        with: { tool: "cargo-mutants@27.1.0" }
+          save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+          cache-on-failure: true
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: "cargo-fuzz@0.13.2,cargo-public-api@0.53.0,cargo-deny@0.22.3,cargo-audit@0.23.0,cargo-machete@0.9.1,cargo-mutants@27.1.0,cargo-nextest@0.9.154,rust-code-analysis-cli@0.0.25,cargo-llvm-cov@0.9.4,cargo-semver-checks@0.52.0,cargo-vet@0.10.3"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-models
@@ -154,26 +223,21 @@ jobs:
       - run: scripts/models.sh
       - run: scripts/test-photos.sh
         env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
-      # WHY: a push cancels the run of the one before, so this takes in all since the last that passed; a branch's whole diff from main has too many mutants
-      - run: scripts/last-passed.sh "$PUSHED"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PUSHED: ${{ !github.event.forced && github.event.before || '0000000000000000000000000000000000000000000000000000000000000000' }}
-      - run: scripts/check/mutants.sh --shard "$PART/4" --diff "$SINCE"
-        env: { PART: "${{ matrix.part }}" }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure() && hashFiles('target/mutants/mutants.out/missed.txt') != ''
-        with: { name: "mutants-diff-${{ matrix.part }}", path: target/mutants/mutants.out, retention-days: 7 }
+      - if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: scripts/check/selftest.sh --changed "$BASE"
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: scripts/check/selftest.sh
   windows:
     name: ${{ matrix.runner }}
-    if: github.event_name != 'pull_request'
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     strategy:
       fail-fast: false
       matrix:
-        # WHY: releases are built on windows-2022, so each push tests there; the weekly run tests the newer one too
-        runner: ${{ fromJSON(github.event_name == 'push' && '["windows-2022"]' || '["windows-2022", "windows-2025"]') }}
+        # WHY: releases are built on windows-2022, so each change tests there; the nightly run tests the newer one too
+        runner: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request') && '["windows-2022"]' || '["windows-2022", "windows-2025"]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 120 || 60 }}
     defaults:
       run:
         shell: bash
@@ -181,15 +245,16 @@ jobs:
     env: { RUSTC_WRAPPER: sccache, SCCACHE_GHA_ENABLED: "true" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { fetch-depth: 0, persist-credentials: false }
       - run: scripts/setup-rust.sh
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with: { version: "v0.22.0" }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref_name == github.event.repository.default_branch }}
+          cache-on-failure: true
       - run: scripts/system-deps.sh --tests
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with: { tool: "cargo-nextest@0.9.154" }
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -199,12 +264,18 @@ jobs:
       - run: scripts/test-photos.sh
         env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
       - run: scripts/check/clippy.sh
-      # WHY: linking the whole app anew into each test program took over an hour here; the job below tests the profile as shipped
-      - run: scripts/check/test.sh
+      - if: github.event_name == 'push'
+        run: scripts/check/test.sh --debug
+      - if: github.event_name == 'pull_request'
+        run: scripts/check/test.sh --affected "$BASE"
+      # WHY: linking the whole app anew into each test program took over an hour here; the shipped job tests the profile as shipped
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: scripts/check/test.sh
         env: { CARGO_PROFILE_RELEASE_LTO: "off" }
   shipped:
     name: windows-2022-shipped
-    if: github.event_name != 'pull_request'
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: windows-2022
     timeout-minutes: 120
     defaults:
@@ -214,7 +285,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: scripts/system-deps.sh
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with: { tool: "cargo-auditable@0.7.8,cargo-cyclonedx@0.5.10,cargo-nextest@0.9.154" }
       # WHY: the very build a release makes, so that what only it breaks is found before a merge
       - run: scripts/build-release.sh manual windows .exe
@@ -222,7 +293,8 @@ jobs:
       - run: scripts/test-shipped.sh
   deep:
     name: linux-deep
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 360
     permissions:
@@ -243,7 +315,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with: { tool: "cargo-fuzz@0.13.2,cargo-mutants@27.1.0,kani-verifier@0.68.0" }
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -270,3 +342,48 @@ jobs:
             fuzz/artifacts
             target/mutants-*/mutants.out
             results.json
+  survivors:
+    name: linux-survivors
+    needs: due
+    if: ${{ !cancelled() && needs.due.outputs.due != 'no' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    env: { RUSTC_WRAPPER: sccache, SCCACHE_GHA_ENABLED: "true" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: scripts/setup-rust.sh
+      - run: scripts/system-deps.sh
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with: { version: "v0.22.0" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with: { tool: "cargo-mutants@27.1.0" }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-models
+          key: test-models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: scripts/test-photos.sh
+        env: { ORIGINAL_SIN_DATA_TOKEN: "${{ secrets.ORIGINAL_SIN_DATA_TOKEN }}" }
+      - run: scripts/check/mutants.sh --report 5h "1 day ago"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('target/mutants-report/mutants.out/missed.txt') != ''
+        with: { name: mutants-survivors, path: target/mutants-report/mutants.out, retention-days: 7 }
+  report:
+    if: failure() && github.event_name == 'schedule'
+    needs: [due, fast, full, checks, slow, selftest, windows, shipped, deep, survivors]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/nightly-failed.sh
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}

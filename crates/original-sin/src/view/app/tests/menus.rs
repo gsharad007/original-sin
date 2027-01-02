@@ -36,6 +36,8 @@ fn the_photo_menu_rates_and_opens_the_editor() {
 fn the_export_format_is_chosen_in_its_settings() {
     let mut harness = focused_on_a();
     hover_tool(&mut harness, "Export settings");
+    let picked = ["JPEG", "Bottom right", "Its details, but not where it was taken"];
+    assert_eq!(marked(&harness, Role::RadioButton), picked);
     harness.get_by_label("PNG").click();
     harness.run();
     assert_eq!(harness.state().app.library.format, sin_output::export::Format::Png);

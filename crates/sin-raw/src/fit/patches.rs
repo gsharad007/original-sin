@@ -80,25 +80,25 @@ fn sensor_row(
 
 /// Adds sensor line `y`, across the region, to the sums of the patches it
 /// crosses.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "hot sensor loop: the line lies inside, as asserted; colours are below three"
-)]
 fn add_line(sums: &mut [Sums], (readings, region): (&Readings, Region), y: usize) {
-    debug_assert!(
-        region.left + region.width <= readings.width
-            && (y + 1) * readings.width <= readings.samples.len(),
-        "the line lies inside the sensor"
-    );
-    let across = sums.len();
-    let line = &readings.samples[y * readings.width..(y + 1) * readings.width];
-    for x in 0..region.width {
-        let (sum, count, peak) = &mut sums[x * across / region.width];
-        let colour = readings.pattern.colour(region.left + x, y);
-        let value = line[region.left + x];
-        sum[colour] += u64::from(value);
-        count[colour] += 1;
-        *peak = (*peak).max(value);
+    let line = readings.samples.get(y * readings.width..(y + 1) * readings.width);
+    let (line, across) = (line.unwrap_or_default(), sums.len());
+    let edge = |patch: usize| region.left + (patch * region.width).div_ceil(across);
+    for (patch, sums) in sums.iter_mut().enumerate() {
+        let places = edge(patch)..edge(patch + 1);
+        let values = line.get(places.clone()).unwrap_or_default();
+        let colours = places.map(|x| readings.pattern.colour(x, y));
+        add(sums, colours.zip(values));
+    }
+}
+
+/// Adds readings, each of one colour, to a patch.
+fn add<'a>((sum, count, peak): &mut Sums, readings: impl Iterator<Item = (usize, &'a u16)>) {
+    for (colour, value) in readings {
+        *peak = (*peak).max(*value);
+        if let (Some(sum), Some(count)) = (sum.get_mut(colour), count.get_mut(colour)) {
+            (*sum, *count) = (*sum + u64::from(*value), *count + 1);
+        }
     }
 }
 

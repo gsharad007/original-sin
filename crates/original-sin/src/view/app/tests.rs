@@ -18,6 +18,7 @@ mod colours;
 mod commands;
 mod comparing;
 mod describe;
+mod drawn;
 mod effects;
 mod events;
 mod faces;
@@ -34,6 +35,8 @@ mod keyed;
 mod mapping;
 mod menus;
 mod newer;
+mod nothing;
+mod opening;
 mod ordered;
 mod organise;
 mod picks;
@@ -47,15 +50,19 @@ mod restore;
 mod retouch;
 mod rights;
 mod searching;
+mod sharing;
 mod slideshow;
 mod sorting;
 mod stacks;
+mod tagging;
 mod things;
 mod trips;
 mod video;
 mod viewer;
 mod worked;
 mod writing;
+
+use drawn::marked;
 
 struct State {
     app: App,
@@ -158,18 +165,6 @@ fn asked_for(harness: &Harness<'static, State>, wanted: impl Fn(&crate::app::Cmd
     harness.state().sent.iter().any(wanted)
 }
 
-/// Asserts that the app asked the shell for a library command `wanted` takes.
-fn asked_library(harness: &Harness<'static, State>, wanted: impl Fn(&lib::Cmd) -> bool) {
-    let library = |c: &crate::app::Cmd| matches!(c, crate::app::Cmd::Library(c) if wanted(c));
-    assert!(asked_for(harness, library));
-}
-
-/// Where the photo shown has been placed.
-fn placed_at(harness: &Harness<'static, State>) -> Place {
-    let library = &harness.state().app.library;
-    library.current().and_then(|at| library.catalog.get(at)?.place()).expect("placed")
-}
-
 fn rich_meta() -> Meta {
     Meta {
         rating: Rating::new(4).expect("rating"),
@@ -189,7 +184,7 @@ fn library_app() -> App {
     let mut entries =
         vec![entry("a.jpg", "2024:03:01 10:00:00"), entry("b.jpg", "2024:03:02 10:00:00")];
     entries.push(entry("trip/c.mp4", "2023:07:01 10:00:00"));
-    entries[0].meta = rich_meta();
+    entries[0].meta = rich_meta().into();
     let mut albums = Albums::default();
     albums.add("Trip", [std::path::Path::new("a.jpg")]);
     albums.save_search("Best", "rating>=4");
@@ -383,25 +378,6 @@ fn tell_details(
 }
 
 #[test]
-fn opening_failed_and_closed_libraries_explain_themselves() {
-    let mut app = App::default();
-    app.library.status = Status::Opening;
-    app.library.tasks.start(Kind::Open, 4);
-    app.library.tasks.progress(Kind::Open, 2, 4);
-    let mut harness = harness(app);
-    harness.get_by_label("Opening your library");
-    harness.get_by_label("2 of 4 files");
-    assert!(harness.query_by_label("Reading the library").is_none(), "shown once, not twice");
-    harness.state_mut().app.library.status = Status::Failed("gone".into());
-    harness.run();
-    harness.get_by_label("Try again").click();
-    harness.run();
-    harness.state_mut().app.library.status = Status::Closed;
-    harness.run();
-    harness.get_by_label("Choose library folder\u{2026}");
-}
-
-#[test]
 fn the_map_draws_clusters_and_fits_on_first_sight() {
     let mut app = library_app();
     app.tab = Tab::Map;
@@ -446,6 +422,38 @@ fn a_dropped_photo_opens_and_a_visit_can_be_left() {
 }
 
 #[test]
+fn another_library_is_chosen_even_after_an_import() {
+    let request = merge::ScanRequest::new("/gone".into(), "/takeout".into());
+    let copying = merge::Screen::Absolving(merge::Absolving::new(request, vec![]));
+    let mut app = App::new(merge::Model::new(copying));
+    drop(app.step(merge::Msg::Absolved(vec![]).into()));
+    app.tab = Tab::Library;
+    app.library.status = Status::Failed("not there".into());
+    let mut harness = harness(app);
+    press(&mut harness, "Choose another folder\u{2026}");
+    let asks = |command: &crate::app::Cmd| {
+        matches!(command, crate::app::Cmd::Merge(merge::Cmd::PickFolder(merge::Side::Library)))
+    };
+    assert!(harness.state().sent.iter().any(asks));
+}
+
+#[test]
+fn what_is_dropped_on_the_import_page_is_taken_wherever_the_pointer_was() {
+    let folder = tempfile::tempdir().expect("temp");
+    let zip = folder.path().join("takeout-001.zip");
+    let mut harness = harness(App { tab: Tab::Import, ..App::default() });
+    let mut drop_on = |path: &std::path::Path| {
+        harness.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(path.into())));
+        harness.run_steps(2);
+        let setup = harness.state().app.merge.setup_snapshot();
+        (setup.library, setup.takeout)
+    };
+    assert_eq!(drop_on(&zip), (None, Some(zip.clone())), "a zip is no library");
+    let library = Some(folder.path().to_path_buf());
+    assert_eq!(drop_on(folder.path()), (library, Some(zip)), "the library comes first");
+}
+
+#[test]
 fn a_visit_without_a_library_offers_to_choose_one() {
     let mut app = App::default();
     drop(app.open_path("/elsewhere/b.jpg".into(), false));
@@ -474,5 +482,5 @@ fn focused_on_a() -> Harness<'static, State> {
 fn a_meta(harness: &Harness<'static, State>) -> Meta {
     let library = &harness.state().app.library;
     let a = library.catalog.entries().iter().find(|e| e.name() == "a.jpg");
-    a.map(|e| e.meta.clone()).unwrap_or_default()
+    a.map(|e| Meta::clone(&e.meta)).unwrap_or_default()
 }

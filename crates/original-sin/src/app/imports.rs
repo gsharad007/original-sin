@@ -1,8 +1,9 @@
 use sin_catalog::Collection;
 
-use super::{App, Cmd, Msg, Tab, drive, library, phone, tasks, unless_none};
+mod telling;
+
+use super::{App, Cmd, Msg, Tab, drive, library, phone, tasks};
 use crate::model::{self as merge, Screen, Side};
-use crate::text;
 
 impl App {
     /// Bringing photos from Google Drive, a phone or a backup.
@@ -58,25 +59,6 @@ impl App {
             (tasks::Kind::Drive, drive.0, drive.1),
             (tasks::Kind::Phone, phone.0, phone.1),
         ]
-    }
-
-    /// What to tell the user when an import or a download ends.
-    pub(super) fn told(&self, kind: tasks::Kind) -> Option<String> {
-        match (kind, &self.merge.screen, &self.drive.stage) {
-            (tasks::Kind::Import, Screen::Finished(finished), _) => {
-                let summary = finished.summary();
-                let failed = unless_none(summary.failed, "could not be copied; see Import.");
-                let brings = text::brings(summary.brings);
-                let brings = brings.map(|brings| format!(" Added {brings}.")).unwrap_or_default();
-                Some(format!("Imported {} files.{brings}{failed}", text::count(summary.copied)))
-            }
-            (tasks::Kind::Drive, _, drive::Stage::Done { saved, failed, .. }) => {
-                let failed = unless_none(failed.len(), "failed.");
-                Some(format!("Downloaded {} files from Google Drive.{failed}", text::count(*saved)))
-            }
-            (tasks::Kind::Phone, ..) => phone::told(&self.phone.stage),
-            _ => None,
-        }
     }
 
     /// Shows the photos the import brought in, and nothing else.

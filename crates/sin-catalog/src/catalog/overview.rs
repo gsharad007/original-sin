@@ -2,54 +2,55 @@ use std::path::PathBuf;
 
 use super::Catalog;
 use super::counts::Counts;
+use super::spans::Spans;
 use crate::albums::Albums;
 use crate::entry::Entry;
 use crate::events::Event;
-use crate::meta::{Flag, Meta, Tag};
+use crate::held::Held;
+use crate::meta::{Meta, Tag};
+use crate::spread;
 use crate::trips::Trip;
 use crate::when::When;
+
+/// The trips, and the events and bursts.
+type Outings<'a> = (&'a [Trip], (&'a [Event], &'a [Vec<usize>]));
 
 impl Catalog {
     /// The counts the sidebar shows.
     pub fn overview(&self) -> Overview {
-        let mut counts = Counts::default();
-        self.entries.iter().for_each(|entry| counts.take(entry));
-        let mut overview = counts.finish(&self.albums);
-        overview.events = self.events().to_vec();
-        overview.trips = self.trips().to_vec();
-        overview.in_bursts = self.bursts().iter().map(Vec::len).sum();
+        let count = || {
+            let counts = spread::counted(&self.entries, Counts::take, Counts::with);
+            counts.finish(&self.albums)
+        };
+        let (mut overview, groups) = rayon::join(count, || self.outings());
+        overview.count_groups(groups);
         overview
     }
 
-    /// Brings the counts up to date, now that what is said of these photos
-    /// is no longer this, or that an album has changed.
-    pub fn recount(&self, overview: &mut Overview, before: &[(usize, Meta)]) {
-        if before.iter().any(|(at, meta)| self.has_regrouped(*at, meta)) {
-            *overview = self.overview();
+    /// The trips, the events and the bursts, each found on a core of its own
+    /// along the one timeline.
+    pub(super) fn outings(&self) -> Outings<'_> {
+        let _ = self.timeline();
+        rayon::join(|| self.trips(), || rayon::join(|| self.events(), || self.bursts()))
+    }
+
+    /// Counts the photos of each day and place again, if any of these may
+    /// count under others than when this was said of it.
+    pub(super) fn count_moved(&self, overview: &mut Overview, before: &[(usize, Held<Meta>)]) {
+        if !before.iter().any(|(at, meta)| self.has_moved(*at, meta)) {
             return;
         }
-        [overview.favorites, overview.picked, overview.rejected] = self.marked();
-        overview.count_albums(&self.albums);
+        let count = || spread::counted(&self.entries, Spans::take_kept, Spans::with);
+        let (spans, groups) = rayon::join(count, || self.outings());
+        overview.span(spans.finish());
+        overview.count_groups(groups);
     }
 
-    /// How many photos are favourites, picked and rejected.
-    fn marked(&self) -> [usize; 3] {
-        let kept = self.entries.iter().filter(|entry| !entry.is_trashed());
-        kept.fold([0; 3], |[favorites, picked, rejected], Entry { meta, .. }| {
-            [
-                favorites + usize::from(meta.favorite),
-                picked + usize::from(meta.flag == Flag::Picked),
-                rejected + usize::from(meta.flag == Flag::Rejected),
-            ]
-        })
-    }
-
-    /// Whether the photo now counts under other keywords, people, days or
-    /// places than when this was said of it.
-    fn has_regrouped(&self, at: usize, before: &Meta) -> bool {
+    /// Whether the photo now counts under other days or places than when
+    /// this was said of it.
+    fn has_moved(&self, at: usize, before: &Meta) -> bool {
         self.entries.get(at).is_none_or(|Entry { meta, .. }| {
-            (&meta.tags, &meta.people, meta.taken, meta.place)
-                != (&before.tags, &before.people, before.taken, before.place)
+            (meta.taken, meta.place) != (before.taken, before.place)
         })
     }
 }
@@ -130,6 +131,19 @@ pub struct Overview {
 }
 
 impl Overview {
+    /// Takes over the counts of each day and place alone.
+    pub(super) fn span(&mut self, spans: Self) {
+        (self.undated, self.unplaced) = (spans.undated, spans.unplaced);
+        (self.years, self.roughly) = (spans.years, spans.roughly);
+        self.countries = spans.countries;
+    }
+
+    /// Lists the trips and events, and counts the photos in bursts.
+    pub(super) fn count_groups(&mut self, (trips, (events, bursts)): Outings<'_>) {
+        (self.trips, self.events) = (trips.to_vec(), events.to_vec());
+        self.in_bursts = bursts.iter().map(Vec::len).sum();
+    }
+
     /// Counts the photos of each album, and lists the saved searches.
     pub(super) fn count_albums(&mut self, albums: &Albums) {
         self.albums = albums.counted();

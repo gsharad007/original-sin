@@ -1,12 +1,13 @@
 //! A pile: photos in white borders, tossed onto the collage at slight
 //! angles in rows, each a little over its neighbours, with a soft shadow.
 
-use image::{Rgba, RgbaImage, imageops};
+use image::{Rgba, RgbaImage};
 use rayon::prelude::*;
 
 use super::arrange::{Cell, grid};
 use super::{byte, offset, whole};
 use sin_imaging::develop::bilinear;
+use sin_imaging::laid::lay;
 
 /// Turned no further than this either way, in degrees.
 const TILT: i64 = 12;
@@ -56,7 +57,7 @@ fn middle(cell: Cell) -> (f64, f64) {
 }
 
 /// Lays the photos on `canvas` in order, later ones on top.
-pub(super) fn lay(canvas: &mut RgbaImage, photos: &[RgbaImage], spots: &[Spot]) {
+pub(super) fn toss(canvas: &mut RgbaImage, photos: &[RgbaImage], spots: &[Spot]) {
     let tossed: Vec<(RgbaImage, Spot)> = photos
         .par_iter()
         .zip(spots)
@@ -68,8 +69,8 @@ pub(super) fn lay(canvas: &mut RgbaImage, photos: &[RgbaImage], spots: &[Spot]) 
             spot.centre.1 - f64::from(photo.height()) / 2.0,
         );
         let drop = i64::from(spot.side / 80);
-        imageops::overlay(canvas, &shadow(&photo), offset(x) + drop, offset(y) + drop);
-        imageops::overlay(canvas, &photo, offset(x), offset(y));
+        lay(canvas, &shadow(&photo), (offset(x) + drop, offset(y) + drop));
+        lay(canvas, &photo, (offset(x), offset(y)));
     }
 }
 
@@ -86,7 +87,7 @@ pub(super) fn framed(photo: &RgbaImage, side: u32) -> RgbaImage {
         small.height() + 2 * border,
         Rgba([255; 4]),
     );
-    imageops::overlay(&mut frame, &small, i64::from(border), i64::from(border));
+    lay(&mut frame, &small, (i64::from(border), i64::from(border)));
     frame
 }
 

@@ -110,14 +110,14 @@ where
     }
 }
 
-fn paint<L: Level>(image: &mut Picture<L>, mask: &Mask, at: (u32, u32), ink: f64, alpha: f32)
+fn paint<L: Level>(image: &mut Picture<L>, mask: &Mask, at: (u32, u32), ink: f32, alpha: f32)
 where
     Rgba<L>: Pixel<Subpixel = L>,
 {
     let (left, top) = at;
     for y in 0..mask.height.min(image.height().saturating_sub(top)) {
         for x in 0..mask.width.min(image.width().saturating_sub(left)) {
-            let cover = f64::from(mask.at(x, y) * alpha);
+            let cover = mask.at(x, y) * alpha;
             let pixel = image.get_pixel_mut(left + x, top + y);
             for value in &mut pixel.0[..3] {
                 let level = value.level();
@@ -312,6 +312,16 @@ mod tests {
         assert!(mask.cover.iter().any(|&c| c > 0.05 && c < 0.95), "smooth edges");
         assert!(mask.cover.iter().all(|&c| (0.0..=1.0).contains(&c)));
         assert!(letters("   ", 40.0).is_none());
+    }
+
+    #[test]
+    fn the_picture_shows_through_the_letters() {
+        let mut image = RgbaImage::from_pixel(400, 300, Rgba([0, 0, 0, 255]));
+        stamp(&mut image, &Watermark { text: "Original".into(), corner: Corner::Centre });
+        let lightest = image.pixels().map(|pixel| pixel.0[0]).max();
+        // WHY: 217 is 0.85 of full light, which thin letters do not quite reach
+        assert!(lightest.is_some_and(|level| (150..=217).contains(&level)), "{lightest:?}");
+        assert!(image.pixels().filter(|pixel| pixel.0[0] == 0).count() > 400 * 300 / 2);
     }
 
     #[test]

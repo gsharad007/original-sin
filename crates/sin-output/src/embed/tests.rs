@@ -5,7 +5,7 @@ use sin_catalog::develop::Crop;
 use sin_catalog::{Develop, Meta, Original, Rotation};
 
 use super::*;
-use crate::export::{Format, encode};
+use crate::export::{Effort, Format, encode};
 
 mod layout;
 
@@ -19,7 +19,7 @@ const KINDS: [Format; 5] = [
 
 fn picture(format: Format) -> Vec<u8> {
     let pixels = RgbImage::from_fn(16, 12, |x, y| image::Rgb([level(x, 9), level(y, 13), 77]));
-    encode(&DynamicImage::ImageRgb8(pixels), format).expect("encoded")
+    encode(&DynamicImage::ImageRgb8(pixels), format, Effort::Quick).expect("encoded")
 }
 
 fn level(at: u32, step: u32) -> u8 {
@@ -64,7 +64,8 @@ fn every_kind_of_copy_says_how_it_was_made_and_shows_the_same() {
 #[test]
 fn see_through_parts_are_kept() {
     let clear = RgbaImage::from_fn(9, 7, |x, y| image::Rgba([level(x, 20), level(y, 20), 5, 99]));
-    let webp = encode(&DynamicImage::ImageRgba8(clear), Format::WebP).expect("encoded");
+    let webp =
+        encode(&DynamicImage::ImageRgba8(clear), Format::WebP, Effort::Quick).expect("encoded");
     let avif = include_bytes!("../../../sin-avif/tests/fixtures/alpha.avif");
     for plain in [&webp[..], avif] {
         let made = embed(plain, None, &made_from(1)).expect("embedded");

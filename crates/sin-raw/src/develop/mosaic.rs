@@ -1,19 +1,31 @@
 //! Each pixel's missing colours filled in: the filter lets one through at
 //! each place, so the other two come from the places around it.
 
+use std::iter::StepBy;
+use std::ops::Range;
+
 use rayon::prelude::*;
 
 use super::super::filter::Pattern;
 use super::super::sensor::{Layout, Sensor};
 
+mod bayer;
 mod xtrans;
 
-/// A picture in camera colours, three to a pixel, balanced and clipped.
-#[derive(Clone, Debug, PartialEq)]
+/// One row of a picture in camera colours, each colour on its own.
+pub(in super::super) type Row = [Vec<f32>; 3];
+
+/// Fills in the row this far down.
+type Fill = Box<dyn Fn(usize, &mut Row) + Sync>;
+
+/// A picture in camera colours, balanced and clipped, its rows worked out
+/// one by one when they are wanted, so that no picture of them is kept.
 pub(in super::super) struct Planes {
     pub width: usize,
     pub height: usize,
-    pub rgb: Vec<f32>,
+    /// Fills in the row this far down, which is as long as the picture is
+    /// wide.
+    pub fill: Fill,
 }
 
 /// The sensor's light balanced, clipped where the sensor was full, and
@@ -21,39 +33,67 @@ pub(in super::super) struct Planes {
 /// filter when `small`, else each filled in from its neighbours.
 pub(in super::super) fn demosaic(sensor: Sensor, balance: [f32; 3], small: bool) -> Planes {
     let Sensor { width, height, layout, mut light } = sensor;
-    let Layout::Filtered(pattern) = layout else {
-        light.par_chunks_exact_mut(3).for_each(|pixel| balance_in_place(pixel, balance));
-        return Planes { width, height, rgb: light };
+    let Layout::Filtered(pattern) = layout else { return parted((width, height), light, balance) };
+    let balances = pattern.spread(balance, width);
+    light.par_chunks_mut(width * balances.len()).for_each(|rows| {
+        rows.chunks_mut(width).zip(&balances).for_each(|(row, balance)| balance_row(row, balance));
+    });
+    let mosaic = Mosaic { width, height, pattern, light };
+    match pattern {
+        _ if small => mosaic.binned(),
+        Pattern::Bayer(_) => bayer::filled(mosaic),
+        Pattern::XTrans(_) => xtrans::filled(mosaic),
+    }
+}
+
+/// A picture whose sensor saw all three colours at every place.
+fn parted((width, height): (usize, usize), light: Vec<f32>, balance: [f32; 3]) -> Planes {
+    let fill = move |y: usize, row: &mut Row| {
+        let line = light.chunks(3 * width).nth(y).unwrap_or_default();
+        for (colour, (out, by)) in row.iter_mut().zip(balance).enumerate() {
+            let light = line.iter().skip(colour).step_by(3);
+            out.iter_mut().zip(light).for_each(|(slot, light)| *slot = (light * by).min(1.0));
+        }
     };
-    let rows = light.par_chunks_mut(width).enumerate();
-    rows.for_each(|(y, row)| balance_row(row, balance, |x| pattern.colour(x, y)));
-    let mosaic = Mosaic { width, height, pattern, light: &light };
-    if small { mosaic.binned() } else { mosaic.interpolated() }
+    Planes { width, height, fill: Box::new(fill) }
 }
 
-fn balance_row(row: &mut [f32], balance: [f32; 3], colour: impl Fn(usize) -> usize) {
-    for (x, v) in row.iter_mut().enumerate() {
-        *v = (*v * balance.get(colour(x)).copied().unwrap_or(1.0)).min(1.0);
-    }
-}
-
-fn balance_in_place(pixel: &mut [f32], balance: [f32; 3]) {
-    for (v, by) in pixel.iter_mut().zip(balance) {
-        *v = (*v * by).min(1.0);
-    }
+fn balance_row(row: &mut [f32], balance: &[f32]) {
+    row.iter_mut().zip(balance).for_each(|(light, by)| *light = (*light * by).min(1.0));
 }
 
 /// Balanced sensor light, one colour per pixel.
-struct Mosaic<'a> {
+struct Mosaic {
     width: usize,
     height: usize,
     pattern: Pattern,
-    light: &'a [f32],
+    light: Vec<f32>,
 }
 
-impl Mosaic<'_> {
+/// Pixels worked on together.
+const LANES: usize = 16;
+
+/// The pixels of a row that are worked on together, all but two or so at
+/// either end, and those worked on one by one.
+fn shares(width: usize) -> (StepBy<Range<usize>>, impl Iterator<Item = usize>) {
+    let end = 2 + width.saturating_sub(4) / LANES * LANES;
+    ((2..end).step_by(LANES), (0..width.min(2)).chain(end..width))
+}
+
+/// Puts a pixel's colours in their place along a row.
+fn put(row: &mut Row, x: usize, pixel: [f32; 3]) {
+    let slots = row.iter_mut().map(|out| out.get_mut(x));
+    slots.flatten().zip(pixel).for_each(|(slot, light)| *slot = light);
+}
+
+impl Mosaic {
     fn colour(&self, x: usize, y: usize) -> usize {
         self.pattern.colour(x, y)
+    }
+
+    /// The light along row `y`.
+    fn line(&self, y: usize) -> &[f32] {
+        self.light.get(y * self.width..(y + 1) * self.width).unwrap_or_default()
     }
 
     /// The light at a place, mirrored back in at the edges, which keeps
@@ -63,70 +103,40 @@ impl Mosaic<'_> {
         self.light.get(at).copied().unwrap_or_default()
     }
 
-    /// The light at a place, or none outside the sensor.
-    fn seen(&self, x: isize, y: isize) -> Option<f32> {
-        let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
-        (x < self.width).then(|| self.light.get(y * self.width + x).copied()).flatten()
-    }
-
     /// Each block of the filter as one pixel: its colours averaged.
-    fn binned(&self) -> Planes {
+    fn binned(self) -> Planes {
         let block = self.pattern.block();
         let (width, height) = (self.width / block, self.height / block);
-        let rgb = (0..height * width)
-            .into_par_iter()
-            .flat_map_iter(|at| self.block((at % width * block, at / width * block), block))
-            .collect();
-        Planes { width, height, rgb }
-    }
-
-    /// The colours of the block of places from `left`, `top`, averaged.
-    fn block(&self, (left, top): (usize, usize), across: usize) -> [f32; 3] {
-        let places = (0..across * across).map(|at| (left + at % across, top + at / across));
-        let read = |(x, y): (usize, usize)| {
-            let light = self.light.get(y * self.width + x).copied().unwrap_or_default();
-            (self.colour(x, y), light)
+        let fill = move |y: usize, row: &mut Row| {
+            row.iter_mut().enumerate().for_each(|(colour, out)| self.averaged((colour, y), out));
         };
-        let totals = places.map(read).fold([(0.0_f32, 0.0_f32); 3], added);
-        totals.map(|(sum, count)| sum / count.max(1.0))
+        Planes { width, height, fill: Box::new(fill) }
     }
 
-    /// Every pixel's missing colours filled in from its neighbours.
-    fn interpolated(&self) -> Planes {
-        let rgb = match self.pattern {
-            Pattern::Bayer(_) => self.by_change(),
-            Pattern::XTrans(_) => xtrans::filled(self),
-        };
-        Planes { width: self.width, height: self.height, rgb }
-    }
-
-    /// Malvar, He and Cutler's way: each missing colour from the
-    /// neighbours of that colour, corrected by how the pixel's own colour
-    /// changes there.
-    fn by_change(&self) -> Vec<f32> {
-        (0..self.height)
-            .into_par_iter()
-            .flat_map_iter(|y| (0..self.width).flat_map(move |x| self.pixel(x, y)))
-            .collect()
-    }
-
-    fn pixel(&self, x: usize, y: usize) -> [f32; 3] {
-        let own = self.colour(x, y);
-        let (sx, sy) = (x.cast_signed(), y.cast_signed());
-        let near = |dx: isize, dy: isize| self.at(sx + dx, sy + dy);
-        let mut out = [0.0_f32; 3];
-        let mut put = |colour: usize, value: f32| {
-            out.get_mut(colour).into_iter().for_each(|slot| *slot = value);
-        };
-        put(own, near(0, 0));
-        if own == 1 {
-            put(self.colour(x + 1, y), along(&near, false));
-            put(self.colour(x, y + 1), along(&near, true));
-        } else {
-            put(1, green(&near));
-            put(self.colour(x + 1, y + 1), across(&near));
+    /// The light of one colour in each block along a row of them, averaged.
+    fn averaged(&self, (colour, row): (usize, usize), out: &mut [f32]) {
+        let block = self.pattern.block();
+        // WHY: every other block of X-Trans has red and blue the other way round
+        for from in 0..2 {
+            let places = (0..block * block).map(|at| (at % block, row * block + at / block));
+            let seen = places.map(|(x, y)| (from * block + x, y));
+            let lines = seen.filter(|&(x, y)| self.colour(x, y) == colour);
+            let lines = lines.map(|(x, y)| self.line(y).iter().skip(x).step_by(2 * block));
+            average(out.iter_mut().skip(from).step_by(2), lines);
         }
-        out.map(|v| v.clamp(0.0, 1.0))
+    }
+}
+
+/// What `lines` add up to at each slot, over how many they are.
+fn average<'a, 'b>(
+    slots: impl Iterator<Item = &'a mut f32>,
+    lines: impl Iterator<Item = impl Iterator<Item = &'b f32>>,
+) {
+    let mut lines: Vec<_> = lines.collect();
+    let count = f32::from(u8::try_from(lines.len()).unwrap_or(u8::MAX).max(1));
+    for slot in slots {
+        let sum = lines.iter_mut().filter_map(Iterator::next).fold(0.0, |sum, light| sum + light);
+        *slot = sum / count;
     }
 }
 
@@ -134,36 +144,4 @@ impl Mosaic<'_> {
 fn mirrored(at: isize, size: usize) -> usize {
     let last = size.cast_signed() - 1;
     (last - (last - at.abs()).abs()).clamp(0, last).cast_unsigned()
-}
-
-/// `totals` of light and count for each colour, with one more reading.
-fn added(mut totals: [(f32, f32); 3], (colour, light): (usize, f32)) -> [(f32, f32); 3] {
-    if let Some((sum, count)) = totals.get_mut(colour) {
-        (*sum, *count) = (*sum + light, *count + 1.0);
-    }
-    totals
-}
-
-/// Green at a red or blue pixel.
-fn green(near: &impl Fn(isize, isize) -> f32) -> f32 {
-    let sides = near(0, -1) + near(0, 1) + near(-1, 0) + near(1, 0);
-    let far = near(0, -2) + near(0, 2) + near(-2, 0) + near(2, 0);
-    near(0, 0).mul_add(4.0, sides.mul_add(2.0, -far)) / 8.0
-}
-
-/// At a green pixel, the colour beside it in its row, or above and below.
-fn along(near: &impl Fn(isize, isize) -> f32, upright: bool) -> f32 {
-    let near = |dx: isize, dy: isize| if upright { near(dy, dx) } else { near(dx, dy) };
-    let beside = near(-1, 0) + near(1, 0);
-    let corners = near(-1, -1) + near(1, -1) + near(-1, 1) + near(1, 1);
-    let ends = near(-2, 0) + near(2, 0);
-    let tops = near(0, -2) + near(0, 2);
-    tops.mul_add(0.5, near(0, 0).mul_add(5.0, beside.mul_add(4.0, -corners - ends))) / 8.0
-}
-
-/// At a red pixel, blue, or at a blue one, red: from the corners.
-fn across(near: &impl Fn(isize, isize) -> f32) -> f32 {
-    let corners = near(-1, -1) + near(1, -1) + near(-1, 1) + near(1, 1);
-    let far = near(0, -2) + near(0, 2) + near(-2, 0) + near(2, 0);
-    near(0, 0).mul_add(6.0, corners.mul_add(2.0, -1.5 * far)) / 8.0
 }

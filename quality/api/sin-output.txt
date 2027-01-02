@@ -4,6 +4,21 @@ pub mod sin_output::embed::video
 pub fn sin_output::embed::video::tell(&std::path::Path, &sin_catalog::making::Making) -> core::io::error::Result<bool>
 pub fn sin_output::embed::embed(&[u8], core::option::Option<&str>, &sin_catalog::making::Making) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub mod sin_output::export
+pub enum sin_output::export::Effort
+pub sin_output::export::Effort::Balanced
+pub sin_output::export::Effort::Quick
+pub sin_output::export::Effort::Small
+impl core::clone::Clone for sin_output::export::Effort
+pub fn sin_output::export::Effort::clone(&self) -> Self
+impl core::cmp::Eq for sin_output::export::Effort
+impl core::cmp::PartialEq for sin_output::export::Effort
+pub fn sin_output::export::Effort::eq(&self, &Self) -> bool
+impl core::default::Default for sin_output::export::Effort
+pub fn sin_output::export::Effort::default() -> Self
+impl core::fmt::Debug for sin_output::export::Effort
+pub fn sin_output::export::Effort::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for sin_output::export::Effort
+impl core::marker::StructuralPartialEq for sin_output::export::Effort
 pub enum sin_output::export::Format
 pub sin_output::export::Format::Avif
 pub sin_output::export::Format::Avif::quality: u8
@@ -39,6 +54,7 @@ impl core::fmt::Debug for sin_output::export::ExportItem
 pub fn sin_output::export::ExportItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_output::export::ExportItem
 pub struct sin_output::export::ExportOptions
+pub sin_output::export::ExportOptions::effort: sin_output::export::Effort
 pub sin_output::export::ExportOptions::folder: std::path::PathBuf
 pub sin_output::export::ExportOptions::format: sin_output::export::Format
 pub sin_output::export::ExportOptions::longest_side: core::option::Option<u32>
@@ -52,7 +68,7 @@ impl core::fmt::Debug for sin_output::export::ExportOptions
 pub fn sin_output::export::ExportOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for sin_output::export::ExportOptions
 pub fn sin_output::export::copy_of(&std::path::Path, &sin_output::export::ExportItem, &sin_output::export::ExportOptions) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
-pub fn sin_output::export::encode(&image::images::dynimage::DynamicImage, sin_output::export::Format) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn sin_output::export::encode(&image::images::dynimage::DynamicImage, sin_output::export::Format, sin_output::export::Effort) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
 pub fn sin_output::export::export(&std::path::Path, &[sin_output::export::ExportItem], &sin_output::export::ExportOptions, &sin_engine::cancel::Cancel, &(dyn core::ops::function::Fn(usize) + core::marker::Sync)) -> alloc::vec::Vec<sin_output::export::Exported>
 pub fn sin_output::export::look_of(&sin_output::export::ExportItem, sin_core::hash::ContentHash, &sin_output::export::ExportOptions) -> alloc::string::String
 pub type sin_output::export::Exported = core::result::Result<std::path::PathBuf, alloc::string::String>

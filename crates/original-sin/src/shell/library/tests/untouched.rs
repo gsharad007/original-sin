@@ -74,7 +74,13 @@ fn exporting(root: &Path, folder: &Path) -> Cmd {
         ExportItem { relative, rotation, develop, file_name, xmp: None }
     };
     let (folder, format) = (folder.into(), Format::Jpeg { quality: 80 });
-    let options = ExportOptions { folder, longest_side: Some(16), format, watermark: None };
+    let options = ExportOptions {
+        folder,
+        longest_side: Some(16),
+        format,
+        watermark: None,
+        effort: sin_output::export::Effort::default(),
+    };
     Cmd::Export { root: root.into(), items: NAMES.iter().map(item).collect(), options }
 }
 
@@ -117,7 +123,7 @@ fn originals_stay_as_they_were_and_what_is_made_of_them_says_how() {
     let (root, folder) = (originals.root.path(), out.path());
     let (rotation, develop) = edits();
     let meta = Meta { rotation, develop, caption: Some("Tide".into()), ..Meta::default() };
-    let edited = NAMES.map(|name| (name.into(), 0, meta.clone()));
+    let edited = NAMES.map(|name| (name.into(), 0, meta.clone().into()));
     assert!(save(Save::Meta(root.into(), edited.into(), None)).is_ok());
     let items = originals.items();
     done(exporting(root, folder));

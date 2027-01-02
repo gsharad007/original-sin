@@ -91,26 +91,39 @@ pub(super) fn exports(root: &Path, folder: &Path) -> Vec<Cmd> {
         let file_name = format!("copy.{}", Format::extension(format, Path::new("a.png")));
         let relative = PHOTOS[0].into();
         let items = vec![ExportItem { relative, rotation, develop, file_name, xmp }];
-        let options = ExportOptions { folder: folder.into(), longest_side, format, watermark };
+        let options = ExportOptions {
+            folder: folder.into(),
+            longest_side,
+            format,
+            watermark,
+            effort: sin_output::export::Effort::default(),
+        };
         Cmd::Export { root: root.into(), items, options }
     };
     formats.map(export).into()
 }
 
-/// A sheet, pages, a collage, a merge, a panorama and split prints.
-pub(super) fn pictures(root: &Path, folder: &Path) -> Vec<Cmd> {
+/// A sheet, pages and a collage.
+pub(super) fn pages(root: &Path, folder: &Path) -> Vec<Cmd> {
     let (at, items) = (root.to_path_buf(), items(root));
     let options = sin_output::print::PrintOptions::default();
     let to = Destination::Folder(folder.into());
     let pages = Pages { root: at.clone(), items: items.clone(), options, to };
     let options = CollageOptions::default();
+    vec![
+        Cmd::Sheet { root: at.clone(), items: items.clone(), folder: folder.into(), again: None },
+        Cmd::Print(pages),
+        Cmd::Collage(collage::Making { root: at, items, options }),
+    ]
+}
+
+/// A merge, a panorama and split prints.
+pub(super) fn joined_and_split(root: &Path, _: &Path) -> Vec<Cmd> {
+    let at = root.to_path_buf();
     let merging = merge::Merging { root: at.clone(), items: sources(root, &PHOTOS) };
     let stitching = stitch::Stitching { root: at.clone(), items: sources(root, &VIEWS) };
     let scans = sources(root, &["scan.png"]);
     vec![
-        Cmd::Sheet { root: at.clone(), items: items.clone(), folder: folder.into(), again: None },
-        Cmd::Print(pages),
-        Cmd::Collage(collage::Making { root: at.clone(), items, options }),
         Cmd::Merge(merging),
         Cmd::Stitch(stitching),
         Cmd::Split(prints::Splitting { root: at, items: scans, print: None }),
@@ -119,14 +132,16 @@ pub(super) fn pictures(root: &Path, folder: &Path) -> Vec<Cmd> {
 
 const SIZE: Size = Size::ALL[1];
 
-/// A slideshow with music, and a trimmed clip.
+/// A slideshow with music, short as each of its frames is drawn, and a
+/// trimmed clip.
 pub(super) fn slideshow_and_trim(root: &Path) -> Vec<Cmd> {
     let (at, music) = (root.to_path_buf(), Some(root.join("tune.wav")));
     let options = SlideshowOptions { size: SIZE, seconds: 1, music, ..Default::default() };
+    let items = items(root).split_off(1);
     let (path, content) = ("clip.mp4".into(), content(root, "clip.mp4"));
     let (span, cut) = ((0.25, 1.5), Cut::Exact);
     vec![
-        Cmd::Slideshow(slideshow::Showing { root: at.clone(), items: items(root), options }),
+        Cmd::Slideshow(slideshow::Showing { root: at.clone(), items, options }),
         Cmd::Trim(video::Trimming { root: at, path, content, span, cut }),
     ]
 }

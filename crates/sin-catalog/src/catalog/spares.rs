@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::Catalog;
+use crate::held::Held;
 use crate::meta::{Flag, Meta};
 
 impl Catalog {
@@ -53,19 +54,19 @@ impl Catalog {
     /// Rejects these spare copies, giving what was said of each, and its
     /// albums, to the better photo it is a copy of. Gives what was said
     /// before of each photo changed.
-    pub fn reject_spares(&mut self, spares: Vec<(usize, usize)>) -> Vec<(usize, Meta)> {
+    pub fn reject_spares(&mut self, spares: Vec<(usize, usize)>) -> Vec<(usize, Held<Meta>)> {
         spares.into_iter().flat_map(|(spare, better)| self.reject(spare, better)).collect()
     }
 
-    fn reject(&mut self, spare: usize, better: usize) -> Vec<(usize, Meta)> {
+    fn reject(&mut self, spare: usize, better: usize) -> Vec<(usize, Held<Meta>)> {
         let of = |at: usize| self.entries.get(at).cloned();
         let (Some(copy), Some(best)) = (of(spare), of(better)) else { return Vec::new() };
         self.join_albums(copy.path(), best.path());
-        let rejected = Meta { flag: Flag::Rejected, ..copy.meta.clone() };
+        let rejected = Meta { flag: Flag::Rejected, ..Meta::clone(&copy.meta) };
         let mut before = vec![(spare, copy.meta.clone())];
         self.replace_meta(spare, rejected);
         let richer = best.meta.richer_by(&copy.meta);
-        before.extend((richer != best.meta).then_some((better, best.meta)));
+        before.extend((best.meta != richer).then_some((better, best.meta)));
         self.replace_meta(better, richer);
         before
     }

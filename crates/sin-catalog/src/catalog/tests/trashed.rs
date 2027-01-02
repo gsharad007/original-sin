@@ -52,9 +52,8 @@ fn it_is_in_no_group_until_it_is_put_back() {
     let all: Vec<usize> = (0..catalog.len()).collect();
     let back = catalog.put_back(&all);
     assert_eq!(back, [(BIN.into(), "2023/x.jpg".into())]);
-    for (from, to) in back {
-        assert_eq!(catalog.relocate(&from, to), Some(at));
-    }
+    assert_eq!(catalog.relocate(back, &mut Overview::default()).made.len(), 1);
+    assert_eq!(catalog.find(Path::new("2023/x.jpg")), Some(at));
     assert_eq!(catalog.copies().groups.len(), 1);
     assert_eq!(catalog.overview().trashed, 0);
 }

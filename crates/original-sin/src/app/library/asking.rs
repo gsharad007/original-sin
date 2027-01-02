@@ -44,7 +44,7 @@ impl Library {
         found
     }
 
-    fn read_question(&self) -> Option<Question> {
+    pub(super) fn read_question(&self) -> Option<Question> {
         let known = Known {
             today: self.today,
             overview: &self.overview,

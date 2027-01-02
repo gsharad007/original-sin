@@ -35,10 +35,6 @@ const MARGIN: i64 = 14;
 const RATIO: f32 = 0.8;
 /// A grid of nearly even light describes nothing.
 const FLAT: f32 = 1e-4;
-/// The blur of the corners and their grids, as weights of the samples two
-/// before to two after.
-const BLUR: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
-
 /// A corner, where it lies on the cylinder and the light around it.
 #[derive(Clone, Debug)]
 pub(super) struct Feature {
@@ -57,10 +53,10 @@ struct Sheet {
 /// The photo's corners, strongest first.
 pub(super) fn features(picture: &Deep, lens: Lens) -> Vec<Feature> {
     let sheet = sheet(picture, lens);
-    let smooth = blurred(&sheet.grey);
+    let smooth = sheet.grey.blurred();
     let strength = strength(&smooth);
     let usable = usable(&sheet);
-    let fine = blurred(&smooth);
+    let fine = smooth.blurred();
     corners(&strength, &usable)
         .into_iter()
         .filter_map(|(x, y)| {
@@ -73,69 +69,94 @@ pub(super) fn features(picture: &Deep, lens: Lens) -> Vec<Feature> {
 /// The photo on the cylinder.
 fn sheet(picture: &Deep, lens: Lens) -> Sheet {
     let (reach, _) = lens.reach();
-    let width = whole(2.0 * reach).saturating_add(1);
-    let height = picture.height();
+    let (width, height) = (whole(2.0 * reach).saturating_add(1), picture.height());
     let corner = (-f64::from(width - 1) / 2.0, -f64::from(height - 1) / 2.0);
-    let shade = |(x, y): (f64, f64)| -> Option<f32> {
-        let pixel = lens.back((x + corner.0, y + corner.1));
-        lens.holds(pixel).then(|| grey_at(picture, pixel))
-    };
-    let shades: Vec<Option<f32>> = (0..height)
-        .into_par_iter()
-        .flat_map_iter(|y| (0..width).map(move |x| (f64::from(x), f64::from(y))))
-        .map(shade)
-        .collect();
-    let inside = shades.iter().map(Option::is_some).collect();
-    let grey =
-        Plane { width, height, values: shades.into_iter().map(|s| s.unwrap_or(0.0)).collect() };
+    let columns: Vec<_> = (0..width).map(|x| lens.column(f64::from(x) + corner.0)).collect();
+    let light = Light::of(picture);
+    let mut grey = Plane::zero(width, height);
+    let mut inside = vec![false; grey.values.len()];
+    let marks = inside.par_chunks_mut(columns.len());
+    let rows = grey.values.par_chunks_mut(columns.len()).zip(marks);
+    rows.enumerate().for_each(|(y, (row, marks))| {
+        let down = f64::nearest_from(y) + corner.1;
+        row.iter_mut().zip(marks).zip(&columns).for_each(|((grey, mark), column)| {
+            let pixel = lens.on(*column, down);
+            *mark = lens.holds(pixel);
+            *grey = if *mark { light.at(pixel) } else { 0.0 };
+        });
+    });
     Sheet { grey, inside, corner }
 }
 
-/// The photo's grey at `(x, y)`, from 0 to 1, between its pixels.
-fn grey_at(picture: &Deep, (x, y): (f64, f64)) -> f32 {
-    let (left, top) = (x.floor(), y.floor());
-    let (right, below) = (x - left, y - top);
-    let value = |dx: f64, dy: f64| {
-        let column = whole(left + dx).min(picture.width() - 1);
-        let row = whole(top + dy).min(picture.height() - 1);
-        let [red, green, blue] = picture.get_pixel(column, row).0.map(f64::from);
-        0.0722f64.mul_add(blue, 0.2126f64.mul_add(red, 0.7152 * green)) / 65535.0
-    };
-    let upper = (value(1.0, 0.0) - value(0.0, 0.0)).mul_add(right, value(0.0, 0.0));
-    let lower = (value(1.0, 1.0) - value(0.0, 1.0)).mul_add(right, value(0.0, 1.0));
-    narrow((lower - upper).mul_add(below, upper))
+/// A photo's grey, from 0 to 1.
+struct Light {
+    values: Vec<f64>,
+    size: (u32, u32),
 }
 
-/// The plane blurred across and down.
-fn blurred(plane: &Plane) -> Plane {
-    let across = Plane::from_fn(plane.width, plane.height, |x, y| {
-        BLUR.iter().zip(-2..).map(|(weight, step)| weight * plane.at(x + step, y)).sum()
-    });
-    Plane::from_fn(plane.width, plane.height, |x, y| {
-        BLUR.iter().zip(-2..).map(|(weight, step)| weight * across.at(x, y + step)).sum()
-    })
+impl Light {
+    fn of(picture: &Deep) -> Self {
+        let grey = |rgb: &[u16; 3]| {
+            let [red, green, blue] = rgb.map(f64::from);
+            0.0722f64.mul_add(blue, 0.2126f64.mul_add(red, 0.7152 * green)) / 65535.0
+        };
+        let values = picture.as_raw().as_chunks().0.par_iter().map(grey).collect();
+        Self { values, size: picture.dimensions() }
+    }
+
+    /// The grey at `(x, y)`, between the pixels.
+    fn at(&self, (x, y): (f64, f64)) -> f32 {
+        let (left, top) = (x.floor(), y.floor());
+        let (right, below) = (x - left, y - top);
+        let [upper, lower] = [0.0, 1.0].map(|down| {
+            let [near, next] = [0.0, 1.0].map(|along| self.value(left + along, top + down));
+            (next - near).mul_add(right, near)
+        });
+        narrow((lower - upper).mul_add(below, upper))
+    }
+
+    fn value(&self, x: f64, y: f64) -> f64 {
+        let within = |at: f64, side: u32| u32::saturating_from(at).min(side - 1);
+        let (column, row) = (within(x, self.size.0), within(y, self.size.1));
+        let across = usize::saturating_from(self.size.0);
+        let at = usize::saturating_from(row) * across + usize::saturating_from(column);
+        self.values.get(at).copied().unwrap_or_default()
+    }
 }
 
 /// How much like a corner each pixel is: Harris's measure of how the light
 /// changes around it.
 fn strength(grey: &Plane) -> Plane {
-    let slope = |x, y| {
-        let across = (grey.at(x + 1, y) - grey.at(x - 1, y)) / 2.0;
-        (across, (grey.at(x, y + 1) - grey.at(x, y - 1)) / 2.0)
-    };
-    let product = |pick: fn(f32, f32) -> f32| {
-        Plane::from_fn(grey.width, grey.height, |x, y| {
-            let (across, down) = slope(x, y);
-            pick(across, down)
-        })
-    };
-    let xx = blurred(&blurred(&product(|a, _| a * a)));
-    let yy = blurred(&blurred(&product(|_, d| d * d)));
-    let xy = blurred(&blurred(&product(|a, d| a * d)));
-    let values = (xx.values.par_iter().zip(&yy.values).zip(&xy.values))
-        .map(|((xx, yy), xy)| (HARRIS * (xx + yy)).mul_add(-(xx + yy), xx.mul_add(*yy, -xy * xy)))
-        .collect();
-    Plane { values, ..xx }
+    let xx = products(grey, |across, _| across * across);
+    let yy = products(grey, |_, down| down * down);
+    let xy = products(grey, |across, down| across * down);
+    Plane::by_lines((xx.width, xx.height), |y, out| {
+        let y = y.cast_signed();
+        let sums = xx.line(y).iter().zip(yy.line(y)).zip(xy.line(y));
+        for (slot, ((xx, yy), xy)) in out.iter_mut().zip(sums) {
+            *slot = (HARRIS * (xx + yy)).mul_add(-(xx + yy), xx.mul_add(*yy, -xy * xy));
+        }
+    })
+}
+
+/// What `pick` makes of how the light changes across and down at each
+/// place, blurred twice.
+fn products(grey: &Plane, pick: impl Fn(f32, f32) -> f32 + Sync) -> Plane {
+    let size = (grey.width, grey.height);
+    Plane::by_lines(size, |y, out| sloped((grey, y), out, &pick)).blurred().blurred()
+}
+
+/// What `pick` makes of how the light changes across and down at each
+/// place of a line.
+fn sloped((grey, y): (&Plane, usize), out: &mut [f32], pick: impl Fn(f32, f32) -> f32) {
+    let y = y.cast_signed();
+    let [above, line, below] = [y - 1, y, y + 1].map(|y| grey.line(y));
+    let before = line.first().into_iter().chain(line);
+    let after = line.iter().skip(1).chain(line.last());
+    let beside = before.zip(after).zip(above.iter().zip(below));
+    for (slot, ((before, after), (above, below))) in out.iter_mut().zip(beside) {
+        *slot = pick((after - before) / 2.0, (below - above) / 2.0);
+    }
 }
 
 /// Which pixels lie at least [`MARGIN`] within the photo's light.
@@ -198,14 +219,6 @@ fn corners(strength: &Plane, usable: &[bool]) -> Vec<(f64, f64)> {
     found.into_iter().take(MOST).map(|(_, at)| at).collect()
 }
 
-/// Whether `value` is brighter than all eight pixels around `(x, y)`.
-fn outshines(strength: &Plane, (x, y): (i64, i64), value: f32) -> bool {
-    (y - 1..=y + 1)
-        .flat_map(|j| (x - 1..=x + 1).map(move |i| (i, j)))
-        .filter(|&near| near != (x, y))
-        .all(|(i, j)| strength.at(i, j) < value)
-}
-
 /// The strongest usable peak in a cell, and where it lies.
 fn peak(strength: &Plane, usable: &[bool], (column, row): (i64, i64)) -> Option<(f32, (f64, f64))> {
     let cell = (0..CELL).flat_map(|y| (0..CELL).map(move |x| (column * CELL + x, row * CELL + y)));
@@ -214,7 +227,8 @@ fn peak(strength: &Plane, usable: &[bool], (column, row): (i64, i64)) -> Option<
         .filter(|&(x, y)| usable.get(index(x, y)) == Some(&true))
         .map(|(x, y)| (strength.at(x, y), (x, y)))
         .max_by(|a, b| a.0.total_cmp(&b.0))?;
-    let highest = outshines(strength, (x, y), value);
+    let around = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
+    let highest = around.iter().all(|(dx, dy)| strength.at(x + dx, y + dy) < value);
     let offset = |before: f32, after: f32| {
         let curve = 2.0f32.mul_add(-value, before + after);
         if curve < 0.0 {

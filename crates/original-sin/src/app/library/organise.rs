@@ -38,11 +38,16 @@ pub struct Ask {
     pub action: &'static str,
 }
 
-/// The rename dialog: its photos in order, and the name pattern typed.
+/// The rename dialog: its photos in order, the name pattern typed, and what
+/// it gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Renaming {
     pub photos: Vec<usize>,
     pub template: String,
+    /// Each photo's path and the one the pattern gives it.
+    pub names: Vec<(PathBuf, PathBuf)>,
+    /// Why the pattern cannot be used, if it cannot.
+    pub problem: Option<String>,
 }
 
 /// A job on its way, with what puts things back if part of it fails.
@@ -118,8 +123,8 @@ impl Library {
     }
 
     fn name_by(&mut self, template: String) {
-        if let Some(renaming) = &mut self.organising.renaming {
-            renaming.template = template;
+        if let Some(renaming) = self.organising.renaming.take() {
+            self.rename_as(renaming.photos, template);
         }
     }
 
@@ -167,13 +172,13 @@ impl Library {
             self.notice = Some(why);
             return Vec::new();
         }
-        let job = if self.organising.renaming.is_some() {
-            if self.rename_problem().is_some() {
+        let job = if let Some(renaming) = &self.organising.renaming {
+            if renaming.problem.is_some() {
                 return Vec::new();
             }
-            let moves = self.new_names().into_iter().filter(|(from, to)| from != to);
-            self.organising.renaming = None;
-            Job::Relocate(moves.collect())
+            let renaming = self.organising.renaming.take().into_iter();
+            let moves = renaming.flat_map(|renaming| renaming.names);
+            Job::Relocate(moves.filter(|(from, to)| from != to).collect())
         } else {
             match self.organising.ask.take().map(|ask| ask.job) {
                 Some(Asked::Files(job)) => job,
@@ -192,7 +197,7 @@ impl Library {
         self.tasks.start_named(Kind::Organise, job_name(&job, verb), 0);
         // WHY: files leaving the catalog move the sorted photos out of place
         self.sorting = None;
-        let albums = self.catalog.albums.clone();
+        let albums = self.albums_now();
         let job = match job {
             Job::Relocate(moves) => Job::Relocate(self.relocate_now(moves, verb)),
             Job::Trash(photos) => {

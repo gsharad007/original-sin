@@ -42,6 +42,21 @@ fn a_dng_is_developed_and_its_preview_kept_for_thumbnails() {
     assert_eq!(size(decode_at(b"nothing", Path::new("a.dng"), 64)), None);
 }
 
+#[test]
+fn a_heic_photo_is_read_as_the_picture_kept_of_it_where_that_is_enough() {
+    let bytes = include_bytes!("../../tests/fixtures/thumbed.heic");
+    let across = |side| decode_at(bytes, Path::new("a.heic"), side).map(|image| image.width());
+    assert_eq!([256, 320, 321].map(across), [Some(320), Some(320), Some(640)]);
+}
+
+#[test]
+fn a_preview_is_read_smaller_only_where_it_is_twice_as_large() {
+    let preview = jpeg(100, 50);
+    let small = preview_at(&[], &preview, 50).expect("twice as large");
+    assert!((50..100).contains(&small.width()), "{} across", small.width());
+    assert!(preview_at(&[], &preview, 51).is_none());
+}
+
 /// A scene of a grey ramp above blocks of colour, in linear sRGB.
 fn scene(x: u32, y: u32) -> [f64; 3] {
     const BLOCKS: [[f64; 3]; 4] =
@@ -104,7 +119,11 @@ fn a_cameras_raw_file_develops_in_the_colours_of_its_own_jpeg() {
         assert!(near(&shown, (x, y), wanted, 8), "{x}, {y}: {wanted:?}");
     }
     let size = |image: Option<DynamicImage>| image.map(|image| (image.width(), image.height()));
-    assert_eq!(size(decode_at(&raw, Path::new("a.arw"), 32)), Some((64, 48)), "a thumbnail");
+    let small = [(32, (32, 24)), (33, (64, 48))];
+    for (side, expected) in small {
+        let found = size(decode_at(&raw, Path::new("a.arw"), side));
+        assert_eq!(found, Some(expected), "the camera's JPEG, no smaller than {side}");
+    }
     assert_eq!(size(decode_at(&raw, Path::new("a.arw"), 2000)), Some((128, 96)));
     let picture = RgbImage::from_pixel(64, 48, Rgb([90, 90, 90]));
     let unlike = || Some(sin_raw::Look { picture, size: (128, 96) });
@@ -233,6 +252,26 @@ fn thumbnails_are_cached_by_content() {
 }
 
 #[test]
+fn large_thumbnails_are_kept_beside_the_small_and_make_way_for_them() {
+    let (root, cache) = photo_and_cache();
+    let content = ContentHash::from_bytes([7; 32]);
+    let plain = Develop::default();
+    let make = |side| {
+        let photo = (root.path(), Path::new("a.jpg"));
+        developed_thumbnail_at(photo, (content, Some(cache.path())), (&plain, side))
+    };
+    let widths = [LARGE_THUMB_SIDE, THUMB_SIDE].map(|side| make(side).expect("thumb").width());
+    assert_eq!(widths, [512, 256]);
+    fs::remove_file(root.path().join("a.jpg")).expect("remove");
+    assert_eq!(make(LARGE_THUMB_SIDE).expect("cached").width(), 512);
+    let both = crate::thumbs::usage(cache.path());
+    let ours = std::collections::HashSet::from([content]);
+    let left = crate::thumbs::trim(cache.path(), both.bytes - 1, 0, &ours);
+    assert_eq!((both.files, left.files), (2, 1));
+    assert!(make(LARGE_THUMB_SIDE).is_none() && make(THUMB_SIDE).is_some());
+}
+
+#[test]
 fn thumbnails_are_kept_ahead_only_when_missing() {
     let (root, cache) = photo_and_cache();
     let content = ContentHash::from_bytes([8; 32]);
@@ -303,6 +342,22 @@ fn a_colour_is_averaged_around_a_point_and_only_inside() {
     let edge = colour_at(&image, (0.45, 0.0), 1).expect("at the edge");
     assert!((edge[0] - 200.0 * 2.0 / 3.0).abs() < 1e-9, "{edge:?}");
     assert_eq!(colour_at(&image, (1.0, 1.0), 0), Some([0.0; 3]));
+    let even = DynamicImage::from(RgbImage::from_pixel(9, 9, Rgb([100, 50, 25])));
+    for corner in [(0.0, 0.0), (1.0, 1.0)] {
+        assert_eq!(colour_at(&even, corner, 3), Some([100.0, 50.0, 25.0]), "no darker at an edge");
+    }
     assert_eq!(colour_at(&image, (1.2, 0.5), 1), None);
     assert_eq!(colour_at(&DynamicImage::new_rgb8(0, 0), (0.5, 0.5), 1), None);
+}
+
+#[test]
+fn a_photo_in_an_added_folder_is_read_from_there_while_it_is_there() {
+    let (root, added) = (tempfile::tempdir().expect("temp"), tempfile::tempdir().expect("temp"));
+    let path = added.path().join("a.jpg");
+    fs::write(&path, jpeg(300, 100)).expect("write");
+    let content = ContentHash::from_bytes([8; 32]);
+    let read = || base_or_kept((root.path(), &path), (content, Some(root.path())), 150);
+    assert!(read().is_some());
+    fs::remove_file(&path).expect("remove");
+    assert!(read().is_none(), "nor is a copy of it kept");
 }

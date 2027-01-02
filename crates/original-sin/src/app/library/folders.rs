@@ -57,7 +57,7 @@ impl Library {
         match msg {
             Msg::Add => vec![Cmd::PickFolder(Purpose::AddFolder)],
             Msg::Remove(folder) => vec![Cmd::RemoveFolder { root, folder }],
-            Msg::Changed(Ok(_)) => self.open(root),
+            Msg::Changed(Ok(_)) => self.read_again(),
             Msg::Changed(Err(why)) => self.no_command(|library| library.notice = Some(why)),
             Msg::Noticed => self.pick_up(root),
             Msg::Written(files) => Self::retell(root, files),

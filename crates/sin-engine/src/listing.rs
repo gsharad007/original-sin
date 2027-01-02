@@ -4,12 +4,13 @@ use std::sync::OnceLock;
 
 use sin_core::{MediaKind, UtcSecond, untitled};
 use walkdir::{DirEntry, WalkDir};
+use zip::read::ZipFileEntry;
 
 use crate::clock::Changed;
 use crate::export::{Sidecars, whole};
 use crate::source::is_zip;
 use crate::unreadable::Unreadable;
-use crate::zipped::Zip;
+use crate::zipped::{Archives, Zip};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Item {
@@ -27,6 +28,8 @@ pub(crate) struct Listing {
     pub media: Vec<Item>,
     pub sidecars: Sidecars,
     pub unreadable: Vec<Unreadable>,
+    /// The zips that were listed, still open.
+    pub archives: Archives,
     namesakes: Namesakes,
 }
 
@@ -46,7 +49,7 @@ pub(crate) fn these(root: &Path, files: &[PathBuf]) -> Listing {
     listed(root, files.iter().flat_map(|file| WalkDir::new(root.join(file)).max_depth(0)))
 }
 
-fn listed(root: &Path, entries: impl Iterator<Item = Result<DirEntry, walkdir::Error>>) -> Listing {
+fn listed(root: &Path, entries: impl Iterator<Item = walkdir::Result<DirEntry>>) -> Listing {
     entries.fold(Listing::default(), |mut found, entry| {
         found.add(root, entry);
         found
@@ -54,7 +57,7 @@ fn listed(root: &Path, entries: impl Iterator<Item = Result<DirEntry, walkdir::E
 }
 
 impl Listing {
-    fn add(&mut self, root: &Path, entry: Result<DirEntry, walkdir::Error>) {
+    fn add(&mut self, root: &Path, entry: walkdir::Result<DirEntry>) {
         match entry {
             Ok(entry) if entry.file_type().is_file() => self.take(root, &entry),
             Ok(_) => {}
@@ -73,7 +76,7 @@ impl Listing {
             return;
         }
         let metadata = entry.metadata().ok();
-        let bytes = metadata.as_ref().map_or(0, walkdir::Metadata::len);
+        let bytes = metadata.as_ref().map_or(0, std::fs::Metadata::len);
         let modified = metadata.and_then(|found| found.modified().ok()).map(Changed::of);
         self.sort_out(relative, (bytes, modified, 0));
     }
@@ -92,25 +95,27 @@ impl Listing {
     fn with_archive(mut self, archive: &Path, root: &Path, relative: &Path) -> Self {
         let prefix = if archive == root { Path::new("") } else { relative };
         match Zip::open(archive) {
-            Ok(mut zip) => self.take_entries(&mut zip, (archive, prefix)),
+            Ok(zip) => self.take_zip(zip, (archive, prefix)),
             Err(error) => self.unreadable.push(Unreadable::new(archive, &error)),
         }
         self
     }
 
-    fn take_entries(&mut self, zip: &mut Zip, (archive, prefix): (&Path, &Path)) {
+    fn take_zip(&mut self, mut zip: Zip, (archive, prefix): (&Path, &Path)) {
         let mut failed = std::mem::take(&mut zip.unreachable);
         for (name, index) in zip.files().into_iter().filter(|(name, _)| !is_of_a_mac(name)) {
-            match zip.handle.by_index_raw(index) {
+            // WHY: what the zip's own list says is enough, and looking at each file in it takes a disk that turns minutes
+            match zip.handle.by_index_data(index) {
                 Ok(entry) => self.take_entry(&entry, &prefix.join(&name)),
                 Err(error) => failed.push(format!("{name:?} in it: {error}")),
             }
         }
         self.unreadable.extend(failed.iter().map(|why| Unreadable::new(archive, why)));
+        self.archives.keep(archive, zip);
     }
 
     /// Lists a file of a zip.
-    fn take_entry<R: std::io::Read>(&mut self, entry: &zip::read::ZipFile<'_, R>, relative: &Path) {
+    fn take_entry(&mut self, entry: &ZipFileEntry<'_>, relative: &Path) {
         let modified = entry.last_modified().and_then(|at| {
             let time = (at.hour(), at.minute(), at.second());
             UtcSecond::from_civil(i32::from(at.year()), at.month(), at.day(), time)
@@ -133,6 +138,16 @@ impl Listing {
         (endings.len() == 1).then(|| file.to_path_buf())
     }
 
+    /// The file about the picture that this clip is of, where it has none of
+    /// its own: Google writes one for both halves of a Live Photo, called
+    /// after the picture.
+    pub(crate) fn pictures_sidecar_of(&self, item: &Item) -> Option<PathBuf> {
+        let name = item.relative.file_name()?.to_string_lossy();
+        let mut pictures = pictures_of(&name).filter(|_| item.kind == MediaKind::Video);
+        let file = pictures.find_map(|picture| self.sidecars.about(&item.folder, &picture));
+        file.map(Path::to_path_buf)
+    }
+
     fn namesakes(&self) -> HashMap<PathBuf, BTreeSet<String>> {
         let mut found = HashMap::<_, BTreeSet<_>>::new();
         for item in self.media.iter().filter(|item| self.sidecar_of(item).is_none()) {
@@ -149,6 +164,15 @@ impl Listing {
         let empty = self.media.iter().filter(|item| item.bytes == 0);
         empty.map(|item| Unreadable::new(root.join(&item.relative), &"it is empty")).collect()
     }
+}
+
+/// What the picture may be called whose clip is called this: a motion photo's
+/// has one more ending, and a Live Photo's another.
+fn pictures_of(clip: &str) -> impl Iterator<Item = String> {
+    let stem = clip.rsplit_once('.').map_or(clip, |(stem, _)| stem);
+    let live = ["HEIC", "heic", "JPG", "jpg", "JPEG", "jpeg"];
+    let live = live.into_iter().map(move |ending| format!("{stem}.{ending}"));
+    std::iter::once(format!("{clip}.jpg")).chain(live)
 }
 
 /// The folder and name of a file without its ending.

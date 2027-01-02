@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# usage: scripts/message.sh subject|body < text (subject: one line of at most 72 opening with an -ing word; body: one line of at most 120)
+# usage: scripts/message.sh subject|body|merge < text (subject: one line of at most 72 opening with an -ing word; body and merge: one line of at most 120)
 set -euo pipefail
 kind=${1:-}
 case $kind in
   subject) max=72 ;;
-  body) max=120 ;;
-  *) echo "usage: scripts/message.sh subject|body < text"; exit 2 ;;
+  body | merge) max=120 ;;
+  *) echo "usage: scripts/message.sh subject|body|merge < text"; exit 2 ;;
 esac
 text=$(cat)
 bad=0

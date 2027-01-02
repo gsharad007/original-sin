@@ -1,4 +1,25 @@
 pub mod sin_raw
+pub mod sin_raw::coded
+pub struct sin_raw::coded::Reader<'a>
+impl<'a> sin_raw::coded::Reader<'a>
+pub fn sin_raw::coded::Reader<'a>::ahead(&mut self) -> u32
+pub fn sin_raw::coded::Reader<'a>::is_past_the_end(&self) -> bool
+pub const fn sin_raw::coded::Reader<'a>::new(&'a [u8]) -> Self
+pub const fn sin_raw::coded::Reader<'a>::pass(&mut self, u32)
+impl<'a> core::fmt::Debug for sin_raw::coded::Reader<'a>
+pub fn sin_raw::coded::Reader<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct sin_raw::coded::Table
+impl sin_raw::coded::Table
+pub fn sin_raw::coded::Table::first(&self, u32) -> core::option::Option<(u32, u8)>
+pub fn sin_raw::coded::Table::new(&[u8], &[u8]) -> core::option::Option<Self>
+impl core::clone::Clone for sin_raw::coded::Table
+pub fn sin_raw::coded::Table::clone(&self) -> Self
+impl core::default::Default for sin_raw::coded::Table
+pub fn sin_raw::coded::Table::default() -> Self
+impl core::fmt::Debug for sin_raw::coded::Table
+pub fn sin_raw::coded::Table::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn sin_raw::coded::extended(u32, u32) -> i32
+pub fn sin_raw::coded::pieces(&[u8]) -> alloc::vec::Vec<alloc::vec::Vec<u8>>
 pub mod sin_raw::fixture
 pub enum sin_raw::fixture::Value
 pub sin_raw::fixture::Value::Bytes(alloc::vec::Vec<u8>)

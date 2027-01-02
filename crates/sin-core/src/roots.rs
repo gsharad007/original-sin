@@ -16,12 +16,13 @@ pub struct Takeout(Infallible);
 #[derive(Debug)]
 pub struct Root<Side> {
     path: PathBuf,
+    chosen: PathBuf,
     side: PhantomData<fn() -> Side>,
 }
 
 impl<Side> Root<Side> {
     fn new(path: PathBuf) -> Self {
-        Self { path, side: PhantomData }
+        Self { chosen: path.clone(), path, side: PhantomData }
     }
 
     /// The folder.
@@ -29,11 +30,18 @@ impl<Side> Root<Side> {
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// The folder by the name it was chosen by, which may lead there through
+    /// a link, and on Windows is not the one the system gives.
+    #[must_use]
+    pub fn chosen(&self) -> &Path {
+        &self.chosen
+    }
 }
 
 impl<Side> Clone for Root<Side> {
     fn clone(&self) -> Self {
-        Self::new(self.path.clone())
+        Self { chosen: self.chosen.clone(), ..Self::new(self.path.clone()) }
     }
 }
 
@@ -66,6 +74,13 @@ impl Roots {
         Ok(Self { library: Root::new(library), takeout: Root::new(takeout) })
     }
 
+    /// These, the library chosen by this name.
+    #[must_use]
+    pub fn with_library_chosen_as(mut self, name: PathBuf) -> Self {
+        self.library.chosen = name;
+        self
+    }
+
     /// The library.
     #[must_use]
     pub const fn library(&self) -> &Root<Library> {
@@ -84,8 +99,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_cloned_root_keeps_its_path() {
-        let root = Root::<Library>::new(PathBuf::from("lib"));
-        assert_eq!(root.clone().path(), root.path());
+    fn cloned_roots_keep_their_paths_and_the_name_the_library_was_chosen_by() {
+        let roots = Roots::try_new("lib".into(), "sent".into()).expect("apart");
+        assert_eq!(roots.library().chosen(), Path::new("lib"));
+        let roots = roots.with_library_chosen_as("link".into());
+        let library = roots.library().clone();
+        assert_eq!((library.path(), library.chosen()), (Path::new("lib"), Path::new("link")));
+        assert_eq!(roots.takeout().clone().chosen(), Path::new("sent"));
     }
 }

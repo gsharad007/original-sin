@@ -8,7 +8,7 @@ use sin_catalog::{Area, Collection};
 use sin_faces::Signature;
 use sin_sight::faces::{Group, Searched, Spotted};
 
-use super::{State, asked_library, harness, idle_app, press, press_tool};
+use super::{Field, State, harness, idle_app, press, press_tool};
 use crate::app::library as lib;
 use crate::gallery::Key as Picture;
 
@@ -60,7 +60,8 @@ fn named(harness: &Harness<'static, State>, name: &str) -> usize {
 fn faces_are_found_from_the_tools_menu() {
     let mut harness = with_faces();
     press_tool(&mut harness, "Find and group faces");
-    asked_library(&harness, |c| matches!(c, lib::Cmd::FindFaces(_)));
+    let sent = &harness.state().sent;
+    assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::FindFaces(_)))));
 }
 
 #[test]
@@ -109,10 +110,24 @@ fn the_viewer_outlines_faces_and_a_click_picks_one() {
     let middle = egui::pos2(606.0, 360.0);
     harness.hover_at(middle);
     harness.run();
+    let is_asked = |harness: &Harness<'static, State>| {
+        super::drawn::words(harness).iter().any(|(word, _)| word == "Click to name")
+    };
+    assert!(is_asked(&harness));
+    harness.state_mut().app.library.retouch.brush = Some(lib::retouch::Brush::RedEye);
+    harness.run();
+    assert!(!is_asked(&harness), "a brush in hand works on the photo");
+    harness.state_mut().app.library.retouch.brush = None;
+    harness.run();
     harness.drag_at(middle);
     harness.drop_at(middle);
     harness.run();
     assert_eq!(harness.state().app.library.faces.picked, Some(FACE));
+    harness.event(egui::Event::Text("Cy".into()));
+    harness.run();
+    assert_eq!(harness.state().app.library.draft(Field::Person), "Cy", "ready to be typed");
+    harness.key_press(Key::Escape);
+    harness.run();
     super::reach::strike(&mut harness, &[Key::Semicolon]);
     let name = crate::view::reach::letters_at(&harness.ctx, middle).expect("letters");
     for letter in name.to_uppercase().chars() {

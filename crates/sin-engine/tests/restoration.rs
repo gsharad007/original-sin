@@ -1,15 +1,13 @@
 //! Copies of a Takeout's files are the files byte for byte; what the
 //! Takeout says of them is handed on to be kept beside them.
 
-use std::cell::RefCell;
 use std::fs;
 use std::io;
+use std::sync::Mutex;
 
 use sin_core::{CopyJob, Facts, Roots, UtcSecond, Verdict};
 use sin_engine::fixture::{with_app1, with_empty_exif};
-use sin_engine::{
-    Cancel, CopyError, Keep, Outcome, Rewritten, ScanOptions, Thoroughness, absolve, scan,
-};
+use sin_engine::{Cancel, CopyError, Keep, Outcome, ScanOptions, Thoroughness, absolve, scan};
 
 mod support;
 use support::{
@@ -48,8 +46,7 @@ fn copied_with(takeout: (&[u8], &[u8]), keep: Keep<'_>) -> (World, Roots, Vec<Ou
 fn copied_from(world: World, keep: Keep<'_>) -> (World, Roots, Vec<Outcome>) {
     let roots = roots(world.library.path(), world.takeout.path());
     let jobs = jobs_of(run_quick(&roots));
-    let outcomes =
-        absolve(&roots, (&jobs, &Rewritten::default(), keep), &Cancel::default(), &quiet);
+    let outcomes = absolve(&roots, (&jobs, None, keep), &Cancel::default(), &quiet);
     (world, roots, outcomes)
 }
 
@@ -82,7 +79,7 @@ fn only_a_file_the_takeout_says_something_of_has_details_to_keep() {
             job.place = job.place.filter(|_| place);
             job.caption = job.caption.take().filter(|_| caption);
         }
-        let how: (&[CopyJob], _, Keep<'_>) = (&jobs, &Rewritten::default(), &|_, _| Ok(true));
+        let how: (&[CopyJob], _, Keep<'_>) = (&jobs, None, &|_, _| Ok(true));
         let outcomes = absolve(&roots, how, &Cancel::default(), &quiet);
         outcomes[0].result.as_ref().expect("copied").details_kept
     };
@@ -92,10 +89,10 @@ fn only_a_file_the_takeout_says_something_of_has_details_to_keep() {
 
 #[test]
 fn what_the_takeout_says_is_handed_on_with_what_the_copy_says_itself() {
-    let told = RefCell::new(Vec::new());
+    let told = Mutex::new(Vec::new());
     let keep = |job: &CopyJob, copy: &Facts| {
         let place = job.place.map(|place| (place.latitude(), place.longitude()));
-        told.borrow_mut().push((job.taken, place, job.caption.clone(), copy.local.is_some()));
+        told.lock().unwrap().push((job.taken, place, job.caption.clone(), copy.local.is_some()));
         Ok(false)
     };
     let plain = jpeg(120, 90, 77);
@@ -106,19 +103,19 @@ fn what_the_takeout_says_is_handed_on_with_what_the_copy_says_itself() {
     assert_eq!(landed, dated);
     let (taken, place) = (UtcSecond::from_unix(1_710_000_000), (48.8584, -2.2945));
     let wanted = |itself| (Some(taken), Some(place), Some("Tower".to_owned()), itself);
-    assert_eq!(told.into_inner(), [wanted(false), wanted(true)]);
+    assert_eq!(told.into_inner().unwrap(), [wanted(false), wanted(true)]);
 }
 
 #[test]
 fn a_video_is_handed_on_with_when_it_says_it_was_made() {
-    let said = RefCell::new(Vec::new());
+    let said = Mutex::new(Vec::new());
     let keep = |_: &CopyJob, copy: &Facts| {
-        said.borrow_mut().push(copy.utc.map(UtcSecond::unix));
+        said.lock().unwrap().push(copy.utc.map(UtcSecond::unix));
         Ok(true)
     };
     let (video, json) = (android_video(1_710_498_030), sidecar(1_710_000_000, GEO));
     drop(copied_from(world_of("C.mp4", (&video, json.as_bytes())), &keep));
-    assert_eq!(said.into_inner(), [Some(1_710_498_030)]);
+    assert_eq!(said.into_inner().unwrap(), [Some(1_710_498_030)]);
 }
 
 #[test]
@@ -179,7 +176,7 @@ fn copying_leaves_an_old_file_that_only_looks_half_made() {
     let file = std::fs::File::create(&left).expect("made");
     file.set_modified(std::time::UNIX_EPOCH).expect("dated");
     drop(file);
-    let how: (&[CopyJob], _, Keep<'_>) = (&jobs, &Rewritten::default(), &|_, _| Ok(true));
+    let how: (&[CopyJob], _, Keep<'_>) = (&jobs, None, &|_, _| Ok(true));
     let outcomes = absolve(&roots, how, &Cancel::default(), &quiet);
     assert!(outcomes[0].result.is_ok() && left.exists());
 }

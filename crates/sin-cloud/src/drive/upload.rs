@@ -1,9 +1,12 @@
 //! Sending copies to Google Drive: a new folder, then each file into it,
 //! checked against the MD5 that Drive works out for what it received.
 
+use std::io;
+
+use md5::{Digest, Md5};
 use serde::Deserialize;
 
-use super::{Drive, FOLDER, md5_hex};
+use super::{Drive, FOLDER, hex};
 use crate::http::{Content, Failure, Request};
 
 const CREATE: &str = "https://www.googleapis.com/drive/v3/files?fields=id";
@@ -107,7 +110,9 @@ const fn passing(failure: &Failure) -> bool {
 
 fn md5_of(content: &Content) -> Result<String, Failure> {
     let (_, mut reader) = content.open()?;
-    Ok(md5_hex(&mut reader)?)
+    let mut hasher = Md5::new();
+    io::copy(&mut reader, &mut hasher)?;
+    Ok(hex(&hasher.finalize()))
 }
 
 /// The media type Drive is told a file has, from its name.

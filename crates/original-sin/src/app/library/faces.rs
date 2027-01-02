@@ -4,8 +4,9 @@
 
 use std::path::PathBuf;
 
-use sin_catalog::{Area, Collection, Edit, Entry, Face};
-use sin_core::ContentHash;
+use rayon::prelude::*;
+use sin_catalog::{Area, Collection, Edit, Entry, Face, Held, Meta};
+use sin_core::{ContentHash, Facts};
 use sin_sight::faces::{Candidate, Faces as Index, Group, Spotted, same_face};
 
 use super::history::{Guess, Step};
@@ -60,6 +61,29 @@ pub struct Hunt {
     pub root: PathBuf,
     pub photos: Vec<(PathBuf, ContentHash)>,
     pub known: Index,
+}
+
+/// Faces to be gathered by who they look like.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gathering {
+    /// Which asking this is, given back with the groups.
+    pub asked: u64,
+    /// The photos they are on, and what is said of them.
+    pub photos: Vec<(Held<Facts>, Held<Meta>)>,
+    /// What searching the photos has found.
+    pub faces: Index,
+}
+
+impl Gathering {
+    /// Every face with a signature, named where a sidecar names it.
+    #[must_use]
+    pub fn candidates(&self) -> Vec<Candidate> {
+        let on = |(facts, meta): &(Held<Facts>, Held<Meta>)| {
+            let found = self.faces.get(facts.content).map_or(&[][..], |found| &found.faces);
+            found.iter().filter_map(|face| candidate(facts, meta, face)).collect::<Vec<_>>()
+        };
+        self.photos.iter().flat_map(on).collect()
+    }
 }
 
 /// What the search found, and anything to tell the user about it.
@@ -135,9 +159,7 @@ impl Library {
     /// Keeps the faces found, which also makes their photos people, and
     /// gathers them again.
     fn take_faces(&mut self, Search { index, note }: Search) -> Vec<Cmd> {
-        let with = self.catalog.files().filter(|entry| {
-            index.get(entry.facts.content).is_some_and(|found| !found.faces.is_empty())
-        });
+        let with = self.catalog.files().filter(|entry| index.are_on(entry.facts.content));
         let (videos, photos): (Vec<_>, Vec<_>) = with.partition(|entry| entry.is_video());
         let kept = self.faces.index.take(index);
         let found = match videos.len() {
@@ -158,25 +180,24 @@ impl Library {
     /// Asks for the unnamed faces to be gathered again.
     pub(crate) fn regroup(&mut self) -> Vec<Cmd> {
         self.faces.asked += 1;
-        let candidates = self.candidates();
-        if candidates.is_empty() {
+        let gathering = self.gathering();
+        if gathering.photos.is_empty() {
             self.faces.groups.clear();
             self.faces.chosen = None;
             return Vec::new();
         }
-        vec![Cmd::GroupFaces(self.faces.asked, candidates)]
+        vec![Cmd::GroupFaces(gathering)]
     }
 
-    /// Every face with a signature, named where a sidecar names it; a
-    /// virtual copy's faces are its photo's.
-    fn candidates(&self) -> Vec<Candidate> {
-        self.catalog
-            .files()
-            .filter_map(|entry| Some((entry, self.faces.index.get(entry.facts.content)?)))
-            .flat_map(|(entry, searched)| {
-                searched.faces.iter().filter_map(move |spotted| candidate(entry, spotted))
-            })
-            .collect()
+    /// Every photo with faces to gather; a virtual copy's faces are its
+    /// photo's.
+    fn gathering(&self) -> Gathering {
+        let faces = self.faces.index.clone();
+        let has_faces = |entry: &&Entry| !entry.is_copy() && faces.are_on(entry.facts.content);
+        let entries = if faces.is_empty() { &[][..] } else { self.catalog.entries() };
+        let photos = entries.par_iter().filter(has_faces);
+        let photos = photos.map(|entry| (entry.facts.clone(), entry.meta.clone())).collect();
+        Gathering { asked: self.faces.asked, photos, faces }
     }
 
     /// The faces to outline on a photo: those found by searching, named
@@ -277,17 +298,14 @@ impl Library {
     }
 }
 
-/// The face `spotted` on the photo `entry` as one to group, named where a
-/// sidecar names it, if it has a signature.
-fn candidate(entry: &Entry, spotted: &Spotted) -> Option<Candidate> {
+/// The face `spotted` on a photo as one to group, named where a sidecar
+/// names it, if it has a signature.
+fn candidate(facts: &Facts, meta: &Meta, spotted: &Spotted) -> Option<Candidate> {
     let signature = spotted.signature.clone()?;
-    let named = entry
-        .meta
-        .people
-        .iter()
-        .find(|face| face.area.is_some_and(|area| same_face(area, spotted.area)));
+    let is_it = |face: &&Face| face.area.is_some_and(|area| same_face(area, spotted.area));
+    let named = meta.people.iter().find(is_it);
     Some(Candidate {
-        photo: entry.path().to_path_buf(),
+        photo: facts.path.clone(),
         area: spotted.area,
         signature,
         name: named.map(|face| face.name.clone()),

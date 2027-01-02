@@ -84,6 +84,48 @@ clamped!(i64: u64, usize);
 nearest!(f32: u32, u64, usize, i32, i64, f64);
 nearest!(f64: u64, usize, i64);
 
+/// The whole number nearest `value`, for one between -4,000,000 and
+/// 4,000,000; the even one of two as near.
+///
+/// It is far quicker than [`SaturatingFrom`] over many values, as the
+/// compiler can work them out side by side.
+// WHY: at this size a float's steps are whole numbers, so adding it rounds, and the number is then in its lowest bits
+#[inline]
+#[must_use]
+pub fn nearest_whole(value: f32) -> i32 {
+    let shifted = value + 12_582_912.0;
+    i32::from_ne_bytes(shifted.to_ne_bytes()).wrapping_sub(0x4B40_0000)
+}
+
+/// The byte nearest `value`, the higher of two as near, held to a byte's
+/// range; NaN gives zero. As quick over many values as [`nearest_whole`].
+#[inline]
+#[must_use]
+pub fn nearest_byte(value: f32) -> u8 {
+    nearest_up_to(value, 255.0) as u8
+}
+
+/// As [`nearest_byte`], for a number of two bytes.
+#[inline]
+#[must_use]
+pub fn nearest_short(value: f32) -> u16 {
+    nearest_up_to(value, 65_535.0) as u16
+}
+
+#[inline]
+fn nearest_up_to(value: f32, most: f32) -> i32 {
+    nearest_whole((value.max(0.0).min(most) + 0.5).floor())
+}
+
+/// The whole part of `value`, for one up to 4,000,000, and what is left
+/// of it. Nought and all of it for one below nought or NaN.
+#[inline]
+#[must_use]
+pub fn parted(value: f32) -> (usize, f32) {
+    let whole = value.max(0.0).floor();
+    (nearest_whole(whole) as usize, value - whole)
+}
+
 /// A length in pixels rounded to a whole count of at least one, held to
 /// the range of `u32`; NaN, no length at all, gives zero.
 #[must_use]

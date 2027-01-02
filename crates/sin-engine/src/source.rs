@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
-use crate::zipped::Zip;
+use crate::zipped::{Archives, Zip};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Located {
@@ -64,12 +64,19 @@ pub(crate) fn locate(root: &Path, relative: &Path) -> Located {
     Located::File(root.join(relative))
 }
 
+/// Opens files for one thread, those in zips too.
 #[derive(Default)]
 pub(crate) struct Opener {
+    shared: Archives,
     archives: BTreeMap<PathBuf, Zip>,
 }
 
 impl Opener {
+    /// One that reads these zips, and adds to them any other it opens.
+    pub(crate) fn of(shared: &Archives) -> Self {
+        Self { shared: shared.clone(), archives: BTreeMap::new() }
+    }
+
     pub(crate) fn read_with<T>(
         &mut self,
         root: &Path,
@@ -80,7 +87,7 @@ impl Opener {
             Located::File(path) => use_reader(&mut File::open(path)?),
             Located::Entry { archive, name } => {
                 if !self.archives.contains_key(&archive) {
-                    self.archives.insert(archive.clone(), Zip::open(&archive)?);
+                    self.archives.insert(archive.clone(), self.shared.zip(&archive)?);
                 }
                 let zip = self.archives.get_mut(&archive).ok_or(io::ErrorKind::NotFound)?;
                 let index = zip.place(&name).ok_or(io::ErrorKind::NotFound)?;

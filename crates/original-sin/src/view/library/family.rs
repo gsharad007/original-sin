@@ -3,13 +3,19 @@
 
 use eframe::egui::{self, Id, RichText, TextEdit};
 
-use super::{button_row, dialog_over, is_fresh, muted};
+use super::naming::done_or_cancel;
+use super::{dialog_over, is_fresh, muted};
 use crate::app::Msg;
 use crate::app::library::Library;
 use crate::app::library::family::{Asking, Msg as Family};
+use crate::theme;
 
 /// What the addresses field is called.
 const ADDRESSES: &str = "Their email addresses, separated by commas";
+
+const HOW: &str = "A folder of copies, made as the export settings say, is put in your Google Drive and shared \
+        with them; Google emails each of them a link. Update shared albums sends what changed and \
+        brings in what they added, into the library's Shared albums folder.";
 
 pub(super) fn show(library: &Library, ui: &egui::Ui) -> Vec<Msg> {
     let Some(album) = library.sharing.album.as_deref() else {
@@ -32,15 +38,21 @@ fn dialog(album: &str, asking: &Asking, ui: &mut egui::Ui) -> Vec<Msg> {
         picked.push(Family::CanAdd(can_add).into());
     }
     ui.add_space(4.0);
-    ui.label(muted(
-        "A folder of copies, made as the export settings say, is put in your Google Drive \
-            and shared with them; Google emails each of them a link. Update shared albums \
-            sends what changed and brings in what they added, into the library's Shared \
-            albums folder.",
-    ));
+    ui.label(muted(HOW));
     ui.add_space(10.0);
-    picked.extend(buttons(ui));
+    picked.extend(ends(asking, ui));
     picked
+}
+
+/// What is not right yet, and the ways out.
+fn ends(asking: &Asking, ui: &mut egui::Ui) -> Option<Msg> {
+    let problem = asking.problem();
+    let why = RichText::new(problem.as_deref().unwrap_or(" "));
+    // WHY: an empty field is no mistake yet
+    let is_wrong = !asking.people.trim().is_empty();
+    ui.label(why.color(if is_wrong { theme::DANGER } else { theme::MUTED }));
+    let share = ("Share", problem.is_none());
+    done_or_cancel(share, [Family::Share, Family::Close], ui)
 }
 
 /// The addresses, as written.
@@ -59,8 +71,4 @@ fn people(asking: &Asking, ui: &mut egui::Ui) -> Vec<Msg> {
 /// once each time it opens.
 fn fresh() -> Id {
     Id::unique("family-sharing-fresh")
-}
-
-fn buttons(ui: &mut egui::Ui) -> Vec<Msg> {
-    button_row(ui, [("Share", Family::Share.into()), ("Cancel", Family::Close.into())])
 }

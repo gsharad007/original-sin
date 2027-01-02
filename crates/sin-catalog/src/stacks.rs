@@ -11,13 +11,17 @@
 //! taken more than a day apart from the cover (a camera's counter that
 //! went round), makes no stack.
 
-use std::collections::HashMap;
-use std::hash::Hash;
-use std::path::Path;
+use std::path::PathBuf;
 
+use foldhash::{HashMap, HashSet};
 use sin_core::{LiveId, MediaKind};
 
 use crate::Entry;
+use crate::spread::picked;
+
+mod alike;
+
+use alike::{Lowered, groups};
 
 /// What a file is to its stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,49 +55,71 @@ impl Stacks {
     #[must_use]
     pub fn find(entries: &[Entry]) -> Self {
         let mut stacks = Self::default();
-        let live = |entry: &Entry| entry.facts.live;
-        for members in groups(entries, live) {
-            stacks.take(entries, &members);
-        }
-        let named =
-            |entry: &Entry| Some(entry.path().file_stem()?.to_string_lossy().to_lowercase());
-        for members in groups(entries, named) {
-            stacks.take(entries, &members);
-        }
+        stacks.find_among(entries, &(0..entries.len()).collect::<Vec<_>>());
         stacks
+    }
+
+    /// Makes the stacks among the files at these places.
+    fn find_among(&mut self, entries: &[Entry], among: &[usize]) {
+        for members in groups((entries, among), |entry| entry.facts.live) {
+            self.take(entries, &members);
+        }
+        for members in groups((entries, among), |entry| entry.path().file_stem().map(Lowered)) {
+            self.take(entries, &members);
+        }
+    }
+
+    /// The stacks once more among `entries`, of which only files in these
+    /// folders have come, gone or changed their names or times.
+    pub(crate) fn again_in(&self, entries: &[Entry], folders: &HashSet<PathBuf>) -> Self {
+        let is_there = |entry: &Entry| folders.contains(entry.folder());
+        let there: Vec<usize> = picked(entries, |at, entry| is_there(entry).then_some(at));
+        let is_apart = |cover: &usize| entries.get(*cover).is_some_and(|entry| !is_there(entry));
+        let mut stacks = self.clone();
+        stacks.partners.retain(|cover, _| is_apart(cover));
+        stacks.covers.retain(|_, cover| is_apart(cover));
+        stacks.find_among(entries, &there);
+        stacks
+    }
+
+    /// The stacks as `moved` says where each file is now; one some of whose
+    /// files are gone is left to be made again.
+    pub(crate) fn moved(self, moved: impl Fn(usize) -> Option<usize>) -> Self {
+        let partners = self.partners.into_iter().filter_map(|(cover, partners)| {
+            Some((moved(cover)?, partners.into_iter().filter_map(&moved).collect()))
+        });
+        let covers = self.covers.into_iter();
+        let covers = covers.filter_map(|(at, cover)| Some((moved(at)?, moved(cover)?)));
+        Self { partners: partners.collect(), covers: covers.collect() }
     }
 
     /// Makes a stack of files sharing a name or an identifier, if they
     /// make one, of those not already in one.
     fn take(&mut self, entries: &[Entry], members: &[usize]) {
-        let covers: Vec<usize> = members
-            .iter()
-            .copied()
-            .filter(|&at| entries.get(at).and_then(part) == Some(Part::Cover))
-            .collect();
+        let is_cover = |at: &usize| entries.get(*at).and_then(part) == Some(Part::Cover);
+        let covers: Vec<usize> = members.iter().copied().filter(is_cover).collect();
         let [cover] = covers[..] else { return };
         let partners = self.fresh_partners(entries, members, cover);
         if partners.is_empty() {
             return;
         }
-        for &partner in &partners {
-            self.covers.insert(partner, cover);
-        }
+        self.covers.extend(partners.iter().map(|&partner| (partner, cover)));
         let kept = self.partners.entry(cover).or_default();
         kept.extend(partners);
         kept.sort_unstable();
     }
 
-    /// The members, other than `cover` and those already stacked, that fit
-    /// with it.
+    /// The members not already stacked that fit with `cover`.
     fn fresh_partners(&self, entries: &[Entry], members: &[usize], cover: usize) -> Vec<usize> {
         let Some(main) = entries.get(cover) else { return Vec::new() };
-        members
-            .iter()
-            .copied()
-            .filter(|at| *at != cover && !self.covers.contains_key(at))
-            .filter(|&at| entries.get(at).is_some_and(|entry| fits(main, entry)))
-            .collect()
+        let is_free = |at: &usize| !self.covers.contains_key(at);
+        let fits = |at: &usize| entries.get(*at).is_some_and(|entry| fits(main, entry));
+        members.iter().copied().filter(is_free).filter(fits).collect()
+    }
+
+    /// Whether a cover is gone and one of its partners is not.
+    pub(crate) fn are_parted(&self, is_gone: impl Fn(usize) -> bool) -> bool {
+        self.covers.iter().any(|(partner, cover)| is_gone(*cover) && !is_gone(*partner))
     }
 
     /// Whether no files are stacked.
@@ -127,7 +153,8 @@ impl Stacks {
         if self.is_empty() {
             return;
         }
-        let present: std::collections::HashSet<usize> = shown.iter().copied().collect();
+        let covers = shown.iter().copied().filter(|at| self.partners.contains_key(at));
+        let present: HashSet<usize> = covers.collect();
         shown.retain(|at| self.cover_of(*at).is_none_or(|cover| !present.contains(&cover)));
     }
 
@@ -141,8 +168,8 @@ impl Stacks {
 /// What a file can be in a stack, by its extension.
 #[must_use]
 pub fn part(entry: &Entry) -> Option<Part> {
-    let extension = entry.path().extension()?.to_string_lossy().to_lowercase();
-    let is_in = |names: &[&str]| names.contains(&extension.as_str());
+    let extension = entry.path().extension()?;
+    let is_in = |names: &[&str]| names.iter().any(|name| extension.eq_ignore_ascii_case(name));
     if is_in(COVERS) {
         Some(Part::Cover)
     } else if MediaKind::is_raw(entry.path()) {
@@ -164,20 +191,6 @@ fn fits(cover: &Entry, partner: &Entry) -> bool {
     };
     let agree = !matches!((cover.facts.live, partner.facts.live), (Some(a), Some(b)) if a != b);
     matches!(part(partner), Some(Part::Raw | Part::Live)) && close && agree
-}
-
-/// The files of each folder, but virtual copies and what a phone threw
-/// away, that share a `key`, where
-/// more than one does.
-fn groups<K: Hash + Eq>(entries: &[Entry], key: impl Fn(&Entry) -> Option<K>) -> Vec<Vec<usize>> {
-    let mut groups: HashMap<(&Path, K), Vec<usize>> = HashMap::new();
-    let is_kept = |entry: &Entry| !entry.is_copy() && !entry.is_trashed();
-    for (at, entry) in entries.iter().enumerate().filter(|(_, entry)| is_kept(entry)) {
-        if let Some(key) = key(entry) {
-            groups.entry((entry.folder(), key)).or_default().push(at);
-        }
-    }
-    groups.into_values().filter(|members| members.len() > 1).collect()
 }
 
 #[cfg(test)]

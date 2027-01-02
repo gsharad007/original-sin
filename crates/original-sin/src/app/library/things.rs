@@ -61,7 +61,7 @@ impl Library {
         self.tasks.finish(Kind::Things);
         match found {
             Ok(things) => {
-                let corrected = self.things.take(things);
+                let corrected = self.things.take(&things);
                 self.see_things();
                 let shown = self.catalog.entries().iter().filter(|e| !e.things.is_empty());
                 let count = shown.count();

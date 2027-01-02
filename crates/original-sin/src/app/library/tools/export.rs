@@ -16,6 +16,7 @@ impl Library {
             longest_side: side,
             format: self.format,
             watermark: self.watermark(),
+            effort: self.pace.effort(),
         }
     }
 

@@ -1,5 +1,6 @@
 use super::*;
 use crate::testing::taken_at;
+use crate::timeline;
 
 const HOUR: i64 = 3_600;
 /// 2023-01-02 12:00 by the camera's clock.
@@ -18,9 +19,9 @@ type Town = (f64, f64, &'static str, &'static str);
 fn photo(at: i64, town: Option<Town>, named: bool) -> Entry {
     let mut entry = taken_at(at);
     entry.facts.place = town.and_then(|(lat, lon, ..)| Place::try_new(lat, lon, None));
-    entry.place_name = town
-        .filter(|_| named)
-        .map(|(_, _, city, country)| PlaceName { city: city.into(), country: country.into() });
+    entry.place_name = town.filter(|_| named).map(|(_, _, city, country)| {
+        PlaceName { city: city.into(), country: country.into() }.into()
+    });
     entry
 }
 
@@ -35,7 +36,8 @@ fn away(from: i64, count: i64, town: Town) -> Vec<Entry> {
 }
 
 fn trips(parts: &[Vec<Entry>]) -> Vec<Trip> {
-    find(&parts.concat())
+    let entries = parts.concat();
+    find(&entries, &timeline::of(&entries))
 }
 
 #[test]

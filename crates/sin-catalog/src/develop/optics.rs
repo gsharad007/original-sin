@@ -125,6 +125,14 @@ impl Optics {
         };
         self.vignetting != 0 || self.red_fringe != 0 || self.blue_fringe != 0 || profiled
     }
+
+    /// Whether red or blue is read elsewhere than green, which takes three
+    /// readings where the light alone takes one.
+    #[must_use]
+    pub fn moves_colours(&self) -> bool {
+        let profiled = self.profile.as_ref().is_some_and(|profile| profile.fringe.is_some());
+        self.red_fringe != 0 || self.blue_fringe != 0 || profiled
+    }
 }
 
 /// How the points of one camera picture are read: the corrections set by
@@ -296,6 +304,7 @@ impl Warp {
 mod tests {
     use super::*;
     use crate::develop::tests::close;
+    use crate::develop::{Fringe, Term};
 
     fn optics(change: &Optic) -> Optics {
         let mut optics = Optics::default();
@@ -310,6 +319,23 @@ mod tests {
         let light = optics(&Optic::Vignetting(50));
         assert!(light.warp(400.0, 300.0).is_none() && light.reads_apart());
         assert!(!optics(&Optic::Distortion(10)).reads_apart());
+    }
+
+    #[test]
+    fn only_fringes_move_red_and_blue_from_green() {
+        for fringe in [Optic::RedFringe(1), Optic::BlueFringe(-1)] {
+            assert!(optics(&fringe).moves_colours() && optics(&fringe).reads_apart());
+        }
+        for other in [Optic::Vignetting(50), Optic::Distortion(10)] {
+            assert!(!optics(&other).moves_colours());
+        }
+        let shade = Some([Term::ONE; 3]);
+        let mut lens =
+            Profile { bend: None, fringe: None, shade, scale: Term::ONE, aspect: Term::ONE };
+        let with = |lens| Optics { profile: Some(Box::new(lens)), ..Optics::default() };
+        assert!(with(lens).reads_apart() && !with(lens).moves_colours());
+        lens.fringe = Some(Fringe::Linear([Term::ONE; 2]));
+        assert!(with(lens).moves_colours());
     }
 
     #[test]

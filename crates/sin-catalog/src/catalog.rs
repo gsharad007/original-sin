@@ -1,12 +1,14 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use rayon::slice::ParallelSliceMut as _;
 use sin_core::{ContentHash, Extras, Gains};
 
 use crate::albums::Albums;
 use crate::entry::Entry;
+use crate::held::Held;
 use crate::likeness::Likeness;
-use crate::meta::Tag;
+use crate::meta::{Meta, Tag};
 use crate::when::When;
 
 mod counts;
@@ -14,20 +16,31 @@ mod counts;
 mod edit;
 
 mod found;
+mod holds;
+mod moved;
 use found::Found;
+pub use moved::Relocated;
 
 mod learn;
 
 mod overview;
 pub use overview::{Country, Overview, Year};
 
+mod paths;
+use paths::Paths;
+
 mod thrown;
 
 mod alike;
+mod changed;
 mod copies;
+mod folders;
 mod select;
 
+mod spans;
 mod spares;
+
+mod words;
 
 /// Map bounds in degrees: south, west, north, east.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -159,9 +172,7 @@ impl Default for Sort {
 #[derive(Clone, Debug, Default)]
 pub struct Catalog {
     entries: Vec<Entry>,
-    by_path: HashMap<PathBuf, usize>,
-    /// Where the virtual copies of each photo that has any are.
-    copies: HashMap<PathBuf, Vec<usize>>,
+    paths: Paths,
     /// Photos a model judged near-duplicates, by content, as
     /// [`Self::liken`] found them; nothing until it has been asked.
     likened: Option<Vec<(ContentHash, ContentHash)>>,
@@ -181,6 +192,7 @@ impl Catalog {
     #[must_use]
     pub fn new(entries: Vec<Entry>, albums: Albums) -> Self {
         let mut catalog = Self { entries, albums, ..Self::default() };
+        catalog.share_blanks();
         catalog.sort();
         catalog
     }
@@ -213,7 +225,7 @@ impl Catalog {
 
     /// The photo at `path` itself, never one of its virtual copies.
     pub fn find(&self, path: &Path) -> Option<usize> {
-        self.by_path.get(path).copied()
+        self.paths.photo(path)
     }
 
     /// The photo at `path` or, for a `copy` above 0, that virtual copy of it.
@@ -222,7 +234,7 @@ impl Catalog {
             return self.find(path);
         }
         let is_it = |at: &usize| self.entries.get(*at).is_some_and(|entry| entry.copy == copy);
-        self.copies.get(path)?.iter().copied().find(is_it)
+        self.paths.copies(path).iter().copied().find(is_it)
     }
 
     /// Takes in what a Takeout says of photos, the albums included.
@@ -245,40 +257,14 @@ impl Catalog {
         self.entries.get(at).and_then(|entry| self.find(entry.path()))
     }
 
-    /// Gives a photo its new path after a move or rename, in its albums and
-    /// its virtual copies too. It keeps its place, so positions held elsewhere stay right.
-    /// Returns its position, or nothing when the old path is unknown or the
-    /// new one taken.
-    pub fn relocate(&mut self, from: &Path, to: PathBuf) -> Option<usize> {
-        if self.by_path.contains_key(&to) {
-            return None;
-        }
-        let at = self.by_path.remove(from)?;
-        let was_trashed = self.get(at).is_some_and(Entry::is_trashed);
-        self.albums.relocate(from, &to);
-        let copies = self.copies.remove(from).unwrap_or_default();
-        for &at in copies.iter().chain([&at]) {
-            self.entries.get_mut(at)?.facts.path.clone_from(&to);
-        }
-        self.copies.insert(to.clone(), copies);
-        self.by_path.insert(to, at);
-        self.found.stacks.take();
-        if self.get(at).is_some_and(Entry::is_trashed) != was_trashed {
-            self.forget_found();
-        }
-        Some(at)
-    }
-
     /// Adds a new photo, such as a collage just made, at the end so that
     /// positions held elsewhere stay right. Returns its position, or nothing
     /// when its path is already in the catalog.
     pub fn add(&mut self, entry: Entry) -> Option<usize> {
-        if self.by_path.contains_key(entry.path()) {
+        if self.find(entry.path()).is_some() {
             return None;
         }
-        let at = self.entries.len();
-        self.by_path.insert(entry.facts.path.clone(), at);
-        self.entries.push(entry);
+        let at = self.push(entry);
         self.forget_found();
         Some(at)
     }
@@ -288,23 +274,35 @@ impl Catalog {
     /// end. Returns its position.
     pub fn add_copy(&mut self, at: usize) -> Option<usize> {
         let entry = self.entries.get(at)?;
-        let others = self.copies.entry(entry.facts.path.clone()).or_default();
-        let numbers = others.iter().filter_map(|&at| Some(self.entries.get(at)?.copy));
+        let others = self.paths.copies(entry.path()).iter();
+        let numbers = others.filter_map(|&at| Some(self.entries.get(at)?.copy));
         let copy = numbers.max().unwrap_or(0).checked_add(1)?;
-        let copied = entry.copied(copy, entry.meta.clone());
-        let place = self.entries.len();
-        others.push(place);
-        self.entries.push(copied);
-        self.forget_found();
+        let place = self.push(entry.copied(copy, entry.meta.clone()));
+        self.found.forget_events();
         Some(place)
     }
 
-    /// Takes out the entries `gone` picks, keeping the rest in order.
-    fn take_out(&mut self, gone: impl Fn(&Entry) -> bool) -> Vec<Entry> {
-        let (removed, kept): (Vec<Entry>, Vec<Entry>) =
-            std::mem::take(&mut self.entries).into_iter().partition(|e| gone(e));
-        self.entries = kept;
-        self.reindex();
+    /// Puts it at the end, and says where that is.
+    fn push(&mut self, entry: Entry) -> usize {
+        let at = self.entries.len();
+        self.paths.note(&entry, at);
+        self.entries.push(entry);
+        at
+    }
+
+    /// Takes out the photos at these places, in their order, keeping the
+    /// rest in order.
+    fn take_out(&mut self, gone: BTreeSet<usize>) -> Vec<Entry> {
+        let gone: Vec<usize> = gone.into_iter().collect();
+        let Some(&first) = gone.first() else { return Vec::new() };
+        let mut at = first;
+        let going = self.entries.extract_if(first.., |_| {
+            at += 1;
+            gone.binary_search(&(at - 1)).is_ok()
+        });
+        let removed: Vec<Entry> = going.collect();
+        self.paths.close_up(&gone);
+        self.close_up(&gone, &removed);
         removed
     }
 
@@ -312,12 +310,9 @@ impl Catalog {
     /// gives them back as [`Self::remove`] does. The photos themselves,
     /// and their albums, stay.
     pub fn remove_copies(&mut self, copies: &[(PathBuf, u16)]) -> Vec<(Entry, Vec<String>)> {
-        let gone: HashSet<(&Path, u16)> = copies
-            .iter()
-            .filter(|(_, copy)| *copy > 0)
-            .map(|(path, copy)| (path.as_path(), *copy))
-            .collect();
-        let removed = self.take_out(|e| gone.contains(&(e.path(), e.copy)));
+        let gone = copies.iter().filter(|(_, copy)| *copy > 0);
+        let gone = gone.filter_map(|(path, copy)| self.find_copy(path, *copy)).collect();
+        let removed = self.take_out(gone);
         removed.into_iter().map(|entry| (entry, Vec::new())).collect()
     }
 
@@ -325,8 +320,8 @@ impl Catalog {
     /// the trash, and gives back each with the albums it was in. Positions
     /// of the photos after them change.
     pub fn remove(&mut self, paths: &[PathBuf]) -> Vec<(Entry, Vec<String>)> {
-        let gone: HashSet<&PathBuf> = paths.iter().collect();
-        let removed = self.take_out(|e| gone.contains(&e.facts.path));
+        let gone = self.at_paths(paths.iter().map(PathBuf::as_path)).into_iter().collect();
+        let removed = self.take_out(gone);
         let with_albums = |entry: Entry| {
             let albums = self.albums.forget(entry.path());
             (entry, albums)
@@ -345,24 +340,27 @@ impl Catalog {
         self.sort();
     }
 
+    /// Frees the photos away from here, as doing it for a large library
+    /// takes longer than the window may wait.
+    pub fn let_go(self) {
+        rayon::spawn(move || drop(self));
+    }
+
+    /// Has the photos nothing is said of hold that nothing once.
+    fn share_blanks(&mut self) {
+        let blank = Held::<Meta>::default();
+        let blanks = self.entries.iter_mut().filter(|entry| entry.meta.is_empty());
+        blanks.for_each(|entry| entry.meta.clone_from(&blank));
+    }
+
     /// Oldest first, then by path, each photo before its virtual copies,
     /// as the catalog keeps them.
     fn sort(&mut self) {
-        self.entries.sort_by(|a, b| {
+        self.entries.par_sort_by(|a, b| {
             let by_path = a.moment().cmp(&b.moment()).then_with(|| a.path().cmp(b.path()));
             by_path.then(a.copy.cmp(&b.copy))
         });
-        self.reindex();
-    }
-
-    /// Finds each photo by its path; virtual copies share their photo's.
-    fn reindex(&mut self) {
-        let photos = self.entries.iter().enumerate().filter(|(_, e)| !e.is_copy());
-        self.by_path = photos.map(|(at, e)| (e.facts.path.clone(), at)).collect();
-        self.copies.clear();
-        for (at, copy) in self.entries.iter().enumerate().filter(|(_, e)| e.is_copy()) {
-            self.copies.entry(copy.facts.path.clone()).or_default().push(at);
-        }
+        self.paths = Paths::of(&self.entries);
         self.forget_found();
     }
 }

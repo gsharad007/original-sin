@@ -106,7 +106,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::app::library::testing::{library, told_saved};
+    use crate::app::library::testing::library;
 
     /// The library with its dialog open and every setting changed.
     fn set_up(library: &mut Library) -> SlideshowOptions {
@@ -140,12 +140,9 @@ mod tests {
         let root = library.root.clone().expect("a library");
         let path = root.join("Slideshows").join("Slideshow.mp4");
         let commands = library.slideshow(Msg::Made(Ok(path)));
-        told_saved(
-            &library,
-            &commands,
-            "slideshow",
-            &Path::new("Slideshows").join("Slideshow.mp4"),
-        );
+        assert!(matches!(&commands[..], [Cmd::Open { root: read, .. }] if *read == root));
+        let told = Path::new("Slideshows").join("Slideshow.mp4").display().to_string();
+        assert_eq!(library.notice, Some(format!("Saved the slideshow as {told}.")));
         assert!(library.tasks.get(Kind::Slideshow).is_none());
         let failed = library.slideshow(Msg::Made(Err("Making a slideshow needs ffmpeg.".into())));
         assert_eq!(failed, Vec::<Cmd>::new());

@@ -28,7 +28,7 @@ impl Albums {
     #[must_use]
     pub fn members_within(&self, name: &str) -> BTreeSet<PathBuf> {
         let within = self.photos.iter().filter(|(album, _)| is_within(album, name));
-        within.flat_map(|(_, members)| members).map(PathBuf::from).collect()
+        within.flat_map(|(_, members)| members.iter()).map(PathBuf::from).collect()
     }
 
     /// Deletes an album and those within it; their photos stay in the

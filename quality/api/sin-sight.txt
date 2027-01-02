@@ -16,6 +16,7 @@ pub fn sin_sight::faces::Candidate::fmt(&self, &mut core::fmt::Formatter<'_>) ->
 impl core::marker::StructuralPartialEq for sin_sight::faces::Candidate
 pub struct sin_sight::faces::Faces
 impl sin_sight::faces::Faces
+pub fn sin_sight::faces::Faces::are_on(&self, sin_core::hash::ContentHash) -> bool
 pub fn sin_sight::faces::Faces::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (sin_core::hash::ContentHash, sin_sight::faces::Searched)>)
 pub fn sin_sight::faces::Faces::get(&self, sin_core::hash::ContentHash) -> core::option::Option<&sin_sight::faces::Searched>
 pub fn sin_sight::faces::Faces::is_empty(&self) -> bool
@@ -176,7 +177,7 @@ pub fn sin_sight::things::Things::is_empty(&self) -> bool
 pub fn sin_sight::things::Things::len(&self) -> usize
 pub fn sin_sight::things::Things::needs(&self, sin_core::hash::ContentHash) -> bool
 pub fn sin_sight::things::Things::put_off(&mut self, sin_core::hash::ContentHash, alloc::vec::Vec<alloc::string::String>) -> alloc::vec::Vec<alloc::string::String>
-pub fn sin_sight::things::Things::take(&mut self, Self) -> bool
+pub fn sin_sight::things::Things::take(&mut self, &Self) -> bool
 pub fn sin_sight::things::Things::words(&self, sin_core::hash::ContentHash) -> alloc::vec::Vec<alloc::string::String>
 pub fn sin_sight::things::Things::words_and<'a>(&self, sin_core::hash::ContentHash, impl core::iter::traits::collect::IntoIterator<Item = &'a str>) -> alloc::vec::Vec<alloc::string::String>
 impl core::clone::Clone for sin_sight::things::Things

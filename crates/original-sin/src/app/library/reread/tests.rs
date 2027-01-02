@@ -13,7 +13,9 @@ fn read_again(library: &mut Library, names: &[&str], meanwhile: impl FnOnce(&mut
     assert_eq!(library.load(load::Msg::Reload), [Cmd::Open { root: "/lib".into(), again: false }]);
     meanwhile(library);
     let entries = names.iter().map(|name| entry(name, "2024:03:01 10:00:00")).collect();
-    drop(library.load(load::Msg::Done("/lib".into(), Box::new(Ok(found(entries, vec![]))))));
+    let read = found(entries, vec![]).readied();
+    drop(library.load(load::Msg::Done("/lib".into(), Box::new(Ok(read)))));
+    assert_eq!(library.overview, library.catalog.overview(), "counted with what was said since");
 }
 
 fn named(library: &Library, at: usize) -> Option<String> {

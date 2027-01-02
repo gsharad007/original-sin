@@ -10,7 +10,7 @@ use super::{State, a_meta, asked_for, harness, hover_tool, library_app};
 use crate::app::Cmd;
 use crate::app::library::retouch::Brush;
 use crate::app::library::{self as lib, Cmd as LibraryCmd};
-use crate::gallery::Key as Picture;
+use crate::gallery::{Key as Picture, Look};
 
 /// The first photo open in the viewer, with a 400 x 300 picture loaded.
 pub(super) fn editing_a() -> Harness<'static, State> {
@@ -21,7 +21,7 @@ pub(super) fn editing_a() -> Harness<'static, State> {
     let entry = harness.state().app.library.catalog.get(a.expect("a")).expect("entry").clone();
     let image = egui::ColorImage::filled([400, 300], egui::Color32::GRAY);
     let texture = harness.ctx.load_texture("a", image, egui::TextureOptions::LINEAR);
-    harness.state_mut().gallery.insert(Picture::thumb(&entry), texture);
+    harness.state_mut().gallery.insert(Picture::Full(Look::of(&entry), 400), texture);
     harness.key_press(Key::E);
     harness.run();
     harness
@@ -294,6 +294,8 @@ fn a_look_is_kept_as_a_preset_and_given_from_the_panel() {
     assert_eq!(recipe(&harness).finish, Finish::Sepia);
     press_in_view(&mut harness, "Forget Old photo");
     assert_eq!(harness.state().app.library.retouch.presets, []);
+    press_in_view(&mut harness, "Bring back \u{201c}Old photo\u{201d}");
+    assert_eq!(harness.state().app.library.retouch.presets.len(), 1);
 }
 
 #[test]

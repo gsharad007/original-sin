@@ -44,6 +44,7 @@ pub(crate) const fn date_source(dated: Dated) -> &'static str {
         Dated::Itself => "date from the camera",
         Dated::Zone => "date from the file, time zone guessed",
         Dated::Google => "date from Google",
+        Dated::Name => "date from the file's name",
         Dated::Changed => "date the file was changed",
         Dated::Unknown => "date unknown",
     }
@@ -75,7 +76,14 @@ mod tests {
 
     #[test]
     fn each_source_of_a_date_has_words_of_its_own() {
-        let sources = [Dated::Itself, Dated::Zone, Dated::Google, Dated::Changed, Dated::Unknown];
+        let sources = [
+            Dated::Itself,
+            Dated::Zone,
+            Dated::Google,
+            Dated::Name,
+            Dated::Changed,
+            Dated::Unknown,
+        ];
         let said: std::collections::BTreeSet<_> = sources.into_iter().map(date_source).collect();
         assert_eq!(said.len(), sources.len());
         assert_eq!(date_source(Dated::Google), "date from Google");

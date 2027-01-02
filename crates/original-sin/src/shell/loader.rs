@@ -5,40 +5,49 @@
 //! so scrolling later finds them ready. A real graphics card, when there is
 //! one and it is faster, draws the edited photo in the viewer.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use eframe::egui::{self, ColorImage, TextureOptions};
-use image::{DynamicImage, RgbaImage};
+use image::RgbaImage;
 use sin_cloud::http::Transport;
 use sin_cloud::tiles::Tiles;
-use sin_core::ContentHash;
 use sin_imaging::{colour, picture, previews, thumbs};
 
 mod ahead;
+mod bases;
 mod card;
+mod detail;
+mod full;
 mod gate;
+mod plan;
+mod queue;
+mod screen;
 
-use ahead::{Ahead, Wanted};
 pub(crate) use ahead::{Tell, Told};
+use bases::Bases;
+use queue::Queue;
 
 use super::detach;
 use crate::app::library::Making;
 use crate::app::library::colours::Colours;
-use crate::gallery::{Gallery, Key};
+use crate::gallery::{Gallery, Key, Look};
 
-/// The longest side of the picture shown in the viewer.
-const SCREEN_SIDE: u32 = 2560;
-/// The longest side kept decoded, with room for a crop to keep its detail.
-const BASE_SIDE: u32 = SCREEN_SIDE * 3 / 2;
-/// How many decoded photos are kept for editing.
-const BASES: usize = 3;
 /// Requests beyond this many are dropped, oldest first, and asked for again
 /// if they come back on screen.
 const QUEUE_LIMIT: usize = 400;
+/// How many map tiles are fetched at once.
+const FETCHERS: usize = 4;
+/// The most pixels handed to the graphics card in one frame: a photo filling
+/// the screen, or a screenful of thumbnails. What more arrives together waits
+/// for the next frame, so that none is held up.
+const PIXELS_A_FRAME: usize = 5_000_000;
+/// Pictures shown smaller than they are stay smooth, without shimmering.
+const PICTURE: TextureOptions =
+    TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
 
 struct Job {
     key: Key,
@@ -52,19 +61,22 @@ enum Task {
     Ahead(ahead::Photo),
 }
 
-type Base = ((PathBuf, ContentHash), Arc<DynamicImage>);
+/// Where a worker hands its pictures over, and the window to tell of them.
+type To<'a> = (&'a Sender<Finished>, &'a egui::Context);
 
-/// The pictures asked for, newest last, and the thumbnails to make ahead.
-#[derive(Default)]
-struct Queue {
-    asked: Vec<Job>,
-    ahead: Ahead,
-}
+/// What a worker does until no one takes its pictures.
+type Work = fn(&Shared, To<'_>);
+
+/// A picture as loaded, or none if it could not be.
+type Finished = (Key, Option<ColorImage>);
 
 struct Shared {
     queue: Mutex<Queue>,
     ready: Condvar,
-    bases: Mutex<VecDeque<Base>>,
+    bases: Bases,
+    pace: full::Pace,
+    /// As [`Self::pace`], of parts at their own size.
+    close: full::Pace,
     tiles: Mutex<Tiles>,
     cache: Option<PathBuf>,
     web: Arc<dyn Transport>,
@@ -75,12 +87,43 @@ struct Shared {
     screen: Mutex<Option<Arc<colour::Screen>>>,
 }
 
+impl Shared {
+    fn new(
+        cache: Option<PathBuf>,
+        (web, server): (Arc<dyn Transport>, &str),
+        spare: usize,
+    ) -> Self {
+        let tiles = Tiles::new(server, cache.as_deref().unwrap_or_else(|| Path::new(".")));
+        Self {
+            queue: Mutex::default(),
+            ready: Condvar::new(),
+            bases: Bases::default(),
+            pace: full::Pace::default(),
+            close: full::Pace::default(),
+            tiles: Mutex::new(tiles),
+            cache,
+            web,
+            spare,
+            card: card::Card::default(),
+            screen: Mutex::default(),
+        }
+    }
+
+    fn line(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 pub(super) struct Loader {
     shared: Arc<Shared>,
     pending: HashSet<Key>,
-    done: Receiver<(Key, Option<ColorImage>)>,
+    done: Receiver<Finished>,
     server: String,
+    /// A finished picture kept for the next frame.
+    held: Option<Finished>,
     colours: Colours,
+    /// What the screen makes of colours just chosen, once worked out.
+    screen: Option<Receiver<screen::Turned>>,
     /// Looks for a graphics card.
     search: Option<JoinHandle<()>>,
 }
@@ -92,26 +135,25 @@ impl Loader {
         web: Arc<dyn Transport>,
         server: &str,
     ) -> Self {
-        let tiles = Tiles::new(server, cache.as_deref().unwrap_or_else(|| Path::new(".")));
         let workers = std::thread::available_parallelism().map_or(4, usize::from).clamp(2, 6);
-        let shared = Arc::new(Shared {
-            queue: Mutex::new(Queue::default()),
-            ready: Condvar::new(),
-            bases: Mutex::new(VecDeque::new()),
-            tiles: Mutex::new(tiles),
-            cache,
-            web,
-            spare: workers / 2,
-            card: card::Card::default(),
-            screen: Mutex::new(None),
-        });
+        let shared = Arc::new(Shared::new(cache, (web, server), workers / 2));
         let (sender, done) = channel();
-        for _ in 0..workers {
+        let kinds: [(Work, usize); 3] =
+            [(work_on_photos, workers), (work_on_tiles, FETCHERS), (detail::work, 1)];
+        for work in kinds.into_iter().flat_map(|(work, count)| std::iter::repeat_n(work, count)) {
             let (shared, sender, ctx) = (Arc::clone(&shared), sender.clone(), ctx.clone());
-            detach(move || work(&shared, &sender, &ctx));
+            detach(move || work(&shared, (&sender, &ctx)));
         }
-        let (pending, server, colours) = (HashSet::new(), server.to_owned(), Colours::Standard);
-        Self { shared, pending, done, server, colours, search: None }
+        Self {
+            shared,
+            pending: HashSet::new(),
+            done,
+            server: server.to_owned(),
+            held: None,
+            colours: Colours::Standard,
+            screen: None,
+            search: None,
+        }
     }
 
     /// Looks for a graphics card to draw edits with, in the background, as
@@ -134,26 +176,21 @@ impl Loader {
     /// Queues the pictures that are wanted and not already on their way.
     /// Of several wishes for one photo, only the newest is kept.
     pub(super) fn request(&mut self, wanted: Vec<Key>, root: Option<&Path>) {
+        let passed = self.shared.line().keep(&wanted);
+        self.forget(passed);
         let fresh = self.fresh(wanted);
-        if fresh.is_empty() {
-            return;
+        if !fresh.is_empty() {
+            let dropped = self.shared.line().ask(fresh, root);
+            self.forget(dropped);
+            self.shared.ready.notify_all();
         }
-        let mut queue = self.shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
-        let asked = &mut queue.asked;
-        let superseded = |job: &Job| {
-            let photo = job.key.photo();
-            photo.is_some() && fresh.iter().any(|key| key.photo() == photo && *key != job.key)
-        };
-        for dropped in asked.extract_if(.., |job| superseded(job)) {
-            self.pending.remove(&dropped.key);
+    }
+
+    /// Lets these be asked for again.
+    fn forget(&mut self, dropped: Vec<Job>) {
+        for job in dropped {
+            self.pending.remove(&job.key);
         }
-        asked.extend(fresh.into_iter().map(|key| Job { key, root: root.map(Path::to_path_buf) }));
-        let excess = asked.len().saturating_sub(QUEUE_LIMIT);
-        for dropped in asked.drain(..excess) {
-            self.pending.remove(&dropped.key);
-        }
-        drop(queue);
-        self.shared.ready.notify_all();
     }
 
     /// The wishes not yet on their way, the newest for each photo, in order.
@@ -163,7 +200,7 @@ impl Loader {
             .into_iter()
             .rev()
             .filter(|key| {
-                key.photo().is_none_or(|(kind, path)| photos.insert((kind, path.to_path_buf())))
+                key.place().is_none_or(|(kind, path)| photos.insert((kind, path.to_path_buf())))
             })
             .filter(|key| self.pending.insert(key.clone()))
             .collect();
@@ -179,40 +216,54 @@ impl Loader {
     /// added folders follow; if not, those there are go.
     pub(super) fn make_ahead(&self, making: Making, tell: Tell) {
         let Some(cache) = self.shared.cache.clone() else { return };
-        let round = self.lock().ahead.restart();
+        let round = self.shared.line().ahead.restart();
         let shared = Arc::clone(&self.shared);
         detach(move || {
-            begin_ahead(&shared, (round, &cache), (&making, &tell));
+            plan::begin_ahead(&shared, (round, &cache), (&making, &tell));
             shared.ready.notify_all();
         });
     }
 
     /// Stops making thumbnails ahead.
     pub(super) fn stop_ahead(&self) {
-        let _round = self.lock().ahead.restart();
+        let _round = self.shared.line().ahead.restart();
     }
 
     /// How many thumbnails have been made ahead, of how many, while some
     /// are left to make.
     #[cfg(test)]
     pub(super) fn ahead(&self) -> Option<(usize, usize)> {
-        self.lock().ahead.progress()
+        self.shared.line().ahead.progress()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
-        self.shared.queue.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Hands finished pictures to the gallery.
+    /// Hands finished pictures to the gallery, as many as one frame has the
+    /// time for; the rest with the next.
     pub(super) fn deliver(&mut self, gallery: &mut Gallery, ctx: &egui::Context) {
-        while let Ok((key, image)) = self.done.try_recv() {
+        gallery.tell_pace([&self.shared.pace, &self.shared.close].map(full::Pace::last));
+        let mut handed = 0;
+        while let Some((key, image)) = self.next_finished(&mut handed) {
             self.pending.remove(&key);
-            let shown = |image| ctx.load_texture("picture", image, TextureOptions::LINEAR);
-            match image.map(shown) {
+            match image.map(|image| ctx.load_texture("picture", image, PICTURE)) {
                 Some(texture) => gallery.insert(key, texture),
                 None => gallery.fail(key),
             }
         }
+        if self.held.is_some() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// The next finished picture, if this frame, having `handed` over so many
+    /// pixels, still has the time for it.
+    fn next_finished(&mut self, handed: &mut usize) -> Option<Finished> {
+        let finished = self.held.take().or_else(|| self.done.try_recv().ok())?;
+        let pixels = finished.1.as_ref().map_or(0, |image| image.pixels().len());
+        if *handed > 0 && *handed + pixels > PIXELS_A_FRAME {
+            self.held = Some(finished);
+            return None;
+        }
+        *handed += pixels;
+        Some(finished)
     }
 
     /// Switches tile servers; true when the old tiles must be forgotten.
@@ -229,84 +280,6 @@ impl Loader {
     }
 }
 
-impl Loader {
-    /// Shows photos in the screen's colours from now on; whether they
-    /// changed, and if so whether they can be used. Pictures on their way
-    /// in the old colours are let through.
-    pub(super) fn set_colours(&mut self, colours: &Colours) -> Option<Result<(), String>> {
-        if self.colours == *colours {
-            return None;
-        }
-        colours.clone_into(&mut self.colours);
-        let screen = screen(colours).map(|screen| screen.map(Arc::new));
-        let used = screen.as_ref().map(|_| ()).map_err(Clone::clone);
-        *self.shared.screen.lock().unwrap_or_else(PoisonError::into_inner) = screen.ok().flatten();
-        Some(used)
-    }
-}
-
-/// What sRGB is turned into for a screen showing these colours.
-fn screen(colours: &Colours) -> Result<Option<colour::Screen>, String> {
-    match colours {
-        Colours::Standard => Ok(None),
-        Colours::Wide => colour::Screen::display_p3().map(Some),
-        Colours::Profile(file) => {
-            let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
-            colour::Screen::from_profile(&bytes).map(Some)
-        }
-    }
-}
-
-/// Lists what is to be made ahead for the workers, telling what the cache
-/// holds and how much there is to do.
-fn begin_ahead(shared: &Shared, (round, cache): (u64, &Path), (making, tell): (&Making, &Tell)) {
-    let (missing, usage) = plan(cache, making);
-    tell(Told::Usage(usage));
-    if making.large {
-        tell(Told::Large(previews::usage(cache)));
-    }
-    let total = missing.len();
-    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
-    // WHY: told while the list is held, so no count can overtake it
-    if queue.ahead.fill(round, making.root.clone().into(), missing, Arc::clone(tell)) {
-        tell(Told::Progress(0, total));
-    }
-}
-
-/// The photos whose thumbnails the cache lacks, as many as fit under the
-/// limit once it is trimmed to make room, then those whose screen-size
-/// copies it lacks; and what it holds before any is made.
-fn plan(cache: &Path, making: &Making) -> (VecDeque<Wanted>, thumbs::Usage) {
-    let keep: HashSet<_> = making.photos.iter().map(|(_, content)| *content).collect();
-    let thumbnail = |content| picture::thumbnail_file(cache, content);
-    let mut missing: VecDeque<_> = lacking(making, thumbnail).map(|(p, c)| (p, c, false)).collect();
-    let usage = thumbs::trim(cache, making.limit, missing.len(), &keep);
-    missing.truncate(usage.room(making.limit));
-    missing.extend(plan_large(cache, making));
-    (missing, usage)
-}
-
-/// The photos in added folders whose screen-size copies the cache lacks;
-/// if none are wanted, those there go.
-fn plan_large(cache: &Path, making: &Making) -> Vec<Wanted> {
-    if !making.large {
-        // WHY: what cannot be removed now is removed the next time
-        drop(previews::clear(cache));
-        return Vec::new();
-    }
-    let added = lacking(making, |content| previews::file(cache, content));
-    added.filter(|(path, _)| path.is_absolute()).map(|(p, c)| (p, c, true)).collect()
-}
-
-/// The photos without this file in the cache whose own can be read now.
-fn lacking(
-    making: &Making,
-    file: impl Fn(ContentHash) -> PathBuf,
-) -> impl Iterator<Item = (PathBuf, ContentHash)> {
-    let without = making.photos.iter().filter(move |(_, content)| !file(*content).exists());
-    without.filter(|(path, _)| path.is_relative() || path.exists()).cloned()
-}
-
 impl Drop for Loader {
     /// Stops the work ahead, which no one is left to see, and waits for
     /// the graphics card to be let go of: a driver still at work while the
@@ -318,19 +291,34 @@ impl Drop for Loader {
     }
 }
 
-fn work(shared: &Shared, sender: &Sender<(Key, Option<ColorImage>)>, ctx: &egui::Context) {
+fn work_on_photos(shared: &Shared, to: To<'_>) {
     loop {
         match next(shared) {
-            Task::Asked(job) => {
-                let image = load(shared, &job).map(|rgba| to_color(&shown(shared, &job.key, rgba)));
-                if sender.send((job.key, image)).is_err() {
-                    return;
-                }
-                ctx.request_repaint();
-            }
             Task::Ahead(photo) => make_ahead(shared, &photo),
+            Task::Asked(job) if !answer(shared, &job, to) => return,
+            Task::Asked(_) => {}
         }
     }
+}
+
+fn work_on_tiles(shared: &Shared, to: To<'_>) {
+    while answer(shared, &next_tile(shared), to) {}
+}
+
+/// Loads the picture asked for and hands it over.
+fn answer(shared: &Shared, job: &Job, to: To<'_>) -> bool {
+    finish(shared, (&job.key, load(shared, job)), to)
+}
+
+/// Hands a picture over, ready for the screen; false once no one takes it.
+fn finish(shared: &Shared, (key, image): (&Key, Option<RgbaImage>), (sender, ctx): To<'_>) -> bool {
+    let image = image.map(|rgba| to_color(&shown(shared, key, rgba)));
+    let is_taken = sender.send((key.clone(), image)).is_ok();
+    shared.line().done(key);
+    // WHY: a newer picture of the same photo may have waited for this one
+    shared.ready.notify_all();
+    ctx.request_repaint();
+    is_taken
 }
 
 /// Makes a thumbnail ahead, then lets another worker take the next one.
@@ -344,14 +332,15 @@ fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
         let make = if photo.large { previews::keep } else { picture::keep_thumbnail };
         let _made = make((&photo.root, &photo.path), photo.content, cache);
     }
-    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut queue = shared.line();
     let large = queue.ahead.has_large();
     let last = queue.ahead.finish(photo.round).and_then(|(done, total, tell)| {
         tell(Told::Progress(done, total));
         (done == total).then_some(tell)
     });
     drop(queue);
-    shared.ready.notify_one();
+    // WHY: one waiting may be of those that fetch map tiles alone
+    shared.ready.notify_all();
     if let (Some(tell), Some(cache)) = (last, cache) {
         if large {
             tell(Told::Large(previews::usage(cache)));
@@ -363,9 +352,9 @@ fn make_ahead(shared: &Shared, photo: &ahead::Photo) {
 /// The newest picture asked for, else a thumbnail to make ahead when few
 /// workers are making them; waits until there is one.
 fn next(shared: &Shared) -> Task {
-    let mut queue = shared.queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut queue = shared.line();
     loop {
-        if let Some(job) = queue.asked.pop() {
+        if let Some(job) = queue.take() {
             return Task::Asked(Box::new(job));
         }
         if let Some(photo) = queue.ahead.take(shared.spare) {
@@ -375,51 +364,33 @@ fn next(shared: &Shared) -> Task {
     }
 }
 
+/// The newest map tile asked for; waits until there is one.
+fn next_tile(shared: &Shared) -> Job {
+    let mut queue = shared.line();
+    loop {
+        if let Some(job) = queue.tiles.pop() {
+            return job;
+        }
+        queue = shared.ready.wait(queue).unwrap_or_else(PoisonError::into_inner);
+    }
+}
+
 fn load(shared: &Shared, job: &Job) -> Option<RgbaImage> {
+    let cache = shared.cache.as_deref();
     match &job.key {
-        Key::Thumb { path, content, develop } => {
-            let cache = shared.cache.as_deref();
-            picture::developed_thumbnail(job.root.as_deref()?, path, *content, cache, develop)
+        Key::Thumb(Look { path, content, develop }, side) => {
+            let photo = (job.root.as_deref()?, path.as_path());
+            picture::developed_thumbnail_at(photo, (*content, cache), (develop, *side))
         }
-        Key::Full { path, content, develop } => {
-            let base = base(shared, job.root.as_deref()?, path, *content)?;
-            Some(shared.card.developed((path, *content), &base, develop, SCREEN_SIDE))
-        }
+        Key::Full(look, side) => full::full(shared, job.root.as_deref()?, (look, *side)),
         Key::Tile(tile) => {
             let tiles = shared.tiles.lock().unwrap_or_else(PoisonError::into_inner).clone();
             let bytes = tiles.fetch(shared.web.as_ref(), *tile).ok()?;
             image::load_from_memory(&bytes).ok().map(|image| image.to_rgba8())
         }
+        // WHY: the worker that keeps the whole photo makes these
+        Key::Part(..) => None,
     }
-}
-
-/// The photo decoded, from the few kept or from its file.
-fn base(
-    shared: &Shared,
-    root: &Path,
-    path: &Path,
-    content: ContentHash,
-) -> Option<Arc<DynamicImage>> {
-    let name = (path.to_path_buf(), content);
-    let kept = {
-        let bases = shared.bases.lock().unwrap_or_else(PoisonError::into_inner);
-        bases.iter().find(|(n, _)| *n == name).map(|(_, b)| Arc::clone(b))
-    };
-    if kept.is_some() {
-        return kept;
-    }
-    let cached = (content, shared.cache.as_deref());
-    let decoded = Arc::new(picture::base_or_kept((root, path), cached, BASE_SIDE)?);
-    if path.is_absolute() && !path.exists() {
-        return Some(decoded);
-    }
-    let mut bases = shared.bases.lock().unwrap_or_else(PoisonError::into_inner);
-    bases.push_back((name, Arc::clone(&decoded)));
-    if bases.len() > BASES {
-        bases.pop_front();
-    }
-    drop(bases);
-    Some(decoded)
 }
 
 /// A picture as the screen should be given it: a photo in the screen's

@@ -21,7 +21,8 @@ impl Library {
 
     /// Asks for the red eyes of the photo shown.
     pub(super) fn find_red_eyes(&mut self) -> Vec<Cmd> {
-        let Some((root, entry)) = self.shown_entry() else { return Vec::new() };
+        let entry = self.current().and_then(|at| self.catalog.get(at));
+        let (Some(root), Some(entry)) = (self.root.clone(), entry) else { return Vec::new() };
         if entry.is_video() {
             return Vec::new();
         }

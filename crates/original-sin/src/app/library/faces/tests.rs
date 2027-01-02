@@ -21,13 +21,9 @@ fn library_of(names: [&str; 2]) -> Library {
     let mut library = Library { root: Some("/lib".into()), ..Library::default() };
     let entries =
         vec![entry(names[0], "2024:01:01 10:00:00"), entry(names[1], "2024:01:02 10:00:00")];
-    let found: Vec<_> = entries
-        .iter()
-        .map(|e| {
-            let spotted = Spotted { area: AREA, signature: Some(signature(1.0)), apart: false };
-            (e.facts.content, Searched { recognised: true, faces: vec![spotted] })
-        })
-        .collect();
+    let spotted = Spotted { area: AREA, signature: Some(signature(1.0)), apart: false };
+    let searched = Searched { recognised: true, faces: vec![spotted] };
+    let found: Vec<_> = entries.iter().map(|e| (e.facts.content, searched.clone())).collect();
     library.adopt(Catalog::new(entries, sin_catalog::Albums::default()), None);
     library.faces.index.extend(found);
     library
@@ -70,7 +66,8 @@ fn found_faces_are_kept_counted_and_grouped() {
     assert_eq!(library.overview.things, [], "no faces, no people");
     library.tasks.start(Kind::Faces, 0);
     let commands = library.faces(Msg::Found(Ok(search())));
-    let [Cmd::GroupFaces(_, candidates)] = &commands[..] else { panic!("{commands:?}") };
+    let [Cmd::GroupFaces(gathering)] = &commands[..] else { panic!("{commands:?}") };
+    let candidates = gathering.candidates();
     assert_eq!(candidates.len(), 2);
     assert!(candidates.iter().all(|c| c.name.is_none()));
     assert_eq!(library.notice.as_deref(), Some("Faces found in 2 photos. No model."));
@@ -92,6 +89,12 @@ fn grouped() -> Library {
     library
 }
 
+/// Whether these gather faces again that are all like this.
+fn regroup(commands: &[Cmd], is_so: impl Fn(&Candidate) -> bool) -> bool {
+    let are_so = |gathering: &Gathering| gathering.candidates().iter().all(&is_so);
+    commands.iter().any(|c| matches!(c, Cmd::GroupFaces(gathering) if are_so(gathering)))
+}
+
 #[test]
 fn naming_a_group_names_each_face_and_undoes_in_one_step() {
     let mut library = grouped();
@@ -99,8 +102,7 @@ fn naming_a_group_names_each_face_and_undoes_in_one_step() {
     assert_eq!(library.faces.chosen, Some(0));
     let commands = library.faces(Msg::Name(" Ada ".into()));
     assert!(commands.iter().any(|c| matches!(c, Cmd::Write { items, .. } if items.len() == 2)));
-    let all_named = |found: &[Candidate]| found.iter().all(|f| f.name.as_deref() == Some("Ada"));
-    assert!(commands.iter().any(|c| matches!(c, Cmd::GroupFaces(_, found) if all_named(found))));
+    assert!(regroup(&commands, |face| face.name.as_deref() == Some("Ada")));
     assert_eq!(library.collection, Collection::Person("Ada".into()));
     let named = library.catalog.entries().iter().filter(|e| e.meta.has_person("Ada")).count();
     assert_eq!(named, 2);
@@ -160,7 +162,7 @@ fn showing_the_group() -> Library {
 }
 
 fn apart(library: &Library, name: &str) -> bool {
-    library.candidates().iter().any(|c| c.apart && c.photo.ends_with(name))
+    library.gathering().candidates().iter().any(|c| c.apart && c.photo.ends_with(name))
 }
 
 #[test]
@@ -171,8 +173,7 @@ fn a_wrong_face_leaves_the_group_for_good_until_undone() {
     assert_eq!((library.faces.groups[0].faces.len(), library.shown.len()), (1, 1));
     assert!(apart(&library, "b.jpg") && !apart(&library, "a.jpg"));
     let commands = library.undo();
-    let regrouped = |found: &[Candidate]| found.iter().all(|face| !face.apart);
-    assert!(commands.iter().any(|c| matches!(c, Cmd::GroupFaces(_, found) if regrouped(found))));
+    assert!(regroup(&commands, |face| !face.apart));
     assert!(commands.iter().any(|c| matches!(c, Cmd::SaveFaces(_))));
 }
 

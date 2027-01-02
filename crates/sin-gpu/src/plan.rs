@@ -51,16 +51,19 @@ impl Plan {
         let photo = (f64::from(width), f64::from(height));
         let shape = recipe.shape(photo.0, photo.1);
         let drawn = fitted(shape, side);
+        let spread = f64::from(drawn.0) < 0.8 * shape.0;
+        // WHY: a crop drawn at its own size begins on a whole pixel, as the CPU's does, so that none is blurred
+        let whole = recipe.cropped((width, height)).filter(|(_, size)| !spread && *size == drawn);
         let (saturation, warmth, finish) = recipe.grade().parts();
         Some(Self {
             size: drawn,
-            corners: corners(recipe, photo),
+            corners: whole.map_or_else(|| corners(recipe, photo), |part| snapped(part, photo)),
             tables: recipe.level_tables(levels),
             saturation,
             warmth,
             finish,
             sharpen: f32::from(recipe.sharpen) / 50.0,
-            spread: f64::from(drawn.0) < 0.8 * shape.0,
+            spread,
         })
     }
 
@@ -108,6 +111,13 @@ fn corners(recipe: &Develop, (width, height): (f64, f64)) -> [[f32; 2]; 3] {
     let (origin, right, below) = (at((0.0, 0.0)), at((1.0, 0.0)), at((0.0, 1.0)));
     let step = |to: [f32; 2]| [to[0] - origin[0], to[1] - origin[1]];
     [origin, step(right), step(below)]
+}
+
+/// As [`corners`], for a part of whole pixels, its corner and its size.
+fn snapped((corner, size): ((u32, u32), (u32, u32)), (width, height): (f64, f64)) -> [[f32; 2]; 3] {
+    let share = |(x, y): (u32, u32)| [single(f64::from(x) / width), single(f64::from(y) / height)];
+    let [across, down] = share(size);
+    [share(corner), [across, 0.0], [0.0, down]]
 }
 
 /// The developed picture's size, scaled down into `side`.

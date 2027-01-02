@@ -114,3 +114,41 @@ fn a_photo_picked_or_rejected_is_decided_on_already() {
         assert_eq!(said.is_trashed, is_decided, "{flag:?}");
     }
 }
+
+/// What is kept beside these photos, each with one person on it.
+fn with_people(root: &Path, photos: &[(&str, &str)]) -> Result<(), String> {
+    let of = |(photo, name): &(&str, &str)| (PathBuf::from(photo), Extras::new(true, [*name], []));
+    keep(root, &photos.iter().map(of).collect())
+}
+
+#[test]
+fn photos_that_share_a_sidecar_each_add_to_it() {
+    let names: Vec<String> = (0..40).map(|at| format!("{at:02}")).collect();
+    let photos: Vec<_> = names.iter().map(|name| format!("{name}.jpg")).collect();
+    let raws: Vec<_> = names.iter().map(|name| format!("{name}.cr2")).collect();
+    let all: Vec<&str> = photos.iter().chain(&raws).map(String::as_str).collect();
+    let root = library(&all);
+    let empty = sin_catalog::xmp::write(None, &Meta::default());
+    for name in &names {
+        put(root.path(), &format!("{name}.xmp"), empty.as_bytes());
+    }
+    let gains: Vec<(&str, &str)> =
+        all.iter().map(|file| (*file, if file.ends_with('2') { "Ann" } else { "Ben" })).collect();
+    with_people(root.path(), &gains).expect("kept");
+    for photo in &photos {
+        let meta = read_meta(root.path(), Path::new(photo));
+        assert_eq!(meta.names(), ["Ann", "Ben"].into(), "{photo}");
+    }
+}
+
+#[test]
+fn what_a_photo_says_itself_stays_said_when_it_gains_a_sidecar() {
+    let root = library(&[]);
+    put(root.path(), "a.jpg", &captioned("2024:03:15 10:20:30", "Its own"));
+    with_people(root.path(), &[("a.jpg", "Ann")]).expect("kept");
+    let meta = read_meta(root.path(), Path::new("a.jpg"));
+    assert_eq!((meta.caption.as_deref(), meta.favorite), (Some("Its own"), true));
+    fs::remove_file(root.path().join("a.jpg")).expect("gone");
+    let why = with_people(root.path(), &[("a.jpg", "Ben"), ("b.jpg", "Ben")]).expect_err("gone");
+    assert!(why.starts_with("2 photos, such as a.jpg: "), "{why}");
+}

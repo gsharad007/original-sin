@@ -56,7 +56,7 @@ fn next(text: &str) -> Option<(&str, &'static str, &str)> {
 fn own(token: &str, entry: &Entry) -> Option<String> {
     match token {
         "{people}" => joined(entry),
-        "{place}" => entry.place_name.as_ref().map(PlaceName::label),
+        "{place}" => entry.place_name.as_deref().map(PlaceName::label),
         "{date}" => entry.days().map(days_text),
         "{camera}" => entry.camera_name().map(str::to_owned),
         "{name}" => entry.path().file_stem().map(|stem| stem.to_string_lossy().into_owned()),

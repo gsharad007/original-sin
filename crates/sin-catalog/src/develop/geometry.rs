@@ -1,4 +1,6 @@
-use super::optics::Warp;
+use sin_cast::pixel_count;
+
+use super::optics::{Optics, Warp};
 use super::{Crop, Develop, Spot};
 
 /// Where each point of the developed picture comes from on the camera
@@ -49,22 +51,8 @@ impl Mapping {
         (px.mul_add(dy, -(py * dx)) / det, ax.mul_add(py, -(ay * px)) / det)
     }
 
-    /// Whether the picture is not turned.
-    #[must_use]
-    pub fn is_level(&self) -> bool {
-        self.turn.is_level()
-    }
-
-    /// Whether the picture is only cropped and turned, not bent: where a
-    /// point is read from then moves evenly with the point.
-    #[must_use]
-    pub const fn is_unbent(&self) -> bool {
-        self.warp.is_none()
-    }
-
     /// Whether the picture is only cropped: neither turned nor bent.
-    #[must_use]
-    pub fn is_plain(&self) -> bool {
+    fn is_plain(&self) -> bool {
         self.turn.is_level() && self.warp.is_none()
     }
 
@@ -124,11 +112,38 @@ impl Develop {
         f64::from(self.straighten) / 10.0
     }
 
+    /// Whether the other recipe leaves every point of the photo where this
+    /// one does.
+    #[must_use]
+    pub fn is_shaped_as(&self, other: &Self) -> bool {
+        let bends = |optics: &Optics| (optics.distortion, optics.vertical, optics.horizontal);
+        (self.crop, self.straighten) == (other.crop, other.straighten)
+            && bends(&self.optics) == bends(&other.optics)
+            && self.optics.profile == other.optics.profile
+    }
+
     /// Size of the developed picture for a camera picture of `width` by
     /// `height`: the crop is all that changes it.
     #[must_use]
     pub fn shape(&self, width: f64, height: f64) -> (f64, f64) {
         self.crop.map_or((width, height), |c| (width * c.width(), height * c.height()))
+    }
+
+    /// The corner and the size of the pixels left of a camera picture of
+    /// this size, when all that is done to its shape is a crop. No pixel is
+    /// then blended with its neighbours.
+    #[must_use]
+    pub fn cropped(&self, camera: (u32, u32)) -> Option<((u32, u32), (u32, u32))> {
+        let (width, height) = (f64::from(camera.0), f64::from(camera.1));
+        let mapping = self.mapping(width, height);
+        if !mapping.is_plain() || self.optics.reads_apart() {
+            return None;
+        }
+        let ([left, top, ..], shape) = (mapping.crop(), self.shape(width, height));
+        let edge = |at: f64, size: u32| (pixel_count(at + 1.0) - 1).min(size);
+        let corner = (edge(left * width, camera.0), edge(top * height, camera.1));
+        let least = |side: f64, most: u32| pixel_count(side).min(most);
+        Some((corner, (least(shape.0, camera.0 - corner.0), least(shape.1, camera.1 - corner.1))))
     }
 
     /// Where a point of the developed picture (fractions, before the user's

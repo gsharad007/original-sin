@@ -1,6 +1,8 @@
 use super::Catalog;
 use crate::entry::Entry;
+use crate::held::Held;
 use crate::meta::{Edit, Face, Meta, Tag};
+use crate::spread::picked;
 use crate::when::When;
 use crate::wording::{filled, is_pattern};
 
@@ -8,70 +10,81 @@ impl Catalog {
     /// Applies an edit and returns the entries whose metadata really changed,
     /// each with what it held before, so the change can be undone. A
     /// caption fills in what each photo says itself.
-    pub fn apply(&mut self, chosen: &[usize], edit: &Edit) -> Vec<(usize, Meta)> {
-        let changed = chosen.iter().filter_map(|&at| {
-            let entry = self.entries.get_mut(at)?;
-            let changed = own(edit, entry).as_ref().unwrap_or(edit).applied(&entry.meta);
-            (changed != entry.meta).then(|| (at, std::mem::replace(&mut entry.meta, changed)))
+    pub fn apply(&mut self, chosen: &[usize], edit: &Edit) -> Vec<(usize, Held<Meta>)> {
+        let first = Held::from(edit.applied(&Meta::default()));
+        self.say(chosen, |entry| match own(edit, entry) {
+            Some(own) => Some(own.applied(&entry.meta).into()),
+            None if entry.meta.is_empty() => Some(first.clone()),
+            None => Some(edit.applied(&entry.meta).into()),
+        })
+    }
+
+    /// Says of each chosen photo what `said` gives, if anything, and gives
+    /// those it changed, with what was said of each before.
+    fn say(
+        &mut self,
+        chosen: &[usize],
+        said: impl Fn(&Entry) -> Option<Held<Meta>> + Sync + Send,
+    ) -> Vec<(usize, Held<Meta>)> {
+        let now = picked(chosen, |_, &at| {
+            let entry = self.entries.get(at)?;
+            said(entry).filter(|now| *now != entry.meta).map(|now| (at, now))
         });
-        let changed: Vec<(usize, Meta)> = changed.collect();
-        if !changed.is_empty() && matches!(edit, Edit::Place(_) | Edit::Taken(_)) {
-            self.forget_found();
-        }
+        let changed = now.into_iter().filter_map(|(at, now)| Some((at, self.swap(at, now)?)));
+        let changed: Vec<_> = changed.collect();
+        self.follow_up(&changed);
         changed
     }
 
     /// Moves the chosen photos' times by `seconds`, as when a camera clock was
     /// wrong. Photos whose time is not known, or only roughly, are left alone. Returns what changed, with
     /// the metadata it replaced.
-    pub fn shift_dates(&mut self, chosen: &[usize], seconds: i64) -> Vec<(usize, Meta)> {
-        let shifted = |entry: &Entry| {
+    pub fn shift_dates(&mut self, chosen: &[usize], seconds: i64) -> Vec<(usize, Held<Meta>)> {
+        self.say(chosen, |entry| {
             let moved = entry.local()?.unix().checked_add(seconds)?;
-            Some(When::At(sin_core::LocalSecond::from_unix(moved)))
-        };
-        let edit = |&at: &usize| Some((at, Edit::Taken(Some(shifted(self.entries.get(at)?)?))));
-        let edits: Vec<(usize, Edit)> = chosen.iter().filter_map(edit).collect();
-        edits.iter().flat_map(|(at, edit)| self.apply(&[*at], edit)).collect()
+            let taken = When::At(sin_core::LocalSecond::from_unix(moved));
+            Some(Edit::Taken(Some(taken)).applied(&entry.meta).into())
+        })
     }
 
     /// Gives every photo with a keyword, or one within it, the new one
     /// instead. Returns what changed, with the metadata it replaced.
-    pub fn rename_keyword(&mut self, from: &Tag, to: &Tag) -> Vec<(usize, Meta)> {
+    pub fn rename_keyword(&mut self, from: &Tag, to: &Tag) -> Vec<(usize, Held<Meta>)> {
         self.revise(|meta| {
             let renamed = |tag: &Tag| tag.renamed(from, to).unwrap_or_else(|| tag.clone());
             let any = meta.tags.iter().any(|tag| tag.is_within(from));
-            any.then(|| Meta { tags: meta.tags.iter().map(renamed).collect(), ..meta.clone() })
+            any.then(|| Meta { tags: meta.tags.iter().map(renamed).collect(), ..Meta::clone(meta) })
         })
     }
 
     /// Gives a person another name on every photo they are on. Returns
     /// what changed, with the metadata it replaced.
-    pub fn rename_person(&mut self, from: &str, to: &str) -> Vec<(usize, Meta)> {
+    pub fn rename_person(&mut self, from: &str, to: &str) -> Vec<(usize, Held<Meta>)> {
         self.revise(|meta| {
             let any = meta.people.iter().any(|face| face.name == from);
-            any.then(|| Meta { people: named(&meta.people, from, to), ..meta.clone() })
+            any.then(|| Meta { people: named(&meta.people, from, to), ..Meta::clone(meta) })
         })
     }
 
     /// Changes every photo that `revised` gives new metadata for.
-    fn revise(&mut self, revised: impl Fn(&Meta) -> Option<Meta>) -> Vec<(usize, Meta)> {
-        let entries = self.entries.iter_mut().enumerate();
-        let changed = entries.filter_map(|(at, entry)| {
-            let meta = revised(&entry.meta).filter(|meta| *meta != entry.meta)?;
-            Some((at, std::mem::replace(&mut entry.meta, meta)))
-        });
-        changed.collect()
+    fn revise(
+        &mut self,
+        revised: impl Fn(&Meta) -> Option<Meta> + Sync + Send,
+    ) -> Vec<(usize, Held<Meta>)> {
+        let all: Vec<usize> = (0..self.len()).collect();
+        self.say(&all, |entry| revised(&entry.meta).map(Held::from))
     }
 
     /// Puts `meta` in place and returns what was there.
-    pub fn replace_meta(&mut self, at: usize, meta: Meta) -> Option<Meta> {
+    pub fn replace_meta(&mut self, at: usize, meta: impl Into<Held<Meta>>) -> Option<Held<Meta>> {
+        let was = (at, self.swap(at, meta.into())?);
+        self.follow_up(std::slice::from_ref(&was));
+        Some(was.1)
+    }
+
+    fn swap(&mut self, at: usize, meta: Held<Meta>) -> Option<Held<Meta>> {
         let entry = self.entries.get_mut(at)?;
-        let moved = (entry.meta.place, entry.meta.taken) != (meta.place, meta.taken);
-        let was = std::mem::replace(&mut entry.meta, meta);
-        if moved {
-            self.forget_found();
-        }
-        Some(was)
+        Some(std::mem::replace(&mut entry.meta, meta))
     }
 }
 

@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use image::{DynamicImage, RgbImage};
-use sin_catalog::Area;
+use sin_catalog::{Area, Held};
 use sin_core::ContentHash;
 use sin_engine::{Cancel, Cancelled};
 use sin_faces::{Detector, Found, Recognizer, Signature, groups, nearest};
@@ -55,7 +55,7 @@ pub struct Searched {
 /// Every photo searched so far.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Faces {
-    known: HashMap<ContentHash, Searched>,
+    known: Held<HashMap<ContentHash, Held<Searched>>>,
 }
 
 /// One line per photo: its content hash, `r` if recognised, then a field
@@ -66,7 +66,7 @@ impl Kept for Faces {
 
     fn text(&self) -> Result<String, std::fmt::Error> {
         let mut text = String::new();
-        for (content, searched) in &self.known {
+        for (content, searched) in self.known.iter() {
             write!(text, "{content}\t{}", if searched.recognised { "r" } else { "-" })?;
             for face in &searched.faces {
                 write_face(&mut text, face)?;
@@ -77,7 +77,7 @@ impl Kept for Faces {
     }
 
     fn read(text: &str) -> Self {
-        Self { known: text.lines().filter_map(parse_line).collect() }
+        Self { known: text.lines().filter_map(parse_line).collect::<HashMap<_, _>>().into() }
     }
 }
 
@@ -85,7 +85,13 @@ impl Faces {
     /// What searching the photo with this content found, if it was searched.
     #[must_use]
     pub fn get(&self, content: ContentHash) -> Option<&Searched> {
-        self.known.get(&content)
+        self.known.get(&content).map(|searched| &**searched)
+    }
+
+    /// Whether searching the photo with this content found any faces.
+    #[must_use]
+    pub fn are_on(&self, content: ContentHash) -> bool {
+        self.get(content).is_some_and(|searched| !searched.faces.is_empty())
     }
 
     /// Whether a photo still needs searching: never searched, or searched
@@ -98,7 +104,7 @@ impl Faces {
     /// Adds what searching some photos found, replacing what was known of
     /// them.
     pub fn extend(&mut self, found: impl IntoIterator<Item = (ContentHash, Searched)>) {
-        self.known.extend(found);
+        self.known.extend(found.into_iter().map(|(photo, found)| (photo, found.into())));
     }
 
     /// Marks the face at `area` of a photo as taken out of its group, or
@@ -112,14 +118,14 @@ impl Faces {
     /// Takes a newer search's index, keeping the faces taken out of groups
     /// meanwhile. Returns whether any were kept, so it is saved again.
     pub fn take(&mut self, mut newer: Self) -> bool {
-        let mut kept = false;
-        for (content, searched) in &self.known {
-            if let Some(found) = newer.known.get_mut(content) {
-                kept |= keep_apart(found, searched);
-            }
-        }
+        let some_apart = |searched: &Searched| searched.faces.iter().any(|face| face.apart);
+        let apart = self.known.iter().filter(|(_, searched)| some_apart(searched));
+        let kept = apart.filter(|(content, searched)| {
+            newer.known.get_mut(*content).is_some_and(|found| keep_apart(found, searched))
+        });
+        let any_kept = kept.count() > 0;
         *self = newer;
-        kept
+        any_kept
     }
 
     /// How many photos have been searched.
@@ -135,7 +141,7 @@ impl Faces {
     }
 }
 
-fn parse_line(line: &str) -> Option<(ContentHash, Searched)> {
+fn parse_line(line: &str) -> Option<(ContentHash, Held<Searched>)> {
     let mut fields = line.split('\t');
     let content = ContentHash::parse_hex(fields.next()?)?;
     let recognised = match fields.next()? {
@@ -144,7 +150,7 @@ fn parse_line(line: &str) -> Option<(ContentHash, Searched)> {
         _ => return None,
     };
     let faces = fields.map(parse_face).collect::<Option<Vec<_>>>()?;
-    Some((content, Searched { recognised, faces }))
+    Some((content, Searched { recognised, faces }.into()))
 }
 
 fn parse_face(field: &str) -> Option<Spotted> {

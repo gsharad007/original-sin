@@ -123,6 +123,9 @@ pub struct Retouch {
     pub copied: Option<Develop>,
     /// Looks kept by name, kept between runs.
     pub presets: Vec<Preset>,
+    /// Presets forgotten, each with where it was, to bring back; the last
+    /// one forgotten is the last here.
+    pub forgotten: Vec<(usize, Preset)>,
     /// The name being typed for a new preset.
     pub preset_name: String,
 }
@@ -141,6 +144,7 @@ impl Default for Retouch {
             chosen: None,
             copied: None,
             presets: Vec::new(),
+            forgotten: Vec::new(),
             preset_name: String::new(),
         }
     }
@@ -217,6 +221,8 @@ pub enum Msg {
     /// Gives a preset's look to the chosen photos.
     ApplyPreset(usize),
     ForgetPreset(usize),
+    /// Brings back the preset forgotten last.
+    BringBackPreset,
 }
 
 impl Library {
@@ -258,6 +264,7 @@ impl Library {
             Msg::PresetName(name) => self.retouch.preset_name = name,
             Msg::SavePreset => self.save_preset(),
             Msg::ForgetPreset(at) => self.forget_preset(at),
+            Msg::BringBackPreset => self.bring_back_preset(),
             other => self.set_panel(other),
         }
     }

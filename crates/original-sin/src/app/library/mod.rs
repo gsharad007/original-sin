@@ -23,7 +23,9 @@ pub(crate) mod looks;
 pub(crate) mod merge;
 pub(crate) mod naming;
 pub(crate) mod organise;
+pub(crate) mod pace;
 pub(crate) mod picks;
+mod placing;
 pub(crate) mod print;
 pub(crate) mod prints;
 pub(crate) mod relatives;
@@ -106,6 +108,8 @@ pub struct Library {
     /// lay it out again.
     pub arranged: u64,
     pub looks: Looks,
+    /// Whether quick or fine is wanted, step by step.
+    pub pace: pace::Pace,
     /// Looking at photos still to be done, one kind after another.
     pub lined_up: VecDeque<Kind>,
     /// While only the best and most varied photos are shown, how many
@@ -217,6 +221,7 @@ impl Default for Library {
             shown: Vec::new(),
             arranged: 0,
             looks: Looks::default(),
+            pace: pace::Pace::default(),
             lined_up: VecDeque::new(),
             highlights: None,
             selected: BTreeSet::new(),
@@ -311,12 +316,6 @@ impl Library {
         }
     }
 
-    /// The library's folder and the photo shown, when there are both.
-    fn shown_entry(&self) -> Option<(PathBuf, &sin_catalog::Entry)> {
-        let entry = self.current().and_then(|at| self.catalog.get(at))?;
-        Some((self.root.clone()?, entry))
-    }
-
     /// The photo whose details the info panel shows.
     pub fn current(&self) -> Option<usize> {
         self.viewer.as_ref().map(|v| v.at).or(self.focus)
@@ -377,6 +376,7 @@ parts! {
     video => Video, video;
     sorting => Sorting, sort_through;
     looks => Looks, look;
+    pace => Pace, set_pace;
     studying => Studying, study;
     naming => Naming, naming;
     alikes => Alikes, alikes;

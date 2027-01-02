@@ -3,6 +3,7 @@
 use super::Library;
 
 mod compare;
+mod standing;
 
 pub(crate) const ZOOM_RANGE: (f32, f32) = (0.05, 16.0);
 
@@ -26,18 +27,22 @@ pub struct Viewer {
     pub slideshow: Option<Slideshow>,
     /// The photos shown beside this one, at most three.
     pub compare: Vec<usize>,
+    /// Once it is no longer among the photos shown, how many of them came
+    /// before it.
+    pub left: Option<usize>,
 }
 
 impl Viewer {
     #[must_use]
     pub const fn new(at: usize) -> Self {
-        Self { at, zoom: Zoom::Fit, pan: (0.0, 0.0), slideshow: None, compare: Vec::new() }
+        let (zoom, pan) = (Zoom::Fit, (0.0, 0.0));
+        Self { at, zoom, pan, slideshow: None, compare: Vec::new(), left: None }
     }
 
     /// Another photo in place of this one, whole; while comparing, the
     /// same part of it, as that is what is being compared.
     const fn go_to(&mut self, at: usize) {
-        self.at = at;
+        (self.at, self.left) = (at, None);
         if self.compare.is_empty() {
             (self.zoom, self.pan) = (Zoom::Fit, (0.0, 0.0));
         }
@@ -97,10 +102,18 @@ impl Library {
         self.retouch.leave_photo();
         self.faces.picked = None;
         self.sorting = self.sorting.take().filter(|sorting| sorting.done() > 0);
-        if let Some(viewer) = self.viewer.take() {
-            let at = self.shown_for(viewer.at);
-            self.come_back_to(at);
+        let near = self.viewer.as_ref().map(|viewer| self.nearest(self.shown_for(viewer.at)));
+        self.viewer = None;
+        if let Some(near) = near {
+            self.come_back_to(near);
         }
+    }
+
+    /// The photo itself, or if it has left those shown, the one now in its
+    /// place.
+    fn nearest(&self, at: usize) -> usize {
+        let beside = |steps| self.following(at, steps).filter(|_| self.left(at).is_some());
+        beside(1).or_else(|| beside(-1)).unwrap_or(at)
     }
 
     /// Goes to a photo in the grid, which is then chosen: with the others
@@ -125,7 +138,8 @@ impl Library {
 
     fn step_viewer(&mut self, steps: isize) {
         let Some(at) = self.viewer.as_ref().map(|v| self.shown_for(v.at)) else { return };
-        self.jump(self.following(at, steps).or_else(|| self.first_apart()));
+        let first = || self.first_apart().filter(|_| self.left(at).is_none());
+        self.jump(self.following(at, steps).or_else(first));
     }
 
     pub(super) fn jump(&mut self, next: Option<usize>) {
@@ -144,11 +158,8 @@ impl Library {
         viewer.slideshow = Some(Slideshow { next_at: now + show.interval, ..show });
         let on_screen = viewer.at;
         let at = self.shown_for(on_screen);
-        if self.following(at, 1) == Some(at) {
-            self.jump(self.first_apart());
-        } else {
-            self.step_viewer(1);
-        }
+        let next = self.following(at, 1).filter(|&next| next != at);
+        self.jump(next.or_else(|| self.first_apart()));
     }
 }
 

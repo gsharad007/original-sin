@@ -77,7 +77,7 @@ impl MediaKind {
 }
 
 /// What was read from one photo or video.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Facts {
     /// Where the file is, within its folder.
     pub path: PathBuf,
@@ -93,6 +93,9 @@ pub struct Facts {
     pub fraction: Option<Fraction>,
     /// When it was taken, in universal time, as the file says.
     pub utc: Option<UtcSecond>,
+    /// When a file to import was taken, in universal time, as its name says;
+    /// only known where nothing else says when.
+    pub named: Option<UtcSecond>,
     /// When the file was last changed.
     pub modified: Option<UtcSecond>,
     /// Its width and height.
@@ -133,6 +136,7 @@ impl Facts {
         local: None,
         fraction: None,
         utc: None,
+        named: None,
         modified: None,
         shape: None,
         camera: None,
@@ -174,10 +178,11 @@ impl Facts {
         self.local.filter(|_| self.is_photo() && !self.clock_guessed)
     }
 
-    /// The universal time the file was taken, or else last changed.
+    /// The universal time the file was taken, if only as its name says, or
+    /// else last changed.
     #[must_use]
     pub fn stamp(&self) -> Option<UtcSecond> {
-        self.taken_utc().or(self.modified)
+        self.taken_utc().or(self.named).or(self.modified)
     }
 
     /// The day the file was taken, by the local clock if known, else by its

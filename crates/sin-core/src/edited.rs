@@ -6,8 +6,31 @@ use std::collections::HashMap;
 use crate::facts::Facts;
 use crate::moment::UtcSecond;
 
-/// What Google adds to the name of an edited version.
-const MARK: &str = "-edited";
+/// What Google adds to the name of an edited version, in the languages it is
+/// known in. A Mac writes the French one with its accent apart.
+const MARKS: [&str; 10] = [
+    "-edited",
+    "-bearbeitet",
+    "-modifi\u{e9}",
+    "-modifie\u{301}",
+    "-modificato",
+    "-ha editado",
+    "-editat",
+    "-bewerkt",
+    "-edytowane",
+    "-\u{7de8}\u{96c6}\u{6e08}\u{307f}",
+];
+
+/// The mark in a name without its ending, if it is one of an edited version.
+pub(crate) fn mark_in(stem: &str) -> Option<&'static str> {
+    MARKS.into_iter().find(|mark| stem.contains(mark))
+}
+
+/// The name of the original, both without an ending, if this is that of an
+/// edited version.
+pub(crate) fn unmarked(stem: &str) -> Option<&str> {
+    MARKS.iter().find_map(|mark| stem.strip_suffix(mark))
+}
 
 /// The edited versions of an import that have an original there, each with
 /// where its originals are.
@@ -55,7 +78,8 @@ fn same_shot(edited: &Facts, shots: &Shots<'_>) -> Vec<usize> {
 /// The name of the original and when it was taken, which both versions share.
 fn shot(facts: &Facts) -> (String, Option<UtcSecond>) {
     let stem = facts.path().file_stem().unwrap_or_default().to_string_lossy();
-    (stem.replace(MARK, "").to_lowercase(), facts.taken_utc())
+    let original = mark_in(&stem).map_or_else(|| stem.to_string(), |mark| stem.replace(mark, ""));
+    (original.to_lowercase(), facts.taken_utc())
 }
 
 /// Whether the two are of one kind and look alike, as far as is known.
@@ -91,6 +115,18 @@ mod tests {
         let edited = Edited::of(&files);
         let originals = [0, 1, 2, 3, 4].map(|at| edited.originals_of(at).to_vec());
         assert_eq!(originals, [vec![], vec![2], vec![], vec![0], vec![]]);
+    }
+
+    #[test]
+    fn a_version_is_known_by_its_mark_in_every_language() {
+        for mark in MARKS {
+            let files = ["x.jpg".to_owned(), format!("x{mark}.jpg"), format!("y{mark}.jpg")];
+            let files = files.each_ref().map(|name| file(name));
+            assert_eq!(pairs(&files), [(1, vec![0])], "{mark}");
+            assert!(files[1].is_edited() && !files[0].is_edited(), "{mark}");
+            assert_eq!(unmarked(&format!("x{mark}")), Some("x"));
+            assert_eq!(unmarked(&format!("x{mark}(1)")), None, "the number is taken off first");
+        }
     }
 
     #[test]

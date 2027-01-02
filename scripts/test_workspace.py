@@ -1,6 +1,21 @@
 import unittest
 
-from workspace import Crate, Metadata, crates, libs, reaches, roots
+from workspace import Crate, Metadata, affected, crates, libs, reaches, roots, version_of, with_version
+
+WORKSPACE = """[workspace]
+members = ["crates/*"]
+
+[workspace.dependencies.serde]
+version = "1.0"
+
+[workspace.package] \N{NUMBER SIGN} shared
+edition = "2024"
+version = "0.1.0"
+
+[package]
+name = "root"
+version.workspace = true
+"""
 
 METADATA: Metadata = {
     "workspace_root": "/w",
@@ -123,6 +138,61 @@ class Reaches(unittest.TestCase):
 
     def test_only_members_are_keys(self) -> None:
         self.assertEqual(sorted(reaches(RESOLVED)), ["app", "core"])
+
+
+def member(name: str, *deps: tuple[str, str | None]) -> Metadata:
+    return {
+        "id": name,
+        "name": name,
+        "manifest_path": f"/w/crates/{name}/Cargo.toml",
+        "publish": None,
+        "dependencies": [{"name": dep, "kind": kind} for dep, kind in deps],
+        "targets": [],
+    }
+
+
+CHAIN: Metadata = {
+    "workspace_root": "/w",
+    "workspace_members": ["base", "mid", "tested", "apart"],
+    "packages": [
+        member("base"),
+        member("mid", ("base", None)),
+        member("tested", ("mid", "dev")),
+        member("apart", ("serde", None)),
+    ],
+}
+
+
+class Affected(unittest.TestCase):
+    def test_a_change_reaches_every_crate_built_or_tested_on_it(self) -> None:
+        self.assertEqual(affected(CHAIN, ["crates/base/src/lib.rs"]), ["base", "mid", "tested"])
+        self.assertEqual(affected(CHAIN, ["crates/apart/Cargo.toml"]), ["apart"])
+
+    def test_documents_reach_no_crate(self) -> None:
+        self.assertEqual(affected(CHAIN, ["README.md", "docs/a.md", ".claude/skills/a/SKILL.md", "LICENSE"]), [])
+
+    def test_anything_else_outside_a_crate_reaches_everything(self) -> None:
+        for path in ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "scripts/lib.sh", "data/table.csv"]:
+            with self.subTest(path=path):
+                self.assertIsNone(affected(CHAIN, ["README.md", path]))
+
+
+class Version(unittest.TestCase):
+    def test_the_workspace_version_is_read_past_a_dependency_table(self) -> None:
+        self.assertEqual(version_of(WORKSPACE), "0.1.0")
+
+    def test_setting_it_changes_that_line_alone(self) -> None:
+        self.assertEqual(with_version(WORKSPACE, "0.2.0"), WORKSPACE.replace('version = "0.1.0"', 'version = "0.2.0"'))
+
+    def test_a_single_crate_has_its_package_version(self) -> None:
+        text = '[package]\nname = "app"\nversion = "1.2.3"\n\n[dependencies]\nlog = { version = "0.4" }\n'
+        self.assertEqual(version_of(text), "1.2.3")
+        self.assertEqual(with_version(text, "1.3.0"), text.replace("1.2.3", "1.3.0"))
+
+    def test_a_manifest_without_a_version_has_none(self) -> None:
+        text = '[workspace]\nmembers = ["crates/*"]\n\n[workspace.dependencies]\nlog = "0.4"\n'
+        self.assertIsNone(version_of(text))
+        self.assertEqual(with_version(text, "1.0.0"), text)
 
 
 if __name__ == "__main__":

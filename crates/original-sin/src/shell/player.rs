@@ -8,7 +8,7 @@
 //! gone, the system clock keeps time instead.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
+use std::sync::mpsc::{Receiver, TryRecvError, channel, sync_channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -233,6 +233,9 @@ pub(crate) struct Player {
     playing: Option<Playback>,
     speaker: Option<Speaker>,
     open_speaker: fn() -> Option<Speaker>,
+    /// Gives the speaker once it is open, which may take a while, as for one
+    /// that sleeps. A video begins once it is.
+    opening: Option<Receiver<Option<Speaker>>>,
     tried_speaker: bool,
     /// There was a speaker once, so one is looked for again when it is gone.
     had_speaker: bool,
@@ -245,23 +248,42 @@ impl Player {
             playing: None,
             speaker: None,
             open_speaker,
+            opening: None,
             tried_speaker: false,
             had_speaker: false,
             muted: false,
         }
     }
 
-    /// Opens the speaker the first time a video plays, and again once the
-    /// one there was is gone; says whether it is another one now.
+    /// Has the speaker opened the first time a video plays, and again once
+    /// the one there was is gone; says whether it will be another one.
     fn open_speaker(&mut self) -> bool {
         let lost = self.speaker.as_ref().is_some_and(|speaker| speaker.shared.is_lost());
-        if self.tried_speaker && !lost {
+        if self.opening.is_some() || self.tried_speaker && !lost {
             return false;
         }
-        self.speaker = (self.open_speaker)().inspect(|speaker| speaker.shared.mute(self.muted));
+        let ((sender, opening), open) = (channel(), self.open_speaker);
+        thread::spawn(move || drop(sender.send(open())));
+        self.opening = Some(opening);
+        true
+    }
+
+    /// Takes the speaker once it is open; false while it is awaited.
+    fn has_opened(&mut self) -> bool {
+        let opened = match self.opening.as_ref().map(Receiver::try_recv) {
+            None => return true,
+            Some(Err(TryRecvError::Empty)) => return false,
+            Some(opened) => opened.ok().flatten(),
+        };
+        self.took_speaker(opened);
+        true
+    }
+
+    fn took_speaker(&mut self, opened: Option<Speaker>) {
+        self.opening = None;
+        self.speaker = opened.inspect(|speaker| speaker.shared.mute(self.muted));
         self.had_speaker |= self.speaker.is_some();
         self.tried_speaker = self.speaker.is_some() || !self.had_speaker;
-        lost || self.speaker.is_some()
     }
 
     /// Plays `path` from `from` seconds in. The video already paused
@@ -323,13 +345,13 @@ impl Player {
 
     /// Draws the pictures now due and tells the gallery what shows.
     pub(crate) fn tick(&mut self, ctx: &egui::Context, gallery: &mut Gallery) {
-        let speaker = self.speaker.as_ref();
-        let muted = self.muted;
+        let has_opened = self.has_opened();
+        let (speaker, muted) = (self.speaker.as_ref(), self.muted);
         let Some(playing) = &mut self.playing else {
             gallery.video = None;
             return;
         };
-        if let Some(frame) = playing.due(speaker) {
+        if let Some(frame) = has_opened.then(|| playing.due(speaker)).flatten() {
             playing.draw(&frame, ctx);
         }
         if playing.at_end() && playing.wanted {

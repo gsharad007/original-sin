@@ -59,7 +59,7 @@ fn sharing_needs_an_address_and_a_shared_album_opens_with_its_people() {
     library.family(Msg::People("nobody".into()));
     assert_eq!(library.family(Msg::Share), Vec::<Cmd>::new());
     assert_eq!(library.sharing.album.as_deref(), Some("Trip"), "the dialog stays");
-    assert_eq!(library.notice.as_deref(), Some("Write the email address of at least one person."));
+    assert_eq!(library.notice.as_deref(), Some("Not an email address: nobody"));
     library.shares.set("Trip", Share::new(ann(), true));
     library.family(Msg::Open("Trip".into()));
     assert_eq!(

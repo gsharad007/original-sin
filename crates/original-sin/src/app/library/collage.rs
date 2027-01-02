@@ -114,7 +114,7 @@ mod tests {
     use sin_stitch::collage::Shape;
 
     use super::*;
-    use crate::app::library::testing::{added_in_focus, library};
+    use crate::app::library::testing::library;
 
     fn made(library: &Library) -> Option<(usize, CollageOptions)> {
         match library.to_collage().len() {
@@ -154,7 +154,8 @@ mod tests {
         let path = PathBuf::from("Collages/Collage.jpg");
         let facts = Facts::bare(path.clone(), MediaKind::Photo, ContentHash::from_bytes([9; 32]));
         library.collage(Msg::Made("/lib".into(), Box::new(Ok(facts.clone()))));
-        added_in_focus(&library, &path);
+        let at = library.catalog.find(&path).expect("added");
+        assert_eq!((library.focus, library.selected.len()), (Some(at), 0));
         assert_eq!(library.overview.total, 3);
         let told = "Saved the collage as Collages/Collage.jpg.";
         assert_eq!((library.tasks.is_empty(), library.notice.as_deref()), (true, Some(told)));

@@ -39,10 +39,13 @@ fn settled<'a>(harness: &'a mut Harness<'static, Model>) -> Option<&'a Findings>
 
 fn settle(harness: &mut Harness<'static, Model>) {
     let selected = match &harness.state().screen {
-        Screen::Findings(findings) => findings.selected.clone(),
+        Screen::Findings(findings) => findings.selected.clone().map(|path| {
+            let beside = findings.beside(&path);
+            [Some(path), beside]
+        }),
         _ => None,
     };
-    if let Some(path) = selected {
+    for path in selected.into_iter().flatten().flatten() {
         drop(harness.state_mut().step(Msg::PreviewReady(path, None)));
     }
 }
@@ -216,7 +219,22 @@ fn failures_are_listed_with_their_reason() {
 #[test]
 fn a_cancelled_run_says_how_many_were_left_out() {
     let harness = harness(done(3, vec![copied("a.jpg", false)]));
-    harness.get_by_label_contains("2 photos not copied because the run was cancelled");
+    let title = harness.get_by_label("Not everything was copied.").rect();
+    let copied = harness.get_by_label_contains("1 photo copied").rect();
+    let left = harness.get_by_label("2 photos not copied because the run was cancelled").rect();
+    assert!(title.bottom() <= copied.top() && copied.bottom() <= left.top(), "in that order");
+    assert!(harness.query_by_label("All in.").is_none());
+}
+
+#[test]
+fn files_that_could_not_be_read_are_not_passed_over_at_the_end() {
+    let mut model = done(1, vec![copied("a.jpg", false)]);
+    if let Screen::Finished(finished) = &mut model.screen {
+        finished.unread = 2;
+    }
+    let harness = harness(model);
+    harness.get_by_label("Done, with problems.");
+    harness.get_by_label("2 photos could not be read");
 }
 
 #[test]

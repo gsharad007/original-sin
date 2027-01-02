@@ -22,7 +22,8 @@ fn photos_are_placed_where_the_click_fell_not_under_the_menu() {
     assert!(item.distance(spot) > 20.0);
     harness.get_by_label_contains("chosen photos here").click();
     harness.run();
-    let placed = placed_at(&harness);
+    let library = &harness.state().app.library;
+    let placed = library.current().and_then(|at| library.catalog.get(at)?.place()).expect("placed");
     let view = harness.state().app.map.view;
     let area = harness.ctx.content_rect();
     let size = (f64::from(area.width()), f64::from(area.height()));

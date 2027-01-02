@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use sin_backup::{Found, Lot, Order, Summary};
 
+mod comparing;
 mod steps;
 
 /// The two folders of a restore.
@@ -74,6 +75,10 @@ pub struct Restore {
     pub wanted: Wanted,
     /// Whether every file was read, to find those that went bad.
     pub deep: bool,
+    /// The comparison was stopped before it told anything.
+    pub stopped: bool,
+    /// Compare them once what goes on has stopped, as they were changed.
+    again: bool,
 }
 
 /// Where from and where to.
@@ -112,6 +117,8 @@ pub enum Msg {
     Picked(End, PathBuf),
     /// Read every file of both, to find those that went bad.
     Deep,
+    /// Compare the two again, once that was stopped.
+    Again,
     /// How the two compare; nothing if that was stopped.
     Compared(Look, Result<Option<Found>, String>),
     Want(Part, bool),

@@ -123,7 +123,7 @@ mod tests {
     use sin_core::{ContentHash, MediaKind, Said};
 
     use super::*;
-    use crate::app::library::testing::{added_in_focus, choosing, library};
+    use crate::app::library::testing::{choosing, library};
 
     #[test]
     fn the_chosen_photos_are_merged_in_the_order_shown() {
@@ -179,7 +179,8 @@ mod tests {
             ..Facts::bare(path.clone(), MediaKind::Photo, ContentHash::from_bytes([7; 32]))
         };
         library.merge(Msg::Merged("/lib".into(), Box::new(Ok(facts))));
-        let at = added_in_focus(&library, &path);
+        let at = library.catalog.find(&path).expect("added");
+        assert_eq!((library.focus, library.selected.len()), (Some(at), 0));
         let caption = library.catalog.get(at).and_then(Entry::caption).map(str::to_owned);
         assert_eq!(caption.as_deref(), Some("Dawn"));
         let told = "Saved the merged photo as a (HDR).tif.";

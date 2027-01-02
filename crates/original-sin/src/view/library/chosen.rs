@@ -7,10 +7,10 @@ use sin_catalog::{Edit, Flag, Label, Meta, Rating, Rotation};
 
 use super::fixed::{cross, line};
 use super::info::apply;
-use super::{badges, close_once_done, field, steady_menu};
+use super::{badges, close_once_done, field, menu, steady_menu, tagging};
 use crate::app::Msg;
 use crate::app::library::{Field, Library, browse, edit, organise};
-use crate::view::commands::{self, Command};
+use crate::view::commands;
 use crate::view::keys;
 use crate::{text, theme};
 
@@ -20,7 +20,7 @@ const MENU: f32 = 220.0;
 
 pub(super) fn show(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let photo = library.current().and_then(|at| library.catalog.get(at));
-    let meta = photo.map(|entry| entry.meta.clone()).unwrap_or_default();
+    let meta = photo.map(|entry| Meta::clone(&entry.meta)).unwrap_or_default();
     let meta = Meta { favorite: library.are_favourites(), ..meta };
     let bar = |ui: &mut egui::Ui| {
         let mut picked: Vec<Msg> = count(library, ui).into_iter().collect();
@@ -103,29 +103,20 @@ fn labels(current: Option<Label>, ui: &mut egui::Ui) -> Vec<Msg> {
     clicked.map(|label| apply(Edit::Label((current != Some(label)).then_some(label)))).collect()
 }
 
-const MENUS: [(&str, &[Command]); 2] = [("Share", &commands::SHARING), ("Make", &commands::MAKING)];
-
 /// Albums, tags, sharing, making and the trash.
 fn filing(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
     let album = steady_menu(ui, "Add to album", |ui| album_menu(library, ui));
-    let tag = steady_menu(ui, "Tag", |ui| tag_menu(library, ui));
-    let shown = MENUS.map(|(name, offered)| {
-        ui.menu_button(name, |ui| commands::buttons(offered, library, ui)).inner
-    });
+    let tag = steady_menu(ui, "Tag", |ui| tagging::show(library, ui));
+    let share = ui.menu_button("Share", |ui| menu::sharing::show(library, ui)).inner;
+    let make = |ui: &mut egui::Ui| commands::buttons(&commands::MAKING, library, ui);
+    let make = ui.menu_button("Make", make).inner;
     let trash = trash(ui).then(|| organise::Msg::Trash.into());
-    [album, tag].into_iter().chain(shown).flatten().flatten().chain(trash).collect()
+    [album, tag, share, make].into_iter().flatten().flatten().chain(trash).collect()
 }
 
 fn trash(ui: &mut egui::Ui) -> bool {
     let hint = keys::with_key(ui, "Move to trash\u{2026}", "file.trash");
     ui.button("\u{1f5d1}").on_hover_text(hint).clicked()
-}
-
-fn tag_menu(library: &Library, ui: &mut egui::Ui) -> Vec<Msg> {
-    ui.set_max_width(MENU);
-    let picked = field(library, ui, Field::Tag, "beach, Places/France");
-    close_once_done(&picked, ui);
-    picked
 }
 
 /// A new album by name, or any there is already.

@@ -101,7 +101,7 @@ fn a_photo_gone_from_its_folder_is_named_no_more_but_one_on_a_missing_disk_is() 
     assert_eq!(named(&unsaved, root.path()), ["0.jpg", "2.jpg"]);
     let disk = root.path().join("disk");
     std::fs::write(&disk, "in the way").expect("a file");
-    let item = (PathBuf::from("0.jpg"), 0, starred());
+    let item = (PathBuf::from("0.jpg"), 0, starred().into());
     assert!(unsaved.save(Save::Meta(disk.clone(), vec![item], None)).is_err());
     std::fs::remove_file(&disk).expect("unplugged");
     assert_eq!(named(&unsaved, &disk), ["0.jpg"]);
@@ -111,7 +111,7 @@ fn a_photo_gone_from_its_folder_is_named_no_more_but_one_on_a_missing_disk_is() 
 fn only_what_is_said_of_a_deleted_copy_is_let_go() {
     let (root, mut unsaved) = stuck();
     let root = root.path();
-    let copy = |name: &str, copy| (PathBuf::from(name), copy, starred());
+    let copy = |name: &str, copy| (PathBuf::from(name), copy, starred().into());
     let copies = vec![copy("0.jpg", 1), copy("0.jpg", 2), copy("1.jpg", 1)];
     for (name, copy, _) in &copies {
         let sidecar = format!("{}.copy{copy}.xmp", name.display());
@@ -126,7 +126,7 @@ fn only_what_is_said_of_a_deleted_copy_is_let_go() {
 #[test]
 fn a_photo_of_the_same_name_in_another_library_waits_on() {
     let ((here, mut unsaved), (there, _)) = (stuck(), stuck());
-    let item = (PathBuf::from("0.jpg"), 0, starred());
+    let item = (PathBuf::from("0.jpg"), 0, starred().into());
     assert!(unsaved.save(Save::Meta(there.path().into(), vec![item], None)).is_err());
     unsaved.follow(here.path(), &Job::Trash(vec!["0.jpg".into()]), &[("0.jpg".into(), Ok(()))]);
     assert_eq!(named(&unsaved, here.path()), ["1.jpg", "2.jpg"]);

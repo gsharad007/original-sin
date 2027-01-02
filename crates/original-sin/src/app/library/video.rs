@@ -169,8 +169,8 @@ impl Library {
 }
 
 impl Library {
-    /// Reads the library again to show the new copy, now or once the work
-    /// in the way is done. What it says stays on screen.
+    /// Reads the library again to show a new copy or folder, now or once
+    /// the work in the way is done. What was said of it stays on screen.
     pub(super) fn read_again(&mut self) -> Vec<Cmd> {
         let busy = self.tasks.is_running(Kind::Open) || self.tasks.clash(Kind::Open).is_some();
         match self.root.clone() {

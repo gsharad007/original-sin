@@ -113,14 +113,14 @@ fn one_of_each(o: &Overview) -> impl Iterator<Item = Named> {
     rows.map(|((name, shown), count)| (name.to_owned(), "Collection", count, shown))
 }
 
-/// Years and months, dates known only roughly, and trips.
+/// Years and months, dates known only roughly, and trips, the newest first.
 fn times(o: &Overview) -> impl Iterator<Item = Named> {
     let trips = o.trips.iter().rev();
     let trips = trips.map(|t| (t.title(), "Trip", t.count, Collection::Event(t.first, t.last)));
     let roughly = o.roughly.iter();
     let roughly =
         roughly.map(|&(when, n)| (when.to_string(), "Dates", n, Collection::Roughly(when)));
-    o.years.iter().rev().flat_map(months).chain(roughly).chain(trips)
+    o.years.iter().flat_map(months).chain(roughly).chain(trips)
 }
 
 fn months(year: &Year) -> Vec<Named> {

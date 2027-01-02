@@ -3,16 +3,19 @@
 //! Resizing runs SIMD convolution through `fast_image_resize`, many times
 //! faster than the `image` crate's filters at the same quality. JPEGs far
 //! larger than needed are decoded at a half, a quarter or an eighth of
-//! their size by `jpeg-decoder`, which skips most of the work.
+//! their size, which skips most of the work: here where they are of the
+//! usual kind, else by `jpeg-decoder`.
 
-use fast_image_resize::images::{Image, ImageRef};
+use fast_image_resize::images::{CroppedImage, Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::imageops;
 use image::metadata::Orientation;
 use image::{DynamicImage, GrayImage, RgbImage, RgbaImage};
 use jpeg_decoder::{Decoder, PixelFormat};
 
-use crate::colour;
+use crate::develop::Part;
+use crate::small::levels::only_levels;
+use crate::{colour, small};
 
 fn options() -> ResizeOptions {
     ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
@@ -32,16 +35,29 @@ pub fn resized(image: &DynamicImage, width: u32, height: u32) -> DynamicImage {
 /// Pixels with transparency resized to exactly `width` by `height`.
 #[must_use]
 pub fn resized_rgba(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
-    let (width, height) = (width.max(1), height.max(1));
-    let fast = || {
-        let source =
-            ImageRef::new(image.width(), image.height(), image.as_raw(), PixelType::U8x4).ok()?;
-        let mut out = Image::new(width, height, PixelType::U8x4);
-        Resizer::new().resize(&source, &mut out, &options()).ok()?;
-        RgbaImage::from_raw(width, height, out.into_vec())
-    };
-    fast()
-        .unwrap_or_else(|| imageops::resize(image, width, height, imageops::FilterType::CatmullRom))
+    resized_part(image, Part::all(image.dimensions()), (width, height))
+}
+
+/// As [`resized_rgba`], only part of the picture, as if there were no more
+/// of it.
+#[must_use]
+pub fn resized_part(image: &RgbaImage, part: Part, size: (u32, u32)) -> RgbaImage {
+    let size = (size.0.max(1), size.1.max(1));
+    quickly(image, part, size).unwrap_or_else(|| {
+        let (left, top) = part.corner;
+        let part = imageops::crop_imm(image, left, top, part.size.0, part.size.1);
+        imageops::resize(&*part, size.0, size.1, imageops::FilterType::CatmullRom)
+    })
+}
+
+fn quickly(image: &RgbaImage, part: Part, (width, height): (u32, u32)) -> Option<RgbaImage> {
+    let ((left, top), (across, down)) = (part.corner, part.size);
+    let whole =
+        ImageRef::new(image.width(), image.height(), image.as_raw(), PixelType::U8x4).ok()?;
+    let part = CroppedImage::new(&whole, left, top, across, down).ok()?;
+    let mut out = Image::new(width, height, PixelType::U8x4);
+    Resizer::new().resize(&part, &mut out, &options()).ok()?;
+    RgbaImage::from_raw(width, height, out.into_vec())
 }
 
 /// The size of `width` by `height` scaled to fit in a square of `side`,
@@ -58,6 +74,15 @@ pub fn fit(width: u32, height: u32, side: u32) -> (u32, u32) {
         u32::try_from(rounded).unwrap_or(side).max(1)
     };
     (scaled(width), scaled(height))
+}
+
+/// The most pixels a byte of a JPEG stands for: past what a picture of one
+/// colour comes to.
+const MOST_IN_A_BYTE: usize = 1024;
+
+/// Whether a JPEG of so many bytes could be as large as it says.
+fn holds(bytes: &[u8], (width, height): (u16, u16)) -> bool {
+    usize::from(width) * usize::from(height) / MOST_IN_A_BYTE <= bytes.len()
 }
 
 /// `image` scaled down to fit in a square of `side`; never enlarged.
@@ -78,13 +103,11 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
     }
     let mut decoder = Decoder::new(bytes);
     decoder.read_info().ok()?;
-    let whole = decoder.info()?;
+    let whole = decoder.info().filter(|whole| holds(bytes, (whole.width, whole.height)))?;
     if u32::from(whole.width.max(whole.height)) < side.saturating_mul(2) {
         return None;
     }
-    let request = u16::try_from(side).unwrap_or(u16::MAX);
-    let scaled = decoder.scale(request, request).ok()?;
-    let image = pixels_of(&mut decoder, scaled)?;
+    let image = jpeg_pixels(&mut decoder, (bytes, side))?;
     let profile = colour::source(bytes, decoder.icc_profile());
     let mut image = colour::into_srgb(image, profile.as_ref());
     if let Some(orientation) = decoder.exif_data().and_then(Orientation::from_exif_chunk) {
@@ -100,10 +123,30 @@ pub fn jpeg_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
 pub fn jpeg_unturned(bytes: &[u8], side: u32) -> Option<(DynamicImage, Option<Vec<u8>>)> {
     let mut decoder = Decoder::new(bytes);
     decoder.read_info().ok()?;
+    decoder.info().filter(|whole| holds(bytes, (whole.width, whole.height)))?;
+    let image = jpeg_pixels(&mut decoder, (bytes, side))?;
+    Some((image, decoder.icc_profile()))
+}
+
+/// The pixels of a JPEG no smaller than `side`, in its own colours.
+fn jpeg_pixels(decoder: &mut Decoder<&[u8]>, (bytes, side): (&[u8], u32)) -> Option<DynamicImage> {
+    let whole = decoder.info().map_or(0, |whole| whole.width.max(whole.height));
+    let is_eighth_enough = u32::from(whole) / 8 >= side;
+    small::decoded(bytes, side)
+        .and_then(small::Small::picture)
+        .or_else(|| is_eighth_enough.then(|| coarse_pixels(bytes, side)).flatten())
+        .or_else(|| usual_pixels(decoder, side))
+}
+
+/// An eighth of a JPEG coded coarse to fine.
+fn coarse_pixels(bytes: &[u8], side: u32) -> Option<DynamicImage> {
+    usual_pixels(&mut Decoder::new(&*only_levels(bytes)?), side)
+}
+
+fn usual_pixels(decoder: &mut Decoder<&[u8]>, side: u32) -> Option<DynamicImage> {
     let request = u16::try_from(side).unwrap_or(u16::MAX);
     let scaled = decoder.scale(request, request).ok()?;
-    let image = pixels_of(&mut decoder, scaled)?;
-    Some((image, decoder.icc_profile()))
+    pixels_of(decoder, scaled)
 }
 
 /// The decoded pixels, when they are grey or colour, eight bits a channel.
@@ -144,6 +187,16 @@ mod tests {
         assert!(fitted(&stripes(40, 20), 100).is_none(), "small enough already");
         let shrunk = fitted(&stripes(400, 200), 100).expect("shrunk");
         assert_eq!((shrunk.dimensions(), shrunk.color()), ((100, 50), ColorType::Rgb8));
+    }
+
+    #[test]
+    fn only_a_part_past_the_edge_is_left_to_the_slower_way() {
+        let image = stripes(40, 20).into_rgba8();
+        let part = |corner| Part { corner, size: (30, 15) };
+        let quick = quickly(&image, part((10, 5)), (15, 8)).expect("quick");
+        assert_eq!(quick, resized_part(&image, part((10, 5)), (15, 8)));
+        assert!(quickly(&image, part((11, 5)), (15, 8)).is_none());
+        assert_eq!(resized_part(&image, part((11, 5)), (15, 8)).dimensions(), (15, 8));
     }
 
     #[test]
@@ -197,6 +250,16 @@ mod tests {
         let length = u16::try_from(2 + 6 + tiff.len()).expect("small");
         let app1 = [&[0xFF, 0xE1], length.to_be_bytes().as_slice(), b"Exif\0\0", &tiff].concat();
         [&jpeg[..2], &app1, &jpeg[2..]].concat()
+    }
+
+    #[test]
+    fn a_jpeg_too_short_for_its_size_is_left_but_one_colour_is_not() {
+        let plain = encode_jpeg(&RgbImage::from_pixel(1600, 1600, Rgb([255; 3])).into(), 90);
+        assert!(jpeg_at(&plain, 200).is_some() && jpeg_unturned(&plain, 200).is_some());
+        assert!(holds(&[0; 100], (1024, 100)) && !holds(&[0; 100], (1024, 101)));
+        let frame = plain.windows(2).position(|pair| pair == [0xFF, 0xC0]).expect("a frame");
+        let huge = [&plain[..frame + 5], &[0xFF; 4], &plain[frame + 9..]].concat();
+        assert!(jpeg_at(&huge, 200).is_none() && jpeg_unturned(&huge, 200).is_none());
     }
 
     #[test]

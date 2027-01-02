@@ -21,7 +21,7 @@ mod written;
 
 pub use curve::{Curve, Line};
 pub use effects::{Effect, Effects, Tint, hue_colour};
-pub use hues::{BANDS, Bands, Neutral, Part};
+pub use hues::{BANDS, Bands, Blend, Neutral, Part};
 pub use local::{Area, Local};
 pub use mend::{Mend, Patch, Point};
 pub use optics::{Lens, Optic, Optics, Reading, Warp};
@@ -31,7 +31,7 @@ use sin_cast::SaturatingFrom;
 pub(crate) use written::{NAMES, properties, take};
 
 mod tone;
-pub use tone::{Grade, Levels};
+pub use tone::{Grade, Levels, Mix};
 
 mod geometry;
 pub use geometry::{Mapping, Straighten};

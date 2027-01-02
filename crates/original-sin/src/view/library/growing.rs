@@ -5,7 +5,7 @@
 use eframe::egui::{self, RichText};
 use sin_catalog::Collection;
 use sin_video::grow::{GrowOptions, Pace};
-use sin_video::slideshow::FOLDER;
+use sin_video::slideshow::{FOLDER, Size};
 
 use super::movie::{music, row};
 use super::{button_row, dialog_over, minutes, muted};
@@ -74,7 +74,7 @@ fn span(library: &Library) -> String {
 }
 
 fn settings(options: &GrowOptions, ui: &mut egui::Ui) -> Vec<Msg> {
-    let sizes = super::movie::sizes();
+    let sizes: Vec<(String, Size)> = Size::ALL.iter().map(|s| (s.name.to_owned(), *s)).collect();
     let paces: Vec<(String, Pace)> = Pace::ALL.iter().map(|p| (p.name.to_owned(), *p)).collect();
     let mut picked: Vec<Msg> = [
         row(ui, "Size", (&sizes, options.size)).map(|size| Growing::Size(size).into()),

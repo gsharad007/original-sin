@@ -8,10 +8,10 @@ case "$(uname -s)" in
     if [ -n "${GITHUB_ENV:-}" ]; then printf 'SIN_REQUIRE_%s=1\n' GPU FFMPEG >> "$GITHUB_ENV"; fi
     ;;
   MINGW* | MSYS*)
-    command -v unzip || choco install unzip --yes --no-progress
+    command -v unzip || choco install unzip --yes --no-progress --require-checksums
     [ "${1:-}" = "--tests" ] || exit 0
     for wait in 10 30 60 0; do
-      choco install ffmpeg --yes --no-progress && break
+      choco install ffmpeg --yes --no-progress --require-checksums && break
       [ "$wait" -gt 0 ] || { echo "ffmpeg cannot be installed"; exit 1; }
       sleep "$wait"
     done

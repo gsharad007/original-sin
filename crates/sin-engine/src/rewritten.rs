@@ -15,7 +15,7 @@ const FILE: &str = "rewritten.tsv";
 
 /// Each rewritten photo's hash now, with its first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Rewritten {
+pub(crate) struct Rewritten {
     first: HashMap<ContentHash, ContentHash>,
 }
 
@@ -26,8 +26,7 @@ fn file(folder: &Path) -> PathBuf {
 impl Rewritten {
     /// One line per rewrite: the hash now, then the first, apart by a tab.
     /// Broken lines are skipped.
-    #[must_use]
-    pub fn load(folder: &Path) -> Self {
+    pub(crate) fn load(folder: &Path) -> Self {
         let text = fs::read_to_string(file(folder)).unwrap_or_default();
         let pair = |line: &str| {
             let (now, first) = line.split_once('\t')?;
@@ -38,8 +37,7 @@ impl Rewritten {
 
     /// The photo's first hash: the one it had before this app once wrote into
     /// it, or `content` if it never did.
-    #[must_use]
-    pub fn first(&self, content: ContentHash) -> ContentHash {
+    pub(crate) fn first(&self, content: ContentHash) -> ContentHash {
         self.first.get(&content).copied().unwrap_or(content)
     }
 }

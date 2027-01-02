@@ -17,7 +17,7 @@ fn copies() -> Library {
         entry
     };
     let mut tagged = look("copy.jpg", 1, 0);
-    tagged.meta = Edit::AddTag(Tag::parse("sea").expect("tag")).applied(&tagged.meta);
+    tagged.meta = Edit::AddTag(Tag::parse("sea").expect("tag")).applied(&tagged.meta).into();
     let near = look("near.jpg", 3, 0x3FF);
     opened(vec![look("best.jpg", 1, 0), tagged, look("maybe.jpg", 2, 0), near])
 }

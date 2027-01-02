@@ -58,11 +58,9 @@ pub(super) fn show(library: &Library, gallery: &Gallery, at: usize, ui: &mut egu
 /// The photos up to so many steps either side of the one at `at`.
 fn near(library: &Library, at: usize, either: i32) -> Vec<(i32, usize)> {
     let standing = library.shown_for(at);
-    let Some(here) = library.shown.iter().position(|&shown| shown == standing) else {
-        return Vec::new();
-    };
-    let there = |steps| here.checked_add_signed(isize::try_from(steps).ok()?);
-    let photo = |steps| Some((steps, *library.shown.get(there(steps)?)?));
+    let Some(here) = library.standing(standing) else { return Vec::new() };
+    let there = |steps| library.shown.get(here.step(isize::try_from(steps).ok()?)?).copied();
+    let photo = |steps| Some((steps, if steps == 0 { Some(standing) } else { there(steps) }?));
     (-either..=either).filter_map(photo).collect()
 }
 

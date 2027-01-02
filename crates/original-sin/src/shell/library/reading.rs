@@ -9,13 +9,15 @@ use sin_imaging::kept::Kept as _;
 use sin_text::Reader;
 
 use super::super::{Post, cache_folder};
+use super::downloading::Downloading;
 use crate::app::library::writing::{Msg, Reading};
 use crate::app::tasks::Kind;
 
 /// Reads the photos, downloading the models the first time.
 pub(super) fn read(reading: Reading, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
     let cache = cache_folder();
-    let reader = reader(web, cache.as_deref());
+    let models = (Kind::Writing, sin_cloud::models::TEXT_MEGABYTES);
+    let reader = reader(&Downloading::new((web, cancel), post, models), cache.as_deref());
     read_with(reading, reader, (cache.as_deref(), cancel), post);
 }
 

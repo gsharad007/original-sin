@@ -161,4 +161,8 @@ impl sin_cast::SaturatingFrom<usize> for u64
 pub fn u64::saturating_from(usize) -> Self
 impl sin_cast::SaturatingFrom<usize> for u8
 pub fn u8::saturating_from(usize) -> Self
+pub fn sin_cast::nearest_byte(f32) -> u8
+pub fn sin_cast::nearest_short(f32) -> u16
+pub fn sin_cast::nearest_whole(f32) -> i32
+pub fn sin_cast::parted(f32) -> (usize, f32)
 pub fn sin_cast::pixel_count(f64) -> u32

@@ -6,6 +6,8 @@ use sin_core::{
 use super::record::Basics;
 use super::*;
 
+mod again;
+
 pub(super) fn item(name: &str, bytes: u64) -> Item {
     Item {
         relative: PathBuf::from(name),
@@ -102,10 +104,8 @@ fn a_missing_or_foreign_file_gives_an_empty_cache() {
 fn a_scan_stored_by_another_version_is_ignored() {
     let folder = tempfile::tempdir().expect("temp");
     let file = folder.path().join("old");
-    let stale = Stored {
-        version: VERSION + 1,
-        entries: vec![(key_of(&item("a.jpg", 4321)), record_of(&known("a.jpg")))],
-    };
+    let entries = vec![(key_of(&item("a.jpg", 4321)), record_of(&known("a.jpg")))];
+    let stale = (VERSION + 1, entries);
     fs::write(&file, postcard::to_stdvec(&stale).expect("encode")).expect("write");
     assert!(Cache::load(Some(&file)).lookup(&item("a.jpg", 4321)).is_none());
 }

@@ -90,7 +90,7 @@ mod tests {
         assert_eq!(gazetteer.len(), 1);
         let loaded = load(cache.path()).expect("saved");
         let name = loaded.name_of(sin_core::Place::try_new(48.86, 2.34, None).expect("place"));
-        assert_eq!(name.map(|n| n.country), Some("France".to_owned()));
+        assert_eq!(name.map(|n| n.country.clone()), Some("France".to_owned()));
     }
 
     #[test]

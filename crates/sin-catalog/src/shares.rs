@@ -10,6 +10,8 @@ use std::mem::take;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Moves;
+
 mod people;
 
 pub use people::Grant;
@@ -144,6 +146,12 @@ impl Shares {
         self.albums.remove(album)
     }
 
+    /// Follows photos to their new paths, so that they are neither sent again
+    /// nor sent back to who added them.
+    pub fn follow(&mut self, moves: &Moves) {
+        self.albums.values_mut().for_each(|share| share.follow(moves));
+    }
+
     /// Takes in another copy of the record, such as one a sync service
     /// kept when two computers changed it at once: nothing either knew of
     /// is lost, and where both name a copy, this one's is kept.
@@ -219,6 +227,18 @@ impl Share {
         let new = Sent { id: id.to_owned(), look: look.to_owned() };
         if let Some(old) = self.sent.insert(key.to_owned(), new).filter(|old| old.id != id) {
             self.stale.insert(old.id);
+        }
+    }
+
+    /// Follows photos to their new paths, whether they were sent or received.
+    pub fn follow(&mut self, moves: &Moves) {
+        let went = self.sent.extract_if(.., |key, _| moves.to(key).is_some());
+        for (from, sent) in went.collect::<Vec<_>>() {
+            let to = moves.to(&from).unwrap_or(&from);
+            self.sent_copy(to, &sent.id, &sent.look);
+        }
+        for key in self.received.values_mut() {
+            moves.to(key).into_iter().for_each(|to| key.clone_from(to));
         }
     }
 

@@ -88,12 +88,8 @@ impl Library {
     /// Where the photos to print are: the one in the viewer, else the chosen
     /// ones in the order shown, else every one shown; never videos.
     pub fn print_photos(&self) -> Vec<usize> {
-        let at: Vec<usize> = match &self.viewer {
-            Some(viewer) => vec![viewer.at],
-            None if self.selected.is_empty() => self.shown.clone(),
-            None => self.shown.iter().copied().filter(|at| self.selected.contains(at)).collect(),
-        };
-        at.into_iter().filter(|&at| self.catalog.get(at).is_some_and(|e| !e.is_video())).collect()
+        let photos = self.taken().into_iter();
+        photos.filter(|&at| self.catalog.get(at).is_some_and(|e| !e.is_video())).collect()
     }
 
     pub fn to_print(&self) -> Vec<SheetItem> {

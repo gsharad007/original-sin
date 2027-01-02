@@ -1,4 +1,5 @@
 use super::*;
+use crate::catalog::found::found_once;
 
 const TOWNS: &str = "Paris\tFrance\t48.85\t2.35\nLisbon\tPortugal\t38.72\t-9.14\n";
 
@@ -19,13 +20,31 @@ fn kept(catalog: &Catalog) -> [usize; 4] {
 fn day_out() -> Catalog {
     let mut photos: Vec<Entry> = (0..6)
         .map(|n| {
-            entry(&format!("day/{n}.jpg"), Some(&format!("2024:05:01 10:00:0{n}")), paris().meta)
+            entry(
+                &format!("day/{n}.jpg"),
+                Some(&format!("2024:05:01 10:00:0{n}")),
+                Meta::clone(&paris().meta),
+            )
         })
         .collect();
     for photo in &mut photos {
         photo.facts.camera = Camera::parse("Pixel");
     }
     Catalog::new(photos, Albums::default())
+}
+
+/// A core that waits for the others takes up other work, which may ask for
+/// what it is looking for itself.
+#[test]
+fn what_is_looked_for_can_be_asked_for_meanwhile() {
+    let (done, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let cell = std::sync::OnceLock::new();
+        let found = *found_once(&cell, || 1 + found_once(&cell, || 1));
+        done.send(found).expect("still waited for");
+    });
+    let found = told.recv_timeout(std::time::Duration::from_secs(20));
+    assert_eq!(found, Ok(1), "it waits for itself");
 }
 
 #[test]
@@ -55,10 +74,10 @@ fn what_is_found_follows_photos_that_come_go_or_change_their_time() {
 #[test]
 fn a_raw_file_moved_away_from_its_photo_is_no_longer_kept_with_it() {
     let when = Some("2024:05:01 10:00:00");
-    let pair = ["a.jpg", "a.dng"].map(|name| entry(name, when, Meta::default()));
+    let pair = ["day/a.jpg", "day/a.dng"].map(|name| entry(name, when, Meta::default()));
     let mut catalog = Catalog::new(pair.into(), Albums::default());
     assert_eq!(catalog.stacks().len(), 1);
-    assert!(catalog.relocate(Path::new("a.dng"), "raw/a.dng".into()).is_some());
+    assert!(moved(&mut catalog, "day/a.dng", "raw/a.dng"));
     assert!(catalog.stacks().is_empty());
 }
 
@@ -126,4 +145,25 @@ fn a_star_leaves_the_counts_that_cannot_have_changed() {
     let before = catalog.apply(&[0], &Edit::Place(None));
     catalog.recount(&mut overview, &before);
     assert_eq!((overview.favorites, overview.in_bursts), (5, 6));
+}
+
+#[test]
+fn what_a_photo_taken_out_had_no_part_in_is_not_looked_for_again() {
+    let mut catalog = day_out();
+    catalog.entries.push(entry("alone.jpg", None, Meta::default()));
+    let bursts = catalog.bursts().to_vec();
+    let copies = catalog.copies().groups.clone();
+    assert!(!bursts.is_empty() && !copies.is_empty() && catalog.stacks().is_empty());
+    drop(catalog.remove(&["alone.jpg".into()]));
+    let found = &catalog.found;
+    assert_eq!(found.bursts.get(), Some(&bursts));
+    assert_eq!(found.copies.get().map(|found| &found.groups), Some(&copies));
+    assert_eq!(found.taken.get().map(Vec::len), Some(6));
+}
+
+#[test]
+fn words_written_in_a_photo_are_kept_with_it() {
+    let mut catalog = day_out();
+    catalog.read(|_| vec!["menu".into()]);
+    assert!(catalog.entries().iter().all(|entry| entry.writing == ["menu"]));
 }

@@ -2,110 +2,16 @@
 //! data without losing any of it: each sample is predicted from the ones
 //! before it and only the Huffman-coded difference is kept.
 
+use rayon::prelude::*;
+use sin_cast::SaturatingFrom;
+
+use super::bits::Reader;
+
+pub(crate) mod codes;
+pub(super) use codes::Table;
+
 /// No frame may hold more samples than this, a 400-megapixel tile.
 const MOST_SAMPLES: usize = 400_000_000;
-
-/// One Huffman table, by code length, as in T.81 annex F.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Table {
-    /// The largest code of each length, or none.
-    largest: [i32; 17],
-    /// Where each length's symbols start, less its smallest code.
-    offset: [i32; 17],
-    symbols: Vec<u8>,
-}
-
-impl Table {
-    /// The table with `counts[n]` codes of length `n + 1`, standing for
-    /// `symbols` in turn.
-    pub(super) fn new(counts: &[u8], symbols: &[u8]) -> Option<Self> {
-        let mut table = Self { largest: [-1; 17], offset: [0; 17], symbols: symbols.to_vec() };
-        let (mut code, mut index) = (0_i32, 0_i32);
-        let lengths = table.offset.iter_mut().zip(table.largest.iter_mut()).skip(1);
-        for ((offset, largest), &count) in lengths.zip(counts) {
-            let count = i32::from(count);
-            if count > 0 {
-                *offset = index - code;
-                code += count;
-                index += count;
-                *largest = code - 1;
-            }
-            code <<= 1;
-        }
-        (usize::try_from(index).ok()? <= symbols.len()).then_some(table)
-    }
-
-    pub(super) fn decode(&self, bits: &mut Bits<'_>) -> Option<u8> {
-        let mut code = 0_i32;
-        for (&largest, &offset) in self.largest.iter().zip(&self.offset).skip(1) {
-            code = (code << 1) | i32::from(bits.bit());
-            if code <= largest {
-                let at = usize::try_from(code + offset).ok()?;
-                return self.symbols.get(at).copied();
-            }
-        }
-        None
-    }
-}
-
-/// The coded data a bit at a time, skipping the stuffed zero after each
-/// 0xFF, and reading zeros past the end or a marker. Plain data, which
-/// has no stuffing or markers, is read as it is.
-pub(super) struct Bits<'a> {
-    data: &'a [u8],
-    at: usize,
-    byte: u8,
-    left: u8,
-    stuffed: bool,
-}
-
-impl<'a> Bits<'a> {
-    const fn new(data: &'a [u8]) -> Self {
-        Self { data, at: 0, byte: 0, left: 0, stuffed: true }
-    }
-
-    pub(super) const fn plain(data: &'a [u8]) -> Self {
-        Self { data, at: 0, byte: 0, left: 0, stuffed: false }
-    }
-
-    fn bit(&mut self) -> u8 {
-        if self.left == 0 {
-            self.byte = self.next_byte();
-            self.left = 8;
-        }
-        self.left -= 1;
-        (self.byte >> self.left) & 1
-    }
-
-    fn next_byte(&mut self) -> u8 {
-        let Some(&byte) = self.data.get(self.at) else { return 0 };
-        if byte == 0xFF && self.stuffed {
-            match self.data.get(self.at + 1) {
-                Some(0) => self.at += 2,
-                _ => return 0,
-            }
-        } else {
-            self.at += 1;
-        }
-        byte
-    }
-
-    pub(super) fn bits(&mut self, count: u8) -> i32 {
-        (0..count).fold(0, |value, _| (value << 1) | i32::from(self.bit()))
-    }
-
-    /// Skips to the byte after the next restart marker.
-    fn restart(&mut self) {
-        self.left = 0;
-        while let Some(pair) = self.data.get(self.at..self.at + 2) {
-            self.at += 1;
-            if matches!(pair, [0xFF, 0xD0..=0xD7]) {
-                self.at += 1;
-                return;
-            }
-        }
-    }
-}
 
 /// What the frame and scan headers say.
 #[derive(Clone, Debug, Default)]
@@ -228,7 +134,7 @@ fn start_frame(body: &[u8], frame: &mut Frame) -> Option<()> {
 
 fn start_scan(body: &[u8], frame: &mut Frame) -> Option<()> {
     let count = usize::from(*body.first()?);
-    if count != frame.components {
+    if count == 0 || count != frame.components {
         return None;
     }
     frame.tables = (0..count)
@@ -241,27 +147,17 @@ fn start_scan(body: &[u8], frame: &mut Frame) -> Option<()> {
     ((1..=7).contains(&frame.predictor) && transform == 0).then_some(())
 }
 
-/// Every sample of the scan, each its prediction plus the coded difference.
+/// Every sample of the scan. The rows from one restart marker to the next
+/// need nothing of the others, and are decoded side by side.
 fn samples(frame: &Frame, chosen: &[&Table], data: &[u8]) -> Option<Decoded> {
-    let (width, components) = (frame.width, frame.components);
-    let rows_per_restart = rows_per_restart(frame)?;
-    let mut out = vec![0_u16; width * components * frame.height];
-    let mut bits = Bits::new(data);
-    let place = Place { width, components, predictor: frame.predictor };
-    let initial = 1_i32 << (frame.precision - 1);
-    for y in 0..frame.height {
-        let first_line = y % rows_per_restart == 0;
-        if first_line && y > 0 {
-            bits.restart();
-        }
-        for (x, (c, table)) in
-            (0..width).flat_map(|x| chosen.iter().enumerate().map(move |c| (x, c)))
-        {
-            let predicted = place.predict(&out, (x, y, c), first_line, initial);
-            let value = predicted.wrapping_add(difference(table, &mut bits)?);
-            *out.get_mut((y * width + x) * components + c)? = u16::try_from(value & 0xFFFF).ok()?;
-        }
-    }
+    let row = frame.width * frame.components;
+    let part = rows_per_restart(frame)?.saturating_mul(row).max(1);
+    let mut out = vec![0_u16; row * frame.height];
+    let mut scans = codes::pieces(data);
+    scans.resize_with(scans.len().max(out.len().div_ceil(part)), Vec::new);
+    let lines = Lines { row, predictor: frame.predictor, middle: 1 << (frame.precision - 1) };
+    let parts = out.par_chunks_mut(part).zip(&scans);
+    parts.map(|(part, scan)| lines.decoded(part, chosen, scan)).collect::<Option<()>>()?;
     Some(Decoded::of(frame, out))
 }
 
@@ -276,40 +172,57 @@ const fn rows_per_restart(frame: &Frame) -> Option<usize> {
     }
 }
 
-/// How samples sit in the frame, and which predictor the scan uses.
+/// How rows of samples are predicted.
 #[derive(Clone, Copy)]
-struct Place {
-    width: usize,
-    components: usize,
+struct Lines {
+    /// How many samples a row has.
+    row: usize,
     predictor: u8,
+    /// What the first sample of all is predicted as.
+    middle: u16,
 }
 
-impl Place {
-    /// The prediction for one sample from those left of, above and above
-    /// left of it (T.81 H.1.2.1): the first of a line after a restart is
-    /// the middle value, the rest of that line their left neighbour, and
-    /// the first of other lines the sample above.
-    fn predict(
-        self,
-        out: &[u16],
-        (x, y, c): (usize, usize, usize),
-        first_line: bool,
-        initial: i32,
-    ) -> i32 {
-        let at = |x: usize, y: usize| {
-            out.get((y * self.width + x) * self.components + c)
-                .map_or(0, |&sample| i32::from(sample))
-        };
-        match (first_line, x) {
-            (true, 0) => initial,
-            (true, _) => at(x - 1, y),
-            (false, 0) => at(0, y - 1),
-            (false, _) => self.blend(at(x - 1, y), at(x, y - 1), at(x - 1, y - 1)),
+impl Lines {
+    /// The rows of one scan, the first predicted from the left alone.
+    fn decoded(self, part: &mut [u16], chosen: &[&Table], scan: &[u8]) -> Option<()> {
+        let (mut bits, start) = (Reader::new(scan), vec![self.middle; self.row]);
+        let (mut above, mut lines) = (&start[..], Self { predictor: 1, ..self });
+        for row in part.chunks_mut(self.row) {
+            lines.line(row, above, (chosen, &mut bits))?;
+            above = row;
+            lines = self;
         }
+        Some(())
+    }
+
+    /// One row, each sample its prediction from those left of, above and
+    /// above left of it, plus the coded difference (T.81 H.1.2.1). The
+    /// first of each component is predicted from the one above.
+    fn line(
+        self,
+        row: &mut [u16],
+        above: &[u16],
+        (chosen, bits): (&[&Table], &mut Reader<'_>),
+    ) -> Option<()> {
+        let mut near = [[0; 2]; 4];
+        near.iter_mut().zip(above).for_each(|(near, up)| *near = [i32::from(*up); 2]);
+        let pixels = row.chunks_exact_mut(chosen.len()).zip(above.chunks_exact(chosen.len()));
+        for (pixel, above) in pixels {
+            let samples = pixel.iter_mut().zip(above).zip(chosen);
+            for (((sample, up), table), [left, corner]) in samples.zip(&mut near) {
+                let up = i32::from(*up);
+                let value = self.blend(*left, up, *corner) + difference(table, bits)?;
+                *left = value & 0xFFFF;
+                *corner = up;
+                *sample = u16::saturating_from(*left);
+            }
+        }
+        Some(())
     }
 
     /// The predictor's blend of the samples left of, above and above left
     /// of one (T.81 Table H.1).
+    #[inline]
     const fn blend(self, left: i32, up: i32, corner: i32) -> i32 {
         match self.predictor {
             1 => left,
@@ -324,17 +237,27 @@ impl Place {
 }
 
 /// One coded difference: a Huffman-coded size, then that many bits.
-fn difference(table: &Table, bits: &mut Bits<'_>) -> Option<i32> {
-    let size = table.decode(bits)?;
-    Some(match size {
-        0 => 0,
-        16 => 32768,
-        1..=15 => {
-            let value = bits.bits(size);
-            if value < 1 << (size - 1) { value - (1 << size) + 1 } else { value }
-        }
-        _ => return None,
-    })
+#[inline]
+fn difference(table: &Table, bits: &mut Reader<'_>) -> Option<i32> {
+    let ahead = bits.ahead();
+    let (length, size) = table.first(ahead)?;
+    let size = u32::from(size);
+    if size >= 16 {
+        bits.pass(length);
+        return (size == 16).then_some(32768);
+    }
+    bits.pass(length + size);
+    Some(extended(ahead << length, size))
+}
+
+/// The number kept in the first `size` bits of `bits`, up to 15: the lower
+/// half stands for the numbers below nought.
+#[inline]
+#[must_use]
+pub fn extended(bits: u32, size: u32) -> i32 {
+    let value = i32::saturating_from(bits.unbounded_shr(32 - size));
+    let is_below = value < (1 << size) >> 1;
+    if is_below { value - (1 << size) + 1 } else { value }
 }
 
 #[cfg(test)]

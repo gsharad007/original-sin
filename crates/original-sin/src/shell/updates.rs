@@ -31,7 +31,7 @@ pub(super) fn run(command: Cmd, post: Post, web: Arc<dyn Transport>) {
             let is_whole = app.is_some_and(|app| app.fetch(web.as_ref(), &release).is_ok());
             post.send(Msg::Fetched(is_whole));
         }),
-        Cmd::OpenPage(page) => detach(move || open_path(Path::new(&page))),
+        Cmd::OpenPage(page) => detach(move || open_path(Path::new(&page), &post)),
     }
 }
 

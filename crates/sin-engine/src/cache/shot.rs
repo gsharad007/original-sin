@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use sin_core::Shot;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct ShotRecord {
     lens: Option<String>,
     iso: Option<u32>,

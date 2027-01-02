@@ -38,3 +38,13 @@ fn past_the_end_there_are_only_noughts() {
     assert_eq!((reader.bits(32), reader.noughts(50)), (0, 50));
     assert_eq!(Reader::new(&[]).bits(9), 0);
 }
+
+#[test]
+fn passing_more_bits_than_there_are_is_noticed() {
+    let mut reader = Reader::new(&[0xff; 3]);
+    assert!(!reader.is_past_the_end(), "nothing is read yet");
+    reader.bits(24);
+    assert!(!reader.is_past_the_end(), "all are read and no more");
+    reader.bits(1);
+    assert!(reader.is_past_the_end());
+}

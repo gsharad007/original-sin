@@ -1,7 +1,7 @@
 //! What becomes of files that someone put in a bin: they never stand for a
 //! photo, and are never copied unasked.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::{Verdicts, by_content};
@@ -9,7 +9,7 @@ use crate::facts::Facts;
 use crate::hash::ContentHash;
 use crate::verdict::{Doubt, Verdict};
 
-type Files<'a> = BTreeMap<ContentHash, &'a Facts>;
+type Files<'a> = HashMap<ContentHash, &'a Facts>;
 
 /// The photos of a library in use, and those in a phone's bin or tucked
 /// away, by all they hold.
@@ -70,9 +70,9 @@ pub(super) fn doubted(verdict: Verdict) -> Verdict {
 /// The files that a Takeout holds only in a bin: no other of the same bytes
 /// is in use there.
 #[must_use]
-pub fn only_trashed(takeout: &[Facts]) -> BTreeSet<&Path> {
+pub fn only_trashed(takeout: &[Facts]) -> HashSet<&Path> {
     let in_use = takeout.iter().filter(|facts| !facts.is_trashed());
-    let in_use: BTreeSet<ContentHash> = in_use.map(|facts| facts.content).collect();
+    let in_use: HashSet<ContentHash> = in_use.map(|facts| facts.content).collect();
     let trashed = takeout.iter().filter(|facts| facts.is_trashed());
     trashed.filter(|facts| !in_use.contains(&facts.content)).map(Facts::path).collect()
 }
@@ -177,6 +177,6 @@ mod tests {
         assert_eq!(judged(&[], &takeout), [Verdict::Redundant { of }, Verdict::Import]);
         let trashed = binned(photo("Trash/c.jpg", 2));
         let all = [&takeout[..], &[trashed, photo("d.jpg", 3)]].concat();
-        assert_eq!(only_trashed(&all), BTreeSet::from([Path::new("Trash/c.jpg")]));
+        assert_eq!(only_trashed(&all), HashSet::from([Path::new("Trash/c.jpg")]));
     }
 }

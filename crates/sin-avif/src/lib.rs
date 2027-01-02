@@ -26,8 +26,12 @@ use self::boxes::{Properties, long, word};
 use self::items::Items;
 use sin_cast::SaturatingFrom;
 
+mod drawn;
+mod planes;
 mod yuv;
-use yuv::{Chroma, Levels, Matrix, Samples, chroma};
+use drawn::Reader;
+use planes::{Samples, chroma};
+use yuv::{Levels, Matrix};
 
 /// A decoded AVIF picture, upright, with where its colours come from.
 #[derive(Clone, Debug)]
@@ -178,8 +182,8 @@ fn tile_size(items: &Items<'_>, tiles: &[u32]) -> Option<(u32, u32)> {
     });
     let sizes = sizes.collect::<Option<Vec<_>>>()?;
     let tile = *sizes.first()?;
-    let pixels = u64::from(tile.0) * u64::from(tile.1) * u64::saturating_from(sizes.len());
-    (sizes.iter().all(|&each| each == tile) && pixels <= u64::from(MOST_PIXELS)).then_some(tile)
+    let pixels = u128::from(tile.0) * u128::from(tile.1) * u128::try_from(sizes.len()).ok()?;
+    (sizes.iter().all(|&each| each == tile) && pixels <= u128::from(MOST_PIXELS)).then_some(tile)
 }
 
 /// Whether a decoded picture has a depth read here and some pixels.
@@ -258,35 +262,6 @@ struct Decoded {
     matrix: Matrix,
 }
 
-/// Reads the colour of each pixel of a decoded picture.
-struct Reader {
-    luma: Samples,
-    chroma: Option<Chroma>,
-    alpha: Option<(Samples, Levels)>,
-    levels: Levels,
-    matrix: Matrix,
-    premultiplied: bool,
-}
-
-impl Reader {
-    /// Red, green, blue and alpha from 0 to 1 at `x` across and `y` down.
-    fn rgba(&self, x: usize, y: usize) -> [f32; 4] {
-        let luma = self.luma.at(x, y);
-        let [red, green, blue] = self.chroma.as_ref().map_or_else(
-            || [self.levels.luma(luma); 3],
-            |chroma| {
-                let (cb, cr) = chroma.at(x, y);
-                self.matrix.rgb(self.levels, [luma, cb, cr])
-            },
-        );
-        let opacity =
-            self.alpha.as_ref().map_or(1.0, |(alpha, levels)| levels.luma(alpha.at(x, y)));
-        let opacity = opacity.clamp(0.0, 1.0);
-        let unmultiply = if self.premultiplied && opacity > 0.0 { opacity } else { 1.0 };
-        [red / unmultiply, green / unmultiply, blue / unmultiply, opacity]
-    }
-}
-
 impl Decoded {
     fn new(colour: Tiles, alpha: Option<Tiles>, premultiplied: bool, said: &Properties) -> Self {
         // WHY: an alpha plane is used only if it is laid out as the colour is
@@ -321,44 +296,16 @@ impl Decoded {
     /// The picture in RGB, with alpha if it has some: 8 bits a channel if
     /// it was coded so, else 16.
     fn image(&self) -> Option<DynamicImage> {
-        let readers = self.readers();
-        let (width, height) = self.colour.tile();
-        let (across, down) = (usize::saturating_from(width), usize::saturating_from(height));
-        let columns = usize::saturating_from(self.colour.columns);
-        let pixels = |x: usize, y: usize| {
-            let (column, row) = (x / across, y / down);
-            let reader = readers.get(row * columns + column);
-            reader.map_or([0.0; 4], |reader| reader.rgba(x - column * across, y - row * down))
-        };
-        let size = self.colour.size;
-        let alpha = self.alpha.is_some();
-        match (self.colour.bits() > 8, alpha) {
-            (false, false) => rgb::<Rgb<u8>>(size, filled(size, 3, pixels, byte)),
-            (false, true) => rgb::<Rgba<u8>>(size, filled(size, 4, pixels, byte)),
-            (true, false) => rgb::<Rgb<u16>>(size, filled(size, 3, pixels, wide)),
-            (true, true) => rgb::<Rgba<u16>>(size, filled(size, 4, pixels, wide)),
+        let (tiles, size) = (self.readers(), self.colour.size);
+        let (tile, columns) = (self.colour.tile(), usize::saturating_from(self.colour.columns));
+        let drawing = drawn::Drawing { tiles, tile, columns, size };
+        match (self.colour.bits() > 8, self.alpha.is_some()) {
+            (false, false) => rgb::<Rgb<u8>>(size, drawing.filled::<_, 3>(byte)),
+            (false, true) => rgb::<Rgba<u8>>(size, drawing.filled::<_, 4>(byte)),
+            (true, false) => rgb::<Rgb<u16>>(size, drawing.filled::<_, 3>(wide)),
+            (true, true) => rgb::<Rgba<u16>>(size, drawing.filled::<_, 4>(wide)),
         }
     }
-}
-
-/// Every pixel's channels, a row at a time on every core.
-fn filled<T: Copy + Default + Send>(
-    (width, height): (u32, u32),
-    channels: usize,
-    pixels: impl Fn(usize, usize) -> [f32; 4] + Sync,
-    scale: fn(f32) -> T,
-) -> Vec<T> {
-    let (width, height) =
-        (usize::try_from(width).unwrap_or(0), usize::try_from(height).unwrap_or(0));
-    let mut out = vec![T::default(); width * height * channels];
-    out.par_chunks_mut((width * channels).max(1)).enumerate().for_each(|(y, row)| {
-        for (x, pixel) in row.chunks_exact_mut(channels).enumerate() {
-            for (slot, value) in pixel.iter_mut().zip(pixels(x, y)) {
-                *slot = scale(value);
-            }
-        }
-    });
-    out
 }
 
 fn rgb<P>((width, height): (u32, u32), samples: Vec<P::Subpixel>) -> Option<DynamicImage>
@@ -369,10 +316,12 @@ where
     ImageBuffer::<P, _>::from_raw(width, height, samples).map(DynamicImage::from)
 }
 
+#[inline]
 fn byte(value: f32) -> u8 {
     u8::saturating_from((value.clamp(0.0, 1.0) * 255.0).round())
 }
 
+#[inline]
 fn wide(value: f32) -> u16 {
     u16::saturating_from((value.clamp(0.0, 1.0) * 65535.0).round())
 }

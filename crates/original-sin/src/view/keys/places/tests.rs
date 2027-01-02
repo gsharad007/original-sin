@@ -24,7 +24,8 @@ const DIALOGS: [fn(&mut Library); 12] = [
     |library| library.growing.person = Some("Ann".into()),
     |library| library.sharing.album = Some("Sea".into()),
     |library| {
-        let renaming = Renaming { photos: vec![0], template: String::new() };
+        let (names, problem) = (vec![], None);
+        let renaming = Renaming { photos: vec![0], template: String::new(), names, problem };
         library.organising.renaming = Some(renaming);
     },
     |library| {

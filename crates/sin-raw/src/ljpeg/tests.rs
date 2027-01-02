@@ -1,5 +1,36 @@
 use super::*;
 
+/// How samples sit in the frame, and which predictor the scan uses.
+#[derive(Clone, Copy)]
+struct Place {
+    width: usize,
+    components: usize,
+    predictor: u8,
+}
+
+impl Place {
+    /// The prediction for one sample from those left of, above and above
+    /// left of it: the first of a line after a restart is the middle
+    /// value, the rest of that line their left neighbour, and the first of
+    /// other lines the sample above.
+    fn predict(
+        self,
+        out: &[u16],
+        (x, y, c): (usize, usize, usize),
+        first_line: bool,
+        initial: i32,
+    ) -> i32 {
+        let at = |x: usize, y: usize| i32::from(out[(y * self.width + x) * self.components + c]);
+        let lines = Lines { row: self.width, predictor: self.predictor, middle: 0 };
+        match (first_line, x) {
+            (true, 0) => initial,
+            (true, _) => at(x - 1, y),
+            (false, 0) => at(0, y - 1),
+            (false, _) => lines.blend(at(x - 1, y), at(x, y - 1), at(x - 1, y - 1)),
+        }
+    }
+}
+
 /// How a test stream is coded.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Coding {
@@ -195,6 +226,21 @@ fn changed(good: &[u8], marker: u8, at: usize, value: u8) -> Vec<u8> {
     let mut changed = good.to_vec();
     changed[place + 4 + at] = value;
     changed
+}
+
+#[test]
+fn a_file_cut_short_still_gives_a_picture() {
+    let good =
+        encode(6, 1, &wandering(6 * 8, 12), Coding { precision: 12, predictor: 1, restart: 6 });
+    let decoded = decode(&good[..good.len() - 12]).expect("decodes");
+    assert_eq!(decoded.samples.len(), 6 * 8);
+}
+
+#[test]
+fn a_scan_before_any_frame_is_refused() {
+    let mut bytes = vec![0xFF, 0xD8];
+    marker(&mut bytes, 0xDA, &[0, 1, 0, 0]);
+    assert_eq!(decode(&bytes), None);
 }
 
 #[test]

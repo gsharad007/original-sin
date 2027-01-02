@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["quality/planted.txt", "quality/go/go.sum", "*.svg", "supply-chain/"]
+extend-exclude = ["quality/planted.txt", "quality/go/go.sum", "*.svg", "supply-chain/", "vendor/"]
 
 [default.extend-identifiers]
 PNGs = "PNGs"
@@ -15,6 +15,7 @@ flate = "flate"
 fo = "fo"
 Foto = "Foto"
 hel = "hel"
+modificato = "modificato"
 ser = "ser"
 ths = "ths"
 trak = "trak"

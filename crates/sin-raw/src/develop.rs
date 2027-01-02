@@ -18,6 +18,7 @@ const XYZ_FROM_SRGB: [[f64; 3]; 3] = [
 pub(super) const STEPS: usize = 1 << 16;
 
 mod mosaic;
+use mosaic::Row;
 pub(super) use mosaic::{Planes, demosaic};
 
 /// A developed picture, 16 bits a channel.
@@ -91,29 +92,43 @@ pub(super) fn invert(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
         .then(|| std::array::from_fn(|i| std::array::from_fn(|j| cofactors[j][i] / determinant)))
 }
 
-/// The picture in sRGB: camera colours turned by the matrix and through
-/// the tone curve to 16-bit levels.
+/// The picture in sRGB, its rows filled in and turned on every core.
 pub(super) fn rendered(planes: &Planes, colour: &Colour) -> Option<Picture> {
-    let table = &colour.tone;
     let width = u32::try_from(planes.width).ok()?;
     let height = u32::try_from(planes.height).ok()?;
-    let levels: Vec<u16> = planes
-        .rgb
-        .as_chunks::<3>()
-        .0
-        .par_iter()
-        .flat_map_iter(|&[red, green, blue]| {
-            colour.to_srgb.map(|row| {
-                let linear = row[0].mul_add(red, row[1].mul_add(green, row[2] * blue));
-                table.get(step(linear)).copied().unwrap_or(u16::MAX)
-            })
-        })
-        .collect();
-    Picture::from_raw(width, height, levels)
+    let mut picture = Picture::new(width, height);
+    let rows = picture.par_chunks_exact_mut(3 * planes.width.max(1)).enumerate();
+    let empty = || ([(); 3].map(|()| vec![0.0; planes.width]), vec![0; planes.width]);
+    rows.for_each_init(empty, |(row, steps), (y, out)| {
+        (planes.fill)(y, row);
+        colour.turned(row, (steps, out));
+    });
+    Some(picture)
 }
 
-fn step(linear: f32) -> usize {
-    usize::saturating_from((linear.clamp(0.0, 1.0) * f32::nearest_from(STEPS - 1)).round())
+impl Colour {
+    /// A row in sRGB: camera colours turned by the matrix and through the
+    /// tone curve to 16-bit levels.
+    fn turned(&self, [red, green, blue]: &Row, (steps, out): (&mut [u16], &mut [u16])) {
+        for (channel, row) in self.to_srgb.iter().enumerate() {
+            let light = steps.iter_mut().zip(red).zip(green).zip(blue);
+            light.for_each(|(((step, red), green), blue)| {
+                *step = nearest(row[0].mul_add(*red, row[1].mul_add(*green, row[2] * blue)));
+            });
+            let levels = out.iter_mut().skip(channel).step_by(3).zip(&*steps);
+            levels.for_each(|(level, step)| *level = self.level(*step));
+        }
+    }
+
+    fn level(&self, step: u16) -> u16 {
+        self.tone.get(usize::from(step)).copied().unwrap_or(u16::MAX)
+    }
+}
+
+/// The step of the tone table nearest a level of linear light.
+#[inline]
+fn nearest(linear: f32) -> u16 {
+    u16::saturating_from((linear.clamp(0.0, 1.0) * f32::from(u16::MAX)).round())
 }
 
 /// Linear light to 16-bit levels: brightened, through the sRGB curve, then

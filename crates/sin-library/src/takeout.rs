@@ -13,7 +13,8 @@ use sin_catalog::{Albums, Flag, When};
 use sin_core::{CopyJob, Extras, Facts, Gains, Judgement, LocalSecond, Verdict};
 use sin_engine::Scan;
 
-use crate::sidecar::{load_albums, read_meta_or, said_by, save_albums, write_meta};
+use crate::away::side_by_side;
+use crate::sidecar::{load_albums, read_meta_or, read_meta_or_own, save_albums, write_meta};
 
 /// Says in the sidecar of a file just copied from a Takeout what the
 /// Takeout says of it and the file itself does not.
@@ -89,7 +90,8 @@ fn said_of(root: &Path, facts: &Facts, albums: &Albums) -> Extras {
 /// Says what could not be kept; the rest is.
 pub fn keep(root: &Path, gains: &Gains) -> Result<(), String> {
     let details = gains.iter().filter(|(_, extras)| has_words(extras));
-    let failed: Vec<String> = details.filter_map(|gain| tell(root, gain).err()).collect();
+    let details = details.map(|gain| (gain.0.as_path(), gain));
+    let failed = side_by_side(details, |gain| tell(root, gain).err());
     let albums = add_to_albums(root, gains).map_err(|why| format!("albums: {why}"));
     let failed: Vec<String> = albums.err().into_iter().chain(photos(&failed)).collect();
     if failed.is_empty() { Ok(()) } else { Err(failed.join("; ")) }
@@ -112,8 +114,7 @@ fn photos(failed: &[String]) -> Option<String> {
 /// Says this of the photo too, beside what its sidecar or the photo itself
 /// says.
 fn tell(root: &Path, (photo, extras): (&PathBuf, &Extras)) -> Result<(), String> {
-    let said = said_by(&root.join(photo));
-    let mut meta = read_meta_or(root, photo, said.as_ref());
+    let mut meta = read_meta_or_own(root, photo);
     meta.gain(extras);
     write_meta(root, photo, &meta).map_err(|why| format!("{}: {why}", photo.display()))
 }

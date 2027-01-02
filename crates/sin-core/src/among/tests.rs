@@ -109,5 +109,5 @@ fn only_new_photos_that_met_are_looked_at() {
         video("w.mp4", 5, 1),
     ];
     let met = met_again(&takeout, &judge(&[], &takeout));
-    assert_eq!(met, BTreeSet::from(["ann/a.jpg".into(), "ben/a.jpg".into()]));
+    assert_eq!(met, HashSet::from(["ann/a.jpg".into(), "ben/a.jpg".into()]));
 }

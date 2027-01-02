@@ -29,7 +29,7 @@ sin-catalog = { path = "../sin-catalog" }
 sin-core = { path = "../sin-core" }
 sin-raw = { path = "../sin-raw" }
 thiserror = "2"
-walkdir = "3"
+walkdir = "2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 fs4 = "1.1.1"
 

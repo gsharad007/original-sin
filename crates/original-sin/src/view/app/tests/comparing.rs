@@ -2,9 +2,14 @@
 
 use super::*;
 
-/// One photo to import into an empty library, or, `alike`, two of a photo
-/// that is already there.
+/// Two photos to import into an empty library or, `alike`, taken in the
+/// same moment as one that is there.
 fn compared(alike: bool) -> Harness<'static, State> {
+    compared_of(2, alike)
+}
+
+/// So many photos to import, called by their numbers.
+fn compared_of(count: u8, alike: bool) -> Harness<'static, State> {
     use merge::{Msg as Merge, ScanEnd, Side};
     use sin_core::{ContentHash, Facts, LocalSecond, MediaKind};
     let facts = |path: &str, label: u8| {
@@ -12,8 +17,8 @@ fn compared(alike: bool) -> Harness<'static, State> {
         let local = LocalSecond::parse_exif("2024:03:15 10:20:30");
         Facts { local, ..Facts::bare(path.into(), MediaKind::Photo, hash) }
     };
-    let library: Vec<Facts> = alike.then(|| facts("lib/a.jpg", 1)).into_iter().collect();
-    let takeout = vec![facts("t/a.jpg", 2), facts("t/b.jpg", 3)];
+    let library: Vec<Facts> = alike.then(|| facts("lib/a.jpg", 255)).into_iter().collect();
+    let takeout: Vec<Facts> = (0..count).map(|n| facts(&format!("t/{n}.jpg"), n)).collect();
     let judgements = sin_core::judge(&library, &takeout);
     let scan = sin_engine::Scan {
         library,
@@ -94,11 +99,11 @@ fn the_keys_pick_files_to_import_and_leave_them_out() {
     };
     press(&mut harness, Key::N);
     press(&mut harness, Key::N);
-    assert_eq!(list_of(&harness).selected, Some("t/b.jpg".into()));
+    assert_eq!(list_of(&harness).selected, Some("t/1.jpg".into()));
     press(&mut harness, Key::P);
     press(&mut harness, Key::K);
     assert_eq!(list_of(&harness).tally.left_out, 1);
-    assert_eq!(list_of(&harness).selected, Some("t/b.jpg".into()), "on to the next");
+    assert_eq!(list_of(&harness).selected, Some("t/1.jpg".into()), "on to the next");
     press(&mut harness, Key::P);
     press(&mut harness, Key::I);
     assert_eq!(list_of(&harness).tally.copies, 2);
@@ -132,4 +137,46 @@ fn nothing_moves_when_a_count_is_picked() {
     harness.get_by_label("for you to decide").click();
     harness.run_steps(3);
     assert_eq!(places(&harness), before);
+}
+
+/// So many photos in doubt, looked through one by one.
+fn doubting(count: u8) -> Harness<'static, State> {
+    let mut harness = compared_of(count, true);
+    harness.get_by_label("for you to decide").click();
+    harness.run_steps(3);
+    harness
+}
+
+#[test]
+fn the_keys_go_from_one_photo_in_doubt_to_another() {
+    let mut harness = doubting(3);
+    let mut after = |key| {
+        harness.key_press(key);
+        harness.run_steps(3);
+        list_of(&harness).selected.clone()
+    };
+    assert_eq!(after(Key::K), Some("t/1.jpg".into()));
+    assert_eq!(after(Key::P), Some("t/0.jpg".into()), "back to change the answer");
+    assert_eq!(after(Key::N), Some("t/1.jpg".into()));
+    assert_eq!([after(Key::K), after(Key::K)], [Some("t/2.jpg".into()), None]);
+    assert_eq!(after(Key::N), Some("t/0.jpg".into()), "with none left to decide too");
+}
+
+#[test]
+fn the_list_beside_a_photo_in_doubt_follows_it() {
+    let mut harness = doubting(60);
+    let shown = |harness: &Harness<'static, State>, name: &str| {
+        let window = harness.ctx.content_rect();
+        harness.query_all_by_label(name).any(|row| window.contains_rect(row.rect()))
+    };
+    assert!(shown(&harness, "0.jpg") && !shown(&harness, "45.jpg"));
+    for _ in 0..45 {
+        harness.key_press(Key::K);
+        harness.run_steps(2);
+    }
+    harness.run_steps(8);
+    assert_eq!(list_of(&harness).selected, Some("t/45.jpg".into()));
+    assert!(shown(&harness, "45.jpg") && !shown(&harness, "0.jpg"));
+    let lit = marked(&harness, Role::Button);
+    assert!(lit.contains(&"45.jpg".into()) && !lit.contains(&"44.jpg".into()), "{lit:?}");
 }

@@ -10,6 +10,7 @@ use sin_engine::Cancel;
 use sin_sight::points::Points;
 
 use super::super::{Post, cache_folder, detach};
+use super::downloading::Downloading;
 use crate::app::library::describe::{Look, Msg};
 use crate::app::tasks::Kind;
 
@@ -24,7 +25,8 @@ pub(crate) fn in_cache() -> Option<(PathBuf, PathBuf)> {
 /// Looks at the photos, downloading the model the first time.
 pub(super) fn look(look: Look, (web, cancel): (&dyn Transport, &Cancel), post: &Post) {
     let cache = cache_folder();
-    let seer = seer(web, cache.as_deref());
+    let model = (Kind::Learn, sin_cloud::models::CLIP_MEGABYTES);
+    let seer = seer(&Downloading::new((web, cancel), post, model), cache.as_deref());
     look_with(look, seer, (cache.as_deref(), cancel), post);
 }
 

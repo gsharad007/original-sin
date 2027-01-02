@@ -138,6 +138,30 @@ fn only_the_active_area_is_kept_with_its_black_levels_and_table() {
 }
 
 #[test]
+fn a_linear_raw_is_cut_to_its_active_area_with_a_black_level_for_each_colour() {
+    let reading = |x: u16, y: u16, c: u16| y * 100 + x * 10 + c;
+    let places = |width: u16, height: u16| {
+        let across = move |y| (0..width).flat_map(move |x| (0..3).map(move |c| (x, y, c)));
+        (0..height).flat_map(across)
+    };
+    let samples: Vec<u16> = places(5, 4).map(|(x, y, c)| reading(x, y, c)).collect();
+    let dng = Dng::bayer(5, 4, RGGB, &samples)
+        .with(PHOTOMETRIC, Value::Shorts(vec![34892]), false)
+        .with(SAMPLES, Value::Shorts(vec![3]), false)
+        .with(ACTIVE_AREA, Value::Longs(vec![1, 1, 3, 4]), false)
+        .with(BLACK_REPEAT, Value::Shorts(vec![1, 2]), false)
+        .with(BLACK_LEVEL, Value::Shorts(vec![0, 1, 2, 3, 4, 5]), false)
+        .with(WHITE_LEVEL, Value::Shorts(vec![1000]), false);
+    let sensor = sensor(&dng).expect("reads");
+    assert_eq!((sensor.width, sensor.height), (3, 2));
+    let lit = |(x, y, c)| {
+        let black = f32::from(x % 2 * 3 + c);
+        (f32::from(reading(x + 1, y + 1, c)) - black) / (1000.0 - black)
+    };
+    assert_eq!(sensor.light, places(3, 2).map(lit).collect::<Vec<_>>());
+}
+
+#[test]
 fn an_active_area_that_is_everything_or_nothing_is_ignored() {
     for area in [vec![0, 0, 1, 2], vec![1, 1, 0, 0], vec![0, 0, 9, 9]] {
         let dng = Dng::bayer(2, 1, RGGB, &[0, 65535]).with(ACTIVE_AREA, Value::Longs(area), false);

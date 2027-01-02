@@ -118,7 +118,11 @@ impl Library {
     }
 
     /// Adds a remark to a photo's note, unless it says so already.
-    fn remark(&mut self, at: usize, remark: &str) -> Vec<(usize, sin_catalog::Meta)> {
+    fn remark(
+        &mut self,
+        at: usize,
+        remark: &str,
+    ) -> Vec<(usize, sin_catalog::Held<sin_catalog::Meta>)> {
         let note = self.catalog.get(at).and_then(|entry| entry.meta.note.clone());
         let known = note.as_ref().is_some_and(|note| note.contains(remark));
         let note = note.map_or_else(|| remark.to_owned(), |note| format!("{note} \u{b7} {remark}"));

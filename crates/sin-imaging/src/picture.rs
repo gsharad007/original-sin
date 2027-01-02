@@ -11,7 +11,12 @@ use std::path::{Path, PathBuf};
 use exif::{In, Tag};
 use image::codecs::jpeg::JpegDecoder;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
+use image::{
+    DynamicImage, GenericImageView as _, ImageDecoder, ImageFormat, ImageReader, RgbaImage,
+};
+use imagesize::{ImageSize, blob_size};
+use memchr::memmem;
+use rayon::prelude::*;
 use sin_catalog::{Develop, Rotation};
 use sin_core::{ContentHash, MediaKind, VisualHash};
 
@@ -21,11 +26,15 @@ use sin_cast::SaturatingFrom;
 
 /// The longest side of a thumbnail, in pixels.
 pub const THUMB_SIDE: u32 = 256;
+/// The longest side of a large thumbnail, for big tiles and dense screens.
+pub const LARGE_THUMB_SIDE: u32 = 2 * THUMB_SIDE;
 const THUMB_QUALITY: u8 = 82;
 const MAX_PREVIEWS: usize = 256;
 /// How big a copy of a camera's own JPEG a raw file's colours are fitted
 /// to, across.
 const LOOK_SIDE: u32 = 768;
+/// How many pixels are counted at a time on each core.
+const COUNTED: usize = 1 << 16;
 
 /// Decodes a photo and applies its own orientation. A raw file is
 /// developed from its sensor data where that is read, else shows the
@@ -66,6 +75,17 @@ fn decode_plain(bytes: &[u8]) -> Option<DynamicImage> {
     upright(decoder, bytes, orientation)
 }
 
+/// As [`decode_preview`], at no less than `side` across, where it is much
+/// bigger.
+fn preview_at(bytes: &[u8], jpeg: &[u8], side: u32) -> Option<DynamicImage> {
+    let whole = blob_size(jpeg).ok()?;
+    let is_worth_it = whole.width.max(whole.height) >= 2 * usize::saturating_from(side);
+    let (image, profile) = is_worth_it.then(|| scale::jpeg_unturned(jpeg, side)).flatten()?;
+    let mut image = colour::into_srgb(image, colour::source(bytes, profile).as_ref());
+    image.apply_orientation(container_orientation(bytes).unwrap_or(Orientation::NoTransforms));
+    Some(image)
+}
+
 /// The JPEG a raw file carries, in sRGB, turned as the raw file says.
 fn decode_preview(bytes: &[u8]) -> Option<DynamicImage> {
     let preview = embedded_preview(bytes)?;
@@ -94,7 +114,7 @@ fn upright(
 /// with no colour matrix are fitted to.
 fn camera_look(bytes: &[u8]) -> Option<sin_raw::Look> {
     let jpeg = embedded_preview(bytes)?;
-    let size = imagesize::blob_size(jpeg).ok()?;
+    let size = blob_size(jpeg).ok()?;
     let size = (u32::try_from(size.width).ok()?, u32::try_from(size.height).ok()?);
     let (image, profile) = scale::jpeg_unturned(jpeg, LOOK_SIDE)?;
     let picture = colour::into_srgb(image, colour::source(bytes, profile).as_ref()).to_rgb8();
@@ -112,9 +132,10 @@ fn container_orientation(bytes: &[u8]) -> Option<Orientation> {
 /// nor are bytes of it that only start like a JPEG.
 #[must_use]
 pub fn embedded_preview(bytes: &[u8]) -> Option<&[u8]> {
-    let starts =
-        bytes.windows(3).enumerate().filter(|(_, w)| *w == [0xFF, 0xD8, 0xFF]).map(|(at, _)| at);
+    // WHY: a file is looked through for two bytes far sooner than for three that may overlap
+    let starts = memmem::find_iter(bytes, &[0xD8, 0xFF]).filter_map(|at| at.checked_sub(1));
     starts
+        .filter(|&at| bytes.get(at) == Some(&0xFF))
         .filter_map(|at| Some((shown_pixels(bytes.get(at..)?)?, at)))
         .take(MAX_PREVIEWS)
         .max_by_key(|(pixels, at)| (*pixels, std::cmp::Reverse(*at)))
@@ -166,20 +187,36 @@ pub fn fitted(image: DynamicImage, side: u32) -> DynamicImage {
 /// Where the thumbnail of the photo with this content is kept in `cache`.
 #[must_use]
 pub fn thumbnail_file(cache: &Path, content: ContentHash) -> PathBuf {
+    kept_file(cache, content, THUMB_SIDE)
+}
+
+/// Where the thumbnail of this size is kept: a large one beside the small.
+fn kept_file(cache: &Path, content: ContentHash, side: u32) -> PathBuf {
     let hex = content.to_string();
     let shelf = hex.get(..2).unwrap_or_default();
-    cache.join(crate::thumbs::FOLDER).join(shelf).join(format!("{hex}.jpg"))
+    let mark = if side > THUMB_SIDE { "-large" } else { "" };
+    cache.join(crate::thumbs::FOLDER).join(shelf).join(format!("{hex}{mark}.jpg"))
 }
 
 /// A small picture of the photo, from the cache when it was made before.
 /// A cached one is marked as used, so trimming keeps it longer.
+#[must_use]
 pub fn thumbnail(
     root: &Path,
     relative: &Path,
     content: ContentHash,
     cache: Option<&Path>,
 ) -> Option<RgbaImage> {
-    let file = cache.map(|cache| thumbnail_file(cache, content));
+    thumbnail_at((root, relative), (content, cache), THUMB_SIDE)
+}
+
+/// As [`thumbnail`], of either size.
+fn thumbnail_at(
+    (root, relative): (&Path, &Path),
+    (content, cache): (ContentHash, Option<&Path>),
+    side: u32,
+) -> Option<RgbaImage> {
+    let file = cache.map(|cache| kept_file(cache, content, side));
     let cached = file.as_deref().and_then(|f| fs::read(f).ok());
     if let Some(image) =
         cached.and_then(|found| image::load_from_memory_with_format(&found, ImageFormat::Jpeg).ok())
@@ -187,7 +224,7 @@ pub fn thumbnail(
         file.as_deref().map(crate::thumbs::used);
         return Some(image.to_rgba8());
     }
-    let small = small(&root.join(relative))?;
+    let small = small(&root.join(relative), side)?;
     if let Some(file) = file {
         drop(replace_cached(&file, &encode_jpeg(&small, THUMB_QUALITY)));
     }
@@ -206,13 +243,13 @@ pub fn keep_thumbnail(
     if file.exists() {
         return true;
     }
-    small(&root.join(relative))
+    small(&root.join(relative), THUMB_SIDE)
         .is_some_and(|small| replace_cached(&file, &encode_jpeg(&small, THUMB_QUALITY)).is_ok())
 }
 
-/// The photo at thumbnail size.
-fn small(path: &Path) -> Option<DynamicImage> {
-    Some(fitted(picture(path, THUMB_SIDE)?, THUMB_SIDE))
+/// The photo no more than `side` across.
+fn small(path: &Path, side: u32) -> Option<DynamicImage> {
+    Some(fitted(picture(path, side)?, side))
 }
 
 /// The photo decoded and scaled down to fit `side`, ready to be developed.
@@ -221,8 +258,9 @@ pub fn base(root: &Path, relative: &Path, side: u32) -> Option<DynamicImage> {
     Some(fitted(picture(&root.join(relative), side)?, side))
 }
 
-/// As [`base`], or for a photo in an added folder that is not there now,
-/// the largest picture of it kept in `cache`.
+/// The photo decoded at no less than `side` across, or whole where it is not
+/// that big. For one in an added folder that is not there now, the largest
+/// picture of it kept in `cache`.
 #[must_use]
 pub fn base_or_kept(
     (root, relative): (&Path, &Path),
@@ -230,9 +268,9 @@ pub fn base_or_kept(
     side: u32,
 ) -> Option<DynamicImage> {
     if relative.is_absolute() && !relative.exists() {
-        return Some(fitted(crate::previews::kept(cache?, content)?, side));
+        return crate::previews::kept(cache?, content);
     }
-    base(root, relative, side)
+    picture(&root.join(relative), side)
 }
 
 /// A photo decoded whole, or a frame of a video at about `side`. Videos are
@@ -252,8 +290,15 @@ pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
     if MediaKind::is_raw(path) {
         return raw_at(bytes, side).or_else(|| decode_plain(bytes));
     }
-    let plain = !heif::is_heif(bytes) && !sin_avif::is_avif(bytes);
-    plain.then(|| scale::jpeg_at(bytes, side)).flatten().or_else(|| decode(bytes, path))
+    let is_coded_whole = heif::is_heif(bytes) || sin_avif::is_avif(bytes);
+    let smaller = if is_coded_whole { heif_at(bytes, side) } else { scale::jpeg_at(bytes, side) };
+    smaller.or_else(|| decode(bytes, path))
+}
+
+/// The small picture a HEIC file keeps of its photo, which is a thumbnail of
+/// it where that is big enough; none for other pictures of it.
+fn heif_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
+    (side <= LARGE_THUMB_SIDE).then(|| heif::small(bytes, side)).flatten()
 }
 
 /// A raw file at about `side` across. A thumbnail is made from the JPEG
@@ -261,18 +306,17 @@ pub fn decode_at(bytes: &[u8], path: &Path, side: u32) -> Option<DynamicImage> {
 /// pictures are developed, from 2 by 2 blocks of the sensor where that is
 /// enough.
 fn raw_at(bytes: &[u8], side: u32) -> Option<DynamicImage> {
-    let preview = embedded_preview(bytes).and_then(|jpeg| imagesize::blob_size(jpeg).ok());
-    let big_enough =
-        preview.is_some_and(|size| size.width.max(size.height) >= usize::saturating_from(side));
-    if side <= THUMB_SIDE && big_enough {
-        decode_preview(bytes)
-    } else {
-        sin_raw::develop(bytes, Some(side), || camera_look(bytes)).or_else(|| decode_preview(bytes))
+    let is_big_enough =
+        |size: ImageSize| size.width.max(size.height) >= usize::saturating_from(side);
+    let preview = (side <= LARGE_THUMB_SIDE).then(|| embedded_preview(bytes)).flatten();
+    let preview = preview.filter(|jpeg| blob_size(jpeg).is_ok_and(is_big_enough));
+    if let Some(jpeg) = preview {
+        return preview_at(bytes, jpeg, side).or_else(|| decode_preview(bytes));
     }
+    sin_raw::develop(bytes, Some(side), || camera_look(bytes)).or_else(|| decode_preview(bytes))
 }
 
-/// A small picture of the photo with its edits. A cropped photo is made from
-/// the whole file so the crop keeps its detail; others from the thumbnail.
+/// A small picture of the photo with its edits.
 #[must_use]
 pub fn developed_thumbnail(
     root: &Path,
@@ -281,14 +325,26 @@ pub fn developed_thumbnail(
     cache: Option<&Path>,
     recipe: &Develop,
 ) -> Option<RgbaImage> {
+    developed_thumbnail_at((root, relative), (content, cache), (recipe, THUMB_SIDE))
+}
+
+/// As [`developed_thumbnail`], at most `side` across: [`THUMB_SIDE`] or
+/// [`LARGE_THUMB_SIDE`]. A cropped photo is made from the whole file so the
+/// crop keeps its detail; others from the thumbnail.
+#[must_use]
+pub fn developed_thumbnail_at(
+    photo: (&Path, &Path),
+    kept: (ContentHash, Option<&Path>),
+    (recipe, side): (&Develop, u32),
+) -> Option<RgbaImage> {
     if recipe.is_untouched() {
-        return thumbnail(root, relative, content, cache);
+        return thumbnail_at(photo, kept, side);
     }
     if recipe.crop.is_some() {
-        let whole = base_or_kept((root, relative), (content, cache), THUMB_SIDE * 8)?;
-        return Some(crate::develop::developed(&whole, recipe, Some(THUMB_SIDE)));
+        let whole = base_or_kept(photo, kept, side * 8)?;
+        return Some(crate::develop::developed(&whole, recipe, Some(side)));
     }
-    let small = DynamicImage::ImageRgba8(thumbnail(root, relative, content, cache)?);
+    let small = DynamicImage::ImageRgba8(thumbnail_at(photo, kept, side)?);
     Some(crate::develop::developed(&small, recipe, None))
 }
 
@@ -296,10 +352,7 @@ pub fn developed_thumbnail(
 /// be encoded.
 #[must_use]
 pub fn encode_jpeg(image: &DynamicImage, quality: u8) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
-    drop(image.to_rgb8().write_with_encoder(encoder));
-    bytes
+    crate::jpeg::encoded(image, quality)
 }
 
 /// The picture as a PNG; empty if it cannot be encoded.
@@ -323,51 +376,63 @@ pub struct Histogram {
     pub luma: [u32; 256],
 }
 
-/// One more pixel at `level`.
-fn counted(levels: &mut [u32; 256], level: u8) {
-    if let Some(count) = levels.get_mut(usize::from(level)) {
-        *count += 1;
+impl Histogram {
+    const EMPTY: Self = Self { red: [0; 256], green: [0; 256], blue: [0; 256], luma: [0; 256] };
+
+    fn of(pixels: &[[u8; 4]]) -> Self {
+        let mut found = Self::EMPTY;
+        for pixel in pixels {
+            found.count(*pixel);
+        }
+        found
+    }
+
+    /// One more pixel.
+    fn count(&mut self, [r, g, b, _]: [u8; 4]) {
+        let Self { red, green, blue, luma: light } = self;
+        for (levels, level) in [(red, r), (green, g), (blue, b), (light, luma(r, g, b))] {
+            levels.get_mut(usize::from(level)).into_iter().for_each(|count| *count += 1);
+        }
+    }
+
+    /// The pixels of both.
+    fn with(mut self, other: &Self) -> Self {
+        let Self { red, green, blue, luma } = &mut self;
+        let all = [(red, &other.red), (green, &other.green), (blue, &other.blue)];
+        for (levels, more) in all.into_iter().chain([(luma, &other.luma)]) {
+            levels.iter_mut().zip(more).for_each(|(count, more)| *count += more);
+        }
+        self
     }
 }
 
 /// How many of the picture's pixels sit at each level.
 #[must_use]
 pub fn histogram(image: &RgbaImage) -> Histogram {
-    let mut found = Histogram { red: [0; 256], green: [0; 256], blue: [0; 256], luma: [0; 256] };
-    for pixel in image.pixels() {
-        let [r, g, b, _] = pixel.0;
-        counted(&mut found.red, r);
-        counted(&mut found.green, g);
-        counted(&mut found.blue, b);
-        counted(&mut found.luma, luma(r, g, b));
-    }
-    found
+    let bands = image.as_raw().as_chunks::<4>().0.par_chunks(COUNTED);
+    bands.map(Histogram::of).reduce(|| Histogram::EMPTY, |one, other| one.with(&other))
 }
 
 /// The average colour of the square `reach` pixels either side of a point
 /// given as fractions of the picture, on the scale of 0 to 255.
 #[must_use]
 pub fn colour_at(image: &DynamicImage, (x, y): (f64, f64), reach: u32) -> Option<[f64; 3]> {
-    let pixels = image.to_rgba16();
-    let (width, height) = pixels.dimensions();
+    let (width, height) = image.dimensions();
     let inside = (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y) && width * height > 0;
     let at =
         |fraction: f64, size: u32| u32::saturating_from(fraction * f64::from(size)).min(size - 1);
     let (column, row) = inside.then(|| (at(x, width), at(y, height)))?;
-    let span =
-        |middle: u32, size: u32| middle.saturating_sub(reach)..=(middle + reach).min(size - 1);
-    let mut sum = [0.0; 3];
-    let mut count = 0.0;
-    for row in span(row, height) {
-        for column in span(column, width) {
-            let pixel = pixels.get_pixel(column, row).0;
-            for (total, value) in sum.iter_mut().zip(pixel) {
-                *total += f64::from(value) / 257.0;
-            }
-            count += 1.0;
-        }
-    }
-    Some(sum.map(|total| total / count))
+    let span = |middle: u32, size: u32| {
+        let first = middle.saturating_sub(reach);
+        (first, (middle + reach).min(size - 1) + 1 - first)
+    };
+    let ((left, across), (top, down)) = (span(column, width), span(row, height));
+    let square = image.crop_imm(left, top, across, down).into_rgb16();
+    let mean = |channel: usize| {
+        let levels = square.pixels().filter_map(|pixel| pixel.0.get(channel));
+        levels.map(|level| f64::from(*level)).sum::<f64>() / 257.0 / f64::from(across * down)
+    };
+    Some([mean(0), mean(1), mean(2)])
 }
 
 /// Rec. 601 brightness of a colour.

@@ -5,11 +5,12 @@
 
 use rayon::prelude::*;
 
-use super::crop::{Area, Laid, bounds};
+use super::crop::{Area, Laid};
 use super::exposure::table;
 use super::fit::{Point, Similarity};
+use super::patch::{Patch, patch, pixels};
 use crate::pyramid::{Blend, Plane, depth};
-use sin_cast::{NearestFrom, SaturatingFrom};
+use sin_cast::NearestFrom;
 use sin_imaging::channels::{between as mixed, paired};
 use sin_output::made::Deep;
 
@@ -28,22 +29,14 @@ pub(super) struct Plan {
     pub(super) size: (u32, u32),
 }
 
-/// A photo's part of the panorama: its corner and size, in the panorama's
-/// pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Patch {
-    x: u32,
-    y: u32,
-    width: u32,
-    height: u32,
-}
-
 /// The panorama so far.
 pub(super) struct Drawing<'a> {
     plan: &'a Plan,
     blend: Blend,
     patches: Vec<Option<Patch>>,
     inverse: Vec<Similarity>,
+    /// How far each photo reaches across and down from its middle.
+    reaches: Vec<(f64, f64)>,
 }
 
 impl<'a> Drawing<'a> {
@@ -53,7 +46,8 @@ impl<'a> Drawing<'a> {
         let unit = 1 << (blend.scales() - 1);
         let patches = plan.laid.iter().map(|&laid| patch(plan, laid, unit)).collect();
         let inverse = plan.laid.iter().map(|laid| laid.place.inverse()).collect();
-        Self { plan, blend, patches, inverse }
+        let reaches = plan.laid.iter().map(|laid| laid.lens.reach()).collect();
+        Self { plan, blend, patches, inverse, reaches }
     }
 
     /// Draws photo `photo` in, read at full size as `picture`.
@@ -90,7 +84,7 @@ impl<'a> Drawing<'a> {
     ) -> [f32; 4] {
         let point = self.point(pixel);
         let ([red, green, blue], inside) = self.sample(photo, picture, tables, point);
-        let chosen = inside && self.nearest(point, pixel) == Some(photo);
+        let chosen = inside && self.is_nearest(photo, (point, pixel));
         [red, green, blue, if chosen { 1.0 } else { 0.0 }]
     }
 
@@ -130,42 +124,34 @@ impl<'a> Drawing<'a> {
         (between(picture, tables, full), laid.lens.holds(small))
     }
 
-    /// The photo that holds the point nearest its middle, among those
-    /// whose patch holds the pixel.
-    fn nearest(&self, point: Point, (x, y): (u32, u32)) -> Option<usize> {
-        let near = |photo: usize| {
-            let laid = self.plan.laid.get(photo)?;
-            let (u, v) = self.inverse.get(photo)?.apply(point);
-            let (across, down) = laid.lens.reach();
-            let inside = laid.lens.holds(laid.lens.back((u, v)));
-            inside.then(|| (u.abs() / across).max(v.abs() / down))
+    /// Whether no other photo whose patch holds the pixel holds the point
+    /// nearer its middle than this one, or as near and comes before it.
+    fn is_nearest(&self, photo: usize, (point, pixel): (Point, (u32, u32))) -> bool {
+        let own = self.nearness(photo, point);
+        let is_nearer = |other: usize| {
+            self.nearness(other, point).total_cmp(&own).then(other.cmp(&photo)).is_lt()
         };
-        let holding = self.patches.iter().enumerate().filter(|(_, patch)| {
-            patch.is_some_and(|p| {
-                (p.x..p.x + p.width).contains(&x) && (p.y..p.y + p.height).contains(&y)
-            })
-        });
-        holding
-            .filter_map(|(photo, _)| near(photo).map(|nearness| (photo, nearness)))
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(photo, _)| photo)
+        let mut others = self.patches.iter().enumerate().filter(|(other, _)| *other != photo);
+        !others.any(|(other, patch)| {
+            patch.is_some_and(|patch| patch.holds(pixel))
+                && is_nearer(other)
+                && self.holds(other, point)
+        })
     }
-}
 
-/// The photo's part of the panorama, with room around it for the blend,
-/// its corner on a pixel of every scale; none if it falls outside.
-fn patch(plan: &Plan, laid: Laid, unit: u32) -> Option<Patch> {
-    let (left, top, right, bottom) = bounds(laid);
-    let to = |at: f64, start: f64| (at - start + 0.5).mul_add(plan.scale, -0.5);
-    let room = f64::from(2 * unit);
-    let (width, height) = (f64::from(plan.size.0), f64::from(plan.size.1));
-    let x = (to(left, plan.area.left) - room).floor().clamp(0.0, width);
-    let y = (to(top, plan.area.top) - room).floor().clamp(0.0, height);
-    let right = (to(right, plan.area.left) + room).ceil().clamp(0.0, width);
-    let bottom = (to(bottom, plan.area.top) + room).ceil().clamp(0.0, height);
-    let (x, y) = (pixels(x) / unit * unit, pixels(y) / unit * unit);
-    let (right, bottom) = (pixels(right), pixels(bottom));
-    (right > x && bottom > y).then_some(Patch { x, y, width: right - x, height: bottom - y })
+    /// How far the point is from the photo's middle, one at its edge.
+    fn nearness(&self, photo: usize, point: Point) -> f64 {
+        let place = self.inverse.get(photo).map(|inverse| inverse.apply(point));
+        let ((u, v), (across, down)) =
+            (place.unwrap_or_default(), self.reaches.get(photo).copied().unwrap_or((1.0, 1.0)));
+        (u.abs() / across).max(v.abs() / down)
+    }
+
+    fn holds(&self, photo: usize, point: Point) -> bool {
+        let (laid, inverse) = (self.plan.laid.get(photo), self.inverse.get(photo));
+        let both = laid.zip(inverse);
+        both.is_some_and(|(laid, inverse)| laid.lens.holds(laid.lens.back(inverse.apply(point))))
+    }
 }
 
 /// The picture's colour between its pixels, its light evened out, from 0
@@ -188,10 +174,9 @@ fn between(picture: &Deep, tables: &[Vec<u16>; 3], (x, y): Point) -> [f32; 3] {
     mixed(upper, lower, below).map(|light| narrow(light / 65535.0))
 }
 
-fn pixels(value: f64) -> u32 {
-    u32::saturating_from(value.max(0.0))
-}
-
 fn narrow(value: f64) -> f32 {
     f32::nearest_from(value)
 }
+
+#[cfg(test)]
+mod tests;

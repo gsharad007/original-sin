@@ -83,19 +83,13 @@ fn ascii(exif: &exif::Exif, tag: Tag) -> Option<String> {
     Some(field.display_value().to_string().trim_matches('"').to_owned())
 }
 
-/// The saved file's bytes, and the picture decoded from them.
-fn read_back(root: &tempfile::TempDir, facts: &Facts) -> (Vec<u8>, Deep) {
-    let bytes = fs::read(root.path().join(&facts.path)).expect("read");
-    let read = sin_imaging::picture::decode(&bytes, &facts.path).expect("decoded").into_rgb16();
-    (bytes, read)
-}
-
 #[test]
 fn a_made_photo_is_saved_beside_its_origin_with_its_details() {
     let (root, facts) = made("HDR", Format::Tiff);
     assert_eq!(facts.path, PathBuf::from("trip/a (HDR).tif"));
-    let (bytes, read) = read_back(&root, &facts);
-    assert_eq!(read, picture(), "16 bits, kept exactly");
+    let bytes = fs::read(root.path().join(&facts.path)).expect("read");
+    let read = sin_imaging::picture::decode(&bytes, &facts.path).expect("decoded");
+    assert_eq!(read.into_rgb16(), picture(), "16 bits, kept exactly");
     exif_kept(&bytes);
     let said = facts.said.as_deref().expect("said");
     let said = (said.tags.clone(), said.caption.as_deref());
@@ -124,7 +118,8 @@ fn exif_kept(bytes: &[u8]) {
 fn a_large_made_photo_is_saved_as_a_jpeg_with_its_details() {
     let (root, facts) = made("Panorama", Format::Jpeg);
     assert_eq!(facts.path, PathBuf::from("trip/a (Panorama).jpg"));
-    let (bytes, read) = read_back(&root, &facts);
+    let bytes = fs::read(root.path().join(&facts.path)).expect("read");
+    let read = sin_imaging::picture::decode(&bytes, &facts.path).expect("decoded").into_rgb16();
     let worst = read.as_raw().iter().zip(picture().as_raw()).map(|(a, b)| a.abs_diff(*b)).max();
     assert!(worst < Some(2500), "{worst:?}");
     exif_kept(&bytes);
@@ -172,4 +167,10 @@ fn the_details_are_a_segment_that_gives_its_own_length() {
     let segment = exif_segment(&camera()).expect("segment");
     let [0xFF, 0xE1, high, low, payload @ ..] = &segment[..] else { panic!("a marker") };
     assert_eq!(usize::from(u16::from_be_bytes([*high, *low])), payload.len() + 2);
+}
+
+#[test]
+fn a_picture_too_wide_for_a_jpeg_is_refused() {
+    let wide = jpeg(&Deep::new(65_536, 1), &[], (None, &making("panorama")));
+    assert!(wide.is_err_and(|why| why.to_string().contains("too large")));
 }

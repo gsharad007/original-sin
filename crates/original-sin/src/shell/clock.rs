@@ -1,8 +1,8 @@
 //! The one place this crate reads the clock; the rest is given the time.
 
-use std::time::Instant;
 #[cfg(test)]
 use std::time::SystemTime;
+use std::time::{Duration, Instant};
 
 /// The wall-clock time now.
 #[cfg(test)]
@@ -15,4 +15,10 @@ pub(super) fn now() -> SystemTime {
 #[must_use]
 pub(super) fn instant() -> Instant {
     Instant::now()
+}
+
+/// Tells whether this much time from now is still not over.
+pub(super) fn span(long: Duration) -> impl Fn() -> bool {
+    let began = instant();
+    move || began.elapsed() < long
 }

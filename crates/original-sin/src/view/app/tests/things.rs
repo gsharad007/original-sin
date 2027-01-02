@@ -6,7 +6,7 @@ use egui_kittest::kittest::Queryable;
 use sin_catalog::Collection;
 use sin_things::Seen;
 
-use super::{State, asked_library, first_content, harness, idle_app, press, press_tool};
+use super::{State, first_content, harness, idle_app, press, press_tool};
 use crate::app::library as lib;
 
 /// The library with its first photo named as showing a dog.
@@ -23,7 +23,8 @@ fn with_a_dog() -> Harness<'static, State> {
 fn naming_starts_from_the_tools_menu() {
     let mut harness = with_a_dog();
     press_tool(&mut harness, "Find what photos show");
-    asked_library(&harness, |c| matches!(c, lib::Cmd::FindThings(_)));
+    let sent = &harness.state().sent;
+    assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::FindThings(_)))));
 }
 
 #[test]
@@ -48,5 +49,6 @@ fn a_wrong_word_is_taken_off_from_the_details() {
     let a = &harness.state().app.library.catalog;
     let a = a.find(std::path::Path::new("a.jpg")).and_then(|at| a.get(at)).expect("a");
     assert_eq!(a.things, ["dog"]);
-    asked_library(&harness, |c| matches!(c, lib::Cmd::SaveThings(_)));
+    let sent = &harness.state().sent;
+    assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::SaveThings(_)))));
 }

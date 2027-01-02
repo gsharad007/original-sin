@@ -23,7 +23,7 @@ pub(super) struct Key {
 
 /// What every scan since version 3 keeps of a file, first in each record;
 /// a whole record in version 3.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Basics {
     pub(super) content: [u8; 32],
     pub(super) local: Option<i64>,
@@ -34,7 +34,7 @@ pub(super) struct Basics {
     pub(super) utc: Option<i64>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Record {
     pub(super) basics: Basics,
     pub(super) said: Option<SaidRecord>,

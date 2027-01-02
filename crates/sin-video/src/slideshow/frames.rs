@@ -10,6 +10,7 @@ use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer
 use image::{DynamicImage, RgbaImage, imageops};
 
 use sin_cast::SaturatingFrom;
+use sin_imaging::laid::lay;
 use sin_stitch::collage::filled;
 
 /// How much larger than the frame a zooming card is drawn: the zoom goes
@@ -45,7 +46,7 @@ pub(super) fn card(photo: &RgbaImage, size: (u32, u32), zoom: Option<bool>) -> C
     let mut canvas = background(photo, (width, height));
     let fitted = fitted(photo, (width, height));
     let (left, top) = ((width - fitted.width()) / 2, (height - fitted.height()) / 2);
-    imageops::overlay(&mut canvas, &fitted, i64::from(left), i64::from(top));
+    lay(&mut canvas, &fitted, (i64::from(left), i64::from(top)));
     let pixels = DynamicImage::ImageRgba8(canvas).into_rgb8().into_raw();
     Card { pixels, width, height, zoom }
 }

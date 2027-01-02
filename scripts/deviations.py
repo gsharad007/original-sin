@@ -100,6 +100,14 @@ def lint_allows(config: Config) -> set[str]:
     return {f"{tool}:{lint}" for tool, lints in tools.items() for lint, s in lints.items() if level(s) == "allow"}
 
 
+def unchecked(config: Config, project: str = "") -> set[str]:
+    # WHY: cargo leaves overflow checks out of a release that does not ask for them
+    profiles: dict[str, dict[str, Any]] = {"release": {}} | config.get("profile", {})
+    parts = {n: [{"overflow-checks": n != "release"} | p, *p.get("package", {}).values()] for n, p in profiles.items()}
+    off = {name for name, own in parts.items() if any(part.get("overflow-checks") is False for part in own)}
+    return {f"cargo:overflow-checks-{project}{name}" for name in off}
+
+
 def toml(path: str) -> Config:
     file = Path(path)
     return tomllib.loads(file.read_text()) if file.exists() else {}
@@ -120,7 +128,8 @@ def required() -> dict[str, set[str]]:
         "quality/overrides.txt": overrides(text("quality/overrides.txt")),
         ".github/dependabot.yml": dependabot_ignores(text(".github/dependabot.yml")),
         "quality/workspace.toml": lint_allows(toml("quality/workspace.toml")),
-        "Cargo.toml": lint_allows(toml("Cargo.toml")),
+        "Cargo.toml": lint_allows(toml("Cargo.toml")) | unchecked(toml("Cargo.toml")),
+        "fuzz/Cargo.toml": unchecked(toml("fuzz/Cargo.toml"), "fuzz-"),
     }
 
 

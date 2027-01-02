@@ -7,7 +7,6 @@
 use std::path::PathBuf;
 
 use sin_catalog::{Edit, Face, Tag, when};
-use sin_core::Place;
 
 use super::history::{Last, Step};
 use super::{Cmd, Library};
@@ -163,7 +162,7 @@ impl Library {
     /// A change the user made, kept to be made again.
     pub(super) fn change(&mut self, edits: Vec<Edit>) -> Vec<Cmd> {
         let commands = self.apply_all(&edits);
-        self.history.last = Some(Last::Edits(edits));
+        self.history.last = Some(Last::Edits(edits.into_iter().map(on_any_photo).collect()));
         commands
     }
 
@@ -189,14 +188,6 @@ impl Library {
             return self.current().as_ref().is_some_and(is);
         }
         self.selected.iter().all(is)
-    }
-
-    fn place_from_drafts(&mut self) -> Vec<Cmd> {
-        let parse = |text: &str| text.trim().replace(',', ".").parse::<f64>().ok();
-        let (latitude, longitude) =
-            (parse(self.draft(Field::Latitude)), parse(self.draft(Field::Longitude)));
-        let place = latitude.zip(longitude).and_then(|(lat, lon)| Place::try_new(lat, lon, None));
-        place.map_or_else(Vec::new, |place| self.edit(Msg::Apply(Edit::Place(Some(place)))))
     }
 
     fn leave_album(&mut self, name: &str) -> Vec<Cmd> {
@@ -254,6 +245,14 @@ impl Library {
     }
 }
 
+/// The edit as made to another photo, where a person's face is elsewhere.
+fn on_any_photo(edit: Edit) -> Edit {
+    match edit {
+        Edit::AddPerson(face) => Edit::AddPerson(Face { area: None, ..face }),
+        other => other,
+    }
+}
+
 /// Tags typed as `beach, Places/France`.
 pub(super) fn tag_edits(text: &str) -> Vec<Edit> {
     text.split([',', ';']).filter_map(Tag::parse).map(Edit::AddTag).collect()
@@ -261,7 +260,7 @@ pub(super) fn tag_edits(text: &str) -> Vec<Edit> {
 
 #[cfg(test)]
 mod tests {
-    use sin_catalog::{Collection, Flag, Rating};
+    use sin_catalog::{Area, Collection, Flag, Rating};
 
     use super::*;
     use crate::app::library::testing::library;
@@ -340,12 +339,19 @@ mod tests {
     }
 
     #[test]
-    fn places_typed_as_numbers_are_kept() {
-        let mut library = library(&["a.jpg"]);
-        drop(library.edit(Msg::Draft(Field::Latitude, "48,85".into())));
-        assert_eq!(written(&typed(&mut library, Field::Longitude, "2.35")), 1);
-        assert!(library.catalog.entries()[0].meta.place.is_some());
-        assert_eq!(typed(&mut library, Field::Latitude, "north"), Vec::<Cmd>::new());
+    fn a_person_named_by_their_face_is_repeated_without_its_place() {
+        let mut library = library(&["a.jpg", "b.jpg"]);
+        library.view(crate::app::library::viewer::Msg::Open(0));
+        let area = Area { x: 1, y: 1, w: 2, h: 2 };
+        library.faces.picked = Some(area);
+        drop(typed(&mut library, Field::Person, "Ana"));
+        library.view(crate::app::library::viewer::Msg::Open(1));
+        assert_eq!(written(&library.edit(Msg::Repeat)), 1);
+        let people = |at: usize| library.catalog.entries()[at].meta.people.clone();
+        assert_eq!(people(0), [Face { name: "Ana".into(), area: Some(area) }]);
+        assert_eq!(people(1), [Face { name: "Ana".into(), area: None }]);
+        library.view(crate::app::library::viewer::Msg::Open(0));
+        assert_eq!(written(&library.edit(Msg::Repeat)), 0, "she is named there already");
     }
 
     #[test]

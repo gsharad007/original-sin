@@ -22,12 +22,12 @@ for lib in $(scripts/workspace.py libs); do
 done
 if [ "$update" = yes ]; then
   rm -rf quality/api
-  cp -R "$now/api" quality/api
+  cp -r "$now/api" quality/api
   if [ -s "$now/deps.txt" ]; then cp "$now/deps.txt" quality/deps.txt; else rm -f quality/deps.txt; fi
   echo "snapshots rewritten: commit them with the change that moved them"
   exit 0
 fi
-[ ! -d quality/api ] || cp -R quality/api/. "$now/was/"
+[ ! -d quality/api ] || cp -r quality/api/. "$now/was/"
 deps=/dev/null
 [ ! -f quality/deps.txt ] || deps=quality/deps.txt
 bad=0

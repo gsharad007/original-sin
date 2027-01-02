@@ -1,8 +1,8 @@
 //! Web Mercator maths for the map: tiles to fetch, where photos sit, clusters.
 
-use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
+use foldhash::{HashMap, HashMapExt as _};
 use sin_cast::{NearestFrom, SaturatingFrom};
 use sin_core::Place;
 
@@ -36,6 +36,17 @@ pub struct TileKey {
     pub y: u32,
 }
 
+impl TileKey {
+    /// The tile one level further out that this is a quarter of, and which
+    /// quarter: how many halves across and down.
+    #[must_use]
+    pub fn outer(self) -> Option<(Self, (u8, u8))> {
+        let z = self.z.checked_sub(1)?;
+        let half = |at: u32| u8::from(at % 2 == 1);
+        Some((Self { z, x: self.x / 2, y: self.y / 2 }, (half(self.x), half(self.y))))
+    }
+}
+
 /// A tile and where to draw it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TileSpot {
@@ -50,11 +61,13 @@ pub struct TileSpot {
 }
 
 /// One marker for photos that would overlap on screen.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cluster {
-    /// The marker's place across the screen: the photos' mean, in pixels.
+    /// The marker's place across the world map: the photos' mean, as a part
+    /// of its width.
     pub x: f64,
-    /// The marker's place down the screen: the photos' mean, in pixels.
+    /// The marker's place down the world map: the photos' mean, as a part of
+    /// its height.
     pub y: f64,
     /// The photos it stands for, by the ids given.
     pub members: Vec<usize>,
@@ -108,6 +121,16 @@ impl MapView {
         (x - cx + size.0 / 2.0, y - cy + size.1 / 2.0)
     }
 
+    /// Where a marker sits on a screen of `size` pixels: of the places it has
+    /// on a world that goes round, the one nearest the middle.
+    #[must_use]
+    pub fn spot(&self, marker: &Cluster, size: (f64, f64)) -> (f64, f64) {
+        let ((cx, cy), world) = (self.centre(), world_size(self.zoom));
+        let across = marker.x.mul_add(world, -cx);
+        let across = (across / world).round().mul_add(-world, across);
+        (across + size.0 / 2.0, marker.y.mul_add(world, -cy) + size.1 / 2.0)
+    }
+
     /// The latitude and longitude under a point of a screen of `size` pixels.
     #[must_use]
     pub fn from_screen(&self, point: (f64, f64), size: (f64, f64)) -> (f64, f64) {
@@ -159,14 +182,16 @@ impl MapView {
         Self { latitude, longitude, zoom }
     }
 
-    fn tile_zoom(&self) -> u8 {
+    /// The whole zoom level nearest, whose tiles and markers are shown.
+    #[must_use]
+    pub fn level(&self) -> u8 {
         u8::saturating_from(self.zoom.round().clamp(MIN_ZOOM, MAX_ZOOM))
     }
 
     /// The tiles covering a viewport of `size`, with where to draw each.
     #[must_use]
     pub fn tiles(&self, size: (f64, f64)) -> Vec<TileSpot> {
-        let z = self.tile_zoom();
+        let z = self.level();
         let tile = TILE_SIZE * (self.zoom - f64::from(z)).exp2();
         let (cx, cy) = self.centre();
         let corner = (cx - size.0 / 2.0, cy - size.1 / 2.0);
@@ -189,27 +214,56 @@ impl MapView {
     }
 }
 
-/// Groups photos that would overlap on screen into one marker.
-pub fn clusters(
-    points: &[(usize, Place)],
-    view: &MapView,
-    size: (f64, f64),
-    cell: f64,
-) -> Vec<Cluster> {
-    let mut cells: BTreeMap<(i64, i64), Cluster> = BTreeMap::new();
-    for &(id, place) in points {
-        let (x, y) = view.to_screen(place, size);
-        if x < -cell || y < -cell || x > size.0 + cell || y > size.1 + cell {
-            continue;
-        }
-        let key =
-            (i64::saturating_from((x / cell).floor()), i64::saturating_from((y / cell).floor()));
-        let found = cells.entry(key).or_insert_with(|| Cluster { x: 0.0, y: 0.0, members: vec![] });
-        found.x += x;
-        found.y += y;
-        found.members.push(id);
+/// Photos on the whole world map, to be gathered into markers.
+#[derive(Clone, Debug, Default)]
+pub struct Placed {
+    /// Each photo's id, and where on the world map it is, as parts of its
+    /// width and height.
+    spots: Vec<(usize, (f64, f64))>,
+}
+
+impl Placed {
+    pub(crate) const fn new(spots: Vec<(usize, (f64, f64))>) -> Self {
+        Self { spots }
     }
-    cells.into_values().map(centred).collect()
+
+    /// How many photos have a place.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.spots.len()
+    }
+
+    /// Whether no photo has a place.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.spots.is_empty()
+    }
+
+    /// Groups photos that would overlap on a map zoomed about this far into
+    /// one marker, each standing for a square of `cell` pixels. The squares
+    /// lie on the world and not on the screen, so no marker changes while
+    /// the map is moved.
+    #[must_use]
+    pub fn clusters(&self, level: u8, cell: f64) -> Vec<Cluster> {
+        let cells = world_size(f64::from(level)) / cell;
+        let part = |at: f64| i64::saturating_from((at * cells).floor());
+        let mut found: HashMap<(i64, i64), Cluster> = HashMap::new();
+        for &(id, (x, y)) in &self.spots {
+            let cluster = found.entry((part(x), part(y))).or_default();
+            cluster.x += x;
+            cluster.y += y;
+            cluster.members.push(id);
+        }
+        let mut found: Vec<_> = found.into_iter().collect();
+        found.sort_unstable_by_key(|(cell, _)| *cell);
+        found.into_iter().map(|(_, cluster)| centred(cluster)).collect()
+    }
+}
+
+/// Where on the world map a place is, as parts of its width and height.
+pub(crate) fn part_of_world(place: Place) -> (f64, f64) {
+    let (x, y) = project(place.latitude(), place.longitude(), 0.0);
+    (x / TILE_SIZE, y / TILE_SIZE)
 }
 
 fn centred(mut cluster: Cluster) -> Cluster {
@@ -297,13 +351,42 @@ mod tests {
     }
 
     #[test]
-    fn close_photos_share_a_marker_and_offscreen_ones_have_none() {
+    fn close_photos_share_a_marker() {
         let view = MapView { latitude: 48.85, longitude: 2.35, zoom: 10.0 };
         let points =
             [(1, place(48.85, 2.35)), (2, place(48.8501, 2.3501)), (3, place(-40.0, 100.0))];
-        let found = clusters(&points, &view, SIZE, 40.0);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].members, [1, 2]);
-        assert!((found[0].x - 400.0).abs() < 2.0);
+        let placed = Placed::new(points.map(|(id, place)| (id, part_of_world(place))).into());
+        let found = placed.clusters(view.level(), 40.0);
+        let members: Vec<&[usize]> = found.iter().map(|cluster| &*cluster.members).collect();
+        assert_eq!((placed.len(), members), (3, vec![&[1, 2][..], &[3]]));
+        let near = view.spot(&found[0], SIZE);
+        assert!((near.0 - 400.0).abs() < 2.0 && (near.1 - 300.0).abs() < 2.0, "{near:?}");
+        assert!(view.spot(&found[1], SIZE).1 > SIZE.1, "far off the screen");
+        assert!(!placed.is_empty() && Placed::default().is_empty());
+    }
+
+    #[test]
+    fn each_square_of_the_world_has_its_own_marker() {
+        let placed = Placed::new(vec![(1, (0.2, 0.2)), (2, (0.3, 0.3)), (3, (0.7, 0.2))]);
+        let members = |level| -> Vec<Vec<usize>> {
+            placed.clusters(level, 256.0).into_iter().map(|cluster| cluster.members).collect()
+        };
+        assert_eq!(members(0), [vec![1, 2, 3]], "all on one square of the map");
+        assert_eq!(members(1), [vec![1, 2], vec![3]], "two squares across");
+    }
+
+    #[test]
+    fn a_marker_past_the_date_line_is_shown_on_this_side_of_it() {
+        let view = MapView { latitude: 0.0, longitude: 179.9, zoom: 6.0 };
+        let (x, y) = part_of_world(place(0.0, -179.9));
+        let across = view.spot(&Cluster { x, y, members: vec![1] }, SIZE).0;
+        assert!((across - 409.1).abs() < 0.1, "{across}");
+    }
+
+    #[test]
+    fn a_tile_is_a_quarter_of_the_one_further_out() {
+        let tile = TileKey { z: 3, x: 5, y: 2 };
+        assert_eq!(tile.outer(), Some((TileKey { z: 2, x: 2, y: 1 }, (1, 0))));
+        assert_eq!(TileKey { z: 0, x: 0, y: 0 }.outer(), None);
     }
 }

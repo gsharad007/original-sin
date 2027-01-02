@@ -4,7 +4,7 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use super::{State, asked_library, first_content, harness, idle_app, press_tool};
+use super::{State, first_content, harness, idle_app, press_tool};
 use crate::app::library as lib;
 
 /// The library with "bakery 1987" read in its first photo.
@@ -20,7 +20,8 @@ fn with_a_sign() -> Harness<'static, State> {
 fn reading_starts_from_the_tools_menu() {
     let mut harness = with_a_sign();
     press_tool(&mut harness, "Read text in photos");
-    asked_library(&harness, |c| matches!(c, lib::Cmd::ReadWriting(_)));
+    let sent = &harness.state().sent;
+    assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::ReadWriting(_)))));
 }
 
 #[test]

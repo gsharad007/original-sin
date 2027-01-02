@@ -18,6 +18,12 @@ impl Bucket {
     pub const ALL: [Self; 4] =
         [Self::NeedsReview, Self::ToImport, Self::AlreadyHave, Self::Duplicate];
 
+    /// How far down the screen lists it.
+    #[must_use]
+    pub(crate) fn rank(self) -> usize {
+        Self::ALL.iter().position(|&bucket| bucket == self).unwrap_or(Self::ALL.len())
+    }
+
     /// The bucket a verdict puts a file in.
     #[must_use]
     pub const fn of(judgement: &Judgement) -> Self {

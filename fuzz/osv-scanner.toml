@@ -1,0 +1,6 @@
+# WHY: Scorecard scans with osv-scanner; these are the advisories quality/deviations.txt accepts for deny.toml, until the same day
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0436"
+effectiveUntil = 2027-12-16
+reason = "paste is unmaintained; it is a build-time macro"
