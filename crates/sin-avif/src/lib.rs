@@ -182,9 +182,8 @@ fn tile_size(items: &Items<'_>, tiles: &[u32]) -> Option<(u32, u32)> {
     });
     let sizes = sizes.collect::<Option<Vec<_>>>()?;
     let tile = *sizes.first()?;
-    let pixels =
-        (u64::from(tile.0) * u64::from(tile.1)).saturating_mul(u64::saturating_from(sizes.len()));
-    (sizes.iter().all(|&each| each == tile) && pixels <= u64::from(MOST_PIXELS)).then_some(tile)
+    let pixels = u128::from(tile.0) * u128::from(tile.1) * u128::try_from(sizes.len()).ok()?;
+    (sizes.iter().all(|&each| each == tile) && pixels <= u128::from(MOST_PIXELS)).then_some(tile)
 }
 
 /// Whether a decoded picture has a depth read here and some pixels.
