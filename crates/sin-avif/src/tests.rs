@@ -317,7 +317,7 @@ fn an_animated_avif_shows_its_first_frame() {
 /// is ported from does.
 #[test]
 fn a_golomb_code_too_long_to_hold_wraps() {
-    let _ = decode(include_bytes!("../tests/fixtures/golomb.avif"));
+    assert!(decode(include_bytes!("../tests/fixtures/golomb.avif")).is_none());
 }
 
 mod built;
