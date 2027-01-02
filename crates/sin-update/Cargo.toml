@@ -14,7 +14,7 @@ sin-cloud = { path = "../sin-cloud" }
 sin-core = { path = "../sin-core" }
 
 [target.'cfg(windows)'.dependencies]
-windows-registry = "0.6"
+windows-registry = "0.101"
 
 [dev-dependencies]
 tempfile = "3"
