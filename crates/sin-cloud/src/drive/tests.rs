@@ -120,13 +120,18 @@ fn downloads_never_overwrite_and_keep_drive_dates() {
     assert_eq!(fs::metadata(saved).and_then(|m| m.modified()).ok(), files[0].modified);
 }
 
+/// Asserts that the download failed, saying `what`.
+fn failed_saying(outcome: &Fetched, what: &str) {
+    assert!(matches!(outcome, Fetched::Failed(_, why) if why.contains(what)), "{outcome:?}");
+}
+
 #[test]
 fn corrupt_downloads_leave_nothing_behind() {
     let folder = tempfile::tempdir().expect("temp");
     let script = Script::new(&[("files/bad", "hellx")]);
     let files = [remote("bad", "b.jpg", Some(HELLO_MD5))];
     let outcomes = fetched(&script, &files, (folder.path(), false));
-    assert!(matches!(&outcomes[0], Fetched::Failed(_, why) if why.contains("checksum")));
+    failed_saying(&outcomes[0], "checksum");
     assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 0);
 }
 
@@ -136,8 +141,8 @@ fn short_downloads_and_stops_are_reported() {
     let script = Script::new(&[("files/s", "hel"), ("files/gone", "!404")]);
     let files = [remote("s", "s.jpg", None), remote("gone", "g.jpg", None)];
     let outcomes = fetched(&script, &files, (folder.path(), false));
-    assert!(matches!(&outcomes[0], Fetched::Failed(_, why) if why.contains("3 bytes")));
-    assert!(matches!(&outcomes[1], Fetched::Failed(_, why) if why.contains("404")));
+    failed_saying(&outcomes[0], "3 bytes");
+    failed_saying(&outcomes[1], "404");
     let stopped = fetched(&script, &files, (folder.path(), true));
     assert_eq!(stopped, Vec::<Fetched>::new());
 }

@@ -49,8 +49,7 @@ impl Library {
     /// balance the white to; one press, and the brush is put down.
     fn pick_neutral(&mut self, point: (f64, f64)) -> Vec<Cmd> {
         self.retouch.brush = None;
-        let entry = self.current().and_then(|at| self.catalog.get(at));
-        let (Some(root), Some(entry)) = (self.root.clone(), entry) else { return Vec::new() };
+        let Some((root, entry)) = self.shown_entry() else { return Vec::new() };
         vec![Cmd::Sample { root, path: entry.path().to_path_buf(), point }]
     }
 

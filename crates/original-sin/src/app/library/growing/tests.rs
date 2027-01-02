@@ -3,7 +3,7 @@ use std::path::Path;
 use sin_catalog::{Area, Edit, Face};
 
 use super::*;
-use crate::app::library::testing::library;
+use crate::app::library::testing::{library, told_saved};
 
 /// Where the faces are marked, all alike.
 const FACE: Area = Area { x: 5000, y: 4000, w: 3000, h: 3000 };
@@ -87,9 +87,7 @@ fn a_made_video_is_told_and_the_library_read_again() {
     let root = library.root.clone().expect("a library");
     let path = root.join("Slideshows").join("Ana growing up.mp4");
     let commands = library.grow(Msg::Made(Ok(path)));
-    assert!(matches!(&commands[..], [Cmd::Open { root: read, .. }] if *read == root));
-    let told = Path::new("Slideshows").join("Ana growing up.mp4").display().to_string();
-    assert_eq!(library.notice, Some(format!("Saved the video as {told}.")));
+    told_saved(&library, &commands, "video", &Path::new("Slideshows").join("Ana growing up.mp4"));
     assert!(library.tasks.get(Kind::Grow).is_none());
     let failed = library.grow(Msg::Made(Err("Making a video needs ffmpeg.".into())));
     assert_eq!(failed, Vec::<Cmd>::new());

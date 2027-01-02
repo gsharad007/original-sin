@@ -165,6 +165,18 @@ fn asked_for(harness: &Harness<'static, State>, wanted: impl Fn(&crate::app::Cmd
     harness.state().sent.iter().any(wanted)
 }
 
+/// Asserts that the app asked the shell for a library command `wanted` takes.
+fn asked_library(harness: &Harness<'static, State>, wanted: impl Fn(&lib::Cmd) -> bool) {
+    let library = |c: &crate::app::Cmd| matches!(c, crate::app::Cmd::Library(c) if wanted(c));
+    assert!(asked_for(harness, library));
+}
+
+/// Where the photo shown has been placed.
+fn placed_at(harness: &Harness<'static, State>) -> Place {
+    let library = &harness.state().app.library;
+    library.current().and_then(|at| library.catalog.get(at)?.place()).expect("placed")
+}
+
 fn rich_meta() -> Meta {
     Meta {
         rating: Rating::new(4).expect("rating"),

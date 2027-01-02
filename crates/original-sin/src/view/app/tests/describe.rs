@@ -4,7 +4,7 @@
 use egui_kittest::Harness;
 use sin_sight::points::Point;
 
-use super::{State, asked_for, harness, library_app, press, press_tool};
+use super::{State, asked_for, asked_library, harness, library_app, press, press_tool};
 use crate::app::library as lib;
 use crate::app::tasks::Kind;
 
@@ -31,8 +31,7 @@ fn reads(harness: &Harness<'static, State>, text: Option<&str>) -> bool {
 fn learning_starts_from_the_tools_menu() {
     let mut harness = searching(false);
     press_tool(&mut harness, "Learn to search by description");
-    let sent = &harness.state().sent;
-    assert!(sent.iter().any(|c| matches!(c, crate::app::Cmd::Library(lib::Cmd::Look(_)))));
+    asked_library(&harness, |c| matches!(c, lib::Cmd::Look(_)));
 }
 
 #[test]
