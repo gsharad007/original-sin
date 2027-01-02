@@ -7,6 +7,7 @@ original-sin	accesskit_unix
 original-sin	accesskit_windows
 original-sin	accesskit_winit
 original-sin	adler2
+original-sin	adler32furious
 original-sin	ahash
 original-sin	aho-corasick
 original-sin	aligned
@@ -81,6 +82,7 @@ original-sin	color
 original-sin	color_quant
 original-sin	combine
 original-sin	concurrent-queue
+original-sin	const-oid
 original-sin	constant_time_eq
 original-sin	core-foundation
 original-sin	core-foundation-sys
@@ -164,7 +166,6 @@ original-sin	futures-macro
 original-sin	futures-sink
 original-sin	futures-task
 original-sin	futures-util
-original-sin	generic-array
 original-sin	gethostname
 original-sin	getrandom
 original-sin	gif
@@ -187,6 +188,7 @@ original-sin	hermit-abi
 original-sin	hex
 original-sin	http
 original-sin	httparse
+original-sin	hybrid-array
 original-sin	image
 original-sin	image-webp
 original-sin	imagesize
@@ -413,6 +415,7 @@ original-sin	sin-things
 original-sin	sin-update
 original-sin	sin-video
 original-sin	siphasher
+original-sin	sirocco
 original-sin	skrifa
 original-sin	slab
 original-sin	slotmap
@@ -576,6 +579,7 @@ original-sin	zvariant
 original-sin	zvariant_derive
 original-sin	zvariant_utils
 sin-avif	adler2
+sin-avif	adler32furious
 sin-avif	aligned
 sin-avif	aligned-vec
 sin-avif	anyhow
@@ -687,6 +691,7 @@ sin-avif	shlex
 sin-avif	simd-adler32
 sin-avif	simd_helpers
 sin-avif	sin-cast
+sin-avif	sirocco
 sin-avif	slab
 sin-avif	smallvec
 sin-avif	stable_deref_trait
@@ -715,6 +720,7 @@ sin-avif	zlib-rs
 sin-avif	zune-core
 sin-avif	zune-jpeg
 sin-backup	adler2
+sin-backup	adler32furious
 sin-backup	aligned
 sin-backup	aligned-vec
 sin-backup	anyhow
@@ -851,6 +857,7 @@ sin-backup	sin-catalog
 sin-backup	sin-core
 sin-backup	sin-engine
 sin-backup	sin-raw
+sin-backup	sirocco
 sin-backup	slab
 sin-backup	stable_deref_trait
 sin-backup	syn
@@ -873,15 +880,6 @@ sin-backup	weezl
 sin-backup	winapi-util
 sin-backup	windows-link
 sin-backup	windows-sys
-sin-backup	windows-targets
-sin-backup	windows_aarch64_gnullvm
-sin-backup	windows_aarch64_msvc
-sin-backup	windows_i686_gnu
-sin-backup	windows_i686_gnullvm
-sin-backup	windows_i686_msvc
-sin-backup	windows_x86_64_gnu
-sin-backup	windows_x86_64_gnullvm
-sin-backup	windows_x86_64_msvc
 sin-backup	wit-bindgen
 sin-backup	y4m
 sin-backup	zerocopy
@@ -923,6 +921,7 @@ sin-catalog	time-macros
 sin-catalog	unicode-ident
 sin-catalog	zmij
 sin-clip	adler2
+sin-clip	adler32furious
 sin-clip	aho-corasick
 sin-clip	aligned
 sin-clip	aligned-vec
@@ -1078,6 +1077,7 @@ sin-clip	simd-adler32
 sin-clip	simd_helpers
 sin-clip	sin-cast
 sin-clip	sin-model
+sin-clip	sirocco
 sin-clip	slab
 sin-clip	smallvec
 sin-clip	stable_deref_trait
@@ -1114,15 +1114,6 @@ sin-clip	weezl
 sin-clip	winapi-util
 sin-clip	windows-link
 sin-clip	windows-sys
-sin-clip	windows-targets
-sin-clip	windows_aarch64_gnullvm
-sin-clip	windows_aarch64_msvc
-sin-clip	windows_i686_gnu
-sin-clip	windows_i686_gnullvm
-sin-clip	windows_i686_msvc
-sin-clip	windows_x86_64_gnu
-sin-clip	windows_x86_64_gnullvm
-sin-clip	windows_x86_64_msvc
 sin-clip	winnow
 sin-clip	wit-bindgen
 sin-clip	xattr
@@ -1134,6 +1125,7 @@ sin-clip	zmij
 sin-clip	zune-core
 sin-clip	zune-jpeg
 sin-cloud	adler2
+sin-cloud	adler32furious
 sin-cloud	base64
 sin-cloud	bitflags
 sin-cloud	block-buffer
@@ -1142,6 +1134,7 @@ sin-cloud	bytes
 sin-cloud	cc
 sin-cloud	cfg-if
 sin-cloud	cfg_aliases
+sin-cloud	const-oid
 sin-cloud	constant_time_eq
 sin-cloud	cpufeatures
 sin-cloud	crc32fast
@@ -1163,11 +1156,11 @@ sin-cloud	futures-macro
 sin-cloud	futures-sink
 sin-cloud	futures-task
 sin-cloud	futures-util
-sin-cloud	generic-array
 sin-cloud	getrandom
 sin-cloud	hashbrown
 sin-cloud	http
 sin-cloud	httparse
+sin-cloud	hybrid-array
 sin-cloud	indexmap
 sin-cloud	itoa
 sin-cloud	jobserver
@@ -1205,6 +1198,7 @@ sin-cloud	simd-adler32
 sin-cloud	sin-cast
 sin-cloud	sin-catalog
 sin-cloud	sin-core
+sin-cloud	sirocco
 sin-cloud	slab
 sin-cloud	subtle
 sin-cloud	syn
@@ -1220,7 +1214,6 @@ sin-cloud	untrusted
 sin-cloud	ureq
 sin-cloud	ureq-proto
 sin-cloud	utf8-zero
-sin-cloud	version_check
 sin-cloud	wasi
 sin-cloud	wasm-bindgen
 sin-cloud	wasm-bindgen-macro
@@ -1259,6 +1252,7 @@ sin-core	time-core
 sin-core	time-macros
 sin-core	unicode-ident
 sin-devices	adler2
+sin-devices	adler32furious
 sin-devices	aligned
 sin-devices	aligned-vec
 sin-devices	anyhow
@@ -1395,6 +1389,7 @@ sin-devices	sin-catalog
 sin-devices	sin-core
 sin-devices	sin-engine
 sin-devices	sin-raw
+sin-devices	sirocco
 sin-devices	slab
 sin-devices	stable_deref_trait
 sin-devices	syn
@@ -1417,15 +1412,6 @@ sin-devices	weezl
 sin-devices	winapi-util
 sin-devices	windows-link
 sin-devices	windows-sys
-sin-devices	windows-targets
-sin-devices	windows_aarch64_gnullvm
-sin-devices	windows_aarch64_msvc
-sin-devices	windows_i686_gnu
-sin-devices	windows_i686_gnullvm
-sin-devices	windows_i686_msvc
-sin-devices	windows_x86_64_gnu
-sin-devices	windows_x86_64_gnullvm
-sin-devices	windows_x86_64_msvc
 sin-devices	wit-bindgen
 sin-devices	y4m
 sin-devices	zerocopy
@@ -1438,6 +1424,7 @@ sin-devices	zmij
 sin-devices	zune-core
 sin-devices	zune-jpeg
 sin-engine	adler2
+sin-engine	adler32furious
 sin-engine	aligned
 sin-engine	aligned-vec
 sin-engine	anyhow
@@ -1573,6 +1560,7 @@ sin-engine	sin-cast
 sin-engine	sin-catalog
 sin-engine	sin-core
 sin-engine	sin-raw
+sin-engine	sirocco
 sin-engine	slab
 sin-engine	stable_deref_trait
 sin-engine	syn
@@ -1595,15 +1583,6 @@ sin-engine	weezl
 sin-engine	winapi-util
 sin-engine	windows-link
 sin-engine	windows-sys
-sin-engine	windows-targets
-sin-engine	windows_aarch64_gnullvm
-sin-engine	windows_aarch64_msvc
-sin-engine	windows_i686_gnu
-sin-engine	windows_i686_gnullvm
-sin-engine	windows_i686_msvc
-sin-engine	windows_x86_64_gnu
-sin-engine	windows_x86_64_gnullvm
-sin-engine	windows_x86_64_msvc
 sin-engine	wit-bindgen
 sin-engine	y4m
 sin-engine	zerocopy
@@ -1616,6 +1595,7 @@ sin-engine	zmij
 sin-engine	zune-core
 sin-engine	zune-jpeg
 sin-faces	adler2
+sin-faces	adler32furious
 sin-faces	aligned
 sin-faces	aligned-vec
 sin-faces	allocator-api2
@@ -1767,6 +1747,7 @@ sin-faces	simd-adler32
 sin-faces	simd_helpers
 sin-faces	sin-cast
 sin-faces	sin-model
+sin-faces	sirocco
 sin-faces	slab
 sin-faces	smallvec
 sin-faces	stable_deref_trait
@@ -1803,15 +1784,6 @@ sin-faces	weezl
 sin-faces	winapi-util
 sin-faces	windows-link
 sin-faces	windows-sys
-sin-faces	windows-targets
-sin-faces	windows_aarch64_gnullvm
-sin-faces	windows_aarch64_msvc
-sin-faces	windows_i686_gnu
-sin-faces	windows_i686_gnullvm
-sin-faces	windows_i686_msvc
-sin-faces	windows_x86_64_gnu
-sin-faces	windows_x86_64_gnullvm
-sin-faces	windows_x86_64_msvc
 sin-faces	winnow
 sin-faces	wit-bindgen
 sin-faces	xattr
@@ -1823,6 +1795,7 @@ sin-faces	zmij
 sin-faces	zune-core
 sin-faces	zune-jpeg
 sin-gpu	adler2
+sin-gpu	adler32furious
 sin-gpu	aligned
 sin-gpu	aligned-vec
 sin-gpu	allocator-api2
@@ -1978,6 +1951,7 @@ sin-gpu	simd_helpers
 sin-gpu	sin-cast
 sin-gpu	sin-catalog
 sin-gpu	sin-core
+sin-gpu	sirocco
 sin-gpu	slab
 sin-gpu	slotmap
 sin-gpu	smallvec
@@ -2033,6 +2007,7 @@ sin-gpu	zmij
 sin-gpu	zune-core
 sin-gpu	zune-jpeg
 sin-imaging	adler2
+sin-imaging	adler32furious
 sin-imaging	aligned
 sin-imaging	aligned-vec
 sin-imaging	allocator-api2
@@ -2228,6 +2203,7 @@ sin-imaging	sin-core
 sin-imaging	sin-engine
 sin-imaging	sin-gpu
 sin-imaging	sin-raw
+sin-imaging	sirocco
 sin-imaging	slab
 sin-imaging	slotmap
 sin-imaging	smallvec
@@ -2279,16 +2255,7 @@ sin-imaging	windows-numerics
 sin-imaging	windows-result
 sin-imaging	windows-strings
 sin-imaging	windows-sys
-sin-imaging	windows-targets
 sin-imaging	windows-threading
-sin-imaging	windows_aarch64_gnullvm
-sin-imaging	windows_aarch64_msvc
-sin-imaging	windows_i686_gnu
-sin-imaging	windows_i686_gnullvm
-sin-imaging	windows_i686_msvc
-sin-imaging	windows_x86_64_gnu
-sin-imaging	windows_x86_64_gnullvm
-sin-imaging	windows_x86_64_msvc
 sin-imaging	wit-bindgen
 sin-imaging	xml-rs
 sin-imaging	y4m
@@ -2305,6 +2272,7 @@ sin-imaging	zune-inflate
 sin-imaging	zune-isobmff
 sin-imaging	zune-jpeg
 sin-library	adler2
+sin-library	adler32furious
 sin-library	aho-corasick
 sin-library	aligned
 sin-library	aligned-vec
@@ -2469,7 +2437,6 @@ sin-library	parking_lot
 sin-library	parking_lot_core
 sin-library	paste
 sin-library	pastey
-sin-library	percent-encoding
 sin-library	pin-project-lite
 sin-library	pkg-config
 sin-library	png
@@ -2541,6 +2508,7 @@ sin-library	sin-raw
 sin-library	sin-sight
 sin-library	sin-text
 sin-library	sin-things
+sin-library	sirocco
 sin-library	slab
 sin-library	slotmap
 sin-library	smallvec
@@ -2611,16 +2579,7 @@ sin-library	windows-numerics
 sin-library	windows-result
 sin-library	windows-strings
 sin-library	windows-sys
-sin-library	windows-targets
 sin-library	windows-threading
-sin-library	windows_aarch64_gnullvm
-sin-library	windows_aarch64_msvc
-sin-library	windows_i686_gnu
-sin-library	windows_i686_gnullvm
-sin-library	windows_i686_msvc
-sin-library	windows_x86_64_gnu
-sin-library	windows_x86_64_gnullvm
-sin-library	windows_x86_64_msvc
 sin-library	winnow
 sin-library	wit-bindgen
 sin-library	xattr
@@ -2639,6 +2598,7 @@ sin-library	zune-inflate
 sin-library	zune-isobmff
 sin-library	zune-jpeg
 sin-model	adler2
+sin-model	adler32furious
 sin-model	aligned
 sin-model	aligned-vec
 sin-model	allocator-api2
@@ -2789,6 +2749,7 @@ sin-model	shlex
 sin-model	simd-adler32
 sin-model	simd_helpers
 sin-model	sin-cast
+sin-model	sirocco
 sin-model	slab
 sin-model	smallvec
 sin-model	stable_deref_trait
@@ -2825,15 +2786,6 @@ sin-model	weezl
 sin-model	winapi-util
 sin-model	windows-link
 sin-model	windows-sys
-sin-model	windows-targets
-sin-model	windows_aarch64_gnullvm
-sin-model	windows_aarch64_msvc
-sin-model	windows_i686_gnu
-sin-model	windows_i686_gnullvm
-sin-model	windows_i686_msvc
-sin-model	windows_x86_64_gnu
-sin-model	windows_x86_64_gnullvm
-sin-model	windows_x86_64_msvc
 sin-model	winnow
 sin-model	wit-bindgen
 sin-model	xattr
@@ -2845,6 +2797,7 @@ sin-model	zmij
 sin-model	zune-core
 sin-model	zune-jpeg
 sin-output	adler2
+sin-output	adler32furious
 sin-output	aligned
 sin-output	aligned-vec
 sin-output	allocator-api2
@@ -2884,6 +2837,7 @@ sin-output	cfg_aliases
 sin-output	cobs
 sin-output	codespan-reporting
 sin-output	color_quant
+sin-output	const-oid
 sin-output	constant_time_eq
 sin-output	cpufeatures
 sin-output	crc32fast
@@ -2921,7 +2875,6 @@ sin-output	futures-macro
 sin-output	futures-sink
 sin-output	futures-task
 sin-output	futures-util
-sin-output	generic-array
 sin-output	getrandom
 sin-output	gif
 sin-output	gl_generator
@@ -2932,6 +2885,7 @@ sin-output	half
 sin-output	hashbrown
 sin-output	heck
 sin-output	heic-rs
+sin-output	hybrid-array
 sin-output	image
 sin-output	image-webp
 sin-output	imagesize
@@ -3050,6 +3004,7 @@ sin-output	sin-engine
 sin-output	sin-gpu
 sin-output	sin-imaging
 sin-output	sin-raw
+sin-output	sirocco
 sin-output	skrifa
 sin-output	slab
 sin-output	slotmap
@@ -3104,16 +3059,7 @@ sin-output	windows-numerics
 sin-output	windows-result
 sin-output	windows-strings
 sin-output	windows-sys
-sin-output	windows-targets
 sin-output	windows-threading
-sin-output	windows_aarch64_gnullvm
-sin-output	windows_aarch64_msvc
-sin-output	windows_i686_gnu
-sin-output	windows_i686_gnullvm
-sin-output	windows_i686_msvc
-sin-output	windows_x86_64_gnu
-sin-output	windows_x86_64_gnullvm
-sin-output	windows_x86_64_msvc
 sin-output	wit-bindgen
 sin-output	xml-rs
 sin-output	y4m
@@ -3134,6 +3080,7 @@ sin-output	zune-inflate
 sin-output	zune-isobmff
 sin-output	zune-jpeg
 sin-raw	adler2
+sin-raw	adler32furious
 sin-raw	aligned
 sin-raw	aligned-vec
 sin-raw	anyhow
@@ -3229,6 +3176,7 @@ sin-raw	shlex
 sin-raw	simd-adler32
 sin-raw	simd_helpers
 sin-raw	sin-cast
+sin-raw	sirocco
 sin-raw	slab
 sin-raw	stable_deref_trait
 sin-raw	syn
@@ -3251,6 +3199,7 @@ sin-raw	zlib-rs
 sin-raw	zune-core
 sin-raw	zune-jpeg
 sin-serve	adler2
+sin-serve	adler32furious
 sin-serve	aligned
 sin-serve	aligned-vec
 sin-serve	allocator-api2
@@ -3291,6 +3240,7 @@ sin-serve	cfg_aliases
 sin-serve	cobs
 sin-serve	codespan-reporting
 sin-serve	color_quant
+sin-serve	const-oid
 sin-serve	constant_time_eq
 sin-serve	cpufeatures
 sin-serve	crc32fast
@@ -3328,7 +3278,6 @@ sin-serve	futures-macro
 sin-serve	futures-sink
 sin-serve	futures-task
 sin-serve	futures-util
-sin-serve	generic-array
 sin-serve	getrandom
 sin-serve	gif
 sin-serve	gl_generator
@@ -3341,6 +3290,7 @@ sin-serve	heck
 sin-serve	heic-rs
 sin-serve	http
 sin-serve	httparse
+sin-serve	hybrid-array
 sin-serve	image
 sin-serve	image-webp
 sin-serve	imagesize
@@ -3468,6 +3418,7 @@ sin-serve	sin-gpu
 sin-serve	sin-imaging
 sin-serve	sin-output
 sin-serve	sin-raw
+sin-serve	sirocco
 sin-serve	skrifa
 sin-serve	slab
 sin-serve	slotmap
@@ -3559,6 +3510,7 @@ sin-serve	zune-inflate
 sin-serve	zune-isobmff
 sin-serve	zune-jpeg
 sin-sight	adler2
+sin-sight	adler32furious
 sin-sight	aho-corasick
 sin-sight	aligned
 sin-sight	aligned-vec
@@ -3793,6 +3745,7 @@ sin-sight	sin-model
 sin-sight	sin-raw
 sin-sight	sin-text
 sin-sight	sin-things
+sin-sight	sirocco
 sin-sight	slab
 sin-sight	slotmap
 sin-sight	smallvec
@@ -3861,16 +3814,7 @@ sin-sight	windows-numerics
 sin-sight	windows-result
 sin-sight	windows-strings
 sin-sight	windows-sys
-sin-sight	windows-targets
 sin-sight	windows-threading
-sin-sight	windows_aarch64_gnullvm
-sin-sight	windows_aarch64_msvc
-sin-sight	windows_i686_gnu
-sin-sight	windows_i686_gnullvm
-sin-sight	windows_i686_msvc
-sin-sight	windows_x86_64_gnu
-sin-sight	windows_x86_64_gnullvm
-sin-sight	windows_x86_64_msvc
 sin-sight	winnow
 sin-sight	wit-bindgen
 sin-sight	xattr
@@ -3889,6 +3833,7 @@ sin-sight	zune-inflate
 sin-sight	zune-isobmff
 sin-sight	zune-jpeg
 sin-stitch	adler2
+sin-stitch	adler32furious
 sin-stitch	aligned
 sin-stitch	aligned-vec
 sin-stitch	allocator-api2
@@ -3928,6 +3873,7 @@ sin-stitch	cfg_aliases
 sin-stitch	cobs
 sin-stitch	codespan-reporting
 sin-stitch	color_quant
+sin-stitch	const-oid
 sin-stitch	constant_time_eq
 sin-stitch	cpufeatures
 sin-stitch	crc32fast
@@ -3965,7 +3911,6 @@ sin-stitch	futures-macro
 sin-stitch	futures-sink
 sin-stitch	futures-task
 sin-stitch	futures-util
-sin-stitch	generic-array
 sin-stitch	getrandom
 sin-stitch	gif
 sin-stitch	gl_generator
@@ -3976,6 +3921,7 @@ sin-stitch	half
 sin-stitch	hashbrown
 sin-stitch	heck
 sin-stitch	heic-rs
+sin-stitch	hybrid-array
 sin-stitch	image
 sin-stitch	image-webp
 sin-stitch	imagesize
@@ -4095,6 +4041,7 @@ sin-stitch	sin-gpu
 sin-stitch	sin-imaging
 sin-stitch	sin-output
 sin-stitch	sin-raw
+sin-stitch	sirocco
 sin-stitch	skrifa
 sin-stitch	slab
 sin-stitch	slotmap
@@ -4149,16 +4096,7 @@ sin-stitch	windows-numerics
 sin-stitch	windows-result
 sin-stitch	windows-strings
 sin-stitch	windows-sys
-sin-stitch	windows-targets
 sin-stitch	windows-threading
-sin-stitch	windows_aarch64_gnullvm
-sin-stitch	windows_aarch64_msvc
-sin-stitch	windows_i686_gnu
-sin-stitch	windows_i686_gnullvm
-sin-stitch	windows_i686_msvc
-sin-stitch	windows_x86_64_gnu
-sin-stitch	windows_x86_64_gnullvm
-sin-stitch	windows_x86_64_msvc
 sin-stitch	wit-bindgen
 sin-stitch	xml-rs
 sin-stitch	y4m
@@ -4179,6 +4117,7 @@ sin-stitch	zune-inflate
 sin-stitch	zune-isobmff
 sin-stitch	zune-jpeg
 sin-text	adler2
+sin-text	adler32furious
 sin-text	aligned
 sin-text	aligned-vec
 sin-text	allocator-api2
@@ -4330,6 +4269,7 @@ sin-text	simd-adler32
 sin-text	simd_helpers
 sin-text	sin-cast
 sin-text	sin-model
+sin-text	sirocco
 sin-text	slab
 sin-text	smallvec
 sin-text	stable_deref_trait
@@ -4366,15 +4306,6 @@ sin-text	weezl
 sin-text	winapi-util
 sin-text	windows-link
 sin-text	windows-sys
-sin-text	windows-targets
-sin-text	windows_aarch64_gnullvm
-sin-text	windows_aarch64_msvc
-sin-text	windows_i686_gnu
-sin-text	windows_i686_gnullvm
-sin-text	windows_i686_msvc
-sin-text	windows_x86_64_gnu
-sin-text	windows_x86_64_gnullvm
-sin-text	windows_x86_64_msvc
 sin-text	winnow
 sin-text	wit-bindgen
 sin-text	xattr
@@ -4386,6 +4317,7 @@ sin-text	zmij
 sin-text	zune-core
 sin-text	zune-jpeg
 sin-things	adler2
+sin-things	adler32furious
 sin-things	aligned
 sin-things	aligned-vec
 sin-things	allocator-api2
@@ -4537,6 +4469,7 @@ sin-things	simd-adler32
 sin-things	simd_helpers
 sin-things	sin-cast
 sin-things	sin-model
+sin-things	sirocco
 sin-things	slab
 sin-things	smallvec
 sin-things	stable_deref_trait
@@ -4573,15 +4506,6 @@ sin-things	weezl
 sin-things	winapi-util
 sin-things	windows-link
 sin-things	windows-sys
-sin-things	windows-targets
-sin-things	windows_aarch64_gnullvm
-sin-things	windows_aarch64_msvc
-sin-things	windows_i686_gnu
-sin-things	windows_i686_gnullvm
-sin-things	windows_i686_msvc
-sin-things	windows_x86_64_gnu
-sin-things	windows_x86_64_gnullvm
-sin-things	windows_x86_64_msvc
 sin-things	winnow
 sin-things	wit-bindgen
 sin-things	xattr
@@ -4593,6 +4517,7 @@ sin-things	zmij
 sin-things	zune-core
 sin-things	zune-jpeg
 sin-update	adler2
+sin-update	adler32furious
 sin-update	base64
 sin-update	bitflags
 sin-update	block-buffer
@@ -4601,6 +4526,7 @@ sin-update	bytes
 sin-update	cc
 sin-update	cfg-if
 sin-update	cfg_aliases
+sin-update	const-oid
 sin-update	constant_time_eq
 sin-update	cpufeatures
 sin-update	crc32fast
@@ -4622,11 +4548,11 @@ sin-update	futures-macro
 sin-update	futures-sink
 sin-update	futures-task
 sin-update	futures-util
-sin-update	generic-array
 sin-update	getrandom
 sin-update	hashbrown
 sin-update	http
 sin-update	httparse
+sin-update	hybrid-array
 sin-update	indexmap
 sin-update	itoa
 sin-update	jobserver
@@ -4665,6 +4591,7 @@ sin-update	sin-cast
 sin-update	sin-catalog
 sin-update	sin-cloud
 sin-update	sin-core
+sin-update	sirocco
 sin-update	slab
 sin-update	subtle
 sin-update	syn
@@ -4680,7 +4607,6 @@ sin-update	untrusted
 sin-update	ureq
 sin-update	ureq-proto
 sin-update	utf8-zero
-sin-update	version_check
 sin-update	wasi
 sin-update	wasm-bindgen
 sin-update	wasm-bindgen-macro
@@ -4707,6 +4633,7 @@ sin-update	zip
 sin-update	zlib-rs
 sin-update	zmij
 sin-video	adler2
+sin-video	adler32furious
 sin-video	aligned
 sin-video	aligned-vec
 sin-video	allocator-api2
@@ -4750,6 +4677,7 @@ sin-video	chacha20
 sin-video	cobs
 sin-video	codespan-reporting
 sin-video	color_quant
+sin-video	const-oid
 sin-video	constant_time_eq
 sin-video	cpufeatures
 sin-video	crc32fast
@@ -4794,7 +4722,6 @@ sin-video	futures-macro
 sin-video	futures-sink
 sin-video	futures-task
 sin-video	futures-util
-sin-video	generic-array
 sin-video	getrandom
 sin-video	gif
 sin-video	gl_generator
@@ -4805,6 +4732,7 @@ sin-video	half
 sin-video	hashbrown
 sin-video	heck
 sin-video	heic-rs
+sin-video	hybrid-array
 sin-video	image
 sin-video	image-webp
 sin-video	imagesize
@@ -4945,6 +4873,7 @@ sin-video	sin-model
 sin-video	sin-output
 sin-video	sin-raw
 sin-video	sin-stitch
+sin-video	sirocco
 sin-video	skrifa
 sin-video	slab
 sin-video	slotmap
@@ -5016,16 +4945,7 @@ sin-video	windows-numerics
 sin-video	windows-result
 sin-video	windows-strings
 sin-video	windows-sys
-sin-video	windows-targets
 sin-video	windows-threading
-sin-video	windows_aarch64_gnullvm
-sin-video	windows_aarch64_msvc
-sin-video	windows_i686_gnu
-sin-video	windows_i686_gnullvm
-sin-video	windows_i686_msvc
-sin-video	windows_x86_64_gnu
-sin-video	windows_x86_64_gnullvm
-sin-video	windows_x86_64_msvc
 sin-video	winnow
 sin-video	wit-bindgen
 sin-video	xattr

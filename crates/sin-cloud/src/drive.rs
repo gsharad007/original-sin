@@ -368,9 +368,28 @@ fn names(target: &Path) -> impl Iterator<Item = PathBuf> {
 }
 
 fn md5_of(path: &Path) -> io::Result<String> {
-    let mut hasher = Md5::new();
-    io::copy(&mut File::open(path)?, &mut hasher)?;
-    Ok(hex(&hasher.finalize()))
+    md5_hex(&mut File::open(path)?)
+}
+
+/// The MD5 of all that `reader` gives, as Drive writes it.
+fn md5_hex(reader: &mut impl io::Read) -> io::Result<String> {
+    let mut summing = Summing(Md5::new());
+    io::copy(reader, &mut summing)?;
+    Ok(hex(&summing.0.finalize()))
+}
+
+/// A hasher that can be copied into.
+struct Summing(Md5);
+
+impl Write for Summing {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.0.update(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {

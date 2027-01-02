@@ -60,7 +60,7 @@ fn jpeg(bytes: &[u8], said: Option<&str>, packet: &str) -> Option<Vec<u8>> {
 /// whole in parts.
 fn long(said: Option<&str>, packet: &str) -> Option<Vec<u8>> {
     let whole = xmp::embedded(packet.as_bytes())?.as_bytes();
-    let hash = format!("{:X}", Md5::digest(whole));
+    let hash = format!("{:032X}", u128::from_be_bytes(Md5::digest(whole).into()));
     let first = |said| segment(&[JPEG_XMP, xmp::continued(said, &hash).as_bytes()].concat());
     let start = [xmp::PART, hash.as_bytes(), &u32::try_from(whole.len()).ok()?.to_be_bytes()];
     let start = start.concat();
